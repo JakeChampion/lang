@@ -1184,3 +1184,27 @@ func TestMethodCallOnACompositeLiteralReceiverFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\nstruct W[T] { o: Opt[T] }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple part", "let t = (Opt.Some(250), 1); match (t.0) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"tuple part out of range", "let t = (Opt.Some(300), 1); match (t.0) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", "E047"},
+		{"field", "let w = W { o: Opt.Some(250) }; match (w.o) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"float field", "let w = W { o: Opt.Some(2.5) }; match (w.o) { Opt.Some(v) => { let x: f32 = v; print(x); }, Opt.None => { } }", ""},
+		{"element", "let a = [Opt.Some(250)]; match (a[0]) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"tuple pattern in an element", "let a = [Opt.Some((250, 1))]; match (a[0]) { Opt.Some((p, q)) => { let x: u8 = p; print(x); print(q); }, Opt.None => { } }", ""},
+		{"composite payload of a field", "let w = W { o: Opt.Some((250, 2.5)) }; match (w.o) { Opt.Some(pr) => { let x: u8 = pr.0; let y: f32 = pr.1; print(x); print(y); }, Opt.None => { } }", ""},
+		{"match value on a field", "let w = W { o: Opt.Some(250) }; let x: u8 = match (w.o) { Opt.Some(v) => v, Opt.None => 0 }; print(x);", ""},
+		{"match value on a tuple part out of range", "let t = (Opt.Some(300), 1); let x: u8 = match (t.0) { Opt.Some(v) => v, Opt.None => 0 }; print(x);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

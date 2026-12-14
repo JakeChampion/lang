@@ -1049,30 +1049,28 @@ func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, varian
 // such as `Some((x, y))`, to the literal part of the enum local tag at its
 // place under the type argument param.
 func (c *checker) bindLitPayloadPattern(tag ast.Expr, ed *ast.EnumDecl, param string, pat *ast.TuplePatElem, armScope *scope) {
-	id, ok := tag.(*ast.Ident)
-	arg := slices.Index(ed.TypeParams, param)
-	if !ok || arg < 0 {
+	owner, base := c.litTagArgPath(tag, slices.Index(ed.TypeParams, param))
+	if owner == nil {
 		return
 	}
-	c.bindLitPatternParts(c.litCompositeReads[id], []int{arg}, pat.Nested, pat.NestedTypes, armScope, tag.Pos())
+	c.bindLitPatternParts(owner, base, pat.Nested, pat.NestedTypes, armScope, tag.Pos())
 }
 
 // bindLitPayloadParts gives the binding name of a composite payload the
 // literal parts that the enum local tag holds under its type argument arg.
 // Each part of the binding links with the part of the local.
 func (c *checker) bindLitPayloadParts(tag ast.Expr, arg int, name string, t *ast.Type, armScope *scope) {
-	id, ok := tag.(*ast.Ident)
-	if !ok {
+	owner, base := c.litTagArgPath(tag, arg)
+	if owner == nil {
 		return
 	}
-	owner := c.litCompositeReads[id]
 	decl := &ast.Var{Name: name, Type: *t, P: tag.Pos()}
 	var parts []*litLocal
 	for _, b := range c.litNestedOf[owner] {
-		if len(b.path) < 2 || b.path[0] != arg {
+		if len(b.path) <= len(base) || !slices.Equal(b.path[:len(base)], base) {
 			continue
 		}
-		a := &litLocal{decl: decl, scope: armScope, arg: -1, path: slices.Clone(b.path[1:]), float: b.float}
+		a := &litLocal{decl: decl, scope: armScope, arg: -1, path: slices.Clone(b.path[len(base):]), float: b.float}
 		parts = append(parts, a)
 		retype := func(w ast.Type) {
 			*t = withTypeAt(*t, a.path, w)
@@ -1218,12 +1216,57 @@ func (c *checker) litNestedPart(owner *ast.Var, path []int) *litLocal {
 	return nil
 }
 
+// litTagArgPath gives the literal local that the match scrutinee tag reads,
+// and the path in its type of the type argument arg of the enum of tag.
+func (c *checker) litTagArgPath(tag ast.Expr, arg int) (*ast.Var, []int) {
+	id, base, tmpl, owner := c.litPlace(tag)
+	if id == nil || arg < 0 || c.litCompositeReads[id] == nil {
+		return nil, nil
+	}
+	if tmpl == nil {
+		return c.litCompositeReads[id], append(slices.Clone(base), arg)
+	}
+	et, ok := tmpl.(ast.EnumType)
+	if !ok || arg >= len(et.Args) {
+		return nil, nil
+	}
+	k, rest, ok := tmplParamPath(et.Args[arg], owner, nil)
+	if !ok {
+		return nil, nil
+	}
+	return c.litCompositeReads[id], append(append(slices.Clone(base), k), rest...)
+}
+
+// litTagParts gives, for each of the n type arguments of the enum of the
+// match scrutinee tag, the literal part of the local that tag reads.
+func (c *checker) litTagParts(tag ast.Expr, n int) []*litLocal {
+	var parts []*litLocal
+	for i := range n {
+		owner, path := c.litTagArgPath(tag, i)
+		if owner == nil {
+			continue
+		}
+		ll := c.litNestedPart(owner, path)
+		if top := c.litCompositeOf[owner]; ll == nil && len(path) == 1 && path[0] < len(top) {
+			ll = top[path[0]]
+		}
+		if ll == nil {
+			continue
+		}
+		if parts == nil {
+			parts = make([]*litLocal, n)
+		}
+		parts[i] = ll
+	}
+	return parts
+}
+
 func (c *checker) enumLiteralLocals(tag ast.Expr, et ast.EnumType, s *scope) []*litLocal {
 	if id, ok := tag.(*ast.Ident); ok {
 		return c.litCompositeOf[c.litCompositeReads[id]]
 	}
 	if _, resolved := c.info.EnumConstructions[tag]; !resolved {
-		return nil
+		return c.litTagParts(tag, len(et.Args))
 	}
 	decl := &ast.Var{Type: et, Init: tag, P: tag.Pos()}
 	c.beginLitCompositeLocal(decl, et.Args, s)
