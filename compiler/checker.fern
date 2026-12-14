@@ -43159,6 +43159,8 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
   return VbStore { t: t, e: none };
 }
 
+// vb_tuple_elems is the parts of a tuple value e: the elements of a tuple
+// literal, or the fields of a local that e reads.
 function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   if let ast.ExprTuple(t) = e {
     if (t.elements.len() == n) {
@@ -43167,7 +43169,11 @@ function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   }
   let out: ast.Expr[] = [];
   for i in 0..n {
-    out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
+    if let ast.ExprIdent(id) = e {
+      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false }));
+    } else {
+      out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
+    }
   }
   return out;
 }
