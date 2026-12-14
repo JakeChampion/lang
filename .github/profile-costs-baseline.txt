@@ -87,13 +87,13 @@ profile/x86-64-linux/array_append.diagnostic.emit	2090
 profile/x86-64-linux/array_append.diagnostic.ir	52649577
 profile/x86-64-linux/array_append.hardened.bytes	7184
 profile/x86-64-linux/array_append.hardened.emit	1572
-profile/x86-64-linux/array_append.hardened.ir	11617909
+profile/x86-64-linux/array_append.hardened.ir	9217939
 profile/x86-64-linux/array_append.minimal.bytes	5616
 profile/x86-64-linux/array_append.minimal.emit	1216
-profile/x86-64-linux/array_append.minimal.ir	11205300
+profile/x86-64-linux/array_append.minimal.ir	8805469
 profile/x86-64-linux/array_append.safe.bytes	6048
 profile/x86-64-linux/array_append.safe.emit	1304
-profile/x86-64-linux/array_append.safe.ir	11205420
+profile/x86-64-linux/array_append.safe.ir	8805589
 profile/x86-64-linux/call_overhead.diagnostic.bytes	9680
 profile/x86-64-linux/call_overhead.diagnostic.emit	934
 profile/x86-64-linux/call_overhead.diagnostic.ir	7913366
@@ -153,7 +153,7 @@ profile/x86-64-linux/http_hello.minimal.emit	15032
 profile/x86-64-linux/http_hello.minimal.ir	23380344
 profile/x86-64-linux/http_hello.safe.bytes	83888
 profile/x86-64-linux/http_hello.safe.emit	19074
-profile/x86-64-linux/http_hello.safe.ir	21396352
+profile/x86-64-linux/http_hello.safe.ir	21180352
 profile/x86-64-linux/int_loop.diagnostic.bytes	9168
 profile/x86-64-linux/int_loop.diagnostic.emit	853
 profile/x86-64-linux/int_loop.diagnostic.ir	12000230
