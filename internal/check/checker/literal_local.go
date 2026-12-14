@@ -1974,16 +1974,6 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 	return acc, false
 }
 
-func (c *checker) litFloatTreeLocalsAll(es []ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
-	open := len(es) > 0
-	for _, e := range es {
-		var ok bool
-		acc, ok = c.litFloatTreeLocals(e, acc)
-		open = open && ok
-	}
-	return acc, open
-}
-
 // literalCallArgs gives the argument parts that bind the type parameter T of
 // a generic call that returns T, such as the x of `id(x)` or the `n` of
 // `first((n, 2))`, while T is an unsettled literal type. The index is that of
