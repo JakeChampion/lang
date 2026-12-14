@@ -41,7 +41,7 @@ try {
     );
     assert.ok(
       p.latencies.length >= seconds * 5,
-      "missing input acknowledgements",
+      `missing input acknowledgements: ${p.latencies.length} received, ${p.seq} sent, ${p.sent.size} pending`,
     );
   }
   const measuredFrames = peers.reduce((sum, p) => sum + p.frames, 0),
