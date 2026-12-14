@@ -48482,9 +48482,10 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     st = at;
     let k = st.parent.len();
     st = lit_new(st, lit_no_binding());
-    if (float_literal_tree(e)) {
+    if (float_literal_tree(e) || lit_call_float(e, s)) {
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
+    st = lit_call_literals(e, s, st, k);
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
   if let ast.ExprIdent(id) = e {
@@ -48526,10 +48527,25 @@ function lit_marked_local_type(t: typeinfo.Type, s: Scope, st: LitInfer): typein
 // lit_part_at is lit_tree_at for a part of a composite literal. A part may
 // also hold float literals beside a float local, as a `let` value may.
 function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfer) {
-  if (!holds_float_leaf(e)) {
-    return lit_tree_at(e, s, st);
+  if (holds_float_leaf(e)) {
+    return lit_seed(e, s, st);
   }
-  return lit_seed(e, s, st);
+  if (lit_plain_call(e)) {
+    let (seed, ids, at) = lit_seed(e, s, st);
+    if (seed) {
+      return (seed, ids, at);
+    }
+  }
+  return lit_tree_at(e, s, st);
+}
+
+// lit_plain_call is true for a call that is not a value block, such as
+// `id(3)` or `apply(() => 3)`.
+function lit_plain_call(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c);
+  }
+  return false;
 }
 
 function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -48685,7 +48701,7 @@ function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
 // literals has no demand of its own, so it is not such a part. Nor is a
 // struct literal whose fields are literals or such reads.
 function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
-  if (!literal_parts(es)) {
+  if (!literal_parts(es, s)) {
     return false;
   }
   for e in es {
@@ -48733,13 +48749,13 @@ function lit_local_read(e: ast.Expr, s: Scope): boolean {
 }
 
 // literal_parts is true when es holds a constructor call or a struct literal.
-function literal_parts(es: ast.Expr[]): boolean {
+function literal_parts(es: ast.Expr[], s: Scope): boolean {
   for e in es {
     if let ast.ExprStructLit(_) = e {
       return true;
     }
     if let ast.ExprCall(c) = e {
-      if (!parser.is_value_block(c) && !lit_array_rooted(e)) {
+      if (lit_variant_ctor(c, s)) {
         return true;
       }
     }
@@ -49701,7 +49717,17 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
           slot = payload_type_param(s, us, ctor_variant_name(c), p);
         }
       }
+      let open_call = false;
       let (seed, ids, at) = lit_tree_at(c.args[p], s, out);
+      if (!seed && lit_plain_call(c.args[p])) {
+        let (cseed, cids, cat) = lit_seed(c.args[p], s, out);
+        if (cseed) {
+          open_call = true;
+          seed = cseed;
+          ids = cids;
+          at = cat;
+        }
+      }
       out = at;
       if (!seed && (lit_composite(c.args[p]) || lit_struct_of_literal_reads(c.args[p], s))) {
         let (shape, next) = lit_payload_shape(c, p, u.name, s, out);
@@ -49713,8 +49739,11 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       if (slot >= 0 && slot < args.len() && seed) {
         let k = out.parent.len();
         out = lit_link(lit_new(out, lit_no_binding()), ids.append(k));
+        if (open_call) {
+          out = lit_call_literals(c.args[p], s, out, k);
+        }
         if let typeinfo.TypeI32(known) = u.args[slot] {
-          if (!known.polymorphic) {
+          if (!known.polymorphic && !open_call) {
             out = lit_fix(out, [k], typeinfo.TypeI32(known));
           }
         }

@@ -264,6 +264,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"literal lambda of a struct result", "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction main(): void { let b: Box[u8] = make(() => 3); print(b.v); }\n"},
 		{"captured local of a tuple result", "function pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction main(): void { let n = 3; let p: (u8, i32) = pair(() => n); let k: i64 = n; print(p.0); }\n"},
 		{"generic call in a payload", "function id[T](x: T): T { return x; }\nfunction main(): void { let o: Option[u8] = Some(id(3)); if let Some(v) = o { print(v); } }\n"},
+		{"generic call in a tuple local", "function id[T](x: T): T { return x; }\nfunction main(): void { let b = (id(250), 1); let p: (u8, i32) = b; print(p.0 + 10); }\n"},
+		{"generic call in an option local", "function id[T](x: T): T { return x; }\nfunction main(): void { let b = Some(id(250)); let p: Option[u8] = b; if let Some(v) = p { print(v + 10); } }\n"},
 		{"typed option argument beside a literal", "function un[T](o: Option[T], d: T): T { if let Some(v) = o { return v; } return d; }\nfunction main(): void { let o: Option[u8] = Some(250); let y = un(o, 0); print(y + 10); }\n"},
 		{"typed array argument beside a literal", "function fst[T](a: T[], d: T): T { return a[0]; }\nfunction main(): void { let a: u8[] = [250]; let y = fst(a, 0); print(y + 10); }\n"},
 		{"generic call in a struct field in a payload", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let o: Option[Box[u8]] = Some(Box { v: id(3) }); if let Some(b) = o { print(b.v); } }\n"},

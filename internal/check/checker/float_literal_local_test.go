@@ -916,3 +916,28 @@ func TestTypedCompositeArgumentDecidesBesideALiteral(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCallInACompositeLocalStaysOpen(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction apply[T](f: () => T): T { return f(); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple", "let b = (id(3), 1); let p: (u8, i32) = b; print(p.0);", ""},
+		{"struct", "let b = Box { v: id(3) }; let p: Box[u8] = b; print(p.v);", ""},
+		{"array", "let b = [id(3), 4]; let p: u8[] = b; print(p[0]);", ""},
+		{"option", "let b = Some(id(3)); let p: Option[u8] = b; print(1);", ""},
+		{"lambda call", "let b = (apply(() => 3), 1); let p: (u8, i32) = b; print(p.0);", ""},
+		{"beside a typed part", "let x: u8 = 2; let b = (id(3), x); let p: (u8, u8) = b; print(p.0);", ""},
+		{"float call", "let b = (id(2.5), 1); let p: (f32, i32) = b; print(p.0);", ""},
+		{"keeps the default", "let b = (id(3), 1); print(b.0);", ""},
+		{"tuple out of range", "let b = (id(300), 1); let p: (u8, i32) = b; print(p.0);", "E047"},
+		{"option out of range", "let b = Some(id(300)); let p: Option[u8] = b; print(1);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

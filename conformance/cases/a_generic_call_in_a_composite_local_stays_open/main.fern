@@ -1,0 +1,30 @@
+struct Box[T] {
+  v: T,
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function apply[T](f: () => T): T {
+  return f();
+}
+
+function main(): void {
+  let a = (id(250), 1);
+  let pa: (u8, i32) = a;
+  print(pa.0 + 10);
+  let b = Box { v: id(3) };
+  let pb: Box[i64] = b;
+  print(pb.v + 5000000000);
+  let c = [id(255), 4];
+  let pc: u8[] = c;
+  print(pc[0] + 1);
+  let d = Some(id(254));
+  let pd: Option[u8] = d;
+  if let Some(v) = pd {
+    print(v + 3);
+  }
+  let e = (apply(() => 2147483647), 1);
+  print(e.0 + 1);
+}
