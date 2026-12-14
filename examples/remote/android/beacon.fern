@@ -1,0 +1,63 @@
+// The beacon of the emulator check. It announces a host that cannot
+// announce itself on the link of the client, and answers each query for it.
+//
+//   beacon NAME ADDRESS PORT KEY SECONDS INTERFACE
+//
+// KEY is the public key of the host as 64 hexadecimal digits. The
+// announcement gives ADDRESS, so a client connects to it. The emulator
+// reaches the computer that runs it at 10.0.2.2, and multicast does not
+// cross that link. Thus the check runs the beacon in the emulator for a
+// host on the computer. INTERFACE is the index of the interface for the
+// group. The beacon prints `announced NAME`, then `answered` for each
+// query. It stops after SECONDS.
+import "std/clock";
+import "std/hex";
+import "std/i32";
+import "std/net";
+import "../discovery";
+
+function usage(): i32 {
+  eprint("usage: beacon NAME ADDRESS PORT KEY SECONDS INTERFACE");
+  return 2;
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() != 7) {
+    return usage();
+  }
+  let Ok(address) = net.ip_parse(argv[2]) else {
+    return usage();
+  };
+  let Ok(port) = i32.parse_i32(argv[3]) else {
+    return usage();
+  };
+  let Ok(key) = hex.decode(argv[4]) else {
+    return usage();
+  };
+  let Ok(seconds) = i32.parse_i32(argv[5]) else {
+    return usage();
+  };
+  let Ok(iface) = i32.parse_i32(argv[6]) else {
+    return usage();
+  };
+  let Ok(b) = discovery.open(discovery.service(argv[1], port, key, [address]), iface) else {
+    eprint("beacon: the group refused the socket");
+    return 1;
+  };
+  if let Err(why) = b.announce() {
+    eprint("beacon: the announcement did not leave: " + why);
+    discovery.close(b);
+    return 1;
+  }
+  print("announced " + argv[1]);
+  let end = clock.monotonic_nanos() + seconds as i64 * 1000000000i64;
+  while (clock.monotonic_nanos() < end) {
+    while (b.answer()) {
+      print("answered");
+    }
+    clock.sleep_millis(5i64);
+  }
+  discovery.close(b);
+  return 0;
+}
