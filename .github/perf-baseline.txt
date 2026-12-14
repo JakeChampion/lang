@@ -86,7 +86,7 @@ x86_64/sort_inplace.ir	31590857
 x86_64/sort_ints.text	2428
 x86_64/sort_ints.ir	19944454
 x86_64/sort_strings.text	4004
-x86_64/sort_strings.ir	88683217
+x86_64/sort_strings.ir	87765027
 x86_64/string_build.text	2187
 x86_64/string_build.ir	39381528
 x86_64/string_count_byte.text	1491
