@@ -567,8 +567,10 @@ pub function op_alloc_u8(): Op {
   return op0(K_ALLOC_U8);
 }
 
-pub function op_alloc_uninit(): Op {
-  return Op { ...op0(K_ALLOC_UNINIT), width: 8 };
+// An array whose elements hold no set value: `width` is the bits of an
+// element, as in op_alloc_slots.
+pub function op_alloc_uninit(width: i32): Op {
+  return Op { ...op0(K_ALLOC_UNINIT), width: width };
 }
 
 pub function op_alloc_slots(width: i32): Op {

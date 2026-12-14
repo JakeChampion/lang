@@ -556,3 +556,94 @@ func TestSelfHostZeroFillOfNewArrayIsRemoved(t *testing.T) {
 		}
 	}
 }
+
+// sevens fills each element of a new array with a value that is not zero. The
+// other functions must keep an allocation that makes each element zero: sized
+// reads the array before the loop, and tail and half leave elements that the
+// loop does not write. past writes one element more than the array has, so it
+// must abort.
+const fillOfNewArray = `@noinline function sevens(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n { a = a.with(i, 7); }
+  return a;
+}
+@noinline function sized(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  let k = a.len();
+  for i in 0..n { a = a.with(i, k); }
+  return a;
+}
+@noinline function tail(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 1..n { a = a.with(i, 7); }
+  return a;
+}
+@noinline function half(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n / 2 { a = a.with(i, 7); }
+  return a;
+}
+@noinline function past(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n + 1 { a = a.with(i, 7); }
+  return a;
+}
+@noinline function sum(a: i32[]): i32 {
+  let s = 0;
+  for v in a { s += v; }
+  return s;
+}
+`
+
+const fillOfNewArrayMain = `function main(): i32 {
+  let s = sevens(300);
+  if (s.len() != 300 || sum(s) != 2100) { return 1; }
+  if (sevens(0).len() != 0) { return 2; }
+  if (sum(sized(5)) != 25) { return 3; }
+  let t = tail(5);
+  if (t[0] != 0 || sum(t) != 28) { return 4; }
+  let h = half(7);
+  if (h[6] != 0 || sum(h) != 21) { return 5; }
+  return 0;
+}`
+
+// A loop that writes each element of a new array sets every element that the
+// allocation set to zero, so the allocation does not set them.
+func TestSelfHostFillOfNewArraySkipsZeroing(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	program := fillOfNewArray + fillOfNewArrayMain
+	src := filepath.Join(t.TempDir(), "fills.fern")
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const zeroed, uninit = "__fern_alloc_u32\n", "__fern_alloc_u32_uninit\n"
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body := tailCallBody(t, string(asm), "sevens"); !strings.Contains(body, uninit) || strings.Contains(body, zeroed) {
+			t.Errorf("%s: sevens does not allocate with %s:\n%s", target, strings.TrimSpace(uninit), body)
+		}
+		for _, name := range []string{"sized", "tail", "half"} {
+			if body := tailCallBody(t, string(asm), name); !strings.Contains(body, zeroed) || strings.Contains(body, uninit) {
+				t.Errorf("%s: %s does not allocate with %s:\n%s", target, name, strings.TrimSpace(zeroed), body)
+			}
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if stderr, code := cli.exitOf(t, program, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1"); code != 0 {
+			t.Errorf("%s: exit %d, want 0\n%s", target, code, stderr)
+		}
+		stderr, code := cli.exitOf(t, fillOfNewArray+"function main(): i32 { return past(3).len(); }", target)
+		if target == "wasm32-wasi" {
+			if code == 0 {
+				t.Errorf("%s: a loop one past the new array exits 0, want a trap\n%s", target, stderr)
+			}
+			continue
+		}
+		if code != 134 || !strings.Contains(stderr, "fern: array index out of range") {
+			t.Errorf("%s: a loop one past the new array exits %d, want array abort 134\n%s", target, code, stderr)
+		}
+	}
+}

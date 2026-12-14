@@ -144,6 +144,12 @@ rule applies when the loop starts at element 0 and its count is the value
 that the allocation takes. With that count the loop cannot leave the array,
 so no abort is lost.
 
+A fill of a different value over a new i32 array keeps the loop. But the
+allocation does not set each element to zero first. The pass changes
+`__alloc_i32` to `__alloc_i32_uninit`, which only the compiler makes. The
+rule is the same as for a fill of zero. Also, the fill must be the only read
+of the new array. Thus no read sees an element before the fill sets it.
+
 A move copies in parts that are not longer than the distance between the
 two ranges. Thus each part reads only elements that hold their final values.
 Below 32 bytes of distance, a move copies one element at a time, because
