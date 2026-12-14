@@ -10175,7 +10175,7 @@ function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: MFn
   if let ast.ExprCall(c) = arg {
     let vname = ctor_variant_name(c.callee, funcs.enums, env, funcs);
     if (vname.len() > 0) {
-      let owner = ctor_owner(c.callee, funcs.enums, vname);
+      let owner = genum_owner_of_variant(funcs.enums, vname);
       if (owner < 0) {
         return builtin_variant_arg_binds(pattern, c, env, funcs, vars, binds);
       }
@@ -12048,31 +12048,6 @@ pub function genum_owner_of_variant(enums: EnumDecl[], vname: string): i32 {
     }
   }
   return -1;
-}
-
-// The generic enum that the constructor `callee` builds a variant of: the
-// enum that qualifies the callee, or the first enum that declares `vname`.
-pub function ctor_owner(callee: ast.Expr, enums: EnumDecl[], vname: string): i32 {
-  if let ast.ExprFieldAccess(fa) = callee {
-    if let ast.ExprIdent(oid) = fa.obj {
-      let at = genum_index(enums, oid.name);
-      if (at >= 0 && util.has_str(enums[at].variant_names, vname)) {
-        return at;
-      }
-    }
-  }
-  return genum_owner_of_variant(enums, vname);
-}
-
-// True when a generic enum other than `enums[owner]` declares `vname` too.
-// The bare name of an instance of the variant is then not unique.
-pub function variant_shared(enums: EnumDecl[], owner: i32, vname: string): boolean {
-  for i in 0..enums.len() {
-    if (i != owner && enums[i].type_params.len() > 0 && util.has_str(enums[i].variant_names, vname)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 pub function pk_is_fn_spelling(t: string): boolean {

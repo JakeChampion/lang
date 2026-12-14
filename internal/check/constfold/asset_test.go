@@ -86,24 +86,6 @@ function main(): i32 {
 	}
 }
 
-// The checker types the initializer of a folded const, and it does not know
-// the asset calls.
-func TestAssetLeavesNoCallInFoldedConst(t *testing.T) {
-	set := assetSet(t, map[string]string{"page.html": "<p>const</p>", "icon.png": "\x89PNG"})
-	prog := foldAssets(t, `
-const PAGE: string = __fern_asset("page.html");
-const ICON: u8[] = __fern_asset_bytes("icon.png");
-function main(): i32 { return 0; }`, set)
-	if len(prog.FoldedConsts) != 2 {
-		t.Fatalf("%d folded consts, want 2", len(prog.FoldedConsts))
-	}
-	for _, cd := range prog.FoldedConsts {
-		if _, ok := cd.Value.(*ast.Call); ok {
-			t.Errorf("const %s keeps its asset call", cd.Name)
-		}
-	}
-}
-
 func TestAssetFoldsIntoConstConcatenation(t *testing.T) {
 	set := assetSet(t, map[string]string{"a.txt": "AAA", "b.txt": "BBB"})
 	prog := foldAssets(t, `

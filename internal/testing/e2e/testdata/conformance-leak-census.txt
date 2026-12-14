@@ -1400,7 +1400,6 @@ share_owner_result_survives_aliases                  0
 share_unchecked_gives_own_a_shared_value             0
 shared_quotient_runtime                              0
 shared_variant_name                                  0
-shared_variant_name_of_generic_enums                 0
 shared_variant_payload                               0
 single_alias                                         0
 single_alias_with_arg                                0

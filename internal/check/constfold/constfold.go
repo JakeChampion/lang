@@ -176,15 +176,6 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 		w := ast.ScopeWalker{Visit: sub.visit}
 		w.WalkExpr(&cd.Value)
 	}
-	// The checker types a folded initializer as written. The initializer
-	// keeps the consts that it reads, but the checker does not know the
-	// asset and target calls.
-	for _, cd := range folded {
-		sub.values = nil
-		sub.module = cd.SourceModule
-		w := ast.ScopeWalker{Visit: sub.visit}
-		w.WalkExpr(&cd.Value)
-	}
 	prog.Consts = deferred
 	prog.FoldedConsts = append(prog.FoldedConsts, folded...)
 	if len(sub.errs) > 0 {
