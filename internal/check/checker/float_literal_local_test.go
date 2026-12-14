@@ -1090,3 +1090,36 @@ func TestForLoopVariableOverLiteralsFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestMethodCallOnALiteralStructLocalFollowsItsUse(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) get(): T { return self.v; }\n" +
+		"function (self: Box[T]) add(d: T): T { return d; }\n" +
+		"function (self: Box[T]) rebox(): Box[T] { return Box { v: self.v }; }\n" +
+		"function (self: Box[T]) pair[U](u: U): (T, U) { return (self.v, u); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed destination", "let b = Box { v: 250 }; let x: u8 = b.get(); print(x);", ""},
+		{"out of range", "let b = Box { v: 300 }; let x: u8 = b.get(); print(x);", "E047"},
+		{"float field", "let b = Box { v: 2.5 }; let x: f32 = b.get(); print(x);", ""},
+		{"untyped local", "let b = Box { v: 250 }; let y = b.get(); let x: u8 = y; print(x); print(b.v);", ""},
+		{"argument", "let b = Box { v: 250 }; let x: u8 = b.add(3); print(x);", ""},
+		{"argument out of range", "let b = Box { v: 250 }; let x: u8 = b.add(300); print(x);", "E047"},
+		{"float argument", "let b = Box { v: 2.5 }; let x: f32 = b.add(1.5); print(x);", ""},
+		{"arithmetic", "let b = Box { v: 250 }; let y = b.get() + 1; let x: u8 = y; print(x);", ""},
+		{"composite result", "let b = Box { v: 250 }; let c = b.rebox(); let d: Box[u8] = c; print(d.v);", ""},
+		{"own type parameter", "let b = Box { v: 250 }; let p = b.pair(1); let x: u8 = p.0; print(x); print(p.1);", ""},
+		{"field settles first", "let b = Box { v: 250 }; let k: i64 = b.v; let x: u8 = b.get(); print(x);", "E003"},
+		{"wide field", "let b = Box { v: 5000000000 }; let x = b.get(); print(x);", ""},
+		{"literal receiver", "let x: u8 = Box { v: 7 }.get(); let p = Box { v: 7 }.pair(true); let k: u8 = p.0; print(x); print(k);", ""},
+		{"literal receiver out of range", "let x: u8 = Box { v: 300 }.get(); print(x);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

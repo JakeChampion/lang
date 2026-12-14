@@ -45645,6 +45645,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
       return lit_call_literal_tails(vb.body, lambda_body_scope(vb, s), st, k);
     }
   }
+  c = gcall_view(c, s);
   let (seed, _) = lit_call_tree(c, s, []);
   let Some(sig) = gcall_sig(c, s) else {
     return st;
@@ -45702,13 +45703,16 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
 // parameter is a literal tree instead.
 function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a literal call local");
-  let ast.ExprIdent(id) = c.callee else {
-    return (none, st, false);
-  };
-  if (c.type_args.len() > 0 || s.defines(id.name)) {
+  if let ast.ExprIdent(id) = c.callee {
+    if (s.defines(id.name)) {
+      return (none, st, false);
+    }
+  }
+  c = gcall_view(c, s);
+  if (c.type_args.len() > 0) {
     return (none, st, false);
   }
-  let Some(sig) = s.lookup_sig(id.name) else {
+  let Some(sig) = gcall_sig(c, s) else {
     return (none, st, false);
   };
   if (sig.typevars.len() == 0 || c.args.len() != sig.param_types.len()) {
@@ -45918,9 +45922,10 @@ function lit_ctor_literal(e: ast.Expr, s: Scope): boolean {
 // lit_call_float is true for a generic call that returns its type parameter T
 // when each argument that binds T is a float literal tree.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprCall(c) = e else {
+  let ast.ExprCall(call) = e else {
     return false;
   };
+  let c = gcall_view(call, s);
   let Some(sig) = gcall_sig(c, s) else {
     return false;
   };
@@ -45947,6 +45952,7 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
   if (ck >= 0) {
     return (true, ids.append(ck));
   }
+  c = gcall_view(c, s);
   let Some(sig) = gcall_sig(c, s) else {
     return (false, ids);
   };
@@ -47142,10 +47148,11 @@ function gcall_of(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typein
     if (parser.is_value_block(c)) {
       return (e, want, false);
     }
-    let Some(sig) = gcall_sig(c, s) else {
+    let v = gcall_view(c, s);
+    let Some(sig) = gcall_sig(v, s) else {
       return (e, want, false);
     };
-    return (e, want, sig.ret_type_name.len() > 0 && sig.typevars.len() > 0);
+    return (ast.ExprCall(v), want, sig.ret_type_name.len() > 0 && sig.typevars.len() > 0);
   }
   return (e, want, false);
 }
@@ -47187,7 +47194,76 @@ function gcall_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   if let ast.ExprIdent(cid) = c.callee {
     return s.lookup_sig(cid.name);
   }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let Some(msig) = gcall_method(fa, s) {
+      if (c.args.len() == msig.param_type_names.len() + 1) {
+        return Some(method_view_sig(msig, s));
+      }
+    }
+  }
   return None;
+}
+
+// gcall_view is the call c of a method of a generic struct or enum with the
+// receiver as its last argument, such as `get(b)` for `b.get()`, so that the
+// receiver binds the type parameters of the method as an argument does. It
+// is c for any other call, and for a call that is already such a view.
+function gcall_view(c: ast.ExprCall, s: Scope): ast.ExprCall {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return c;
+  };
+  let Some(msig) = gcall_method(fa, s) else {
+    return c;
+  };
+  if (c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len()) {
+    return c;
+  }
+  return ast.ExprCall { ...c, args: c.args.append(fa.obj) };
+}
+
+// gcall_method is the method that fa names on a generic struct or enum.
+function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
+  let t = lit_place_type(fa.obj, s);
+  if (is_unknown(t)) {
+    t = check_expr(fa.obj, s);
+  }
+  let (name, _) = lit_struct_of(t);
+  if (name.len() == 0) {
+    if let typeinfo.TypeStruct(ts) = t {
+      if (ts.args.len() > 0) {
+        name = ts.name;
+      }
+    }
+    if let typeinfo.TypeUnion(tu) = t {
+      if (tu.args.len() > 0) {
+        name = tu.name;
+      }
+    }
+  }
+  if (name.len() == 0) {
+    return None;
+  }
+  return s.lookup_method(fa.field, name);
+}
+
+// method_view_sig is the signature of a gcall_view call of msig: the
+// parameters of msig, then the receiver.
+function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
+  let tps = ref_type_vars(parser.parse_type_ref(msig.receiver_type), msig.all_type_params, s, []);
+  for tp in msig.all_type_params {
+    if (!util.has_str(tps, tp)) {
+      tps = tps.append(tp);
+    }
+  }
+  let ptn = msig.param_type_names.append(msig.receiver_type);
+  let tvs: string[] = [];
+  for spelling in ptn {
+    if (!util.has_str(tvs, spelling) && gc_is_typevar_name(spelling, tps, s.type_names())) {
+      tvs = tvs.append(spelling);
+    }
+  }
+  let pts = msig.param_types.append(t_unknown("receiver"));
+  return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags([], pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
 }
 
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): boolean {
@@ -50514,7 +50590,7 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
     return (e, rw, false);
   }
   if let ast.ExprCall(c) = e {
-    let scalar = if (c.args.len() > 0) { lit_first_call_arg(rw.cargs, c, 0) } else { -1 };
+    let scalar = lit_first_call_arg(rw.cargs, c, 0);
     let composite = lit_first_call_arg(rw.pargs, c, LIT_STEP_RECV);
     if (scalar >= 0 || composite >= 0) {
       return (lit_rewrite_call(c, rw, scalar, composite), rw, true);
@@ -50554,14 +50630,24 @@ function lit_float_scalar(e: ast.Expr, width: string): ast.Expr {
   return ast.cast(e, width, false, expr_line(e), expr_col(e), width);
 }
 
+// lit_call_slots is the number of argument slots of c. The receiver of a
+// method call is one more slot.
+function lit_call_slots(c: ast.ExprCall): i32 {
+  if let ast.ExprFieldAccess(_) = c.callee {
+    return c.args.len() + 1;
+  }
+  return c.args.len();
+}
+
 // All arguments of a call share a bucket. Keep the first applicable row for
 // subsequent lookups, including the receiver of a call with zero arguments.
 function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall, first: i32): i32 {
   let pos = source_position(c.line, c.col);
+  let slots = lit_call_slots(c);
   let i = ix.first(pos);
   while (i >= 0) {
     let site = ix.sites[i];
-    if (site.position == pos && site.slot >= first && site.slot < c.args.len()) {
+    if (site.position == pos && site.slot >= first && site.slot < slots) {
       return i;
     }
     i = ix.next[i];
@@ -50585,7 +50671,22 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     let (ae, aa, ah) = astwalk.map_expr_where(a, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
     args = args.append(ae);
   }
-  let (ce, ca, ch) = astwalk.map_expr_where(c.callee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+  let callee = c.callee;
+  // The receiver of a method call is the last argument of its gcall_view.
+  if let ast.ExprFieldAccess(fa) = callee {
+    let rsite = lit_arg_site(c, c.args.len());
+    let obj = fa.obj;
+    let ra = rw.cargs.find_from(rsite, scalar);
+    if (ra >= 0) {
+      obj = literals.settle_int_tree(obj, rw.ctags[ra]);
+    }
+    let rp = rw.pargs.find_from(rsite, composite);
+    if (rp >= 0) {
+      obj = settle_struct_literals(settle_float_literals(settle_wide_literals(obj, rw.ptypes[rp]), rw.ptypes[rp]), rw.ptypes[rp]);
+    }
+    callee = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj });
+  }
+  let (ce, ca, ch) = astwalk.map_expr_where(callee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
   let rt = rw.pargs.find_from(lit_arg_site(c, LIT_STEP_RECV), composite);
   if (rt >= 0) {
     return settle_array_step(ast.ExprCall(ast.ExprCall { ...c, callee: ce, args: args }), rw.ptypes[rt]);
@@ -50622,6 +50723,11 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(cid) = c.callee {
       if (lit_any_literal_arg(c.args) && util.has_str(sc.generics, cid.name)) {
+        return LitScan { ...sc, found: true };
+      }
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if (composite_literal(fa.obj)) {
         return LitScan { ...sc, found: true };
       }
     }

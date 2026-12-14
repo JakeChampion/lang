@@ -282,6 +282,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"tuple pattern on a literal scrutinee beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { match (250, 1) { (a, b) => { let x: u8 = a; print(id(x) + 10); print(b); } } }\n"},
 		{"len of a literal array local before its element settles", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; let n = arr.len(); let x: u8 = arr[0]; print(id(x) + 10); print(n); }\n"},
 		{"for loop over a literal array local", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; for a in arr { let x: u8 = a; print(id(x) + 10); } }\n"},
+		{"method call on a literal struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 250 }; let x: u8 = b.get(); print(id(x) + 10); }\n"},
+		{"method call on a float struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 2.5 }; let x: f32 = b.get(); print(id(x)); }\n"},
 		{"for loop over tuple literals", "function id[T](x: T): T { return x; }\nfunction main(): void { for (a, b) in [(250, 1)] { let x: u8 = a; print(id(x) + 10); print(b); } }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

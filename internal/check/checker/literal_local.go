@@ -74,7 +74,7 @@ func (c *checker) linkLitCompositeParts(decl *ast.Var, lls []*litLocal) {
 }
 
 // openFloatCall reports a generic call with a float type parameter that only
-// open float literal arguments bind.
+// open float literal arguments, or open float parts of arguments, bind.
 func (c *checker) openFloatCall(call *ast.Call) bool {
 	fn := c.genericCallOf(call)
 	if fn == nil || c.shadowedGenericCalls[call] {
@@ -84,8 +84,8 @@ func (c *checker) openFloatCall(call *ast.Call) bool {
 		if !isFloat(call.TypeArgs[k]) {
 			continue
 		}
-		if args, ok := typeParamArgs(fn, call, tp); ok {
-			if _, open := c.litFloatTreeLocalsAll(args, nil); open {
+		if parts, ok := typeParamArgParts(fn, call, tp); ok {
+			if _, open := c.litPartLocalsAll(parts, nil, true); open {
 				return true
 			}
 		}
