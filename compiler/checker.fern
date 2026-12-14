@@ -47687,26 +47687,23 @@ function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
   if (lit_id(t) >= 0) {
     return ids.append(lit_id(t));
   }
-  match (t) {
-    typeinfo.TypeArray(a) => {
-      return lit_type_ids(a.elem, ids);
-    },
-    typeinfo.TypeTuple(tt) => {
-      for el in tt.elements {
-        ids = lit_type_ids(el, ids);
-      }
-    },
-    typeinfo.TypeStruct(ts) => {
-      for a in ts.args {
-        ids = lit_type_ids(a, ids);
-      }
-    },
-    typeinfo.TypeUnion(u) => {
-      for a in u.args {
-        ids = lit_type_ids(a, ids);
-      }
-    },
-    _ => {}
+  if let typeinfo.TypeArray(a) = t {
+    return lit_type_ids(a.elem, ids);
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    for el in tt.elements {
+      ids = lit_type_ids(el, ids);
+    }
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    for a in ts.args {
+      ids = lit_type_ids(a, ids);
+    }
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    for a in u.args {
+      ids = lit_type_ids(a, ids);
+    }
   }
   return ids;
 }
