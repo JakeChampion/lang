@@ -158,10 +158,12 @@ func TestArm64DarwinRemoteHost(t *testing.T) {
 			t.Fatalf("the client: %v\n%s%s", err, viewOut, hostErr.String())
 		}
 		var rest []string
+		ended := false
 		for lines.Scan() {
 			rest = append(rest, lines.Text())
+			ended = ended || strings.HasPrefix(lines.Text(), "ended ")
 		}
-		if err := host.Wait(); err != nil || !strings.Contains(strings.Join(rest, "\n"), "\nended ") {
+		if err := host.Wait(); err != nil || !ended {
 			t.Fatalf("the host: %v\n%s\n%s", err, strings.Join(rest, "\n"), hostErr.String())
 		}
 		return key, true
