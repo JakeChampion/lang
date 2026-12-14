@@ -46130,7 +46130,8 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     }
   }
   if let ast.ExprFieldAccess(fa) = e {
-    if let typeinfo.TypeTuple(t) = lit_place_type(fa.obj, s) {
+    let obj = lit_place_type(fa.obj, s);
+    if let typeinfo.TypeTuple(t) = obj {
       if (util.is_all_digits(fa.field)) {
         let i = digit_string_to_i32(fa.field);
         if (i >= 0 && i < t.elements.len()) {
@@ -46138,18 +46139,47 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
         }
       }
     }
+    if let typeinfo.TypeStruct(ts) = obj {
+      return lit_struct_field_type(ts, fa.field, s);
+    }
   }
   return t_unknown("not a literal place");
 }
 
+// lit_struct_field_type is the type of the field named field of ts, with the
+// type arguments of ts, markers included, in place of the type parameters.
+function lit_struct_field_type(ts: typeinfo.TypeStruct, field: string, s: Scope): typeinfo.Type {
+  let none = t_unknown("not a literal place");
+  let Some(sig) = s.lookup_struct(ts.name) else {
+    return none;
+  };
+  let fi = util.index_of_str(sig.field_names, field);
+  if (sig.type_params.len() != ts.args.len() || sig.type_params.len() == 0 || fi < 0 || fi >= sig.field_type_names.len()) {
+    return none;
+  }
+  return type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names());
+}
+
 // lit_place_demand gives a literal local the type of a typed destination of
-// an element or a tuple part of it, such as `let m: u8 = z[0];` or
-// `let b: f32[] = t.0;`.
+// an element, a tuple part or a struct field of it, such as
+// `let m: u8 = z[0];`, `let b: f32[] = t.0;` or `let c: u8[] = p.a;`.
 function lit_place_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if ((is_integer(want) || is_float(want)) && !settled_number(want)) {
     return st;
   }
-  return lit_type_demand(lit_place_type(e, s), want, st);
+  return lit_type_demand(lit_marked_place_type(e, s, st), want, st);
+}
+
+// lit_marked_place_type is lit_place_type, where a field reads a struct
+// local of literals through the markers of its type arguments.
+function lit_marked_place_type(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Type {
+  if let ast.ExprFieldAccess(fa) = e {
+    let obj = lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st);
+    if let typeinfo.TypeStruct(ts) = obj {
+      return lit_struct_field_type(ts, fa.field, s);
+    }
+  }
+  return lit_place_type(e, s);
 }
 
 // settled_number is true for an integer or float type that is not polymorphic.
@@ -47675,13 +47705,18 @@ function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
   return false;
 }
 
-// struct_payload is true when a payload of the constructor call c is a
-// struct literal of literals. The local then spells its settled type, so
-// that the struct literal takes it.
+// struct_payload is true when a payload of the constructor call c, or of a
+// constructor call that c holds, is a struct literal of literals. The local
+// then spells its settled type, so that the struct literal takes it.
 function struct_payload(c: ast.ExprCall, s: Scope): boolean {
   for a in c.args {
     if (lit_struct_of_literal_reads(a, s)) {
       return true;
+    }
+    if let ast.ExprCall(inner) = a {
+      if (!parser.is_value_block(inner) && struct_payload(inner, s)) {
+        return true;
+      }
     }
   }
   return false;
@@ -48407,10 +48442,16 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, marked), open_state);
           }
         }
-        if (!open_composite && (lit_composite(v.init) || float_literal_tree(v.init))) {
+        if (!open_composite && (lit_composite(v.init) || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s))) {
           let (ct, cs, found) = lit_composite_local(v.init, s, st);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
+          }
+        }
+        if let ast.ExprFieldAccess(_) = v.init {
+          let placed = lit_marked_place_type(v.init, s, st);
+          if (!is_unknown(placed) && !lit_free(placed)) {
+            return (s.bind(v.name, placed), st);
           }
         }
         let open_type = check_expr(v.init, s);

@@ -742,6 +742,9 @@ func (c *checker) settleLitPlace(e ast.Expr, hint ast.Type) {
 	if !settledNumeric(hint) && !isCompositeType(hint) {
 		return
 	}
+	if fa, ok := e.(*ast.FieldAccess); ok {
+		c.settleLitStructField(fa, hint)
+	}
 	id, path := c.litPlacePath(e)
 	if id == nil || len(path) == 0 {
 		return
@@ -751,6 +754,69 @@ func (c *checker) settleLitPlace(e ast.Expr, hint ast.Type) {
 		return
 	}
 	c.settleLitCompositeLocal(id, withTypeAt(decl.Type, path, hint))
+}
+
+// settleLitStructField gives a literal struct local the type arguments that
+// a typed destination of a field gives, when the type of that field nests a
+// type parameter, such as `let z: P[u8] = q.p;` for a field `p: P[T]`.
+func (c *checker) settleLitStructField(fa *ast.FieldAccess, hint ast.Type) {
+	id, ok := fa.Target.(*ast.Ident)
+	if !ok {
+		return
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil {
+		return
+	}
+	st, ok := decl.Type.(ast.StructType)
+	sd := c.info.Structs[st.Name]
+	if !ok || sd == nil || len(sd.TypeParams) != len(st.Args) {
+		return
+	}
+	for _, f := range sd.Fields {
+		if _, bare := f.Type.(ast.ParamType); bare || f.Name != fa.Field {
+			continue
+		}
+		sub := map[string]ast.Type{}
+		if !c.unifyType(f.Type, hint, sub) {
+			return
+		}
+		args := slices.Clone(st.Args)
+		for i, tp := range sd.TypeParams {
+			if t, ok := sub[tp]; ok {
+				args[i] = t
+			}
+		}
+		c.settleLitCompositeLocal(id, ast.StructType{Name: st.Name, Args: args})
+	}
+}
+
+// litStructFieldType is the type of the field fa of a literal struct local,
+// with the type arguments that the local has now.
+func (c *checker) litStructFieldType(fa *ast.FieldAccess) ast.Type {
+	id, ok := fa.Target.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil {
+		return nil
+	}
+	st, ok := decl.Type.(ast.StructType)
+	sd := c.info.Structs[st.Name]
+	if !ok || sd == nil || len(sd.TypeParams) != len(st.Args) {
+		return nil
+	}
+	for _, f := range sd.Fields {
+		if f.Name == fa.Field {
+			sub := make(map[string]ast.Type, len(sd.TypeParams))
+			for i, tp := range sd.TypeParams {
+				sub[tp] = st.Args[i]
+			}
+			return substituteType(f.Type, sub)
+		}
+	}
+	return nil
 }
 
 // litPlacePath is the local that e reads a part of, and the path of that
@@ -766,14 +832,38 @@ func (c *checker) litPlacePath(e ast.Expr) (*ast.Ident, []int) {
 		id, path := c.litPlacePath(x.Array)
 		return id, append(path, 0)
 	case *ast.FieldAccess:
-		i, err := strconv.Atoi(x.Field)
-		if err != nil {
+		id, path := c.litPlacePath(x.Target)
+		if id == nil {
 			return nil, nil
 		}
-		id, path := c.litPlacePath(x.Target)
-		return id, append(path, i)
+		if i, err := strconv.Atoi(x.Field); err == nil {
+			return id, append(path, i)
+		}
+		if i := c.litFieldArg(c.litCompositeReads[id], path, x.Field); i >= 0 {
+			return id, append(path, i)
+		}
 	}
 	return nil, nil
+}
+
+// litFieldArg is the index of the type argument that the field named field
+// has as its type, in the struct part at path of decl. It is -1 when the
+// type of the field is not a type parameter of the struct.
+func (c *checker) litFieldArg(decl *ast.Var, path []int, field string) int {
+	if decl == nil {
+		return -1
+	}
+	st, ok := typeAt(decl.Type, path).(ast.StructType)
+	sd := c.info.Structs[st.Name]
+	if !ok || sd == nil || len(sd.TypeParams) != len(st.Args) {
+		return -1
+	}
+	for _, f := range sd.Fields {
+		if pt, ok := f.Type.(ast.ParamType); ok && f.Name == field {
+			return slices.Index(sd.TypeParams, pt.Name)
+		}
+	}
+	return -1
 }
 
 // pathIn is true when each step of path names an array element or a tuple
@@ -788,6 +878,11 @@ func pathIn(t ast.Type, path []int) bool {
 				return false
 			}
 			t = x.Elems[i]
+		case ast.StructType:
+			if i < 0 || i >= len(x.Args) {
+				return false
+			}
+			t = x.Args[i]
 		default:
 			return false
 		}
@@ -823,6 +918,9 @@ func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, varian
 			continue
 		}
 		for i, name := range ed.TypeParams {
+			if name == param.Name && (i >= len(lls) || lls[i] == nil) {
+				c.bindLitPayloadParts(tag, i, bindings[p], &types[p], armScope)
+			}
 			if name != param.Name || i >= len(lls) || lls[i] == nil {
 				continue
 			}
@@ -838,6 +936,44 @@ func (c *checker) bindEnumLiteralPayloads(tag ast.Expr, ed *ast.EnumDecl, varian
 
 // bindTupleLiteralParts binds each name of a tuple pattern on a literal tuple
 // local to its part of that local.
+// bindLitPayloadParts gives the binding name of a composite payload the
+// literal parts that the enum local tag holds under its type argument arg.
+// Each part of the binding links with the part of the local.
+func (c *checker) bindLitPayloadParts(tag ast.Expr, arg int, name string, t *ast.Type, armScope *scope) {
+	id, ok := tag.(*ast.Ident)
+	if !ok {
+		return
+	}
+	owner := c.litCompositeReads[id]
+	decl := &ast.Var{Name: name, Type: *t, P: tag.Pos()}
+	var parts []*litLocal
+	for _, b := range c.litNestedOf[owner] {
+		if len(b.path) < 2 || b.path[0] != arg {
+			continue
+		}
+		a := &litLocal{decl: decl, scope: armScope, arg: -1, path: slices.Clone(b.path[1:]), float: b.float}
+		parts = append(parts, a)
+		retype := func(w ast.Type) {
+			*t = withTypeAt(*t, a.path, w)
+			decl.Type = *t
+			c.info.VarTypes[decl] = *t
+			armScope.set(name, *t)
+		}
+		if a.float {
+			a.onFloatFix = append(a.onFloatFix, func(w ast.FloatType) { retype(w) })
+		} else {
+			a.onFix = append(a.onFix, func(w ast.NumberType) { retype(w) })
+		}
+		c.linkLitLocals(a, b, tag.Pos())
+	}
+	if parts == nil {
+		return
+	}
+	armScope.bindVar(name, decl.Type, decl)
+	c.litNestedOf[decl] = parts
+	c.litLocals = append(c.litLocals, parts...)
+}
+
 func (c *checker) bindTupleLiteralParts(tag ast.Expr, elems []ast.TuplePatElem, types []ast.Type, armScope *scope) {
 	id, path := c.litPlacePath(tag)
 	if id == nil {
@@ -1145,7 +1281,8 @@ func (c *checker) fixLitFloatLocal(ll *litLocal, w ast.FloatType) {
 	ll.onFloatFix = nil
 }
 
-// retypeLitPath sets the part at ll.path of the local's type to w.
+// retypeLitPath sets the part at ll.path of the local's type to w. A
+// payload binding has no value of its own.
 func (c *checker) retypeLitPath(ll *litLocal, w ast.Type) {
 	nt := withTypeAt(ll.decl.Type, ll.path, w)
 	ll.decl.Type = nt
@@ -1153,7 +1290,9 @@ func (c *checker) retypeLitPath(ll *litLocal, w ast.Type) {
 	if ll.scope.vars[ll.decl.Name] == ll.decl {
 		ll.scope.set(ll.decl.Name, nt)
 	}
-	c.settleNumeric(ll.decl.Init, nt)
+	if ll.decl.Init != nil {
+		c.settleNumeric(ll.decl.Init, nt)
+	}
 }
 
 func (c *checker) fixLitStructArg(ll *litLocal, w ast.NumberType) {

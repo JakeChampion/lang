@@ -1,0 +1,27 @@
+struct P[T] {
+  a: T,
+}
+
+function main(): void {
+  let o = Some((2, 1));
+  match (o) {
+    Some(p) => {
+      let w: (u8, i32) = p;
+      print(w.0 + 254);
+    },
+    None => {}
+  }
+  let a = Some([3]);
+  if let Some(q) = a {
+    let v: u8[] = q;
+    print(v[0] + 253);
+  }
+  let s = Some(P { a: 0.1 });
+  match (s) {
+    Some(r) => {
+      let u: P[f32] = r;
+      print(u.a);
+    },
+    None => {}
+  }
+}

@@ -376,3 +376,71 @@ func TestStructPayloadFollowsItsEnumLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositePayloadBindingFollowsItsEnumLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple payload", "let o = Some((2, 1)); match (o) { Some(p) => { let w: (u8, i32) = p; }, None => {} }", ""},
+		{"array payload", "let o = Some([2]); match (o) { Some(p) => { let w: u8[] = p; }, None => {} }", ""},
+		{"struct payload", "let o = Some(P { a: 2 }); match (o) { Some(p) => { let w: P[u8] = p; }, None => {} }", ""},
+		{"if let", "let o = Some((2, 1)); if let Some(p) = o { let w: (u8, i32) = p; }", ""},
+		{"float payload", "let o = Some((0.5, 1)); match (o) { Some(p) => { let w: (f32, i32) = p; }, None => {} }", ""},
+		{"binding settles the local", "let o = Some((2, 1)); match (o) { Some(p) => { let w: (u8, i32) = p; }, None => {} } let z: Option[(i64, i32)] = o;", "E003"},
+		{"local settles the binding", "let o = Some((2, 1)); let z: Option[(u8, i32)] = o; match (o) { Some(p) => { let w: (i64, i32) = p; }, None => {} }", "E003"},
+		{"binding out of range", "let o = Some((300, 1)); match (o) { Some(p) => { let w: (u8, i32) = p; }, None => {} }", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestCompositeInStructOrPayloadFollowsItsLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple field", "let p = P { a: (2, 1) }; let z: P[(u8, i32)] = p;", ""},
+		{"array field", "let p = P { a: [2] }; let z: P[u8[]] = p;", ""},
+		{"option field", "let p = P { a: Some(2) }; let z: P[Option[u8]] = p;", ""},
+		{"nested constructor", "let o = Some(Some(P { a: 2 })); let z: Option[Option[P[u8]]] = o;", ""},
+		{"array of payloads", "let a = [Some(P { a: 2 })]; let z: Option[P[u8]][] = a;", ""},
+		{"read in an array field", "let n = 2; let p = P { a: [n] }; let y: u8 = n; let z: P[i32[]] = p;", "E003"},
+		{"nested constructor out of range", "let o = Some(Some(P { a: 300 })); let z: Option[Option[P[u8]]] = o;", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestCompositeFieldSettlesItsStructLocal(t *testing.T) {
+	const p = "struct P[T] { a: T }\nstruct Q[T] { p: P[T] }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple field", "let p = P { a: (2, 1) }; let z: (u8, i32) = p.a;", ""},
+		{"array field", "let p = P { a: [2] }; let z: u8[] = p.a;", ""},
+		{"part of a tuple field", "let p = P { a: (2, 1) }; let z: u8 = p.a.0;", ""},
+		{"struct field", "let q = Q { p: P { a: 2 } }; let z: P[u8] = q.p;", ""},
+		{"copy of a tuple field", "let p = P { a: (2, 1) }; let w = p.a; let z: (u8, i32) = w;", ""},
+		{"copy of a struct field", "let q = Q { p: P { a: 2 } }; let w = q.p; let z: P[u8] = w;", ""},
+		{"field settles the local", "let q = Q { p: P { a: 2 } }; let z: P[u8] = q.p; let k: Q[i64] = q;", "E003"},
+		{"field out of range", "let p = P { a: (300, 1) }; let z: (u8, i32) = p.a;", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

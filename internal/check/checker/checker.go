@@ -16559,6 +16559,16 @@ func (c *checker) elemSettleable(have, want ast.Type) bool {
 			return true
 		}
 	}
+	if h, ok := have.(ast.EnumType); ok {
+		if w, ok := want.(ast.EnumType); ok && h.Name == w.Name && len(h.Args) == len(w.Args) && len(h.Args) > 0 {
+			for i := range h.Args {
+				if !c.elemSettleable(h.Args[i], w.Args[i]) {
+					return false
+				}
+			}
+			return true
+		}
+	}
 	if h, ok := have.(ast.TupleType); ok {
 		if w, ok := want.(ast.TupleType); ok && len(h.Elems) == len(w.Elems) {
 			for i := range h.Elems {
@@ -16837,6 +16847,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		}
 		if ll := c.litFloatFields[x]; ll != nil && ll.fixed {
 			return ll.fwidth
+		}
+		if t := c.litStructFieldType(x); t != nil {
+			return t
 		}
 	case *ast.NumberLit:
 		if x.IsFloat {

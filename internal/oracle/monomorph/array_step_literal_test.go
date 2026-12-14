@@ -122,3 +122,69 @@ func TestStructPayloadFollowsItsEnumLocalInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositePayloadBindingFollowsItsEnumLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"tuple payload", "let o = Some((2, 1)); match (o) { Some(p) => { let w: (u8, i32) = p; print(w.0); }, None => {} }"},
+		{"struct payload", "let o = Some(P { a: 2 }); match (o) { Some(p) => { let w: P[u8] = p; print(w.a); }, None => {} }"},
+		{"if let", "let o = Some([2]); if let Some(p) = o { let w: u8[] = p; print(w[0]); }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCompositeInStructOrPayloadFollowsItsLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"array of payloads", "let a = [Some(P { a: 2 })]; let z: Option[P[u8]][] = a; print(z.len());"},
+		{"nested constructor", "let o = Some(Some(P { a: 2 })); let z: Option[Option[P[u8]]] = o; print(0);"},
+		{"tuple field", "let p = P { a: (2, 1) }; let z: P[(u8, i32)] = p; print(z.a.0);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCompositeFieldSettlesItsStructLocalInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"tuple field", "let p = P { a: (2, 1) }; let z: (u8, i32) = p.a; print(z.0);"},
+		{"struct field", "let q = Q { p: P { a: 2 } }; let z: P[u8] = q.p; print(z.a);"},
+		{"copy of a struct field", "let q = Q { p: P { a: 2 } }; let w = q.p; let z: P[u8] = w; print(z.a);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nstruct Q[T] { p: P[T] }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
