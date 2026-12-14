@@ -1424,7 +1424,11 @@ function packed_store(v: string, b: string, i: string, shift: i32): string {
 // `dst` = the elements that the box at %rdi has room for. The capacity word
 // counts 8-byte words.
 function packed_room(dst: string, shift: i32): string {
-  return "    imulq $" + util.i32_to_string(1 << shift) + ", -16(%rdi), " + dst + "\n";
+  return packed_room_of("%rdi", dst, shift);
+}
+
+function packed_room_of(a: string, dst: string, shift: i32): string {
+  return "    imulq $" + util.i32_to_string(1 << shift) + ", -16(" + a + "), " + dst + "\n";
 }
 
 function arr_push_fast_packed(slow: string, on: boolean, shift: i32): string {
@@ -10692,7 +10696,7 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
     let other = if (lit.other == 0) { a } else { b };
     // An empty literal keeps its length test, which then sets the flags.
     let nbytes = ssa.inline_eq_bytes(lit.text);
-    let chunks = ssa.eq_chunks(lit.text, nbytes, 4, true);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 4);
     // With `flags`, the last compare of an inline test needs no branch: the
     // test ends at `ne`.
     let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
@@ -11466,6 +11470,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
+  if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug && push_in_place(reg_of, ins.args)) {
+    return arr_push_in_place(ins, reg_of, sym, lp + "apush" + util.i32_to_string(ins.result), saves, s);
+  }
   let srcs: i32[] = [];
   let dsts: i32[] = [];
   let a = 0;
@@ -11483,10 +11490,8 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     sym = "__fern_raw_alloc";
     s = lc_rt_req_alloc(s.need("raw_alloc"));
   }
-  if (asmcore.packed_shift(ins.str) > 0 && ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
-    s = arr_push_inline_packed(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, asmcore.packed_shift(ins.str), saves, s);
-  } else if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
-    s = arr_push_inline(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, saves, s);
+  if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
+    s = arr_push_inline(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, asmcore.packed_shift(ins.str), saves, s);
   } else {
     s = ssa_call_saving(s, sym, saves);
   }
@@ -11542,7 +11547,7 @@ function ssa_fused_push(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSav
     let wide = n > 2;
     s = s.write("    movq (%rdi), %rdx\n" + packed_room("%rcx", 3) + "    leaq " + (if (wide) { "4" } else { "2" }) + "(%rdx), %rsi\n    cmpq %rcx, %rsi\n");
     s = ssa_branch(s, J_JG, ls.slow);
-    s = push_count_test((ins.imm & 1) == 1, ls, s).lab_def(ls.store);
+    s = push_count_test("%rdi", (ins.imm & 1) == 1, ls, s).lab_def(ls.store);
     s = s.write(if (wide) { "    movl %eax, 8(%rdi,%rdx)\n" } else { "    movw %ax, 8(%rdi,%rdx)\n" });
     s = s.write("    addq $" + util.i32_to_string(n) + ", (%rdi)\n");
     s = ssa_branch(ssa_mov_rr(s, "%rax", "%rdi"), J_JMP, ls.end).lab_def(ls.slow);
@@ -11562,19 +11567,52 @@ function lc_rt_uncount(s: asmcore.EmitState, bytes: string, count: string): asmc
   return s;
 }
 
-function arr_push_inline(sym: string, l: string, unique: boolean, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
-  let ls = arr_push_labs(l, s);
-  s = ssa_mov_rm0(ls.state, 64, true, "%rdx", "%rdi");
-  s = ssa_branch(ssa_alu_rm(s, 7, 64, true, "%rdx", "%rdi", -16), J_JGE, ls.slow);
-  return arr_push_tail(sym, 0, ls, unique, saves, s);
+// An append whose array and value are in registers that the fast path does
+// not change. Only the slow path moves them to the registers of the call.
+function push_in_place(reg_of: i32[], args: i32[]): boolean {
+  if (args.len() != 2) {
+    return false;
+  }
+  for v in args {
+    if (!ssa_in_x(reg_of, v) || ssa_reg(reg_of[v]) == "%rcx" || ssa_reg(reg_of[v]) == "%rdx") {
+      return false;
+    }
+  }
+  return true;
 }
 
-function arr_push_inline_packed(sym: string, l: string, unique: boolean, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+function arr_push_in_place(ins: ssa.SInst, reg_of: i32[], sym: string, l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  let a = ssa_reg(reg_of[ins.args[0]]);
   let ls = arr_push_labs(l, s);
-  s = ssa_mov_rm0(ls.state, 64, true, "%rdx", "%rdi");
-  s = s.write(packed_room("%rcx", shift));
-  s = ssa_branch(ssa_alu_rr(s, 7, 64, "%rcx", "%rdx"), J_JGE, ls.slow);
-  return arr_push_tail(sym, shift, ls, unique, saves, s);
+  s = arr_push_store(a, ssa_reg(reg_of[ins.args[1]]), asmcore.packed_shift(ins.str), (ins.imm & 1) == 1, ls, ls.state);
+  s = ssa_branch(ssa_store(reg_of, ins.result, a, s), J_JMP, ls.end).lab_def(ls.slow);
+  s = ssa_parallel_moves([reg_of[ins.args[0]], reg_of[ins.args[1]]], [ssa_rt_arg_reg(0), ssa_rt_arg_reg(1)], s);
+  s = ssa_call_saving(s, sym, saves);
+  s = ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  return asmcore.ssa_x0_forget(s.lab_def(ls.end));
+}
+
+// `shift` is 0 for an array of words, or the log2 of the elements a word holds.
+function arr_push_inline(sym: string, l: string, unique: boolean, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  let ls = arr_push_labs(l, s);
+  s = arr_push_store("%rdi", "%rsi", shift, unique, ls, ls.state);
+  s = ssa_branch(ssa_mov_rr(s, "%rax", "%rdi"), J_JMP, ls.end);
+  return ssa_call_saving(s.lab_def(ls.slow), sym, saves).lab_def(ls.end);
+}
+
+// Append `v` to the array in `a` in place, or go to ls.slow when the array
+// has no room or another holder. The append changes only rcx and rdx.
+function arr_push_store(a: string, v: string, shift: i32, unique: boolean, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_mov_rm0(s, 64, true, "%rdx", a);
+  if (shift > 0) {
+    s = s.write(packed_room_of(a, "%rcx", shift));
+    s = ssa_branch(ssa_alu_rr(s, 7, 64, "%rcx", "%rdx"), J_JGE, ls.slow);
+  } else {
+    s = ssa_branch(ssa_alu_rm(s, 7, 64, true, "%rdx", a, -16), J_JGE, ls.slow);
+  }
+  s = push_count_test(a, unique, ls, s).lab_def(ls.store);
+  s = ssa_mov_rmi(s, 64 >> shift, false, v, a, "%rdx", 8 >> shift, 8);
+  return s.write("    incq (" + a + ")\n");
 }
 
 struct ArrPushLabs { state: asmcore.EmitState, store: asmcore.Lab, slow: asmcore.Lab, end: asmcore.Lab }
@@ -11586,24 +11624,11 @@ function arr_push_labs(l: string, s: asmcore.EmitState): ArrPushLabs {
   return ArrPushLabs { state: en.state, store: on.lab, slow: sn.lab, end: en.lab };
 }
 
-// `shift` is 0 for an array of words, or the log2 of the elements a word holds.
-function arr_push_tail(sym: string, shift: i32, ls: ArrPushLabs, unique: boolean, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
-  s = push_count_test(unique, ls, s).lab_def(ls.store);
-  if (shift > 0) {
-    s = ssa_mov_rmi(s, 64 >> shift, false, "%rsi", "%rdi", "%rdx", 8 >> shift, 8);
-  } else {
-    s = ssa_mov_rmi(s, 64, false, "%rsi", "%rdi", "%rdx", 8, 8);
-  }
-  s = s.write("    incq (%rdi)\n");
-  s = ssa_branch(ssa_mov_rr(s, "%rax", "%rdi"), J_JMP, ls.end);
-  return ssa_call_saving(s.lab_def(ls.slow), sym, saves).lab_def(ls.end);
-}
-
-function push_count_test(unique: boolean, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
+function push_count_test(a: string, unique: boolean, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
   if (unique) {
     return s;
   }
-  s = ssa_branch(ssa_alu_ir(ssa_mov_rm(s, 32, true, "%rcx", "%rdi", -8), 7, 32, 1i64, "%rcx"), J_JE, ls.store);
+  s = ssa_branch(ssa_alu_ir(ssa_mov_rm(s, 32, true, "%rcx", a, -8), 7, 32, 1i64, "%rcx"), J_JE, ls.store);
   return ssa_branch(ssa_test_rr(s, 32, "%rcx", "%rcx"), J_JNS, ls.slow);
 }
 
@@ -13255,13 +13280,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
     }
   }
-  match (util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC")) {
-    Some(want) => {
-      if (want == label_name || want == "*") {
-        eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, alloc, ssa_spill_costs([])));
-      }
-    },
-    None => {}
+  if (s.ssa_alloc == label_name || s.ssa_alloc == "*") {
+    eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, alloc, ssa_spill_costs([])));
   }
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
@@ -13826,7 +13846,7 @@ function ssa_replace_all(text: string, mark: string, with: string): string {
 }
 
 function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
-  let timed = ircore.ssa_report_on();
+  let timed = s.ssa_report;
   let t_lift = ircore.report_clock(timed);
   let lifted: ssa_lift.Lifted = match (s.lift(pre, label_name, r)) { Ok(l) => l, Err(message) => { ircore.ssa_refuse(label_name, message); return s; } };
   let collision = ssa.repeated_block_id(lifted.func);

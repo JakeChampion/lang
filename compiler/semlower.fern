@@ -83,7 +83,7 @@ function superseded(): irtables.LowerResult {
   return irtables.LowerResult { ...irtables.empty_result(""), superseded: true, result_kind: irtables.result_from_decl() };
 }
 
-function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView): ssaunits.Plan {
+function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {
   if (p.template) {
     return ssaunits.refused("generic template");
   }
@@ -93,7 +93,7 @@ function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView): ssauni
   if (!p.ok) {
     return ssaunits.refused(p.why);
   }
-  return plan_of(p, view);
+  return plan_of(p, view, dump);
 }
 
 function refusal(p: semsource.Produced, body: Result[Option[irtables.Lowered], irtables.LowerState]): string {
@@ -116,8 +116,8 @@ function refusal(p: semsource.Produced, body: Result[Option[irtables.Lowered], i
   }
 }
 
-function dump_if_asked(p: semsource.Produced): void {
-  match (util.debug_env("FERN_DEBUG_SEM_DUMP", "FERN_SEM_DUMP")) {
+function dump_if_asked(p: semsource.Produced, dump: Option[string]): void {
+  match (dump) {
     Some(want) => {
       let name = p.func.graph.name;
       if (want == name || want.ends_with("*") && name.starts_with(slice_unchecked(want, 0, want.len() - 1))) {
@@ -132,8 +132,8 @@ function dump_if_asked(p: semsource.Produced): void {
   }
 }
 
-function plan_of(p: semsource.Produced, view: ssaunits.SchemaView): ssaunits.Plan {
-  dump_if_asked(p);
+function plan_of(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {
+  dump_if_asked(p, dump);
   match (p.analysis) {
     Some(a) => {
       return ssaunits.plan_analyzed(p.func, p.modes, a, view);
@@ -144,11 +144,11 @@ function plan_of(p: semsource.Produced, view: ssaunits.SchemaView): ssaunits.Pla
   }
 }
 
-function produced_body(p: semsource.Produced, plan: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set): Result[Option[irtables.Lowered], irtables.LowerState] {
+function produced_body(p: semsource.Produced, plan: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
   if (!plan.ok) {
     return Err(declined_state(plan.why));
   }
-  return ssarc.lower(p.func, p.modes, plan, structs, grows, pure, view, susp);
+  return ssarc.lower(p.func, p.modes, plan, structs, grows, pure, view, susp, sw);
 }
 
 function collected_body(body: Result[Option[irtables.Lowered], irtables.LowerState]): irtables.LowerResult {
@@ -218,9 +218,10 @@ function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, ch
   let views = ssarc.schema_views(keys, funcs, writes, loans);
   let plans: ssaunits.Plan[] = [];
   let tables_agree = ssaunits.write_tables_agree(prev.writes, writes);
+  let dump = util.debug_env("FERN_DEBUG_SEM_DUMP", "FERN_SEM_DUMP");
   i = 0;
   while (i < funcs.len()) {
-    plans = plans.append(base_plan(prev, changed, i, produced_at(built, mod, i), views[i], tables_agree));
+    plans = plans.append(base_plan(prev, changed, i, produced_at(built, mod, i), views[i], tables_agree, dump));
     i += 1;
   }
   let fresh = ssaunits.fresh_rows(keys, funcs, plans, loans);
@@ -263,12 +264,12 @@ function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: boo
   }
 }
 
-function base_plan(prev: Rows, changed: boolean[], i: i32, p: semsource.Produced, view: ssaunits.SchemaView, tables_agree: boolean): ssaunits.Plan {
+function base_plan(prev: Rows, changed: boolean[], i: i32, p: semsource.Produced, view: ssaunits.SchemaView, tables_agree: boolean, dump: Option[string]): ssaunits.Plan {
   let callees = ssaunits.grow_callees(p.func);
   if (plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)) {
     return prev.plans[i];
   }
-  return produced_plan(p, view);
+  return produced_plan(p, view, dump);
 }
 
 function relowered(built: semsource.Built, mod: parser.Module, inferred: Planned, prev: Rows, changed: boolean[]): boolean[] {
@@ -285,6 +286,7 @@ function relowered(built: semsource.Built, mod: parser.Module, inferred: Planned
 
 function rows_lowered(mod: parser.Module, structs: irtables.StructTab, a_built: semsource.Built, a: Planned, b_built: semsource.Built, b: Planned, take_b: boolean[]): Rows {
   let r = b.r;
+  let sw = ssaunits.reuse_switches();
   for i in 0..b.r.plans.len() {
     let p = produced_at(a_built, mod, i);
     let pl = a;
@@ -292,7 +294,7 @@ function rows_lowered(mod: parser.Module, structs: irtables.StructTab, a_built: 
       p = produced_at(b_built, mod, i);
       pl = b;
     }
-    let body = produced_body(p, pl.r.plans[i], structs, pl.r.grows, pl.r.pure, pl.views[i], pl.r.susp);
+    let body = produced_body(p, pl.r.plans[i], structs, pl.r.grows, pl.r.pure, pl.views[i], pl.r.susp, sw);
     let keep = match (body) { Ok(_) => true, Err(_) => false };
     r = Rows { ...r, body: r.body.append(body), keep: r.keep.append(keep), why: r.why.append(refusal(p, body)) };
   }

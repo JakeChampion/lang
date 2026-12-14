@@ -313,7 +313,10 @@ Mac comes first, because CI can test it today.
    and checks the key of the host. It does not read the QR code. The host
    announces itself with `std/mdns` (`examples/remote/discovery.fern`), and
    `remote_find.fern` shows the hosts of the local link. The client for
-   Android does not ask for hosts.
+   Android asks for hosts when its Intent names no host. It connects to a
+   kept host at the address that the host announces. The emulator lane
+   checks this with a beacon in the emulator. No run on a phone is on
+   record.
 10. **Measurement and extraction of modules** (M7).
 
 Each acceptance criterion of #19780 needs an Apple Silicon Mac and an

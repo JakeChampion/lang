@@ -34,7 +34,14 @@ pub function reachable_blocks(f: ssa.SFunc): boolean[] {
   return reachable;
 }
 
-pub struct Dom { pre: i32[], post: i32[], idom: i32[], by_clock: i32[] }
+// `postorder` holds the blocks that the entry reaches, in postorder of the
+// graph.
+pub struct Dom { pre: i32[], post: i32[], idom: i32[], by_clock: i32[], postorder: i32[] }
+
+// The tree of a graph with no blocks.
+pub function no_dom(): Dom {
+  return Dom { pre: [], post: [], idom: [], by_clock: [], postorder: [] };
+}
 
 pub function dom_holds(d: Dom, bi: i32, di: i32): boolean {
   if (d.pre[bi] < 0 || d.pre[di] < 0) {
@@ -51,7 +58,8 @@ pub function dominates(f: ssa.SFunc): Dom {
 pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   let n = f.blocks.len();
   let entry = at[f.entry];
-  let idom = ssa.immediate_dominators(f, at);
+  let dm = ssa.dominance(f, at);
+  let idom = dm.idom;
   let first_child = util.minus_ones(n);
   let next_sibling = util.minus_ones(n);
   let bi = 0;
@@ -91,7 +99,17 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
       by_clock = by_clock.with(pre[bi], bi);
     }
   }
-  return Dom { pre: pre, post: post, idom: idom, by_clock: by_clock };
+  return Dom { pre: pre, post: post, idom: idom, by_clock: by_clock, postorder: dm.postorder };
+}
+
+// The blocks that the entry reaches, in reverse postorder.
+pub function reverse_postorder(d: Dom): i32[] {
+  let n = d.postorder.len();
+  let out = __alloc_i32(n);
+  for i in 0..n {
+    out = out.with(i, d.postorder[n - 1 - i]);
+  }
+  return out;
 }
 
 pub function reachable_from_dom(d: Dom): boolean[] {
@@ -144,7 +162,7 @@ pub function analyze(f: ssa.SFunc, dependencies: i32[][]): ssalive.Flow {
 
 pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssalive.Flow {
   let why = limits_error(f);
-  let verify_enabled = why == "" && util.verify_on();
+  let verify_enabled = why == "" && verifying(g);
   if (verify_enabled) {
     if (g.checked) {
       why = dependencies_error(f, dependencies, g);
@@ -161,6 +179,11 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
   return ssalive.compute_checked(f, dependencies);
 }
 
+// Checked facts come only from an analysis that verifies, so they need no read of the switch.
+pub function verifying(g: Facts): boolean {
+  return g.checked || util.verify_on();
+}
+
 pub function limits_error(f: ssa.SFunc): string {
   let n = f.blocks.len();
   if (n > 0 && n > 2147483647 / n) {
@@ -175,7 +198,7 @@ pub function limits_error(f: ssa.SFunc): string {
 pub struct Facts { checked: boolean, why: string, at: i32[], defs: i32[], positions: i32[], reachable: boolean[], dom: Dom }
 
 pub function unchecked(): Facts {
-  return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: Dom { pre: [], post: [], idom: [], by_clock: [] } };
+  return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: no_dom() };
 }
 
 function refused(why: string): Facts {
@@ -341,15 +364,24 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
   if (counted.len() == 0) {
     return counted;
   }
-  let dom = dominates_at(f, ssa.block_positions(f));
+  let dom = no_dom();
   let lits = static_boxes(f);
   let loads = load_blocks(f, counted, lits);
   let out = counted;
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for k in 0..insts.len() {
-      if (counts_box(insts[k]) && out[insts[k].args[0]] && !loaded_before(insts, k, insts[k].args[0], lits) && !loaded_above(dom, loads, insts[k].args[0], bi)) {
-        out = out.with(insts[k].args[0], false);
+      if (!counts_box(insts[k])) {
+        continue;
+      }
+      let v = insts[k].args[0];
+      if (out[v] && !loaded_before(insts, k, v, lits)) {
+        if (dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi)) {
+          dom = dominates_at(f, ssa.block_positions(f));
+        }
+        if (!loaded_above(dom, loads, v, bi)) {
+          out = out.with(v, false);
+        }
       }
     }
   }
@@ -445,6 +477,16 @@ function loaded_before(insts: ssa.SInst[], k: i32, v: i32, lits: boolean[]): boo
   return false;
 }
 
+function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {
+  for k in 0..loads.values.len() {
+    if (loads.values[k] == v && loads.blocks[k] != bi) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `dom` must be the tree of the graph when loaded_elsewhere holds.
 function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): boolean {
   for k in 0..loads.values.len() {
     if (loads.values[k] == v && loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {

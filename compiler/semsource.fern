@@ -6895,6 +6895,7 @@ function with_known_record(out: Schemas, at: i32): Schemas {
 }
 
 function with_new_record(out: Schemas, rec: semrecords.Record): Schemas {
+  rec = semrecords.own_checked(rec);
   let name = semrecords.name_of(rec.ty);
   return Schemas { ...out, records: out.records.append(rec), seen_r: out.seen_r.append(true), memo: SchemaMemo { ...out.memo, records: out.memo.records.append(rec), record_names: out.memo.record_names.added(name) } };
 }
@@ -6904,6 +6905,7 @@ function with_known_enum(out: Schemas, at: i32): Schemas {
 }
 
 function with_new_enum(out: Schemas, e: semrecords.Enum): Schemas {
+  e = semrecords.own_checked_enum(e);
   return Schemas { ...out, enums: out.enums.append(e), seen_e: out.seen_e.append(true), memo: SchemaMemo { ...out.memo, enums: out.memo.enums.append(e), enum_names: out.memo.enum_names.added(typeinfo.union_name(e.ty)) } };
 }
 
@@ -6944,7 +6946,7 @@ function env_entry(t: typeinfo.Type, views: string[], impls: parser.ImplInfo[], 
     i += 1;
     fields = fields.append(semrecords.Field { name: "c" + util.i32_to_string(i), ty: cap });
   }
-  return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false });
+  return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false, checked: false });
 }
 
 function record_entry(t: typeinfo.Type, r: typeinfo.TypeStruct, s: State, out: Schemas): Schemas {
@@ -6955,7 +6957,7 @@ function record_entry(t: typeinfo.Type, r: typeinfo.TypeStruct, s: State, out: S
     return Schemas { ...out, ok: false, why: "unresolved record field type" };
   }
   let fields = fields_of(sig, s.scope);
-  return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: type_holds_view(t, s.views, s.impls), nests_func: fields_nest_func(fields), declared: [], secret: sig.secret, flat: false });
+  return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: type_holds_view(t, s.views, s.impls), nests_func: fields_nest_func(fields), declared: [], secret: sig.secret, flat: false, checked: false });
 }
 
 function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, out: Schemas): Schemas {
@@ -6975,7 +6977,7 @@ function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, out: Sche
       }
     }
   }
-  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants) };
+  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants), checked: false };
   return enum_members(e, s, with_new_enum(out, e));
 }
 
@@ -7398,7 +7400,7 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
       views = true;
     }
   }
-  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.layout_option(), views: views, nests_func: variants_nest_func(variants) });
+  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.layout_option(), views: views, nests_func: variants_nest_func(variants), checked: false });
 }
 
 struct EnvContract { contract: ssasem.Contract, fn_ty: typeinfo.Type, vars: string[] }

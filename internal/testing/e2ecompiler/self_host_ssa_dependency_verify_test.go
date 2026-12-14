@@ -201,7 +201,7 @@ func TestSelfHostSSADependencyVerificationOff(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			source, want := lifetimeFixture(t, name)
 			source = strings.Replace(source, "import \"./ssalive\";", "import \"./ssalive\";\nimport \"./ssadeps\";", 1)
-			source = strings.Replace(source, "let result = ssalive.compute(f, deps);", "let result = ssadeps.analyze_checked(f, deps, ssadeps.Facts { ...ssadeps.unchecked(), checked: true });", 1)
+			source = strings.Replace(source, "let result = ssalive.compute(f, deps);", "let result = ssadeps.analyze_checked(f, deps, ssadeps.unchecked());", 1)
 			dir := t.TempDir()
 			copySelfHostDriver(t, dir, "ssadeps.fern")
 			if err := os.WriteFile(filepath.Join(dir, "verify_off.fern"), []byte(source), 0o644); err != nil {
@@ -216,6 +216,24 @@ func TestSelfHostSSADependencyVerificationOff(t *testing.T) {
 			}
 		})
 	}
+	// Checked facts come from an analysis that verifies, so they verify with the switch off.
+	t.Run("checked-facts-verify", func(t *testing.T) {
+		source, _ := lifetimeFixture(t, "phi-edges")
+		source = strings.Replace(source, "import \"./ssalive\";", "import \"./ssalive\";\nimport \"./ssadeps\";", 1)
+		source = strings.Replace(source, "let result = ssalive.compute(f, deps);", "deps = deps.with(2, [3]);\nlet result = ssadeps.analyze_checked(f, deps, ssadeps.check_graph(f));", 1)
+		dir := t.TempDir()
+		copySelfHostDriver(t, dir, "ssadeps.fern")
+		if err := os.WriteFile(filepath.Join(dir, "checked_facts.fern"), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		bin := buildSelfHostBin(t, gcc, dir, "checked_facts.fern", "checked-facts")
+		cmd := runX86_64Bin(runner, bin)
+		cmd.Env = e2eharness.ChildEnv("FERN_IR_VERIFY=0")
+		got, _ := cmd.CombinedOutput()
+		if string(got) != "dependency unavailable at use\n" || cmd.ProcessState.ExitCode() != 1 {
+			t.Fatalf("checked facts with the switch off: exit %d\ngot %q", cmd.ProcessState.ExitCode(), got)
+		}
+	})
 }
 
 // dominatorChecks gives immediate_dominators a loop whose edge back to the

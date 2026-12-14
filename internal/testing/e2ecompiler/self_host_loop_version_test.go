@@ -60,6 +60,13 @@ struct J { a: i32, b: i32 }
   }
   return f;
 }
+@noinline function twice(own f: i32[], start: i32, len: i32): i32[] {
+  let j = start;
+  while (j < start + len) { f = f.with(j, f[j] + 1); j += 1; }
+  let k = start;
+  while (k < start + len) { f = f.with(k, f[k] * 2); k += 1; }
+  return f;
+}
 @noinline function seq(n: i32): i32[] {
   let a: i32[] = [];
   for i in 0..n { a = a.append(i * 3); }
@@ -199,6 +206,8 @@ const versionedMain = `function main(): i32 {
   if (pairs2(seq(10), 5) != 195) { return 18; }
   let bf = butterfly(seq(8), 1, 3, 2);
   if (bf[0] != 0 || bf[1] != 27 || bf[3] != 45 || bf[4] != -21 || bf[6] != -27 || bf[7] != 21) { return 19; }
+  let tw = twice(seq(8), 2, 4);
+  if (tw[1] != 3 || tw[2] != 14 || tw[5] != 32 || tw[6] != 18) { return 20; }
   return 0;
 }`
 
@@ -257,6 +266,9 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 				"view_bytes": "view_bytes_in(1)",
 				// The test reads start + len, which the header computes.
 				"butterfly": "butterfly(seq(8), 2, 4, 1).len()",
+				// Both loops read start + len, so each lift leaves the next loop
+				// to the index that the lift updated.
+				"twice": "twice(seq(8), 5, 4).len()",
 			}
 			for name, call := range past {
 				out := versionedLoops + "function main(): i32 { return " + call + "; }"
@@ -282,7 +294,7 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 			for _, c := range []struct {
 				name          string
 				reads, checks int
-			}{{"snake", 4, 2}, {"back", 4, 2}, {"diagonals", 4, 4}, {"wraps", 2, 1}, {"scaled", 2, 1}, {"viewed", 2, 1}, {"reverse_into", 2, 2}, {"rowed", 2, 1}, {"pairs2", 4, 1}, {"butterfly", 4, 2}} {
+			}{{"snake", 4, 2}, {"back", 4, 2}, {"diagonals", 4, 4}, {"wraps", 2, 1}, {"scaled", 2, 1}, {"viewed", 2, 1}, {"reverse_into", 2, 2}, {"rowed", 2, 1}, {"pairs2", 4, 1}, {"butterfly", 4, 2}, {"twice", 4, 2}} {
 				body := asmFunction(string(asm), "__fn_"+c.name+":")
 				if got, checks := len(load.FindAllString(body, -1)), strings.Count(body, "oob_abort"); got != c.reads || checks != c.checks {
 					t.Errorf("%s has %d element reads and %d checks, want %d and %d: two versions of the loop\n%s", c.name, got, checks, c.reads, c.checks, body)

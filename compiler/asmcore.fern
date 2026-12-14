@@ -136,6 +136,8 @@ pub struct EmitState {
   profile: i32,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
+  ssa_report: boolean,
+  ssa_alloc: string,
   // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
   // the SHA extensions, which valgrind cannot decode.
   sha_ext: boolean,
@@ -707,6 +709,8 @@ pub function new_state(): EmitState {
     backtrace: false,
     profile: rtprofile.mode(),
     ssa_deny: ssa_deny_env(),
+    ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
+    ssa_alloc: match (util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC")) { Some(v) => v, None => "" },
     sha_ext: !util.debug_flag("FERN_DEBUG_NO_SHA_EXT", "FERN_NO_SHA_EXT"),
     cover: false,
     symbols: false,

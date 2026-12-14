@@ -6,6 +6,7 @@ import "std/hex";
 import "std/i32";
 import "std/kv";
 import "std/utf8";
+import "../discovery";
 import "../session";
 import "./settings";
 
@@ -136,6 +137,20 @@ pub function (k: Kept) plan(s: settings.Settings): Result[settings.Plan, string]
     return Err("the app does not know the host, and has no pairing secret");
   }
   return Ok(settings.Pair);
+}
+
+// The settings of the newest kept host in `found`, at the address and the
+// port that it announces now. They have no secret, and the session must
+// show the kept key. None when no kept host is in `found`.
+pub function (k: Kept) find(found: [discovery.Found]): Option[settings.Settings] {
+  for h in k.hosts {
+    for f in found {
+      if (same(h.key, f.key)) {
+        return Some(settings.Settings { address: f.address, port: f.port, secret: [], host_key: h.key });
+      }
+    }
+  }
+  return None;
 }
 
 // The decision when the session with the host of the settings opens.

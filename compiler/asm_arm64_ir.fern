@@ -3747,6 +3747,11 @@ function ssa_half(s: asmcore.EmitState, op: string, reg: string, base: string, o
   if (off >= 0 && off % 2 == 0 && off / 2 <= 4095) {
     return s.write("    " + op + " " + reg + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
   }
+  // The unscaled form takes an odd or a negative offset from -256 to 255.
+  if (off >= -256 && off <= 255) {
+    let unscaled = if (op == "ldrh") { "ldurh" } else if (op == "ldrsh") { "ldursh" } else { "sturh" };
+    return s.write("    " + unscaled + " " + reg + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
+  }
   let scratch = if (reg == "x17" || reg == "w17" || base == "x17") { "x16" } else { "x17" };
   s = s.write("    movz " + scratch + ", #" + util.i32_to_string(off & 65535) + "\n");
   if (off >> 16 != 0) {
@@ -3865,7 +3870,7 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
   if (lit.other >= 0) {
     let other = if (lit.other == 0) { a } else { b };
     let nbytes = ssa.inline_eq_bytes(lit.text);
-    let chunks = ssa.eq_chunks(lit.text, nbytes, 8, false);
+    let chunks = ssa.eq_chunks(lit.text, nbytes, 8);
     // With `flags`, the last compare of an inline test needs no branch: the
     // test ends at `ne`.
     let last = if (flags && nbytes == lit.text.len()) { chunks.len() - 1 } else { chunks.len() };
@@ -3884,6 +3889,8 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
       let c = chunks[k];
       if (c.width == 1) {
         s = if (c.at == 0) { ssa_ldrb0(s, "w7", "x6") } else { ssa_ldrb(s, "w7", "x6", c.at) };
+      } else if (c.width == 2) {
+        s = ssa_load16(s, false, "x7", "x6", c.at);
       } else {
         s = ssa_ldst(s, true, if (c.width == 8) { "x7" } else { "w7" }, "x6", c.at);
       }
@@ -4282,6 +4289,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
+  if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug && push_in_place(reg_of, ins.args)) {
+    return arr_push_in_place(ins, reg_of, sym, lp + "apush" + util.i32_to_string(ins.result), saves, s);
+  }
   s = ssa_load_abi_args(reg_of, ins.args, 2, s);
   if (ins.str == "raw_alloc") {
     s = s.write("    tbz w0, #31, 1f\n    b __fern_alloc_size_abort\n1:\n");
@@ -4291,10 +4301,8 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     sym = "__fern_raw_alloc";
     s = lc_rt_req_alloc(s.need("raw_alloc"));
   }
-  if (asmcore.packed_shift(ins.str) > 0 && ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
-    s = arr_push_inline_packed(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, asmcore.packed_shift(ins.str), saves, s);
-  } else if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
-    s = arr_push_inline(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, saves, s);
+  if (ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug) {
+    s = arr_push_inline(sym, lp + "apush" + util.i32_to_string(ins.result), (ins.imm & 1) == 1, asmcore.packed_shift(ins.str), saves, s);
   } else {
     s = ssa_bl_saving(s, sym, saves);
   }
@@ -4354,7 +4362,7 @@ function ssa_fused_push(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSav
     s = s.write("    lsl x3, x3, #3\n    sub x3, x3, #" + (if (wide) { "4" } else { "2" }) + "\n");
     s = ssa_cmp_rr(s, "x2", "x3");
     s = ssa_bcond(s, CC_GT, sn.lab);
-    s = push_count_test((ins.imm & 1) == 1, sn.lab, on.lab, s);
+    s = push_count_test("x0", (ins.imm & 1) == 1, sn.lab, on.lab, s);
     s = s.lab_def(on.lab);
     s = ssa_addsub_rr(s, false, "x3", "x0", "x2");
     s = s.write(if (wide) { "    str w1, [x3, #8]\n" } else { "    strh w1, [x3, #8]\n" });
@@ -4388,61 +4396,80 @@ function lc_rt_uncount(s: asmcore.EmitState, bytes: string, count: string): asmc
   return s;
 }
 
-function arr_push_inline(sym: string, l: string, unique: boolean, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+// An append whose array and value are in registers that the fast path does
+// not change. Only the slow path moves them to the registers of the call.
+function push_in_place(reg_of: i32[], args: i32[]): boolean {
+  if (args.len() != 2) {
+    return false;
+  }
+  for v in args {
+    if (!ssa_in_x(reg_of, v) || ssa_reg(reg_of[v]) == "x2" || ssa_reg(reg_of[v]) == "x3") {
+      return false;
+    }
+  }
+  return true;
+}
+
+function arr_push_in_place(ins: ssa.SInst, reg_of: i32[], sym: string, l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  let a = ssa_reg(reg_of[ins.args[0]]);
   let sn = asmcore.lab_new(s, l + "s");
   let on = asmcore.lab_new(sn.state, l + "o");
   let en = asmcore.lab_new(on.state, l + "e");
-  s = en.state;
-  s = ssa_ldst0(s, true, "x2", "x0");
-  s = ssa_unscaled(s, true, "x3", "x0", -16);
-  s = ssa_cmp_rr(s, "x2", "x3");
-  s = ssa_bcond(s, CC_GE, sn.lab);
-  s = push_count_test(unique, sn.lab, on.lab, s);
-  s = s.lab_def(on.lab);
-  s = ssa_addsub_imm(s, false, "x2", "x2", 1);
-  s = ssa_ldst_reg(s, false, "x1", "x0", "x2");
-  s = ssa_ldst0(s, false, "x2", "x0");
-  s = ssa_b(s, en.lab);
-  s = s.lab_def(sn.lab);
+  s = arr_push_store(a, ssa_reg(reg_of[ins.args[1]]), asmcore.packed_shift(ins.str), (ins.imm & 1) == 1, sn.lab, on.lab, en.state);
+  s = ssa_b(ssa_store(reg_of, ins.result, a, s), en.lab).lab_def(sn.lab);
+  s = ssa_bl_saving(ssa_load_abi_args(reg_of, ins.args, 2, s), sym, saves);
+  s = ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+  return asmcore.ssa_x0_forget(s.lab_def(en.lab));
+}
+
+// `shift` is 0 for an array of words, or the log2 of the elements a word holds.
+function arr_push_inline(sym: string, l: string, unique: boolean, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  let sn = asmcore.lab_new(s, l + "s");
+  let on = asmcore.lab_new(sn.state, l + "o");
+  let en = asmcore.lab_new(on.state, l + "e");
+  s = ssa_b(arr_push_store("x0", "x1", shift, unique, sn.lab, on.lab, en.state), en.lab).lab_def(sn.lab);
   s = ssa_bl_saving(s, sym, saves);
   return s.lab_def(en.lab);
 }
 
-// `shift` is the log2 of the elements a word of the array holds.
-function arr_push_inline_packed(sym: string, l: string, unique: boolean, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
-  let sn = asmcore.lab_new(s, l + "s");
-  let on = asmcore.lab_new(sn.state, l + "o");
-  let en = asmcore.lab_new(on.state, l + "e");
-  s = en.state;
-  s = ssa_ldst0(s, true, "x2", "x0");
-  s = ssa_unscaled(s, true, "x3", "x0", -16);
-  s = s.write("    cmp x2, x3, lsl #" + util.i32_to_string(shift) + "\n");
-  s = ssa_bcond(s, CC_GE, sn.lab);
-  s = push_count_test(unique, sn.lab, on.lab, s);
-  s = s.lab_def(on.lab);
-  if (shift == 3) {
-    s = ssa_addsub_rr(s, false, "x3", "x0", "x2");
-    s = ssa_strb(s, "w1", "x3", 8);
-  } else if (shift == 2) {
-    s = s.write("    add x3, x0, x2, lsl #1\n");
-    s = ssa_half(s, "strh", "w1", "x3", 8);
+// Append `v` to the array in `a` in place, or go to `slow` when the array has
+// no room or another holder. The append changes only x2 and x3.
+function arr_push_store(a: string, v: string, shift: i32, unique: boolean, slow: asmcore.Lab, ok: asmcore.Lab, s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_ldst0(s, true, "x2", a);
+  s = ssa_unscaled(s, true, "x3", a, -16);
+  if (shift > 0) {
+    s = s.write("    cmp x2, x3, lsl #" + util.i32_to_string(shift) + "\n");
   } else {
-    s = s.write("    add x3, x0, x2, lsl #2\n");
-    s = ssa_ldst(s, false, "w1", "x3", 8);
+    s = ssa_cmp_rr(s, "x2", "x3");
+  }
+  s = ssa_bcond(s, CC_GE, slow);
+  s = push_count_test(a, unique, slow, ok, s);
+  s = s.lab_def(ok);
+  if (shift == 0) {
+    s = ssa_addsub_imm(s, false, "x2", "x2", 1);
+    s = ssa_ldst_reg(s, false, v, a, "x2");
+    return ssa_ldst0(s, false, "x2", a);
+  }
+  let w = ssa_wreg(v);
+  if (shift == 3) {
+    s = ssa_addsub_rr(s, false, "x3", a, "x2");
+    s = ssa_strb(s, w, "x3", 8);
+  } else if (shift == 2) {
+    s = s.write("    add x3, " + a + ", x2, lsl #1\n");
+    s = ssa_half(s, "strh", w, "x3", 8);
+  } else {
+    s = s.write("    add x3, " + a + ", x2, lsl #2\n");
+    s = ssa_ldst(s, false, w, "x3", 8);
   }
   s = ssa_addsub_imm(s, false, "x2", "x2", 1);
-  s = ssa_ldst0(s, false, "x2", "x0");
-  s = ssa_b(s, en.lab);
-  s = s.lab_def(sn.lab);
-  s = ssa_bl_saving(s, sym, saves);
-  return s.lab_def(en.lab);
+  return ssa_ldst0(s, false, "x2", a);
 }
 
-function push_count_test(unique: boolean, slow: asmcore.Lab, ok: asmcore.Lab, s: asmcore.EmitState): asmcore.EmitState {
+function push_count_test(a: string, unique: boolean, slow: asmcore.Lab, ok: asmcore.Lab, s: asmcore.EmitState): asmcore.EmitState {
   if (unique) {
     return s;
   }
-  s = ssa_unscaled(s, true, "w3", "x0", -8);
+  s = ssa_unscaled(s, true, "w3", a, -8);
   s = ssa_cmp_imm(s, "w3", 1);
   s = ssa_bcond(s, CC_EQ, ok);
   return ssa_tbz(s, false, "w3", 31, slow);
@@ -6174,13 +6201,8 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     picked = Allocated { ...picked, imm: ssa_arm64_imms(f), call_kinds: homes.alloc.cold, alloc: homes.alloc };
   }
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
-  match (util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC")) {
-    Some(want) => {
-      if (want == label_name || want == "*") {
-        eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, picked.alloc, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 }));
-      }
-    },
-    None => {}
+  if (s.ssa_alloc == label_name || s.ssa_alloc == "*") {
+    eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, picked.alloc, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 }));
   }
   let imm = picked.imm;
   let call_kinds = picked.call_kinds;
@@ -6565,7 +6587,7 @@ function ssa_dbg_locs(reg_of: i32[], save: i32, want: boolean): string[] {
 }
 
 function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
-  let timed = ircore.ssa_report_on();
+  let timed = s.ssa_report;
   let t_lift = ircore.report_clock(timed);
   let lifted: ssa_lift.Lifted = match (s.lift(pre, label_name, r)) { Ok(l) => l, Err(message) => { ircore.ssa_refuse(label_name, message); return s; } };
   let collision = ssa.repeated_block_id(lifted.func);

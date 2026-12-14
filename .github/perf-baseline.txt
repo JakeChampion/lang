@@ -40,7 +40,7 @@
 # aarch64 runner.
 
 x86_64/array_append.text	1304
-x86_64/array_append.ir	11205420
+x86_64/array_append.ir	8805589
 x86_64/array_index.text	1311
 x86_64/array_index.ir	10280978
 x86_64/array_scale_f64.text	1493
@@ -64,7 +64,7 @@ x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
 x86_64/http_hello.text	19074
-x86_64/http_hello.ir	21396352
+x86_64/http_hello.ir	21180352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
 x86_64/map_int.text	8695
@@ -81,10 +81,10 @@ x86_64/pvec_with.text	3440
 x86_64/pvec_with.ir	38546309
 x86_64/record_update.ir	31137597
 x86_64/record_update.text	1189
-x86_64/sort_inplace.text	1737
-x86_64/sort_inplace.ir	32070857
+x86_64/sort_inplace.text	1758
+x86_64/sort_inplace.ir	31590857
 x86_64/sort_ints.text	2428
-x86_64/sort_ints.ir	20840649
+x86_64/sort_ints.ir	19944454
 x86_64/sort_strings.text	4004
 x86_64/sort_strings.ir	88683217
 x86_64/string_build.text	2187
@@ -106,7 +106,7 @@ x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	9757
 x86_64/utf8_ingest_unchecked.ir	1564062
 x86_64/utf8_ingest_validated.text	10536
-x86_64/utf8_ingest_validated.ir	3077286
+x86_64/utf8_ingest_validated.ir	3045886
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
 # the dev container — paste its block in verbatim. The `.text` half needs no
@@ -119,7 +119,7 @@ x86_64/utf8_ingest_validated.ir	3077286
 # drawn per process rather than per ISA.
 
 aarch64/array_append.text	1533
-aarch64/array_append.ir	14405937
+aarch64/array_append.ir	12005935
 aarch64/array_index.text	1535
 aarch64/array_index.ir	12321113
 aarch64/array_scale_f64.text	1670
@@ -160,10 +160,10 @@ aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	38792456
 aarch64/record_update.text	1409
 aarch64/record_update.ir	21309961
-aarch64/sort_inplace.text	1894
-aarch64/sort_inplace.ir	31617116
+aarch64/sort_inplace.text	1915
+aarch64/sort_inplace.ir	31257114
 aarch64/sort_ints.text	2636
-aarch64/sort_ints.ir	20310741
+aarch64/sort_ints.ir	19737160
 aarch64/sort_strings.text	4292
 aarch64/sort_strings.ir	88646470
 aarch64/string_build.text	2517
@@ -210,10 +210,10 @@ x86_64/video_qtrle.text 5037
 x86_64/video_qtrle.ir 1260167818
 aarch64/video_qtrle.text 5571
 aarch64/video_qtrle.ir 1050888782
-x86_64/hex_encode.text	1790
+x86_64/hex_encode.text	1810
 x86_64/hex_encode.ir	53831741
 aarch64/hex_encode.text	1968
-x86_64/base64_encode.text	2047
+x86_64/base64_encode.text	2070
 x86_64/base64_encode.ir	65106997
 aarch64/base64_encode.text	2221
 aarch64/hex_encode.ir	65455457

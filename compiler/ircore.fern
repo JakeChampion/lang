@@ -230,10 +230,6 @@ pub function strict_ir_on(): boolean {
   return util.debug_flag("FERN_DEBUG_STRICT_IR", "FERN_STRICT_IR");
 }
 
-pub function ssa_report_on(): boolean {
-  return util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT");
-}
-
 // The monotonic clock when a report needs it, and 0 otherwise.
 pub function report_clock(on: boolean): i64 {
   if (on) {
