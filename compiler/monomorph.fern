@@ -4104,7 +4104,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       let cur = ins;
       let i = 0;
       while (i < t.elements.len()) {
-        let re = me_expr(t.elements[i], "", env, enums, structs, funcs, cur);
+        let re = me_expr(t.elements[i], parser.me_tuple_elem_type(expected, util.i32_to_string(i)), env, enums, structs, funcs, cur);
         cur = re.rins;
         nels = nels.append(re.rexpr);
         i += 1;
