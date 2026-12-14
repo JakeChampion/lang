@@ -726,6 +726,9 @@ push (`arr_push`) also grows its array in place or returns a new box. A push
 onto a box, or onto a value that a test found to be that box, gives a twin
 of that box. A store of null can clear the slot that the box was read from.
 Then the unit of the slot goes to the value that is the box on that path. A
+load that the shell release of its box takes already holds the unit of its
+slot. Thus a store of null into that slot hands it no second unit
+(`shell_child`, `TestSelfHostRcCertifyVerdictDeathTakesOneUnit`). A
 load and a store name one array slot when their indices have one base and
 one constant offset, or are two constants that are equal (`index_key`). A
 copy and an add or subtract of a constant lead to the base, so `j - 1` and
