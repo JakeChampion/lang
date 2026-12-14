@@ -962,8 +962,7 @@ function tested(w: Walk, cond: i32): Tested {
   return Tested { word: word, on_true: ins.ir_kind == ir.K_NE };
 }
 
-function cond_of(w: Walk, regions: i32[][], cond: i32, with_tokens: boolean): Cond {
-  let t = tested(w, cond);
+function cond_of(w: Walk, regions: i32[][], t: Tested, with_tokens: boolean): Cond {
   if (t.word < 0) {
     return no_cond();
   }
@@ -1003,7 +1002,7 @@ function regions_round(w: Walk, own rg: Regions, dom: ssadeps.Dom, reach: boolea
   for bi in 0..w.f.blocks.len() {
     let t = w.f.blocks[bi].term;
     if (reach[bi] && t.kind_tag == ssa.TERM_BRIF && t.t != t.f) {
-      let c = cond_of(w, rg.roots, t.cond, with_tokens);
+      let c = cond_of(w, rg.roots, split_test(w, bi), with_tokens);
       let arm = w.at[t.f];
       if (c.on_true) {
         arm = w.at[t.t];
@@ -1031,7 +1030,7 @@ function each_edge_tests(w: Walk, regions: i32[][], arm: i32, root: i32, with_to
     if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
       return false;
     }
-    let c = cond_of(w, regions, t.cond, with_tokens);
+    let c = cond_of(w, regions, split_test(w, pb), with_tokens);
     let taken = w.at[t.f];
     if (c.on_true) {
       taken = w.at[t.t];
@@ -1958,6 +1957,12 @@ function splits_of(w: Walk): Splits {
     }
   }
   return Splits { word: word, on_true: on_true, to: to, returns: returns };
+}
+
+// The test at the end of block `bi`, as splits_of found it. The word is -1
+// where the block does not end in a two-way branch.
+function split_test(w: Walk, bi: i32): Tested {
+  return Tested { word: w.splits.word[bi], on_true: w.splits.on_true[bi] };
 }
 
 function boxed_token(w: Walk, boxed: boolean[], v: i32): boolean {
@@ -3753,7 +3758,7 @@ function join_key(w: Walk, bi: i32): i32 {
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return -1;
   }
-  let ts = tested(w, t.cond);
+  let ts = split_test(w, d);
   if (ts.word < 0 || w.derived[ts.word]) {
     return -1;
   }
@@ -3779,7 +3784,7 @@ function edge_sides(w: Walk, b: ssa.SBlock, n: i32, p: Progress): i32[] {
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return none;
   }
-  let ts = tested(w, t.cond);
+  let ts = split_test(w, d);
   let out: i32[] = [];
   for pid in b.preds {
     let pb = w.at[pid];
@@ -4762,7 +4767,7 @@ function token_side_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progre
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return p;
   }
-  let ts = tested(w, t.cond);
+  let ts = split_test(w, bi);
   if (ts.word < 0) {
     return p;
   }
@@ -4922,7 +4927,7 @@ function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return false;
   }
-  let ts = tested(w, t.cond);
+  let ts = split_test(w, bi);
   if (ts.word < 0 || w.derived[ts.word]) {
     return false;
   }
@@ -4974,7 +4979,7 @@ function token_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
     return false;
   }
-  let ts = tested(w, t.cond);
+  let ts = split_test(w, bi);
   if (ts.word < 0 || sid == t.t != ts.on_true) {
     return false;
   }
@@ -5547,11 +5552,8 @@ function acyclic(w: Walk, order: i32[]): boolean {
   return true;
 }
 
-function token_word(w: Walk, t: ssa.STerm): i32 {
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
-    return -1;
-  }
-  let ts = tested(w, t.cond);
+function token_word(w: Walk, bi: i32): i32 {
+  let ts = split_test(w, bi);
   if (ts.word < 0 || token_root(w, w.regions, ts.word) < 0) {
     return -1;
   }
@@ -5562,7 +5564,7 @@ function tested_tokens(w: Walk, reach: boolean[]): i32[] {
   let out: i32[] = [];
   for bi in 0..w.f.blocks.len() {
     if (reach[bi]) {
-      let tok = token_word(w, w.f.blocks[bi].term);
+      let tok = token_word(w, bi);
       if (tok >= 0 && util.index_of_i32(out, tok) < 0) {
         out = out.append(tok);
       }
@@ -5813,7 +5815,7 @@ function drop_arm(w: Walk, own pr: Pruned, pb: i32, sid: i32, box: i32, zero: bo
     if (at >= 0 && at < w.openers[pb].len() && w.at[w.openers[pb][at]] >= 0) {
       let ob = w.at[w.openers[pb][at]];
       let t = w.f.blocks[ob].term;
-      let c = cond_of(w, w.regions, t.cond, true);
+      let c = cond_of(w, w.regions, tested(w, t.cond), true);
       if (t.kind_tag == ssa.TERM_BRIF && c.root == box) {
         let arm = t.f;
         if (c.on_true) {
