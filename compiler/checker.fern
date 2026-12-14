@@ -47708,7 +47708,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   }
   out = lit_settled_whole_args(c, s, out);
   for i in 0..c.args.len() {
-    if (i < gwants.len() && settled_number(gwants[i])) {
+    if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s)))) {
       out = lit_demand(c.args[i], gwants[i], s, out);
     } else if (i < pts.len()) {
       out = lit_demand(c.args[i], pts[i], s, out);
@@ -47848,11 +47848,26 @@ function all_settled_types(ts: typeinfo.Type[]): boolean {
   return true;
 }
 
+// typed_place is true for a read of a local, a field or an element. Its type
+// does not come from a literal default.
+function typed_place(e: ast.Expr): boolean {
+  if let ast.ExprFieldAccess(fa) = e {
+    return typed_place(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return typed_place(ix.array);
+  }
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  return false;
+}
+
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
     if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
-      if (settled_number(at)) {
+      if (settled_number(at) || settled_type(at) && typed_place(c.args[k])) {
         return at;
       }
     }

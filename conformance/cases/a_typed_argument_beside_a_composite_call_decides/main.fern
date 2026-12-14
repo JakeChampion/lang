@@ -1,0 +1,38 @@
+struct Box[T] {
+  v: T
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function mk[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function two[T](a: T, b: T): Box[T] {
+  return Box { v: a };
+}
+
+function pick[T](a: T, b: T): T {
+  return a;
+}
+
+function main(): void {
+  let b: Box[u8] = mk(3);
+  let v = pick(mk(250), b);
+  print(v.v + 10);
+  let w = two(b, mk(250));
+  print(w.v.v + 10);
+  let u = two(mk(250), b);
+  print(u.v.v + 10);
+  let tenth: f32 = 0.1;
+  let f: Box[f32] = mk(1.5);
+  let g = pick(mk(0.1), f);
+  print(g.v == tenth);
+  let x: (u8, i32) = (1, 2);
+  let y = pick(id((250, 1)), x);
+  print(y.0 + 10);
+  let z = pick(mk(id(250)), b);
+  print(z.v + 10);
+}
