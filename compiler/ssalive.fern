@@ -237,6 +237,7 @@ function named_with(own named: boolean[], value: i32, dependencies: i32[][]): bo
   return named;
 }
 
+@inline
 function exposed(own up: i32[], def_b: i32[], def_k: i32[], bi: i32, k: i32, value: i32, dependencies: i32[][]): i32[] {
   if (value < 0) {
     return up;

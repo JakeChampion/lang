@@ -172,7 +172,7 @@ function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[]): Across {
     }
   }
   if (!spread) {
-    return Across { reads: [], at: [], slots: Slots { head: [], next: [] }, dom: ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] } };
+    return Across { reads: [], at: [], slots: Slots { head: [], next: [] }, dom: ssadeps.no_dom() };
   }
   return Across { reads: reads, at: at, slots: read_slots(reads), dom: ssadeps.dominates(g) };
 }

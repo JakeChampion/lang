@@ -298,9 +298,9 @@ function main(): i32 {
     // A record instance with type arguments is found in the schema table by
     // its whole type, arguments included, so it lowers as a plain record does.
     let wideType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [wide] });
-    let wideSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideType, fields: [semrecords.Field { name: "xs", ty: f.result }] };
+    let wideSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideType, fields: [semrecords.Field { name: "xs", ty: f.result }], checked: false };
     let recordType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] });
-    let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result }] };
+    let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result }], checked: false };
     let recordGraph = ssa.SFunc { name: "record", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
     let genericFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, wideType], params: [f.result], result: wideType, records: semrecords.records_of([wideSchema]), enums: [], calls: [] };
@@ -311,7 +311,7 @@ function main(): i32 {
     // fields, and an array of scalars has no element to visit, so it needs its
     // own box released and nothing more.
     let wideField = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result },
-        semrecords.Field { name: "ns", ty: wide }] };
+        semrecords.Field { name: "ns", ty: wide }], checked: false };
     let wideFieldFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [recordType], params: [recordType], result: recordType, records: semrecords.records_of([wideField]), enums: [], calls: [] };
     let wideFieldPlan = ssaunits.plan(wideFieldFunc, [2], ssaunits.no_view());
     if (!wideFieldPlan.ok) { eprint(wideFieldPlan.why); return 9; }
@@ -327,7 +327,7 @@ function main(): i32 {
     let enumGraph = ssa.SFunc { name: "enum", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let wideEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] },
-        semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.layout_variant() };
+        semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.layout_variant(), checked: false };
     let wideEnumFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.records_of([wideSchema]), enums: [wideEnum], calls: [] };
     let wideEnumPlan = ssaunits.plan(wideEnumFunc, [2], ssaunits.no_view());
     if (!wideEnumPlan.ok) { eprint(wideEnumPlan.why); return 13; }
@@ -336,7 +336,7 @@ function main(): i32 {
         semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wide }] }] };
     let walkableEnumFunc = ssasem.Func { ...wideEnumFunc, enums: [walkableEnum] };
     if (!legacy_lower(ssarc.lower(walkableEnumFunc, [2], ssaunits.plan(walkableEnumFunc, [2], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 59; }
-    let arrayEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] }], layout: semrecords.layout_variant() };
+    let arrayEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] }], layout: semrecords.layout_variant(), checked: false };
     let enumFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.no_records(), enums: [arrayEnum], calls: [] };
     let enumPlan = ssaunits.plan(enumFunc, [2], ssaunits.no_view());
     if (!enumPlan.ok) { eprint(enumPlan.why); return 15; }
@@ -346,7 +346,7 @@ function main(): i32 {
     // releases the whole value through a second one. The pair calls each other,
     // which is what makes the descent finite.
     let selfType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Node", args: [] });
-    let selfSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: selfType, fields: [semrecords.Field { name: "kid", ty: selfType }] };
+    let selfSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: selfType, fields: [semrecords.Field { name: "kid", ty: selfType }], checked: false };
     let selfGraph = ssa.SFunc { name: "cycle", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
     let selfFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [selfType], params: [selfType], result: selfType, records: semrecords.records_of([selfSchema]), enums: [], calls: [] };
@@ -379,7 +379,7 @@ function main(): i32 {
     // A schema with no reference field needs no helper, so none is emitted:
     // a body exists exactly when a call to it does.
     let flatType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Flat", args: [] });
-    let flatSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: flatType, fields: [semrecords.Field { name: "n", ty: typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }) }] };
+    let flatSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: flatType, fields: [semrecords.Field { name: "n", ty: typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }) }], checked: false };
     let flatFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [flatType], params: [flatType], result: flatType, records: semrecords.records_of([flatSchema]), enums: [], calls: [] };
     if (ssarc.drop_helpers(flatFunc, ssasem.contracts_of([]), irtables.struct_tab_empty()).len() != 0) { return 24; }
     // Two functions that both name one type produce its helpers once: the
@@ -411,7 +411,7 @@ function main(): i32 {
     if (releases != 1) { return 199; }
     let i32ty: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
     let boxOnly: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "BoxOnly", args: [] });
-    let boxOnlySchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: boxOnly, fields: [semrecords.Field { name: "n", ty: i32ty }] };
+    let boxOnlySchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: boxOnly, fields: [semrecords.Field { name: "n", ty: i32ty }], checked: false };
     // A length reads its receiver and hands back an i32 that owns nothing: an
     // array selects arr_len, a string str_len, and a receiver that is neither
     // is not a counted container this can read at all.
@@ -495,7 +495,7 @@ function main(): i32 {
     // on the identity arm. The same graph with a second read of the appended
     // field after the push is refused, and takes the retain-then-copy form.
     let growType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Grow", args: [] });
-    let growSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: growType, fields: [semrecords.Field { name: "xs", ty: f.result }, semrecords.Field { name: "n", ty: i32ty }] };
+    let growSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: growType, fields: [semrecords.Field { name: "xs", ty: f.result }, semrecords.Field { name: "n", ty: i32ty }], checked: false };
     let growGraph = ssa.SFunc { name: "grow", nparams: 2, nvals: 6, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
@@ -769,7 +769,7 @@ function main(): i32 {
     let f64ty: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
     let wideRec: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Wide", args: [] });
     let wideRecSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRec, fields: [semrecords.Field { name: "d", ty: f64ty },
-        semrecords.Field { name: "s", ty: strTy }] };
+        semrecords.Field { name: "s", ty: strTy }], checked: false };
     let wideFunc = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropGraph, values: [wideRec, i32ty], params: [wideRec], result: i32ty,
         records: semrecords.records_of([wideRecSchema]), enums: [], calls: [] };
     let widePlan = ssaunits.plan(wideFunc, [3], ssaunits.no_view());
@@ -951,7 +951,7 @@ function main(): i32 {
     // A record's field width comes from its declaration, which construction
     // must resolve even though the drop walk never reads scalar fields.
     let wide64Ty: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Wide64", args: [] });
-    let wide64Schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wide64Ty, fields: [semrecords.Field { name: "n", ty: i64ty }] };
+    let wide64Schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wide64Ty, fields: [semrecords.Field { name: "n", ty: i64ty }], checked: false };
     let wide64Graph = ssa.SFunc { name: "mkwide", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
@@ -973,7 +973,7 @@ function main(): i32 {
     // A variant resolves within its own enum: two enums declare W here, and
     // the by-name answer is the first-declared one's, whose payload is narrow.
     let spanTy: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Span", args: [] });
-    let spanEnum = semrecords.Enum { views: false, nests_func: false, ty: spanTy, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: i64ty }] }], layout: semrecords.layout_variant() };
+    let spanEnum = semrecords.Enum { views: false, nests_func: false, ty: spanTy, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: i64ty }] }], layout: semrecords.layout_variant(), checked: false };
     let spanGraph = ssa.SFunc { name: "mkspan", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
@@ -1182,7 +1182,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_get(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let optEnum = semrecords.Enum { views: false, nests_func: false, ty: optI32Ty, variants: [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "__ev", ty: i32ty }] },
-        semrecords.Variant { name: "None", fields: [] }], layout: semrecords.layout_option() };
+        semrecords.Variant { name: "None", fields: [] }], layout: semrecords.layout_option(), checked: false };
     let getMap = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: getGraph, values: [intMapTy, i32ty, optI32Ty], params: [intMapTy, i32ty], result: optI32Ty, records: semrecords.no_records(), enums: [optEnum], calls: [] };
     let getPlan = ssaunits.plan(getMap, [3, 1], ssaunits.no_view());
     if (!getPlan.ok) { eprint(getPlan.why); return 184; }
@@ -1339,7 +1339,7 @@ function rec_type(): typeinfo.Type { return typeinfo.TypeStruct(typeinfo.TypeStr
 function token_func(split: boolean): ssasem.Func {
     let i: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
     let t: typeinfo.Type = rec_type();
-    let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: t, fields: [semrecords.Field { name: "a", ty: i }] };
+    let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: t, fields: [semrecords.Field { name: "a", ty: i }], checked: false };
     let p0 = inst(6, 0, [], 0);
     let mk1 = inst(ssasem.record_new(), 1, [0], 0);
     let get = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [1], imm: 0, str: "a", counted: false };
