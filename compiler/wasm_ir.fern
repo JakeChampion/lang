@@ -643,7 +643,7 @@ pub function const_agg_values(cache: irtables.LowerResult[]): string[] {
 }
 
 function answers_empty_bytes(o: ir.Op): boolean {
-  return o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT || o.kind_tag == ir.K_CALL_DIRECT && (o.str == "__fern_bytes_owned" || o.str == "__fern_bytes_range");
+  return o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT || o.kind_tag == ir.K_ARR_SLICE || o.kind_tag == ir.K_CALL_DIRECT && (o.str == "__fern_bytes_owned" || o.str == "__fern_bytes_range");
 }
 
 function intern_const_agg(vals: util.NameIndex, packed: string): util.NameIndex {
@@ -7860,13 +7860,22 @@ pub function eprint_str_helper(): string {
   return o;
 }
 
-pub function arr_slice_helper(): string {
+// A slice of no elements is the shared empty constant, when the module has one.
+function empty_slice(empty: i32): string {
+  if (empty < 0) {
+    return "";
+  }
+  return "    (if (i32.eqz (local.get $n)) (then (return (i32.const " + util.i32_to_string(empty) + "))))\n";
+}
+
+pub function arr_slice_helper(empty: i32): string {
   let o = "";
   o += "  (func $__fern_arr_slice (param $a i32) (param $start i32) (param $end i32) (result i32)\n";
   o += "    (local $n i32) (local $na i32) (local $i i32)\n";
   o += "    (if (i32.gt_u (local.get $end) (i32.load (local.get $a))) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (if (i32.gt_u (local.get $start) (local.get $end)) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (local.set $n (i32.sub (local.get $end) (local.get $start)))\n";
+  o += empty_slice(empty);
   o += "    (local.set $na (call $__fern_arr_elems (local.get $n) (i32.const 4)))\n";
   o += "    (i32.store (local.get $na) (local.get $n))\n";
   o += "    (i32.store (i32.add (local.get $na) (i32.const 4)) (local.get $n))\n";
@@ -10114,13 +10123,14 @@ pub function rc_runtime_helpers(heap_base: i32, san: boolean): string {
   return o;
 }
 
-pub function arr_slice8_helper(): string {
+pub function arr_slice8_helper(empty: i32): string {
   let o = "";
   o += "  (func $__fern_arr_slice8 (param $a i32) (param $start i32) (param $end i32) (result i32)\n";
   o += "    (local $n i32) (local $na i32) (local $i i32)\n";
   o += "    (if (i32.gt_u (local.get $end) (i32.load (local.get $a))) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (if (i32.gt_u (local.get $start) (local.get $end)) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (local.set $n (i32.sub (local.get $end) (local.get $start)))\n";
+  o += empty_slice(empty);
   o += "    (local.set $na (call $__fern_arr_elems (local.get $n) (i32.const 8)))\n";
   o += "    (i32.store (local.get $na) (local.get $n))\n";
   o += "    (i32.store (i32.add (local.get $na) (i32.const 4)) (local.get $n))\n";
@@ -10245,7 +10255,7 @@ pub function arr_concat_helper(): string {
 }
 
 // The slice of an array of `stride`-byte elements whose runtime names end in `sfx`.
-pub function arr_slice_packed_helper(sfx: string, stride: i32): string {
+pub function arr_slice_packed_helper(sfx: string, stride: i32, empty: i32): string {
   let st = util.i32_to_string(stride);
   let o = "";
   o = o + "  (func $__fern_arr_slice" + sfx + " (param $a i32) (param $start i32) (param $end i32) (result i32)\n";
@@ -10253,6 +10263,7 @@ pub function arr_slice_packed_helper(sfx: string, stride: i32): string {
   o += "    (if (i32.gt_u (local.get $end) (i32.load (local.get $a))) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (if (i32.gt_u (local.get $start) (local.get $end)) (then (call $__fern_abort_slice) (unreachable)))\n";
   o += "    (local.set $n (i32.sub (local.get $end) (local.get $start)))\n";
+  o += empty_slice(empty);
   o = o + "    (local.set $na (call $__fern_arr_elems (local.get $n) (i32.const " + st + ")))\n";
   o += "    (i32.store (local.get $na) (local.get $n))\n";
   o += "    (i32.store offset=4 (local.get $na) (local.get $n))\n";
@@ -11390,16 +11401,16 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(str_lines_helper());
   }
   if (need(needs, "@uses_arr_slice")) {
-    parts = parts.append(arr_slice_helper());
+    parts = parts.append(arr_slice_helper(empty));
   }
   if (need(needs, "@uses_arr_slice8")) {
-    parts = parts.append(arr_slice8_helper());
+    parts = parts.append(arr_slice8_helper(empty));
   }
   if (need(needs, "@uses_arr_slice_u8")) {
-    parts = parts.append(arr_slice_packed_helper("_u8", 1));
+    parts = parts.append(arr_slice_packed_helper("_u8", 1, empty));
   }
   if (need(needs, "@uses_arr_slice_u16")) {
-    parts = parts.append(arr_slice_packed_helper("_u16", 2));
+    parts = parts.append(arr_slice_packed_helper("_u16", 2, empty));
   }
   let needs_arr_push = need(needs, "arr_push") || need(needs, "arr_push_owned") || need_dir_list(needs);
   let split_emits_push = need(needs, "str_split") || need(needs, "@uses_str_lines");
