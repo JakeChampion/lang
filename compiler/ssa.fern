@@ -8683,7 +8683,8 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
   let used = __alloc_bool(f.blocks.len());
   let gone = __alloc_bool(f.blocks.len());
   let blocks = f.blocks;
-  let nvals = f.nvals;
+  // The blocks that take a fused compare, in the order of its value.
+  let fused: i32[] = [];
   for bi in 0..f.blocks.len() {
     let b = blocks[bi];
     if (used[bi] || b.term.kind_tag != TERM_BRIF || b.term.t == b.term.f) {
@@ -8710,14 +8711,15 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
     if (fail != exit || pass == exit || pp < 0 || ep < 0 || pp == bi || pp == tp || !same_edge_values(blocks[ep], b.id, t.id)) {
       continue;
     }
-    let insts = b.insts.concat(t.insts).append(binary_inst(nvals, [high.value, high.bound], high.width, high.kind));
-    blocks = blocks.with(bi, SBlock { ...b, insts: insts, term: t_brif(nvals, pass, exit) });
+    let v = f.nvals + fused.len();
+    let insts = b.insts.concat(t.insts).append(binary_inst(v, [high.value, high.bound], high.width, high.kind));
+    blocks = blocks.with(bi, SBlock { ...b, insts: insts, term: t_brif(v, pass, exit) });
     blocks = blocks.with(pp, SBlock { ...blocks[pp], preds: renamed_pred(blocks[pp].preds, t.id, b.id) });
     used = used.with(bi, true).with(tp, true).with(pp, true);
     gone = gone.with(tp, true);
-    nvals += 1;
+    fused = fused.append(bi);
   }
-  if (nvals == f.nvals) {
+  if (fused.len() == 0) {
     return f;
   }
   let kept: SBlock[] = [];
@@ -8726,7 +8728,7 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
       kept = kept.append(blocks[i]);
     }
   }
-  let g = SFunc { ...f, blocks: kept, nvals: nvals };
+  let g = SFunc { ...f, blocks: kept, nvals: f.nvals + fused.len() };
   return prune_dead(SFunc { ...g, blocks: refreshed_preds(g) });
 }
 
