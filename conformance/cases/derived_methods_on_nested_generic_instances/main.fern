@@ -1,0 +1,27 @@
+// A derived method on a generic instance calls the derived method of each
+// type argument, through a struct in an enum and an enum in a struct. An
+// instance whose argument lacks a trait still has the other derived methods:
+// Box[i32[]] has Eq but no Debug.
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Debug)
+struct Box[T] {
+  v: T,
+}
+
+@derive(cmp.Eq, cmp.Debug)
+enum Opt[T] {
+  Has(T),
+  Nope,
+}
+
+function main(): void {
+  let a: Box[Opt[i64]] = Box { v: Opt.Has(3) };
+  let b: Opt[Box[string]] = Opt.Has(Box { v: "s" });
+  let c: Opt[i32[]] = Opt.Has([1, 2]);
+  let d = Box { v: Box { v: [1] } };
+  print(a.to_debug());
+  print(b.to_debug());
+  print((a == a).to_string() + " " + (b == b).to_string() + " " + (c == c).to_string() + " " + (d == d).to_string());
+  print((c == Opt.Nope).to_string() + " " + (d == Box { v: Box { v: [2] } }).to_string());
+}
