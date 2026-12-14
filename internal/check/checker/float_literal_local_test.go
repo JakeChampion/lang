@@ -789,3 +789,28 @@ func TestLambdaLiteralResultFollowsTheCall(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaLiteralResultFollowsANestedCall(t *testing.T) {
+	const pre = "function apply[T](f: () => T): T { return f(); }\nfunction id[T](x: T): T { return x; }\nfunction run(f: () => u8): u8 { return f(); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"lambda returns a lambda call", "let y: u8 = apply(() => apply(() => 3)); print(y);", ""},
+		{"untyped lambda returns a lambda call", "let z = apply(() => apply(() => 3)); let y: u8 = z; print(y);", ""},
+		{"lambda returns a generic call", "let y: u8 = apply(() => id(3)); print(y);", ""},
+		{"generic call of a lambda call", "let y: u8 = id(apply(() => 3)); print(y);", ""},
+		{"lambda returns a sum with a call", "let y: u8 = apply(() => id(3) + 1); print(y);", ""},
+		{"function-typed parameter", "print(run(() => id(3)));", ""},
+		{"lambda returns a lambda call out of range", "let y: u8 = apply(() => apply(() => 300)); print(y);", "E047"},
+		{"lambda returns a generic call out of range", "let y: u8 = apply(() => id(300)); print(y);", "E047"},
+		{"generic call of a lambda call out of range", "let y: u8 = id(apply(() => 300)); print(y);", "E047"},
+		{"function-typed parameter out of range", "print(run(() => id(300)));", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

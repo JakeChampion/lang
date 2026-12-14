@@ -67,6 +67,7 @@ a_generic_struct_literal_takes_the_float_field_of_its_declared_type 0
 a_handler_fans_out_on_its_scheduler                  2
 a_lambda_follows_the_literal_local_it_reads          0
 a_lambda_keeps_a_written_result_that_its_body_widens_to 0
+a_lambda_literal_result_follows_a_nested_call        0
 a_lambda_literal_result_follows_the_call             0
 a_lambda_question_mark_binds_the_error_type          0
 a_lambda_result_follows_a_generic_call               0

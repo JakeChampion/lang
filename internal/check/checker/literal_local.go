@@ -2244,7 +2244,7 @@ func (c *checker) settleLitReturns(fn *ast.FuncDecl) {
 func (c *checker) openLitReturn(fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 	nt, isInt := fn.ReturnType.(ast.NumberType)
 	ft, isFloat := fn.ReturnType.(ast.FloatType)
-	if !(isInt && nt.Polymorphic || isFloat && ft.Polymorphic) || c.litLocalOf == nil {
+	if !(isInt && nt.Polymorphic || isFloat && ft.Polymorphic) || c.litLocalOf == nil && c.litCalls == nil {
 		return nil, nil
 	}
 	var vals []ast.Expr

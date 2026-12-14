@@ -45858,12 +45858,22 @@ function lit_keyed(s: Scope, st: LitInfer): Scope {
   return Scope { ...s, lit_keys: st.keys };
 }
 
-// lit_seed_lambda_args infers the body of each lambda argument of the call e.
+// lit_seed_lambda_args infers the body of each lambda argument of the call e,
+// and of each call in an argument or an operand of e.
 function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprUnary(u) = e {
+    return lit_seed_lambda_args(u.operand, s, st);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_seed_lambda_args(b.right, s, lit_seed_lambda_args(b.left, s, st));
+  }
   let ast.ExprCall(c) = e else {
     return st;
   };
   let out = st;
+  for a in c.args {
+    out = lit_seed_lambda_args(a, s, out);
+  }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
     if let ast.ExprLambda(_) = a {
@@ -45890,12 +45900,17 @@ function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
 // then follows the type the call settles, and the rewrite writes it as the
 // result type of lm.
 function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
-  if (lm.ret_type.len() > 0 || lit_lambda_ids(lm, s, st.keys).len() > 0 || !lit_literal_returns(lm.body)) {
+  if (lm.ret_type.len() > 0 || lit_lambda_ids(lm, s, st.keys).len() > 0 || !lit_literal_returns_in(lm.body, s)) {
     return st;
   }
   let k = st.parent.len();
   st = lit_new(st, lit_lambda_site(lm));
-  if (body_leaf_any(lm.body, float_literal_tree)) {
+  let float = false;
+  for v in lit_returned_values(lm.body, []) {
+    float = float || float_literal_tree(v) || lit_call_float(v, s);
+    st = lit_call_literals(v, s, st, k);
+  }
+  if (float) {
     st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
   }
   return st;
@@ -45911,6 +45926,39 @@ function lit_literal_returns(stmts: ast.Stmt[]): boolean {
     }
   }
   return values.len() > 0;
+}
+
+// lit_literal_returns_in is lit_literal_returns that also takes a generic
+// call of literals, such as `id(3)`, as a literal tree.
+function lit_literal_returns_in(stmts: ast.Stmt[], s: Scope): boolean {
+  let values = lit_returned_values(stmts, []);
+  for v in values {
+    if (!lit_literal_value(v, s)) {
+      return false;
+    }
+  }
+  return values.len() > 0;
+}
+
+function lit_literal_value(v: ast.Expr, s: Scope): boolean {
+  if (wide_int_tree(v)) {
+    return false;
+  }
+  if (int_literal_tree(v) || float_literal_tree(v)) {
+    return true;
+  }
+  if let ast.ExprCall(c) = v {
+    if (parser.is_value_block(c)) {
+      return false;
+    }
+    for a in c.args {
+      if (!lit_literal_value(a, s) && !float_literal_tree(a)) {
+        return false;
+      }
+    }
+  }
+  let (seed, ids) = lit_seed_tree(v, s, []);
+  return seed && ids.len() == 0;
 }
 
 // lit_returned_values is the values that stmts return, in the statements
@@ -47374,9 +47422,6 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   }
   let out = lit_init(c.callee, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st)));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
-  for arg in c.args {
-    out = lit_seed_lambda_args(arg, s, out);
-  }
   let reads = false;
   let ks = lit_keyed(s, out);
   for arg in c.args {
