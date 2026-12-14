@@ -7,18 +7,28 @@ Usage: emulator_check.py APK HOST OUT_DIR
 HOST is the program of examples/remote/remote_host.fern, built for this
 computer. The emulator reaches the 127.0.0.1 of this computer at 10.0.2.2.
 
-The check starts the host for one session and starts the app with an
-invite: the address, the port, the public key and the pairing secret of
-the host. It requires the
-session line of the app with the public key of the host, the stream line,
-and 30 pictures. It requires the picture of the capture source on the
-screen: a column of grey that gets lighter from top to bottom, and the
-white bar. It taps the middle of the picture and presses the key A. Then
-the back key closes the app, and the check requires that the host recorded
-the pairing, the press and the release of the primary button near the
-middle of its display, and the key, and that the host stopped. It fails on
-a crash in logcat.
-OUT_DIR gets the frames, logcat and the output of the host.
+The check runs the app three times, and stops it after each run.
+
+1. It starts a second host for one session, and starts the app with an
+   invite that has the secret of the second host and the key of the
+   first host. The app must find the wrong key and end the session
+   before the pairing is complete. The second host must record no
+   pairing, and must stop while the app still runs.
+2. It starts the app with the invite of the first host: the address, the
+   port, the public key and the pairing secret. It requires a pairing,
+   the session line of the app with the public key of the host, the
+   line of the kept host, the stream line, and 30 pictures. It requires
+   the picture of the capture source on the screen: a column of grey
+   that gets lighter from top to bottom, and the white bar. It taps the
+   middle of the picture and presses the key A.
+3. It starts the app with the same invite again. The app must connect
+   to the kept host with no pairing and get the stream.
+
+The first host serves two sessions. The check requires that it recorded
+one pairing, two sessions, the press and the release of the primary
+button near the middle of its display, and the key, and that it stopped.
+It fails on a crash in logcat.
+OUT_DIR gets the frames, logcat and the output of the hosts.
 """
 
 from pathlib import Path
@@ -34,6 +44,8 @@ from emulator import adb, crashes, fail, failures, finish, logcat, screen, wait_
 PACKAGE = "dev.fern.remote"
 HOST_KEY = "02" * 32
 SECRET = "ab" * 32
+OTHER_KEY = "03" * 32
+OTHER_SECRET = "cd" * 32
 # The bar and the grey column each cover some hundreds of rows on a screen.
 MIN_ROWS = 100
 MIN_GREYS = 50
@@ -100,26 +112,81 @@ def check_input(log):
         fail("the host did not get the key A")
 
 
+def check_sessions(log, pairings, sessions):
+    """Records a failure when the log of a host does not have `pairings`
+    pairings and `sessions` ended sessions."""
+    if log.count("paired ") != pairings:
+        fail(f"the host recorded {log.count('paired ')} pairings, not {pairings}")
+    if log.count("ended ") != sessions:
+        fail(f"the host recorded {log.count('ended ')} sessions, not {sessions}")
+
+
+def start(invite, logs):
+    """Clears logcat after it adds it to `logs`, and starts the app with
+    `invite`."""
+    logs.append(logcat())
+    adb("logcat", "-c")
+    # The shell of the device reads the command, so the text has quotes.
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity",
+        "-e", "invite", shlex.quote(invite))
+    if not wait_for(r"remote: window \d+x\d+"):
+        fail("no window line from the app in logcat")
+
+
+def stop():
+    """Closes the app with the back key and stops its process."""
+    adb("shell", "input", "keyevent", "4")
+    if not wait_for(r"remote: destroyed after \d+ pictures"):
+        fail("the back key did not close the app")
+    adb("shell", "am", "force-stop", PACKAGE)
+
+
+def wrong_key(host_bin, out, public, logs):
+    """Runs the app against a second host that does not have the key of
+    the invite."""
+    other = subprocess.Popen([host_bin, "127.0.0.1", "0", OTHER_KEY, OTHER_SECRET, "1"], stdout=subprocess.PIPE, text=True)
+    try:
+        port = line(other, "listening")
+        line(other, "key")
+        start(f"fern-remote:1?host=10.0.2.2&port={port}&key={public}&secret={OTHER_SECRET}", logs)
+        if not wait_for(r"remote: the host does not have the key of the invite"):
+            fail("the app did not find the wrong key of the host")
+        try:
+            rest, _ = other.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            fail("the app did not end the session with the wrong host at once")
+            other.kill()
+            rest, _ = other.communicate()
+        Path(out, "other-host.txt").write_text(rest)
+        check_sessions(rest, 0, 1)
+        stop()
+    finally:
+        if other.poll() is None:
+            other.kill()
+
+
 def main(apk, host_bin, out):
     subprocess.run(["mkdir", "-p", out], check=True)
-    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "1"], stdout=subprocess.PIPE, text=True)
+    logs = []
+    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "2"], stdout=subprocess.PIPE, text=True)
     try:
         port = line(host, "listening")
         public = line(host, "key")
         adb("install", "-r", apk)
-        adb("logcat", "-c")
-        invite = f"fern-remote:1?host=10.0.2.2&port={port}&key={public}&secret={SECRET}"
-        # The shell of the device reads the command, so the text has quotes.
-        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity",
-            "-e", "invite", shlex.quote(invite))
+        adb("shell", "pm", "clear", PACKAGE)
+        wrong_key(host_bin, out, public, logs)
 
-        if not wait_for(r"remote: window \d+x\d+"):
-            fail("no window line from the app in logcat")
+        invite = f"fern-remote:1?host=10.0.2.2&port={port}&key={public}&secret={SECRET}"
+        start(invite, logs)
+        if not wait_for(r"remote: pairing"):
+            fail("the app did not pair with the host")
         m = wait_for(r"remote: session with host ([0-9a-f]{64})")
         if not m:
             fail("the app did not open a session")
         elif m.group(1) != public:
             fail("the app has a different host key from the key of the host")
+        if not wait_for(r"remote: kept 1 hosts"):
+            fail("the app did not keep the host")
         if not wait_for(r"remote: stream 320x200"):
             fail("the app did not get the stream of the host")
         if not wait_for(r"remote: picture \d+ shown (3\d|[4-9]\d|\d{3,}) at", timeout=60):
@@ -134,10 +201,16 @@ def main(apk, host_bin, out):
         adb("shell", "input", "tap", str(width // 2), str(height // 2))
         adb("shell", "input", "keyevent", "KEYCODE_A")
         time.sleep(2)
+        stop()
 
-        adb("shell", "input", "keyevent", "4")
-        if not wait_for(r"remote: destroyed after \d+ pictures"):
-            fail("the back key did not close the app")
+        start(invite, logs)
+        if not wait_for(r"remote: connecting to a kept host"):
+            fail("the app did not connect to the kept host")
+        if not wait_for(r"remote: session with host " + public):
+            fail("the app did not open a session with the kept key")
+        if not wait_for(r"remote: stream 320x200"):
+            fail("the app did not get the stream of the kept host")
+        stop()
         try:
             rest, _ = host.communicate(timeout=20)
         except subprocess.TimeoutExpired:
@@ -145,16 +218,16 @@ def main(apk, host_bin, out):
             host.kill()
             rest, _ = host.communicate()
         Path(out, "host.txt").write_text(rest)
-        if "paired " not in rest or "ended " not in rest:
-            fail("the host did not record the pairing and the end of the session")
-        elif host.returncode != 0:
+        check_sessions(rest, 1, 2)
+        if host.returncode != 0:
             fail(f"the host stopped with status {host.returncode}")
         check_input(rest)
     finally:
         if host.poll() is None:
             host.kill()
 
-    log = logcat()
+    logs.append(logcat())
+    log = "".join(logs)
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
     for found in crashes(log):

@@ -4,20 +4,27 @@ The Android client of the remote desktop of #19780. It runs in
 `android.app.NativeActivity`, so the app has no Java source. Its sockets,
 its handshake and its video decoder are Fern code.
 
-- `app.fern` is the app. It reads the host or an invite from the Intent that starts it,
-  pairs with the host, and draws each picture on the window. The picture
-  keeps its shape. The back key closes the app.
+- `app.fern` is the app. It reads the host or an invite from the Intent
+  that starts it, connects to the host, and draws each picture on the
+  window. The picture keeps its shape. A tap of three fingers shows the
+  keyboard of the phone, and the back key hides it. When the keyboard does
+  not show, the back key closes the app.
 - `screen.fern` puts the picture in the window.
 - `input.fern` makes input messages. A finger on the picture moves the
   pointer of the host there. A tap clicks the primary button, and a move of
   more than 16 pixels holds it down. Two fingers that move scroll, and a tap
   of two fingers clicks the secondary button. A key of a keyboard goes to
   the host as its USB HID usage. The character of a key with no usage goes
-  as text.
+  as text. When the text of the keyboard of the phone changes, Backspace
+  removes each character after the common start of the old and the new
+  text. Then the rest of the new text goes as text. A new line goes as
+  Enter, and the action key of the keyboard is Enter.
 - `settings.fern` reads the settings of the connection and starts the
-  pairing.
+  session: a pairing, or a connection to a kept host.
+- `kept.fern` holds the record of the kept keys, and chooses between a
+  pairing and a connection with no secret.
 
-The three modules have no Android code, and their tests run on the host.
+The four modules have no Android code, and their tests run on the host.
 
 Build the APK and start it against a host on the computer that runs the
 emulator. The emulator reaches the 127.0.0.1 of that computer at 10.0.2.2:
@@ -51,15 +58,43 @@ For a phone, give the host the address of the computer on the local
 network in place of 127.0.0.1, and give the app the same address. These
 keys are examples: a key or a secret must come from a random source.
 
+## Kept keys
+
+After a pairing, the app keeps its private key and the host: its address,
+its port and its public key. The record has 16 hosts at most. The app
+seals the record with an AES-GCM key of the Android Keystore. It writes
+the record to the file `remote-kept` in the directory that Android does
+not copy to a backup.
+
+Each start reads the record:
+
+- An invite finds a kept host by its key, and the extras `host` and
+  `port` find it by its address and its port. The app then connects with
+  no secret.
+- When the session with a kept host ends before it opens, the app pairs
+  again if it has a secret.
+- When the host does not have the key of the invite, the app ends the
+  connection at once and shows the cause. The host keeps its secret, and
+  the app keeps no record of that host.
+
+When the app cannot read the record, it starts with a new key and no
+kept hosts. The cause can be the Keystore, a damaged file, or a record
+that does not open. The app writes the cause to logcat, with no key in
+it.
+
 ## Limits
 
-- The app makes a new key at each start, so each start is a pairing. The
-  host accepts one pairing for each secret.
+- The host for Linux keeps the keys of its clients in memory only. After
+  it starts again, the app must pair again.
 - The app has no middle button. One finger that moves more than 16
   pixels always holds the primary button down, so the pointer cannot move
   with no button down.
-- The app does not show the keyboard of the phone. Keys come from a
-  keyboard that is connected to the phone.
+- The keyboard of the phone sends one Backspace for each Unicode scalar
+  value that it removes. On the host, one Backspace can remove an emoji of
+  more than one scalar value, such as a flag.
+- A change in the middle of the text of the keyboard of the phone removes
+  the text after the change on the host and types it again.
+- The keyboard of the phone can cover a part of the picture.
 - The app steps the session each 4 milliseconds. It does not wait on the
   socket.
 - The app scales the picture on the CPU.
@@ -67,8 +102,13 @@ keys are examples: a key or a secret must come from a random source.
 ## Tests
 
 `TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
-`internal/testing/e2ecompiler` run the three host tests on each target.
+`internal/testing/e2ecompiler` run the four host tests on each target.
 `TestRemoteAndroidLibrary` in `internal/testing/e2e` builds the library for
 the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
 `.github/workflows/android.yml` against a host process on the runner, and
-`test_emulator_check.py` tests the assertions of that check.
+`test_emulator_check.py` tests the assertions of that check. The check
+starts the app three times: with the wrong key of a host, with a pairing,
+and with the kept key. The check does not type with the keyboard of the
+phone: `adb shell input` cannot tap with three fingers, and
+`adb shell input text` sends key events, which the app gets before the
+field of the keyboard.
