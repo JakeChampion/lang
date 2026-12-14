@@ -46792,7 +46792,7 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     }
   }
   if let ast.ExprFieldAccess(fa) = e {
-    let obj = lit_place_type(fa.obj, s);
+    let obj = lit_struct_marked(lit_place_type(fa.obj, s));
     if let typeinfo.TypeTuple(t) = obj {
       if (util.is_all_digits(fa.field)) {
         let i = digit_string_to_i32(fa.field);
@@ -46806,6 +46806,25 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     }
   }
   return t_unknown("not a literal place");
+}
+
+// lit_struct_marked is the struct type of a struct local of literals, with a
+// literal marker for each type argument that only literals give. Each other
+// type argument is unknown.
+function lit_struct_marked(t: typeinfo.Type): typeinfo.Type {
+  let (name, ids) = lit_struct_of(t);
+  if (name.len() == 0) {
+    return t;
+  }
+  let args: typeinfo.Type[] = [];
+  for k in ids {
+    if (k >= 0) {
+      args = args.append(lit_marker(k));
+    } else {
+      args = args.append(t_unknown("struct local argument"));
+    }
+  }
+  return t_struct_g(name, args);
 }
 
 // lit_struct_field_type is the type of the field named field of ts, with the
@@ -47394,6 +47413,12 @@ function lit_part_ids(r: parser.TypeRef, e: ast.Expr, tp: string, s: Scope, ids:
   if let ast.ExprIdent(id) = e {
     return lit_ref_part_ids(r, s.lookup(id.name), tp, ids);
   }
+  if (lit_field_or_index(e)) {
+    let pt = lit_place_type(e, s);
+    if (!is_unknown(pt)) {
+      return lit_ref_part_ids(r, pt, tp, ids);
+    }
+  }
   let parts: ast.Expr[] = [];
   let refs: parser.TypeRef[] = [];
   if (r.array_depth > 0) {
@@ -47449,6 +47474,17 @@ function lit_part_ids(r: parser.TypeRef, e: ast.Expr, tp: string, s: Scope, ids:
   return (true, out);
 }
 
+// lit_field_or_index is true for a field access or an element read.
+function lit_field_or_index(e: ast.Expr): boolean {
+  if let ast.ExprFieldAccess(_) = e {
+    return true;
+  }
+  if let ast.ExprIndex(_) = e {
+    return true;
+  }
+  return false;
+}
+
 // lit_ref_part_ids walks the type reference r beside the type at of a local,
 // and adds the literal group of each part of at where r names tp.
 function lit_ref_part_ids(r: parser.TypeRef, at: typeinfo.Type, tp: string, ids: i32[]): (boolean, i32[]) {
@@ -47473,15 +47509,8 @@ function lit_ref_part_ids(r: parser.TypeRef, at: typeinfo.Type, tp: string, ids:
   let parts: typeinfo.Type[] = [];
   if let typeinfo.TypeTuple(tt) = at {
     parts = tt.elements;
-  } else {
-    let (name, sids) = lit_struct_of(at);
-    if (name.len() > 0) {
-      for i in sids {
-        parts = parts.append(if (i >= 0) { lit_marker(i) } else { t_unknown("struct local argument") });
-      }
-    } else if (!r.is_tuple) {
-      parts = nominal_args(at);
-    }
+  } else if (!r.is_tuple) {
+    parts = nominal_args(lit_struct_marked(at));
   }
   if (parts.len() != r.args.len()) {
     return (false, ids);

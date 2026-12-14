@@ -14505,17 +14505,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
+						c.followLitReceiver(n, fa.Target)
 					}
 					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && bareEnumReceiver(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
+						c.followLitReceiver(n, fa.Target)
 					}
 					nested := c.nestedListReceiver(mangled)
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 						if !step {
-							c.followLitArrayReceiver(n, fa.Target)
+							c.followLitReceiver(n, fa.Target)
 						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {

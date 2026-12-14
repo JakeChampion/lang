@@ -96,6 +96,7 @@ a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_value_of_owned_arms_is_owned                 0
+a_method_call_on_a_composite_literal_receiver_follows_its_use 0
 a_method_call_on_a_literal_enum_local_follows_its_use 0
 a_method_call_on_a_literal_expression_takes_its_type 0
 a_method_call_on_a_literal_struct_local_follows_its_use 0
