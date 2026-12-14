@@ -45602,6 +45602,11 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   let ast.ExprCall(c) = e else {
     return st;
   };
+  if let ast.ExprLambda(vb) = c.callee {
+    if (parser.is_value_block(c)) {
+      return lit_call_literal_tails(vb.body, lambda_body_scope(vb, s), st, k);
+    }
+  }
   let (seed, _) = lit_call_tree(c, s, []);
   let Some(sig) = gcall_sig(c, s) else {
     return st;
@@ -45625,6 +45630,32 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     }
   }
   return out;
+}
+
+// lit_call_literal_tails is lit_call_literals for each value that a branch
+// of a value block yields.
+function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32): LitInfer {
+  if (body.len() == 0) {
+    return st;
+  }
+  let cur = s;
+  for i in 0..body.len() - 1 {
+    cur = bind_stmt(body[i], cur);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return lit_call_literals(r.value, cur, st, k);
+  }
+  if let ast.StmtIf(f) = last {
+    return lit_call_literal_tails(f.else_body, cur, lit_call_literal_tails(f.then_body, cur, st, k), k);
+  }
+  if let ast.StmtMatch(m) = last {
+    let whole = check_expr(m.scrutinee, cur);
+    for arm in m.arms {
+      st = lit_call_literal_tails(arm.body, annotate_arm_scope(arm, cur, whole), st, k);
+    }
+  }
+  return st;
 }
 
 // lit_call_local gives the type of a local that a generic call gives, such
@@ -46106,7 +46137,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
         return (false, [], st);
       }
       let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
-      if (n > 0 && !lit_float_mix(out, e, ids)) {
+      if (n > 0 && !lit_float_mix(out, e, ids, s)) {
         return (true, ids, out);
       }
       return (false, [], st);
@@ -46114,7 +46145,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
   }
   let opened = lit_seed_lambda_args(e, s, st);
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
-  if (!seed || lit_float_mix(opened, e, ids)) {
+  if (!seed || lit_float_mix(opened, e, ids, s)) {
     return (false, ids, st);
   }
   return (true, ids, lit_tree_indices(e, s, opened));
@@ -46137,12 +46168,13 @@ function composite_literal(e: ast.Expr): boolean {
 
 // lit_float_mix is true when e holds a float literal beside an integer
 // literal group or a call. An integer local does not become a float, and a
-// call takes a float only from the demand of its value.
-function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[]): boolean {
+// call takes a float only from the demand of its value. A generic call that
+// float literals bind, such as `id(2.5)`, is a float leaf.
+function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean {
   if (!value_leaf_any(e, float_literal_tree)) {
     return false;
   }
-  if (value_leaf_any(e, plain_call)) {
+  if (value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s))) {
     return true;
   }
   for k in ids {
@@ -47351,7 +47383,7 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
     if (sig.param_type_names[k] == tp) {
       let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
       out = lit_fix(at, ids, w);
-      if (lit_arg_literal(c.args[k]) && (tag == "i32" || is_float(w) || lit_suffix_spelled(tag))) {
+      if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k])) && (tag == "i32" || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
         out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
       }
       out = gcall_demand(c.args[k], w, s, out);
@@ -47761,7 +47793,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   let cur = lambda_body_scope(vb, s);
   let out = st;
   if (is_float(want) && settled_number(want) && !stored_float) {
-    out = lit_stored_float_tails(vb.body, want, cur, out);
+    out = lit_float_call_tails(vb.body, want, cur, lit_stored_float_tails(vb.body, want, cur, out));
   }
   if (is_unknown(want) || is_float(want) && !stored_float) {
     want = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
@@ -47812,6 +47844,38 @@ function lit_type_has_float(t: typeinfo.Type): boolean {
 
 // lit_float_leaves reads each value of body as a float where want makes it
 // one, before a place demand settles a local that two values read.
+// lit_float_call_tails gives the settled float type want to each branch
+// value of a value block that holds a generic call, such as `id(2.5) * 2.0`.
+function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (body.len() == 0) {
+    return st;
+  }
+  let cur = s;
+  for i in 0..body.len() - 1 {
+    cur = bind_stmt(body[i], cur);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    if let Some(inner) = nested_branch_value(r.value) {
+      return lit_float_call_tails(inner.body, want, lambda_body_scope(inner, cur), st);
+    }
+    if (!float_literal_tree(r.value) && float_open_tree(r.value, cur)) {
+      return demand_open(r.value, want, cur, st);
+    }
+    return st;
+  }
+  if let ast.StmtIf(f) = last {
+    return lit_float_call_tails(f.else_body, want, cur, lit_float_call_tails(f.then_body, want, cur, st));
+  }
+  if let ast.StmtMatch(m) = last {
+    let whole = check_expr(m.scrutinee, cur);
+    for arm in m.arms {
+      st = lit_float_call_tails(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+    }
+  }
+  return st;
+}
+
 function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (body.len() == 0) {
     return st;
@@ -49625,7 +49689,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if (lit_float_group(nst, ids) || value_leaf_any(v.init, float_literal_tree) || lit_float_tree(v.init, s)) {
+      if (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_tree(x, s))) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_literals(v.init, s, nst, k);
@@ -50433,7 +50497,7 @@ function int_literal_branch(e: ast.Expr): boolean {
 // a composite literal of literals, such as `(2, 3)`.
 function lit_any_literal_arg(args: ast.Expr[]): boolean {
   for a in args {
-    if (lit_arg_literal(a) || composite_literal(a)) {
+    if (lit_arg_literal(a) || float_literal_tree(a) || composite_literal(a)) {
       return true;
     }
   }
