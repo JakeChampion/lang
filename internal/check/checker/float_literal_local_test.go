@@ -733,3 +733,29 @@ func TestTypedArgumentDecidesACompositeLiteral(t *testing.T) {
 		})
 	}
 }
+
+func TestLambdaResultFollowsAGenericCall(t *testing.T) {
+	const pre = "function apply[T](f: () => T): T { return f(); }\nfunction pick[T](a: T, f: () => T): T { return f(); }\nfunction take(x: u8): u8 { return x; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"body local at a typed destination", "let y: u8 = apply(() => { let m = 3; return m; }); print(y);", ""},
+		{"body local of an untyped local", "let z = apply(() => { let m = 3; return m; }); let y: u8 = z; print(y);", ""},
+		{"body local at a parameter", "print(take(apply(() => { let m = 3; return m; })));", ""},
+		{"body local through a sum", "let y: u8 = apply(() => { let m = 3; let k = m + 1; return k; }); print(y);", ""},
+		{"body local in two returns", "let y: u8 = apply(() => { let m = 3; if (true) { return m; } return 4; }); print(y);", ""},
+		{"body local beside a literal", "let y: u8 = pick(1, () => { let m = 3; return m; }); print(y);", ""},
+		{"body local beside a typed argument", "let x: u8 = 1; let y = pick(x, () => { let m = 3; return m; }); print(y);", ""},
+		{"outer local beside a typed argument", "let x: u8 = 1; let m = 3; let y = pick(x, () => m); print(y);", ""},
+		{"body local out of range", "let y: u8 = apply(() => { let m = 300; return m; }); print(y);", "E047"},
+		{"body local beside a typed argument out of range", "let x: u8 = 1; let y = pick(x, () => { let m = 300; return m; }); print(y);", "E047"},
+		{"outer local beside a typed argument out of range", "let x: u8 = 1; let m = 300; let y = pick(x, () => m); print(y);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

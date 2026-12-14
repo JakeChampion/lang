@@ -2239,6 +2239,7 @@ pub struct Scope {
   tparams: string[],
   tbounds: string[],
   lit_locals: util.NameIndex,
+  lit_keys: LitBindingSite[],
   in_unsafe: boolean,
   range_indexes: i32[],
 }
@@ -2598,7 +2599,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), in_unsafe: false, range_indexes: [] };
+  return Scope { names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_keys: [], in_unsafe: false, range_indexes: [] };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -44811,7 +44812,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -45837,11 +45838,17 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
   if (lm.ret_type.len() > 0) {
     return -1;
   }
-  let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), [], []);
+  let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), s.lit_keys, []);
   if (ids.len() == 0) {
     return -1;
   }
   return ids[0];
+}
+
+// lit_keyed is s with the binding sites of st, so that a reader of a lambda
+// argument finds the literal groups of the locals of its body.
+function lit_keyed(s: Scope, st: LitInfer): Scope {
+  return Scope { ...s, lit_keys: st.keys };
 }
 
 // lit_seed_lambda_args infers the body of each lambda argument of the call e.
@@ -45883,11 +45890,12 @@ function lit_element_path(e: ast.Expr, s: Scope): boolean {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfer) {
-  let (seed, ids) = lit_tree(e, s, []);
+  let opened = lit_seed_lambda_args(e, s, st);
+  let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if (!seed) {
     return (false, ids, st);
   }
-  return (true, ids, lit_seed_lambda_args(e, s, lit_tree_indices(e, s, st)));
+  return (true, ids, lit_tree_indices(e, s, opened));
 }
 
 function lit_tree_indices(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
@@ -45926,11 +45934,12 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
       return (false, [], st);
     }
   }
-  let (seed, ids) = lit_seed_tree(e, s, []);
-  if (!seed || lit_float_mix(st, e, ids)) {
+  let opened = lit_seed_lambda_args(e, s, st);
+  let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
+  if (!seed || lit_float_mix(opened, e, ids)) {
     return (false, ids, st);
   }
-  return (true, ids, lit_seed_lambda_args(e, s, lit_tree_indices(e, s, st)));
+  return (true, ids, lit_tree_indices(e, s, opened));
 }
 
 // composite_literal is true for a literal that is not a scalar: a tuple, an
@@ -47049,7 +47058,8 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       return st;
     };
     let (bn, bt) = gc_bind_param(sig_ret_ref(sig), lifted, sig.typevars, s.type_names(), [], []);
-    let out = st;
+    let out = lit_seed_lambda_args(ce, s, st);
+    s = lit_keyed(s, out);
     for i in 0..bn.len() {
       if ((is_integer(bt[i]) || is_float(bt[i])) && lit_bound_typevar(sig, c, bn[i], s)) {
         out = gcall_settle(c, sig, bn[i], bt[i], s, out);
@@ -47276,10 +47286,16 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     return lit_value_block(c, t_unknown("value block"), s, st);
   }
   let out = lit_init(c.callee, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st)));
-  let reads = false;
+  out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
   for arg in c.args {
-    reads = reads || lit_arg_reads(arg, s);
+    out = lit_seed_lambda_args(arg, s, out);
   }
+  let reads = false;
+  let ks = lit_keyed(s, out);
+  for arg in c.args {
+    reads = reads || lit_arg_reads(arg, ks);
+  }
+  out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
   if (reads) {
@@ -47328,6 +47344,30 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
     out = out.append(want);
   }
   return out;
+}
+
+// lit_typed_lambda_results gives the result group of each lambda argument of
+// a generic call the type that a typed argument gives its type parameter,
+// such as `u8` for `() => m` in `pick(x, () => m)` with `x: u8`.
+function lit_typed_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  let ts = lit_typed_scope(s, st);
+  let (wn, wt) = written_type_bindings(sig, c, s);
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    for tp in sig.all_type_params {
+      if (lit_func_param(sig, k, tp)) {
+        let wi = util.index_of_str(wn, tp);
+        let want = if (wi >= 0) { wt[wi] } else { gcall_typed_arg(c, sig, tp, s, ts) };
+        let g = lit_func_group(c.args[k], s);
+        if (g >= 0 && settled_number(want)) {
+          st = lit_fix(st, [g], want);
+        }
+      }
+    }
+  }
+  return st;
 }
 
 // lit_settled_whole_args gives each composite literal argument of a generic
@@ -48943,6 +48983,13 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // lit_lambda_open links the literal groups that the returns of lm read. The
 // result of lm takes the width of that group, and a call of lm reads it.
 function lit_lambda_open(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
+  let at = source_position(lm.line, lm.col);
+  for opened in st.lambdas {
+    if (opened == at) {
+      return st;
+    }
+  }
+  st = LitInfer { ...st, lambdas: st.lambdas.append(at) };
   let bs = lambda_body_scope(lm, s);
   let out = lit_stmts(lm.body, bs, st);
   if (lm.ret_type.len() > 0) {
@@ -50092,7 +50139,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [] }));
+  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [], lambdas: [] }));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
