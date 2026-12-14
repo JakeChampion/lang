@@ -1544,11 +1544,12 @@ function main(): i32 {
 		t.Fatal(err)
 	}
 	shapes := map[string]struct {
-		sites func(fn string) []string
-		entry string
+		sites   func(fn string) []string
+		entry   string
+		literal *regexp.Regexp
 	}{
-		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n"},
-		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n"},
+		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n", regexp.MustCompile(`leaq \.SB\d+\(%rip\)`)},
+		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n", regexp.MustCompile(`adrp x\d+, \.SB\d+`)},
 	}
 	// Each literal of up to 16 bytes is one test of a length immediate and
 	// compares that read each of its bytes. The 17-byte literal tests its
@@ -1579,6 +1580,11 @@ function main(): i32 {
 		if n := strings.Count(fn, shape.entry); n != 2 {
 			t.Errorf("%s: code calls the helper's register entry %d times, want 2 (s == t and the 17-byte literal):\n%s", tg.target, n, fn)
 		}
+		// An inline compare does not read its literal, so only the 17-byte
+		// literal, which goes to the helper, has its address loaded.
+		if n := len(shape.literal.FindAllString(fn, -1)); n != 1 {
+			t.Errorf("%s: code loads the address of %d literals, want 1 (the 17-byte literal):\n%s", tg.target, n, fn)
+		}
 		// A compare with "" is a test of the length alone, with no str_eq.
 		if n := len(streqEnd.FindAllString(fn, -1)); n != 8 {
 			t.Errorf("%s: code has %d string compares, want 8 (all but s == \"\"):\n%s", tg.target, n, fn)
@@ -1587,6 +1593,57 @@ function main(): i32 {
 		h.compileWith(t, tg, src, bin, "-backend", "ssa")
 		if _, code := h.runProduced(t, tg, bin); code != 60 {
 			t.Errorf("%s: exit = %d, want 60: each literal matched, the near misses rejected, the equal non-literals matched", tg.target, code)
+		}
+	}
+}
+
+// A compare with a short literal is no call, so a function whose only
+// compares are such compares needs no frame, and its other values stay in
+// the registers that a call changes.
+func TestSelfHostSSAStrEqLiteralLeaf(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "streqleaf.fern")
+	prog := `@noinline function kw(s: string, n: i32): i32 {
+    if (s == "let") { return n + 1; }
+    if (s == "while") { return n + 2; }
+    return n;
+}
+function main(): i32 {
+    return kw("let", 10) * 10 + kw("while", 1) + kw("whale", 0) + kw("le", 0);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	frames := map[string][]string{
+		"x86-64-linux": {"pushq ", "call ", ".SB"},
+		"arm64-linux":  {"stp ", "bl ", ".SB"},
+	}
+	for _, tg := range h.targets {
+		marks, ok := frames[tg.target]
+		if !ok {
+			continue
+		}
+		asmPath := filepath.Join(dir, "streqleaf-"+tg.target+".s")
+		h.compileWith(t, tg, src, asmPath, "-backend", "ssa", "-emit", "asm")
+		asm, err := os.ReadFile(asmPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := functionListing(string(asm), "__fn_kw")
+		if fn == "" {
+			t.Fatalf("%s: no __fn_kw in the listing:\n%s", tg.target, asm)
+		}
+		for _, m := range marks {
+			if strings.Contains(fn, m) {
+				t.Errorf("%s: kw has %q, want a leaf that reads no literal:\n%s", tg.target, m, fn)
+			}
+		}
+		bin := filepath.Join(dir, "streqleaf-"+tg.target)
+		h.compileWith(t, tg, src, bin, "-backend", "ssa")
+		if _, code := h.runProduced(t, tg, bin); code != 113 {
+			t.Errorf("%s: exit = %d, want 113 (11 * 10 + 3)", tg.target, code)
 		}
 	}
 }
