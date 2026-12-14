@@ -102,14 +102,14 @@ function main(): i32 { return sum_to(10i64) as i32; }
 `,
 		// On x86-64 the jump that skips the padding of the loop top is outside the loop.
 		forbid: map[string][]string{"x86-64-linux": {`(?s)\.p2align 6\n.*\bjmp\b`}, "arm64-linux": {`\bb \.L`}}},
-	// Short literals compare inline. Keep a longer one to exercise the runtime call too.
+	// A literal of at most ssa.INLINE_EQ_MAX bytes compares inline. The longer one exercises the runtime call.
 	{name: "literal_compare_no_release", fn: "sym", exit: 6, src: `
 @noinline function sym(k: string): i32 {
     if (k == "add") { return 1; }
-    if (k == "subtract_from") { return 2; }
+    if (k == "subtract_from_total") { return 2; }
     return 3;
 }
-function main(): i32 { return sym("add") + sym("subtract_from") + sym("x"); }
+function main(): i32 { return sym("add") + sym("subtract_from_total") + sym("x"); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`__fern_str_eq`}, "arm64-linux": {`__fern_str_eq`}},
 		forbid: map[string][]string{"x86-64-linux": {`__fern_str_free`}, "arm64-linux": {`__fern_str_free`}}},
