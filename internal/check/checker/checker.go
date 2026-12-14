@@ -10940,6 +10940,15 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.checkStructDestructure(n, got, s)
 			return
 		}
+		if call, ok := n.Init.(*ast.Call); ok {
+			if widened := c.widenGenericCallByLiterals(call); widened != nil {
+				got = widened
+			}
+		}
+		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
+			c.settleNumeric(n.Init, widened)
+			got = widened
+		}
 		tup, ok := got.(ast.TupleType)
 		if !ok {
 			if got != nil {
@@ -10954,10 +10963,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			return
 		}
 		tempName := c.destructHolderName(n, s)
-		tempVar := &ast.Var{P: n.P, Name: tempName, Type: tup}
-		s.set(tempName, tup)
+		tempVar := &ast.Var{P: n.P, Name: tempName, Type: tup, Init: n.Init}
+		s.bindVar(tempName, tup, tempVar)
 		c.info.VarTypes[tempVar] = tup
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], tempVar)
+		c.beginLitNestedLocal(tempVar, s)
 		for i, name := range n.Names {
 			if s.declaredHere(name, n.Header) {
 				c.errfCode(n.P, "E013", "variable %q already declared in this scope", name)
@@ -10967,8 +10977,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			v := &ast.Var{P: n.P, Name: name, Type: elemT}
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
-			c.bindDestructuredPart(n.Init, i, v, s)
+			c.bindDestructuredPart(tempVar, n.Init, i, v, s)
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
+			c.beginDestructuredView(tempVar, i, v, s)
 		}
 		for i := range n.Nested {
 			if n.Nested[i] != nil {

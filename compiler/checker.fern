@@ -2664,6 +2664,16 @@ function (s: Scope) defines(name: string): boolean {
 }
 
 // Bind the pattern from the raw initializer type in its declaration scope.
+// destructure_whole is the type of the value that the destructure v takes
+// apart: the type that the literal pass gives it, or else t, the type of its
+// initializer.
+pub function destructure_whole(v: ast.StmtVar, s: Scope, t: typeinfo.Type): typeinfo.Type {
+  if (ast.destructures(v) && v.type_name.len() > 0) {
+    return var_declared_type(v, s);
+  }
+  return t;
+}
+
 pub function bind_destructure_names(s: Scope, v: ast.StmtVar, whole: typeinfo.Type): Scope {
   let out = s;
   if (v.destr.at.len() > 0) {
@@ -7492,7 +7502,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       let init_scope = rec_local_scope(v, s);
       let t = check_expr(v.init, init_scope);
       if (ast.destructures(v)) {
-        return CheckResult { scope: bind_destructure_names(s, v, t), ty: t };
+        return CheckResult { scope: bind_destructure_names(s, v, destructure_whole(v, s, t)), ty: t };
       }
       if (v.type_name.len() > 0) {
         let declared = var_declared_type(v, s);
@@ -7684,7 +7694,7 @@ pub function bind_stmt(st: ast.Stmt, s: Scope): Scope {
     },
     ast.StmtVar(v) => {
       if (ast.destructures(v)) {
-        return bind_destructure_names(s, v, check_expr(v.init, s));
+        return bind_destructure_names(s, v, destructure_whole(v, s, check_expr(v.init, s)));
       }
       return bind_var(v, s, var_bind_type(v, s));
     },
@@ -20132,7 +20142,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           out = util.append_diags(out, int_range_diags(v.init, "i64", false));
         }
         if (v.type_name.len() == 0 || ast.destructures(v) || ast.record_destr(v.destr)) {
-          let whole = check_expr(v.init, cur);
+          let whole = destructure_whole(v, cur, check_expr(v.init, cur));
           out = assign_pattern_diags(v, whole, cur, tuple_pattern, out);
           out = util.append_diags(out, assign_stmt_own_lambdas(st, cur, unions));
           if (ast.destructures(v)) {
@@ -49744,6 +49754,10 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       // Each branch reads s before its bind, so that the bind is the last
       // use of s and grows its arrays in place.
       if (ast.destructures(v)) {
+        let (whole, wst, found) = lit_destructure_whole(v, s, st);
+        if (found) {
+          return (bind_destructure_names(s, v, whole), LitInfer { ...wst, tkeys: wst.tkeys.append(lit_var_site(v)), ttypes: wst.ttypes.append(whole) });
+        }
         let inferred = lit_expr(v.init, s, st);
         return (bind_stmt(stmt, s), inferred);
       }
@@ -49870,6 +49884,23 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       return (s, st);
     }
   }
+}
+
+// lit_destructure_whole is the marked type of the literal tuple or generic
+// call that the tuple destructure v takes apart, such as `(300, 1)` in
+// `let (a, b) = (300, 1);`, so that each name follows its first use.
+function lit_destructure_whole(v: ast.StmtVar, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a literal destructure");
+  if (v.type_name.len() > 0 || ast.record_destr(v.destr) || open_composite_init(v.init, s)) {
+    return (none, st, false);
+  }
+  if let ast.ExprCall(call) = v.init {
+    return lit_call_local(call, s, st);
+  }
+  if (lit_composite(v.init) || float_literal_tree(v.init)) {
+    return lit_composite_local(v.init, s, st);
+  }
+  return (none, st, false);
 }
 
 function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
@@ -50460,7 +50491,7 @@ function open_call_candidate(st: ast.Stmt, generics: string[]): boolean {
   let ast.ExprIdent(id) = c.callee else {
     return false;
   };
-  return v.type_name.len() == 0 && v.destr.binds.len() <= 1 && c.type_args.len() == 0 && util.has_str(generics, id.name);
+  return v.type_name.len() == 0 && !ast.record_destr(v.destr) && c.type_args.len() == 0 && util.has_str(generics, id.name);
 }
 
 function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
@@ -50654,7 +50685,7 @@ function lit_candidate_at(st: ast.Stmt): boolean {
       return lit_holds_int_literal(m.scrutinee);
     },
     ast.StmtVar(v) => {
-      if (v.type_name.len() > 0 || v.destr.binds.len() > 1) {
+      if (v.type_name.len() > 0 || ast.record_destr(v.destr)) {
         return false;
       }
       return lit_holds_int_literal(v.init) || names_unit_variant(v.init);

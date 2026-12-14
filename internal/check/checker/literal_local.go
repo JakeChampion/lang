@@ -1057,14 +1057,18 @@ func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.Tu
 	}
 }
 
-// bindDestructuredPart binds v, the name at index i of a tuple destructure of
-// a literal tuple local, to its part of that local.
-func (c *checker) bindDestructuredPart(init ast.Expr, i int, v *ast.Var, s *scope) {
-	id, path := c.litPlacePath(init)
-	if id == nil {
-		return
+// bindDestructuredPart binds v, the name at index i of a tuple destructure, to
+// its literal part: a part of the holder of a literal init, or a part of the
+// literal tuple local that init reads.
+func (c *checker) bindDestructuredPart(holder *ast.Var, init ast.Expr, i int, v *ast.Var, s *scope) {
+	ll := c.litNestedPart(holder, []int{i})
+	if ll == nil {
+		id, path := c.litPlacePath(init)
+		if id == nil {
+			return
+		}
+		ll = c.litNestedPart(c.litCompositeReads[id], append(slices.Clone(path), i))
 	}
-	ll := c.litNestedPart(c.litCompositeReads[id], append(slices.Clone(path), i))
 	if ll == nil {
 		return
 	}
@@ -1073,6 +1077,19 @@ func (c *checker) bindDestructuredPart(init ast.Expr, i int, v *ast.Var, s *scop
 		c.info.VarTypes[v] = w
 		s.set(v.Name, w)
 	})
+}
+
+// beginDestructuredView tracks the literal parts of v, the composite name at
+// index i of a tuple destructure, as a read of that part of the holder.
+func (c *checker) beginDestructuredView(holder *ast.Var, i int, v *ast.Var, s *scope) {
+	if c.litNestedOf[holder] == nil || !isCompositeType(v.Type) {
+		return
+	}
+	read := &ast.FieldAccess{P: v.P, Target: &ast.Ident{P: v.P, Name: holder.Name}, Field: strconv.Itoa(i)}
+	c.checkExpr(read, s)
+	v.Init = read
+	s.bindVar(v.Name, v.Type, v)
+	c.beginLitNestedLocal(v, s)
 }
 
 // bindLitPart binds decl to the part ll of a literal local. The binding takes

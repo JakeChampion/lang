@@ -274,6 +274,9 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"float call in a composite call local", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\nfunction main(): void { let v = mk(id(2.5)); let w: Box[f32] = v; print(w.v); }\n"},
 		{"negated call in a composite call local", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction mk[T](x: T): Box[T] { return Box { v: x }; }\nfunction main(): void { let v = mk(-id(250)); let w: Box[i16] = v; print(w.v); }\n"},
 		{"typed argument before a struct literal", "struct Box[T] { v: T }\nfunction pick[T](a: T, b: T): T { return b; }\nfunction main(): void { let t: Box[i64] = Box { v: 1 }; let c = pick(t, Box { v: 2 }); print(c.v); }\n"},
+		{"destructured part of a generic call", "function pair[T, U](a: T, b: U): (T, U) { return (a, b); }\nfunction main(): void { let (a, b) = pair(250, 1); let x: u8 = a; print(x + 10); print(b); }\n"},
+		{"nested destructure beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { let (a, b) = (250, (1, 2)); let (c, d) = b; let y: u16 = d; print(y); print(c); print(id(a)); }\n"},
+		{"destructure of a tuple local beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { let t = (1, 2); let (c, d) = t; let y: u16 = d; print(y); print(id(c)); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

@@ -43,6 +43,7 @@ a_constructor_payload_takes_the_float_width_of_its_instance 0
 a_consuming_method_of_another_module_makes_no_handle 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_derived_json_on_a_generic_type_takes_an_array_argument 0
+a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
 a_float_array_or_a_tuple_element_takes_the_type_of_its_first_use 0

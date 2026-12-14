@@ -4646,7 +4646,7 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
 }
 
 function declare_tuple(v: ast.StmtVar, s: State): State {
-  let bound = checker.expr_type(v.init, s.scope);
+  let bound = checker.destructure_whole(v, s.scope, checker.expr_type(v.init, s.scope));
   let ty = settled_in(bound, s);
   let after = checker.bind_destructure_names(s.scope, v, bound);
   let whole = expr(v.init, s, ty);

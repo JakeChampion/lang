@@ -988,3 +988,32 @@ func TestCallArgumentOfACompositeCallFollowsTheLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestDestructuredLiteralPartFollowsItsUse(t *testing.T) {
+	const pre = "function id[T](x: T): T { return x; }\nfunction pair[T, U](a: T, b: U): (T, U) { return (a, b); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple literal", "let (a, b) = (250, 1); let x: u8 = a; print(x + 10); print(b);", ""},
+		{"tuple literal out of range", "let (a, b) = (300, 1); let x: u8 = a; print(x);", "E047"},
+		{"sum of a part out of range", "let (a, b) = (300, 1); let x: u8 = a + 0; print(x);", "E047"},
+		{"generic call", "let (a, b) = pair(250, 2); let x: u8 = a; print(x + 10);", ""},
+		{"generic call out of range", "let (a, b) = pair(300, 1); let x: u8 = a; print(x);", "E047"},
+		{"nested generic call out of range", "let (a, b) = pair(id(300), 1); let x: u8 = a; print(x);", "E047"},
+		{"float part", "let (a, b) = (2.5, 1); let x: f32 = a; print(x);", ""},
+		{"float part of a generic call", "let (a, b) = pair(2.5, 1); let x: f32 = a; print(x);", ""},
+		{"wide part", "let (a, b) = (5000000000, 1); print(a); let y: u8 = b; print(y);", ""},
+		{"wide part of a generic call", "let (a, b) = pair(5000000000, 1); print(a); print(b);", ""},
+		{"nested tuple part", "let (a, b) = (250, (1, 70000)); let x: u8 = a; let y: u16 = b.1; print(x);", "E047"},
+		{"nested destructure", "let (a, b) = (250, (1, 2)); let (c, d) = b; let y: u16 = d; print(y); print(c); print(a);", ""},
+		{"nested destructure out of range", "let (a, b) = (250, (1, 70000)); let (c, d) = b; let y: u16 = d; print(y);", "E047"},
+		{"part kept at its first width", "let (a, b) = (250, 1); let z: u16 = a; let x: u8 = a; print(x);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
