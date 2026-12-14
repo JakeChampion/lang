@@ -55,3 +55,25 @@ func TestStructUpdateFollowsItsBaseInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestRepeatedLiteralReadSettlesEachPartInRecheck(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"integer", "let n = 2; let t = (P { a: n }, P { a: n }); let z: (P[u8], P[u8]) = t; print(z.1.a);"},
+		{"float", "let x = 0.1; let t = (P { a: x }, P { a: x }); let z: (P[f32], P[f32]) = t; print(z.1.a);"},
+		{"three parts", "let n = 2; let t = (P { a: n }, P { a: n }, P { a: n }); let z: (P[u8], P[u8], P[u8]) = t; print(z.2.a);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse("struct P[T] { a: T }\nfunction main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

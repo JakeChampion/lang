@@ -16203,6 +16203,22 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 	return hint
 }
 
+// keepSettledArgs is the type arguments of hint, less each polymorphic
+// number of hint whose argument in have is settled. A field settle can fix
+// a literal local whose link settles the same literal again.
+func keepSettledArgs(have, hint []ast.Type) []ast.Type {
+	args := append([]ast.Type{}, hint...)
+	if len(have) != len(args) {
+		return args
+	}
+	for i, a := range args {
+		if isPolymorphicNumeric(a) && have[i] != nil && !isPolymorphicNumeric(have[i]) {
+			args[i] = have[i]
+		}
+	}
+	return args
+}
+
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -16361,7 +16377,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 						c.settleNumeric(f.Value, expected)
 					}
 				}
-				sl.TypeArgs = append([]ast.Type{}, hn.Args...)
+				sl.TypeArgs = keepSettledArgs(sl.TypeArgs, hn.Args)
 			}
 		} else if call, ok := e.(*ast.Call); ok && isCellNew(call) {
 			if hn.Name == "Cell" && len(hn.Args) == 1 && len(call.Args) == 1 && len(call.TypeArgs) == 1 &&
