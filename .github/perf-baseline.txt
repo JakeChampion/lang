@@ -81,7 +81,7 @@ x86_64/pvec_with.text	3440
 x86_64/pvec_with.ir	38546309
 x86_64/record_update.ir	31137597
 x86_64/record_update.text	1189
-x86_64/sort_inplace.text	1737
+x86_64/sort_inplace.text	1758
 x86_64/sort_inplace.ir	32070857
 x86_64/sort_ints.text	2428
 x86_64/sort_ints.ir	20840649
@@ -160,7 +160,7 @@ aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	38792456
 aarch64/record_update.text	1409
 aarch64/record_update.ir	21309961
-aarch64/sort_inplace.text	1894
+aarch64/sort_inplace.text	1915
 aarch64/sort_inplace.ir	31617116
 aarch64/sort_ints.text	2636
 aarch64/sort_ints.ir	20310741
@@ -210,10 +210,10 @@ x86_64/video_qtrle.text 5037
 x86_64/video_qtrle.ir 1260167818
 aarch64/video_qtrle.text 5571
 aarch64/video_qtrle.ir 1050888782
-x86_64/hex_encode.text	1790
+x86_64/hex_encode.text	1810
 x86_64/hex_encode.ir	53831741
 aarch64/hex_encode.text	1968
-x86_64/base64_encode.text	2047
+x86_64/base64_encode.text	2070
 x86_64/base64_encode.ir	65106997
 aarch64/base64_encode.text	2221
 aarch64/hex_encode.ir	65455457
