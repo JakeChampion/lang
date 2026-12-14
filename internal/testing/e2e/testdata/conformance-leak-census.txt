@@ -135,6 +135,7 @@ an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
 an_enum_of_structs_holds_each_struct_in_its_own_box  0
+an_if_let_after_a_plain_if_is_a_value_branch         0
 an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_impl_for_one_instance_of_a_generic_struct         0
