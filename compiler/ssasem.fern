@@ -3601,7 +3601,7 @@ pub function dominators(f: Func, a: Analysis): ssadeps.Dom {
   return ssadeps.dominates(f.graph);
 }
 
-function schema_error(f: Func): string {
+function schema_error(f: Func, g: ssadeps.Facts): string {
   if (!semtypes.concrete(f.result, true)) {
     return "unresolved result type";
   }
@@ -3623,7 +3623,7 @@ function schema_error(f: Func): string {
   if (why != "") {
     return why;
   }
-  if (!util.verify_on() || f.schema_checked) {
+  if (!ssadeps.verifying(g) || f.schema_checked) {
     return "";
   }
   return semrecords.verify(f.records, f.enums);
@@ -4912,7 +4912,7 @@ pub function analyze(f: Func): Analysis {
       return failed(g.why);
     }
   }
-  why = schema_error(f);
+  why = schema_error(f, g);
   if (why != "") {
     return failed(why);
   }

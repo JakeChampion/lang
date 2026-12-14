@@ -13255,13 +13255,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
     }
   }
-  match (util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC")) {
-    Some(want) => {
-      if (want == label_name || want == "*") {
-        eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, alloc, ssa_spill_costs([])));
-      }
-    },
-    None => {}
+  if (s.ssa_alloc == label_name || s.ssa_alloc == "*") {
+    eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, alloc, ssa_spill_costs([])));
   }
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
@@ -13826,7 +13821,7 @@ function ssa_replace_all(text: string, mark: string, with: string): string {
 }
 
 function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
-  let timed = ircore.ssa_report_on();
+  let timed = s.ssa_report;
   let t_lift = ircore.report_clock(timed);
   let lifted: ssa_lift.Lifted = match (s.lift(pre, label_name, r)) { Ok(l) => l, Err(message) => { ircore.ssa_refuse(label_name, message); return s; } };
   let collision = ssa.repeated_block_id(lifted.func);
