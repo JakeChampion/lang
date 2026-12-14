@@ -359,15 +359,24 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
   if (counted.len() == 0) {
     return counted;
   }
-  let dom = dominates_at(f, ssa.block_positions(f));
+  let dom = no_dom();
   let lits = static_boxes(f);
   let loads = load_blocks(f, counted, lits);
   let out = counted;
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for k in 0..insts.len() {
-      if (counts_box(insts[k]) && out[insts[k].args[0]] && !loaded_before(insts, k, insts[k].args[0], lits) && !loaded_above(dom, loads, insts[k].args[0], bi)) {
-        out = out.with(insts[k].args[0], false);
+      if (!counts_box(insts[k])) {
+        continue;
+      }
+      let v = insts[k].args[0];
+      if (out[v] && !loaded_before(insts, k, v, lits)) {
+        if (dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi)) {
+          dom = dominates_at(f, ssa.block_positions(f));
+        }
+        if (!loaded_above(dom, loads, v, bi)) {
+          out = out.with(v, false);
+        }
       }
     }
   }
@@ -463,6 +472,16 @@ function loaded_before(insts: ssa.SInst[], k: i32, v: i32, lits: boolean[]): boo
   return false;
 }
 
+function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {
+  for k in 0..loads.values.len() {
+    if (loads.values[k] == v && loads.blocks[k] != bi) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `dom` must be the tree of the graph when loaded_elsewhere holds.
 function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): boolean {
   for k in 0..loads.values.len() {
     if (loads.values[k] == v && loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {
