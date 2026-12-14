@@ -45215,8 +45215,18 @@ function open_composite_init(e: ast.Expr, s: Scope): boolean {
 }
 
 // literal_read_args removes from `t` each struct type argument that only
-// literals and literal locals give. Such an argument is not an open enum.
+// literals and literal locals give, in a tuple or an array part too. Such an
+// argument is not an open enum.
 function literal_read_args(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let ast.ExprArray(ae) = e {
+    if let typeinfo.TypeArray(ta) = t {
+      let elem = ta.elem;
+      for el in ae.elements {
+        elem = literal_read_args(el, elem, s);
+      }
+      return t_array(elem);
+    }
+  }
   if let ast.ExprTuple(te) = e {
     if let typeinfo.TypeTuple(tt) = t {
       if (te.elements.len() == tt.elements.len()) {
@@ -47651,17 +47661,27 @@ function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInf
 // mixed_literal_parts is true when es holds a constructor call or a struct
 // literal of literals beside a part that is not literal_only. Such a part,
 // as a value branch, settles through its own demand. A read of a local of
-// literals has no demand of its own, so it is not such a part.
+// literals has no demand of its own, so it is not such a part. Nor is a
+// struct literal whose fields are literals or such reads.
 function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
   if (!literal_parts(es)) {
     return false;
   }
   for e in es {
-    if (!literal_only(e) && !lit_local_read(e, s)) {
+    if (!literal_only(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s)) {
       return true;
     }
   }
   return false;
+}
+
+// lit_struct_of_literal_reads is true for a struct literal whose fields are
+// each literal_only or a read of a local of literals.
+function lit_struct_of_literal_reads(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprStructLit(sl) = e else {
+    return false;
+  };
+  return !sl.has_base && struct_fields_of_literals(sl, s);
 }
 
 // lit_local_read is true for a read of a local whose type holds the marker of
@@ -47721,7 +47741,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   let typeinfo.TypeStruct(ts) = whole else {
     return (whole, st, false);
   };
-  if (sl.has_base || !literal_only(e) || sig.type_params.len() != ts.args.len()) {
+  if (sl.has_base || !struct_fields_of_literals(sl, s) || sig.type_params.len() != ts.args.len()) {
     return (whole, st, false);
   }
   let args = ts.args;
@@ -47748,6 +47768,17 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     return (whole, st, false);
   }
   return (typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: args }), out, true);
+}
+
+// struct_fields_of_literals is true when each field of sl is literal_only or
+// a read of a local of literals.
+function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
+  for v in sl.field_values {
+    if (!literal_only(v) && !lit_local_read(v, s)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // literal_only is true for a literal, and for a tuple, an array or a
