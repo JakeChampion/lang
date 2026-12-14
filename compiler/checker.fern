@@ -47493,7 +47493,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     return lit_composite_tuple(t, s, st);
   }
   if let ast.ExprArray(a) = e {
-    if (a.elements.len() > 0 && !mixed_literal_parts(a.elements)) {
+    if (a.elements.len() > 0 && !mixed_literal_parts(a.elements, s)) {
       return lit_composite_array(a, s, st);
     }
   }
@@ -47529,7 +47529,7 @@ function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitI
 }
 
 function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  if (mixed_literal_parts(t.elements)) {
+  if (mixed_literal_parts(t.elements, s)) {
     return (check_expr(ast.ExprTuple(t), lit_typed_scope(s, st)), st, false);
   }
   let elems: typeinfo.Type[] = [];
@@ -47644,9 +47644,28 @@ function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInf
 
 // mixed_literal_parts is true when es holds a constructor call or a struct
 // literal of literals beside a part that is not literal_only. Such a part,
-// as a value branch, settles through its own demand.
-function mixed_literal_parts(es: ast.Expr[]): boolean {
-  return literal_parts(es) && !all_literal_only(es);
+// as a value branch, settles through its own demand. A read of a local of
+// literals has no demand of its own, so it is not such a part.
+function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
+  if (!literal_parts(es)) {
+    return false;
+  }
+  for e in es {
+    if (!literal_only(e) && !lit_local_read(e, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// lit_local_read is true for a read of a local whose type holds the marker of
+// an open literal.
+function lit_local_read(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprIdent(id) = e else {
+    return false;
+  };
+  let t = s.lookup(id.name);
+  return lit_struct_of(t).0.len() > 0 || !lit_free(t);
 }
 
 // literal_parts is true when es holds a constructor call or a struct literal.

@@ -245,3 +245,27 @@ func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCallFollowsItsCompositeArgument(t *testing.T) {
+	const p = "struct P[T] { a: T }\nfunction id[T](a: T): T { return a; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"struct argument float", "let x = 0.1; let p = id(P { a: x }); let y: f32 = x; print(p.a);", ""},
+		{"struct argument integer", "let n = 1; let p = id(P { a: n }); let y: u8 = n; print(p.a);", ""},
+		{"tuple argument float", "let x = 0.1; let p = id((x, 2)); let y: f32 = x; print(p.0);", ""},
+		{"local settles the argument", "let n = 1; let p = id(P { a: n }); let z: P[u8] = p; let y: u8 = n;", ""},
+		{"struct argument at a wider place", "let x = 0.1; let p = id(P { a: x }); let y: f32 = x; let z: P[f64] = p;", "E003"},
+		{"tuple argument at a wider place", "let n = 1; let p = id((n, 2)); let y: u8 = n; let z: (i64, i32) = p;", "E003"},
+		{"typed argument stays", "let v: f64 = 0.5; let p = id(P { a: v }); let z: P[f32] = p;", "E003"},
+		{"element of an array local", "let x = 0.1; let p = (x, 2); let t = [p]; let u = t[0]; let y: f32 = x; print(u.0);", ""},
+		{"element of an array local at a wider place", "let x = 0.1; let p = (x, 2); let t = [p]; let u = t[0]; let y: f32 = x; let z: (f64, i32) = u;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

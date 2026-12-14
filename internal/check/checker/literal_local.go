@@ -57,116 +57,16 @@ func (c *checker) beginLitCompositeLocal(decl *ast.Var, args []ast.Type, s *scop
 	if et, ok := decl.Type.(ast.EnumType); ok {
 		c.defaultWideEnumLiterals(decl, et, lls)
 	}
-	c.linkLitCallParts(decl, lls)
-	c.linkLitLiteralParts(decl, lls)
-	c.linkLitBranchParts(decl, lls)
+	c.linkLitCompositeParts(decl, lls)
 }
 
-// linkLitLiteralParts links each literal part of a local that a struct
-// literal or an enum construction gives, such as the T of `P { a: x }` or of
-// `Some(x)`, with the literal locals that the fields or payloads of T read.
-func (c *checker) linkLitLiteralParts(decl *ast.Var, lls []*litLocal) {
-	var tps []string
-	var parts func(tp string) []ast.Expr
-	switch x := decl.Init.(type) {
-	case *ast.StructLit:
-		sd := c.info.Structs[x.TypeName]
-		if sd == nil {
-			return
-		}
-		tps = sd.TypeParams
-		parts = func(tp string) []ast.Expr { return c.structParamExprs(sd, tp, []ast.Expr{x}) }
-	case *ast.Call:
-		construction, ok := c.info.EnumConstructions[x]
-		ed := c.info.Enums[construction.Type.Name]
-		if !ok || ed == nil {
-			return
-		}
-		tps = ed.TypeParams
-		declared := ed.Variants[construction.VariantIndex].Payloads
-		parts = func(tp string) []ast.Expr {
-			var out []ast.Expr
-			for p, t := range declared {
-				if p < len(x.Args) {
-					out = append(out, c.paramExprs(t, tp, []ast.Expr{x.Args[p]})...)
-				}
-			}
-			return out
-		}
-	default:
-		return
-	}
+// linkLitCompositeParts links each literal part of the composite local decl
+// with the literal locals, and the parts of composite locals, that its value
+// gives for that part.
+func (c *checker) linkLitCompositeParts(decl *ast.Var, lls []*litLocal) {
 	for i, ll := range lls {
-		if ll == nil || i >= len(tps) {
-			continue
-		}
-		for _, e := range parts(tps[i]) {
-			c.linkLitPart(ll, e, decl.P)
-		}
-	}
-}
-
-// linkLitCallParts links each literal part of a local that a generic call
-// gives, such as the T of `let b = boxed(x);`, with the literal locals among
-// the arguments that bind T.
-func (c *checker) linkLitCallParts(decl *ast.Var, lls []*litLocal) {
-	call, ok := decl.Init.(*ast.Call)
-	if !ok {
-		return
-	}
-	fn := c.genericCallOf(call)
-	if fn == nil || c.shadowedGenericCalls[call] {
-		return
-	}
-	_, rargs, ok := nominalParts(fn.ReturnType)
-	if !ok {
-		return
-	}
-	for i, ll := range lls {
-		if ll == nil || i >= len(rargs) {
-			continue
-		}
-		p, ok := rargs[i].(ast.ParamType)
-		if !ok {
-			continue
-		}
-		args, ok := typeParamArgs(fn, call, p.Name)
-		if !ok {
-			continue
-		}
-		for _, a := range args {
-			c.linkLitPart(ll, a, decl.P)
-		}
-	}
-}
-
-// linkLitBranchParts links each part of the struct literal local decl with the
-// same part of a struct literal local that a branch of its value yields. The
-// literal branches then follow the width that either local settles to.
-func (c *checker) linkLitBranchParts(decl *ast.Var, lls []*litLocal) {
-	switch decl.Init.(type) {
-	case *ast.IfExpr, *ast.MatchExpr:
-	default:
-		return
-	}
-	st, ok := decl.Type.(ast.StructType)
-	if !ok {
-		return
-	}
-	for _, leaf := range valueLeaves(decl.Init) {
-		id, ok := leaf.(*ast.Ident)
-		if !ok || c.litCompositeReads[id] == nil {
-			continue
-		}
-		src := c.litCompositeReads[id]
-		if ss, ok := src.Type.(ast.StructType); !ok || ss.Name != st.Name {
-			continue
-		}
-		parts := c.litCompositeOf[src]
-		for i, ll := range lls {
-			if ll != nil && i < len(parts) && parts[i] != nil {
-				c.linkLitLocals(ll, parts[i], decl.P)
-			}
+		if ll != nil {
+			c.linkLitInitParts(ll, decl.Init, []int{i}, decl.P)
 		}
 	}
 }
@@ -763,22 +663,37 @@ func (c *checker) linkLitPart(ll *litLocal, e ast.Expr, pos ast.Position) {
 	}
 }
 
+// linkLitInitParts links ll with what value gives for the part at path: the
+// literal locals that a part reads, and the part of a composite local that a
+// part reads.
+func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos ast.Position) {
+	c.walkLitInitParts(value, path, func(e ast.Expr, rest []int) {
+		if len(rest) == 0 {
+			c.linkLitPart(ll, e, pos)
+			return
+		}
+		if other := c.litReadPart(e, rest); other != nil {
+			c.linkLitLocals(ll, other, pos)
+		}
+	})
+}
+
+// litReadPart is the literal part at path of the composite local part that e
+// reads, such as `p` or `t[0]`.
+func (c *checker) litReadPart(e ast.Expr, path []int) *litLocal {
+	id, base := c.litPlacePath(e)
+	if id == nil {
+		return nil
+	}
+	return c.litPartAt(c.litCompositeReads[id], append(slices.Clone(base), path...))
+}
+
 // linkLitNestedParts links each part of the literal array or tuple local r
 // with the literal locals that value reads for that part. For an append or a
 // with call on a literal array local, the parts are those of that local.
 func (c *checker) linkLitNestedParts(r *ast.Var, value ast.Expr, pos ast.Position) {
 	for _, ll := range c.litNestedOf[r] {
-		c.walkLitInitParts(value, ll.path, func(e ast.Expr, rest []int) {
-			if len(rest) == 0 {
-				c.linkLitPart(ll, e, pos)
-				return
-			}
-			if id, ok := e.(*ast.Ident); ok {
-				if other := c.litPartAt(c.litCompositeReads[id], rest); other != nil {
-					c.linkLitLocals(ll, other, pos)
-				}
-			}
-		})
+		c.linkLitInitParts(ll, value, ll.path, pos)
 	}
 	call, ok := value.(*ast.Call)
 	if !ok {
@@ -1385,10 +1300,10 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(step.arg, path[1:], visit)
 			return
 		}
-		if fn, tp := c.litCallParam(x, path); fn != nil {
+		if fn, tp, k := c.litCallParamAt(x, path); fn != nil {
 			args, _ := typeParamArgs(fn, x, tp)
 			for _, a := range args {
-				visit(a, nil)
+				c.walkLitInitParts(a, path[k:], visit)
 			}
 			return
 		}
@@ -1424,6 +1339,17 @@ func (c *checker) litPartAt(decl *ast.Var, path []int) *litLocal {
 		return parts[path[0]]
 	}
 	return nil
+}
+
+// litCallParamAt is litCallParam for the shortest prefix of path that reaches
+// a type parameter in the result type. It also gives the length of that prefix.
+func (c *checker) litCallParamAt(call *ast.Call, path []int) (*ast.FuncDecl, string, int) {
+	for k := 0; k <= len(path); k++ {
+		if fn, tp := c.litCallParam(call, path[:k]); fn != nil {
+			return fn, tp, k
+		}
+	}
+	return nil, "", 0
 }
 
 // litCallParam gives the generic function of call and the type parameter at
@@ -1719,6 +1645,107 @@ func (c *checker) literalArg(e ast.Expr) bool {
 	}
 	locals, ok := c.litFloatTreeLocals(e, nil)
 	return ok && len(locals) > 0
+}
+
+// openCompositeTypeArg reports a composite type argument of call that differs
+// from want only in number parts that literals and literal locals give. Each
+// argument of the type parameter tp must give each such part from a literal.
+func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) bool {
+	if !isCompositeType(have) || ast.Equal(have, want) {
+		return false
+	}
+	args, ok := typeParamArgs(fn, call, tp)
+	if !ok || len(args) == 0 {
+		return false
+	}
+	paths, ok := numberPartPaths(have, want, nil)
+	if !ok || len(paths) == 0 {
+		return false
+	}
+	open := true
+	for _, a := range args {
+		for _, path := range paths {
+			c.walkLitInitParts(a, path, func(e ast.Expr, rest []int) {
+				switch {
+				case len(rest) == 0:
+					open = open && (unsettledNumericShape(e) || c.literalArg(e))
+				default:
+					open = open && c.litReadPart(e, rest) != nil
+				}
+			})
+		}
+	}
+	return open
+}
+
+// settleCompositeTypeArg gives each argument of the type parameter tp the
+// type want.
+func (c *checker) settleCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, want ast.Type) {
+	args, _ := typeParamArgs(fn, call, tp)
+	for _, a := range args {
+		c.settleNumeric(a, want)
+	}
+}
+
+func isCompositeType(t ast.Type) bool {
+	switch t.(type) {
+	case ast.TupleType, ast.ArrayType, ast.StructType, ast.EnumType:
+		return true
+	}
+	return false
+}
+
+// numberPartPaths gives the paths at which have and want differ. It is false
+// when they differ in a part that is not a number, or in their shape.
+func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
+	if ast.Equal(have, want) {
+		return nil, true
+	}
+	switch h := have.(type) {
+	case ast.NumberType, ast.FloatType:
+		switch want.(type) {
+		case ast.NumberType, ast.FloatType:
+			return [][]int{slices.Clone(path)}, true
+		}
+		return nil, false
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		if !ok || len(w.Elems) != len(h.Elems) {
+			return nil, false
+		}
+		return numberPartPathsAll(h.Elems, w.Elems, path)
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		if !ok {
+			return nil, false
+		}
+		return numberPartPaths(h.Elem, w.Elem, append(slices.Clone(path), 0))
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
+			return nil, false
+		}
+		return numberPartPathsAll(h.Args, w.Args, path)
+	case ast.EnumType:
+		w, ok := want.(ast.EnumType)
+		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
+			return nil, false
+		}
+		return numberPartPathsAll(h.Args, w.Args, path)
+	}
+	return nil, false
+}
+
+func numberPartPathsAll(have, want []ast.Type, path []int) ([][]int, bool) {
+	var out [][]int
+	for i := range have {
+		ps, ok := numberPartPaths(have[i], want[i], append(slices.Clone(path), i))
+		if !ok {
+			return nil, false
+		}
+		out = append(out, ps...)
+	}
+	return out, true
 }
 
 // settleLitCall gives a generic call that returns its literal type parameter

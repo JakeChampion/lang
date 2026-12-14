@@ -17186,6 +17186,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		return
 	}
 	for i, tp := range fn.TypeParams {
+		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
+			c.settleCompositeTypeArg(fn, call, tp, whole)
+			call.TypeArgs[i] = whole
+			continue
+		}
 		want, ok := c.genericResultBinding(declared, hint, tp)
 		// A float type argument is stored as f64, so only its arguments
 		// show that it is still open.
@@ -17311,6 +17316,17 @@ func holdsPolymorphicNumeric(t ast.Type) bool {
 
 func typeMentionsParam(t ast.Type, tp string) bool {
 	return !ast.Equal(substituteType(t, map[string]ast.Type{tp: ast.BoolType{}}), t)
+}
+
+// compositeResultBinding is the composite type that hint gives the type
+// parameter tp of the result type declared.
+func (c *checker) compositeResultBinding(declared ast.Type, hint ast.Type, tp string) (ast.Type, bool) {
+	sub := map[string]ast.Type{}
+	if !c.unifyType(declared, hint, sub) {
+		return nil, false
+	}
+	want, ok := sub[tp]
+	return want, ok && isCompositeType(want)
 }
 
 func (c *checker) genericResultBinding(declared ast.Type, hint ast.Type, tp string) (ast.Type, bool) {
