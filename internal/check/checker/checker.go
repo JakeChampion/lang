@@ -9232,6 +9232,25 @@ func (c *checker) receiverDeclares(name, tp string) bool {
 
 // receiverArgParam names the type parameter that argument i of a method's
 // receiver type spells: B for i == 1 in `(p: Pair[A, B])`.
+// receiverArgsCapture reports receiver type arguments of a call of the generic
+// method name that name a type parameter of that method. Put into the
+// parameter types, such an argument would read as the method's own when the
+// call binds its type parameters.
+func (c *checker) receiverArgsCapture(name string, typeArgs []ast.Type) bool {
+	fn := c.info.GenericFuncs[name]
+	if fn == nil {
+		return false
+	}
+	for _, ta := range typeArgs {
+		for _, tp := range fn.TypeParams {
+			if typeMentionsParam(ta, tp) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	if len(fn.Params) == 0 {
 		return "", false
@@ -14527,7 +14546,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		methodSubResult := ft.Result
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.TypeArgs) > 0 &&
-			strings.HasPrefix(id.Name, "__method_") {
+			strings.HasPrefix(id.Name, "__method_") && !c.receiverArgsCapture(id.Name, n.TypeArgs) {
 			rest := id.Name[len("__method_"):]
 			if idx := strings.Index(rest, "_"); idx > 0 {
 				typeName := rest[:idx]
