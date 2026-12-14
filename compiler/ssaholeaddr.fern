@@ -30,11 +30,14 @@ pub function addresses(f: ssa.SFunc): ssa.SFunc {
 }
 
 function find_loop(f: ssa.SFunc): Loop {
-  let defs = ssa.inst_defs(f);
+  let defs: ssa.SInst[] = [];
   let at = ssa.block_positions(f);
   for head in 0..f.blocks.len() {
     let b = f.blocks[head];
     if (b.insts.len() >= 2 && b.insts[1].kind_tag == ssa.PHI && distinct(b.preds)) {
+      if (defs.len() == 0) {
+        defs = ssa.inst_defs(f);
+      }
       for ins in b.insts {
         if (ins.kind_tag == ssa.PHI && all_consts(defs, ins.args)) {
           let site = index_loop(f, at, defs, head, ins.result);
