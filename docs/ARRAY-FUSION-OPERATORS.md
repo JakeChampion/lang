@@ -271,8 +271,10 @@ so one reservation suffices even when the output length is unknown. Filtered
 elements carry both the accumulator and output unchanged to the next iteration.
 Append updates the actual length only after initializing the next element.
 
-The typed `array_reserve` operation requires an owned scalar array and an i32
-capacity. Physical lowering keeps the layout in each backend: packed bytes,
+The typed `array_reserve` operation requires an owned array and an i32
+capacity. Its elements are scalars or counted references. A reserved box holds
+no element, so its release walks none. Physical lowering keeps the layout in
+each backend: packed bytes,
 2-byte or 4-byte integers or word slots on native targets, and the appropriate
 element stride on Wasm.
 Negative capacities and Wasm byte-size overflow abort before allocation.

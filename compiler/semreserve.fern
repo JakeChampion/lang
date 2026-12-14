@@ -82,9 +82,11 @@ function site(name: string, p: Plan, reason: i32): semarrayreport.Site {
   return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason, storage: if (reason == ZERO_FILLED) { "zeroed" } else if (reason == RESERVED) { "reserved" } else { "append" } };
 }
 
-function scalar_array(t: typeinfo.Type): boolean {
+// An array of scalars or of counted references. A reserved box holds no
+// element, so its release walks none.
+function reservable_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
-    return !a.view && (ssasem.is_integer(a.elem) || ssasem.is_float(a.elem) || ssasem.is_bool(a.elem) || ssasem.is_char(a.elem));
+    return !a.view && (ssasem.is_integer(a.elem) || ssasem.is_float(a.elem) || ssasem.is_bool(a.elem) || ssasem.is_char(a.elem) || ssasem.reference(a.elem));
   }
   return false;
 }
@@ -201,7 +203,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
   if (p.bound < 0 || p.zero < 0 || !exact_append(f, d, c, phi)) {
     return p;
   }
-  if (!scalar_array(f.values[phi.result])) {
+  if (!reservable_array(f.values[phi.result])) {
     return Plan { ...p, reason: NON_SCALAR };
   }
   return Plan { ...p, reason: body_reason(f, c, phi, index, bad), read: reads_array(f, c, phi) };

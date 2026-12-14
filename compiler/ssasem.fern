@@ -1528,14 +1528,19 @@ function bytes_construction_error(ins: ssa.SInst, result: typeinfo.Type): string
   return "constant byte array type";
 }
 
-function scalar_allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
+// A reserve holds no element, so its elements can be counted references. A
+// zeroed array holds a zero in each element.
+function allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (ins.args.len() != 1 || !is_i32(f.values[ins.args[0]])) {
     return "scalar array allocation count type";
   }
   if let typeinfo.TypeArray(a) = result {
-    if (!a.view && (is_integer(a.elem) || is_float(a.elem) || is_bool(a.elem) || is_char(a.elem))) {
+    if (!a.view && (is_integer(a.elem) || is_float(a.elem) || is_bool(a.elem) || is_char(a.elem) || ins.kind_tag == array_reserve() && reference(a.elem))) {
       return "";
     }
+  }
+  if (ins.kind_tag == array_reserve()) {
+    return "array reservation requires owned scalar or counted elements";
   }
   return "scalar array allocation requires owned scalar elements";
 }
@@ -3329,7 +3334,7 @@ function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
     return bytes_construction_error(ins, result);
   }
   if (kind == array_reserve() || kind == array_zero()) {
-    return scalar_allocation_error(ins, f, result);
+    return allocation_error(ins, f, result);
   }
   if (kind == array_new()) {
     return array_construction_error(ins, f, result);

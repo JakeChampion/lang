@@ -209,13 +209,13 @@ func TestSelfHostCountedAppendReserveReport(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	text := string(out)
-	for _, want := range []string{"counted append capacity decisions:", "build_i32: counted append capacity", "copied: counted append capacity", "reason=reserved storage=reserved", "reason=array-observed", "reason=effect-boundary", "reason=shape-unsupported", "reason=non-scalar"} {
+	for _, want := range []string{"counted append capacity decisions:", "build_i32: counted append capacity", "copied: counted append capacity", "reason=reserved storage=reserved", "reason=array-observed", "reason=effect-boundary", "reason=shape-unsupported"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
 		}
 	}
 	lines := strings.Split(text, "\n")
-	for _, name := range []string{"branched", "running", "words"} {
+	for _, name := range []string{"branched", "running", "words", "history"} {
 		at := slices.Index(lines, name+": counted append capacity")
 		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=reserved") {
 			t.Errorf("%s is not reserved:\n%s", name, text)
@@ -240,6 +240,78 @@ function main(): i32 {
 			allocs, frees, live := parseLeakcheck(t, "effect boundary", string(out))
 			if allocs != 0 || frees != 0 || live != 0 {
 				t.Fatalf("effect boundary: allocs=%d frees=%d live_bytes=%d, want zero", allocs, frees, live)
+			}
+		})
+	}
+}
+
+const countedElementsProgram = `struct Point { x: i32, name: string }
+@noinline function label(i: i32): string { return "p" + i.to_string(); }
+@noinline function same(p: Point, n: i32): Point[] {
+  let out: Point[] = [];
+  for i in 0..n { out = out.append(p); }
+  return out;
+}
+@noinline function labels_of(ps: Point[]): string[] {
+  let out: string[] = [];
+  for p in ps { out = out.append(p.name); }
+  return out;
+}
+@noinline function rows(n: i32): i32[][] {
+  let out: i32[][] = [];
+  for i in 0..n { out = out.append([i, i + 1]); }
+  return out;
+}
+function main(): i32 {
+  let n = 20000;
+  let p = Point { x: 7, name: label(7) };
+  let b0 = __heap_alloc_count();
+  let s = same(p, n);
+  print(__heap_alloc_count() - b0);
+  let b1 = __heap_alloc_count();
+  let ls = labels_of(s);
+  print(__heap_alloc_count() - b1);
+  let b2 = __heap_alloc_count();
+  let rs = rows(n);
+  print(__heap_alloc_count() - b2 - n);
+  for i in 0..n {
+    if (s[i].x != 7 || s[i].name != "p7" || ls[i] != "p7") { return 1; }
+    if (rs[i].len() != 2 || rs[i][0] != i || rs[i][1] != i + 1) { return 2; }
+  }
+  if (same(p, 0).len() != 0 || labels_of([]).len() != 0) { return 3; }
+  print("counted elements passed");
+  return 0;
+}
+`
+
+// A counted append of records, strings or arrays reserves its capacity as an
+// append of scalars does. Each line counts the allocations of one array, less
+// the elements that the loop makes.
+func TestSelfHostCountedAppendReserveCountedElements(t *testing.T) {
+	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, e2eharness.TargetWasm32Wasi} {
+		t.Run(target, func(t *testing.T) {
+			for _, disabled := range []string{"0", "1"} {
+				t.Run("disabled="+disabled, func(t *testing.T) {
+					bin := e2eharness.CompileSelfHostSource(t, target, countedElementsProgram, []string{"FERN_SANITIZE=1", "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1", "FERN_NO_ARRAY_FUSION=" + disabled})
+					out, err := runScaleTarget(t, target, bin).CombinedOutput()
+					if err != nil {
+						t.Fatalf("counted elements: %v\n%s", err, out)
+					}
+					lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+					if len(lines) < 4 {
+						t.Fatalf("counted elements: short output\n%s", out)
+					}
+					for _, line := range lines[:3] {
+						count, err := strconv.Atoi(line)
+						if err != nil || disabled == "0" && count != 1 || disabled == "1" && count < 10 {
+							t.Errorf("array allocations %q with disabled=%s", line, disabled)
+						}
+					}
+					if !strings.Contains(string(out), "counted elements passed") {
+						t.Errorf("missing completed controls: %s", out)
+					}
+					assertBalancedCensus(t, string(out))
+				})
 			}
 		})
 	}
