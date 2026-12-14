@@ -57,7 +57,7 @@ profile/arm64-linux/http_hello.hardened.emit	21963
 profile/arm64-linux/http_hello.minimal.bytes	70584
 profile/arm64-linux/http_hello.minimal.emit	15703
 profile/arm64-linux/http_hello.safe.bytes	89240
-profile/arm64-linux/http_hello.safe.emit	20207
+profile/arm64-linux/http_hello.safe.emit	20001
 profile/arm64-linux/int_loop.diagnostic.bytes	8856
 profile/arm64-linux/int_loop.diagnostic.emit	1000
 profile/arm64-linux/int_loop.hardened.bytes	2920
@@ -151,7 +151,7 @@ profile/x86-64-linux/http_hello.hardened.ir	28598567
 profile/x86-64-linux/http_hello.minimal.bytes	63216
 profile/x86-64-linux/http_hello.minimal.emit	15032
 profile/x86-64-linux/http_hello.minimal.ir	23380344
-profile/x86-64-linux/http_hello.safe.bytes	84736
+profile/x86-64-linux/http_hello.safe.bytes	83888
 profile/x86-64-linux/http_hello.safe.emit	19074
 profile/x86-64-linux/http_hello.safe.ir	21396352
 profile/x86-64-linux/int_loop.diagnostic.bytes	9168

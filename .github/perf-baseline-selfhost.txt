@@ -55,7 +55,7 @@ selfhost/arm64-linux/closure_call.emit	1373
 selfhost/arm64-linux/deflate_decode.emit	15472
 selfhost/arm64-linux/deflate_encode.emit	7980
 selfhost/arm64-linux/enum_match.emit	1332
-selfhost/arm64-linux/http_hello.emit	20207
+selfhost/arm64-linux/http_hello.emit	20001
 selfhost/arm64-linux/int_loop.emit	385
 selfhost/arm64-linux/map_int.emit	8459
 selfhost/arm64-linux/map_probe_chain.emit	8470
@@ -74,7 +74,7 @@ selfhost/arm64-linux/string_rfind_byte.emit	2201
 selfhost/arm64-linux/string_scan.emit	2733
 selfhost/arm64-linux/string_slice.emit	1355
 selfhost/arm64-linux/struct_drop.emit	3088
-selfhost/arm64-linux/tokenize.emit	1510
+selfhost/arm64-linux/tokenize.emit	1479
 selfhost/arm64-linux/utf8_ingest_unchecked.emit	10032
 selfhost/arm64-linux/utf8_ingest_validated.emit	10850
 selfhost/wasm32-wasi/array_append.emit	526
@@ -142,7 +142,7 @@ selfhost/x86-64-linux/string_rfind_byte.emit	1944
 selfhost/x86-64-linux/string_scan.emit	2431
 selfhost/x86-64-linux/string_slice.emit	1119
 selfhost/x86-64-linux/struct_drop.emit	2800
-selfhost/x86-64-linux/tokenize.emit	1273
+selfhost/x86-64-linux/tokenize.emit	1215
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9757
 selfhost/x86-64-linux/utf8_ingest_validated.emit	10536
 selfhost/x86-64-linux/perceus_cfold.emit	2344

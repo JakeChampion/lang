@@ -90,6 +90,7 @@ function main(): i32 {
   }
   out = out + "bound_kind=" + ssa.kind_name(ssa.BOUND) + "\n";
   out += "frame_area=" + util.i32_to_string(ssa.kind_id("frame_area")) + "/" + ssa.kind_name(ssa.FRAME_AREA) + "\n";
+  out += "lit_eq=" + util.i32_to_string(ssa.kind_id("lit_eq")) + "/" + ssa.kind_name(ssa.LIT_EQ) + "\n";
 
   let tn = ssa.term_count();
   let tfailures = 0;

@@ -7518,7 +7518,9 @@ function ssa_read_fixed_mask(ins: ssa.SInst, imm: ssa.Imms): i32 {
   if (ins.kind_tag == ssa.ARR_AT || ins.kind_tag == ssa.LD_SUM) {
     return if (imm.is_imm[ins.args[1]]) { 4 } else { 5 };
   }
-  if (ins.kind_tag == ssa.STR_AT && imm.is_imm[ins.args[1]]) {
+  // A literal compare writes %rdx, and %r11 when its operand or its result is
+  // in a slot.
+  if (ins.kind_tag == ssa.STR_AT && imm.is_imm[ins.args[1]] || ins.kind_tag == ssa.LIT_EQ) {
     return 6;
   }
   return 7;
@@ -10648,11 +10650,13 @@ function ssa_str_eq(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, s: 
   let dn = asmcore.lab_new(nn.state, lp + "streqd" + n);
   let c = ssa_str_eq_test(ins, reg_of, fr, nn.lab, false, dn.state);
   s = c.s;
+  // An inline test is no call, so %rax can hold a live value.
+  let d = if (c.called) { "%rax" } else { ssa_dst(reg_of, ins.result) };
   if (!c.called) {
-    s = ssa_mov_ir(s, 32, 1i64, "1", "%rax");
+    s = ssa_mov_ir(s, 32, 1i64, "1", d);
   }
-  s = ssa_zero(ssa_branch(s, J_JMP, dn.lab).lab_def(nn.lab), "%rax").lab_def(dn.lab);
-  return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  s = ssa_zero(ssa_branch(s, J_JMP, dn.lab).lab_def(nn.lab), d).lab_def(dn.lab);
+  return ssa_store(reg_of, ins.result, d, asmcore.ssa_x0_forget(s));
 }
 
 // The string equality that a branch reads: ZF is set at `join` when the
@@ -10676,8 +10680,11 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
   s = asmcore.ssa_x0_forget(s);
   s = ssa_read(reg_of, ins.args[0], "%r11", s);
   let a = ssa_src(reg_of, ins.args[0], "%r11");
-  s = ssa_read(reg_of, ins.args[1], "%rcx", s);
-  let b = ssa_src(reg_of, ins.args[1], "%rcx");
+  let b = a;
+  if (ins.args.len() == 2) {
+    s = ssa_read(reg_of, ins.args[1], "%rcx", s);
+    b = ssa_src(reg_of, ins.args[1], "%rcx");
+  }
   let lit = ssa.eq_literal(fr.lits, ins);
   if (lit.other < 0) {
     s = ssa_branch(ssa_alu_rm(ssa_mov_rm(s, 64, true, "%rdx", a, 8), 7, 64, true, "%rdx", b, 8), J_JNE, ne);
@@ -11707,7 +11714,7 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
   }
   if (ssa.text_eq(cmp)) {
-    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: blk.insts.len() - n };
+    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: if (cmp.args.len() == 2) { cmp.args[1] } else { -1 }, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: blk.insts.len() - n };
   }
   if (!ssa_fusable_cmp(cmp)) {
     return ssa_no_fuse();
@@ -12389,7 +12396,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if (k >= ssa.FN_ADDR && k <= ssa.ARR_BOX) {
     return ssa_addr_inst(ins, reg_of, s);
   }
-  if (k == ssa.STR_CALL && ins.str == "str_eq") {
+  if (ssa.text_eq(ins)) {
     return ssa_str_eq(ins, reg_of, lp, fr, s);
   }
   if (k == ssa.STR_CALL) {
