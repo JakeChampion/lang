@@ -4,7 +4,7 @@
 // and for the Accessibility permission. With no Accessibility permission,
 // the host prints the input events.
 //
-//   remote_host ADDRESS PORT STORE [SESSIONS]
+//   remote_host ADDRESS PORT STORE [SESSIONS [INTERFACE]]
 //   remote_host forget STORE
 //
 // STORE is the name of the Keychain service that keeps the private key of
@@ -12,7 +12,8 @@
 // The first run makes the key. Each run makes a new pairing secret and
 // prints it as text and as a QR code. The host accepts one pairing with the
 // secret. It announces itself with the name of the computer, and
-// `remote_find` shows it. With SESSIONS, it stops after that number of sessions. `forget`
+// `remote_find` shows it. INTERFACE is the index of the network interface
+// for the announcement. With no INTERFACE, the system selects it. With SESSIONS, it stops after that number of sessions. `forget`
 // removes the keys of STORE.
 import "std/i32";
 import "std/net";
@@ -30,7 +31,7 @@ import "./store";
 const OPEN_MILLIS: i32 = 10000;
 
 function usage(): i32 {
-  eprint("usage: remote_host ADDRESS PORT STORE [SESSIONS]");
+  eprint("usage: remote_host ADDRESS PORT STORE [SESSIONS [INTERFACE]]");
   eprint("       remote_host forget STORE");
   return 2;
 }
@@ -71,6 +72,13 @@ function main(): i32 {
     };
     sessions = n;
   }
+  let iface = 0;
+  if (argv.len() > 5) {
+    let Ok(n) = i32.parse_i32(argv[5]) else {
+      return usage();
+    };
+    iface = n;
+  }
   let Ok(key) = store.host_key(service) else {
     eprint("remote_host: the Keychain did not give the key of the host");
     return 1;
@@ -93,7 +101,7 @@ function main(): i32 {
   }
   let format = c.size();
   let down = 0;
-  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: hostname() };
+  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: hostname(), iface: iface };
   let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
     if (control) {
       down = input.give(format, down, event);
