@@ -2277,6 +2277,14 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	return isFunc
 }
 
+// keepLitFuncValueFor keeps the lambda value e open when its destination
+// has the function type want, so that want settles its result.
+func (c *checker) keepLitFuncValueFor(e ast.Expr, want ast.Type) {
+	if ft, ok := want.(*ast.FuncType); ok && !containsParamType(ft) {
+		c.keepLitFuncValue(e)
+	}
+}
+
 // settleLitFuncArgs settles the open literal result of each lambda argument
 // of the call n that no type argument follows.
 func (c *checker) settleLitFuncArgs(n *ast.Call) {

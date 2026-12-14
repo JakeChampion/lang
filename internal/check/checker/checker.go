@@ -10775,6 +10775,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.setElemHintFor(n.Value, want)
 		c.expectedType = want
+		c.keepLitFuncValueFor(n.Value, want)
 		got := c.checkExpr(n.Value, s)
 		c.expectedType = nil
 		c.elemHint = nil
@@ -15606,6 +15607,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.expectedType = nil
 				}
 			}
+			c.keepLitFuncValueFor(f.Value, fieldExpected)
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
 			if vt == nil {

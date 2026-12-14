@@ -243,6 +243,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"literal result", "function main(): void { let h = () => 7; let y: i64 = h(); print(y); }\n"},
 		{"composite result", "function main(): void { let n = 1; let f = () => (n, 2); let t: (i32, i32) = f(); print(t.0); }\n"},
 		{"float tree result", "function main(): void { let n = 0.5; let f = () => n * 2.0; let y: f32 = f(); print(y); }\n"},
+		{"function field", "struct S { f: () => u8 }\nfunction main(): void { let n = 1; let s = S { f: () => n }; print(s.f()); }\n"},
+		{"function return", "function mk(): () => u8 { let n = 1; return () => n; }\nfunction main(): void { print(mk()()); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

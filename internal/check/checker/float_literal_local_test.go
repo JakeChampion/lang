@@ -553,6 +553,10 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 		{"computed local of the body", "", "let n = 1; let g = () => { let m = n + 1; return m * 2; }; let y: u8 = g(); print(y);", ""},
 		{"literal local of the body", "", "let g = () => { let m = 3; return m; }; let y: u8 = g(); print(y);", ""},
 		{"literal local of the body out of range", "", "let g = () => { let m = 300; return m; }; let y: u8 = g(); print(y);", "E047"},
+		{"lambda in a function field", "struct S { f: () => u8 }\n", "let n = 1; let s = S { f: () => n }; let k: i64 = n; print(s.f());", ""},
+		{"lambda in a function field out of range", "struct S { f: () => u8 }\n", "let n = 300; let s = S { f: () => n }; print(s.f());", "E047"},
+		{"lambda returned as a function type", "function mk(): () => u8 { let n = 1; return () => n; }\n", "print(mk()());", ""},
+		{"lambda returned as a function type out of range", "function mk(): () => u8 { let n = 300; return () => n; }\n", "print(mk()());", "E047"},
 		{"lambda argument beside a local", pick, "let n = 1; let m = 3; let y: u8 = pick(n, () => m); let k: i64 = m; print(y);", ""},
 		{"lambda argument beside a local out of range", pick, "let n = 1; let m = 300; let y: u8 = pick(n, () => m); print(y);", "E047"},
 	} {
