@@ -1,5 +1,6 @@
 // The touches and the keys of the phone as input messages for the host.
 // This module has no Android code, so its tests run on the host.
+import "std/utf8";
 import "../protocol";
 import "./screen";
 
@@ -19,8 +20,9 @@ const POINTER_UP: i32 = 6;
 // What the fingers on the window do. With FREE no finger has an effect.
 // With PENDING one finger is down and the primary button is not pressed
 // yet. With PRESS one finger holds the primary button down. With TWO two
-// fingers scroll or tap. With REST the fingers of a two-finger touch lift
-// and the last one has no effect.
+// fingers scroll or tap. With THREE three fingers tap. With REST the
+// fingers of a touch of more than one finger lift and the last ones have no
+// effect.
 const FREE: i32 = 0;
 
 const PENDING: i32 = 1;
@@ -31,24 +33,36 @@ const TWO: i32 = 3;
 
 const REST: i32 = 4;
 
+const THREE: i32 = 5;
+
 // A finger that moves this many window pixels or less stays a tap. It is
 // about Android's touch slop of 8 dp on a phone screen.
 const SLOP: f32 = 16.0f32;
 
-// The usage page of a keyboard.
+// The usage page of a keyboard, and the usage IDs of the keys that the
+// keyboard of the phone types.
 const KEYBOARD: i32 = 0x00070000;
 
-// `hold` is FREE, PENDING, PRESS, TWO or REST. With PENDING, `x` and `y`
-// are the position where the finger went down. With TWO, they are the
-// position of the first finger at the last scroll, and `scrolled` tells
-// that the fingers scrolled. `modifiers` has the bits of the HID modifier
-// byte for the modifier keys that are down. `typed` tells that the last key
-// press went to the host as a key, so the character of the same press must
-// not go as text.
-pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean }
+const ENTER: i32 = 0x28;
+
+const BACKSPACE: i32 = 0x2A;
+
+const TAB: i32 = 0x2B;
+
+// `hold` is FREE, PENDING, PRESS, TWO, THREE or REST. With PENDING, `x`
+// and `y` are the position where the finger went down. With TWO, they are
+// the position of the first finger at the last scroll, and `scrolled`
+// tells that the fingers scrolled. With THREE, `scrolled` tells that the
+// fingers moved, so the touch is not a tap. `modifiers` has the bits of the HID
+// modifier byte for the modifier keys that are down. `typed` tells that the
+// last key press went to the host as a key, so the character of the same
+// press must not go as text. `field` is the text of the field of the
+// keyboard of the phone that went to the host. `asks` tells that the last
+// touch was a tap of three fingers.
+pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean, field: string, asks: boolean }
 
 pub function pad(): Pad {
-  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false };
+  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false, field: "", asks: false };
 }
 
 function scale(at: f32, start: i32, size: i32): u16 {
@@ -152,6 +166,30 @@ function two(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8
   if (action == CANCEL) {
     return (Pad { ...p, hold: FREE }, []);
   }
+  if (action == POINTER_DOWN) {
+    return (Pad { ...p, hold: THREE }, []);
+  }
+  return (p, []);
+}
+
+// Three fingers that tap ask for the keyboard of the phone, with an empty
+// field. A move of the first finger past the slop is not a tap.
+function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  let dx = x - p.x;
+  let dy = y - p.y;
+  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+    return (Pad { ...p, scrolled: true }, []);
+  }
+  if (action == POINTER_UP || action == UP) {
+    let hold = if (action == UP) { FREE } else { REST };
+    if (p.scrolled) {
+      return (Pad { ...p, hold: hold }, []);
+    }
+    return (Pad { ...p, hold: hold, field: "", asks: true }, []);
+  }
+  if (action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, []);
+  }
   return (p, []);
 }
 
@@ -161,8 +199,19 @@ function two(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8
 // host there. A tap clicks the primary button, and a move past the slop
 // drags with it. A finger that moves off the picture keeps the pointer at
 // the edge. Two fingers scroll, or a tap of two fingers clicks the
-// secondary button.
+// secondary button. A tap of three fingers gives no message, and
+// `asks_keyboard` tells about it.
 pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  return touched(Pad { ...p, asks: false }, place, action, x, y);
+}
+
+// It is true when the last touch was a tap of three fingers. The app then
+// shows the keyboard of the phone with an empty field.
+pub function (p: Pad) asks_keyboard(): boolean {
+  return p.asks;
+}
+
+function touched(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if (action == DOWN && p.hold == FREE && inside(place, x, y)) {
     return (Pad { ...p, hold: PENDING, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
@@ -172,10 +221,21 @@ pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (
   if (p.hold == PRESS) {
     return press(p, place, action, x, y);
   }
+  if (p.hold == FREE) {
+    return (p, []);
+  }
+  return fingers(p, place, action, x, y);
+}
+
+// A touch of more than one finger: TWO, THREE or REST.
+function fingers(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if (p.hold == TWO) {
     return two(p, place, action, x, y);
   }
-  if (p.hold == REST && (action == UP || action == CANCEL)) {
+  if (p.hold == THREE) {
+    return three(p, action, x, y);
+  }
+  if (action == UP || action == CANCEL) {
     return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
@@ -259,4 +319,85 @@ pub function (p: Pad) char(c: i32): (Pad, u8[][]) {
     return (Pad { ...p, typed: false }, []);
   }
   return (p, [protocol.encode(protocol.Text([c as u32]))]);
+}
+
+// A press and a release of the key `id`, with the modifier keys that are
+// down.
+function stroke(p: Pad, id: i32): u8[][] {
+  let usage = (KEYBOARD | id) as u32;
+  return [protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage, modifiers: p.modifiers })), protocol.encode(protocol.Key(protocol.KeyInfo { down: false, usage: usage, modifiers: p.modifiers }))];
+}
+
+// It is true for a scalar of the field that goes to the host. A new line
+// and a tab go as keys. Other control characters do not go.
+function sent(c: i32): boolean {
+  return c >= 32 && c != 127 || c == 10 || c == 9;
+}
+
+// `out` with a text message for `run`, if `run` is not empty.
+function with_text(out: u8[][], run: u32[]): u8[][] {
+  if (run.len() == 0) {
+    return out;
+  }
+  return out.append(protocol.encode(protocol.Text(run)));
+}
+
+// The messages that type the scalars of `text` from the index `from`. The
+// text goes in messages of at most MAX_TEXT scalars. A new line goes as
+// Enter and a tab goes as Tab.
+function typing(p: Pad, text: i32[], from: i32): u8[][] {
+  let out: u8[][] = [];
+  let run: u32[] = [];
+  for k in from..text.len() {
+    let c = text[k];
+    if (c == 10 || c == 9 || run.len() == protocol.MAX_TEXT) {
+      out = with_text(out, run);
+      run = [];
+    }
+    if (c == 10) {
+      out = out.concat(stroke(p, ENTER));
+    } else if (c == 9) {
+      out = out.concat(stroke(p, TAB));
+    } else if (sent(c)) {
+      run = run.append(c as u32);
+    }
+  }
+  return with_text(out, run);
+}
+
+function scalars(text: string): i32[] {
+  let out: i32[] = [];
+  for c in text.chars() {
+    out = out.append(c as i32);
+  }
+  return out;
+}
+
+// The messages for a change of the text of the field of the keyboard of the
+// phone to `text`. Backspace goes down and up once for each scalar of the
+// last text after the start that the two texts have in common. Then the
+// rest of `text` goes. So the cursor of the host stays at the end of the
+// text, also for a change in the middle of the field or a word that the
+// keyboard corrects.
+pub function (p: Pad) edit(text: string): (Pad, u8[][]) {
+  let before = scalars(p.field);
+  let after = scalars(text);
+  let same = 0;
+  while (same < before.len() && same < after.len() && before[same] == after[same]) {
+    same += 1;
+  }
+  let out: u8[][] = [];
+  for k in same..before.len() {
+    if (sent(before[k])) {
+      out = out.concat(stroke(p, BACKSPACE));
+    }
+  }
+  return (Pad { ...p, typed: false, field: text }, out.concat(typing(p, after, same)));
+}
+
+// The messages for the action key of the keyboard of the phone: Enter goes
+// down and up. The app then makes the field empty, so the next change
+// starts from an empty text.
+pub function (p: Pad) action(): (Pad, u8[][]) {
+  return (Pad { ...p, typed: false, field: "" }, stroke(p, ENTER));
 }

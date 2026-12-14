@@ -195,22 +195,48 @@ pub struct Slot { row: i32, at: i32 }
 // The eager slots that a call or a loop of `f` gives a value that lives on,
 // or a value that `f` does not own.
 pub function kept_alive(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index): Slot[] {
-  let out: Slot[] = [];
+  let sites = eager_sites(f, rows, ix);
+  if (sites.len() == 0) {
+    return [];
+  }
   let sc = Scope { rows: rows, ix: ix, me: find(rows, ix, name), defs: ssa.inst_defs(f.graph) };
+  let out: Slot[] = [];
+  for site in sites {
+    if (!slot_phi(site.ins)) {
+      out = call_kept(out, f, a, sc, site);
+    } else if (!phi_owned(f, sc, site.ins, a.ok) || enters_alive(f, a, sc, site)) {
+      out = out.append(Slot { row: find(rows, ix, site.ins.str), at: site.ins.imm });
+    }
+  }
+  return out;
+}
+
+// The calls and the loop phis of `f` that give a value to an eager slot.
+function eager_sites(f: ssasem.Func, rows: Escapes[], ix: Index): Site[] {
+  let out: Site[] = [];
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
       let ins = b.insts[pos];
-      if (ins.kind_tag == ssasem.call() && !ssasem.is_dyn_call(ins.str)) {
-        out = call_kept(out, f, a, sc, Site { block: bi, pos: pos, ins: ins });
-      }
-      let row = find(rows, ix, ins.str);
-      if (slot_phi(ins) && eager_slot(rows, row, ins.imm) && (!phi_owned(f, sc, ins, a.ok) || enters_alive(f, a, sc, Site { block: bi, pos: pos, ins: ins }))) {
-        out = out.append(Slot { row: row, at: ins.imm });
+      let call = ins.kind_tag == ssasem.call() && !ssasem.is_dyn_call(ins.str);
+      if (call && any_eager(rows, find(rows, ix, ins.str)) || slot_phi(ins) && eager_slot(rows, find(rows, ix, ins.str), ins.imm)) {
+        out = out.append(Site { block: bi, pos: pos, ins: ins });
       }
     }
   }
   return out;
+}
+
+function any_eager(rows: Escapes[], row: i32): boolean {
+  if (row < 0) {
+    return false;
+  }
+  for e in rows[row].eager {
+    if (e) {
+      return true;
+    }
+  }
+  return false;
 }
 
 struct Site { block: i32, pos: i32, ins: ssa.SInst }
@@ -229,9 +255,12 @@ function enters_alive(f: ssasem.Func, a: ssasem.Analysis, sc: Scope, site: Site)
 function call_kept(own out: Slot[], f: ssasem.Func, a: ssasem.Analysis, sc: Scope, site: Site): Slot[] {
   let row = find(sc.rows, sc.ix, site.ins.str);
   for i in 0..site.ins.args.len() {
+    if (!eager_slot(sc.rows, row, i)) {
+      continue;
+    }
     let arg = site.ins.args[i];
     let dies = a.ok && !ssasem.used_after(a, site.block, site.pos, arg) && owned_root(f, sc, arg, []);
-    if (eager_slot(sc.rows, row, i) && !dies) {
+    if (!dies) {
       out = out.append(Slot { row: row, at: i });
     }
   }

@@ -8,7 +8,8 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // `secret` marks a record of a `@secret` struct, whose drop wipes the
 // numeric arrays that it holds alone and its scalar fields.
 // `flat` marks a record whose arrays semflat plans to lay out flat.
-pub struct Record { ty: typeinfo.Type, fields: Field[], views: boolean, nests_func: boolean, declared: Field[], secret: boolean, flat: boolean }
+// `checked` marks a record that passed own_error. A change to its type or fields must clear it.
+pub struct Record { ty: typeinfo.Type, fields: Field[], views: boolean, nests_func: boolean, declared: Field[], secret: boolean, flat: boolean, checked: boolean }
 
 pub struct Records { list: Record[], names: util.NameIndex }
 
@@ -27,7 +28,8 @@ pub function no_records(): Records {
 
 pub struct Variant { name: string, fields: Field[] }
 
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: i32, views: boolean, nests_func: boolean }
+// `checked` marks an enum that passed own_enum_error. A change to its type or variants must clear it.
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: i32, views: boolean, nests_func: boolean, checked: boolean }
 
 pub function layout_variant(): i32 {
   return 1;
@@ -128,15 +130,13 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enum[]): 
   return true;
 }
 
+// A handle has no schema: a descriptor struct is resolved, and a resource handle is not a struct.
 function resolved(ty: typeinfo.Type, records: Records, enums: Enum[]): boolean {
-  if (typeinfo.is_cell(ty)) {
-    return resolved(semtypes.cell_elem(ty), records, enums);
-  }
-  if (semtypes.is_handle(ty)) {
-    return true;
-  }
   if let typeinfo.TypeStruct(s) = ty {
-    return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
+    if (s.name == "Cell") {
+      return resolved(semtypes.cell_elem(ty), records, enums);
+    }
+    return find(records, ty) >= 0 && resolved_all(s.args, records, enums) || semtypes.is_fd_handle_name(s.name);
   }
   if let typeinfo.TypeUnion(u) = ty {
     return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);
@@ -160,7 +160,7 @@ function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enum[])
   return true;
 }
 
-function fields_error(fields: Field[], records: Records, enums: Enum[], variant: boolean): string {
+function own_fields_error(fields: Field[], variant: boolean): string {
   for i in 0..fields.len() {
     let field = fields[i];
     if (field.name == "") {
@@ -169,9 +169,6 @@ function fields_error(fields: Field[], records: Records, enums: Enum[], variant:
     if (!semtypes.concrete(field.ty, false) && !(variant && semtypes.is_never(field.ty))) {
       return "unresolved record field type";
     }
-    if (!resolved(field.ty, records, enums)) {
-      return "missing nested record schema";
-    }
     for j in 0..i {
       if (fields[j].name == field.name) {
         return "duplicate record field name";
@@ -179,6 +176,38 @@ function fields_error(fields: Field[], records: Records, enums: Enum[], variant:
     }
   }
   return "";
+}
+
+function nested_error(fields: Field[], records: Records, enums: Enum[]): string {
+  for field in fields {
+    if (!resolved(field.ty, records, enums)) {
+      return "missing nested record schema";
+    }
+  }
+  return "";
+}
+
+function identity_error(r: Record): string {
+  if (!semtypes.concrete(r.ty, false)) {
+    return "unresolved record identity";
+  }
+  if let typeinfo.TypeStruct(_) = r.ty {} else {
+    return "non-nominal record identity";
+  }
+  return "";
+}
+
+// The checks of a record that do not depend on the table that holds it.
+pub function own_error(r: Record): string {
+  let why = identity_error(r);
+  if (why != "") {
+    return why;
+  }
+  return own_fields_error(r.fields, false);
+}
+
+pub function own_checked(r: Record): Record {
+  return Record { ...r, checked: own_error(r) == "" };
 }
 
 function instance_error(a: Record, b: Record): string {
@@ -213,11 +242,11 @@ pub function record_name(r: Record): string {
 function records_error(records: Records, enums: Enum[]): string {
   for i in 0..records.list.len() {
     let record = records.list[i];
-    if (!semtypes.concrete(record.ty, false)) {
-      return "unresolved record identity";
-    }
-    if let typeinfo.TypeStruct(_) = record.ty {} else {
-      return "non-nominal record identity";
+    if (!record.checked) {
+      let why = identity_error(record);
+      if (why != "") {
+        return why;
+      }
     }
     let name = record_name(record);
     let j = records.names.chain(name);
@@ -230,7 +259,13 @@ function records_error(records: Records, enums: Enum[]): string {
       }
       j = records.names.next[j];
     }
-    let why = fields_error(record.fields, records, enums, false);
+    if (!record.checked) {
+      let why = own_fields_error(record.fields, false);
+      if (why != "") {
+        return why;
+      }
+    }
+    let why = nested_error(record.fields, records, enums);
     if (why != "") {
       return why;
     }
@@ -247,7 +282,7 @@ pub function inhabited(v: Variant): boolean {
   return true;
 }
 
-function variants_error(variants: Variant[], records: Records, enums: Enum[]): string {
+function own_variants_error(variants: Variant[]): string {
   for i in 0..variants.len() {
     if (variants[i].name == "") {
       return "empty variant name";
@@ -257,12 +292,35 @@ function variants_error(variants: Variant[], records: Records, enums: Enum[]): s
         return "duplicate variant name";
       }
     }
-    let why = fields_error(variants[i].fields, records, enums, true);
+    let why = own_fields_error(variants[i].fields, true);
     if (why != "") {
       return why;
     }
   }
   return "";
+}
+
+function enum_identity_error(e: Enum): string {
+  if (!semtypes.concrete(e.ty, false)) {
+    return "unresolved enum identity";
+  }
+  if let typeinfo.TypeUnion(_) = e.ty {} else {
+    return "non-union enum identity";
+  }
+  return "";
+}
+
+// The checks of an enum that do not depend on the table that holds it.
+pub function own_enum_error(e: Enum): string {
+  let why = enum_identity_error(e);
+  if (why != "") {
+    return why;
+  }
+  return own_variants_error(e.variants);
+}
+
+pub function own_checked_enum(e: Enum): Enum {
+  return Enum { ...e, checked: own_enum_error(e) == "" };
 }
 
 function layout_error(e: Enum, records: Records): string {
@@ -322,22 +380,30 @@ function same_fields(a: Field[], b: Field[]): boolean {
 function enums_error(records: Records, enums: Enum[]): string {
   for i in 0..enums.len() {
     let e = enums[i];
-    if (!semtypes.concrete(e.ty, false)) {
-      return "unresolved enum identity";
-    }
-    if let typeinfo.TypeUnion(_) = e.ty {} else {
-      return "non-union enum identity";
+    if (!e.checked) {
+      let why = enum_identity_error(e);
+      if (why != "") {
+        return why;
+      }
     }
     for j in 0..i {
       if (semtypes.equal(e.ty, enums[j].ty)) {
         return "duplicate enum schema";
       }
     }
-    let why = variants_error(e.variants, records, enums);
-    if (why != "") {
-      return why;
+    if (!e.checked) {
+      let why = own_variants_error(e.variants);
+      if (why != "") {
+        return why;
+      }
     }
-    why = layout_error(e, records);
+    for v in e.variants {
+      let why = nested_error(v.fields, records, enums);
+      if (why != "") {
+        return why;
+      }
+    }
+    let why = layout_error(e, records);
     if (why != "") {
       return why;
     }

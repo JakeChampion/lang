@@ -5,7 +5,7 @@ let recordType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: 
 let wideRecord: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [i64t] });
 let record = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [
     semrecords.Field { name: "xs", ty: ia }, semrecords.Field { name: "n", ty: i32t }
-] };
+], checked: false };
 records = [record];
 params = [recordType]; types = [recordType, ia, i32t, recordType, ia, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "replacement", nparams: 1, nvals: 7, entry: 7, takes_env: false, blocks: [
@@ -20,12 +20,12 @@ graph = ssa.SFunc { name: "replacement", nparams: 1, nvals: 7, entry: 7, takes_e
 func semanticRecordCases() []struct{ name, change, want string } {
 	cases := []struct{ name, change, want string }{
 		{"record-replacement", "", ""},
-		{"record-generic-instances", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRecord, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: i64t, view: false }) }, semrecords.Field { name: "n", ty: i64t }] });`, ""},
-		{"record-recursive-schema", `let node: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Node", args: [] }); records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: node, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: node, view: false }) }] });`, ""},
+		{"record-generic-instances", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRecord, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: i64t, view: false }) }, semrecords.Field { name: "n", ty: i64t }], checked: false });`, ""},
+		{"record-recursive-schema", `let node: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Node", args: [] }); records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: node, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: node, view: false }) }], checked: false });`, ""},
 		{"record-missing-schema", "records = [];", "missing record projection schema"},
 		{"record-nests-function", `records = [semrecords.Record { ...record, nests_func: true }];`, "function value is not a field"},
 		{"record-duplicate-schema", "records = records.append(record);", "duplicate record schema"},
-		{"record-duplicate-schema-apart", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Other", args: [] }), fields: [record.fields[1]] }); records = records.append(record);`, "duplicate record schema"},
+		{"record-duplicate-schema-apart", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Other", args: [] }), fields: [record.fields[1]], checked: false }); records = records.append(record);`, "duplicate record schema"},
 		{"record-unresolved-identity", `records = [semrecords.Record { ...record, ty: typeinfo.unchecked() }];`, "unresolved record identity"},
 		{"record-nonnominal-identity", `records = [semrecords.Record { ...record, ty: ia }];`, "non-nominal record identity"},
 		{"record-duplicate-field", `records = [semrecords.Record { ...record, fields: [record.fields[0], record.fields[0]] }];`, "duplicate record field name"},
@@ -34,8 +34,13 @@ func semanticRecordCases() []struct{ name, change, want string } {
 		{"record-void-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) }] }];`, "unresolved record field type"},
 		{"record-never-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }) }] }];`, "unresolved record field type"},
 		{"record-missing-nested-schema", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: wideRecord, view: false }) }] }];`, "missing nested record schema"},
-		{"record-inconsistent-instance-fields", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRecord, fields: [record.fields[1], record.fields[0]] });`, "inconsistent record instance schema"},
-		{"record-inconsistent-instance-arity", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] }), fields: record.fields });`, "inconsistent record instance schema"},
+		{"record-own-checked-keeps-a-fault", `records = [semrecords.own_checked(semrecords.Record { ...record, fields: [record.fields[0], record.fields[0]] })];`, "duplicate record field name"},
+		{"record-own-checked-nested-schema", `records = [semrecords.own_checked(semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: wideRecord, view: false }) }] })];`, "missing nested record schema"},
+		{"record-own-checked-duplicate-schema", "records = [semrecords.own_checked(record), semrecords.own_checked(record)];", "duplicate record schema"},
+		{"record-checked-skips-own-checks", `records = [semrecords.Record { ...record, fields: [record.fields[0], semrecords.Field { name: "", ty: i32t }], checked: true }];`, ""},
+		{"record-unchecked-empty-field", `records = [semrecords.Record { ...record, fields: [record.fields[0], semrecords.Field { name: "", ty: i32t }] }];`, "empty record field name"},
+		{"record-inconsistent-instance-fields", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRecord, fields: [record.fields[1], record.fields[0]], checked: false });`, "inconsistent record instance schema"},
+		{"record-inconsistent-instance-arity", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] }), fields: record.fields, checked: false });`, "inconsistent record instance schema"},
 		{"record-projection-arity", `graph = change(graph, 1, inst(ssasem.record_get(), 1, [], 0));`, "record projection arity"},
 		{"record-negative-field-index", `graph = change(graph, 1, field(1, 0, 0 - 1, "xs"));`, "record projection index"},
 		{"record-large-field-index", `graph = change(graph, 1, field(1, 0, 2, "xs"));`, "record projection index"},
@@ -57,7 +62,7 @@ const unitRecordDuplicate = `
 let recordType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Pair", args: [] });
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [
     semrecords.Field { name: "left", ty: sa }, semrecords.Field { name: "right", ty: sa }
-] }];
+], checked: false }];
 params = [sa]; types = [sa, recordType]; result = recordType; modes = [3];
 graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.record_new(), 1, [0, 0], 0)], term: ret(1) }
@@ -68,7 +73,7 @@ const unitRecordHanded = `
 let recordType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [i32t] });
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [
     semrecords.Field { name: "xs", ty: ia }, semrecords.Field { name: "n", ty: i32t }
-] }];
+], checked: false }];
 calls = [contract("g", [ia], [2], ia), contract("h", [recordType, ia], [2, 2], ia)];
 params = [recordType]; types = [recordType, ia, ia]; result = ia; modes = [2];
 graph = ssa.SFunc { name: "handed", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
@@ -94,12 +99,12 @@ if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 0, 0, ssaunits.move_unit()
 if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.move_unit())) { return 47; }
 `, "", ""},
 		{"record-recursive-return", unitRecordDuplicate + `
-records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: recordType, view: false }) }] }];
+records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: recordType, view: false }) }], checked: false }];
 params = [recordType]; types = [recordType]; modes = [2];
 graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
 `, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.retain_unit())) { return 48; }`, "", ""},
 		{"record-empty-construction", unitRecordDuplicate + `
-records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [] }];
+records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [], checked: false }];
 params = []; types = [recordType]; modes = [];
 graph = ssa.SFunc { ...graph, nparams: 0, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssasem.record_new(), 0, [], 0)], term: ret(0) }] };
 `, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.move_unit())) { return 49; }`, "", ""},
