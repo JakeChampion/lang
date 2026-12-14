@@ -11351,6 +11351,7 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	if el.Literal != nil {
 		litT := c.checkExpr(el.Literal, s)
 		if litT != nil {
+			c.promoteIntLiterals(el.Literal, elT)
 			c.settleNumeric(el.Literal, elT)
 			litT = c.postSettleType(el.Literal, litT)
 			if !c.assignable(litT, elT) {
@@ -11677,6 +11678,11 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+		for _, arm := range n.Arms {
+			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+		}
+	})
 	et, ok := tagT.(ast.EnumType)
 	if !ok {
 		if n.Origin != "" && bindsVariantPattern(n) {
@@ -11904,6 +11910,7 @@ func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
 		c.afterLitFix(ll, func() { c.settleInt(e, ll.width) })
 		return
 	}
+	c.promoteIntLiterals(e, tagT)
 	c.settleNumeric(e, tagT)
 }
 
@@ -12579,6 +12586,11 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+		for _, arm := range n.Arms {
+			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+		}
+	})
 	et, ok := tagT.(ast.EnumType)
 	if !ok {
 		if tup, isTup := tagT.(ast.TupleType); isTup {

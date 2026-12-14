@@ -158,6 +158,24 @@ func TestIntegerLiteralAssignedToAnOpenFloatLocal(t *testing.T) {
 	}
 }
 
+func TestLiteralPatternOnAnOpenFloatLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"integer pattern", "let x = 2.0; let n = match (x) { 2 => 1, _ => 3 }; let y: f32 = x;", ""},
+		{"integer tuple element pattern", "let t = (2.0, 1); let n = match (t) { (2, 1) => 1, _ => 3 };", ""},
+		{"float pattern", "let x = 0.1; let n = match (x) { 0.1 => 1, _ => 3 }; let y: f32 = x;", ""},
+		{"string pattern", "let x = 0.1; let n = match (x) { \"a\" => 1, _ => 3 };", "E035"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestOpenFloatLiteralArgumentLeadsAGenericTypeArgument(t *testing.T) {
 	const g = "function g[T](a: T, b: T): T { return b; }\nfunction first[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {
