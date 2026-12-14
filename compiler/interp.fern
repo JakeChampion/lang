@@ -4623,9 +4623,8 @@ function call_host_udp(name: string, args: Value[]): Value {
   if (name == "udp_bind_with") {
     return socket_number(udp_bind_with(arg_bytes(args, 0), arg_i32(args, 1), arg_bool(args, 2)));
   }
-  // The stage0 pin does not know udp_bind_shared yet: ENOSYS until it does.
   if (name == "udp_bind_shared") {
-    return socket_word(-38);
+    return socket_number(udp_bind_shared(arg_bytes(args, 0), arg_i32(args, 1)));
   }
   if (name == "udp_recvfrom") {
     let buf = arg_bytes(args, 1);
