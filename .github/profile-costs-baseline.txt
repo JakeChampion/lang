@@ -171,7 +171,7 @@ profile/x86-64-linux/map_string.diagnostic.emit	13796
 profile/x86-64-linux/map_string.diagnostic.ir	117825203	2
 profile/x86-64-linux/map_string.hardened.bytes	45568
 profile/x86-64-linux/map_string.hardened.emit	10244
-profile/x86-64-linux/map_string.hardened.ir	47642489	2
+profile/x86-64-linux/map_string.hardened.ir	46679337	2
 profile/x86-64-linux/map_string.minimal.bytes	36736
 profile/x86-64-linux/map_string.minimal.emit	9181
 profile/x86-64-linux/map_string.minimal.ir	49502934	2
