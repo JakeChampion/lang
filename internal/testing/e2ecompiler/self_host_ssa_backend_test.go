@@ -1547,9 +1547,10 @@ function main(): i32 {
 		sites   func(fn string) []string
 		entry   string
 		literal *regexp.Regexp
+		byte    string
 	}{
-		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n", regexp.MustCompile(`leaq \.SB\d+\(%rip\)`)},
-		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n", regexp.MustCompile(`adrp x\d+, \.SB\d+`)},
+		"x86-64-linux": {x86LiteralSites, "call __fn___fern_str_eq.r\n", regexp.MustCompile(`leaq \.SB\d+\(%rip\)`), "cmpb $"},
+		"arm64-linux":  {arm64LiteralSites, "bl __fn___fern_str_eq.r\n", regexp.MustCompile(`adrp x\d+, \.SB\d+`), "ldrb w7"},
 	}
 	// Each literal of up to 16 bytes is one test of a length immediate and
 	// compares that read each of its bytes. The 17-byte literal tests its
@@ -1584,6 +1585,10 @@ function main(): i32 {
 		// literal, which goes to the helper, has its address loaded.
 		if n := len(shape.literal.FindAllString(fn, -1)); n != 1 {
 			t.Errorf("%s: code loads the address of %d literals, want 1 (the 17-byte literal):\n%s", tg.target, n, fn)
+		}
+		// Each literal has two bytes or more, so no compare reads one byte.
+		if strings.Contains(fn, shape.byte) {
+			t.Errorf("%s: code compares one byte with %q, want compares of two bytes or more:\n%s", tg.target, shape.byte, fn)
 		}
 		// A compare with "" is a test of the length alone, with no str_eq.
 		if n := len(streqEnd.FindAllString(fn, -1)); n != 8 {
@@ -1833,12 +1838,12 @@ func arm64LiteralSites(fn string) []string {
 		lenLoad = regexp.MustCompile(`^ldr (x\d+), \[(x\d+), #8\]$`)
 		length  = regexp.MustCompile(`^cmp (x\d+), #(\d+)$`)
 		load    = regexp.MustCompile(`^ldr x6, \[(x\d+)\]$`)
-		part    = regexp.MustCompile(`^(ldrb w7|ldr w7|ldr x7), \[x6(?:, #(\d+))?\]$`)
+		part    = regexp.MustCompile(`^(ldrb w7|ldrh w7|ldurh w7|ldr w7|ldr x7), \[x6(?:, #(\d+))?\]$`)
 		cmpImm  = regexp.MustCompile(`^cmp x7, #(\d+)$`)
 		movz    = regexp.MustCompile(`^(?:movz|mov) x17, #(-?\d+)$`)
 		movk    = regexp.MustCompile(`^movk x17, #(\d+), lsl #(\d+)$`)
 	)
-	widths := map[string]int{"ldrb w7": 1, "ldr w7": 4, "ldr x7": 8}
+	widths := map[string]int{"ldrb w7": 1, "ldrh w7": 2, "ldurh w7": 2, "ldr w7": 4, "ldr x7": 8}
 	var out []string
 	for i := 0; i+2 < len(lines); i++ {
 		r := lenLoad.FindStringSubmatch(lines[i])

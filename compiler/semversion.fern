@@ -56,9 +56,10 @@ const MAX_SCALE: i32 = 65536;
 // versioned as part of its outer loop. The copies of one function add at
 // most as many instructions as the function has.
 pub function version(f: ssasem.Func): Versioned {
-  let out = lifted_bounds(f);
+  let lifted = lifted_bounds(f);
+  let out = lifted.f;
+  let ix = lifted.ix;
   let done: i32[] = [];
-  let ix = index_of(out);
   let budget = size(f.graph, ix.at, f.graph.blocks.map((b: ssa.SBlock): i32 => b.id));
   for b in f.graph.blocks {
     let s = shape(out, ix, ix.at[b.id]);
@@ -84,20 +85,22 @@ pub function version(f: ssasem.Func): Versioned {
 // header that reads only values from before the loop moves to the end of the
 // block that enters the loop. The test then compares the counter with a
 // value from before the loop. A divide stays, because it can trap.
-function lifted_bounds(f: ssasem.Func): ssasem.Func {
-  let out = f;
-  let ix = index_of(out);
+function lifted_bounds(f: ssasem.Func): Lifted {
+  let out = Lifted { f: f, ix: index_of(f) };
   for b in f.graph.blocks {
-    let s = shape(out, ix, ix.at[b.id]);
+    let s = shape(out.f, out.ix, out.ix.at[b.id]);
     if (s.ok) {
-      out = lifted_from_head(out, ix, s);
-      ix = index_of(out);
+      out = lifted_from_head(out.f, out.ix, s);
     }
   }
   return out;
 }
 
-function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): ssasem.Func {
+struct Lifted { f: ssasem.Func, ix: Index }
+
+// A lift moves instructions from the header to the entry block. Only the
+// homes of the moved values change in the index.
+function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): Lifted {
   let g = f.graph;
   let h = g.blocks[ix.at[s.head]];
   let kept: ssa.SInst[] = [];
@@ -112,11 +115,17 @@ function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): ssasem.Func {
     }
   }
   if (moved.len() == 0) {
-    return f;
+    return Lifted { f: f, ix: ix };
   }
   let e = g.blocks[ix.at[s.entry]];
   let blocks = g.blocks.with(ix.at[s.head], ssa.SBlock { ...h, insts: kept }).with(ix.at[s.entry], ssa.SBlock { ...e, insts: e.insts.concat(moved) });
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } };
+  let homes = ix.homes;
+  for v in done {
+    if (v < homes.len()) {
+      homes = homes.with(v, s.entry);
+    }
+  }
+  return Lifted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, ix: Index { ...ix, homes: homes } };
 }
 
 function liftable(f: ssasem.Func, ix: Index, s: Shape, ins: ssa.SInst, done: i32[]): boolean {
