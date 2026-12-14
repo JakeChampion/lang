@@ -5246,6 +5246,15 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     if (bound) {
       break;
     }
+    if (tier == 1) {
+      // A typed argument whose type holds the type parameter, such as
+      // `o: Option[u8]`, binds it before a literal does.
+      let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
+      let ti = util.index_of_str(tn, sig.ret_type_name);
+      if (ti >= 0) {
+        return (tt[ti], true);
+      }
+    }
     for k in 0..sig.param_type_names.len() {
       if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier) {
         let kt = check_expr(c.args[k], s);

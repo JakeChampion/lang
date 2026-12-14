@@ -1,0 +1,24 @@
+function un[T](o: Option[T], d: T): T {
+  if let Some(v) = o {
+    return v;
+  }
+  return d;
+}
+
+function fst[T](a: T[], d: T): T {
+  if (a.len() == 0) {
+    return d;
+  }
+  return a[0];
+}
+
+function main(): void {
+  let o: Option[u8] = Some(250);
+  print(un(o, 0) + 10);
+  let a: u8[] = [250];
+  print(fst(a, 0) + 10);
+  let n: Option[u8] = None;
+  print(un(n, 255) + 1);
+  let w: Option[i64] = Some(5000000000);
+  print(un(w, 0) + 3);
+}

@@ -894,3 +894,25 @@ func TestGenericCallInAPartFollowsTheDestination(t *testing.T) {
 		})
 	}
 }
+
+func TestTypedCompositeArgumentDecidesBesideALiteral(t *testing.T) {
+	const pre = "function un[T](o: Option[T], d: T): T { if let Some(v) = o { return v; } return d; }\nfunction un2[T](d: T, o: Option[T]): T { if let Some(v) = o { return v; } return d; }\nfunction fst[T](a: T[], d: T): T { return a[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"option argument", "let o: Option[u8] = Some(250); let y: u8 = un(o, 0); print(y);", ""},
+		{"option argument after the literal", "let o: Option[u8] = Some(250); let y: u8 = un2(0, o); print(y);", ""},
+		{"array argument", "let a: u8[] = [250]; let y: u8 = fst(a, 0); print(y);", ""},
+		{"untyped result follows", "let o: Option[u8] = Some(250); let y = un(o, 0); let z: u8 = y; print(z);", ""},
+		{"narrower destination", "let o: Option[i64] = Some(250); let y: u8 = un(o, 0); print(y);", "E003"},
+		{"literal out of range", "let o: Option[u8] = Some(250); print(un(o, 300));", "E047"},
+		{"literal out of range in an array call", "let a: u8[] = [250]; print(fst(a, 300));", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
