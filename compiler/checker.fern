@@ -45545,8 +45545,11 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   let Some(sig) = s.lookup_sig(id.name) else {
     return (none, st, false);
   };
-  if (sig.typevars.len() == 0 || util.has_str(sig.all_type_params, sig.ret_type_name) || c.args.len() != sig.param_types.len()) {
+  if (sig.typevars.len() == 0 || c.args.len() != sig.param_types.len()) {
     return (none, st, false);
+  }
+  if (util.has_str(sig.all_type_params, sig.ret_type_name)) {
+    return lit_call_whole(c, sig, s, st);
   }
   let ret = sig_ret_ref(sig);
   let (bn, bt) = call_type_bindings(sig, c, s);
@@ -45599,6 +45602,54 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
     return (none, st, false);
   }
   return (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true);
+}
+
+// lit_call_whole gives the marked type of the composite literals that bind
+// the result type parameter of c as a whole, such as `id((2, 3))`.
+function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a whole literal call");
+  let tp = sig.ret_type_name;
+  let whole = none;
+  let found = false;
+  let out = st;
+  for p in 0..c.args.len() {
+    if (sig.param_type_names[p] == tp) {
+      let (at, next, ok) = lit_whole_arg(c, p, s, out);
+      if (!ok) {
+        return (none, st, false);
+      }
+      out = next;
+      if (found) {
+        out = lit_type_link(whole, at, out);
+      } else {
+        whole = at;
+        found = true;
+      }
+    } else if (type_ref_names_any(sig_param_ref(sig, p), [tp])) {
+      return (none, st, false);
+    }
+  }
+  return (whole, out, found);
+}
+
+// lit_whole_arg is the marked type of argument p of c when it is a composite
+// literal or a call that lit_call_whole takes.
+function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a whole literal argument");
+  let a = c.args[p];
+  if let ast.ExprCall(ac) = a {
+    if (lit_whole_read(a, s)) {
+      return lit_call_local(ac, s, st);
+    }
+  }
+  if (!lit_whole_literal(a)) {
+    return (none, st, false);
+  }
+  let (at, next, ok) = lit_composite_local(a, s, st);
+  if (!ok) {
+    return (none, st, false);
+  }
+  return (at, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, p)), ptypes: next.ptypes.append(at) }, true);
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
@@ -46943,11 +46994,50 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     for i in 0..bn.len() {
       if ((is_integer(bt[i]) || is_float(bt[i])) && lit_bound_typevar(sig, c, bn[i], s)) {
         out = gcall_settle(c, sig, bn[i], bt[i], s, out);
+      } else {
+        out = gcall_demand_whole(c, sig, bn[i], bt[i], s, out);
       }
     }
     return out;
   }
   return st;
+}
+
+// gcall_demand_whole gives w to each composite literal argument of c that
+// binds tp as a whole, such as `(2, 3)` in `id((2, 3))`.
+function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == tp && lit_whole_literal(c.args[k])) {
+      st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
+    } else if (sig.param_type_names[k] == tp && lit_whole_read(c.args[k], s)) {
+      st = gcall_demand(c.args[k], w, s, st);
+    }
+  }
+  return st;
+}
+
+function lit_whole_literal(e: ast.Expr): boolean {
+  return lit_composite(e) || struct_lit_without_base(e);
+}
+
+// lit_whole_read is true for a generic call whose result type parameter a
+// composite literal binds as a whole, such as `id((2, 3))`.
+function lit_whole_read(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  if (!util.has_str(sig.all_type_params, sig.ret_type_name)) {
+    return false;
+  }
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == sig.ret_type_name && (lit_whole_literal(c.args[k]) || lit_whole_read(c.args[k], s))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -47009,7 +47099,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0;
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0;
 }
 
 // lit_open_receiver gives an open local the type arguments that a method call

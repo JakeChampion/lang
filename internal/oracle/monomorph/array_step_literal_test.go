@@ -250,6 +250,8 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"untyped call of a tuple literal", "function get[T](b: (T, i32)): T { return b.0; }\nfunction main(): void { let n = 1; let z = get((n, 2)); let y: u8 = z; print(y); }\n"},
 		{"untyped composite result of a part", "struct Box[T] { v: T }\nfunction wrap[T](b: Box[T]): Box[T] { return b; }\nfunction main(): void { let n = 1; let b = Box { v: n }; let c = wrap(b); let d: Box[u8] = c; print(d.v); }\n"},
 		{"untyped literal struct part", "struct Box[T] { v: T }\nfunction wrap[T](b: Box[T]): Box[T] { return b; }\nfunction main(): void { let c = wrap(Box { v: 2 }); let d: Box[i64] = c; print(d.v); }\n"},
+		{"untyped whole tuple literal", "function id[T](b: T): T { return b; }\nfunction main(): void { let c = id((2, 3)); let d: (i64, u8) = c; print(d.0); }\n"},
+		{"untyped whole struct literal", "struct Box[T] { v: T }\nfunction id[T](b: T): T { return b; }\nfunction main(): void { let c = id(Box { v: 2 }); let d: Box[i64] = c; print(d.v); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)

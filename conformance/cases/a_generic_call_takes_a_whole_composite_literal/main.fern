@@ -1,0 +1,31 @@
+struct Box[T] { v: T }
+
+function id[T](b: T): T {
+  return b;
+}
+
+function pick[T](a: T, b: T): T {
+  return b;
+}
+
+function take(p: (i64, u8)): i64 {
+  return p.0 + 10;
+}
+
+function main(): void {
+  let c = id((2, 250));
+  let d: (i64, u8) = c;
+  print(d.0 + 5000000000);
+  print(d.1 + 5);
+  let e: i64[] = id([3, 4]);
+  print(e[1] + 5000000000);
+  let f = id(Box { v: 6 });
+  let g: Box[i64] = f;
+  print(g.v + 5000000000);
+  let h: (i64, u8) = id(id((7, 8)));
+  print(h.0 + 5000000000);
+  print(take(id((9, 10))));
+  let m = pick((1, 2), (11, 255));
+  let n: (i64, u8) = m;
+  print(n.1);
+}

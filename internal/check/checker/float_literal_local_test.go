@@ -673,3 +673,34 @@ func TestGenericCallFollowsAPartOfALiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCallTakesAWholeCompositeLiteral(t *testing.T) {
+	const id = "struct Box[T] { v: T }\nfunction id[T](b: T): T { return b; }\nfunction take(p: (i64, u8)): i64 { return p.0; }\n"
+	const pick = "function pick[T](a: T, b: T): T { return b; }\n"
+	for _, test := range []struct {
+		name, pre, body, codes string
+	}{
+		{"untyped tuple", id, "let c = id((2, 3)); let d: (i64, u8) = c; print(d.0);", ""},
+		{"typed tuple", id, "let d: (i64, u8) = id((2, 3)); print(d.0);", ""},
+		{"untyped array", id, "let c = id([2, 3]); let d: i64[] = c; print(d[0]);", ""},
+		{"typed array", id, "let d: i64[] = id([2, 3]); print(d[0]);", ""},
+		{"untyped struct", id, "let c = id(Box { v: 2 }); let d: Box[i64] = c; print(d.v);", ""},
+		{"typed struct", id, "let d: Box[i64] = id(Box { v: 2 }); print(d.v);", ""},
+		{"nested call", id, "let c = id(id((2, 3))); let d: (i64, u8) = c; print(d.0);", ""},
+		{"typed nested call", id, "let d: (i64, u8) = id(id((2, 3))); print(d.0);", ""},
+		{"call argument", id, "print(take(id((2, 3))));", ""},
+		{"two literals", pick, "let c = pick((2, 3), (4, 5)); let d: (i64, u8) = c; print(d.0);", ""},
+		{"untyped out of range", id, "let c = id((2, 300)); let d: (i64, u8) = c; print(d.0);", "E047"},
+		{"typed out of range", id, "let d: (i64, u8) = id((2, 300)); print(d.0);", "E047"},
+		{"call argument out of range", id, "print(take(id((2, 300))));", "E047"},
+		{"second literal out of range", pick, "let c = pick((2, 3), (4, 300)); let d: (i64, u8) = c; print(d.0);", "E047"},
+		{"two typed places", id, "let c = id((2, 3)); let d: (i64, u8) = c; let e: (i32, u8) = c; print(d.0);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
