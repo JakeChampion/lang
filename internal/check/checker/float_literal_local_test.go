@@ -659,6 +659,11 @@ func TestGenericCallFollowsAPartOfALiteralLocal(t *testing.T) {
 		{"struct literal argument", box, "let n = 1; let y: u8 = get(Box { v: n }); let k: i64 = n; print(y);", ""},
 		{"array literal argument", arr, "let n = 1; let y: u8 = get([n, 2]); let k: i64 = n; print(y);", ""},
 		{"untyped tuple literal argument", tup, "let n = 1; let z = get((n, 2)); let y: u8 = z; let k: i64 = n; print(y);", ""},
+		{"literal part", first, "let y: u8 = first((2, 3)); print(y);", ""},
+		{"untyped literal part", first, "let z = first((2, 3)); let y: u8 = z; print(y);", ""},
+		{"untyped literal part out of range", first, "let z = first((2, 300)); let y: u8 = z; print(y);", "E047"},
+		{"literal struct part", wrap, "let d: Box[i64] = wrap(Box { v: 2 }); print(d.v);", ""},
+		{"untyped literal struct part", wrap, "let c = wrap(Box { v: 2 }); let d: Box[i64] = c; print(d.v);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")

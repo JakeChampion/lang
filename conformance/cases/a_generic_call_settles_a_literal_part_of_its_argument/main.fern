@@ -1,0 +1,30 @@
+struct Box[T] { v: T }
+
+function first[T](b: (T, T)): T {
+  return b.0;
+}
+
+function wrap[T](b: Box[T]): Box[T] {
+  return b;
+}
+
+function get[T](b: T[]): T {
+  return b[0];
+}
+
+function main(): void {
+  let y: u8 = first((250, 3));
+  print(y + 5);
+  let z = first((7, 3));
+  let w: u8 = z;
+  print(w);
+  let d: Box[i64] = wrap(Box { v: 2 });
+  print(d.v + 5000000000);
+  let c = wrap(Box { v: 3 });
+  let e: Box[i64] = c;
+  print(e.v + 5000000000);
+  let a: u8 = get([254, 2]);
+  print(a + 1);
+  let f: f32 = first((0.5, 1.5));
+  print(f);
+}
