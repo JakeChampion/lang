@@ -2,12 +2,14 @@
 """Drives the remote desktop client APK on a running Android device or
 emulator, against a host process on this computer.
 
-Usage: emulator_check.py APK HOST OUT_DIR
+Usage: emulator_check.py APK HOST BEACON OUT_DIR
 
 HOST is the program of examples/remote/remote_host.fern, built for this
 computer. The emulator reaches the 127.0.0.1 of this computer at 10.0.2.2.
+BEACON is the program of examples/remote/android/beacon.fern, built for
+the emulator.
 
-The check runs the app three times, and stops it after each run.
+The check runs the app four times, and stops it after each run.
 
 1. It starts a second host for one session, and starts the app with an
    invite that has the secret of the second host and the key of the
@@ -23,9 +25,13 @@ The check runs the app three times, and stops it after each run.
    middle of the picture and presses the key A.
 3. It starts the app with the same invite again. The app must connect
    to the kept host with no pairing and get the stream.
+4. It starts the beacon in the emulator, because multicast does not
+   cross the link to this computer. The beacon announces the first host
+   at 10.0.2.2. The check starts the app with no host. The app must find
+   the host, connect to it with the kept key and get the stream.
 
-The first host serves two sessions. The check requires that it recorded
-one pairing, two sessions, the press and the release of the primary
+The first host serves three sessions. The check requires that it recorded
+one pairing, three sessions, the press and the release of the primary
 button near the middle of its display, and the key, and that it stopped.
 It fails on a crash in logcat.
 OUT_DIR gets the frames, logcat and the output of the hosts.
@@ -46,6 +52,7 @@ HOST_KEY = "02" * 32
 SECRET = "ab" * 32
 OTHER_KEY = "03" * 32
 OTHER_SECRET = "cd" * 32
+BEACON = "/data/local/tmp/fern-remote-beacon"
 # The bar and the grey column each cover some hundreds of rows on a screen.
 MIN_ROWS = 100
 MIN_GREYS = 50
@@ -123,12 +130,14 @@ def check_sessions(log, pairings, sessions):
 
 def start(invite, logs):
     """Clears logcat after it adds it to `logs`, and starts the app with
-    `invite`."""
+    `invite`, or with no extras when `invite` is None."""
     logs.append(logcat())
     adb("logcat", "-c")
-    # The shell of the device reads the command, so the text has quotes.
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity",
-        "-e", "invite", shlex.quote(invite))
+    extras = []
+    if invite is not None:
+        # The shell of the device reads the command, so the text has quotes.
+        extras = ["-e", "invite", shlex.quote(invite)]
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity", *extras)
     if not wait_for(r"remote: window \d+x\d+"):
         fail("no window line from the app in logcat")
 
@@ -165,10 +174,55 @@ def wrong_key(host_bin, out, public, logs):
             other.kill()
 
 
-def main(apk, host_bin, out):
+def interface():
+    """The name and the index of the network interface of the emulator:
+    Wi-Fi when it has one that is up, else Ethernet."""
+    for name in ("wlan0", "eth0"):
+        state = adb("shell", "cat", f"/sys/class/net/{name}/operstate", check=False).strip()
+        index = adb("shell", "cat", f"/sys/class/net/{name}/ifindex", check=False).strip()
+        if state == "up" and index.isdigit():
+            return name, index
+    fail("the emulator has no network interface that is up")
+    return "", "0"
+
+
+def discovered(beacon_bin, out, port, public, logs):
+    """Runs the app with no host, while the beacon in the emulator
+    announces the first host."""
+    name, index = interface()
+    print(f"the beacon announces on {name}, index {index}", flush=True)
+    adb("push", beacon_bin, BEACON)
+    adb("shell", "chmod", "755", BEACON)
+    beacon = subprocess.Popen(["adb", "shell", BEACON, "Fern-Test", "10.0.2.2", port, public, "60", index],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        announced = beacon.stdout.readline().strip()
+        if announced != "announced Fern-Test":
+            fail(f"the beacon printed {announced!r}, not its announcement")
+        start(None, logs)
+        if not wait_for(r"remote: found [1-9]\d* hosts"):
+            fail("the app did not find the host")
+        if not wait_for(r"remote: connecting to a kept host"):
+            fail("the app did not connect to the host that it found")
+        if not wait_for(r"remote: session with host " + public):
+            fail("the app did not open a session with the host that it found")
+        if not wait_for(r"remote: stream 320x200"):
+            fail("the app did not get the stream of the host that it found")
+        stop()
+    finally:
+        adb("shell", "pkill", "-f", BEACON, check=False)
+        try:
+            rest, _ = beacon.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            beacon.kill()
+            rest, _ = beacon.communicate()
+        Path(out, "beacon.txt").write_text(rest)
+
+
+def main(apk, host_bin, beacon_bin, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     logs = []
-    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "2"], stdout=subprocess.PIPE, text=True)
+    host = subprocess.Popen([host_bin, "127.0.0.1", "0", HOST_KEY, SECRET, "3"], stdout=subprocess.PIPE, text=True)
     try:
         port = line(host, "listening")
         public = line(host, "key")
@@ -211,6 +265,8 @@ def main(apk, host_bin, out):
         if not wait_for(r"remote: stream 320x200"):
             fail("the app did not get the stream of the kept host")
         stop()
+
+        discovered(beacon_bin, out, port, public, logs)
         try:
             rest, _ = host.communicate(timeout=20)
         except subprocess.TimeoutExpired:
@@ -218,7 +274,7 @@ def main(apk, host_bin, out):
             host.kill()
             rest, _ = host.communicate()
         Path(out, "host.txt").write_text(rest)
-        check_sessions(rest, 1, 2)
+        check_sessions(rest, 1, 3)
         if host.returncode != 0:
             fail(f"the host stopped with status {host.returncode}")
         check_input(rest)
@@ -238,6 +294,6 @@ def main(apk, host_bin, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])

@@ -4,7 +4,9 @@
 // that the host shows. It can also give three string extras: `host` is an
 // IP address, `port` is a port, and `secret` is the pairing secret as 64
 // hexadecimal digits. With an invite, the app ends a session with a host
-// that does not have the key of the invite.
+// that does not have the key of the invite. With no host in the Intent, the
+// app asks the local link for hosts, and connects to the newest kept host
+// that answers.
 // The app keeps its key and the hosts that it paired with, sealed with a
 // key of the Android Keystore. It connects to a kept host with no secret,
 // and pairs with another host. It shows the pictures of the host. A touch
@@ -18,11 +20,13 @@ import "std/android/draw";
 import "std/android/keyboard";
 import "std/android/keystore";
 import "std/android/launch";
+import "std/android/service";
 import "std/crypto";
 import "std/hex";
 import "std/kv";
 import "std/log";
 import "std/rand";
+import "../discovery";
 import "../endpoint";
 import "../session";
 import "./input";
@@ -32,6 +36,9 @@ import "./settings";
 
 // The milliseconds between two steps of the session.
 const STEP_MS: i32 = 4;
+
+// The milliseconds that the app waits for the hosts to answer.
+const ASK_MS: i64 = 1500i64;
 
 // The app logs one picture of this number.
 const LOG_EACH: i64 = 30i64;
@@ -57,12 +64,33 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
-function wanted(ctx: usize): Result[settings.Settings, string] {
+function wanted(ctx: usize, k: kept.Kept): Result[settings.Settings, string] {
   let text = android.intent_extra(ctx, "invite");
   if (text != "") {
     return settings.from_invite(text);
   }
-  return settings.parse(android.intent_extra(ctx, "host"), android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
+  let address = android.intent_extra(ctx, "host");
+  if (address == "") {
+    return find(ctx, k);
+  }
+  return settings.parse(address, android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
+}
+
+// The settings of the newest kept host that answers on the local link.
+// The multicast lock lets the Wi-Fi radio receive the answers.
+function find(ctx: usize, k: kept.Kept): Result[settings.Settings, string] {
+  let lock = service.receive_multicast(ctx, "fern-remote");
+  let heard = discovery.browse(ASK_MS, 0);
+  service.release_multicast(ctx, lock);
+  let hosts = heard?;
+  log.info("remote: found " + hosts.len().to_string() + " hosts");
+  let Some(s) = k.find(hosts) else {
+    if (hosts.len() == 0) {
+      return Err("No host answered on the local network");
+    }
+    return Err("No kept host answered. Open the invite of a host");
+  };
+  return Ok(s);
 }
 
 // The kept keys, or a new key when the app has no record that it can
@@ -149,8 +177,8 @@ function connect(w: settings.Settings, k: kept.Kept, p: settings.Plan): Result[e
 }
 
 function start(ctx: usize): Result[(settings.Settings, kept.Kept, settings.Plan, endpoint.ClientEnd), string] {
-  let w = wanted(ctx)?;
   let k = load(ctx);
+  let w = wanted(ctx, k)?;
   let p = k.plan(w)?;
   let end = connect(w, k, p)?;
   return Ok((w, k, p, end));

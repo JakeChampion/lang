@@ -4645,15 +4645,30 @@ pub function no_reuse(): Reuse {
   return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.no_dom(), sites: [], names: [], shared: [], empty: [] }, verdicts: no_verdicts(), disabled: false };
 }
 
+// The switches that turn the reuse layer off, read once for a module.
+pub struct ReuseSwitches { off: boolean, bisect: optbisect.Switches }
+
+pub function reuse_switches(): ReuseSwitches {
+  return ReuseSwitches { off: util.debug_flag("FERN_DEBUG_SELFHOST_NO_REUSE", "FERN_SELFHOST_NO_REUSE"), bisect: optbisect.switches() };
+}
+
 pub function reuse_layer_disabled(name: string): boolean {
-  return util.debug_flag("FERN_DEBUG_SELFHOST_NO_REUSE", "FERN_SELFHOST_NO_REUSE") || !optbisect.allowed("reuse", name);
+  return reuse_off_by(reuse_switches(), name);
+}
+
+pub function reuse_off_by(sw: ReuseSwitches, name: string): boolean {
+  return sw.off || !optbisect.allowed_by(sw.bisect, "reuse", name);
 }
 
 pub function with_reuse(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.Dom): Plan {
+  return with_reuse_by(f, p, idx, dom, reuse_switches());
+}
+
+pub function with_reuse_by(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.Dom, sw: ReuseSwitches): Plan {
   if (p.reuse.pairs.len() == f.graph.blocks.len()) {
     return p;
   }
-  return reuse_planned(f, p, idx, dom, reuse_layer_disabled(f.graph.name));
+  return reuse_planned(f, p, idx, dom, reuse_off_by(sw, f.graph.name));
 }
 
 // p with the reuse pairs of f. `off` gives a plan that pairs nothing.

@@ -7,4 +7,4 @@ lib = "app.fern"
 package = "dev.fern.remote"
 label = "Fern Remote"
 min_sdk = 26
-permissions = ["INTERNET"]
+permissions = ["INTERNET", "CHANGE_WIFI_MULTICAST_STATE"]

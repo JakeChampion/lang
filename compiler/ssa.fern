@@ -8474,7 +8474,292 @@ pub function form(f: SFunc): Formed {
   // An unsigned group check reads only the low half of its first index.
   let grouped = drop_low_wraps(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f))));
   let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
-  return Formed { f: hoisted.f, repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) };
+  return Formed { f: unsigned_range_branches(hoisted.f), repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) };
+}
+
+// When n is not negative, a test that a value is in [0, n) is one unsigned
+// compare. A negative value is above each such n as an unsigned number. The
+// pass fuses the two signed tests of `a >= 0 && a < n` and of
+// `a < 0 || a >= n` where they are a branch over two blocks.
+function unsigned_range_branches(f: SFunc): SFunc {
+  if (!has_upper_blocks(f)) {
+    return f;
+  }
+  return ranged_branches(f, inst_defs(f));
+}
+
+// The same fusion as unsigned_range_branches, where the two tests are a select.
+pub function unsigned_range_selects(f: SFunc): SFunc {
+  if (!has_range_selects(f)) {
+    return f;
+  }
+  return ranged_selects(f, inst_defs(f));
+}
+
+// A signed test of `value` against `bound`. For a lower test, `kind` is 0.
+// For an upper test, `kind` is the unsigned compare that passes when the
+// value is in range. `pass` tells if the test passes on its true edge.
+struct RangeTest { value: i32, bound: i32, kind: i32, pass: boolean, width: i32 }
+
+function no_range_test(): RangeTest {
+  return RangeTest { value: -1, bound: -1, kind: 0, pass: false, width: 0 };
+}
+
+function signed_compare(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.ir_kind >= ir.K_LT_S && ins.ir_kind <= ir.K_GE_S && ins.args.len() == 2;
+}
+
+// Whether a block with one predecessor holds no more than a load or a
+// constant and the signed compare that its branch reads.
+function has_upper_blocks(f: SFunc): boolean {
+  for t in f.blocks {
+    let n = t.insts.len();
+    if (n > 0 && n <= 2 && t.preds.len() == 1 && t.term.kind_tag == TERM_BRIF && signed_compare(t.insts[n - 1]) && t.insts[n - 1].result == t.term.cond) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether a select in a block reads two signed compares of that block.
+function has_range_selects(f: SFunc): boolean {
+  for blk in f.blocks {
+    let compares: i32[] = [];
+    for ins in blk.insts {
+      if (signed_compare(ins)) {
+        compares = compares.append(ins.result);
+      } else if (ins.kind_tag == SELECT && compares.len() >= 2 && ins.args.len() == 3 && util.has_i32(compares, ins.args[0])) {
+        if (util.has_i32(compares, ins.args[1]) || util.has_i32(compares, ins.args[2])) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// Whether an array read or write (`imm` 0), or a string read (`imm` 8), takes
+// `b` as its base.
+function indexed_at(f: SFunc, b: i32, imm: i32): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (ins.args.len() > 0 && ins.args[0] == b && (imm == 0 && (ins.kind_tag == ARR_AT || ins.kind_tag == ARR_ST) || imm == 8 && ins.kind_tag == STR_AT)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A constant that is not negative, or the length of an array or a string
+// that the function indexes.
+function not_negative(f: SFunc, defs: SInst[], v: i32): boolean {
+  let d = def_of(defs, v);
+  if (d.kind_tag == CONST_INT) {
+    return d.imm >= 0;
+  }
+  if (d.kind_tag == CONST_I64) {
+    return util.lit_to_i64(d.str) >= 0i64;
+  }
+  if (d.kind_tag != LD_AT || d.str != "" || d.counted || d.args.len() != 1) {
+    return false;
+  }
+  return (d.imm == 0 || d.imm == 8) && indexed_at(f, d.args[0], d.imm);
+}
+
+// `value >= 0` or `value < 0`, in either operand order.
+function low_test(defs: SInst[], c: i32): RangeTest {
+  let d = copy_source(defs, c);
+  if (d.kind_tag != BINARY || d.args.len() != 2) {
+    return no_range_test();
+  }
+  let a = copy_root(defs, d.args[0]);
+  let b = copy_root(defs, d.args[1]);
+  let k = d.ir_kind;
+  if ((k == ir.K_GE_S || k == ir.K_LT_S) && is_const(defs, b, 0i64)) {
+    return RangeTest { value: a, bound: b, kind: 0, pass: k == ir.K_GE_S, width: d.imm };
+  }
+  if ((k == ir.K_LE_S || k == ir.K_GT_S) && is_const(defs, a, 0i64)) {
+    return RangeTest { value: b, bound: a, kind: 0, pass: k == ir.K_LE_S, width: d.imm };
+  }
+  return no_range_test();
+}
+
+// `value < bound` or `value <= bound`, or the negation of one, in either
+// operand order, with a bound that is not negative.
+function high_test(f: SFunc, defs: SInst[], c: i32, low: RangeTest): RangeTest {
+  let d = copy_source(defs, c);
+  if (low.value < 0 || d.kind_tag != BINARY || d.args.len() != 2 || d.imm != low.width) {
+    return no_range_test();
+  }
+  let a = copy_root(defs, d.args[0]);
+  let b = copy_root(defs, d.args[1]);
+  let k = d.ir_kind;
+  let out = no_range_test();
+  if (a == low.value && b != a) {
+    if (k == ir.K_LT_S || k == ir.K_GE_S) {
+      out = RangeTest { value: a, bound: b, kind: ir.K_LT_U, pass: k == ir.K_LT_S, width: d.imm };
+    } else if (k == ir.K_LE_S || k == ir.K_GT_S) {
+      out = RangeTest { value: a, bound: b, kind: ir.K_LE_U, pass: k == ir.K_LE_S, width: d.imm };
+    }
+  } else if (b == low.value && b != a) {
+    if (k == ir.K_GT_S || k == ir.K_LE_S) {
+      out = RangeTest { value: b, bound: a, kind: ir.K_LT_U, pass: k == ir.K_GT_S, width: d.imm };
+    } else if (k == ir.K_GE_S || k == ir.K_LT_S) {
+      out = RangeTest { value: b, bound: a, kind: ir.K_LE_U, pass: k == ir.K_GE_S, width: d.imm };
+    }
+  }
+  if (out.kind == 0 || !not_negative(f, defs, out.bound)) {
+    return no_range_test();
+  }
+  return out;
+}
+
+// `select(low, high, false)` is `low && high`, and `select(low, true, high)`
+// is `low || high`. Each one is a single unsigned compare when the two tests
+// pass on the same edge.
+function ranged_selects(f: SFunc, defs: SInst[]): SFunc {
+  let blocks = f.blocks;
+  let fused = false;
+  for bi in 0..f.blocks.len() {
+    let blk = blocks[bi];
+    let insts = blk.insts;
+    let changed = false;
+    for k in 0..blk.insts.len() {
+      let one = ranged_select(f, defs, blk.insts[k]);
+      if (one.result >= 0) {
+        insts = insts.with(k, one);
+        changed = true;
+      }
+    }
+    if (changed) {
+      blocks = blocks.with(bi, SBlock { ...blk, insts: insts });
+      fused = true;
+    }
+  }
+  if (!fused) {
+    return f;
+  }
+  return prune_dead(SFunc { ...f, blocks: blocks });
+}
+
+function bool_const(defs: SInst[], v: i32, want: boolean): boolean {
+  let d = copy_source(defs, v);
+  if (d.kind_tag == CONST_BOOL) {
+    return d.imm != 0 == want;
+  }
+  return is_const(defs, v, if (want) { 1i64 } else { 0i64 });
+}
+
+function ranged_select(f: SFunc, defs: SInst[], ins: SInst): SInst {
+  if (ins.kind_tag != SELECT || ins.args.len() != 3 || ins.result < 0) {
+    return no_inst();
+  }
+  let and = bool_const(defs, ins.args[2], false);
+  if (!and && !bool_const(defs, ins.args[1], true)) {
+    return no_inst();
+  }
+  let other = if (and) { ins.args[1] } else { ins.args[2] };
+  let low = low_test(defs, ins.args[0]);
+  let high = high_test(f, defs, other, low);
+  if (high.kind == 0) {
+    low = low_test(defs, other);
+    high = high_test(f, defs, ins.args[0], low);
+  }
+  // An `and` passes on the true edge of each test, and an `or` on the false edge.
+  if (high.kind == 0 || low.pass != and || high.pass != and) {
+    return no_inst();
+  }
+  let kind = if (and) { high.kind } else if (high.kind == ir.K_LT_U) { ir.K_GE_U } else { ir.K_GT_U };
+  return binary_inst(ins.result, [high.value, high.bound], high.width, kind);
+}
+
+// A block can branch on a lower test to a block that holds only an upper
+// test. The two edges of a failed test can go to one block with the same phi
+// values. Then the first block takes the upper test as one unsigned compare,
+// and the second block goes.
+function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
+  let at = block_positions(f);
+  let used = __alloc_bool(f.blocks.len());
+  let gone = __alloc_bool(f.blocks.len());
+  let blocks = f.blocks;
+  // The blocks that take a fused compare, in the order of its value.
+  let fused: i32[] = [];
+  for bi in 0..f.blocks.len() {
+    let b = blocks[bi];
+    if (used[bi] || b.term.kind_tag != TERM_BRIF || b.term.t == b.term.f) {
+      continue;
+    }
+    let low = low_test(defs, b.term.cond);
+    if (low.value < 0) {
+      continue;
+    }
+    let tp = position_of(at, if (low.pass) { b.term.t } else { b.term.f });
+    let exit = if (low.pass) { b.term.f } else { b.term.t };
+    if (tp < 0 || tp == bi || used[tp] || !upper_only(blocks[tp], b.id, defs)) {
+      continue;
+    }
+    let t = blocks[tp];
+    let high = high_test(f, defs, t.term.cond, low);
+    if (high.kind == 0) {
+      continue;
+    }
+    let pass = if (high.pass) { t.term.t } else { t.term.f };
+    let fail = if (high.pass) { t.term.f } else { t.term.t };
+    let pp = position_of(at, pass);
+    let ep = position_of(at, exit);
+    if (fail != exit || pass == exit || pp < 0 || ep < 0 || pp == bi || pp == tp || !same_edge_values(blocks[ep], b.id, t.id)) {
+      continue;
+    }
+    let v = f.nvals + fused.len();
+    let insts = b.insts.concat(t.insts).append(binary_inst(v, [high.value, high.bound], high.width, high.kind));
+    blocks = blocks.with(bi, SBlock { ...b, insts: insts, term: t_brif(v, pass, exit) });
+    blocks = blocks.with(pp, SBlock { ...blocks[pp], preds: renamed_pred(blocks[pp].preds, t.id, b.id) });
+    used = used.with(bi, true).with(tp, true).with(pp, true);
+    gone = gone.with(tp, true);
+    fused = fused.append(bi);
+  }
+  if (fused.len() == 0) {
+    return f;
+  }
+  let kept: SBlock[] = [];
+  for i in 0..blocks.len() {
+    if (!gone[i]) {
+      kept = kept.append(blocks[i]);
+    }
+  }
+  let g = SFunc { ...f, blocks: kept, nvals: f.nvals + fused.len() };
+  return prune_dead(SFunc { ...g, blocks: refreshed_preds(g) });
+}
+
+// A block with the one predecessor `pred`, no phi, and no instruction but the
+// compare that its branch reads and a load or a constant.
+function upper_only(t: SBlock, pred: i32, defs: SInst[]): boolean {
+  if (t.preds.len() != 1 || t.preds[0] != pred || t.term.kind_tag != TERM_BRIF || t.term.t == t.term.f || t.insts.len() > 2) {
+    return false;
+  }
+  for ins in t.insts {
+    let load = ins.kind_tag == LD_AT && ins.str == "" && !ins.counted && ins.args.len() == 1 || ins.kind_tag == CONST_INT || ins.kind_tag == CONST_I64;
+    if (!load && !(ins.kind_tag == BINARY && ins.result == t.term.cond)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether each phi of `e` takes the same value on the edges from `x` and `y`.
+function same_edge_values(e: SBlock, x: i32, y: i32): boolean {
+  let xi = util.index_of_i32(e.preds, x);
+  let yi = util.index_of_i32(e.preds, y);
+  if (xi < 0 || yi < 0) {
+    return false;
+  }
+  for ins in e.insts {
+    if (ins.kind_tag == PHI && (xi >= ins.args.len() || yi >= ins.args.len() || ins.args[xi] != ins.args[yi])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A byte or a half of a loaded word is a narrow load. A variant keeps its
