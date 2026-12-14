@@ -129,3 +129,31 @@ func TestMethodReceiverNestsATypeParameter(t *testing.T) {
 		})
 	}
 }
+
+func TestLiteralReceiverOfANestedReceiverFollowsTheCall(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[Box[T]]) inner(): Box[T] { return self.v; }\n" +
+		"enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[Opt[T]]) flat(): Opt[T] { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return Opt.None; } } }\n" +
+		"struct Pair[A, B] { a: A, b: B }\n" +
+		"function (self: Pair[T, i32]) first(): T { return self.a; }\n" +
+		"struct Wrap[P] { p: P }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"receiver with a fixed argument", "let r = Pair { a: 250, b: 1 }; let x: u8 = r.first();", ""},
+		{"struct receiver of a struct", "let b = Box { v: Box { v: 250 } }; let x: Box[u8] = b.inner();", ""},
+		{"enum receiver of an enum", "let o = Opt.Some(Opt.Some(250)); let f: Opt[u8] = o.flat();", ""},
+		{"field receiver", "let w = Wrap { p: Pair { a: 200, b: 1 } }; let x: u8 = w.p.first();", ""},
+		{"tuple element receiver", "let t = (Pair { a: 7, b: 2 }, 1); let y: i64 = t.0.first();", ""},
+		{"fixed argument that does not fit", "let r = Pair { a: 300, b: 1 }; let x: u8 = r.first();", "E047"},
+		{"nested part that does not fit", "let b = Box { v: Box { v: 300 } }; let x: Box[u8] = b.inner();", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

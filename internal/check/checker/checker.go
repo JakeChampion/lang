@@ -14749,6 +14749,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				at = c.checkExpr(n.Args[i], s)
 				c.expectedType = nil
+			} else if genericFn != nil && receiverNestsArgs(genericFn) {
+				if hp := c.argHint(ft.Params[0], genericFn, hintSub); !containsParamType(hp) {
+					c.settleNumeric(n.Args[0], hp)
+					at = c.postSettleType(n.Args[0], at)
+				}
 			}
 			c.elemHint = nil
 			argTypes[i] = at
