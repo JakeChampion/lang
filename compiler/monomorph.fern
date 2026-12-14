@@ -3457,22 +3457,6 @@ function ms_module(mod: parser.Module): parser.Module {
   return parser.Module { ...mod, funcs: nfuncs, structs: nstructs, top_stmts: tr.rstmts, impls: nimpls };
 }
 
-function is_simple_key(key: string): boolean {
-  if (key.len() == 0) {
-    return false;
-  }
-  if (util.contains(key, "[")) {
-    return false;
-  }
-  if (util.contains(key, " ")) {
-    return false;
-  }
-  if (util.contains(key, "(")) {
-    return false;
-  }
-  return true;
-}
-
 function genum_single_arg(ty: string): string {
   let lb = parser.first_bracket(ty);
   if (lb <= 0) {
@@ -3778,13 +3762,21 @@ function me_infer_variant_key(ed: parser.EnumDecl, vname: string, args: ast.Expr
   if (parts.len() > 1) {
     return ge_parts_key(parts, enums);
   }
-  if (keyed_by_mangle(parts[0])) {
-    return ge_targ_mangle(parts[0], enums);
+  return ge_targ_mangle(parts[0], enums);
+}
+
+// The type argument of an instance of a generic enum with one parameter, as
+// the constructor gives it: from the expected type, or from the payloads.
+function me_variant_carg(ed: parser.EnumDecl, vname: string, args: ast.Expr[], expected: string, key: string, env: parser.MEnv, structs: ast.StructDecl[], funcs: parser.MFns): string {
+  let carg = genum_single_arg(expected);
+  if (carg.len() > 0) {
+    return carg;
   }
-  if (!is_simple_key(parts[0])) {
-    return "";
+  let bound = me_variant_bound(ed, vname, args, env, structs, funcs);
+  if (keyed_by_mangle(bound) || parser.first_bracket(bound) > 0) {
+    return bound;
   }
-  return parts[0];
+  return key;
 }
 
 // A literal of a variant of a generic enum builds the variant of the instance
@@ -3812,16 +3804,7 @@ function me_variant_lit(s: ast.ExprStructLit, expected: string, env: parser.MEnv
   if (key.len() == 0) {
     return None;
   }
-  let carg = genum_single_arg(expected);
-  if (carg.len() == 0) {
-    let bound = me_variant_bound(ed, s.type_name, args, env, structs, funcs);
-    if (keyed_by_mangle(bound)) {
-      carg = bound;
-    }
-  }
-  if (carg.len() == 0) {
-    carg = key;
-  }
+  let carg = me_variant_carg(ed, s.type_name, args, expected, key, env, structs, funcs);
   let fexps = me_variant_field_expectations(ed, s.type_name, expected, key, carg, structs, enums);
   let nvals: ast.Expr[] = [];
   let cur = ins;
@@ -3924,16 +3907,49 @@ function me_called_name(funcs: parser.MFns, fname: string, ins: parser.Insts): s
   return fname;
 }
 
+// The generic enum of a constructor. A bare variant that two generic enums
+// declare names the enum of its expected type.
+function ctor_owner(enums: parser.EnumDecl[], callee: ast.Expr, vname: string, expected: string): i32 {
+  if let ast.ExprIdent(_) = callee {
+    let at = parser.genum_index(enums, parser.strip_struct_base(parser.spelling_without_own(expected)));
+    if (at >= 0 && util.has_str(enums[at].variant_names, vname)) {
+      return at;
+    }
+  }
+  return parser.genum_owner_of_ctor(enums, callee, vname);
+}
+
+function variant_is_shared(enums: parser.EnumDecl[], owner: i32, vname: string): boolean {
+  for i in 0..enums.len() {
+    if (i != owner && enums[i].type_params.len() > 0 && util.has_str(enums[i].variant_names, vname)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The reference to a variant of an instance. It keeps the instance as a
+// qualifier when another generic enum declares the variant, because the two
+// enums can have an instance at the same key.
+function instance_variant(enums: parser.EnumDecl[], owner: i32, vname: string, key: string, line: i32, col: i32): ast.Expr {
+  let name = util.mangled(vname, key);
+  if (!variant_is_shared(enums, owner, vname)) {
+    return ast.ExprIdent(ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false, slot: 0 });
+  }
+  let inst = ast.ExprIdent(ast.ExprIdent { name: util.mangled(enums[owner].name, key), line: line, col: col, ty: "", builtin: false, slot: 0 });
+  return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: inst, field: name, line: line, col: col, ty: "", const_read: false, display: false });
+}
+
 function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: parser.EnumDecl[], funcs: parser.MFns, ins: parser.Insts): RExpr {
   if (parser.first_bracket(id.name) > 0 && parser.genum_index(enums, parser.strip_struct_base(id.name)) >= 0) {
     return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }), rins: me_collect_anno(id.name, enums, ins) };
   }
-  let owner = parser.genum_owner_of_variant(enums, id.name);
+  let owner = ctor_owner(enums, ast.ExprIdent(id), id.name, expected);
   if (owner >= 0 && !util.has_str(env.mnames, id.name) && !parser.declares_func(id.name, funcs.decls)) {
     let key = genum_key_from_anno(expected, enums[owner].name, enums);
     if (key.len() > 0) {
       let nins = ins.iadd_arg(enums[owner].name, key, genum_single_arg(expected));
-      return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: util.mangled(id.name, key) }), rins: nins };
+      return RExpr { rexpr: instance_variant(enums, owner, id.name, key, id.line, id.col), rins: nins };
     }
   }
   return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id }), rins: ins };
@@ -3963,7 +3979,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       let vname = parser.ctor_variant_name(c.callee, enums, env, funcs);
       let owner: i32 = -1;
       if (vname.len() > 0) {
-        owner = parser.genum_owner_of_ctor(enums, c.callee, vname);
+        owner = ctor_owner(enums, c.callee, vname, expected);
       }
       let key = "";
       let carg = "";
@@ -3971,16 +3987,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       if (owner >= 0) {
         key = me_infer_variant_key(enums[owner], vname, c.args, expected, env, enums, structs, funcs);
         if (key.len() > 0) {
-          carg = genum_single_arg(expected);
-          if (carg.len() == 0) {
-            let bound = me_variant_bound(enums[owner], vname, c.args, env, structs, funcs);
-            if (keyed_by_mangle(bound)) {
-              carg = bound;
-            }
-          }
-          if (carg.len() == 0) {
-            carg = key;
-          }
+          carg = me_variant_carg(enums[owner], vname, c.args, expected, key, env, structs, funcs);
           fexps = me_variant_field_expectations(enums[owner], vname, expected, key, carg, structs, enums);
         }
       }
@@ -4012,8 +4019,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       }
       if (key.len() > 0) {
         cur = cur.iadd_arg(enums[owner].name, key, carg);
-        let mv = util.mangled(vname, key);
-        return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: mv, line: c.line, col: c.col, ty: "", builtin: false, slot: 0 }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
+        return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: instance_variant(enums, owner, vname, key, c.line, c.col), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
       }
       let rc = me_expr(me_block_at(c, expected, enums), "", env, enums, structs, funcs, cur);
       let targs: string[] = [];
@@ -4090,7 +4096,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
               let key = genum_key_from_anno(expected, enums[owner].name, enums);
               if (key.len() > 0) {
                 let nins = ins.iadd_arg(enums[owner].name, key, genum_single_arg(expected));
-                return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { name: util.mangled(fa.field, key), line: fa.line, col: fa.col, ty: "", builtin: false, slot: 0 }), rins: nins };
+                return RExpr { rexpr: instance_variant(enums, owner, fa.field, key, fa.line, fa.col), rins: nins };
               }
             }
           }

@@ -204,6 +204,7 @@ an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_unit_variant_takes_the_type_of_its_use 0
 an_unannotated_variant_takes_an_array_of_its_enum    0
+an_unannotated_variant_takes_an_enum_instance_payload 0
 append_on_a_literal_array_local_takes_the_width_of_its_destination 0
 append_on_an_array_literal_takes_the_width_of_its_use 0
 args                                                 0
@@ -577,6 +578,7 @@ generic_enum_method_reaches_generic_helpers          0
 generic_enum_named_without_arguments                 0
 generic_enum_payload_settles_its_parameter           0
 generic_enum_payload_struct_at_option_instances      0
+generic_enums_that_share_a_variant_have_instances_at_one_key 0
 generic_float_compare_ieee                           0
 generic_float_literal_arg                            0
 generic_fn_arg_capturing_lambda                      0
