@@ -5573,6 +5573,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
   }
   let name = "";
   let is_method = false;
+  let ident_callee = false;
   let recv_type_name = "";
   let recv_ty = t_unknown("");
   match (c.callee) {
@@ -5581,6 +5582,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
         return call_through_fn_value(c, s);
       }
       name = id.name;
+      ident_callee = true;
     },
     ast.ExprFieldAccess(fa) => {
       let qhandled = false;
@@ -5763,10 +5765,8 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
       return t_unknown("undefined method `" + name + "` on `" + recv_type_name + "`");
     }
   }
-  let bound_at = s.binding_index(name);
-  if let ast.ExprIdent(cid) = c.callee {
-    bound_at = s.ident_binding(cid);
-  }
+  // An identifier callee that names a binding returned above.
+  let bound_at = if (ident_callee) { -1 } else { s.binding_index(name) };
   if (bound_at >= 0) {
     if let typeinfo.TypeFunc(tf) = s.types[bound_at] {
       if (!tf.params_known) {
@@ -12091,7 +12091,7 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
       return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.int_literal_op(b.op) && unsettled_tree(b.left, lits) && unsettled_tree(b.right, lits);
+      return ast.int_literal_code(b.code) && unsettled_tree(b.left, lits) && unsettled_tree(b.right, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -14745,7 +14745,7 @@ function float_read_int_tree(e: ast.Expr): boolean {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_op(b.op) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
+    return ast.int_literal_code(b.code) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
   }
   return false;
 }

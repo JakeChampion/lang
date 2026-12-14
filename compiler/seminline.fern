@@ -1879,6 +1879,32 @@ function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): boolean {
   return false;
 }
 
+// A reference field that the body only measures, or reads scalar elements
+// or words of, borrows its record as those reads borrow the field.
+function measured_field(f: ssasem.Func, ins: ssa.SInst): boolean {
+  let v = ins.result;
+  if (v < 0 || !ssasem.reference(f.values[v]) || ssasem.holds_view(f, f.values[v])) {
+    return false;
+  }
+  let read = false;
+  for b in f.graph.blocks {
+    for u in b.insts {
+      for k in 0..u.args.len() {
+        if (u.args[k] == v) {
+          if (k != 0 || !leaf_element_read(f, u)) {
+            return false;
+          }
+          read = true;
+        }
+      }
+    }
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == v || ssa.tests(b.term) && b.term.cond == v) {
+      return false;
+    }
+  }
+  return read;
+}
+
 // A scalar element or word read, or a length, borrows its array, string or
 // view and carries no ownership units.
 function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): boolean {
@@ -2201,7 +2227,7 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
       if (!leaf_kind(ins.kind_tag) && !leaf_array_op(f, ins) && !leaf_record_build(f, ins) && !leaf_record_call(f, ins) && !leaf_call(f, ins) && !lent_to_kernels(f, ins)) {
         return false;
       }
-      if ((ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.variant_get() && member_read(f, ins)) && !ssasem.is_scalar(f.values[ins.result])) {
+      if ((ins.kind_tag == ssasem.record_get() && !measured_field(f, ins) || ins.kind_tag == ssasem.variant_get() && member_read(f, ins)) && !ssasem.is_scalar(f.values[ins.result])) {
         return false;
       }
       if (ins.kind_tag == ssasem.param()) {
