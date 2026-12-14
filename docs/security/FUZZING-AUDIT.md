@@ -239,8 +239,14 @@ The run logs are in the pull request.
 ## Findings
 
 The TrueType target found four faults of the font reader: a bounds trap in the reader of a GPOS feature list, a bitmap of 1.5 GB for a font with 1 unit to the em, contour end points that go down, and a composite glyph with many parts at each of its 8 levels.
-Commit `31960636` on main found the same four faults in a review of the module, and its repairs are the ones in the tree. `kern_lookups` reads through the checked byte reader. `render` gives an empty bitmap for a box above 16777216 pixels. `simple` gives no outline for end points that do not rise. One glyph reads 4096 glyphs at the most.
+Commit `31960636` on main found the same four faults in a review of the module, and its repairs are the ones in the tree. `kern_lookups` reads through the checked byte reader. `render` gives an empty bitmap for a box above 16777216 pixels. `simple` gives no outline for end points that do not rise. One glyph read 4096 glyphs at the most.
 The target confirms those repairs. Its two inputs are in `testdata/fuzz/FuzzSelfHostStdTrueType/`: the second one took 1491020 KB before the repairs, and it takes 13032 KB after them. `tests/stdlib/truetype_test.fern` has a font with a feature count of 65535 and a font with 1 unit to the em.
+
+The nightly run of the TrueType target then gave a font of 65536 bytes that ran for more than 20 seconds (#20175). The repair did not have the input of that run. The mutations of that run, on the same seeds, gave such a font again. Its character map of format 12 has a count of 1488453640 groups. The binary search added two group numbers, the sum went past 32 bits, and the search did not end. `groups_glyph` now limits the count to the groups that the font has room for.
+
+A review of the module found more fonts of 64 KiB or less with no practical limit on their work. The outline of a glyph now reads 65536 points at the most, in place of 4096 glyphs. The tuples of `gvar` take points from the same limit. A bitmap is empty when its lines cross more than 4194304 cells. The paints of a color glyph visit 67108864 cells at the most. `parse` reads 35000 lookup indexes and 35000 subtables of the kern features at the most.
+
+A run of the target on those fonts then gave a color glyph of 2508 bytes that took 1.2 GB. The bitmap of a color glyph now holds 2097152 pixels at the most. A paint that holds a layer for its child takes more of the 64 levels of nesting. The inputs are in `testdata/fuzz/FuzzSelfHostStdTrueType/`. `tests/stdlib/truetype_test.fern` has a font for each limit but the limit of the paints.
 
 The CSV target found one document that changes after a write and a second read: one carriage return.
 `parse` gives one record of one empty field for it. `serialize` wrote that record as an empty line, and `parse` takes an empty line at the end of a document for no record.
