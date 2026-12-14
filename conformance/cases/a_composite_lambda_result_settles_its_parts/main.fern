@@ -1,0 +1,16 @@
+function main(): void {
+  let n = 1;
+  let f = () => (n, 2);
+  let t: (i32, i32) = f();
+  let k: i64 = n;
+  print(t.0 + t.1);
+  print(k + 5000000000);
+  let x = 0.5;
+  let g = () => x * 2.0;
+  let y: f32 = g();
+  print(y);
+  let w: f64 = x;
+  print(w);
+  let h = () => [n, 3];
+  print(h()[1]);
+}

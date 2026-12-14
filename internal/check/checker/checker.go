@@ -10143,22 +10143,11 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	return a, false
 }
 
-// settleLiteralResult gives the open literal result of the lambda fn its
-// default type: i32, or i64 for a literal that needs it, or f64.
+// settleLiteralResult gives the open literal parts of the result of the
+// lambda fn their default types: i32, or i64 for a literal that needs it, or
+// f64.
 func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
-	var w ast.Type
-	switch rt := fn.ReturnType.(type) {
-	case ast.NumberType:
-		if !rt.Polymorphic {
-			return
-		}
-		w = ast.NumberType{Width: 32, Signed: true}
-	case ast.FloatType:
-		if !rt.Polymorphic {
-			return
-		}
-		w = ast.FloatType{Width: 64}
-	default:
+	if !holdsPolymorphicNumeric(fn.ReturnType) {
 		return
 	}
 	var vals []ast.Expr
@@ -10169,17 +10158,45 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 		case *ast.Return:
 			if x.Value != nil {
 				vals = append(vals, x.Value)
-				if _, isInt := w.(ast.NumberType); isInt && c.polymorphicIntDefault(x.Value).Width == 64 {
-					w = ast.NumberType{Width: 64, Signed: true}
-				}
 			}
 		}
 		return true
 	})
+	w := fn.ReturnType
+	if wide := c.widenCompositeByLiterals(w, vals...); wide != nil {
+		w = wide
+	}
+	w = defaultLiteralParts(w)
 	for _, v := range vals {
 		c.settleNumeric(v, w)
 	}
 	fn.ReturnType = w
+}
+
+// defaultLiteralParts gives each open number in t its default type.
+func defaultLiteralParts(t ast.Type) ast.Type {
+	parts := func(ts []ast.Type) []ast.Type {
+		out := make([]ast.Type, len(ts))
+		for i, p := range ts {
+			out[i] = defaultLiteralParts(p)
+		}
+		return out
+	}
+	switch tt := t.(type) {
+	case ast.TupleType:
+		return ast.TupleType{Elems: parts(tt.Elems)}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: defaultLiteralParts(tt.Elem)}
+	case ast.SliceType:
+		return ast.SliceType{Elem: defaultLiteralParts(tt.Elem)}
+	case ast.StructType:
+		tt.Args = parts(tt.Args)
+		return tt
+	case ast.EnumType:
+		tt.Args = parts(tt.Args)
+		return tt
+	}
+	return settledLiteralType(t)
 }
 
 // settledBesideLiteral gives the settled number type a when b is an open

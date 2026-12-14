@@ -30,6 +30,7 @@ a_cast_of_a_literal_expression_computes_at_its_own_type 0
 a_composite_argument_follows_its_literal_local       0
 a_composite_field_settles_its_struct_local           0
 a_composite_in_a_struct_or_payload_follows_its_local 0
+a_composite_lambda_result_settles_its_parts          0
 a_composite_local_takes_the_type_of_a_typed_branch 0
 a_composite_part_follows_the_float_local_it_reads    0
 a_composite_payload_binding_follows_its_enum_local   0

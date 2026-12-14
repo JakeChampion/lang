@@ -48478,9 +48478,24 @@ function lit_lambda_open(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
   }
   let ids = lit_return_ids(lm.body, bs, []);
   if (ids.len() == 0) {
-    return out;
+    return lit_settle_composite_result(lm, s, out);
   }
   return lit_link(out, ids);
+}
+
+// lit_settle_composite_result gives each literal group in the composite
+// result of lm its default width. Only a scalar result follows its locals.
+function lit_settle_composite_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
+  let typeinfo.TypeFunc(ft) = check_expr(ast.ExprLambda(lm), s) else {
+    return st;
+  };
+  if (!is_composite_type(ft.ret_type)) {
+    return st;
+  }
+  for k in lit_type_ids(ft.ret_type, []) {
+    st = lit_settle_ids(st, [k]);
+  }
+  return st;
 }
 
 // lit_lambda settles the literal groups that the returns of lm read: a
@@ -48529,12 +48544,37 @@ function lit_init(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   return lit_expr(e, s, st);
 }
 
+// lit_return_tree is lit_tree that also reads a float literal tree, such as
+// `n * 2.0` for a float literal local `n`.
+function lit_return_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
+  let (seed, tids) = lit_tree(e, s, ids);
+  if (seed) {
+    return (true, tids);
+  }
+  if (float_literal_tree(e)) {
+    return (true, ids);
+  }
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return lit_return_tree(u.operand, s, ids);
+    }
+  }
+  if let ast.ExprBinary(b) = e {
+    if (int_operand_op(b.op)) {
+      let (l, lids) = lit_return_tree(b.left, s, ids);
+      let (r, rids) = lit_return_tree(b.right, s, lids);
+      return (l && r, rids);
+    }
+  }
+  return (false, ids);
+}
+
 function lit_return_ids(stmts: ast.Stmt[], s: Scope, ids: i32[]): i32[] {
   let cur = s;
   for stmt in stmts {
     match (stmt) {
       ast.StmtReturn(r) => {
-        let (seed, rids) = lit_tree(r.value, cur, []);
+        let (seed, rids) = lit_return_tree(r.value, cur, []);
         if (seed) {
           for k in rids {
             ids = ids.append(k);

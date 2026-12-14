@@ -546,6 +546,8 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 		{"lambda local in a tuple", "", "let n = 1; let f = () => n; let t = (f, 2); let y: u8 = n;", "E003"},
 		{"argument of a type parameter", keep, "let n = 1; let g = keep(() => n); let y: u8 = g();", "E003"},
 		{"argument of a wrapping call", wrap, "let n = 1; let h = wrap(() => n); let y: u8 = h();", "E003"},
+		{"float tree follows the local", "", "let n = 0.5; let f = () => n * 2.0; let y: f32 = f(); let k: f64 = n; print(y);", ""},
+		{"float tree after the local settles", "", "let n = 0.5; let f = () => -n + 1.0; let k: f64 = n; let y: f32 = f();", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, test.pre+"function main(): void { "+test.body+" }\n")
@@ -584,6 +586,27 @@ func TestLambdaLiteralResultSettles(t *testing.T) {
 		{"float result is f64", "let h = () => 0.5; let y: f32 = h(); print(y);", "E003"},
 		{"wide result is i64", "let h = () => 5000000000; let y: i64 = h(); print(y);", ""},
 		{"i32 result widens", "let h = () => 7; let y: i64 = h(); let z = h() + 1; print(y + z);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestLambdaCompositeResultSettles(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple of a local", "let n = 1; let f = () => (n, 2); let k: i64 = n; let t: (u8, i32) = f(); print(t.0);", "E003"},
+		{"tuple of literals", "let f = () => (1, 2); let t: (u8, i32) = f(); print(t.0);", "E003"},
+		{"float tuple", "let f = () => (0.5, 1); let t: (f32, i32) = f(); print(t.0);", "E003"},
+		{"option of a local", "let n = 1; let f = () => Some(n); let o: Option[u8] = f();", "E003"},
+		{"array of a local", "let n = 1; let f = () => [n]; let a: u8[] = f();", "E003"},
+		{"default tuple", "let n = 1; let f = () => (n, 2); let t: (i32, i32) = f(); let k: i64 = n; print(t.0 + k);", ""},
+		{"wide literal part", "let f = () => (5000000000, 1); let t: (i64, i32) = f(); print(t.0);", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, "function main(): void { "+test.body+" }\n")

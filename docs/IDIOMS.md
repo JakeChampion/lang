@@ -279,7 +279,8 @@ In an array, a tuple, a struct, an assignment or a value branch, the
 lambda result settles to `i32`, or to `f64` for a float. A lambda that
 returns only literals has the result `i32`, `i64` for a literal that needs
 it, or `f64`. A literal that a lambda returns beside a typed value takes the
-type of that value.
+type of that value. A tuple, an array, a struct or an enum value that a
+lambda returns gives each literal part its default type.
 
 ## Data and errors
 
