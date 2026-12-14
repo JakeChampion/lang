@@ -175,10 +175,73 @@ pub const OP_CHECKED_SHR: i32 = 29;
 
 const BINARY_OPS: string[] = ["", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!=", "&&", "||", "+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?"];
 
+// The operators of one byte, and the code of each.
+const ONE_BYTE_OPS: string = "+-*/%&|^<>";
+
+const ONE_BYTE_CODES: i32[] = [OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_REM, OP_AND, OP_OR, OP_XOR, OP_LT, OP_GT];
+
+// The first bytes of <=, >=, == and !=.
+const BEFORE_EQ_OPS: string = "<>=!";
+
+const BEFORE_EQ_CODES: i32[] = [OP_LE, OP_GE, OP_EQ, OP_NE];
+
+// The bytes of <<, >>, && and ||.
+const TWICE_OPS: string = "<>&|";
+
+const TWICE_CODES: i32[] = [OP_SHL, OP_SHR, OP_LAND, OP_LOR];
+
+// The first bytes of +|, -| and *|.
+const SATURATING_OPS: string = "+-*";
+
+const SATURATING_CODES: i32[] = [OP_SAT_ADD, OP_SAT_SUB, OP_SAT_MUL];
+
+// The first bytes of +?, -?, *?, /? and %?.
+const CHECKED_OPS: string = "+-*/%";
+
+const CHECKED_CODES: i32[] = [OP_CHECKED_ADD, OP_CHECKED_SUB, OP_CHECKED_MUL, OP_CHECKED_DIV, OP_CHECKED_REM];
+
+// The code of `op` in BINARY_OPS, or 0. The length and the bytes of `op`
+// select the code, so no string compare is necessary.
 pub function binary_code(op: string): i32 {
-  for i in 1..BINARY_OPS.len() {
-    if (BINARY_OPS[i] == op) {
-      return i;
+  let n = op.len();
+  if (n == 1) {
+    return byte_code(ONE_BYTE_OPS, ONE_BYTE_CODES, op[0]);
+  }
+  if (n == 2) {
+    return two_byte_code(op[0], op[1]);
+  }
+  if (n == 3 && op[0] == op[1]) {
+    if (op[2] == b'|' && op[0] == b'<') {
+      return OP_SAT_SHL;
+    }
+    if (op[2] == b'?') {
+      return byte_code("<>", [OP_CHECKED_SHL, OP_CHECKED_SHR], op[0]);
+    }
+  }
+  return 0;
+}
+
+function two_byte_code(first: u8, second: u8): i32 {
+  if (second == b'=') {
+    return byte_code(BEFORE_EQ_OPS, BEFORE_EQ_CODES, first);
+  }
+  if (second == first) {
+    return byte_code(TWICE_OPS, TWICE_CODES, first);
+  }
+  if (second == b'|') {
+    return byte_code(SATURATING_OPS, SATURATING_CODES, first);
+  }
+  if (second == b'?') {
+    return byte_code(CHECKED_OPS, CHECKED_CODES, first);
+  }
+  return 0;
+}
+
+// The code at the place of `c` in `bytes`, or 0.
+function byte_code(bytes: string, codes: i32[], c: u8): i32 {
+  for i in 0..bytes.len() {
+    if (bytes[i] == c) {
+      return codes[i];
     }
   }
   return 0;
