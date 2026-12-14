@@ -1909,6 +1909,22 @@ func (c *checker) holdsPendingLitLocal(e ast.Expr) bool {
 	return false
 }
 
+// followLitFloatCast leaves the operand of a cast open when it holds an open
+// float literal local. The operand takes the width that the local gets.
+func (c *checker) followLitFloatCast(n *ast.CastExpr) bool {
+	locals, ok := c.litFloatTreeLocals(n.Inner, nil)
+	if !ok || len(locals) == 0 || slices.ContainsFunc(locals, func(ll *litLocal) bool { return ll.fixed }) {
+		return false
+	}
+	for _, ll := range locals {
+		ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) {
+			c.settleNumeric(n.Inner, w)
+			n.InnerType = w
+		})
+	}
+	return true
+}
+
 func (c *checker) settleLitReturns(fn *ast.FuncDecl) {
 	if nt, ok := fn.ReturnType.(ast.NumberType); !ok || !nt.Polymorphic || c.litIdents == nil {
 		return

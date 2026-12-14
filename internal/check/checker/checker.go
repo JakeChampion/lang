@@ -13406,6 +13406,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if c.holdsPendingLitLocal(n.Inner) {
+		} else if c.followLitFloatCast(n) {
 		} else if ft, innerIsFloat := inner.(ast.FloatType); innerIsFloat {
 			if _, tgtIsInt := n.Target.(ast.NumberType); tgtIsInt || !ft.Polymorphic {
 				floatHint := ast.FloatType(ft)

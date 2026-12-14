@@ -296,3 +296,22 @@ func TestArrayStepFollowsItsLiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+func TestCastFollowsItsFloatLiteralLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"cast to an integer", "let x = 1.5; let y = x as i32; let z: f32 = x; print(y);", ""},
+		{"cast of a float tree", "let x = 0.5; let y = (x + 1.0) as i32; let z: f32 = x; print(y);", ""},
+		{"cast to a float", "let x = 1.5; let y = x as f32; let z: f64 = x; print(z);", ""},
+		{"cast then a wider array", "let x = 1.5; let a = [x]; let y = x as u8; let z: f32 = x; let v: f64[] = a;", "E003"},
+		{"fixed local stays", "let x = 1.5; let a = [x]; let z: f32 = x; let y = x as i32; let v: f64[] = a;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
