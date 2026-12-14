@@ -176,6 +176,16 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 		w := ast.ScopeWalker{Visit: sub.visit}
 		w.WalkExpr(&cd.Value)
 	}
+	// The checker types a folded initializer as written, so it keeps its
+	// const reads. Its asset and target calls resolve here: the checker
+	// knows neither builtin.
+	builtins := substituter{assets: in.Assets, targetOS: in.TargetOS, targetArch: in.TargetArch}
+	for _, cd := range folded {
+		builtins.module = cd.SourceModule
+		w := ast.ScopeWalker{Visit: builtins.visit}
+		w.WalkExpr(&cd.Value)
+	}
+	sub.errs = append(sub.errs, builtins.errs...)
 	prog.Consts = deferred
 	prog.FoldedConsts = append(prog.FoldedConsts, folded...)
 	if len(sub.errs) > 0 {
