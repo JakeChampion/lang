@@ -6460,6 +6460,20 @@ function bound_names_trait(base: string, module: string, name: string, trait_mod
 }
 
 function struct_lit_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): typeinfo.Type[] {
+  return lit_args_of(sl, ssig, field_value_types(sl, s), s);
+}
+
+function field_value_types(sl: ast.ExprStructLit, s: Scope): typeinfo.Type[] {
+  let vts: typeinfo.Type[] = [];
+  for v in sl.field_values {
+    vts = vts.append(check_expr(v, s));
+  }
+  return vts;
+}
+
+// `vts` holds the type of each field value, so a nested literal is checked
+// one time for each level.
+function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[], s: Scope): typeinfo.Type[] {
   let written = written_struct_args(sl, ssig, s);
   if (written.len() > 0) {
     return written;
@@ -6469,14 +6483,14 @@ function struct_lit_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): type
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-      let binds = fi >= 0 && fi < ssig.field_type_names.len() && typed_int_field(sl.field_values[i], s) == (pass == 0);
+      let binds = fi >= 0 && fi < ssig.field_type_names.len() && (!int_literal_tree(sl.field_values[i]) && is_integer(vts[i])) == (pass == 0);
       if let ast.ExprArray(ea) = sl.field_values[i] {
         if (ea.elements.len() == 0) {
           binds = false;
         }
       }
       if (binds) {
-        let (bn2, bt2) = gc_bind_param(parser.parse_type_ref(ssig.field_type_names[fi]), check_expr(sl.field_values[i], s), ssig.type_params, s.type_names(), bn, bt);
+        let (bn2, bt2) = gc_bind_param(parser.parse_type_ref(ssig.field_type_names[fi]), vts[i], ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
       }
@@ -6492,10 +6506,6 @@ function struct_lit_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): type
     }
   }
   return args;
-}
-
-function typed_int_field(e: ast.Expr, s: Scope): boolean {
-  return !int_literal_tree(e) && is_integer(check_expr(e, s));
 }
 
 function written_struct_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): typeinfo.Type[] {
@@ -6681,12 +6691,12 @@ function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typ
   return "";
 }
 
-function lit_field_clash(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], s: Scope): Option[i32] {
+function lit_field_clash(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], vts: typeinfo.Type[], s: Scope): Option[i32] {
   for i in 0..sl.field_names.len() {
     let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
     if (fi >= 0) {
       let ft = lit_field_type(ssig, fi, args, s);
-      let vt = check_expr(sl.field_values[i], s);
+      let vt = vts[i];
       if (!type_contains_unknown(ft) && !is_unknown(vt) && !settles_to(sl.field_values[i], ft, s) && !coercible(vt, ft, s)) {
         return Some(i);
       }
@@ -7305,6 +7315,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
     return t_unknown("struct " + sl.type_name + " field count mismatch");
   }
   let swritten = __alloc_bool(ssig.field_names.len());
+  let vts: typeinfo.Type[] = [];
   for sli in 0..sl.field_names.len() {
     let sfi = util.index_of_str(ssig.field_names, sl.field_names[sli]);
     if (sfi < 0) {
@@ -7315,6 +7326,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
     }
     swritten = swritten.with(sfi, true);
     let ft = check_expr(sl.field_values[sli], s);
+    vts = vts.append(ft);
     if (!type_contains_unknown(ssig.field_types[sfi])
       && !settles_to(sl.field_values[sli], ssig.field_types[sfi], s)
       && !coercible(ft, ssig.field_types[sfi], s)) {
@@ -7324,11 +7336,11 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
   if (ssig.type_params.len() == 0) {
     return t_struct(sl.type_name);
   }
-  let largs = struct_lit_args(sl, ssig, s);
+  let largs = lit_args_of(sl, ssig, vts, s);
   if (lit_uninferable_param(sl, ssig, largs, s).len() > 0) {
     return t_unknown("struct " + sl.type_name + " has a type argument nothing binds");
   }
-  if (lit_field_clash(sl, ssig, largs, s).is_some()) {
+  if (lit_field_clash(sl, ssig, largs, vts, s).is_some()) {
     return t_unknown("struct " + sl.type_name + " fields disagree on a type argument");
   }
   return typeinfo.TypeStruct(typeinfo.TypeStruct { name: sl.type_name, args: largs });

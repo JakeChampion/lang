@@ -35,3 +35,28 @@ func TestSelfHostCheckOfADeepStructTypeIsFast(t *testing.T) {
 		t.Errorf("want %q, got:\n%s", want, out)
 	}
 }
+
+// The check of a struct literal finds the type of each field value one time.
+// A literal of 10 levels took 55 seconds when each level found the types of
+// the level below it four times.
+func TestSelfHostCheckOfANestedGenericLiteralIsFast(t *testing.T) {
+	const depth = 40
+	lit := "3"
+	for i := depth; i > 0; i-- {
+		lit = fmt.Sprintf("P { a: %d, b: %s }", i, lit)
+	}
+	src := filepath.Join(t.TempDir(), "main.fern")
+	body := "struct P[A, B] { a: A, b: B }\nfunction main(): i32 {\n  let v = " + lit + ";\n  return v.a;\n}\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	start := time.Now()
+	out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the check took %v", took)
+	}
+	if err != nil || len(out) > 0 {
+		t.Errorf("want a clean check, got %v:\n%s", err, out)
+	}
+}
