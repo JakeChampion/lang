@@ -106,7 +106,8 @@ function round(i: i32): i32 {
 			want: 34, allocs: 300, frees: 300,
 		},
 		{
-			// The elements are 8 bytes, so each emit grows the buffer.
+			// The elements are 8 bytes, so each emit grows the buffer. Each
+			// emit builds the new B in the box of the old B.
 			name: "builder_nodeep",
 			src: `struct B { ops: i64[] }
 function (b: B) emit(x: i32): B { return B { ops: b.ops.append(x as i64) }; }
