@@ -10229,6 +10229,64 @@ function bound_binds(fd: ast.FuncDecl, binds: MEnv, funcs: MFns): MEnv {
   return MEnv { mnames: ns, mtypes: ts };
 }
 
+// The name of the generic function that the expression `e` names as a value, or "".
+pub function generic_fn_value_name(e: ast.Expr, env: MEnv, funcs: MFns): string {
+  if let ast.ExprIdent(id) = e {
+    if (env.elook(id.name).len() == 0 && bg_find(funcs, id.name) >= 0) {
+      return id.name;
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(m) = fa.obj {
+      if (bg_find(funcs, m.name + "." + fa.field) >= 0) {
+        return m.name + "." + fa.field;
+      }
+    }
+  }
+  return "";
+}
+
+function decl_ret_spelling(fd: ast.FuncDecl): string {
+  return fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+}
+
+// The type arguments that the function type `expected` gives the generic
+// function fd. A part of `expected` that holds a type variable binds nothing.
+pub function fn_value_binds(fd: ast.FuncDecl, expected: string, funcs: MFns): MEnv {
+  let binds = MEnv { mnames: [], mtypes: [] };
+  let ret = callable_ret_spelling(expected);
+  let ps = callable_param_spellings(expected);
+  if (ret.len() == 0 || ps.len() != fd.params.len()) {
+    return binds;
+  }
+  for i in 0..ps.len() {
+    if (type_str_vars(ps[i], []).len() == 0) {
+      binds = bind_unify(param_spelling(fd.params[i]), ps[i], fd.type_params, binds, funcs);
+    }
+  }
+  if (type_str_vars(ret, []).len() == 0) {
+    binds = bind_unify(decl_ret_spelling(fd), ret, fd.type_params, binds, funcs);
+  }
+  return binds;
+}
+
+// A generic function is the argument of the function parameter p. The bound
+// parameter types of p give its instance, and the result of that instance
+// binds the result of p.
+function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: MFns, vars: string[], binds: MEnv): MEnv {
+  let name = generic_fn_value_name(arg, env, funcs);
+  if (name.len() == 0) {
+    return binds;
+  }
+  let g = funcs.decls[bg_find(funcs, name)];
+  let own = fn_value_binds(g, subst_ty(param_spelling(p), binds.mnames, binds.mtypes), funcs);
+  let ret = subst_ty(decl_ret_spelling(g), own.mnames, own.mtypes);
+  if (type_str_vars(ret, []).len() > 0) {
+    return binds;
+  }
+  return bind_unify(p.fn_ret, ret, vars, binds, funcs);
+}
+
 function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: boolean): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
@@ -10257,6 +10315,7 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, v
             binds = bind_unify(fpts[q], lpts[q], vars, binds, funcs);
           }
         }
+        binds = fn_value_ret_binds(fd.params[i], args[i], env, funcs, vars, binds);
       }
     }
   }
