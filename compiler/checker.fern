@@ -42388,7 +42388,7 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], s:
 }
 
 function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
-  if (lit_suffix_spelled(type_to_irtag(t)) && int_literal_tree(e)) {
+  if ((lit_suffix_spelled(type_to_irtag(t)) || type_to_irtag(t) == "i32" && wide_int_tree(e)) && int_literal_tree(e)) {
     return literals.settle_int_tree(e, type_to_irtag(t));
   }
   if (is_float(t) && !is_poly_float(t) && float_literal_tree(e)) {
@@ -45387,7 +45387,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -47100,6 +47100,12 @@ function lit_match_arms(m: ast.StmtMatch, s: Scope, ids: i32[], st: LitInfer): (
   return (n, kids, out);
 }
 
+// lit_wide_parts gives i64 to each group of a wide literal part of a generic
+// call argument that no destination or other part fixes.
+function lit_wide_parts(st: LitInfer): LitInfer {
+  return lit_fix(st, st.wides, typeinfo.t_i64());
+}
+
 // An assignment does not widen its target: a wide literal in the value
 // must fit the type that the local has.
 function lit_not_wide(ids: i32[]): i32[] {
@@ -48061,7 +48067,7 @@ function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scop
     return false;
   }
   let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
-  return ok && ids.len() == 0;
+  return ok && lit_not_wide(ids).len() == 0;
 }
 
 function struct_lit_without_base(e: ast.Expr): boolean {
@@ -48080,13 +48086,17 @@ function lit_part_literal_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string,
   if (k >= c.args.len() || !lit_part_literal(sig, k, tp, c.args[k], s)) {
     return (none, st);
   }
-  let (at, next, found) = lit_composite_local(c.args[k], s, st);
+  let (at, opened, found) = lit_composite_local(c.args[k], s, LitInfer { ...st, open_wide: true, wide_seen: false });
+  let next = LitInfer { ...opened, open_wide: st.open_wide, wide_seen: st.wide_seen };
   if (!found) {
     return (none, st);
   }
   let (ok, ids) = lit_ref_part_ids(sig_param_ref(sig, k), at, tp, []);
   if (!ok || ids.len() == 0) {
     return (none, st);
+  }
+  if (opened.wide_seen) {
+    next = LitInfer { ...next, wides: next.wides.concat(ids) };
   }
   return (ids, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, k)), ptypes: next.ptypes.append(at) });
 }
@@ -49657,6 +49667,9 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     st = lit_call_literals(e, s, st, k);
+    if (st.open_wide && lit_not_wide(ids).len() < ids.len()) {
+      return (lit_marker(k), lit_link(LitInfer { ...st, wide_seen: true }, lit_not_wide(ids).append(k)), true);
+    }
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
   if let ast.ExprIdent(id) = e {
@@ -51872,7 +51885,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [], lambdas: [] }));
+  let st = lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [] })));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
