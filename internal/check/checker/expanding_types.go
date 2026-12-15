@@ -1,6 +1,8 @@
 package checker
 
 import (
+	"fmt"
+
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
@@ -27,16 +29,19 @@ type paramEdge struct {
 func (c *checker) reportExpandingTypes(prog *ast.Program) {
 	params := map[string][]string{}
 	pos := map[string]ast.Position{}
+	module := map[string]string{}
 	for _, sd := range prog.Structs {
 		if len(sd.TypeParams) > 0 {
 			params[sd.Name] = sd.TypeParams
 			pos[sd.Name] = sd.P
+			module[sd.Name] = sd.SourceModule
 		}
 	}
 	for _, ed := range prog.Enums {
 		if len(ed.TypeParams) > 0 {
 			params[ed.Name] = ed.TypeParams
 			pos[ed.Name] = ed.P
+			module[ed.Name] = ed.SourceModule
 		}
 	}
 	var edges []paramEdge
@@ -99,10 +104,10 @@ func (c *checker) reportExpandingTypes(prog *ast.Program) {
 		reported[owner] = true
 		param := params[owner][e.from.index]
 		if e.variant {
-			c.errfCode(pos[owner], "E107", "generic enum %q has no last instance: variant %q gives the type parameter %q a larger type each time", demangle(owner), e.member, param)
+			c.report(module[owner], pos[owner], "E107", fmt.Sprintf("generic enum %q has no last instance: variant %q gives the type parameter %q a larger type each time", demangle(owner), e.member, param))
 			continue
 		}
-		c.errfCode(pos[owner], "E107", "generic struct %q has no last instance: field %q gives the type parameter %q a larger type each time", demangle(owner), e.member, param)
+		c.report(module[owner], pos[owner], "E107", fmt.Sprintf("generic struct %q has no last instance: field %q gives the type parameter %q a larger type each time", demangle(owner), e.member, param))
 	}
 }
 

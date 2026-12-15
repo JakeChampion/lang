@@ -40797,7 +40797,7 @@ function expanding_type_diags(mod: parser.Module): util.Diag[] {
       for field in sd.fields {
         let member = field.name;
         if (sd.enum_owner.len() > 0) {
-          member = sd.name;
+          member = util.unqualified(sd.name, sd.module);
         }
         edges = member_edges(edges, owner, gparams[gi], member, field.type_name + " " + field.fn_ret + " " + field.fn_param_types.join(","), gnames, gparams);
       }

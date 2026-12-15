@@ -1,0 +1,7 @@
+// An E107 names the file of the module that declares the function.
+
+import "./lib";
+
+function main(): void {
+  print(lib.run());
+}
