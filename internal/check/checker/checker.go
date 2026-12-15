@@ -16776,6 +16776,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		c.settleLitPlace(fa, hint)
 		c.settleGenericCallByHint(fa, hint)
+		c.settleWholeElement(fa, hint)
 		return
 	}
 	if id, ok := e.(*ast.Ident); ok {
@@ -17010,6 +17011,7 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		c.settleLitRead(x, hn)
 		c.settleLitPlace(x, hn)
 		c.settleGenericCallByHint(x, hn)
+		c.settleWholeElement(x, hn)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
 			c.settleLitRead(x, hn)
@@ -17017,8 +17019,51 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 			if call, _, _ := c.genericCallProjection(x); call != nil {
 				c.settleGenericCallByHint(x, hn)
 			}
+			c.settleWholeElement(x, hn)
 		}
 	}
+}
+
+// settleWholeElement settles a generic call whose type parameter a composite
+// binds as a whole, at an element or a field e of its result, such as
+// `idv([300, 1])[0]` or `idv((300, 1)).0`.
+func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
+	var target ast.Expr
+	switch x := e.(type) {
+	case *ast.Index:
+		target = x.Array
+	case *ast.FieldAccess:
+		target = x.Target
+	default:
+		return
+	}
+	call, fn, declared := c.genericCallProjection(target)
+	pt, ok := declared.(ast.ParamType)
+	if call == nil || !ok {
+		return
+	}
+	k := slices.Index(fn.TypeParams, pt.Name)
+	if k < 0 {
+		return
+	}
+	var whole ast.Type
+	switch x := e.(type) {
+	case *ast.Index:
+		if _, ok := call.TypeArgs[k].(ast.ArrayType); !ok {
+			return
+		}
+		whole = ast.ArrayType{Elem: hint}
+	case *ast.FieldAccess:
+		tt, ok := call.TypeArgs[k].(ast.TupleType)
+		idx, err := strconv.Atoi(x.Field)
+		if !ok || err != nil || idx < 0 || idx >= len(tt.Elems) {
+			return
+		}
+		elems := slices.Clone(tt.Elems)
+		elems[idx] = hint
+		whole = ast.TupleType{Elems: elems}
+	}
+	c.settleGenericCallByHint(target, whole)
 }
 
 func unsettledNumericShape(e ast.Expr) bool {
@@ -18025,6 +18070,13 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 	return nil
 }
 
+// openCallPlace is true for an open generic call, or a field or an element
+// of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
+func (c *checker) openCallPlace(e ast.Expr) bool {
+	call, _, _ := c.genericCallProjection(e)
+	return call != nil && c.settledProjectionType(e) == nil
+}
+
 func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
@@ -18180,10 +18232,13 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
+			if ix, ok := x.(*ast.Index); ok {
+				return c.unsettledIntLitExceeds(ix.Array, false, t)
+			}
 			return false
 		}
 		for k, tp := range fn.TypeParams {
-			if !typeMentionsParam(declared, tp) || !isPolymorphicNumeric(call.TypeArgs[k]) {
+			if !typeMentionsParam(declared, tp) || !holdsPolymorphicNumeric(call.TypeArgs[k]) {
 				continue
 			}
 			for i, p := range fn.Params {

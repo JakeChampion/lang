@@ -2130,6 +2130,9 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 	}
 	open := true
 	for _, a := range parts {
+		if len(a.path) == 0 && c.openCallPlace(a.arg) {
+			continue
+		}
 		for _, path := range paths {
 			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 				switch {
@@ -2219,7 +2222,7 @@ func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 	if !ok || len(paths) == 0 {
 		return false
 	}
-	if call, _, _ := c.genericCallProjection(arg); call != nil && c.settledProjectionType(arg) == nil {
+	if c.openCallPlace(arg) {
 		return true
 	}
 	open := true

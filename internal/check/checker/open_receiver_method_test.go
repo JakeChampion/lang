@@ -172,3 +172,35 @@ func TestLiteralInAPlaceOfAnOpenCallFollowsItsUse(t *testing.T) {
 		}
 	}
 }
+
+// An element or a field of a generic call whose type parameter a composite
+// binds as a whole follows its use (#20349).
+func TestElementOfAWholeBoundCallFollowsItsUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T[] } " +
+		"function of2[T](xs: T[]): Box[T] { return Box { v: xs }; } " +
+		"function idv[T](x: T): T { return x; } " +
+		"function t8(x: u8): u8 { return x; } "
+	accepted := []string{
+		`print(t8(idv([3, 1])[0]));`,
+		`let y: u8 = idv((3, 1)).0; print(y);`,
+		`print(idv([3000000000, 1])[0]);`,
+		`print(idv(of2([3000000000, 1]).v)[0]);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, src := range []string{
+		`let y: u8 = idv([300, 1])[0]; print(y);`,
+		`print(t8(idv([300, 1])[0]));`,
+		`let y = idv([300, 1])[0]; let m: u8 = y; print(m);`,
+		`let y: u8 = idv((300, 1)).0; print(y);`,
+		`print(t8(idv(of2([300, 1]).v)[0]));`,
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+			t.Errorf("%s: want E047 for 300, got: %v", src, err)
+		}
+	}
+}
