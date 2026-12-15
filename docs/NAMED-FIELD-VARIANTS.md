@@ -71,12 +71,14 @@ The type of the literal is its enum. A variant is not a type of its own, so
 
 A module-qualified literal names a variant that an imported module exports:
 `shapes.Rect { w: 3.0, h: 4.0 }`. An enum-qualified literal names the enum:
-`Shape.Rect { w: 3.0, h: 4.0 }`.
+`Shape.Rect { w: 3.0, h: 4.0 }`. A literal can name the module and the enum:
+`shapes.Shape.Rect { w: 3.0, h: 4.0 }`.
 
 A struct can have the name of a variant. Then the bare literal
 `Rect { … }` builds the struct, and the enum-qualified literal
 `Shape.Rect { … }` builds the variant. A module-qualified literal builds a
-struct that the module exports, if one has the name. A bare pattern
+struct that the module exports, if one has the name. Then
+`shapes.Shape.Rect { … }` builds the variant from another module. A bare pattern
 `Rect { … }` is the variant when the scrutinee has the type of the enum. It
 is the struct when the scrutinee has the type of the struct.
 

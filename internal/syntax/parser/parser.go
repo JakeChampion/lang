@@ -5349,8 +5349,8 @@ func (p *parser) parseCall() (ast.Expr, error) {
 			if err != nil {
 				return nil, err
 			}
-			if id, ok := expr.(*ast.Ident); ok && !p.noStructLit && p.match(lexer.Punct, "{") {
-				if expr, err = p.parseStructLit(id.P, id.Name+"."+fname.Text, nil); err != nil {
+			if name, pos, ok := structLitTypeName(expr); ok && !p.noStructLit && p.match(lexer.Punct, "{") {
+				if expr, err = p.parseStructLit(pos, name+"."+fname.Text, nil); err != nil {
 					return nil, err
 				}
 				continue

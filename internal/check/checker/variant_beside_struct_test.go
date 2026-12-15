@@ -62,3 +62,28 @@ func TestBarePatternBesideAStructOfTheNameInAnImportedModule(t *testing.T) {
 		t.Fatalf("want the struct pattern mismatch, got %v", err)
 	}
 }
+
+// `module.Enum.Variant { … }` builds the variant when the module also exports
+// a struct of the name.
+func TestLiteralNamesModuleEnumAndVariant(t *testing.T) {
+	check := func(body string) error {
+		return loadCheckFiles(t, map[string]string{
+			"lib.fern":  variantBesideStruct,
+			"main.fern": "import \"./lib\";\nfunction main(): i32 { " + body + " }\n",
+		}, "main.fern")
+	}
+	if err := check("return lib.Shape.Line { length: 2 }.size() + lib.Line { n: 1 }.size();"); err != nil {
+		t.Fatalf("`lib.Shape.Line { … }` is the variant and `lib.Line { … }` is the struct:\n%v", err)
+	}
+	for _, tc := range []struct{ body, want string }{
+		{"let s = lib.Shape.Line { n: 2 }; return 0;", `variant Line has no field "n"`},
+		{"let s = lib.Shape.Nope { n: 2 }; return 0;", `enum lib.Shape has no variant "Nope"`},
+		{"let s = lib.Line.Nope { n: 2 }; return 0;", `cannot find struct "lib.Line.Nope" in this scope`},
+		{"let s = nomod.Shape.Line { length: 2 }; return 0;", `cannot find struct "nomod.Shape.Line" in this scope`},
+		{"let s: lib.Line = lib.Shape.Line { length: 2 }; return 0;", "expected lib.Line, got lib.Shape"},
+	} {
+		if err := check(tc.body); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s\nwant %q, got %v", tc.body, tc.want, err)
+		}
+	}
+}

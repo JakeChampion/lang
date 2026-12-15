@@ -15691,7 +15691,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if t, variant := c.checkVariantLit(n, s); variant {
 				return t
 			}
-			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(n.TypeName))
+			name := n.TypeName
+			if n.EnumName != "" {
+				name = n.EnumName + "." + name
+			}
+			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(name))
 			c.checkLitValues(n, s)
 			return nil
 		}
