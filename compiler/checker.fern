@@ -4920,6 +4920,12 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean
   return true;
 }
 
+// dest_value_diags checks a value that goes to a place of type want: each
+// integer literal in it, also in a constructor payload, must fit its place.
+function dest_value_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
+  return util.append_diags(int_dest_range_diags(e, want, s), ctor_payload_diags(e, want, s));
+}
+
 function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   let parts = ctor_payload_parts(e, to);
@@ -4946,8 +4952,7 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
       let slot = ctor_payload_slot(s, owner, vname, k);
       if (slot >= 0 && slot < args.len()) {
         let pt = args[slot];
-        out = util.append_diags(out, int_dest_range_diags(c.args[k], pt, s));
-        out = util.append_diags(out, ctor_payload_diags(c.args[k], pt, s));
+        out = util.append_diags(out, dest_value_diags(c.args[k], pt, s));
         if let typeinfo.TypeDyn(_) = pt {
           let at = check_expr(c.args[k], s);
           if (!is_unknown(at) && !dyn_conforms(at, pt, s)) {
@@ -8452,7 +8457,7 @@ function method_arg_diags(c: ast.ExprCall, method: string, msig: MethodSig, recv
   let mi = 0;
   while (mi < c.args.len() && mi < msig.param_types.len()) {
     let want = receiver_bound(msig.param_types[mi], param_type_name_at(msig, mi), rmb, s);
-    out = util.append_diags(out, int_dest_range_diags(c.args[mi], want, s));
+    out = util.append_diags(out, dest_value_diags(c.args[mi], want, s));
     if (method_arg_refused(c, mi, msig, rmb, s)) {
       let label = type_label(want);
       if (type_contains_unknown(want) && mi < msig.param_type_names.len()) {
@@ -9692,8 +9697,7 @@ function keep_code(diags: util.Diag[], code: string): util.Diag[] {
 // the slot in the E002 for a mismatch.
 function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions: UnionSig[], what: string, line: i32, col: i32): util.Diag[] {
   let t = check_expr(value, cur);
-  let out = int_dest_range_diags(value, ty, cur);
-  out = util.append_diags(out, ctor_payload_diags(value, ty, cur));
+  let out = dest_value_diags(value, ty, cur);
   let bound = dest_bound_diags(value, ty, cur);
   out = util.append_diags(out, bound);
   if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
@@ -16684,7 +16688,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
   if (want == 1) {
     let pt = cell_elem_type(recv);
     let at = check_expr(c.args[0], s);
-    out = util.append_diags(out, int_dest_range_diags(c.args[0], pt, s));
+    out = util.append_diags(out, dest_value_diags(c.args[0], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[0], pt, s) && !coercible(at, pt, s)) {
       out = out.append(dg_at("E038", "argument 1 to \"" + mfa.field + "\": expected " + type_label(pt) + ", got " + type_label(at) + str_copy_hint(at, pt), expr_line(c.args[0]), expr_col(c.args[0])));
     }
@@ -16706,7 +16710,7 @@ function callable_arg_diags(c: ast.ExprCall, ft: typeinfo.Type, s: Scope): util.
       for i in 0..c.args.len() {
         let pt = f.param_types[i];
         let at = check_expr(c.args[i], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[i], pt, s));
+        out = util.append_diags(out, dest_value_diags(c.args[i], pt, s));
         if (!fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !view_arg_borrow(at, pt) && !coercible(at, pt, s)) {
           out = out.append(dg_at("E038", arg_subject(c, i + 1) + ": expected " + type_label(pt) + ", got " + argument_type_label(c.args[i], at, pt, s), expr_line(c.args[i]), expr_col(c.args[i])));
         }
@@ -16964,7 +16968,7 @@ function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.T
   let lent = !stores && view_arg_borrow(it, slot);
   let mismatch = stores && is_str_view(it) && is_owned_string(slot);
   if (!literal_insert(c) && !is_unknown(slot) && !is_unknown(it)) {
-    out = util.append_diags(out, int_dest_range_diags(arg, slot, s));
+    out = util.append_diags(out, dest_value_diags(arg, slot, s));
     mismatch = !lent && !settles_to(arg, slot, s) && !coercible(it, slot, s);
   }
   if (mismatch) {
@@ -17227,13 +17231,12 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     for ai in 0..c.args.len() {
       let before = out.len();
       let at = check_expr(c.args[ai], s);
-      out = util.append_diags(out, int_dest_range_diags(c.args[ai], sig.param_types[ai], s));
+      out = util.append_diags(out, dest_value_diags(c.args[ai], sig.param_types[ai], s));
       let bound_checked = param_has_bindings(sig, ai, cbn);
       if (bound_checked && ai < sig.param_type_names.len()) {
         out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt, walk.label_of(ai)));
       }
       out = util.append_diags(out, vec_arg_diags(sig, c, ai, at, s));
-      out = util.append_diags(out, ctor_payload_diags(c.args[ai], sig.param_types[ai], s));
       let open_param = sig.all_type_params.len() > 0 && ai < sig.param_type_names.len() && type_contains_unknown(sig.param_types[ai]);
       if (open_param_refused(sig, c, ai, s, cbn, cbt)) {
         let label = walk.label_of(ai);
@@ -17332,7 +17335,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     typeinfo.TypeArray(ar) => {
       if (!ar.view && mfa.field == "append" && c.args.len() == 1 && !is_unknown(ar.elem)) {
         let aat = check_expr(c.args[0], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[0], ar.elem, s));
+        out = util.append_diags(out, dest_value_diags(c.args[0], ar.elem, s));
         if (!is_unknown(aat) && !settles_to_dest(c.args[0], ar.elem, s) && !coercible(aat, ar.elem, s)) {
           out = out.append(dg_at("E038", "argument 1 to \"append\": expected " + type_label(ar.elem) + ", got " + type_label(aat) + str_copy_hint(aat, ar.elem), expr_line(c.args[0]), expr_col(c.args[0])));
         }
@@ -17344,7 +17347,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           out = out.append(dg_at("E038", "argument 1 to \"with\": expected i32, got " + type_label(wit), expr_line(c.args[0]), expr_col(c.args[0])));
         }
         let wvt = check_expr(c.args[1], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[1], ar.elem, s));
+        out = util.append_diags(out, dest_value_diags(c.args[1], ar.elem, s));
         if (!is_unknown(wvt) && !settles_to_dest(c.args[1], ar.elem, s) && !coercible(wvt, ar.elem, s)) {
           out = out.append(dg_at("E038", "argument 2 to \"with\": expected " + type_label(ar.elem) + ", got " + type_label(wvt) + str_copy_hint(wvt, ar.elem), expr_line(c.args[1]), expr_col(c.args[1])));
         }
@@ -18593,8 +18596,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest_args: typeinfo.Type[]
       if (fidx >= 0) {
         let ft = lit_field_type(ssig, fidx, args, s);
         let vt = check_expr(sl.field_values[fi], s);
-        out = util.append_diags(out, int_dest_range_diags(sl.field_values[fi], ft, s));
-        out = util.append_diags(out, ctor_payload_diags(sl.field_values[fi], ft, s));
+        out = util.append_diags(out, dest_value_diags(sl.field_values[fi], ft, s));
         if (!is_unknown(ft) && !is_unknown(vt) && !settles_to_dest(sl.field_values[fi], ft, s) && !coercible(vt, ft, s)) {
           out = out.append(dg_at("E043", "field \"" + sl.field_names[fi] + "\": expected " + type_label(ft) + ", got " + type_label(vt) + str_copy_hint(vt, ft), expr_line(sl.field_values[fi]), expr_col(sl.field_values[fi])));
         }
@@ -20851,8 +20853,7 @@ function range_index_assign_msg(name: string): string {
 // assign_value_diags checks an assigned value against its destination type tt; what names the destination in E003.
 function assign_value_diags(value: ast.Expr, tt: typeinfo.Type, what: string, report_misfit: boolean, line: i32, col: i32, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let vt = check_expr(value, cur);
-  let out = int_dest_range_diags(value, tt, cur);
-  out = util.append_diags(out, ctor_payload_diags(value, tt, cur));
+  let out = dest_value_diags(value, tt, cur);
   let abound = dest_bound_diags(value, tt, cur);
   out = util.append_diags(out, abound);
   let misfit = !settles_to_dest(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
@@ -20965,8 +20966,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           if (!mlit_is_desugared(v.init)) {
             out = util.append_diags(out, e045_annot_diags(v.type_name, expr_line(v.init), expr_col(v.init), cur));
           }
-          out = util.append_diags(out, int_dest_range_diags(v.init, declared, cur));
-          out = util.append_diags(out, ctor_payload_diags(v.init, declared, cur));
+          out = util.append_diags(out, dest_value_diags(v.init, declared, cur));
           let vbound = dest_bound_diags(v.init, declared, cur);
           out = util.append_diags(out, vbound);
           if (vbound.len() == 0 && !is_unknown(declared) && !is_unknown(initt) && !init_fits(v.init, initt, declared, cur)) {
