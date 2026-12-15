@@ -1,1 +1,1 @@
-the receiver introduces type parameter T, so the method must not declare it again
+main.fern:8:22: error[P007]: the receiver introduces type parameter T, so the method must not declare it again: write a bound for T in the receiver type, as T: Bound
