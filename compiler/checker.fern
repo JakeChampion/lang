@@ -3916,6 +3916,15 @@ function (s: Scope) lookup_owned_struct(name: string, owner: string): Option[Str
   return s.lookup_struct(name);
 }
 
+// The declaration a literal builds. A literal that names its enum builds the
+// variant, also when a struct has the name of the variant.
+function (s: Scope) literal_struct(sl: ast.ExprStructLit): Option[StructSig] {
+  if (sl.enum_owner.len() > 0) {
+    return s.lookup_owned_struct(sl.type_name, sl.enum_owner);
+  }
+  return s.lookup_struct(sl.type_name);
+}
+
 function variant_payload_struct(s: Scope, type_name: string): Option[StructSig] {
   if (util.index_of_byte(type_name, b'.', 0) < 0) {
     return s.lookup_variant(type_name);
@@ -4116,7 +4125,15 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
 
 function (s: Scope) receives(i: i32, recv_type: string): boolean {
   let ms = s.methods.methods[i];
-  return ms.receiver_type == recv_type || s.methods.bases[i] == recv_type || is_variant_of(recv_type, ms.receiver_type, s.unions.unions);
+  return ms.receiver_type == recv_type || s.methods.bases[i] == recv_type || s.names_variant_of(recv_type, ms.receiver_type);
+}
+
+// A struct of the name of a variant owns that name as a type.
+function (s: Scope) names_variant_of(type_name: string, owner: string): boolean {
+  if (!is_variant_of(type_name, owner, s.unions.unions)) {
+    return false;
+  }
+  return match (find_struct_sig(s.structs, type_name)) { Some(sig) => sig.enum_owner.len() > 0, None => true };
 }
 
 function (s: Scope) lookup_method(name: string, recv_type: string): Option[MethodSig] {
@@ -4278,7 +4295,7 @@ function (s: Scope) has_method(name: string, recv_type: string): boolean {
     if (s.methods.bases[i] == recv_type) {
       return true;
     }
-    if (is_variant_of(recv_type, s.methods.methods[i].receiver_type, s.unions.unions)) {
+    if (s.names_variant_of(recv_type, s.methods.methods[i].receiver_type)) {
       return true;
     }
     i = s.methods.names.next[i];
@@ -7498,7 +7515,7 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(fs) = from {
       if let typeinfo.TypeStruct(ts) = to {
-        let Some(sig) = s.lookup_struct(sl.type_name) else {
+        let Some(sig) = s.literal_struct(sl) else {
           return false;
         };
         if (sl.written.len() > 0 || fs.name != ts.name || fs.args.len() != ts.args.len() || sig.type_params.len() != fs.args.len()) {
@@ -7588,7 +7605,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
     };
     return variant_ctor_type(s, vsig.enum_owner, sl.type_name, c);
   }
-  let Some(ssig) = s.lookup_struct(sl.type_name) else {
+  let Some(ssig) = s.literal_struct(sl) else {
     return t_unknown("undefined struct: " + sl.type_name);
   };
   if (sl.has_base) {
@@ -7653,10 +7670,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
 
 // The variant a literal builds, or None for a struct literal.
 function variant_lit_sig(sl: ast.ExprStructLit, s: Scope): Option[StructSig] {
-  if (sl.enum_owner.len() > 0) {
-    return s.lookup_owned_struct(sl.type_name, sl.enum_owner);
-  }
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return None;
   };
   if (sig.enum_owner.len() == 0) {
@@ -10525,7 +10539,7 @@ function tuple_view_parts(tl: ast.ExprTuple, to: typeinfo.Type): ViewPart[] {
 
 function struct_view_parts(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): ViewPart[] {
   let out: ViewPart[] = [];
-  if let Some(ssig) = s.lookup_struct(sl.type_name) {
+  if let Some(ssig) = s.literal_struct(sl) {
     let args = nominal_args(to);
     for i in 0..sl.field_values.len() {
       let fidx = util.index_of_str(ssig.field_names, sl.field_names[i]);
@@ -12934,7 +12948,7 @@ function composite_lits_fit(e: ast.Expr, to: typeinfo.Type, s: Scope): boolean {
 
 function struct_lit_fits(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct, s: Scope): boolean {
   let e: ast.Expr = ast.ExprStructLit(sl);
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return true;
   };
   if (sig.type_params.len() != ts.args.len()) {
@@ -13551,6 +13565,9 @@ function slit_literal_diags(sl: ast.ExprStructLit, structs: StructTable): util.D
   }
   if (slit_forges_handle(sl, structs)) {
     out = out.append(dg_at("E099", "a " + sl.type_name + " cannot be built from a literal: only the call that opens it makes one", sl.line, sl.col));
+  }
+  if (sl.enum_owner.len() > 0) {
+    return out;
   }
   if let Some(vsig) = find_struct_sig(structs, sl.type_name) {
     if (vsig.enum_owner.len() > 0) {
@@ -18299,7 +18316,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest_args: typeinfo.Type[]
   if let Some(vsig) = variant_lit_sig(sl, s) {
     return util.append_diags(out, variant_lit_diags(sl, vsig, s));
   }
-  let found = s.lookup_struct(sl.type_name);
+  let found = s.literal_struct(sl);
   let args = dest_args;
   if let Some(fsig) = found {
     out = util.append_diags(out, opaque_access_diags(fsig, s, "construct", sl.line, sl.col));
@@ -18859,7 +18876,7 @@ function lit_field_type(ssig: StructSig, fi: i32, args: typeinfo.Type[], s: Scop
 
 // A type argument that the destination leaves open comes from the fields of the literal.
 function lit_dest_args(sl: ast.ExprStructLit, dest_args: typeinfo.Type[], s: Scope): typeinfo.Type[] {
-  let Some(ssig) = s.lookup_struct(sl.type_name) else {
+  let Some(ssig) = s.literal_struct(sl) else {
     return dest_args;
   };
   let open = false;
@@ -42388,7 +42405,7 @@ function (im: Imports) sees(from: string, decl: string): boolean {
 }
 
 function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], s: Scope): ast.Expr[] {
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return fields;
   };
   if (sig.type_params.len() == 0) {
@@ -42752,7 +42769,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ts) = t {
-      let Some(sig) = s.lookup_struct(sl.type_name) else {
+      let Some(sig) = s.literal_struct(sl) else {
         return e;
       };
       if (ts.name != sl.type_name || sig.type_params.len() != ts.args.len() || sig.type_params.len() == 0) {
@@ -45257,10 +45274,7 @@ function member_payload_dests(member: string, want: typeinfo.Type, c: ast.ExprCa
 function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope, coll: util.NameIndex): ast.Expr {
   let none = t_unknown("no expected type");
   sl = qualified_variant_lit(sl, want, s);
-  let found = s.lookup_struct(sl.type_name);
-  if (sl.enum_owner.len() > 0) {
-    found = s.lookup_owned_struct(sl.type_name, sl.enum_owner);
-  }
+  let found = s.literal_struct(sl);
   let args: typeinfo.Type[] = [];
   if let typeinfo.TypeStruct(ws) = want {
     args = ws.args;
@@ -45924,7 +45938,7 @@ function literal_read_args(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Ty
   let typeinfo.TypeStruct(ts) = t else {
     return t;
   };
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return t;
   };
   if (sig.type_params.len() != ts.args.len()) {
@@ -45965,7 +45979,7 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
   }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ts) = t {
-      let Some(sig) = s.lookup_struct(sl.type_name) else {
+      let Some(sig) = s.literal_struct(sl) else {
         return t;
       };
       if (sig.type_params.len() != ts.args.len()) {
@@ -47982,7 +47996,7 @@ function lit_part_ids(r: parser.TypeRef, e: ast.Expr, tp: string, s: Scope, ids:
     let ast.ExprStructLit(sl) = e else {
       return (false, ids);
     };
-    let Some(sig) = s.lookup_struct(sl.type_name) else {
+    let Some(sig) = s.literal_struct(sl) else {
       return (false, ids);
     };
     if (sl.has_base || sig.type_params.len() != r.args.len()) {
@@ -49682,7 +49696,7 @@ function unit_union(t: typeinfo.Type): boolean {
 function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let e = ast.ExprStructLit(sl);
   let whole = check_expr(e, s);
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return (whole, st, false);
   };
   let typeinfo.TypeStruct(ts) = whole else {
@@ -50056,7 +50070,7 @@ function lit_struct_lit(sl: ast.ExprStructLit, s: Scope, st: LitInfer): LitInfer
 // gives the type arguments of the struct literal.
 function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = st;
-  let found = s.lookup_struct(sl.type_name);
+  let found = s.literal_struct(sl);
   let largs: typeinfo.Type[] = [];
   if let Some(sig) = found {
     if (sig.type_params.len() > 0 && dest.len() == sig.type_params.len()) {
@@ -50816,7 +50830,7 @@ function lit_payload_shape(c: ast.ExprCall, p: i32, owner: string, s: Scope, st:
 }
 
 function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: LitInfer): (string, LitInfer) {
-  let Some(sig) = s.lookup_struct(sl.type_name) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return ("", st);
   };
   if (sig.type_params.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0) {

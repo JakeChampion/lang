@@ -1,0 +1,72 @@
+enum Shape { Dot, Line { length: i32 }, Label { text: string, size: i32 } }
+
+struct Line { n: i32 }
+
+struct Label { text: string }
+
+enum Slot[T] { Empty, Line { value: T } }
+
+function (s: Shape) size(): i32 {
+  return match (s) {
+    Shape.Dot => 0,
+    Shape.Line { length } => length,
+    Shape.Label { text, size } => text.len() + size,
+  };
+}
+
+function (l: Line) size(): i32 {
+  return match (l) {
+    Line { n } => n + 100,
+  };
+}
+
+function (l: Label) size(): i32 {
+  return l.text.len() + 200;
+}
+
+function (s: Slot[T]) get(fallback: T): T {
+  return match (s) {
+    Slot.Empty => fallback,
+    Slot.Line { value } => value,
+  };
+}
+
+function bare(s: Shape): i32 {
+  return match (s) {
+    Dot => 0,
+    Line { length } => length * 2,
+    Label { text, .. } => text.len(),
+  };
+}
+
+function main(): i32 {
+  print(Shape.Line { length: 2 }.size());
+  print(Line { n: 1 }.size());
+  let variant = Shape.Line { length: 3 };
+  let record = Line { n: 4 };
+  print(variant.size());
+  print(record.size());
+  print(bare(variant));
+  print(bare(Shape.Label { text: "a" + "b", size: 1 }));
+  print(Shape.Label { size: 5, text: "c" + "d" }.size());
+  print(Label { text: "e" + "f" }.size());
+  let shapes: Shape[] = [Shape.Line { length: 6 }, Shape.Dot, Shape.Label { text: "g", size: 7 }];
+  let total = 0;
+  for shape in shapes {
+    total += shape.size();
+  }
+  print(total);
+  if let Shape.Line { length } = variant {
+    print(length);
+  }
+  if let Line { length } = variant {
+    print(length + 10);
+  }
+  let Line { n } = record;
+  print(n);
+  print(Slot.Line { value: 8 }.get(0));
+  let slot = Slot.Line { value: "h" + "i" };
+  print(slot.get("j"));
+  print(Line { ...record, n: 9 }.size());
+  return 0;
+}
