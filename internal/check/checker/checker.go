@@ -10844,7 +10844,6 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		got := c.checkExpr(n.Value, s)
 		c.expectedType = nil
 		c.elemHint = nil
-		c.settleLitRead(n.Value, want)
 		c.settleNumeric(n.Value, want)
 		got = c.postSettleType(n.Value, got)
 		got = c.maybeCoerceToDyn(want, &n.Value, got, s)
@@ -10901,7 +10900,6 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		c.expectedType = nil
 		c.elemHint = nil
 		if n.Type != nil {
-			c.settleLitRead(n.Init, n.Type)
 			c.settleNumeric(n.Init, n.Type)
 			got = c.postSettleType(n.Init, got)
 			c.stampStructTypeArgs(n.Init, n.Type)
@@ -15389,7 +15387,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if lt != nil {
-			c.settleLitRead(n.Value, lt)
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
 			rt = c.maybeCoerceToDyn(lt, &n.Value, rt, s)
@@ -16502,6 +16499,7 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
+	c.settleLitRead(e, hint)
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
 		from = c.postSettleType(e, from)
@@ -16791,10 +16789,12 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if ll := c.litFields[x]; ll != nil {
 			c.fixLitLocal(ll, hn, x.P)
 		}
+		c.settleLitRead(x, hn)
 		c.settleLitPlace(x, hn)
 		c.settleGenericCallByHint(x, hn)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
+			c.settleLitRead(x, hn)
 			c.settleLitPlace(x, hn)
 		}
 	}
@@ -16946,7 +16946,12 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		if ll := c.litFloatFields[x]; ll != nil {
 			c.fixLitFloat(ll, hf)
 		}
+		c.settleLitRead(x, hf)
 		c.settleGenericCallByHint(x, hf)
+	case *ast.Index:
+		if !x.IsString && !x.IsSlice {
+			c.settleLitRead(x, hf)
+		}
 	}
 }
 
@@ -17872,6 +17877,9 @@ func (c *checker) genericResultBinding(declared ast.Type, hint ast.Type, tp stri
 }
 
 func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberType) bool {
+	if parts := c.litReadParts(e); len(parts) > 0 {
+		return slices.ContainsFunc(parts, func(p ast.Expr) bool { return c.unsettledIntLitExceeds(p, false, t) })
+	}
 	switch x := e.(type) {
 	case *ast.NumberLit:
 		if x.IsFloat || x.Width != 0 {

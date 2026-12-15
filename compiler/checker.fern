@@ -164,11 +164,11 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return is_float(a) && is_float(b);
 }
 
-function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): (typeinfo.Type, typeinfo.Type) {
-  if (is_float(lt) && (!is_poly_float(lt) || float_place_tree(b.left)) && unsettled_int_literal(b.right)) {
+function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
+  if (is_float(lt) && (!is_poly_float(lt) || float_place_tree(b.left)) && (unsettled_int_literal(b.right) || !is_poly_float(lt) && lit_read_number_side(b.right, s))) {
     return (lt, lt);
   }
-  if (is_float(rt) && (!is_poly_float(rt) || float_place_tree(b.right)) && unsettled_int_literal(b.left)) {
+  if (is_float(rt) && (!is_poly_float(rt) || float_place_tree(b.right)) && (unsettled_int_literal(b.left) || !is_poly_float(rt) && lit_read_number_side(b.left, s))) {
     return (rt, rt);
   }
   return (lt, rt);
@@ -1566,11 +1566,11 @@ function numeric_operand_diags(op: string, lt: typeinfo.Type, rt: typeinfo.Type,
   return out;
 }
 
-function int_result(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.Expr): typeinfo.Type {
-  if (int_literal_tree(le) && !int_literal_tree(re)) {
+function int_result(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.Expr, s: Scope): typeinfo.Type {
+  if (int_literal_side(le, s) && !int_literal_side(re, s)) {
     return rt;
   }
-  if (int_literal_tree(re) && !int_literal_tree(le)) {
+  if (int_literal_side(re, s) && !int_literal_side(le, s)) {
     return lt;
   }
   if (unsettled_int_literal(le)) {
@@ -4929,7 +4929,7 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
       let slot = ctor_payload_slot(s, owner, vname, k);
       if (slot >= 0 && slot < args.len()) {
         let pt = args[slot];
-        out = util.append_diags(out, int_dest_range_diags(c.args[k], pt));
+        out = util.append_diags(out, int_dest_range_diags(c.args[k], pt, s));
         out = util.append_diags(out, ctor_payload_diags(c.args[k], pt, s));
         if let typeinfo.TypeDyn(_) = pt {
           let at = check_expr(c.args[k], s);
@@ -5951,7 +5951,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   if (type_contains_unknown(want)) {
     return none;
   }
-  let out = int_dest_range_diags(c.args[ai], want);
+  let out = int_dest_range_diags(c.args[ai], want, s);
   if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, s)) {
     out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(want) + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai])));
   }
@@ -7048,7 +7048,7 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
 }
 
 function binary_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
-  let (sl, sr) = settled_operands(b, lt, rt);
+  let (sl, sr) = settled_operands(b, lt, rt, s);
   return operator_result_type(b, sl, sr, s);
 }
 
@@ -7071,7 +7071,7 @@ function operator_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
       return typeinfo.t_string();
     }
     if (is_integer(lt) && is_integer(rt)) {
-      return int_result(lt, rt, b.left, b.right);
+      return int_result(lt, rt, b.left, b.right, s);
     }
     if (float_operands_agree(lt, rt)) {
       return float_result(lt, rt);
@@ -7084,20 +7084,20 @@ function operator_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
   }
   if (b.op == "+|" || b.op == "-|" || b.op == "*|" || b.op == "<<|") {
     if (is_integer(lt) && is_integer(rt)) {
-      return int_result(lt, rt, b.left, b.right);
+      return int_result(lt, rt, b.left, b.right, s);
     }
     return t_unknown("`" + b.op + "` operands must both be integers");
   }
   if (b.op == "+?" || b.op == "-?" || b.op == "*?" || b.op == "/?" || b.op == "%?" || b.op == "<<?" || b.op == ">>?") {
     if (is_integer(lt) && is_integer(rt)) {
-      let chkoa: typeinfo.Type[] = [int_result(lt, rt, b.left, b.right)];
+      let chkoa: typeinfo.Type[] = [int_result(lt, rt, b.left, b.right, s)];
       return t_union_g("Option", chkoa);
     }
     return t_unknown("`" + b.op + "` operands must both be integers");
   }
   if (b.op == "-" || b.op == "*" || b.op == "/" || b.op == "%") {
     if (is_integer(lt) && is_integer(rt)) {
-      return int_result(lt, rt, b.left, b.right);
+      return int_result(lt, rt, b.left, b.right, s);
     }
     if (b.op != "%" && float_operands_agree(lt, rt)) {
       return float_result(lt, rt);
@@ -7114,7 +7114,7 @@ function operator_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
 function bitwise_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
   if (b.op == "&" || b.op == "|" || b.op == "^" || b.op == "<<" || b.op == ">>") {
     if (is_integer(lt) && is_integer(rt)) {
-      return int_result(lt, rt, b.left, b.right);
+      return int_result(lt, rt, b.left, b.right, s);
     }
     let bovt = s.binop_overload_ret(b.op, lt);
     if (!is_unknown(bovt)) {
@@ -7545,7 +7545,7 @@ function variant_lit_diags(sl: ast.ExprStructLit, sig: StructSig, s: Scope): uti
     let pt = payloads[i];
     let at = check_expr(c.args[i], s);
     out = util.append_diags(out, dest_call_diags(c.args[i], pt, s));
-    out = util.append_diags(out, int_dest_range_diags(c.args[i], pt));
+    out = util.append_diags(out, int_dest_range_diags(c.args[i], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !(view_free_settle(c.args[i], pt, s) && settles_to(c.args[i], pt, s)) && !coercible(at, pt, s)) {
       out = out.append(dg_at("E036", "variant " + shown + " field \"" + sig.variant_field_names[i] + "\" type " + type_label(at) + ", expected " + type_label(pt), expr_line(c.args[i]), expr_col(c.args[i])));
     }
@@ -7697,7 +7697,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         }
         return CheckResult { scope: s, ty: t };
       }
-      if (!settles_to(r.value, s.ret_type, s) && !lit_read_settles(r.value, s.ret_type, s) && !coercible(t, s.ret_type, s)) {
+      if (!settles_to(r.value, s.ret_type, s) && !coercible(t, s.ret_type, s)) {
         return CheckResult { scope: s, ty: t_unknown("return type doesn't match declaration") };
       }
       return CheckResult { scope: s, ty: t };
@@ -7742,7 +7742,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       if (is_unknown(vt)) {
         return CheckResult { scope: s, ty: vt };
       }
-      if (!settles_to(a.value, existing, s) && !lit_read_settles(a.value, existing, s) && !coercible(vt, existing, s)) {
+      if (!settles_to(a.value, existing, s) && !coercible(vt, existing, s)) {
         return CheckResult { scope: s, ty: t_unknown("type mismatch in assign to `" + a.target + "`") };
       }
       return CheckResult { scope: s, ty: vt };
@@ -8086,7 +8086,7 @@ function method_arg_diags(c: ast.ExprCall, method: string, msig: MethodSig, recv
   let mi = 0;
   while (mi < c.args.len() && mi < msig.param_types.len()) {
     let want = receiver_bound(msig.param_types[mi], param_type_name_at(msig, mi), rmb, s);
-    out = util.append_diags(out, int_dest_range_diags(c.args[mi], want));
+    out = util.append_diags(out, int_dest_range_diags(c.args[mi], want, s));
     if (method_arg_refused(c, mi, msig, rmb, s)) {
       let label = type_label(want);
       if (type_contains_unknown(want) && mi < msig.param_type_names.len()) {
@@ -9319,11 +9319,11 @@ function keep_code(diags: util.Diag[], code: string): util.Diag[] {
 // the slot in the E002 for a mismatch.
 function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions: UnionSig[], what: string, line: i32, col: i32): util.Diag[] {
   let t = check_expr(value, cur);
-  let out = util.append_diags(int_dest_range_diags(value, ty), lit_read_range_diags(value, ty, cur));
+  let out = int_dest_range_diags(value, ty, cur);
   out = util.append_diags(out, ctor_payload_diags(value, ty, cur));
   let bound = dest_bound_diags(value, ty, cur);
   out = util.append_diags(out, bound);
-  if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !lit_read_settles(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
+  if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
     out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + type_label(t) + str_copy_hint(t, ty), line, col));
   }
   return out;
@@ -14982,12 +14982,18 @@ function int_range_diags(e: ast.Expr, ty: string, negated: boolean): util.Diag[]
   }
 }
 
-function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type): util.Diag[] {
+function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
+  if (lit_read_settles(e, want, s)) {
+    for part in lit_read_parts(e) {
+      out = util.append_diags(out, int_dest_range_diags(part, want, s));
+    }
+    return out;
+  }
   if let ast.ExprCall(c) = e {
     if (parser.is_value_block(c)) {
       for value in mx_body_result_exprs(parser.vb_body(c)) {
-        out = util.append_diags(out, int_dest_range_diags(value, want));
+        out = util.append_diags(out, int_dest_range_diags(value, want, s));
       }
       return out;
     }
@@ -14995,14 +15001,24 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type): util.Diag[] {
   if let ast.ExprUnary(tu) = e {
     if let ast.ExprCall(tc) = tu.operand {
       if (tu.op == "try_" && ctor_variant_name(tc) == "Some" && tc.args.len() == 1) {
-        return int_dest_range_diags(tc.args[0], want);
+        return int_dest_range_diags(tc.args[0], want, s);
       }
     }
   }
   match (want) {
     typeinfo.TypeI32(wi) => {
-      if (wi.is_char || !int_literal_tree(e)) {
+      if (wi.is_char || !int_literal_side(e, s)) {
         return out;
+      }
+      if let ast.ExprBinary(b) = e {
+        if (!int_literal_tree(e)) {
+          return util.append_diags(int_dest_range_diags(b.left, want, s), int_dest_range_diags(b.right, want, s));
+        }
+      }
+      if let ast.ExprUnary(u) = e {
+        if (!int_literal_tree(e)) {
+          return int_dest_range_diags(u.operand, want, s);
+        }
       }
       return int_range_diags(e, int_label(wi), false);
     },
@@ -15010,7 +15026,7 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type): util.Diag[] {
       match (e) {
         ast.ExprArray(arr) => {
           for element in arr.elements {
-            out = util.append_diags(out, int_dest_range_diags(element, wa.elem));
+            out = util.append_diags(out, int_dest_range_diags(element, wa.elem, s));
           }
           return out;
         },
@@ -15026,7 +15042,7 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type): util.Diag[] {
             return out;
           }
           for i in 0..wt.elements.len() {
-            out = util.append_diags(out, int_dest_range_diags(tl.elements[i], wt.elements[i]));
+            out = util.append_diags(out, int_dest_range_diags(tl.elements[i], wt.elements[i], s));
           }
           return out;
         },
@@ -15042,7 +15058,7 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type): util.Diag[] {
 }
 
 function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
-  if (scalar_value_widens(e, want, s)) {
+  if (scalar_value_widens(e, want, s) || lit_read_settles(e, want, s)) {
     return true;
   }
   if (cell_new_settles(e, want, s)) {
@@ -15086,7 +15102,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
       if (wi.is_char) {
         return false;
       }
-      return int_literal_tree(e);
+      return int_literal_side(e, s);
     },
     typeinfo.TypeArray(wa) => {
       return array_literal_settles(e, wa.elem, s) || mixed_literal_settles(e, wa.elem, s);
@@ -15504,7 +15520,7 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag
   while (i < c.args.len() && i < want) {
     let at = check_expr(c.args[i], s);
     let pt = variant_pattern_payload_type(s, qname, whole, i);
-    out = util.append_diags(out, int_dest_range_diags(c.args[i], pt));
+    out = util.append_diags(out, int_dest_range_diags(c.args[i], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !(view_free_settle(c.args[i], pt, s) && settles_to(c.args[i], pt, s)) && !coercible(at, pt, s)) {
       out = out.append(dg_at("E036", "variant " + shown_variant(s, qname) + " payload " + util.i32_to_string(i) + " type " + type_label(at) + ", expected " + type_label(pt), expr_line(c.args[i]), expr_col(c.args[i])));
     }
@@ -16292,7 +16308,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
   if (want == 1) {
     let pt = cell_elem_type(recv);
     let at = check_expr(c.args[0], s);
-    out = util.append_diags(out, int_dest_range_diags(c.args[0], pt));
+    out = util.append_diags(out, int_dest_range_diags(c.args[0], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[0], pt, s) && !coercible(at, pt, s)) {
       out = out.append(dg_at("E038", "argument 1 to \"" + mfa.field + "\": expected " + type_label(pt) + ", got " + type_label(at) + str_copy_hint(at, pt), expr_line(c.args[0]), expr_col(c.args[0])));
     }
@@ -16314,7 +16330,7 @@ function callable_arg_diags(c: ast.ExprCall, ft: typeinfo.Type, s: Scope): util.
       for i in 0..c.args.len() {
         let pt = f.param_types[i];
         let at = check_expr(c.args[i], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[i], pt));
+        out = util.append_diags(out, int_dest_range_diags(c.args[i], pt, s));
         if (!fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !view_arg_borrow(at, pt) && !coercible(at, pt, s)) {
           out = out.append(dg_at("E038", arg_subject(c, i + 1) + ": expected " + type_label(pt) + ", got " + argument_type_label(c.args[i], at, pt, s), expr_line(c.args[i]), expr_col(c.args[i])));
         }
@@ -16572,7 +16588,7 @@ function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.T
   let lent = !stores && view_arg_borrow(it, slot);
   let mismatch = stores && is_str_view(it) && is_owned_string(slot);
   if (!literal_insert(c) && !is_unknown(slot) && !is_unknown(it)) {
-    out = util.append_diags(out, int_dest_range_diags(arg, slot));
+    out = util.append_diags(out, int_dest_range_diags(arg, slot, s));
     mismatch = !lent && !settles_to(arg, slot, s) && !coercible(it, slot, s);
   }
   if (mismatch) {
@@ -16833,7 +16849,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     for ai in 0..c.args.len() {
       let before = out.len();
       let at = check_expr(c.args[ai], s);
-      out = util.append_diags(out, int_dest_range_diags(c.args[ai], sig.param_types[ai]));
+      out = util.append_diags(out, int_dest_range_diags(c.args[ai], sig.param_types[ai], s));
       let bound_checked = param_has_bindings(sig, ai, cbn);
       if (bound_checked && ai < sig.param_type_names.len()) {
         out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt));
@@ -16934,7 +16950,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     typeinfo.TypeArray(ar) => {
       if (!ar.view && mfa.field == "append" && c.args.len() == 1 && !is_unknown(ar.elem)) {
         let aat = check_expr(c.args[0], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[0], ar.elem));
+        out = util.append_diags(out, int_dest_range_diags(c.args[0], ar.elem, s));
         if (!is_unknown(aat) && !settles_to_dest(c.args[0], ar.elem, s) && !coercible(aat, ar.elem, s)) {
           out = out.append(dg_at("E038", "argument 1 to \"append\": expected " + type_label(ar.elem) + ", got " + type_label(aat) + str_copy_hint(aat, ar.elem), expr_line(c.args[0]), expr_col(c.args[0])));
         }
@@ -16946,7 +16962,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           out = out.append(dg_at("E038", "argument 1 to \"with\": expected i32, got " + type_label(wit), expr_line(c.args[0]), expr_col(c.args[0])));
         }
         let wvt = check_expr(c.args[1], s);
-        out = util.append_diags(out, int_dest_range_diags(c.args[1], ar.elem));
+        out = util.append_diags(out, int_dest_range_diags(c.args[1], ar.elem, s));
         if (!is_unknown(wvt) && !settles_to_dest(c.args[1], ar.elem, s) && !coercible(wvt, ar.elem, s)) {
           out = out.append(dg_at("E038", "argument 2 to \"with\": expected " + type_label(ar.elem) + ", got " + type_label(wvt) + str_copy_hint(wvt, ar.elem), expr_line(c.args[1]), expr_col(c.args[1])));
         }
@@ -17111,16 +17127,16 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
   return out;
 }
 
-function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): util.Diag[] {
+function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   if (!is_integer(lt) || !is_integer(rt)) {
     return out;
   }
-  if (int_literal_tree(b.left) && !int_literal_tree(b.right)) {
-    return int_dest_range_diags(b.left, rt);
+  if (int_literal_side(b.left, s) && !int_literal_side(b.right, s)) {
+    return int_dest_range_diags(b.left, rt, s);
   }
-  if (int_literal_tree(b.right) && !int_literal_tree(b.left)) {
-    return int_dest_range_diags(b.right, lt);
+  if (int_literal_side(b.right, s) && !int_literal_side(b.left, s)) {
+    return int_dest_range_diags(b.right, lt, s);
   }
   return out;
 }
@@ -17287,7 +17303,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let (ldiags, blt) = operand_diags_typed(b.left, s);
   let (rdiags, brt) = operand_diags_typed(b.right, s);
   let out = util.append_diags(ldiags, rdiags);
-  out = util.append_diags(out, binop_lit_range_diags(b, blt, brt));
+  out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
   out = util.append_diags(out, tvar_operator_diags(b, blt, brt, s));
   if (typeinfo.is_lanes(blt) || typeinfo.is_lanes(brt)) {
     return (util.append_diags(out, lanes_operator_diags(b, blt, brt)), binary_result_type(b, blt, brt, s));
@@ -17317,7 +17333,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     }
   }
   if (b.op == "+") {
-    let (pl, pr) = settled_operands(b, blt, brt);
+    let (pl, pr) = settled_operands(b, blt, brt, s);
     if (!operand_open(pl) && !operand_open(pr)) {
       let oks = typeinfo.is_text(pl) && typeinfo.is_text(pr);
       let both_int = is_integer(pl) && is_integer(pr);
@@ -17336,7 +17352,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     }
   }
   if (b.op == "-" || b.op == "*" || b.op == "/" || b.op == "%") {
-    let (alt, art) = settled_operands(b, blt, brt);
+    let (alt, art) = settled_operands(b, blt, brt, s);
     if (!operand_open(alt) && !operand_open(art)) {
       let a_both_int = is_integer(alt) && is_integer(art);
       let oki = a_both_int && int_operands_agree(alt, art, b.left, b.right);
@@ -17384,7 +17400,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     }
   }
   if (b.op == "<" || b.op == ">" || b.op == "<=" || b.op == ">=") {
-    let (olt, ort) = settled_operands(b, blt, brt);
+    let (olt, ort) = settled_operands(b, blt, brt, s);
     if (!operand_open(olt) && !operand_open(ort)) {
       let o_both_int = is_integer(olt) && is_integer(ort);
       let oki_o = o_both_int && int_operands_agree(olt, ort, b.left, b.right);
@@ -17469,7 +17485,7 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
     }
     let tgt = s.resolve_type(u.cast);
     if (bare_numeric_literal(u.operand)) {
-      out = util.append_diags(out, int_dest_range_diags(u.operand, tgt));
+      out = util.append_diags(out, int_dest_range_diags(u.operand, tgt, s));
     }
     out = util.append_diags(out, cast_diags(u, tgt, ot, s));
   }
@@ -17696,7 +17712,7 @@ function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Di
   let before = out.len();
   out = array_mix_diags(a, s, out);
   if (out.len() == before && holds_typed_value(ast.ExprArray(a))) {
-    out = util.append_diags(out, int_dest_range_diags(ast.ExprArray(a), check_expr(ast.ExprArray(a), s)));
+    out = util.append_diags(out, int_dest_range_diags(ast.ExprArray(a), check_expr(ast.ExprArray(a), s), s));
   }
   return out;
 }
@@ -18195,7 +18211,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest_args: typeinfo.Type[]
       if (fidx >= 0) {
         let ft = lit_field_type(ssig, fidx, args, s);
         let vt = check_expr(sl.field_values[fi], s);
-        out = util.append_diags(out, int_dest_range_diags(sl.field_values[fi], ft));
+        out = util.append_diags(out, int_dest_range_diags(sl.field_values[fi], ft, s));
         out = util.append_diags(out, ctor_payload_diags(sl.field_values[fi], ft, s));
         if (!is_unknown(ft) && !is_unknown(vt) && !settles_to_dest(sl.field_values[fi], ft, s) && !coercible(vt, ft, s)) {
           out = out.append(dg_at("E043", "field \"" + sl.field_names[fi] + "\": expected " + type_label(ft) + ", got " + type_label(vt) + str_copy_hint(vt, ft), expr_line(sl.field_values[fi]), expr_col(sl.field_values[fi])));
@@ -18752,6 +18768,90 @@ function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean
   return read && (settles_to(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
 }
 
+// int_literal_side is true for an integer literal tree whose leaves may also
+// be reads of composite literals whose parts are all integer literal trees.
+function int_literal_side(e: ast.Expr, s: Scope): boolean {
+  if (int_literal_tree(e)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && int_literal_side(b.left, s) && int_literal_side(b.right, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && int_literal_side(u.operand, s);
+  }
+  let parts = lit_read_parts(e);
+  return parts.len() > 0 && parts.all(int_literal_tree) && lit_read_settles(e, typeinfo.t_i32(), s);
+}
+
+// float_read_side is true for a read of a composite literal whose parts are
+// all float literal trees.
+function float_read_side(e: ast.Expr, s: Scope): boolean {
+  let parts = lit_read_parts(e);
+  return parts.len() > 0 && parts.all(float_literal_tree) && lit_read_settles(e, typeinfo.t_f64(), s);
+}
+
+// float_literal_side is true for a float literal tree whose leaves may also
+// be reads that float_read_side takes.
+function float_literal_side(e: ast.Expr, s: Scope): boolean {
+  if (float_literal_tree(e) || float_read_side(e, s)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return util.has_str(["+", "-", "*", "/"], b.op) && float_literal_side(b.left, s) && float_literal_side(b.right, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && float_literal_side(u.operand, s);
+  }
+  return false;
+}
+
+// settle_float_side gives each leaf of the number literal side e the float type t.
+function settle_float_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (float_literal_tree(e) || int_literal_tree(e)) {
+    return settle_float_part(e, t);
+  }
+  let tag = type_to_irtag(t);
+  if let ast.ExprBinary(b) = e {
+    return ast.binary(b.op, settle_float_side(b.left, t, s), settle_float_side(b.right, t, s), b.line, b.col, tag);
+  }
+  if let ast.ExprUnary(u) = e {
+    return ast.ExprUnary(ast.rebuild_unary(u, settle_float_side(u.operand, t, s), u.line, u.col, tag));
+  }
+  return settle_lit_read(e, t, s);
+}
+
+// lit_read_number_side is true for an integer or float literal side that
+// holds a read of a composite literal.
+function lit_read_number_side(e: ast.Expr, s: Scope): boolean {
+  if (int_literal_tree(e) || float_literal_tree(e)) {
+    return false;
+  }
+  return int_literal_side(e, s) || float_literal_side(e, s);
+}
+
+function settle_number_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (is_float(t)) {
+    return settle_float_side(e, t, s);
+  }
+  return settle_int_side(e, t, s);
+}
+
+// settle_int_side gives each leaf of the integer literal side e the integer type t.
+function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  let tag = type_to_irtag(t);
+  if (int_literal_tree(e)) {
+    return literals.settle_int_tree(e, tag);
+  }
+  if let ast.ExprBinary(b) = e {
+    return ast.binary(b.op, settle_int_side(b.left, t, s), settle_int_side(b.right, t, s), b.line, b.col, tag);
+  }
+  if let ast.ExprUnary(u) = e {
+    return ast.ExprUnary(ast.rebuild_unary(u, settle_int_side(u.operand, t, s), u.line, u.col, tag));
+  }
+  return settle_lit_read(e, t, s);
+}
+
 // lit_read_parts gives the literal parts that the read e of a composite
 // literal can yield. An index of an array literal yields each element, so
 // each element must be a number literal or a composite literal.
@@ -18792,25 +18892,21 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
   return out;
 }
 
-// lit_read_range_diags reports each literal part of the read e that does not
-// fit want, when the read settles to want.
-function lit_read_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
-  let out: util.Diag[] = [];
-  if (!lit_read_settles(e, want, s)) {
-    return out;
-  }
-  for part in lit_read_parts(e) {
-    out = util.append_diags(out, int_dest_range_diags(part, want));
-  }
-  return out;
-}
-
 function lit_read_parts_or_self(e: ast.Expr): ast.Expr[] {
   let parts = lit_read_parts(e);
   if (parts.len() == 0) {
     return [e];
   }
   return parts;
+}
+
+// settle_lit_read_at gives the read e of a composite literal the type t, when
+// the read settles to t.
+function settle_lit_read_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (lit_read_settles(e, t, s) && !type_eq(check_expr(e, s), t)) {
+    return settle_lit_read(e, t, s);
+  }
+  return e;
 }
 
 // settle_lit_read gives the composite literal of the read e the type that
@@ -20373,11 +20469,11 @@ function range_index_assign_msg(name: string): string {
 // assign_value_diags checks an assigned value against its destination type tt; what names the destination in E003.
 function assign_value_diags(value: ast.Expr, tt: typeinfo.Type, what: string, report_misfit: boolean, line: i32, col: i32, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let vt = check_expr(value, cur);
-  let out = util.append_diags(int_dest_range_diags(value, tt), lit_read_range_diags(value, tt, cur));
+  let out = int_dest_range_diags(value, tt, cur);
   out = util.append_diags(out, ctor_payload_diags(value, tt, cur));
   let abound = dest_bound_diags(value, tt, cur);
   out = util.append_diags(out, abound);
-  let misfit = !settles_to_dest(value, tt, cur) && !lit_read_settles(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
+  let misfit = !settles_to_dest(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
   if (report_misfit && abound.len() == 0 && !is_unknown(tt) && !is_unknown(vt) && (misfit || fills_unsettled_argument(vt, tt))) {
     out = out.append(dg_at("E003", what + ": expected " + type_label(tt) + ", got " + type_label(vt) + str_copy_hint(vt, tt), line, col));
   }
@@ -20441,7 +20537,7 @@ function assign_stmt_own_lambdas(st: ast.Stmt, cur: Scope, unions: UnionSig[]): 
 }
 
 function init_fits(init: ast.Expr, t: typeinfo.Type, declared: typeinfo.Type, s: Scope): boolean {
-  return settles_to_dest(init, declared, s) || lit_read_settles(init, declared, s) || semtypes.lends_array(t, declared) || coercible(t, declared, s);
+  return settles_to_dest(init, declared, s) || semtypes.lends_array(t, declared) || coercible(t, declared, s);
 }
 
 function stmts_assign_diags(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.Diag[] {
@@ -20487,8 +20583,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           if (!mlit_is_desugared(v.init)) {
             out = util.append_diags(out, e045_annot_diags(v.type_name, expr_line(v.init), expr_col(v.init), cur));
           }
-          out = util.append_diags(out, int_dest_range_diags(v.init, declared));
-          out = util.append_diags(out, lit_read_range_diags(v.init, declared, cur));
+          out = util.append_diags(out, int_dest_range_diags(v.init, declared, cur));
           out = util.append_diags(out, ctor_payload_diags(v.init, declared, cur));
           let vbound = dest_bound_diags(v.init, declared, cur);
           out = util.append_diags(out, vbound);
@@ -42387,10 +42482,8 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], s:
   let Some(sig) = s.lookup_struct(sl.type_name) else {
     return fields;
   };
-  if (sig.type_params.len() == 0) {
-    return fields;
-  }
-  let largs = struct_lit_args(sl, sig, s);
+  let generic = sig.type_params.len() > 0;
+  let largs = if (generic) { struct_lit_args(sl, sig, s) } else { [] };
   let out: ast.Expr[] = [];
   for i in 0..fields.len() {
     let v = fields[i];
@@ -42399,7 +42492,11 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], s:
       fi = util.index_of_str(sig.field_names, sl.field_names[i]);
     }
     if (fi >= 0 && fi < sig.field_type_names.len()) {
-      v = settle_wide_literals(v, type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, largs, s.type_names()));
+      let ft = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, largs, s.type_names());
+      if (generic) {
+        v = settle_wide_literals(v, ft);
+      }
+      v = settle_lit_read_at(v, ft, s);
     }
     out = out.append(v);
   }
@@ -42549,11 +42646,8 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 // A literal takes the type that its place declares. The field literals of a
 // generic struct literal take the field types of the declared instance.
 function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
-  if (lit_read_settles(e, t, s) && !type_eq(check_expr(e, s), t)) {
-    return settle_lit_read(e, t, s);
-  }
-  if (is_integer(t) && int_literal_tree(e)) {
-    return literals.settle_int_tree(e, type_to_irtag(t));
+  if (is_integer(t) && int_literal_side(e, s)) {
+    return settle_int_side(e, t, s);
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
@@ -42613,7 +42707,7 @@ function args_need_param_types(args: ast.Expr[]): boolean {
     if let ast.ExprStructLit(_) = arg {
       return true;
     }
-    if (lit_arg_literal(arg)) {
+    if (lit_arg_literal(arg) || lit_read_parts(arg).len() > 0) {
       return true;
     }
   }
@@ -42665,10 +42759,12 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
     return ast.ExprArray(a);
   }
   let tag = "";
+  let tag_t = t_unknown("no element type");
   for element in a.elements {
     let et = check_expr(element, s);
-    if (tag.len() == 0 && numeric_literal_kind(element) == 0 && (is_integer(et) || is_float(et))) {
+    if (tag.len() == 0 && numeric_literal_kind(element) == 0 && !int_literal_side(element, s) && (is_integer(et) || is_float(et))) {
       tag = type_to_irtag(et);
+      tag_t = et;
     }
   }
   if (tag.len() == 0) {
@@ -42677,12 +42773,15 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
     if (is_integer(at.elem) || is_float(at.elem)) {
       tag = type_to_irtag(at.elem);
+      tag_t = at.elem;
     }
   }
   let els: ast.Expr[] = [];
   for element in a.elements {
     if (int_literal_tree(element) && !util.has_str(["f32", "f64"], tag)) {
       els = els.append(literals.settle_int_tree(element, tag));
+    } else if (int_literal_side(element, s) && !util.has_str(["f32", "f64"], tag)) {
+      els = els.append(settle_lit_read(element, tag_t, s));
     } else {
       els = els.append(element);
     }
@@ -42709,6 +42808,12 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
 }
 
 function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (lit_read_settles(e, t, s)) {
+    return settle_lit_read_at(e, t, s);
+  }
+  if (is_float(t) && settled_number(t) && float_literal_side(e, s)) {
+    return settle_float_side(e, t, s);
+  }
   if (is_float(t)) {
     return settle_float_part(e, t);
   }
@@ -42803,14 +42908,24 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let lt = typed_type(lta, b.left, s);
       let rt = typed_type(rta, b.right, s);
       if (is_integer(lt) && is_integer(rt)) {
-        if (int_literal_tree(b.left) && !int_literal_tree(b.right)) {
-          left = literals.settle_int_tree(left, type_to_irtag(rt));
+        if (int_literal_side(b.left, s) && !int_literal_side(b.right, s)) {
+          left = settle_int_side(left, rt, s);
+          lt = if (int_literal_tree(b.left)) { lt } else { rt };
         }
-        if (int_literal_tree(b.right) && !int_literal_tree(b.left)) {
-          right = literals.settle_int_tree(right, type_to_irtag(lt));
+        if (int_literal_side(b.right, s) && !int_literal_side(b.left, s)) {
+          right = settle_int_side(right, lt, s);
+          rt = if (int_literal_tree(b.right)) { rt } else { lt };
         }
       }
-      let common = binary_numeric_join(b, lt, rt);
+      if (is_float(lt) && !is_poly_float(lt) && lit_read_number_side(b.right, s)) {
+        right = settle_number_side(right, lt, s);
+        rt = lt;
+      }
+      if (is_float(rt) && !is_poly_float(rt) && lit_read_number_side(b.left, s)) {
+        left = settle_number_side(left, rt, s);
+        lt = rt;
+      }
+      let common = binary_numeric_join(b, lt, rt, s);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
       let bt = rt;
@@ -46054,6 +46169,17 @@ function lit_struct_field_class(fa: ast.ExprFieldAccess, s: Scope): i32 {
   return -1;
 }
 
+function lit_parts_tree(parts: ast.Expr[], s: Scope, ids: i32[]): (boolean, i32[]) {
+  for part in parts {
+    let (ok, pids) = lit_tree(part, s, ids);
+    if (!ok) {
+      return (false, ids);
+    }
+    ids = pids;
+  }
+  return (true, ids);
+}
+
 function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   match (e) {
     ast.ExprNumber(_) => {
@@ -46073,6 +46199,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(k));
     },
     ast.ExprFieldAccess(fa) => {
+      if (int_literal_side(e, s)) {
+        return lit_parts_tree(lit_read_parts(e), s, ids);
+      }
       let fk = lit_struct_field_class(fa, s);
       if (fk < 0) {
         fk = lit_element_id(e, s);
@@ -46083,6 +46212,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(fk));
     },
     ast.ExprIndex(_) => {
+      if (int_literal_side(e, s)) {
+        return lit_parts_tree(lit_read_parts(e), s, ids);
+      }
       let ek = lit_element_id(e, s);
       if (ek < 0) {
         return (false, ids);
@@ -46436,7 +46568,7 @@ function lit_float_tree(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
     return lit_float_tree(b.left, s) || lit_float_tree(b.right, s);
   }
-  return float_literal_tree(e) || lit_call_float(e, s);
+  return float_literal_tree(e) || float_read_side(e, s) || lit_call_float(e, s);
 }
 
 // lit_ctor_dest_literals gives each literal payload of the constructor call e
@@ -46971,7 +47103,7 @@ function value_local_body(body: ast.Stmt[]): boolean {
 // lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
 // generic call that returns the type of its literal arguments.
 function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
-  if (float_literal_tree(e) || !int_literal_tree(e) && lit_arg_literal(e)) {
+  if (float_literal_tree(e) || float_read_side(e, s) || !int_literal_tree(e) && lit_arg_literal(e)) {
     return (true, ids);
   }
   if let ast.ExprCall(c) = e {
@@ -51714,7 +51846,7 @@ function widened_array_tag(ea: ast.ExprArray, s: Scope): string {
 }
 
 function lit_holds_int_literal(e: ast.Expr): boolean {
-  if (int_literal_tree(e) || float_literal_tree(e)) {
+  if (int_literal_tree(e) || float_literal_tree(e) || lit_read_tree(e)) {
     return true;
   }
   if let ast.ExprArray(ea) = e {
@@ -51730,6 +51862,23 @@ function lit_holds_int_literal(e: ast.Expr): boolean {
     return lit_holds_any(c.args) || unsettled_value_block(c, [], 0, util.name_index([])) || lit_yields_float(e) || literal_branch(c);
   }
   return false;
+}
+
+// lit_read_tree is true for a number literal tree that holds a read of a
+// composite literal whose parts are all integer or all float literal trees.
+function lit_read_tree(e: ast.Expr): boolean {
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && (lit_read_tree(b.left) || lit_read_tree(b.right)) && lit_number_leaf(b.left) && lit_number_leaf(b.right);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_read_tree(u.operand);
+  }
+  let parts = lit_read_parts(e);
+  return parts.len() > 0 && (parts.all(int_literal_tree) || parts.all(float_literal_tree));
+}
+
+function lit_number_leaf(e: ast.Expr): boolean {
+  return int_literal_tree(e) || float_literal_tree(e) || lit_read_tree(e);
 }
 
 function lit_holds_any(es: ast.Expr[]): boolean {
@@ -52008,9 +52157,9 @@ function nested_array_gives_way(e: ast.Expr, from: typeinfo.Type, to: typeinfo.T
   return false;
 }
 
-function binary_numeric_join(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): typeinfo.Type {
-  if (is_integer(lt) && is_integer(rt) && (int_literal_tree(b.left) || int_literal_tree(b.right))) {
-    return int_result(lt, rt, b.left, b.right);
+function binary_numeric_join(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (is_integer(lt) && is_integer(rt) && (int_literal_side(b.left, s) || int_literal_side(b.right, s))) {
+    return int_result(lt, rt, b.left, b.right, s);
   }
   return scalar_numeric_join(lt, rt);
 }

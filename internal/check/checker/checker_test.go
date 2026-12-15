@@ -791,8 +791,8 @@ func TestGenericCallResultCarryingWideLiteralTWidens(t *testing.T) {
 	}
 }
 
-// A wide literal in a composite argument of a generic call widens the type
-// parameter as a direct argument does (#20310).
+// A read of a composite literal, such as `(1, 2).1`, follows a typed
+// destination as a literal does.
 func TestLiteralReadFollowsItsDestination(t *testing.T) {
 	const decls = "struct Box[T] { v: T } struct P { a: i32 } " +
 		"function second(): u8 { return (1, 250).1; } "
@@ -828,6 +828,48 @@ func TestLiteralReadFollowsItsDestination(t *testing.T) {
 	}
 }
 
+// A read of a composite literal follows each use that a literal follows: an
+// argument, a field, an element, a binary operand and a local (#20312).
+func TestLiteralReadFollowsItsUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct Q { a: u8 } function g(a: u8): u8 { return a; } "
+	accepted := []string{
+		`let a = g([1, 2][1]);`,
+		`let b = Q { a: (1, 250).1 };`,
+		`let c: u8[] = [(1, 2).1];`,
+		`let x: u8 = 3; let d = x + [1, 2][1];`,
+		`let e: u8 = (1, 2).1 + 3;`,
+		`let x = (1, 2).1; let f: u8 = x;`,
+		`let x = Box { v: 2 }.v; let h: u8 = x;`,
+		`let x = (1, 5000000000).1; let i: i64 = x;`,
+		`let j: i64 = (1, 2).1 + 5000000000;`,
+		`let x: f32 = 1.0; let k = x + (1.5, 2.5).1 + (1, 2).1;`,
+		`let x = (1.5, 2.5).1; let l: f32 = x;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let a = g([1, 300][1]);`, "literal 300 does not fit in u8"},
+		{`let b = Q { a: (1, 300).1 };`, "literal 300 does not fit in u8"},
+		{`let c: u8[] = [(1, 300).1];`, "literal 300 does not fit in u8"},
+		{`let x: u8 = 3; let d = x + (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let x: u8 = 3; let e = x == (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let f: u8 = (1, 300).1 + 3;`, "literal 300 does not fit in u8"},
+		{`let x = (1, 300).1; let h: u8 = x;`, "literal 300 does not fit in u8"},
+		{`let x = (1, 5000000000).1; let i: i32 = x;`, "expected i32"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A wide literal in a composite argument of a generic call widens the type
+// parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
 	const big = "4611686018427387904"
 	const decls = "struct Box[T] { v: T } enum Opt[T] { Some(T), None } " +
