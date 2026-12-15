@@ -188,6 +188,17 @@ function main(): i32 {
 `,
 		want:   map[string][]string{"x86-64-linux": {`_uq\d+:`, `cmpl \$1, -8\(%\w+\)`}, "arm64-linux": {`_uq\d+:`}},
 		forbid: map[string][]string{"x86-64-linux": {`_rcuniq\d+:`, `testq %r11, %r11`, `movl -8\(%\w+\), %edx`}, "arm64-linux": {`_rcuniq\d+:`, `mov x6, #1`}}},
+	// The slow path saves the counter but not the array, which the call result replaces.
+	{name: "push_slow_saves", fn: "fill", exit: 3, src: `
+@noinline function fill(n: i32): i32[] {
+    let out: i32[] = [];
+    let i: i32 = 0;
+    while (i < n) { out = out.append(i); i = i + 1; }
+    return out;
+}
+function main(): i32 { return fill(3).len(); }
+`,
+		want: map[string][]string{"x86-64-linux": {`apush\d+s:\n\s+movq %\w+, %rdi\n\s+movq %\w+, %rsi\n\s+movq %\w+, -\d+\(%rbp\)\n\s+call `}, "arm64-linux": {`apush\d+s:\n\s+mov x0, x\d+\n\s+mov x1, x\d+\n\s+str x\d+, \[sp, #\d+\]\n\s+bl `}}},
 	{name: "closure_call_unchecked", fn: "apply", exit: 8, src: `
 @noinline function apply(f: (i32) => i32, x: i32): i32 { return f(x) + 1; }
 function main(): i32 {
