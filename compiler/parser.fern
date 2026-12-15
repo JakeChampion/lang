@@ -2441,6 +2441,14 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
           qline = qid.line;
           qcol = qid.col;
         },
+        ast.ExprFieldAccess(qfa) => {
+          // `module.Enum.Variant { … }`
+          if let ast.ExprIdent(qmod) = qfa.obj {
+            qname = qmod.name + "." + qfa.field;
+            qline = qmod.line;
+            qcol = qmod.col;
+          }
+        },
         _ => {}
       }
       let qstruct_ok = false;

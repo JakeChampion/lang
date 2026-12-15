@@ -1891,6 +1891,11 @@ func (a *MatchExprArm) Binders() []string {
 	return appendNonEmpty(armBinders(a.Bindings, a.AtBinding, a.TupleElems, a.Payloads), a.ScalarBinding)
 }
 
+// Binders returns each name the pattern element binds.
+func (e *TuplePatElem) Binders() []string {
+	return tuplePatBinders(nil, []TuplePatElem{*e})
+}
+
 func armBinders(bindings []string, atBinding string, tupleElems []TuplePatElem, payloads []*TuplePatElem) []string {
 	out := appendNonEmpty(nil, bindings...)
 	out = appendNonEmpty(out, atBinding)

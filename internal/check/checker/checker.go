@@ -6995,11 +6995,16 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 	}
 	vr, ok, multi := c.resolveVariant(n.TypeName, enumName)
 	if !ok {
-		if !multi {
+		if multi {
+			c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
+				n.TypeName, c.variantEnumList(n.TypeName), c.variantQualifierHint(n.TypeName, " { ... }"))
+			return nil, true
+		}
+		if c.info.Enums[n.EnumName] == nil {
 			return nil, false
 		}
-		c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
-			n.TypeName, c.variantEnumList(n.TypeName), c.variantQualifierHint(n.TypeName, " { ... }"))
+		c.errfCode(n.P, "E036", "enum %s has no variant %q", c.enumHintName(n.EnumName), n.TypeName)
+		c.checkLitValues(n, s)
 		return nil, true
 	}
 	n.EnumName = vr.enumName
@@ -7049,6 +7054,16 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 	}
 	c.variantLitFields[call] = v.FieldNames
 	return c.checkExprInner(call, s), true
+}
+
+// checkLitValues checks the values of a literal that names no declaration.
+func (c *checker) checkLitValues(n *ast.StructLit, s *scope) {
+	for _, f := range n.Fields {
+		c.checkExpr(f.Value, s)
+	}
+	if n.Base != nil {
+		c.checkExpr(n.Base, s)
+	}
 }
 
 func (c *checker) variantQualifierHint(name, suffix string) string {
@@ -12356,6 +12371,25 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 	}
 }
 
+func payloadAt(payloads []*ast.TuplePatElem, k int) *ast.TuplePatElem {
+	if k < len(payloads) {
+		return payloads[k]
+	}
+	return nil
+}
+
+// poisonFieldBinders binds each name of a refused field pattern with no
+// type, so a use of the name adds no diagnostic.
+func poisonFieldBinders(armScope *scope, name string, payload *ast.TuplePatElem) {
+	if payload != nil {
+		armScope.poisonAll(payload.Binders())
+		return
+	}
+	if name != "" && name != "_" {
+		armScope.poison(name)
+	}
+}
+
 func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 	sd := c.info.Structs[st.Name]
 	if sd == nil {
@@ -12371,6 +12405,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 	}
 	sawIrrefutable := false
+	refused := false
 	var structArms []structArmPat
 	for i, arm := range n.Arms {
 		if sawIrrefutable && !syntheticElseArm(n, i) {
@@ -12390,12 +12425,14 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
-			c.checkBlock(arm.Body, s)
+			refused = true
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
-			c.checkBlock(arm.Body, s)
+			refused = true
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
 			continue
 		}
 		armScope := newScope(s)
@@ -12431,6 +12468,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 					declared = append(declared, df.Name)
 				}
 				c.errUnknownField(arm.P, arm.P, st.Name, field, declared)
+				poisonFieldBinders(armScope, b, payloadAt(arm.Payloads, k))
 				continue
 			}
 			arm.BindingTypes[k] = ft
@@ -12465,7 +12503,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 		c.checkBlock(arm.Body, armScope)
 	}
-	if !sawIrrefutable && !c.payloadsExhaustive(structArms) {
+	if !refused && !sawIrrefutable && !c.payloadsExhaustive(structArms) {
 		c.errfCode(n.P, "E030", "match on struct is not exhaustive — add an unguarded struct-pattern or `_` arm")
 	}
 }
@@ -12692,6 +12730,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 	}
 	sawIrrefutable := false
+	refused := false
 	var structArms []structArmPat
 	var result ast.Type
 	unify := func(armT ast.Type, p ast.Position) {
@@ -12739,10 +12778,14 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
+			refused = true
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
+			refused = true
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
 			continue
 		}
 		armScope := newScope(s)
@@ -12778,6 +12821,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 					declared = append(declared, df.Name)
 				}
 				c.errUnknownField(arm.P, arm.P, st.Name, field, declared)
+				poisonFieldBinders(armScope, b, payloadAt(arm.Payloads, k))
 				continue
 			}
 			arm.BindingTypes[k] = ft
@@ -12812,7 +12856,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
 	}
-	if !sawIrrefutable && !c.payloadsExhaustive(structArms) {
+	if !refused && !sawIrrefutable && !c.payloadsExhaustive(structArms) {
 		c.errfCode(n.P, "E030", "match on struct is not exhaustive — add an unguarded struct-pattern or `_` arm")
 	}
 	if isFloat(result) {
@@ -15761,7 +15805,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if t, variant := c.checkVariantLit(n, s); variant {
 				return t
 			}
-			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(n.TypeName))
+			name := n.TypeName
+			if n.EnumName != "" {
+				name = n.EnumName + "." + name
+			}
+			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(name))
+			c.checkLitValues(n, s)
 			return nil
 		}
 		c.checkOpaqueAccess(sd, n.P, "construct")

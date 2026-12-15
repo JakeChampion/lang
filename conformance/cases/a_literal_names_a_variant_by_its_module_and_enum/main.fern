@@ -1,0 +1,26 @@
+// A module can export a struct and a variant of one name. The literal
+// `module.Enum.Variant { … }` builds the variant from another module.
+import "./shapes";
+
+function area(s: shapes.Shape): i32 {
+  return s.size();
+}
+
+function main(): i32 {
+  let line = shapes.Shape.Line { length: 2 };
+  print(line.size());
+  print(shapes.Line { n: 1 }.size());
+  print(area(shapes.Shape.Box { h: 4, w: 3 }));
+  let boxed: Option[shapes.Shape] = Some(shapes.Shape.Line { length: 7 });
+  print(match (boxed) {
+    Some(shapes.Shape.Line { length }) => length,
+    _ => 0,
+  });
+  let shapes_list = [shapes.Shape.Line { length: 1 }, shapes.Shape.Dot, shapes.Shape.Box { w: 2, h: 5 }];
+  let total = 0;
+  for s in shapes_list {
+    total += s.size();
+  }
+  print(total);
+  return 0;
+}

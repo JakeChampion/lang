@@ -1,0 +1,17 @@
+pub enum Shape { Dot, Line { length: i32 }, Box { w: i32, h: i32 } }
+
+pub struct Line { n: i32 }
+
+pub function (s: Shape) size(): i32 {
+  return match (s) {
+    Dot => 0,
+    Line { length } => length,
+    Box { w, h } => w * h,
+  };
+}
+
+pub function (l: Line) size(): i32 {
+  return match (l) {
+    Line { n } => n + 100,
+  };
+}

@@ -1,0 +1,23 @@
+// The pattern has the one diagnostic. A use of the name that the unknown
+// field binds adds none.
+struct Line { n: i32 }
+
+function value(l: Line): i32 {
+  return match (l) {
+    Line { length, .. } => length,
+  };
+}
+
+function statement(l: Line): i32 {
+  match (l) {
+    Line { length: Some(inner), .. } => {
+      return inner;
+    },
+    _ => {}
+  }
+  return 0;
+}
+
+function main(): i32 {
+  return value(Line { n: 1 }) + statement(Line { n: 2 });
+}

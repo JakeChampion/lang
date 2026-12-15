@@ -1,0 +1,3 @@
+main.fern:6:11: error[E036]:
+enum Shape has no variant "Nope"
+enum Option has no variant "Nope"
