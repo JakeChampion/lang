@@ -18777,46 +18777,37 @@ function (s: Scope) call_param_types(c: ast.ExprCall): typeinfo.Type[] {
 }
 
 function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: typeinfo.Type): typeinfo.Type[] {
-  if let typeinfo.TypeStruct(sn) = rt {
-    if let Some(msig) = s.lookup_method(field, sn.name) {
-      return s.bound_method_param_types(c, msig, rt);
-    }
-    if let typeinfo.TypeFunc(ff) = check_expr(c.callee, s) {
-      if (ff.params_known) {
-        return ff.param_types;
-      }
-    }
-  }
-  if let typeinfo.TypeUnion(un) = rt {
-    if let Some(msig) = s.lookup_method(field, un.name) {
-      return s.bound_method_param_types(c, msig, rt);
-    }
-  }
-  if let typeinfo.TypeTuple(tup) = rt {
-    if let Some(msig) = s.lookup_method(field, parser.tuple_arity_namespace(tup.elements.len())) {
-      return s.bound_method_param_types(c, msig, rt);
-    }
-  }
   if let typeinfo.TypeMap(mt) = rt {
     if (field == "insert") {
       return [mt.key, mt.value];
     }
   }
   if let typeinfo.TypeArray(at) = rt {
-    return match (field) {
-      "append" => [at.elem],
-      "with" => [typeinfo.t_i32(), at.elem],
-      "truncate" => [typeinfo.t_i32()],
-      "swap" => [typeinfo.t_i32(), typeinfo.t_i32()],
-      _ => s.array_method_param_types(c, rt, field, at.view),
-    };
+    match (field) {
+      "append" => {
+        return [at.elem];
+      },
+      "with" => {
+        return [typeinfo.t_i32(), at.elem];
+      },
+      "truncate" => {
+        return [typeinfo.t_i32()];
+      },
+      "swap" => {
+        return [typeinfo.t_i32(), typeinfo.t_i32()];
+      },
+      _ => {}
+    }
   }
-  return [];
-}
-
-function (s: Scope) array_method_param_types(c: ast.ExprCall, recv: typeinfo.Type, field: string, view: boolean): typeinfo.Type[] {
-  if let Some(asig) = s.array_recv_method(field, view) {
-    return s.bound_method_param_types(c, asig, recv);
+  if let Some(msig) = called_method(field, rt, s) {
+    return s.bound_method_param_types(c, msig, rt);
+  }
+  if let typeinfo.TypeStruct(_) = rt {
+    if let typeinfo.TypeFunc(ff) = check_expr(c.callee, s) {
+      if (ff.params_known) {
+        return ff.param_types;
+      }
+    }
   }
   return [];
 }
@@ -40477,7 +40468,7 @@ function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, ge
     return None;
   }
   let recv = check_expr(fa.obj, s);
-  let Some(msig) = declared_method(fa.field, recv, s) else {
+  let Some(msig) = called_method(fa.field, recv, s) else {
     return None;
   };
   let gi = template_index(gens, method_template_name(msig.receiver_type, msig.name));
@@ -40493,15 +40484,6 @@ function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, ge
     return Some(Inst { name: gens.funcs[gi].name, cts: [], key: "", over: true });
   }
   return None;
-}
-
-// The method that a program declares for `field` on a receiver of the type
-// recv. An array has its own table of methods.
-function declared_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
-  if let typeinfo.TypeArray(array) = recv {
-    return s.array_recv_method(field, array.view);
-  }
-  return called_method(field, recv, s);
 }
 
 // The template g is the declaration of the method msig. Two modules can
@@ -42325,8 +42307,12 @@ function settle_args_at_params(args: ast.Expr[], params: typeinfo.Type[], s: Sco
   return out;
 }
 
-// The method `field` of a receiver of the type recv.
+// The method `field` of a receiver of the type recv. An array has its own
+// table of methods.
 function called_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
+  if let typeinfo.TypeArray(array) = recv {
+    return s.array_recv_method(field, array.view);
+  }
   let key = receiver_key(recv);
   if (key.len() > 0) {
     return s.lookup_method(field, key);
@@ -42344,12 +42330,7 @@ function call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
     let recv = check_expr(fa.obj, s);
     if let Some(msig) = called_method(fa.field, recv, s) {
-      let rmb = method_binding(c, msig, recv, s);
-      let out: typeinfo.Type[] = [];
-      for i in 0..msig.param_types.len() {
-        out = out.append(receiver_bound(msig.param_types[i], param_type_name_at(msig, i), rmb, s));
-      }
-      return out;
+      return s.bound_method_param_types(c, msig, recv);
     }
   }
   return [];

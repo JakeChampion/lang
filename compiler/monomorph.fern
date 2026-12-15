@@ -123,6 +123,10 @@ function call_param_spellings(c: ast.ExprCall, env: parser.MEnv, funcs: parser.M
       if (spelled.len() > 0) {
         return spelled;
       }
+      let folded = folded_method_spellings(c, fa, env, funcs);
+      if (folded.len() > 0) {
+        return folded;
+      }
       return array_step_spellings(c, fa, env, funcs);
     }
   }
@@ -198,6 +202,47 @@ function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: p
     }
   }
   return none;
+}
+
+// The free function that holds the body of the method `field` for a receiver
+// of the type `rt`, or -1. Its first parameter is the receiver.
+function folded_method_at(rt: string, field: string, funcs: parser.MFns): i32 {
+  let concrete = parser.concrete_array_method_at(funcs, rt, field);
+  if (concrete >= 0) {
+    return concrete;
+  }
+  if (parser.array_method_element(rt).len() > 0) {
+    return parser.bg_find(funcs, parser.generic_array_method_name(rt, field));
+  }
+  if (rt.starts_with("Map[")) {
+    return parser.bg_find(funcs, "__mapm_" + field);
+  }
+  if (!parser.smm_any(funcs, field)) {
+    return -1;
+  }
+  let base = parser.fold_base(rt, field, funcs);
+  if (base.len() == 0) {
+    return -1;
+  }
+  return parser.bg_find(funcs, parser.smm_name(base, field));
+}
+
+function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: parser.MEnv, funcs: parser.MFns): string[] {
+  let at = folded_method_at(parser.mono_infer(fa.obj, env, funcs), fa.field, funcs);
+  if (at < 0) {
+    return [];
+  }
+  let fd = funcs.decls[at];
+  let raw: ast.Expr[] = [fa.obj];
+  for arg in c.args {
+    raw = raw.append(arg);
+  }
+  let bound = call_bound_vars(fd, ast.ExprCall { ...c, args: raw }, env, funcs);
+  let out: string[] = [];
+  for i in 1..fd.params.len() {
+    out = out.append(parser.subst_ty(parser.param_spelling(fd.params[i]), fd.all_type_params, bound));
+  }
+  return out;
 }
 
 // The parameters of the builtin append, with and swap of an array. The stored
