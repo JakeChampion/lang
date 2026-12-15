@@ -1,0 +1,45 @@
+import "std/array";
+
+struct Box[T] {
+  v: T
+}
+
+struct W[T] {
+  b: Box[T]
+}
+
+function (self: Box[T]) has(): boolean {
+  return true;
+}
+
+function (self: Box[T]) pick[U](u: U): U {
+  return u;
+}
+
+function (xs: T[]) mapped[U](f: (T) => U): U[] {
+  let out: U[] = [];
+  for x in xs {
+    out = out.append(f(x));
+  }
+  return out;
+}
+
+function main(): void {
+  let weights = [400, 500, 700];
+  let found = weights.map((weight: i32): Option[i32] => Some(weight + 1));
+  print(found.len());
+  let marks = weights.mapped((weight: i32): boolean => weight > 450);
+  print(marks[1]);
+  let b = Box { v: 250 };
+  let has = b.has();
+  let picked = b.pick(true);
+  let x: u8 = b.v;
+  print(has);
+  print(picked);
+  print(x);
+  let w = W { b: Box { v: 251 } };
+  let p = w.b.pick("field");
+  let y: u8 = w.b.v;
+  print(p);
+  print(y);
+}

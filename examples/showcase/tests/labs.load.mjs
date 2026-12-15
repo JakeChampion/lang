@@ -33,15 +33,24 @@ try {
   await new Promise((r) => setTimeout(r, seconds * 1000));
   clearInterval(timer);
   const elapsed = (performance.now() - at) / 1000;
+  // One process decodes the frames of every client, so a busy host delays
+  // the timer. The count of commands is thus not a property of the server.
+  await until(
+    () => peers.every((p) => p.error || p.sent.size === 0),
+    "the server did not acknowledge every command",
+    10000,
+  );
   for (const p of peers) {
     assert.equal(p.error, null);
     assert.ok(
       p.frames / elapsed >= 5,
       `only ${p.frames / elapsed} updates/second`,
     );
-    assert.ok(
-      p.latencies.length >= seconds * 5,
-      `missing input acknowledgements: ${p.latencies.length} received, ${p.seq} sent, ${p.sent.size} pending`,
+    assert.ok(p.seq >= seconds, `the client sent only ${p.seq} commands`);
+    assert.equal(
+      p.latencies.length,
+      p.seq,
+      `missing input acknowledgements: ${p.latencies.length} received, ${p.seq} sent`,
     );
   }
   const measuredFrames = peers.reduce((sum, p) => sum + p.frames, 0),

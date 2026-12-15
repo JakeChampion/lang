@@ -1090,3 +1090,121 @@ func TestForLoopVariableOverLiteralsFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+func TestMethodCallOnALiteralStructLocalFollowsItsUse(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) get(): T { return self.v; }\n" +
+		"function (self: Box[T]) add(d: T): T { return d; }\n" +
+		"function (self: Box[T]) rebox(): Box[T] { return Box { v: self.v }; }\n" +
+		"function (self: Box[T]) pair[U](u: U): (T, U) { return (self.v, u); }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed destination", "let b = Box { v: 250 }; let x: u8 = b.get(); print(x);", ""},
+		{"out of range", "let b = Box { v: 300 }; let x: u8 = b.get(); print(x);", "E047"},
+		{"float field", "let b = Box { v: 2.5 }; let x: f32 = b.get(); print(x);", ""},
+		{"untyped local", "let b = Box { v: 250 }; let y = b.get(); let x: u8 = y; print(x); print(b.v);", ""},
+		{"argument", "let b = Box { v: 250 }; let x: u8 = b.add(3); print(x);", ""},
+		{"argument out of range", "let b = Box { v: 250 }; let x: u8 = b.add(300); print(x);", "E047"},
+		{"float argument", "let b = Box { v: 2.5 }; let x: f32 = b.add(1.5); print(x);", ""},
+		{"arithmetic", "let b = Box { v: 250 }; let y = b.get() + 1; let x: u8 = y; print(x);", ""},
+		{"composite result", "let b = Box { v: 250 }; let c = b.rebox(); let d: Box[u8] = c; print(d.v);", ""},
+		{"own type parameter", "let b = Box { v: 250 }; let p = b.pair(1); let x: u8 = p.0; print(x); print(p.1);", ""},
+		{"field settles first", "let b = Box { v: 250 }; let k: i64 = b.v; let x: u8 = b.get(); print(x);", "E003"},
+		{"wide field", "let b = Box { v: 5000000000 }; let x = b.get(); print(x);", ""},
+		{"literal receiver", "let x: u8 = Box { v: 7 }.get(); let p = Box { v: 7 }.pair(true); let k: u8 = p.0; print(x); print(k);", ""},
+		{"literal receiver out of range", "let x: u8 = Box { v: 300 }.get(); print(x);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestMethodCallOnALiteralEnumLocalFollowsItsUse(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\n" +
+		"function (self: Opt[Opt[T]]) flat(): Opt[T] { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return Opt.None; } } }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed destination", "let o = Opt.Some(250); let x: u8 = o.or_else(1); print(x);", ""},
+		{"payload out of range", "let o = Opt.Some(300); let x: u8 = o.or_else(1); print(x);", "E047"},
+		{"argument out of range", "let o = Opt.Some(250); let x: u8 = o.or_else(300); print(x);", "E047"},
+		{"float payload", "let o = Opt.Some(2.5); let x: f32 = o.or_else(1.5); print(x);", ""},
+		{"untyped local", "let o = Opt.Some(250); let y = o.or_else(1); let x: u8 = y; print(x);", ""},
+		{"payload settles first", "let o: Opt[i64] = Opt.Some(250); let x: u8 = o.or_else(1); print(x);", "E003"},
+		{"receiver argument that is not a type parameter", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); let x: i32 = o.flat().or_else(1); print(x);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestMethodCallOnACompositeLiteralReceiverFollowsItsUse(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nenum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nstruct W[T] { b: Box[T] }\nstruct Q[T] { w: W[T] }\nstruct P[T] { a: (T, i32) }\nstruct A[T] { a: T[] }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"field receiver", "let w = W { b: Box { v: 250 } }; let x: u8 = w.b.get(); print(x);", ""},
+		{"field receiver out of range", "let w = W { b: Box { v: 300 } }; let x: u8 = w.b.get(); print(x);", "E047"},
+		{"untyped call on a field receiver", "let w = W { b: Box { v: 250 } }; let z = w.b.get(); let x: u8 = z; print(x);", ""},
+		{"untyped call on a field receiver out of range", "let w = W { b: Box { v: 300 } }; let z = w.b.get(); let x: u8 = z; print(x);", "E047"},
+		{"float field receiver", "let w = W { b: Box { v: 2.5 } }; let x: f32 = w.b.get(); print(x);", ""},
+		{"receiver through two fields", "let q = Q { w: W { b: Box { v: 250 } } }; let x: u8 = q.w.b.get(); print(x);", ""},
+		{"read through two fields out of range", "let q = Q { w: W { b: Box { v: 300 } } }; let x: u8 = q.w.b.v; print(x);", "E047"},
+		{"read through a field out of range", "let w = W { b: Box { v: 300 } }; let x: u8 = w.b.v; print(x);", "E047"},
+		{"read through a field then a wider read", "let w = W { b: Box { v: 250 } }; let x: u8 = w.b.v; let y: i64 = w.b.v; print(x);", ""},
+		{"tuple field part", "let p = P { a: (250, 1) }; let x: u8 = p.a.0; print(x);", ""},
+		{"tuple field part out of range", "let p = P { a: (300, 1) }; let x: u8 = p.a.0; print(x);", "E047"},
+		{"array field element", "let p = A { a: [250] }; let x: u8 = p.a[0]; print(x);", ""},
+		{"array field element out of range", "let p = A { a: [250, 300] }; let x: u8 = p.a[0]; print(x);", "E047"},
+		{"array type argument", "let b = Box { v: [250, 1] }; let x: u8[] = b.get(); print(x[0]);", ""},
+		{"array type argument out of range", "let b = Box { v: [300, 1] }; let x: u8[] = b.get(); print(x[0]);", "E047"},
+		{"enum type argument", "let b = Box { v: Opt.Some(250) }; let x: u8 = b.get().or_else(1); print(x);", ""},
+		{"enum type argument out of range", "let b = Box { v: Opt.Some(300) }; let x: u8 = b.get().or_else(1); print(x);", "E047"},
+		{"tuple type argument", "let b = Box { v: (250, 2.5) }; let t = b.get(); let x: u8 = t.0; let y: f32 = t.1; print(x); print(y);", ""},
+		{"tuple type argument out of range", "let b = Box { v: (300, 2.5) }; let t = b.get(); let x: u8 = t.0; print(x);", "E047"},
+		{"struct payload of an enum receiver", "let o = Opt.Some(Box { v: 250 }); let x: u8 = o.or_else(Box { v: 1 }).get(); print(x);", ""},
+		{"struct payload of an enum receiver out of range", "let o = Opt.Some(Box { v: 300 }); let x: u8 = o.or_else(Box { v: 1 }).get(); print(x);", "E047"},
+		{"element receiver", "let bs = [Box { v: 250 }, Box { v: 1 }]; let x: u8 = bs[0].get(); print(x);", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\nstruct W[T] { o: Opt[T] }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"tuple part", "let t = (Opt.Some(250), 1); match (t.0) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"tuple part out of range", "let t = (Opt.Some(300), 1); match (t.0) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", "E047"},
+		{"field", "let w = W { o: Opt.Some(250) }; match (w.o) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"float field", "let w = W { o: Opt.Some(2.5) }; match (w.o) { Opt.Some(v) => { let x: f32 = v; print(x); }, Opt.None => { } }", ""},
+		{"element", "let a = [Opt.Some(250)]; match (a[0]) { Opt.Some(v) => { let x: u8 = v; print(x); }, Opt.None => { } }", ""},
+		{"tuple pattern in an element", "let a = [Opt.Some((250, 1))]; match (a[0]) { Opt.Some((p, q)) => { let x: u8 = p; print(x); print(q); }, Opt.None => { } }", ""},
+		{"composite payload of a field", "let w = W { o: Opt.Some((250, 2.5)) }; match (w.o) { Opt.Some(pr) => { let x: u8 = pr.0; let y: f32 = pr.1; print(x); print(y); }, Opt.None => { } }", ""},
+		{"match value on a field", "let w = W { o: Opt.Some(250) }; let x: u8 = match (w.o) { Opt.Some(v) => v, Opt.None => 0 }; print(x);", ""},
+		{"match value on a tuple part out of range", "let t = (Opt.Some(300), 1); let x: u8 = match (t.0) { Opt.Some(v) => v, Opt.None => 0 }; print(x);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

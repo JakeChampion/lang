@@ -1,0 +1,29 @@
+struct Box {
+  v: i32,
+}
+
+function count[T](xs: T[]): i32 {
+  return xs.len();
+}
+
+function first[T](x: T): T {
+  return x;
+}
+
+function pair_twice[T](x: T): i32 {
+  let p = first[(T, T)]((x, x));
+  let ps: (T, T)[] = [p, p];
+  return count[(T, T)](ps);
+}
+
+function mixed[T, U](x: T, y: U, b: Box): i32 {
+  let m = first[(T, Box, U)]((x, b, y));
+  let n = first[((T, U), i32)](((x, y), 4));
+  return m.1.v + n.1;
+}
+
+function main(): void {
+  print(pair_twice(7));
+  print(pair_twice("a"));
+  print(mixed(1, "b", Box { v: 3 }));
+}

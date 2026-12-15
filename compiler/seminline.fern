@@ -2697,7 +2697,11 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
 
 struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
 
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], kept: boolean[], chained: boolean[], carried: boolean[] }
+// `uses` and `keep` count the reads of each value in the function as the edits
+// leave it. `uses` counts each read. `keep` counts the reads that need the
+// value whole. The counts of a swapped read are on the value that replaces it.
+// `built` holds the types that the function builds.
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: typeinfo.Type[], chained: boolean[], carried: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3110,13 +3114,21 @@ function split_round(f: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite 
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], kept: kept_values(f.graph), chained: chained, carried: carried };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
   let any = false;
+  let tried = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1 && splittable(f, e.defs, ins.args[0])) {
-        e = resolve(f, e, ins);
-        any = any || e.swap[ins.result] >= 0;
+      if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1 && !marked(tried, ins.result)) {
+        let up = read_through(e, tried, ins);
+        for i in 0..up.len() {
+          let read = up[up.len() - 1 - i];
+          tried = mark_read(tried, read.result);
+          if (splittable(f, e, read.args[0])) {
+            e = resolve(f, e, read);
+            any = any || e.swap[read.result] >= 0;
+          }
+        }
       }
     }
   }
@@ -3124,6 +3136,19 @@ function split_round(f: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite 
     return Rewrite { f: f, changed: false };
   }
   return Rewrite { f: applied(f, e), changed: true };
+}
+
+// The read, then each read that it reads through and that the round has not
+// tried. The round tries them last to first. A read into nested constructions
+// then finds its operand swapped, whatever the order of the blocks.
+function read_through(e: Edits, tried: boolean[], read: ssa.SInst): ssa.SInst[] {
+  let up: ssa.SInst[] = [read];
+  let d = def_inst(e.defs, ssa.copy_root(e.defs.insts, read.args[0]));
+  while (sempair.reads_apart(d.kind_tag) && d.args.len() == 1 && d.result >= 0 && d.result < tried.len() && !tried[d.result] && up.len() <= tried.len()) {
+    up = up.append(d);
+    d = def_inst(e.defs, ssa.copy_root(e.defs.insts, d.args[0]));
+  }
+  return up;
 }
 
 function reads_parts(g: ssa.SFunc): boolean {
@@ -3137,8 +3162,8 @@ function reads_parts(g: ssa.SFunc): boolean {
   return false;
 }
 
-function splittable(f: ssasem.Func, defs: Defs, v: i32): boolean {
-  let k = def_inst(defs, ssa.copy_root(defs.insts, v)).kind_tag;
+function splittable(f: ssasem.Func, e: Edits, v: i32): boolean {
+  let k = def_inst(e.defs, operand(e, v)).kind_tag;
   if (!builds(k) && k != ssa.PHI) {
     return false;
   }
@@ -3147,6 +3172,45 @@ function splittable(f: ssasem.Func, defs: Defs, v: i32): boolean {
 
 function scalar_field(read: ssa.SInst, ty: typeinfo.Type): boolean {
   return ssasem.is_scalar(ty) && read.kind_tag != ssasem.variant_is() && read.kind_tag != ssasem.variant_get();
+}
+
+// The value that a read takes apart. A read that this round swapped for a
+// construction is that construction, so one round follows a chain of reads
+// into nested constructions.
+function operand(e: Edits, v: i32): i32 {
+  let r = ssa.copy_root(e.defs.insts, v);
+  if (r < 0 || r >= e.swap.len() || e.swap[r] < 0) {
+    return r;
+  }
+  let to = ssa.copy_root(e.defs.insts, ssasem.swapped(e.swap, r));
+  if (builds(def_inst(e.defs, to).kind_tag)) {
+    return to;
+  }
+  return r;
+}
+
+// For each value, the number of reads that need it whole. A copy or a phi
+// needs its arguments whole only when a read needs the copy or the phi whole.
+function keep_counts(g: ssa.SFunc): i32[] {
+  let kept = kept_values(g);
+  let keep = __alloc_i32(g.nvals);
+  for b in g.blocks {
+    for ins in b.insts {
+      let joins = ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI;
+      if (!sempair.reads_apart(ins.kind_tag) && (!joins || marked(kept, ins.result))) {
+        for a in ins.args {
+          keep = counted(keep, a);
+        }
+      }
+    }
+    if (b.term.kind_tag == ssa.TERM_RET) {
+      keep = counted(keep, b.term.value);
+    }
+    if (b.term.kind_tag == ssa.TERM_BRIF) {
+      keep = counted(keep, b.term.cond);
+    }
+  }
+  return keep;
 }
 
 function kept_values(g: ssa.SFunc): boolean[] {
@@ -3216,12 +3280,134 @@ function all_kept(own kept: boolean[], vs: i32[]): boolean[] {
 }
 
 function resolve(f: ssasem.Func, own e: Edits, read: ssa.SInst): Edits {
-  let feasible: (boolean, i32[]) = resolvable(f, e, read, read.args[0], 0, []);
+  let from = operand(e, read.args[0]);
+  let feasible: (boolean, i32[]) = resolvable(f, e, read, from, 0, []);
   if (!feasible.0) {
     return e;
   }
-  let w = part_of(f, Walk { e: e, value: -1, phis: [], parts: [] }, read, read.args[0], 0);
-  return Edits { ...w.e, swap: w.e.swap.with(read.result, w.value) };
+  let made = e.heads.len();
+  let w = part_of(f, Walk { e: e, value: -1, phis: [], parts: [] }, read, from, 0);
+  let to = ssasem.swapped(w.e.swap, w.value);
+  let swap = w.e.swap;
+  if (to == read.result) {
+    to = -1;
+  } else {
+    swap = swap.with(read.result, to);
+  }
+  return recounted(f, Edits { ...w.e, swap: swap }, read, to, made);
+}
+
+struct Counts { uses: i32[], keep: i32[], dead: i32[], rose: i32[], fell: i32[] }
+
+// The counts after the read became a copy of `to`. The heads from `made` on are
+// new. The reads of a swapped read move to `to`, and its operand has one read
+// less. The sweep after the round drops a construction, a copy or a phi with
+// no read, so the arguments of one lose its reads here. A part of a dropped
+// construction is then not kept for the later reads of the round.
+function recounted(f: ssasem.Func, own e: Edits, read: ssa.SInst, to: i32, made: i32): Edits {
+  let c = Counts { uses: e.uses, keep: e.keep, dead: [], rose: [], fell: [] };
+  // A new phi counts as kept, so each argument of it is kept.
+  for i in made..e.heads.len() {
+    let h = e.heads[i];
+    for a in h.ins.args {
+      c = read_more(c, ssasem.swapped(e.swap, a), 1, if (h.block >= 0) { 1 } else { 0 });
+    }
+  }
+  if (to >= 0) {
+    let r = read.result;
+    // A copy that the sweep keeps still reads `to`.
+    let stays = if (droppable(f, e, r)) { 0 } else { 1 };
+    let uses = c.uses[r] + stays;
+    let keep = c.keep[r];
+    c = read_more(c, to, uses, keep);
+    c = Counts { ...c, uses: c.uses.with(r, 0), keep: c.keep.with(r, 0) };
+    c = read_less(c, ssasem.swapped(e.swap, read.args[0]), false);
+  }
+  while (c.rose.len() + c.fell.len() + c.dead.len() > 0) {
+    c = stepped(f, e, c);
+  }
+  return Edits { ...e, uses: c.uses, keep: c.keep };
+}
+
+// Takes one value from the work lists, a rise before a fall or a drop.
+function stepped(f: ssasem.Func, e: Edits, own c: Counts): Counts {
+  if (c.rose.len() > 0) {
+    let x = c.rose[c.rose.len() - 1];
+    c = Counts { ...c, rose: c.rose.truncate(c.rose.len() - 1) };
+    if (joins(def_inst(e.defs, x).kind_tag)) {
+      for a in def_inst(e.defs, x).args {
+        c = read_more(c, ssasem.swapped(e.swap, a), 0, 1);
+      }
+    }
+    return c;
+  }
+  if (c.fell.len() > 0) {
+    let x = c.fell[c.fell.len() - 1];
+    c = Counts { ...c, fell: c.fell.truncate(c.fell.len() - 1) };
+    if (c.keep[x] == 0 && joins(def_inst(e.defs, x).kind_tag)) {
+      for a in def_inst(e.defs, x).args {
+        c = kept_less(c, ssasem.swapped(e.swap, a));
+      }
+    }
+    return c;
+  }
+  let x = c.dead[c.dead.len() - 1];
+  c = Counts { ...c, dead: c.dead.truncate(c.dead.len() - 1) };
+  let d = def_inst(e.defs, x);
+  if (c.uses[x] == 0 && e.swap[x] < 0 && (builds(d.kind_tag) || joins(d.kind_tag)) && droppable(f, e, x)) {
+    for a in d.args {
+      c = read_less(c, ssasem.swapped(e.swap, a), builds(d.kind_tag));
+    }
+  }
+  return c;
+}
+
+function joins(k: i32): boolean {
+  return k == ssa.COPY || k == ssa.PHI;
+}
+
+// Whether the sweep after the round drops the definition of v when v has no
+// read.
+function droppable(f: ssasem.Func, e: Edits, v: i32): boolean {
+  return built_type(f, e.built, f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
+}
+
+// A value that the round added has no count.
+function read_more(own c: Counts, v: i32, uses: i32, keep: i32): Counts {
+  if (v < 0 || v >= c.uses.len()) {
+    return c;
+  }
+  let rose = c.rose;
+  if (c.keep[v] == 0 && keep > 0) {
+    rose = rose.append(v);
+  }
+  return Counts { ...c, uses: c.uses.with(v, c.uses[v] + uses), keep: c.keep.with(v, c.keep[v] + keep), rose: rose };
+}
+
+function read_less(own c: Counts, v: i32, whole: boolean): Counts {
+  if (v < 0 || v >= c.uses.len() || c.uses[v] == 0) {
+    return c;
+  }
+  let out = c;
+  if (whole) {
+    out = kept_less(out, v);
+  }
+  let dead = out.dead;
+  if (out.uses[v] == 1) {
+    dead = dead.append(v);
+  }
+  return Counts { ...out, uses: out.uses.with(v, out.uses[v] - 1), dead: dead };
+}
+
+function kept_less(own c: Counts, v: i32): Counts {
+  if (v < 0 || v >= c.keep.len() || c.keep[v] == 0) {
+    return c;
+  }
+  let fell = c.fell;
+  if (c.keep[v] == 1) {
+    fell = fell.append(v);
+  }
+  return Counts { ...c, keep: c.keep.with(v, c.keep[v] - 1), fell: fell };
 }
 
 function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i32, phis: i32[]): (boolean, i32[]) {
@@ -3248,7 +3434,11 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
 }
 
 function blocked(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): boolean {
-  return marked(e.kept, x) && !scalar_field(read, f.values[read.result]) || marked(e.chained, x);
+  return kept(e, x) && !scalar_field(read, f.values[read.result]) || marked(e.chained, x);
+}
+
+function kept(e: Edits, x: i32): boolean {
+  return x >= 0 && x < e.keep.len() && e.keep[x] > 0;
 }
 
 struct Walk { e: Edits, value: i32, phis: i32[], parts: i32[] }

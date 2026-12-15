@@ -16,7 +16,11 @@ The rasterizer adds the signed area that each line of the outline covers to the 
 
 A CFF table can use CIDs, with a font dict for each group of glyphs. The charstrings are of Type 2. They draw cubic curves, and their hints have no effect. In a variable CFF2 font, `blend` takes the place of the font on each axis that `at_axis` sets.
 
-A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
+A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. `parse` reads 35000 lookup indexes of the `kern` features at most, and 35000 subtables of their lookups. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
+
+The work for one glyph has limits, because a small hostile font can ask for a large quantity of work. The outline of a glyph reads 65536 points at most: the points of its simple glyphs and the parts of its composite glyphs. A tuple of `gvar` takes one of these points, and one more for each 256 points that it moves. The points and the tuples after the limit have no effect. `render` gives an empty bitmap for a box above 16777216 pixels, and for lines that cross more than 4194304 cells.
+
+`render_color` gives an empty bitmap for a box above 2097152 pixels. The paints of a color glyph visit 67108864 cells at most, and a fill visits each pixel. The paints after the limit do not draw. The paints nest 64 levels deep at most. A paint that clips its child to a glyph holds values for each pixel, and so does a composite paint. Such a paint is one more level for each 524288 values that it holds.
 
 `feature_lookups` gives the GSUB lookups of a feature for a script, from the default language system of the script. As in HarfBuzz, it reads the required feature and the first optional feature with the tag of the feature. `substitute` applies one lookup to a `Run` of glyphs. It reads the lookups of the types 1 to 8 in each format. The flags of a lookup can skip glyphs by their GDEF class, their mark attachment class or a mark glyph set. A context applies the lookups of its rule, which can change the count of glyphs, as HarfBuzz does.
 
@@ -305,10 +309,12 @@ pub function (f: Font) glyph(cp: i32): i32 {
   return segments_glyph(f.data, f.cmap, cp);
 }
 
-// The glyph of `cp` in the groups of a format 12 cmap subtable at `t`.
+// The glyph of `cp` in the groups of a format 12 cmap subtable at `t`. The
+// count of groups is 32 bits of the font. The groups that the font has room
+// for bound the search, so that the middle of two groups stays in 32 bits.
 function groups_glyph(b: u8[], t: i32, cp: i32): i32 {
   let lo = 0;
-  let hi = u32_at(b, t + 12) - 1;
+  let hi = u32_at(b, t + 12).min((b.len() - t - 16) / 12) - 1;
   while (lo <= hi) {
     let mid = (lo + hi) / 2;
     let g = t + 16 + 12 * mid;
@@ -377,24 +383,52 @@ pub function (f: Font) advance(g: i32): i32 {
 
 ```fern
 <<kerning>>=
-// The pair adjustment subtables of the lookups of the "kern" feature.
+// The most lookup indexes that `parse` reads from the "kern" features, and
+// the most subtables that it reads from their lookups. HarfBuzz stops a
+// collection of lookups at this count. A hostile font can name one lookup
+// or one subtable many times.
+const MAX_KERN_VISITS: i32 = 35000;
+
+// The pair adjustment subtables of the lookups of the "kern" feature: of
+// type 2, or of type 9, an extension that holds a subtable of type 2.
 function kern_subtables(b: [u8], gpos: i32): i32[] {
   let out: i32[] = [];
   if (gpos < 0) {
     return out;
   }
   let lookups = gpos + u16_at(b, gpos + 8);
-  for li in kern_lookups(b, gpos + u16_at(b, gpos + 6)) {
-    for st in pair_subtables(b, lookups + u16_at(b, lookups + 2 + 2 * li)) {
-      out = out.append(st);
+  let visits = 0;
+  for li in kern_lookups(b, gpos + u16_at(b, gpos + 6), u16_at(b, lookups)) {
+    let lk = lookups + u16_at(b, lookups + 2 + 2 * li);
+    let kind = u16_at(b, lk);
+    if (kind != 2 && kind != 9) {
+      continue;
+    }
+    for s in 0..u16_at(b, lk + 4) {
+      if (visits >= MAX_KERN_VISITS) {
+        return out;
+      }
+      visits += 1;
+      let st = lk + u16_at(b, lk + 6 + 2 * s);
+      if (kind == 2) {
+        out = out.append(st);
+      } else if (u16_at(b, st + 2) == 2) {
+        out = out.append(st + u32_at(b, st + 4));
+      }
     }
   }
   return out;
 }
 
-// The indices of the lookups of each "kern" feature, each once.
-function kern_lookups(b: [u8], features: i32): i32[] {
+// The indices of the lookups of each "kern" feature, each once, in a list
+// of `count` lookups.
+function kern_lookups(b: [u8], features: i32, count: i32): i32[] {
   let out: i32[] = [];
+  let seen: boolean[] = [];
+  for i in 0..count {
+    seen = seen.append(false);
+  }
+  let visits = 0;
   for i in 0..u16_at(b, features) {
     let r = features + 2 + 6 * i;
     if (!tag_is(b, r, "kern")) {
@@ -402,35 +436,15 @@ function kern_lookups(b: [u8], features: i32): i32[] {
     }
     let ft = features + u16_at(b, r + 4);
     for k in 0..u16_at(b, ft + 2) {
+      if (visits >= MAX_KERN_VISITS) {
+        return out;
+      }
+      visits += 1;
       let li = u16_at(b, ft + 4 + 2 * k);
-      if (!contains(out, li)) {
+      if (li < count && !seen[li]) {
+        seen = seen.with(li, true);
         out = out.append(li);
       }
-    }
-  }
-  return out;
-}
-
-function contains(xs: i32[], v: i32): boolean {
-  for x in xs {
-    if (x == v) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// The pair adjustment subtables of the lookup at `lk`: of type 2, or of
-// type 9, an extension that holds a subtable of type 2.
-function pair_subtables(b: [u8], lk: i32): i32[] {
-  let out: i32[] = [];
-  let kind = u16_at(b, lk);
-  for s in 0..u16_at(b, lk + 4) {
-    let st = lk + u16_at(b, lk + 6 + 2 * s);
-    if (kind == 9 && u16_at(b, st + 2) == 2) {
-      out = out.append(st + u32_at(b, st + 4));
-    } else if (kind == 2) {
-      out = out.append(st);
     }
   }
   return out;
@@ -2803,17 +2817,20 @@ function gvar_data(f: Font, g: i32): i32 {
 }
 
 // The change to the x and the y of each point of glyph `g`, and of its four
-// points that are not on the outline, at the place of the font.
-function glyph_deltas(f: Font, g: i32, o: Outline): (f64[], f64[]) {
+// points that are not on the outline, at the place of the font. `room` is
+// the count of points that the outline can still read. A tuple takes one of
+// them, and one more for each 256 of its points and axes. The tuples after
+// the last one with room do not apply. The third result is the room left.
+function glyph_deltas(f: Font, g: i32, o: Outline, room: i32): (f64[], f64[], i32) {
   let total = o.xs.len() + 4;
   let dx = zeros(total);
   let dy = zeros(total);
   if (f.coords.len() == 0) {
-    return (dx, dy);
+    return (dx, dy, room);
   }
   let d = gvar_data(f, g);
   if (d < 0) {
-    return (dx, dy);
+    return (dx, dy, room);
   }
   let b = f.data;
   let axes = f.coords.len();
@@ -2825,7 +2842,13 @@ function glyph_deltas(f: Font, g: i32, o: Outline): (f64[], f64[]) {
     data = shared.next;
   }
   let h = d + 4;
+  let left = room;
+  let cost = 1 + (total + axes) / 256;
   for t in 0..count & 4095 {
+    if (left < cost) {
+      return (dx, dy, 0);
+    }
+    left -= cost;
     let size = u16_at(b, h);
     let index = u16_at(b, h + 2);
     h += 4;
@@ -2855,7 +2878,7 @@ function glyph_deltas(f: Font, g: i32, o: Outline): (f64[], f64[]) {
     }
     data += size;
   }
-  return (dx, dy);
+  return (dx, dy, left);
 }
 
 // The part of region `region` of the list at `regions` that applies to the
@@ -2952,11 +2975,11 @@ function advance_delta(f: Font, g: i32): f64 {
   let (at, end) = glyph_span(f, g);
   let o = Outline { xs: [], ys: [], flags: [], ends: [] };
   if (at >= 0 && i16_at(b, at) < 0) {
-    o = part_outline(parts(b, at + 10));
+    o = part_outline(parts(b, at + 10, MAX_GLYPH_POINTS));
   } else if (at >= 0) {
     o = simple(b, at, end, i16_at(b, at));
   }
-  let (dx, _) = glyph_deltas(f, g, o);
+  let (dx, _, _) = glyph_deltas(f, g, o, MAX_GLYPH_POINTS);
   return dx[o.xs.len() + 1] - dx[o.xs.len()];
 }
 ```
@@ -2996,37 +3019,50 @@ function glyph_span(f: Font, g: i32): (i32, i32) {
   return (f.glyf + start, f.glyf + end);
 }
 
-// The most glyphs that the outline of one glyph can read. A composite glyph
-// of a hostile font can name the same part many times at each depth.
-const MAX_GLYPH_READS: i32 = 4096;
+// The most points that the outline of one glyph can read: the points of its
+// simple glyphs, and each part of its composite glyphs. A font counts the
+// points of a glyph in 16 bits. A composite glyph of a hostile font can name
+// the same part many times at each depth.
+const MAX_GLYPH_POINTS: i32 = 65536;
 
 // The contours of glyph `g`, each a list of points.
 function contours(f: Font, g: i32): Point[][] {
-  if (f.cff.charstrings >= 0) {
-    return cff_contours(f, g);
-  }
-  let (cs, _) = contours_within(f, g, 0, MAX_GLYPH_READS);
+  let (cs, _) = contours_read(f, g);
   return cs;
 }
 
-// The contours of glyph `g` and the glyph reads that remain of `reads`.
-// `depth` stops composite glyphs that refer to themselves.
-function contours_within(f: Font, g: i32, depth: i32, reads: i32): (Point[][], i32) {
+// The contours of glyph `g`, and the count of points, or of charstring
+// operators, that the read took.
+function contours_read(f: Font, g: i32): (Point[][], i32) {
+  if (f.cff.charstrings >= 0) {
+    return cff_contours(f, g);
+  }
+  let (cs, left) = contours_within(f, g, 0, MAX_GLYPH_POINTS);
+  return (cs, MAX_GLYPH_POINTS - left);
+}
+
+// The contours of glyph `g` and the points that remain of `room`. A glyph
+// with more points than `room` gives no contours. `depth` stops composite
+// glyphs that refer to themselves.
+function contours_within(f: Font, g: i32, depth: i32, room: i32): (Point[][], i32) {
   let (at, end) = glyph_span(f, g);
-  if (at < 0 || depth > 8 || reads <= 0) {
-    return ([], reads);
+  if (at < 0 || depth > 8 || room <= 0) {
+    return ([], room);
   }
   let n = i16_at(f.data, at);
   if (n < 0) {
-    return composite(f, g, at + 10, depth, reads - 1);
+    return composite(f, g, at + 10, depth, room);
   }
   let o = simple(f.data, at, end, n);
-  let (dx, dy) = glyph_deltas(f, g, o);
+  if (room < o.xs.len()) {
+    return ([], 0);
+  }
+  let (dx, dy, left) = glyph_deltas(f, g, o, room - o.xs.len().max(1));
   let pts: Point[] = [];
   for i in 0..o.xs.len() {
     pts = pts.append(Point { x: o.xs[i] as f64 + dx[i], y: o.ys[i] as f64 + dy[i], on: (o.flags[i] & 1) != 0, cubic: false });
   }
-  return (split_contours(pts, o.ends), reads - 1);
+  return (split_contours(pts, o.ends), left);
 }
 
 function simple(b: [u8], at: i32, end: i32, n: i32): Outline {
@@ -3184,12 +3220,11 @@ function read_part(b: [u8], at0: i32): Part {
   return Part { glyph: u16_at(b, at0 + 2), dx: dx, dy: dy, a: a, b: bb, c: c, d: d, next: at };
 }
 
-// The parts of the composite glyph at `at`. A font can hold at most 65535
-// glyphs, so a longer list is not a font.
-function parts(b: [u8], at: i32): Part[] {
+// The first `most` parts of the composite glyph at `at`.
+function parts(b: [u8], at: i32, most: i32): Part[] {
   let out: Part[] = [];
   let next = at;
-  while (next >= 0 && next < b.len() && out.len() < 65536) {
+  while (next >= 0 && next < b.len() && out.len() < most) {
     let part = read_part(b, next);
     out = out.append(part);
     next = part.next;
@@ -3208,12 +3243,11 @@ function part_outline(ps: Part[]): Outline {
 }
 
 // A composite glyph: the contours of its parts, each moved and scaled, and
-// the glyph reads that remain of `reads`.
-function composite(f: Font, g: i32, at: i32, depth: i32, reads: i32): (Point[][], i32) {
+// the points that remain of `room`.
+function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][], i32) {
   let out: Point[][] = [];
-  let ps = parts(f.data, at);
-  let (ddx, ddy) = glyph_deltas(f, g, part_outline(ps));
-  let left = reads;
+  let ps = parts(f.data, at, room);
+  let (ddx, ddy, left) = glyph_deltas(f, g, part_outline(ps), room - ps.len());
   for i in 0..ps.len() {
     if (left <= 0) {
       break;
@@ -3469,11 +3503,12 @@ const MAX_T2_OPS: i32 = 65536;
 
 const MAX_T2_DEPTH: i32 = 10;
 
-// The contours of glyph `g` of a font with CFF outlines.
-function cff_contours(f: Font, g: i32): Point[][] {
+// The contours of glyph `g` of a font with CFF outlines, and the count of
+// operators that ran.
+function cff_contours(f: Font, g: i32): (Point[][], i32) {
   let cb = f.cff.count_bytes;
   if (g < 0 || g >= index_count(f.data, f.cff.charstrings, cb)) {
-    return [];
+    return ([], 0);
   }
   let (s, e) = index_item(f.data, f.cff.charstrings, cb, g);
   let fd = fd_of(f, g);
@@ -3481,7 +3516,8 @@ function cff_contours(f: Font, g: i32): Point[][] {
   let vsindex = if (fd < f.cff.vsindex.len()) { f.cff.vsindex[fd] } else { 0 };
   // A CFF2 charstring has no width.
   let t = run(f, local, T2 { stack: [], x: 0.0, y: 0.0, cs: [], cur: [], stems: 0, width: cb == 4, done: false, ops: 0, vsindex: vsindex }, s, e, 0);
-  return closed(t).cs;
+  let ops = t.ops;
+  return (closed(t).cs, ops);
 }
 
 // Runs the charstring from `start` up to `end`. `local` is the offset of
@@ -3905,12 +3941,20 @@ function rounded_span(from: f64, to: f64, ok: boolean): (i32, i32) {
 <<the rasterizer>>=
 // The accumulation buffer of the rasterizer: each line of an outline adds
 // the signed area it covers to the cells it crosses, and the running sum of
-// the buffer is then the coverage of each pixel.
-struct Raster { w: i32, h: i32, acc: f64[] }
+// the buffer is then the coverage of each pixel. `cells` is the count of
+// cells that the lines can still cross, or -1 after a line with no room.
+struct Raster { w: i32, h: i32, acc: f64[], cells: i32 }
+
+// The most cells that the lines of one bitmap can cross, with one more for
+// each line. Each line of a hostile glyph can cross the bitmap.
+const MAX_RASTER_CELLS: i32 = 4194304;
 
 function line(r: Raster, x0: f64, y0: f64, x1: f64, y1: f64): Raster {
-  if (y0 == y1) {
+  if (r.cells < 0) {
     return r;
+  }
+  if (y0 == y1) {
+    return Raster { ...r, cells: r.cells - 1 };
   }
   let dir = 1.0;
   let (ax, ay, bx, by) = (x0, y0, x1, y1);
@@ -3926,9 +3970,14 @@ function line(r: Raster, x0: f64, y0: f64, x1: f64, y1: f64): Raster {
   if (ay < 0.0) {
     x -= ay * dxdy;
   }
-  let acc = r.acc;
   let ystart = clampi(ay.floor() as i32, 0, r.h);
   let yend = clampi(by.ceil() as i32, 0, r.h);
+  let rows = yend - ystart;
+  let cost = if (rows == 0) { 1.0 } else { 1.0 + rows as f64 + dxdy.abs() * (by.min(r.h as f64) - ay.max(0.0)) };
+  if (!(cost <= r.cells as f64)) {
+    return Raster { ...r, cells: -1 };
+  }
+  let acc = r.acc;
   for y in ystart..yend {
     let top = y as f64;
     if (ay > top) {
@@ -3943,7 +3992,7 @@ function line(r: Raster, x0: f64, y0: f64, x1: f64, y1: f64): Raster {
     acc = row_cells(acc, y * r.w, x, xnext, dy * dir);
     x = xnext;
   }
-  return Raster { w: r.w, h: r.h, acc: acc };
+  return Raster { w: r.w, h: r.h, acc: acc, cells: r.cells - cost as i32 };
 }
 
 function clampi(v: i32, lo: i32, hi: i32): i32 {
@@ -4011,7 +4060,11 @@ function curve(r: Raster, x0: f64, y0: f64, cx: f64, cy: f64, x1: f64, y1: f64):
   let dev = (ddx * ddx + ddy * ddy).sqrt();
   let n = 1;
   if (dev > 0.333) {
-    n = 1 + (3.0 * dev).sqrt() as i32;
+    let lines = (3.0 * dev).sqrt();
+    if (!(lines < r.cells as f64)) {
+      return Raster { ...r, cells: -1 };
+    }
+    n = 1 + lines as i32;
   }
   let out = r;
   let (px, py) = (x0, y0);
@@ -4036,7 +4089,11 @@ function cubic(r: Raster, x0: f64, y0: f64, c1: Point, c2: Point, x1: f64, y1: f
   let dev = (ax * ax + ay * ay).max(bx * bx + by * by).sqrt();
   let n = 1;
   if (dev > 0.333) {
-    n = 1 + (6.0 * dev).sqrt() as i32;
+    let lines = (6.0 * dev).sqrt();
+    if (!(lines < r.cells as f64)) {
+      return Raster { ...r, cells: -1 };
+    }
+    n = 1 + lines as i32;
   }
   let out = r;
   let (px, py) = (x0, y0);
@@ -4058,15 +4115,17 @@ const MAX_BITMAP_PIXELS: f64 = 16777216.0;
 
 // The coverage of glyph `g` at `px` pixels per em, with the pen `dx` of a
 // pixel to the right of a pixel edge. A glyph whose box holds more than
-// 16777216 pixels gives an empty bitmap.
+// 16777216 pixels gives an empty bitmap, and so does a glyph whose lines
+// cross more than 4194304 cells.
 pub function (f: Font) render(g: i32, px: f64, dx: f64): Bitmap {
+  let none = Bitmap { width: 0, height: 0, left: 0, top: 0, coverage: [] };
   let cs = contours(f, g);
   let scale = px / (f.units_per_em as f64);
   let (minx, miny, maxx, maxy) = bounds(cs, scale, dx);
   let wide = maxx.ceil() - minx.floor() + 1.0;
   let high = maxy.ceil() - miny.floor() + 1.0;
   if (maxx <= minx || maxy <= miny || !(wide * high <= MAX_BITMAP_PIXELS)) {
-    return Bitmap { width: 0, height: 0, left: 0, top: 0, coverage: [] };
+    return none;
   }
   let left = minx.floor() as i32;
   let top = miny.floor() as i32;
@@ -4076,10 +4135,13 @@ pub function (f: Font) render(g: i32, px: f64, dx: f64): Bitmap {
   for i in 0..w * h + 4 {
     acc = acc.append(0.0);
   }
-  let r = Raster { w: w, h: h, acc: acc };
+  let r = Raster { w: w, h: h, acc: acc, cells: MAX_RASTER_CELLS };
   let m = Affine { xx: scale, yx: 0.0, xy: 0.0, yy: 0.0 - scale, dx: dx - left as f64, dy: 0.0 - top as f64 };
   for c in cs {
     r = outline(r, c, m);
+  }
+  if (r.cells < 0) {
+    return none;
   }
   return Bitmap { width: w, height: h, left: left, top: top, coverage: shade(r) };
 }
@@ -4201,11 +4263,25 @@ struct Affine { xx: f64, yx: f64, xy: f64, yy: f64, dx: f64, dy: f64 }
 // the paint that draws into it: four values for each pixel.
 struct Layer { w: i32, h: i32, rgba: f64[] }
 
-// The most paints that the graph of one glyph can draw, and the most
-// nesting of its paints.
-const MAX_PAINTS: i32 = 65536;
+// The most cells that the paints of one glyph can visit, and the most
+// nesting of its paints. A paint visits PAINT_CELLS cells, and each pixel of
+// the bitmap for a fill. The outline of a glyph also visits a cell for each
+// point that it reads and for each cell that its lines cross. A hostile font
+// can fill a large bitmap many times.
+const MAX_PAINT_CELLS: i32 = 67108864;
+
+const PAINT_CELLS: i32 = 1024;
 
 const MAX_PAINT_DEPTH: i32 = 64;
+
+// A paint that holds values for each pixel while its child draws is one more
+// level of nesting for each LEVEL_VALUES values, or a part of them. Thus the
+// most nesting also limits the memory of the paints: 33554432 values.
+const LEVEL_VALUES: i32 = 524288;
+
+// The most pixels of the bitmap of a color glyph, which holds five values of
+// 64 bits for each pixel.
+const MAX_COLOR_PIXELS: f64 = 2097152.0;
 
 // A palette index that takes the color of the text.
 const FOREGROUND: i32 = 65535;
@@ -4252,7 +4328,9 @@ function base_paint(f: Font, g: i32): i32 {
   }
   let at = f.colr + list;
   let lo = 0;
-  let hi = u32_at(b, at) - 1;
+  // As in `groups_glyph`, the records that the font has room for bound the
+  // search.
+  let hi = u32_at(b, at).min((b.len() - at - 4) / 6) - 1;
   while (lo <= hi) {
     let mid = (lo + hi) / 2;
     let r = at + 4 + 6 * mid;
@@ -4326,7 +4404,8 @@ function color_box(f: Font, g: i32): (f64, f64, f64, f64) {
 
 // The colors of glyph `g` at `px` pixels to the em, with its pen `dx`
 // pixels right of a pixel edge. The palette entry 65535 takes `fg`, an
-// ARGB color. A glyph with no colors gives an empty bitmap.
+// ARGB color. A glyph with no colors gives an empty bitmap, and so does a
+// glyph whose box holds more than 2097152 pixels.
 pub function (f: Font) render_color(g: i32, px: f64, dx: f64, fg: i32): ColorBitmap {
   let empty = ColorBitmap { width: 0, height: 0, left: 0, top: 0, rgba: [] };
   if (!f.has_colors(g)) {
@@ -4338,14 +4417,14 @@ pub function (f: Font) render_color(g: i32, px: f64, dx: f64, fg: i32): ColorBit
   let top = (0.0 - y1 * scale).floor() as i32;
   let w = (x1 * scale + dx).ceil() as i32 - left;
   let h = (0.0 - y0 * scale).ceil() as i32 - top;
-  if (w <= 0 || h <= 0 || !((w * h) as f64 <= MAX_BITMAP_PIXELS)) {
+  if (w <= 0 || h <= 0 || !(w as f64 * (h as f64) <= MAX_COLOR_PIXELS)) {
     return empty;
   }
   let m = Affine { xx: scale, yx: 0.0, xy: 0.0, yy: 0.0 - scale, dx: dx - left as f64, dy: 0.0 - top as f64 };
   let clip = full_clip(w * h);
   let layer = Layer { w: w, h: h, rgba: zeros(4 * w * h) };
   let at = base_paint(f, g);
-  let out = if (at >= 0) { painted(f, at, m, clip, layer, fg, 0, MAX_PAINTS).0 } else { layers_v0(f, g, m, clip, layer, fg) };
+  let out = if (at >= 0) { painted(f, at, m, clip, layer, fg, 0, MAX_PAINT_CELLS).0 } else { layers_v0(f, g, m, clip, layer, fg) };
   let bytes: u8[] = [];
   for v in out.rgba {
     bytes = bytes.append((v.max(0.0).min(1.0) * 255.0 + 0.5) as u8);
@@ -4367,28 +4446,43 @@ function layers_v0(f: Font, g: i32, m: Affine, clip: f64[], own dst: Layer, fg: 
   let rec = base_record(f, g);
   let layers = f.colr + u32_at(b, f.colr + 8);
   let out = dst;
+  let left = MAX_PAINT_CELLS;
   for k in 0..u16_at(b, rec + 4) {
+    let room = left - PAINT_CELLS - out.w * out.h;
+    if (room < 0) {
+      break;
+    }
     let lr = layers + 4 * (u16_at(b, rec + 2) + k);
     let c = palette_color(f, u16_at(b, lr + 2), 1.0, fg);
-    let cover = glyph_clip(f, u16_at(b, lr), m, clip, out.w, out.h);
+    let (cover, after) = glyph_clip(f, u16_at(b, lr), m, clip, out.w, out.h, room);
+    left = after;
     out = solid_over(out, cover, c);
   }
   return out;
 }
 
-// `clip` times the coverage of the outline of glyph `g` through `m`.
-function glyph_clip(f: Font, g: i32, m: Affine, clip: f64[], w: i32, h: i32): f64[] {
-  let r = Raster { w: w, h: h, acc: zeros(w * h + 4) };
-  for c in contours(f, g) {
+// `clip` times the coverage of the outline of glyph `g` through `m`, and
+// the cells that remain of `room`. A glyph with no room for its pixels, its
+// points and its lines has no coverage.
+function glyph_clip(f: Font, g: i32, m: Affine, clip: f64[], w: i32, h: i32, room: i32): (f64[], i32) {
+  let (cs, read) = contours_read(f, g);
+  let left = room - w * h - read;
+  let cells = left.min(MAX_RASTER_CELLS);
+  let r = Raster { w: w, h: h, acc: zeros(w * h + 4), cells: cells };
+  for c in cs {
     r = outline(r, c, m);
   }
+  if (r.cells < 0) {
+    return (zeros(w * h), (left - cells).max(0));
+  }
+  left -= cells - r.cells;
   let out = clip;
   let sum = 0.0;
   for i in 0..w * h {
     sum += r.acc[i];
     out = out.with(i, out[i] * sum.abs().min(1.0));
   }
-  return out;
+  return (out, left);
 }
 
 // `dst` with the color `c` over it, where `cover` is above 0.
@@ -4412,23 +4506,25 @@ function blended(own px: f64[], at: i32, r: f64, g: f64, b: f64, a: f64): f64[] 
 }
 
 // `dst` after the paint at `at`, through the transform `m` and in the
-// coverage `clip`, and the budget of paints that is left.
+// coverage `clip`, and the cells that are left of `budget`. A paint with no
+// room for PAINT_CELLS cells and one fill does not draw.
 function painted(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer, fg: i32, depth: i32, budget: i32): (Layer, i32) {
   let b = f.data;
   let format = u8_at(b, at);
-  if (depth >= MAX_PAINT_DEPTH || budget <= 0) {
+  let left = budget - PAINT_CELLS - dst.w * dst.h;
+  if (depth >= MAX_PAINT_DEPTH || left < 0) {
     return (dst, 0);
   }
   if (format == 1) {
-    return colr_layers(f, at, m, clip, dst, fg, depth, budget - 1);
+    return colr_layers(f, at, m, clip, dst, fg, depth, budget - PAINT_CELLS);
   }
   if (format >= 10 && format <= 31) {
-    return child_painted(f, at, format, m, clip, dst, fg, depth, budget - 1);
+    return child_painted(f, at, format, m, clip, dst, fg, depth, budget - PAINT_CELLS);
   }
   if (format == 32) {
-    return composited(f, at, m, clip, dst, fg, depth, budget - 1);
+    return composited(f, at, m, clip, dst, fg, depth, budget - PAINT_CELLS);
   }
-  return (filled(f, at, format, m, clip, dst, fg), budget - 1);
+  return (filled(f, at, format, m, clip, dst, fg), left);
 }
 
 // `dst` with a solid color or a gradient over it, or as it is for a
@@ -4446,14 +4542,24 @@ function filled(f: Font, at: i32, format: i32, m: Affine, clip: f64[], own dst: 
 function child_painted(f: Font, at: i32, format: i32, m: Affine, clip: f64[], own dst: Layer, fg: i32, depth: i32, budget: i32): (Layer, i32) {
   let b = f.data;
   if (format == 10) {
-    let cover = glyph_clip(f, u16_at(b, at + 4), m, clip, dst.w, dst.h);
-    return painted(f, at + u24_at(b, at + 1), m, cover, dst, fg, depth + 1, budget);
+    let below = child_depth(depth, dst.w * dst.h);
+    if (below > MAX_PAINT_DEPTH) {
+      return (dst, 0);
+    }
+    let (cover, left) = glyph_clip(f, u16_at(b, at + 4), m, clip, dst.w, dst.h, budget);
+    return painted(f, at + u24_at(b, at + 1), m, cover, dst, fg, below, left);
   }
   if (format == 11) {
     let base = base_paint(f, u16_at(b, at + 1));
     return if (base < 0) { (dst, budget) } else { painted(f, base, m, clip, dst, fg, depth + 1, budget) };
   }
   return painted(f, at + u24_at(b, at + 1), times(m, paint_transform(b, at, format)), clip, dst, fg, depth + 1, budget);
+}
+
+// The depth of the child of a paint at `depth` that holds `values` values
+// while the child draws.
+function child_depth(depth: i32, values: i32): i32 {
+  return depth + 1 + (values + LEVEL_VALUES - 1) / LEVEL_VALUES;
 }
 
 // The layers of a PaintColrLayers at `at`, from the layer list of COLR.
@@ -4511,12 +4617,18 @@ function turned(b: [u8], at: i32, kind: i32): Affine {
 }
 
 // `dst` with the result of a PaintComposite over it: the source paint and
-// the backdrop paint, each drawn alone, joined with the composite mode.
+// the backdrop paint, each drawn alone, joined with the composite mode. The
+// two layers and the join visit each pixel four times.
 function composited(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer, fg: i32, depth: i32, budget: i32): (Layer, i32) {
   let b = f.data;
+  let room = budget - 4 * dst.w * dst.h;
+  let below = child_depth(depth, 8 * dst.w * dst.h);
+  if (room < 0 || below > MAX_PAINT_DEPTH) {
+    return (dst, 0);
+  }
   let blank = Layer { w: dst.w, h: dst.h, rgba: zeros(4 * dst.w * dst.h) };
-  let (src, left) = painted(f, at + u24_at(b, at + 1), m, clip, blank, fg, depth + 1, budget);
-  let (back, rest) = painted(f, at + u24_at(b, at + 5), m, clip, Layer { ...src, rgba: zeros(4 * dst.w * dst.h) }, fg, depth + 1, left);
+  let (src, left) = painted(f, at + u24_at(b, at + 1), m, clip, blank, fg, below, room);
+  let (back, rest) = painted(f, at + u24_at(b, at + 5), m, clip, Layer { ...src, rgba: zeros(4 * dst.w * dst.h) }, fg, below, left);
   let mode = u8_at(b, at + 4);
   let px = dst.rgba;
   for i in 0..dst.w * dst.h {

@@ -30,7 +30,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 
 	var boundErrs []error
 	// limitErrs holds each call whose instance gives a result type over a type
-	// limit. The instance types of the program hide the depth from a re-check.
+	// limit. The instance is not made.
 	var limitErrs []error
 	// refused holds each generic function with a call that has no instance,
 	// because a type argument of the call is over a type limit. The re-check
@@ -126,42 +126,43 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		keys = append(keys, k)
 	}
 	sortKeys(keys)
-	done := make(map[instKey]bool, len(keys))
+	queued := make(map[instKey]bool, len(keys))
+	for _, k := range keys {
+		queued[k] = true
+	}
 	var cloned []*ast.FuncDecl
+	// The instances that an instance calls come directly after it, so a chain
+	// with no last instance gets to a refused call after a small number of
+	// instances. After that call the bodies of the instances are not read: a
+	// function that calls itself two times has too many instances to make.
 	for i := 0; i < len(keys); i++ {
 		k := keys[i]
-		if done[k] {
-			continue
-		}
-		done[k] = true
 		gen := info.GenericFuncs[k.name]
 		args := instantiations[k]
-		for _, arg := range args {
-			if checker.TypeArgsDepth(arg) >= checker.MaxInstanceDepth {
-				return diag.Errors{checker.InstanceDepthError(info, gen)}
-			}
-		}
 		sub := make(map[string]ast.Type, len(gen.TypeParams))
 		for i, tp := range gen.TypeParams {
 			sub[tp] = args[i]
 		}
 		c := instantiateFunc(info, gen, k.mang, sub)
-		before := len(instantiations)
-		for mk, margs := range boundImplMethods(prog, info, gen, args) {
-			if _, seen := instantiations[mk]; !seen {
-				instantiations[mk] = margs
-			}
-		}
-		collectCalls(c.Body)
-		if len(instantiations) != before {
-			fresh := make([]instKey, 0, len(instantiations)-before)
-			for nk := range instantiations {
-				if !done[nk] {
-					fresh = append(fresh, nk)
+		if len(refused) == 0 {
+			before := len(instantiations)
+			for mk, margs := range boundImplMethods(prog, info, gen, args) {
+				if _, seen := instantiations[mk]; !seen {
+					instantiations[mk] = margs
 				}
 			}
-			sortKeys(fresh)
-			keys = append(keys, fresh...)
+			collectCalls(c.Body)
+			if len(instantiations) != before {
+				fresh := make([]instKey, 0, len(instantiations)-before)
+				for nk := range instantiations {
+					if !queued[nk] {
+						queued[nk] = true
+						fresh = append(fresh, nk)
+					}
+				}
+				sortKeys(fresh)
+				keys = slices.Insert(keys, i+1, fresh...)
+			}
 		}
 		walkBlockStructLits(c.Body, func(sl *ast.StructLit) {
 			if len(sl.TypeArgs) == 0 {
@@ -214,10 +215,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			}
 		}
 	}
-	// A refused call names the generic function, so that the re-check reads
-	// its arguments.
-	for name := range refused {
-		keptEnumMethods[name] = true
+	// After a refused call, a call can name a generic function, so that the
+	// re-check reads its arguments.
+	if len(refused) > 0 {
+		for name := range generics {
+			keptEnumMethods[name] = true
+		}
 	}
 	keptGenerics := genericsReachedFrom(prog, info, keptEnumMethods)
 	keep := prog.Funcs[:0]
@@ -271,6 +274,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				c.Name = k.mang
 				c.TypeParams = nil
 				c.Monomorphized = true
+				c.GenericArgs = args
 				c.Variants = make([]ast.EnumVariant, len(ged.Variants))
 				for i, v := range ged.Variants {
 					nv := v
@@ -539,6 +543,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				c.Name = k.mang
 				c.TypeParams = nil
 				c.Monomorphized = true
+				c.GenericArgs = args
 				c.Variants = make([]ast.EnumVariant, len(ged.Variants))
 				for i, v := range ged.Variants {
 					nv := v
@@ -1384,6 +1389,9 @@ func cloneStruct(gen *ast.StructDecl, name string, sub map[string]ast.Type) *ast
 	c := *gen
 	c.Name = name
 	c.Generic = gen.Name
+	for _, tp := range gen.TypeParams {
+		c.GenericArgs = append(c.GenericArgs, sub[tp])
+	}
 	c.TypeParams = nil
 	c.Fields = make([]ast.Param, len(gen.Fields))
 	for i, f := range gen.Fields {

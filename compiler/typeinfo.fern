@@ -290,6 +290,15 @@ pub function children(t: Type): Type[] {
   }
 }
 
+// The limit of the types in the type of a call or of a tuple. A generic call
+// that holds its argument two times doubles the type at each level of nesting.
+pub const MAX_TYPE_NODES: i32 = 4096;
+
+// The limit of the levels of nesting in a written type, and in the type of a
+// call, of a tuple or of an array literal. The work on a type grows faster
+// than its depth.
+pub const MAX_TYPE_DEPTH: i32 = 64;
+
 // The number of types in t, t included. The count stops above limit.
 pub function nodes(t: Type, limit: i32): i32 {
   let n = 1;

@@ -1,0 +1,38 @@
+struct Box[T] {
+  v: T
+}
+
+function (self: Box[T]) get(): T {
+  return self.v;
+}
+
+function (self: Box[T]) add(d: T): T {
+  return d;
+}
+
+function (self: Box[T]) pair[U](u: U): (T, U) {
+  return (self.v, u);
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let b = Box { v: 250 };
+  let x: u8 = b.get();
+  print(id(x) + 10);
+  let f = Box { v: 2.5 };
+  let y: f32 = f.get();
+  print(y);
+  let g = Box { v: 250 };
+  let z = g.add(3);
+  let w: u8 = z;
+  print(w + 255);
+  let p = Box { v: 7 }.pair(true);
+  let k: u8 = p.0;
+  print(k);
+  print(p.1);
+  let q = Box { v: 5000000000 };
+  print(q.get());
+}

@@ -1,0 +1,10 @@
+// A field value with no type has its own diagnostic. The generic struct
+// literal that holds it gets no E040 for the type parameter that the field
+// would bind, and a later literal that holds the first one gets none too.
+struct P[A, B] { a: A, b: B }
+
+function main(): i32 {
+  let v = P { a: 1, b: nope };
+  let w = P { a: 2, b: v };
+  return 0;
+}

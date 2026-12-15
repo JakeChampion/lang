@@ -1,0 +1,17 @@
+// Each call holds the argument two times in a struct, so the type argument
+// doubles. It is over the size limit of a type after 12 calls.
+struct P[A, B] {
+  a: A,
+  b: B
+}
+
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return f(P[T, T] { a: x, b: x }, n - 1);
+}
+
+function main(): i32 {
+  return f(1, 3);
+}

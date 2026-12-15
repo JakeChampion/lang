@@ -1,0 +1,22 @@
+// The receiver is a generic struct, and the method has a type parameter of
+// its own. Each call holds the argument two times in a struct, so the type
+// argument doubles. It is over the size limit of a type after 12 calls.
+struct Box[T] {
+  v: T,
+}
+
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function (b: Box[T]) f[U](x: U, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return b.f(P[U, U] { a: x, b: x }, n - 1);
+}
+
+function main(): i32 {
+  return Box[i32] { v: 1 }.f(1, 3);
+}

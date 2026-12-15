@@ -1,0 +1,18 @@
+// The method calls itself with an array of its type parameter, so each
+// instance writes a type with one more level. The written type is over the
+// depth limit after 64 calls.
+struct S {
+  v: i32,
+}
+
+function (s: S) f[T](x: T, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  let y: T[] = [];
+  return s.f(y, n - 1);
+}
+
+function main(): i32 {
+  return S { v: 1 }.f(1, 3);
+}

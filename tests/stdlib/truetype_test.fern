@@ -154,23 +154,41 @@ function zeros(own b: u8[], n: i32): u8[] {
   return b;
 }
 
+function be32(own b: u8[], v: i32): u8[] {
+  return be16(be16(b, v >> 16 & 65535), v & 65535);
+}
+
 // A font of `glyphs` glyphs with the seven tables that parse needs, and a
 // GPOS table when `gpos` holds bytes.
 function hostile_font(upem: i32, glyphs: i32, loca: u8[], glyf: u8[], gpos: u8[]): u8[] {
+  let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
+  if (gpos.len() == 0) {
+    return font_of_tables(upem, glyphs, loca, glyf, [], [], cmap);
+  }
+  return font_of_tables(upem, glyphs, loca, glyf, ["GPOS"], [gpos], cmap);
+}
+
+// A font of `glyphs` glyphs with the tables that parse needs and the tables
+// `more`, whose tags are `tags`. The cmap table is the last one of the file.
+function font_of_tables(upem: i32, glyphs: i32, loca: u8[], glyf: u8[], tags: string[], more: u8[][], cmap: u8[]): u8[] {
   let head = zeros(be16(zeros([], 18), upem), 34);
   let hhea = be16(zeros([], 34), 1);
   let maxp = be16(zeros([], 4), glyphs);
-  let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
   let hmtx: u8[] = [0u8, 0u8, 0u8, 0u8];
-  let names = ["head", "hhea", "maxp", "cmap", "loca", "glyf", "hmtx", "GPOS"];
-  let bodies: u8[][] = [head, hhea, maxp, cmap, loca, glyf, hmtx, gpos];
-  let n = if (gpos.len() == 0) { 7 } else { 8 };
+  let names = ["head", "hhea", "maxp", "loca", "glyf", "hmtx"];
+  let bodies: u8[][] = [head, hhea, maxp, loca, glyf, hmtx];
+  for i in 0..tags.len() {
+    names = names.append(tags[i]);
+    bodies = bodies.append(more[i]);
+  }
+  names = names.append("cmap");
+  bodies = bodies.append(cmap);
+  let n = names.len();
   let out = zeros(be16([0u8, 1u8, 0u8, 0u8], n), 6);
   let at = 12 + 16 * n;
   for i in 0..n {
     out = zeros(cat(out, names[i].as_bytes()), 4);
-    out = be16(be16(out, 0), at);
-    out = be16(be16(out, 0), bodies[i].len());
+    out = be32(be32(out, at), bodies[i].len());
     at += bodies[i].len();
   }
   for i in 0..n {
@@ -271,6 +289,195 @@ function test_contour_ends_fall(): test.TestOutcome {
   return test.assert_eq(size_of(hostile_font(1000, 1, loca, g, [])), "0x0");
 }
 
+// A cmap subtable of format 12 that maps "A" to glyph 7. Its count of groups
+// is 1488453640, and the font has room for one group. The search for a code
+// point above the group once added two group numbers past 32 bits and did
+// not end.
+function test_group_count_past_the_font(): test.TestOutcome {
+  let glyf = triangle(100);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  let cmap = be32(be16(be16(be16(be16([], 0), 1), 3), 10), 12);
+  cmap = be32(be32(be32(be16(be16(cmap, 12), 0), 28), 0), 1488453640);
+  cmap = be32(be32(be32(cmap, 65), 65), 7);
+  let Some(f) = truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap)) else {
+    return test.fail("parse refused the font");
+  };
+  return test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(66).to_string() + " " + f.glyph(0x10ffff).to_string(), "7 0 0");
+}
+
+// One contour of `points` points: each point goes from one corner of a
+// square of 255 units to the opposite corner.
+function zigzag(points: i32): u8[] {
+  let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
+  for i in 0..points {
+    g = g.append(if (i % 2 == 1) { 0x37u8 } else { 0x07u8 });
+  }
+  for axis in 0..2 {
+    for i in 0..points {
+      g = g.append(if (i == 0) { 0u8 } else { 255u8 });
+    }
+  }
+  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+}
+
+// Each of the 10300 lines of the glyph crosses the bitmap. At 20 units to
+// the em the bitmap has 205 rows, and the lines cross more cells than the
+// lines of one bitmap can. At 2040 units to the em the glyph draws.
+function test_lines_cross_the_bitmap(): test.TestOutcome {
+  let glyf = zigzag(10300);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  return test.assert_eq(size_of(hostile_font(20, 1, loca, glyf, [])) + " " + size_of(hostile_font(2040, 1, loca, glyf, [])), "0x0 3x3");
+}
+
+// A triangle as `triangle` gives it, with more points at its last corner:
+// `points` points in all.
+function heavy_triangle(side: i32, points: i32): u8[] {
+  let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
+  g = cat(g, [1u8, 1u8, 1u8]);
+  let left = points - 3;
+  while (left > 0) {
+    let repeats = (left - 1).min(255);
+    g = g.append(0x39u8).append(repeats as u8);
+    left -= repeats + 1;
+  }
+  g = be16(be16(be16(g, 0), side), 65536 - side);
+  g = be16(be16(be16(g, 0), 0), side);
+  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+}
+
+// Glyph 0 has two parts: glyph 1, and glyph 1 moved 1000 units to the
+// right. Glyph 1 has 40000 points. The outline of a glyph reads 65536
+// points at most, so the second part does not draw.
+function test_composite_point_limit(): test.TestOutcome {
+  let glyf = zeros(be16([], 65535), 8);
+  glyf = be16(be16(be16(be16(glyf, 35), 1), 0), 0);
+  glyf = be16(be16(be16(be16(glyf, 3), 1), 1000), 0);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  glyf = cat(glyf, heavy_triangle(100, 40000));
+  loca = be16(loca, glyf.len() / 2);
+  return test.assert_eq(size_of(hostile_font(1000, 2, loca, glyf, [])), "3x3");
+}
+
+// A GPOS table whose kern feature names lookup 0 `first` times and then
+// lookup 1 `second` times. Each is a pair adjustment lookup. Lookup 0 says
+// that it has `subtables` subtables, and lookup 1 has one.
+function kern_gpos(first: i32, second: i32, subtables: i32): u8[] {
+  let gpos = be16(be16(be16([0u8, 1u8, 0u8, 0u8], 0), 30), 10);
+  gpos = be16(be16(be16(gpos, 2), 6), 12);
+  gpos = be16(be16(be16(gpos, 2), 0), subtables);
+  gpos = be16(be16(be16(be16(gpos, 2), 0), 1), 0);
+  gpos = be16(be16(be16(cat(be16(gpos, 1), "kern".as_bytes()), 8), 0), first + second);
+  for i in 0..first + second {
+    gpos = be16(gpos, if (i < first) { 0 } else { 1 });
+  }
+  return gpos;
+}
+
+function pairs_of(gpos: u8[]): string {
+  let glyf = triangle(100);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  if let Some(f) = truetype.parse(hostile_font(1000, 1, loca, glyf, gpos)) {
+    return f.pairs.len().to_string();
+  }
+  return "not a font";
+}
+
+// `parse` reads 35000 subtables of the lookups of the kern features at
+// most, and 35000 of their lookup indexes. The first font has a lookup that
+// says that it has 65535 subtables. The second font names lookup 1 after
+// 35000 indexes, and the third font names it after 30000.
+function test_kern_lookup_limits(): test.TestOutcome {
+  return test.assert_eq(pairs_of(kern_gpos(1, 1, 65535)) + " " + pairs_of(kern_gpos(35000, 5000, 0)) + " " + pairs_of(kern_gpos(30000, 5000, 0)), "35000 0 1");
+}
+
+// `n` deltas of zero in the packed form of gvar.
+function zero_deltas(own b: u8[], n: i32): u8[] {
+  let left = n;
+  while (left > 0) {
+    let run = left.min(64);
+    b = b.append((127 + run) as u8);
+    left -= run;
+  }
+  return b;
+}
+
+// The tables of a font with the axis "wght" from 100 to 900. Glyph 0 has
+// `points` points and `tuples` tuples in gvar. Each tuple applies at each
+// place, names each point, and moves point 1 by 10 units to the right.
+function variable_tables(tuples: i32, points: i32): u8[][] {
+  let fvar = be16(be16(be16(be16(be16(be16(be32([], 65536), 16), 2), 1), 20), 0), 0);
+  fvar = be32(be32(be32(be32(cat(fvar, "wght".as_bytes()), 100 << 16), 400 << 16), 900 << 16), 0);
+  let data = zeros(be16(be16([], tuples), 4 + 4 * tuples), 4 * tuples);
+  data = zero_deltas(cat(data, [1u8, 0u8, 10u8]), points + 2);
+  data = zero_deltas(data, points + 4);
+  let gvar = be32(be16(be16(be32([], 65536), 1), 1), 20);
+  gvar = be32(be32(be32(be16(be16(gvar, 1), 1), 28), 0), data.len());
+  return [fvar, cat(gvar, data)];
+}
+
+// The width of the box of glyph 0 at the weight 700, for a triangle of 100
+// units with 65000 points and `tuples` tuples.
+function heavy_width(tuples: i32): string {
+  let glyf = heavy_triangle(100, 65000);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
+  if let Some(f) = truetype.parse(font_of_tables(1000, 1, loca, glyf, ["fvar", "gvar"], variable_tables(tuples, 65000), cmap)) {
+    if let Some(box) = f.at_axis("wght", 700.0).extents(0) {
+      return box.width.to_string();
+    }
+  }
+  return "not a font";
+}
+
+// The outline of a glyph reads 65536 points at most. A glyph of 65000
+// points leaves 536, and each of its tuples takes 254. Thus 2 of the 5
+// tuples apply.
+function test_tuple_limit(): test.TestOutcome {
+  return test.assert_eq(heavy_width(1) + " " + heavy_width(5), "110 120");
+}
+
+// A color glyph of COLR version 1 in a box of `side` by `side` units. Its
+// paint is a chain of `depth` composite paints. The source of each one is
+// the next one, and its backdrop is green. The source of the last one is
+// green.
+function nested_tables(depth: i32, side: i32): u8[][] {
+  let colr = be32(be32(be16(be32(be32(be16(be16([], 1), 0), 0), 0), 0), 34), 0);
+  colr = be32(be32(be32(colr, 49 + 8 * depth), 0), 0);
+  colr = be32(be16(be32(colr, 1), 0), 10);
+  for i in 0..depth {
+    colr = be16(cat(colr, [32u8, 0u8, 0u8, 8u8, 3u8, 0u8]), 8 * (depth - i));
+  }
+  colr = be16(be16(colr.append(2u8), 0), 16384);
+  colr = cat(be16(be16(be32(colr.append(1u8), 1), 0), 0), [0u8, 0u8, 12u8, 1u8]);
+  colr = be16(be16(be16(be16(colr, 0), 0), side), side);
+  let cpal = be16(be32(be16(be16(be16(be16([], 0), 1), 1), 1), 14), 0);
+  return [colr, cat(cpal, [0u8, 255u8, 0u8, 255u8])];
+}
+
+// The color of the first pixel of glyph 0 at 1000 pixels to the em, as
+// "r,g,b,a", or "none" for an empty bitmap.
+function top_color(depth: i32, side: i32): string {
+  let glyf = triangle(100);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
+  let Some(f) = truetype.parse(font_of_tables(1000, 1, loca, glyf, ["COLR", "CPAL"], nested_tables(depth, side), cmap)) else {
+    return "not a font";
+  };
+  let bm = f.render_color(0, 1000.0, 0.0, 0);
+  if (bm.rgba.len() == 0) {
+    return "none";
+  }
+  return (bm.rgba[0] as i32).to_string() + "," + (bm.rgba[1] as i32).to_string() + "," + (bm.rgba[2] as i32).to_string() + "," + (bm.rgba[3] as i32).to_string();
+}
+
+// A box of 1500 by 1500 pixels is above the limit of a color bitmap. A
+// composite paint holds two layers for its children, and it is two levels
+// of the 64 levels of nesting. Thus a chain of 20 composite paints draws,
+// and a chain of 40 does not.
+function test_color_memory_limits(): test.TestOutcome {
+  return test.assert_eq(top_color(1, 1500) + " " + top_color(20, 1) + " " + top_color(40, 1), "none 0,255,0,255 0,0,0,0");
+}
+
 function main(): i32 {
   let r = test.new("std/truetype");
   r = r.it("metrics", test_metrics);
@@ -289,5 +496,11 @@ function main(): i32 {
   r = r.it("composite glyphs that fan out", test_composite_fan_out);
   r = r.it("contour ends that fall", test_contour_ends_fall);
   r = r.it("a feature that a language system lists many times", test_repeated_feature);
+  r = r.it("a count of groups past the end of the font", test_group_count_past_the_font);
+  r = r.it("lines that cross the bitmap many times", test_lines_cross_the_bitmap);
+  r = r.it("a composite glyph with more points than a glyph can have", test_composite_point_limit);
+  r = r.it("kern features with many lookups and subtables", test_kern_lookup_limits);
+  r = r.it("more tuples than one outline can apply", test_tuple_limit);
+  r = r.it("a color bitmap and a nesting of paints above their limits", test_color_memory_limits);
   return r.finish();
 }

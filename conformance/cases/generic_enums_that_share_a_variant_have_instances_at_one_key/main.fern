@@ -1,0 +1,110 @@
+enum Left[T] { Pick(T), Zip, Rec { a: T, b: i32 } }
+
+enum Right[T] { Pick(T), Zip, Rec { a: T, b: i32 } }
+
+enum Opt[T] { Some(T), None }
+
+function lz(): Left[i32] {
+  return Zip;
+}
+
+function rz(): Right[i32] {
+  return Right.Zip;
+}
+
+function wrap[T](x: T): Right[T] {
+  return Pick(x);
+}
+
+function lwrap[T](x: T): Left[T] {
+  return Left.Pick(x);
+}
+
+function name_l(l: Left[i32]): string {
+  match (l) {
+    Pick(v) => {
+      return "L.Pick " + v.to_string();
+    },
+    Zip => {
+      return "L.Zip";
+    },
+    Rec { a, b } => {
+      return "L.Rec " + (a + b).to_string();
+    }
+  }
+}
+
+function name_r(r: Right[i32]): string {
+  match (r) {
+    Right.Pick(v) => {
+      return "R.Pick " + v.to_string();
+    },
+    Right.Zip => {
+      return "R.Zip";
+    },
+    Right.Rec { a, b } => {
+      return "R.Rec " + (a + b).to_string();
+    }
+  }
+}
+
+function main(): i32 {
+  print(name_l(lz()));
+  print(name_r(rz()));
+  print(name_r(wrap(5)));
+  print(name_l(lwrap(6)));
+  let lr: Left[i32] = Left.Rec { a: 1, b: 2 };
+  let rr: Right[i32] = Right.Rec { a: 3, b: 4 };
+  print(name_l(lr));
+  print(name_r(rr));
+  let ls: Left[i32][] = [Pick(1), Zip, Left.Pick(2)];
+  let rs: Right[i32][] = [Pick(7), Right.Zip];
+  for l in ls {
+    print(name_l(l));
+  }
+  for r in rs {
+    print(name_r(r));
+  }
+  let o: Opt[i32] = Some(1);
+  let p: Option[i32] = Some(2);
+  match (o) {
+    Some(v) => {
+      print(v);
+    },
+    None => {}
+  }
+  match (p) {
+    Some(v) => {
+      print(v);
+    },
+    None => {}
+  }
+  let q = Opt.Some(3);
+  match (q) {
+    Opt.Some(v) => {
+      print(v);
+    },
+    Opt.None => {}
+  }
+  let n: Opt[i32] = None;
+  match (n) {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print("none");
+    }
+  }
+  if let Right.Pick(z) = wrap("s") {
+    print(z);
+  }
+  let nested: Left[Right[i32]] = Pick(Pick(9));
+  match (nested) {
+    Pick(inner) => {
+      print(name_r(inner));
+    },
+    Zip => {},
+    Rec { a, b } => {}
+  }
+  return 0;
+}

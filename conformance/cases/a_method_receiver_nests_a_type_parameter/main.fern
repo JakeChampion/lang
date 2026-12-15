@@ -1,0 +1,74 @@
+struct Box[T] {
+  v: T
+}
+
+enum Opt[T] {
+  Some(T),
+  None,
+}
+
+struct Pair[A, B] {
+  a: A,
+  b: B
+}
+
+function (self: Box[T]) get(): T {
+  return self.v;
+}
+
+function (self: Box[Box[T]]) inner(): Box[T] {
+  return self.v;
+}
+
+function (self: Opt[T]) or_else(d: T): T {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return d;
+    },
+  }
+}
+
+function (self: Opt[Opt[T]]) flat(): Opt[T] {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return Opt.None;
+    },
+  }
+}
+
+function (self: Pair[T, i32]) first(): T {
+  return self.a;
+}
+
+function (self: Pair[T, i32]) with_first[U](u: U): Pair[U, i32] {
+  return Pair { a: u, b: self.b };
+}
+
+function main(): void {
+  let b: Box[Box[i32]] = Box { v: Box { v: 5 } };
+  print(b.inner().get());
+  let s: Box[Box[string]] = Box { v: Box { v: "inner" } };
+  print(s.inner().get());
+  let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(6));
+  print(o.flat().or_else(1));
+  let n: Opt[Opt[i32]] = Opt.Some(Opt.None);
+  match (n.flat()) {
+    Opt.Some(x) => {
+      print(x);
+    },
+    Opt.None => {
+      print("none");
+    },
+  }
+  let p: Pair[string, i32] = Pair { a: "x", b: 7 };
+  print(p.first());
+  let q = p.with_first(true);
+  print(q.first());
+  print(q.b);
+}

@@ -707,8 +707,8 @@ function main(): i32 { return f(1, 3); }`
 	if code != "E107" {
 		t.Errorf("want one error with the code E107, got: %v", err)
 	}
-	if !strings.Contains(err.Error(), `generic function "f" has an instance with 64 levels of type arguments`) {
-		t.Errorf("the message does not name the function and the limit: %v", err)
+	if !strings.Contains(err.Error(), `generic function "f" has an instance with a type argument over a type limit`) {
+		t.Errorf("the message does not name the function and the cause: %v", err)
 	}
 }
 

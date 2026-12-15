@@ -1,0 +1,126 @@
+enum Bx[T] { Full(T), Empty }
+
+enum Op[T] { Has(T), No }
+
+struct Box[T] { v: T }
+
+struct Pt { x: i32, y: i32 }
+
+function take(b: Bx[Option[i64]]): i64 {
+  match (b) {
+    Full(o) => {
+      match (o) {
+        Some(v) => {
+          return v;
+        },
+        None => {
+          return -1i64;
+        }
+      }
+    },
+    Empty => {
+      return -2i64;
+    }
+  }
+}
+
+function take2(b: Bx[Op[i64]]): i64 {
+  match (b) {
+    Full(o) => {
+      match (o) {
+        Op.Has(v) => {
+          return v;
+        },
+        Op.No => {
+          return -1i64;
+        }
+      }
+    },
+    Empty => {
+      return -2i64;
+    }
+  }
+}
+
+function main(): i32 {
+  let n = Full(Some(8i64));
+  print(take(n));
+  let u = Full(Op.Has(9i64));
+  let m: Bx[Op[i64]] = u;
+  print(take2(m));
+  let r = Full(Ok(3));
+  match (r) {
+    Full(x) => {
+      let y: Result[i32, string] = x;
+      match (y) {
+        Ok(v) => {
+          print(v);
+        },
+        Err(e) => {
+          print(e);
+        }
+      }
+    },
+    Empty => {}
+  }
+  let d = Full(Full(Full(1)));
+  match (d) {
+    Full(a) => {
+      match (a) {
+        Full(b) => {
+          match (b) {
+            Full(c) => {
+              print(c);
+            },
+            Empty => {}
+          }
+        },
+        Empty => {}
+      }
+    },
+    Empty => {}
+  }
+  let s = Full(Box { v: 4 });
+  match (s) {
+    Full(bx) => {
+      print(bx.v);
+    },
+    Empty => {}
+  }
+  let p = Full(Pt { x: 1, y: 2 });
+  match (p) {
+    Full(pt) => {
+      print(pt.x + pt.y);
+    },
+    Empty => {}
+  }
+  let arr = Full([Some(1), None]);
+  match (arr) {
+    Full(xs) => {
+      print(xs.len());
+    },
+    Empty => {}
+  }
+  let bb = Box { v: Op.Has(3) };
+  match (bb.v) {
+    Op.Has(x) => {
+      print(x.to_string());
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  let cc = Box { v: Full(Some("deep")) };
+  match (cc.v) {
+    Full(o) => {
+      match (o) {
+        Some(t) => {
+          print(t);
+        },
+        None => {}
+      }
+    },
+    Empty => {}
+  }
+  return 0;
+}

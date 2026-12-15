@@ -1,0 +1,13 @@
+// Each call gives f an array of its type argument, and the body writes that
+// type, so f has no last instance.
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  let y: T[] = [];
+  return f[T[]](y, n - 1);
+}
+
+function main(): i32 {
+  return f(1, 3);
+}

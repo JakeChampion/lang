@@ -1,0 +1,18 @@
+// The receiver is a generic struct, and the method has a type parameter of
+// its own. The method calls itself with an array of that parameter, so the
+// written type is over the depth limit after 64 calls.
+struct Box[T] {
+  v: T,
+}
+
+function (b: Box[T]) f[U](x: U, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  let y: U[] = [];
+  return b.f(y, n - 1);
+}
+
+function main(): i32 {
+  return Box[i32] { v: 1 }.f(1, 3);
+}

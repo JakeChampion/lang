@@ -2175,6 +2175,8 @@ type StructDecl struct {
 	SourceModule string
 	// Generic names the generic struct that a monomorph clone instantiates.
 	Generic string
+	// GenericArgs holds the type arguments of a monomorph clone.
+	GenericArgs []Type
 }
 
 type EnumDecl struct {
@@ -2185,6 +2187,8 @@ type EnumDecl struct {
 	ConstParams   []string
 	Variants      []EnumVariant
 	Monomorphized bool
+	// GenericArgs holds the type arguments of a monomorph clone.
+	GenericArgs   []Type
 	Derives       []string
 	MustConsume   bool
 	Try           bool

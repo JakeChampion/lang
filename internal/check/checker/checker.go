@@ -6767,7 +6767,7 @@ func (c *checker) checkMapKeyTypes(t ast.Type, mod string, pos ast.Position) {
 }
 
 func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) {
-	if typeDepth(t, maxTypeDepth) > maxTypeDepth {
+	if typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth {
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
 		return
 	}
@@ -9232,6 +9232,48 @@ func (c *checker) receiverDeclares(name, tp string) bool {
 
 // receiverArgParam names the type parameter that argument i of a method's
 // receiver type spells: B for i == 1 in `(p: Pair[A, B])`.
+// receiverArgsCapture reports receiver type arguments of a call of the generic
+// method name that name a type parameter of that method. Put into the
+// parameter types, such an argument would read as the method's own when the
+// call binds its type parameters.
+func (c *checker) receiverArgsCapture(name string, typeArgs []ast.Type) bool {
+	fn := c.info.GenericFuncs[name]
+	if fn == nil {
+		return false
+	}
+	for _, ta := range typeArgs {
+		for _, tp := range fn.TypeParams {
+			if typeMentionsParam(ta, tp) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// receiverNestsArgs reports a generic method whose struct or enum receiver
+// has a type argument that is not a type parameter, such as
+// `(self: Box[Box[T]])`. The type arguments of the receiver at a call are
+// then not those of the method.
+func receiverNestsArgs(fn *ast.FuncDecl) bool {
+	if fn == nil || len(fn.Params) == 0 {
+		return false
+	}
+	var args []ast.Type
+	switch r := fn.Params[0].Type.(type) {
+	case ast.StructType:
+		args = r.Args
+	case ast.EnumType:
+		args = r.Args
+	}
+	for _, a := range args {
+		if _, ok := a.(ast.ParamType); !ok {
+			return true
+		}
+	}
+	return false
+}
+
 func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	if len(fn.Params) == 0 {
 		return "", false
@@ -9239,6 +9281,10 @@ func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	var arg ast.Type
 	switch r := fn.Params[0].Type.(type) {
 	case ast.StructType:
+		if i < len(r.Args) {
+			arg = r.Args[i]
+		}
+	case ast.EnumType:
 		if i < len(r.Args) {
 			arg = r.Args[i]
 		}
@@ -13791,6 +13837,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if n.ElemType != nil {
 				return ast.ArrayType{Elem: n.ElemType}
 			}
+			if dest := (ast.ArrayType{Elem: elemExpected}); elemExpected != nil && c.typeLimitMessage(dest) != "" {
+				// The literal has the E106 of its destination type.
+				return dest
+			}
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {
@@ -14461,16 +14511,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.Args = append([]ast.Expr{fa.Target}, n.Args...)
 					recvIsArg0 = true
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
-					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 {
+					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
+						c.followLitReceiver(n, fa.Target)
+					}
+					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
+						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
+						n.TypeArgs, recvTypeArgs = et.Args, true
+						c.followLitReceiver(n, fa.Target)
 					}
 					nested := c.nestedListReceiver(mangled)
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 						if !step {
-							c.followLitArrayReceiver(n, fa.Target)
+							c.followLitReceiver(n, fa.Target)
 						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {
@@ -14509,7 +14565,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return nil
 		}
-		if TypeOverLimit(ft) {
+		if c.typeLimitMessage(ft) != "" {
 			c.markOverLimit(n)
 			return nil
 		}
@@ -14527,7 +14583,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		methodSubResult := ft.Result
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.TypeArgs) > 0 &&
-			strings.HasPrefix(id.Name, "__method_") {
+			strings.HasPrefix(id.Name, "__method_") && !c.receiverArgsCapture(id.Name, n.TypeArgs) {
 			rest := id.Name[len("__method_"):]
 			if idx := strings.Index(rest, "_"); idx > 0 {
 				typeName := rest[:idx]
@@ -14697,6 +14753,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				at = c.checkExpr(n.Args[i], s)
 				c.expectedType = nil
+			} else if genericFn != nil && receiverNestsArgs(genericFn) {
+				if hp := c.argHint(ft.Params[0], genericFn, hintSub); !containsParamType(hp) {
+					c.settleNumeric(n.Args[0], hp)
+					at = c.postSettleType(n.Args[0], at)
+				}
 			}
 			c.elemHint = nil
 			argTypes[i] = at
@@ -14808,7 +14869,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.errArgMismatch(n, d.i, recvIsArg0, want, ast.ArrayType{})
 				}
 			}
-			if c.openCallLet == n {
+			if c.openCallLet == n && !recvRefused {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -15628,6 +15689,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		clashed := false
+		// A field value with no type has its own diagnostic. The literal gets no E040 for it.
+		unknown := false
 		// An array literal in a generic view field binds the type parameters
 		// the other fields leave open.
 		var lends []lentField
@@ -15659,6 +15722,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
 			if vt == nil {
+				unknown = true
 				continue
 			}
 			if !containsParamType(fieldExpected) {
@@ -15721,7 +15785,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
 				} else {
-					c.errE040StructUninferred(n.P, tp, sd.Name)
+					if !unknown {
+						c.errE040StructUninferred(n.P, tp, sd.Name)
+					}
 					complete = false
 					continue
 				}
@@ -16799,18 +16865,6 @@ func isPolymorphicNumeric(t ast.Type) bool {
 	return false
 }
 
-// floatResultParam reports a call of fn[T] that returns its T, with T bound to
-// a float or to an unsettled numeric literal, so a float hint on the result
-// settles T.
-func floatResultParam(fn *ast.FuncDecl, typeArgs []ast.Type) bool {
-	if len(fn.TypeParams) != 1 || len(typeArgs) != 1 {
-		return false
-	}
-	rt, ok := fn.ReturnType.(ast.ParamType)
-	_, float := typeArgs[0].(ast.FloatType)
-	return ok && rt.Name == fn.TypeParams[0] && (float || isPolymorphicNumeric(typeArgs[0]))
-}
-
 func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 	width := hf.NormalWidth()
 	switch x := e.(type) {
@@ -16858,19 +16912,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		if ll := c.litCalls[x]; ll != nil && ll.float {
 			c.fixLitFloat(ll, hf)
 		}
-		if id, ok := x.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[x] {
-			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen && floatResultParam(fn, x.TypeArgs) {
-				for i, p := range fn.Params {
-					if i >= len(x.Args) {
-						break
-					}
-					if _, ok := p.Type.(ast.ParamType); ok {
-						c.settleFloat(x.Args[i], hf)
-					}
-				}
-				x.TypeArgs[0] = hf
-			}
-		}
+		c.settleGenericCallByHint(x, hf)
 	case *ast.FieldAccess:
 		if ll := c.litFloatFields[x]; ll != nil {
 			c.fixLitFloat(ll, hf)

@@ -117,7 +117,7 @@ function round(i: i32): i32 {
     s = s.emit(i + 1);
     return s.ops.len();
 }` + structKeyMain,
-			want: 51, allocs: 500, frees: 500,
+			want: 51, allocs: 300, frees: 300,
 		},
 	}
 }

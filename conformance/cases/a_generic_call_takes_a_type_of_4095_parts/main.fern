@@ -1,0 +1,19 @@
+struct P[A, B] { a: A, b: B }
+
+function twice[T](x: T): P[T, T] {
+  return P { a: x, b: x };
+}
+
+function first[T](x: P[T, T]): T {
+  return x.a;
+}
+
+function main(): void {
+  let a4 = twice(twice(twice(twice(1))));
+  let a8 = twice(twice(twice(twice(a4))));
+  let a11 = twice(twice(twice(a8)));
+  let b8 = first(first(first(a11)));
+  let b4 = first(first(first(first(b8))));
+  print(first(first(first(first(b4)))));
+  print(a11.b.a.b.a.b.a.b.a.b.a.b);
+}

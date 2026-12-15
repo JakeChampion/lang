@@ -1,0 +1,37 @@
+// The must-consume rule is a rule of the generic function. An instance for a
+// @must_consume type argument gets no E067 of its own, for a function and for
+// a method.
+@must_consume
+struct Tok { v: i32 }
+
+struct Box[T] { v: Option[T] }
+
+function has[T](o: Option[T]): boolean {
+  match (o) {
+    Some(x) => {
+      return true;
+    },
+    None => {
+      return false;
+    }
+  }
+}
+
+function (b: Box[T]) full(): boolean {
+  match (b.v) {
+    Some(x) => {
+      return true;
+    },
+    None => {
+      return false;
+    }
+  }
+}
+
+function main(): i32 {
+  let o: Option[Tok] = None;
+  print(has(o));
+  let b: Box[Tok] = Box { v: None };
+  print(b.full());
+  return 0;
+}

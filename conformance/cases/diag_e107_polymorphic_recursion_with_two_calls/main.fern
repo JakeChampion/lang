@@ -1,0 +1,21 @@
+// Each instance of f calls two larger instances. The checker stops at the
+// first call with a type argument over a type limit: f has too many
+// instances to make.
+struct A[T] {
+  v: T
+}
+
+struct B[T] {
+  v: T
+}
+
+function f[T](x: T, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return f(A[T] { v: x }, n - 1) + f(B[T] { v: x }, n - 1);
+}
+
+function main(): i32 {
+  return f(1, 3);
+}

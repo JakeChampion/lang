@@ -1,0 +1,25 @@
+struct El[M] {
+  m: M
+}
+
+struct Built[M] {
+  taps: M[],
+  n: i32[]
+}
+
+function place[M](e: El[M], x: i32, out: Built[M]): Built[M] {
+  return Built { taps: out.taps.append(e.m), n: out.n.append(x) };
+}
+
+function layout[M](root: El[M]): Built[M] {
+  return place(root, 3, Built { taps: [], n: [] });
+}
+
+function main(): void {
+  let b = layout(El { m: true });
+  print(b.taps.len());
+  print(b.taps[0]);
+  print(b.n[0]);
+  let s = layout(El { m: "tap" });
+  print(s.taps[0]);
+}

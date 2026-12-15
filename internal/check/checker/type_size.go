@@ -42,7 +42,7 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 			return nil
 		}
 	}
-	msg := typeLimitMessage(t)
+	msg := c.typeLimitMessage(t)
 	if msg == "" {
 		return t
 	}
@@ -52,11 +52,11 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 }
 
 // typeLimitMessage is the E106 message for a type over a limit, or "".
-func typeLimitMessage(t ast.Type) string {
+func (c *checker) typeLimitMessage(t ast.Type) string {
 	switch {
-	case typeDepth(t, maxTypeDepth) > maxTypeDepth:
+	case typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth:
 		return fmt.Sprintf("type nests deeper than %d levels", maxTypeDepth)
-	case typeNodes(t, maxTypeNodes) > maxTypeNodes:
+	case typeNodes(t, maxTypeNodes, c.typeParts) > maxTypeNodes:
 		return fmt.Sprintf("type has more than %d parts", maxTypeNodes)
 	}
 	return ""
@@ -65,11 +65,11 @@ func typeLimitMessage(t ast.Type) string {
 // TypeLimitError is the E106 of a call at pos whose type t is over a limit, or
 // nil.
 func TypeLimitError(info *Info, pos ast.Position, t ast.Type) error {
-	msg := typeLimitMessage(t)
+	c := &checker{info: info}
+	msg := c.typeLimitMessage(t)
 	if msg == "" {
 		return nil
 	}
-	c := &checker{info: info}
 	c.errfCode(pos, "E106", "%s", msg)
 	return c.errors[0]
 }
@@ -83,18 +83,36 @@ func (c *checker) markOverLimit(e ast.Expr) {
 
 // TypeOverLimit reports a type that is over the depth limit or the size limit.
 func TypeOverLimit(t ast.Type) bool {
-	return typeDepth(t, maxTypeDepth) > maxTypeDepth || typeNodes(t, maxTypeNodes) > maxTypeNodes
+	return typeDepth(t, maxTypeDepth, typeChildren) > maxTypeDepth || typeNodes(t, maxTypeNodes, typeChildren) > maxTypeNodes
+}
+
+// typeParts is typeChildren, with the type arguments of an instance that the
+// monomorphizer made of a generic struct or enum. The name of such an
+// instance has no type arguments.
+func (c *checker) typeParts(t ast.Type) []ast.Type {
+	switch x := t.(type) {
+	case ast.StructType:
+		if sd := c.info.Structs[x.Name]; sd != nil && len(x.Args) == 0 {
+			return sd.GenericArgs
+		}
+	case ast.EnumType:
+		if ed := c.info.Enums[x.Name]; ed != nil && len(x.Args) == 0 {
+			return ed.GenericArgs
+		}
+	}
+	return typeChildren(t)
 }
 
 // typeDepth is the levels of nesting in t: `i32` has one and `Option[i32][]`
-// has three. The count stops above limit.
-func typeDepth(t ast.Type, limit int) int {
+// has three. The count stops above limit. `parts` gives the types that a type
+// holds directly.
+func typeDepth(t ast.Type, limit int, parts func(ast.Type) []ast.Type) int {
 	if limit <= 0 {
 		return 1
 	}
 	most := 0
-	for _, child := range typeChildren(t) {
-		if d := typeDepth(child, limit-1); d > most {
+	for _, child := range parts(t) {
+		if d := typeDepth(child, limit-1, parts); d > most {
 			most = d
 		}
 	}
@@ -103,13 +121,13 @@ func typeDepth(t ast.Type, limit int) int {
 
 // typeNodes is the number of types in t, t included. The count stops above
 // limit.
-func typeNodes(t ast.Type, limit int) int {
+func typeNodes(t ast.Type, limit int, parts func(ast.Type) []ast.Type) int {
 	n := 1
-	for _, child := range typeChildren(t) {
+	for _, child := range parts(t) {
 		if n > limit {
 			return n
 		}
-		n += typeNodes(child, limit-n)
+		n += typeNodes(child, limit-n, parts)
 	}
 	return n
 }
@@ -148,11 +166,11 @@ func ResolveProjections(info *Info, t ast.Type) ast.Type {
 	return c.resolveProj(t)
 }
 
-// InstanceDepthError is the E107 of a generic function with an instance at
-// the limit.
+// InstanceDepthError is the E107 of a generic function that has a call with a
+// type argument over a type limit.
 func InstanceDepthError(info *Info, fn *ast.FuncDecl) error {
 	c := &checker{info: info}
-	c.errfCode(fn.P, "E107", "generic function %q has an instance with %d levels of type arguments: a call in its body gives it a larger type each time", boundSite(fn), MaxInstanceDepth)
+	c.errfCode(fn.P, "E107", "generic function %q has an instance with a type argument over a type limit: a call in its body gives it a larger type each time", boundSite(fn))
 	return c.errors[0]
 }
 

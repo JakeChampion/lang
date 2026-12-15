@@ -1,0 +1,48 @@
+struct Box[T] {
+  v: T
+}
+
+struct W[T] {
+  b: Box[T]
+}
+
+struct Q[T] {
+  w: W[T]
+}
+
+struct P[T] {
+  a: (T, i32)
+}
+
+function (self: Box[T]) get(): T {
+  return self.v;
+}
+
+function main(): void {
+  let w = W { b: Box { v: 250 } };
+  let x: u8 = w.b.get();
+  print(x + 10);
+  let z = w.b.get();
+  let y: u8 = z;
+  print(y + 255);
+  let f = W { b: Box { v: 2.5 } };
+  let g: f32 = f.b.get();
+  print(g);
+  let q = Q { w: W { b: Box { v: 250 } } };
+  let k: u8 = q.w.b.get();
+  print(k + 6);
+  let p = P { a: (250, 1) };
+  let m: u8 = p.a.0;
+  print(m + 7);
+  let bs = [Box { v: 250 }, Box { v: 1 }];
+  let e: u8 = bs[0].get();
+  print(e + 8);
+  let b = Box { v: (250, 2.5) };
+  let t = b.get();
+  let c: u8 = t.0;
+  let h: f32 = t.1;
+  print(c + 9);
+  print(h);
+  let big = W { b: Box { v: 5000000000 } };
+  print(big.b.get());
+}

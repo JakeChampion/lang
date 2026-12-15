@@ -282,10 +282,72 @@ func TestLambdaFollowsItsLiteralLocalInRecheck(t *testing.T) {
 		{"tuple pattern on a literal scrutinee beside a generic function", "function id[T](x: T): T { return x; }\nfunction main(): void { match (250, 1) { (a, b) => { let x: u8 = a; print(id(x) + 10); print(b); } } }\n"},
 		{"len of a literal array local before its element settles", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; let n = arr.len(); let x: u8 = arr[0]; print(id(x) + 10); print(n); }\n"},
 		{"for loop over a literal array local", "function id[T](x: T): T { return x; }\nfunction main(): void { let arr = [250, 1]; for a in arr { let x: u8 = a; print(id(x) + 10); } }\n"},
+		{"method call on a literal struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 250 }; let x: u8 = b.get(); print(id(x) + 10); }\n"},
+		{"method call on a float struct local", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: 2.5 }; let x: f32 = b.get(); print(id(x)); }\n"},
+		{"method call on a literal enum local", "enum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let o = Opt.Some(250); let x: u8 = o.or_else(1); print(id(x) + 10); }\n"},
+		{"method call on an array type argument", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nenum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nstruct W[T] { b: Box[T] }\nstruct Q[T] { w: W[T] }\nstruct P[T] { a: (T, i32) }\nstruct A[T] { a: T[] }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: [250, 1] }; let x: u8[] = b.get(); print(id(x[0]) + 10); }\n"},
+		{"method call on a tuple type argument", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nenum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nstruct W[T] { b: Box[T] }\nstruct Q[T] { w: W[T] }\nstruct P[T] { a: (T, i32) }\nstruct A[T] { a: T[] }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let b = Box { v: (250, 2.5) }; let t = b.get(); let x: u8 = t.0; let y: f32 = t.1; print(id(x) + 10); print(y); }\n"},
+		{"method call on a struct payload of an enum receiver", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nenum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nstruct W[T] { b: Box[T] }\nstruct Q[T] { w: W[T] }\nstruct P[T] { a: (T, i32) }\nstruct A[T] { a: T[] }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let o = Opt.Some(Box { v: 250 }); let x: u8 = o.or_else(Box { v: 1 }).get(); print(id(x) + 10); }\n"},
+		{"method call on a receiver through two fields", "struct Box[T] { v: T }\nfunction (self: Box[T]) get(): T { return self.v; }\nenum Opt[T] { Some(T), None }\nfunction (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } }\nstruct W[T] { b: Box[T] }\nstruct Q[T] { w: W[T] }\nstruct P[T] { a: (T, i32) }\nstruct A[T] { a: T[] }\nfunction id[T](x: T): T { return x; }\nfunction main(): void { let q = Q { w: W { b: Box { v: 250 } } }; let x: u8 = q.w.b.get(); print(id(x) + 10); }\n"},
 		{"for loop over tuple literals", "function id[T](x: T): T { return x; }\nfunction main(): void { for (a, b) in [(250, 1)] { let x: u8 = a; print(id(x) + 10); print(b); } }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestMethodCallOnALiteralReceiverKeepsItsOwnTypeArgumentsInRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) has(): boolean { return true; }\n" +
+		"function (self: Box[T]) pick[U](u: U): U { return u; }\n" +
+		"enum Opt[T] { Some(T), None }\n" +
+		"function (self: Opt[T]) pick[U](u: U): U { return u; }\n" +
+		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n" +
+		"struct W[T] { b: Box[T] }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"array method with its own type parameter", "let xs = [400, 500]; let ys = xs.mapped((a: i32): boolean => a > 450); print(ys.len());"},
+		{"struct method that does not name T", "let b = Box { v: 250 }; let p = b.has(); let x: u8 = b.v; print(p); print(x);"},
+		{"struct method with its own type parameter", "let b = Box { v: 250 }; let p = b.pick(true); let x: u8 = b.v; print(p); print(x);"},
+		{"struct method on a field", "let w = W { b: Box { v: 250 } }; let p = w.b.pick(true); let x: u8 = w.b.v; print(p); print(x);"},
+		{"enum method with its own type parameter", "let o = Opt.Some(2.5); let p = o.pick(true); match (o) { Opt.Some(v) => { let y: f32 = v; print(y); }, Opt.None => { } } print(p);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestMatchOnAPartOfALiteralLocalFollowsItsUseInRecheck(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\nstruct W[T] { o: Opt[T] }\nfunction id[T](x: T): T { return x; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"tuple part", "let t = (Opt.Some(250), 1); match (t.0) { Opt.Some(v) => { let x: u8 = v; print(id(x) + 10); }, Opt.None => { } }"},
+		{"field", "let w = W { o: Opt.Some(250) }; match (w.o) { Opt.Some(v) => { let x: u8 = v; print(id(x) + 10); }, Opt.None => { } }"},
+		{"element with a tuple pattern", "let a = [Opt.Some((250, 1))]; match (a[0]) { Opt.Some((p, q)) => { let x: u8 = p; print(id(x) + 10); print(q); }, Opt.None => { } }"},
+		{"composite payload of a field", "let w = W { o: Opt.Some((250, 2.5)) }; match (w.o) { Opt.Some(pr) => { let x: u8 = pr.0; let y: f32 = pr.1; print(id(x) + 10); print(id(y)); }, Opt.None => { } }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
