@@ -48596,7 +48596,7 @@ function gcall_of(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typein
     let Some(sig) = gcall_sig(v, s) else {
       return (e, want, false);
     };
-    return (ast.ExprCall(v), want, sig.ret_type_name.len() > 0 && sig.typevars.len() > 0);
+    return (ast.ExprCall(v), want, sig.ret_type_name.len() > 0 && sig_type_params(sig).len() > 0);
   }
   return (e, want, false);
 }
@@ -49164,7 +49164,7 @@ function gcall_open_tvars(e: ast.Expr, s: Scope): (ast.Expr, string[]) {
       return (ce, tvs);
     };
     let ret = sig_ret_ref(sig);
-    for tp in sig.typevars {
+    for tp in sig_type_params(sig) {
       if (type_ref_names_any(ret, [tp]) && lit_bound_typevar(sig, c, tp, s)) {
         tvs = tvs.append(tp);
       }
@@ -49304,7 +49304,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s);
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
