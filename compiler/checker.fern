@@ -47508,7 +47508,14 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return out;
   }
   let k = next.parent.len();
-  return lit_link(lit_new(next, lit_call_result_site(e)), [k, g]);
+  let out2 = lit_new(next, lit_call_result_site(e));
+  // A float group gives its width first, so that the group does not read as
+  // an integer local beside a float.
+  let gw = out2.width[lit_find(out2, g)];
+  if (is_poly_float(out2.width_types[gw])) {
+    out2 = LitInfer { ...out2, width: out2.width.with(k, gw) };
+  }
+  return lit_link(out2, [k, g]);
 }
 
 // lit_seed_lambda_args infers the body of each lambda argument of the call e,
@@ -47760,7 +47767,7 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
   if (!value_leaf_any(e, float_literal_tree)) {
     return false;
   }
-  if (value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s))) {
+  if (value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s) && !lit_opened_float(st, x, s))) {
     return true;
   }
   for k in ids {
@@ -47769,6 +47776,13 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
     }
   }
   return false;
+}
+
+// lit_opened_float is true when lit_open_call_results gave the call e a
+// float group.
+function lit_opened_float(st: LitInfer, e: ast.Expr, s: Scope): boolean {
+  let k = lit_call_result_key(e, lit_keyed(s, st));
+  return k >= 0 && is_float(st.width_types[st.width[lit_find(st, k)]]);
 }
 
 function plain_call(e: ast.Expr): boolean {
