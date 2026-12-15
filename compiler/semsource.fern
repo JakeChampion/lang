@@ -678,6 +678,16 @@ function settled_payload(t: typeinfo.Type): typeinfo.Type {
       return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: [typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 })] });
     }
   }
+  if let typeinfo.TypeTuple(tup) = t {
+    let els: typeinfo.Type[] = [];
+    for el in tup.elements {
+      els = els.append(settled_payload(el));
+    }
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: els });
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: settled_payload(a.elem) });
+  }
   return settled(t);
 }
 

@@ -1,1 +1,1 @@
-a function's type parameters come after its name
+main.fern:6:10: error[P008]: a function's type parameters come after its name: write function name[T](...), or function (r: R) name[T](...) for a method

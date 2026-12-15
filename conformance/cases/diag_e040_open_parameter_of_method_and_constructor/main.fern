@@ -1,0 +1,31 @@
+// A type parameter that no argument and no destination binds is open, also
+// when the result type of a method names it, and when a constructor
+// argument has no payload for it.
+struct B { v: i32 }
+
+function (b: B) mk[U](ys: U[]): U {
+  return ys[0];
+}
+
+function (b: B) ap[U](g: (i32) => U): U {
+  return g(b.v);
+}
+
+function k[T, U](x: T, o: Result[T, U]): T {
+  return x;
+}
+
+function k2[T, U](x: T, o: Option[Result[T, U]]): T {
+  return x;
+}
+
+function main(): void {
+  let b = B { v: 1 };
+  let r = b.mk([]);
+  print(b.ap(2));
+  let q: i32 = b.mk([]);
+  print(k(1, Ok(2)));
+  print(k2(1, Some(Ok(2))));
+  let known: Result[i32, string] = Ok(2);
+  print(k(1, known));
+}

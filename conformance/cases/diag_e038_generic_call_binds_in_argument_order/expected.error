@@ -1,0 +1,12 @@
+main.fern:40:11: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
+main.fern:40:15: error[E038]: argument 2 to "ap": expected (i32) => U, got (string) => string
+main.fern:41:10: error[E040]: could not infer type parameter U for g — supply it explicitly at the call site (e.g. g[i32](...)) or annotate the binding
+main.fern:41:14: error[E038]: argument 2 to "g": expected (i32, U), got (string, i32)
+main.fern:42:15: error[E038]: argument 2 to "g2": expected (string, i32), got (string, string)
+main.fern:43:10: error[E040]: could not infer type parameter U for k — supply it explicitly at the call site (e.g. k[i32](...)) or annotate the binding
+main.fern:43:16: error[E038]: argument 2 to "k": expected Result[i32, U], got Result[string, _]
+main.fern:44:14: error[E038]: argument 1 to "fold": expected T[], got i32
+main.fern:45:14: error[E038]: argument 1 to "wrap": expected Option[T], got i32
+main.fern:46:17: error[E038]: argument 2 to "same": expected i32, got string
+main.fern:47:19: error[E038]: argument 2 to "same": expected f64, got i64
+main.fern:48:18: error[E038]: argument 2 to "h": expected Option[i32], got Option[string]

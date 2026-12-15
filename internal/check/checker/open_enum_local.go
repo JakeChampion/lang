@@ -232,9 +232,9 @@ func (c *checker) namesForeignParam(t ast.Type) bool {
 	return foreign
 }
 
-// quietOpenReceiver passes over a method call on a map local that no use has
-// given a type yet: the call adds no error, and a later use can still give
-// the type. The program is then checked again with that type.
+// quietOpenReceiver passes over a use of an open local that no use has given
+// a type yet: the use adds no error, and a later use can still give the
+// type. The program is then checked again with that type.
 func (c *checker) quietOpenReceiver(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
 	if !ok {

@@ -35,6 +35,38 @@ func TestUnknownFieldValueGivesNoE040(t *testing.T) {
 	}
 }
 
+func TestPrintOfOpenLocalGivesNoE038(t *testing.T) {
+	const mk = "function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }\n"
+	err := checkSource(t, mk+"function main(): void { let r = mk([1], []); print(r); }")
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
+		t.Fatalf("want an E040, got %v", err)
+	}
+	if strings.Contains(err.Error(), "does not implement") {
+		t.Errorf("the print has an E038 for a local that has its own E040: %v", err)
+	}
+	if err := checkSource(t, mk+"function main(): void { let z = mk([1], []); print(z); let n: i32 = z; }"); err != nil {
+		t.Errorf("a later use gives the local the type i32, got %v", err)
+	}
+	err = checkSource(t, "struct P { a: i32 }\n"+mk+"function main(): void { let p = mk([1], []); print(p); let q: P = p; }")
+	if err == nil || !strings.Contains(err.Error(), "P does not implement `Display`") {
+		t.Errorf("want the E038 of the type that a later use gives, got %v", err)
+	}
+}
+
+func TestRecheckKeepsE040OfOpenCall(t *testing.T) {
+	err := checkSource(t, `import "core/map";
+function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }
+function main(): void {
+  let r = mk([1], []);
+  let m = Map { };
+  let n = m.len();
+  m = m.insert(1, 2);
+}`)
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
+		t.Fatalf("want an E040, got %v", err)
+	}
+}
+
 func TestUnderInferredGenericStructLitIsE040(t *testing.T) {
 	const decls = "struct Stack[T] { items: T[] }\nstruct Tagged[T] { n: i32 }\n"
 	bad := []string{
