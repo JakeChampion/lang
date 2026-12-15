@@ -207,6 +207,7 @@ an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
 an_imported_variant_keeps_a_lent_view                0
 an_index_read_gives_a_literal_array_its_element_type 0
+an_instance_of_a_generic_function_has_no_must_consume_diagnostic 0
 an_integer_array_local_keeps_its_element_type        0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_integer_literal_assigned_to_an_open_float_local   0
