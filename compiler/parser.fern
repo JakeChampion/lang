@@ -8977,7 +8977,7 @@ pub function type_ends_arr(s: string): boolean {
   if (s.len() < 2) {
     return false;
   }
-  return s.ends_with("[]");
+  return s.ends_with("[]") && top_arrow_at(s) < 0;
 }
 
 pub function import_paths(mod: Module): string[] {
