@@ -47102,8 +47102,12 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
           ids = aids;
           parts = true;
           float = float && (lit_yields_float(c.args[p]) || lit_float_tree(c.args[p], s));
+          let (pt, pst, place) = lit_open_place(c.args[p], s, out);
           if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p])) {
             out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+          } else if (place) {
+            out = pst;
+            ids = ids.append(lit_id(pt));
           } else {
             out = lit_call_literals(c.args[p], s, out, k);
           }
@@ -48230,12 +48234,11 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       return lit_type_demand(pt, want, next);
     }
   }
-  if let ast.ExprIndex(ix) = e {
-    if let typeinfo.TypeArray(_) = check_expr(ix.array, s) {
-      if (gcall_open(ix.array, s)) {
-        return lit_demand(ix.array, t_array(want), s, st);
-      }
-    }
+  if (lit_open_element(e, s)) {
+    let ast.ExprIndex(ix) = e else {
+      return st;
+    };
+    return lit_demand(ix.array, t_array(want), s, st);
   }
   if let ast.ExprIdent(id) = e {
     st = lit_type_demand(s.lookup(id.name), want, st);
@@ -48354,6 +48357,37 @@ function lit_call_index_local(ix: ast.ExprIndex, s: Scope, st: LitInfer): (typei
     return (none, st, false);
   }
   return (a.elem, ast2, true);
+}
+
+// lit_open_place gives the literal marker of a place of an open generic call
+// that is a scalar of one literal group, such as `t2(240).0`.
+function lit_open_place(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (!lit_call_place(e, s)) {
+    return (t_unknown("not an open place"), st, false);
+  }
+  let (pt, next, found) = lit_call_or_field_local(e, s, st);
+  return (pt, next, found && lit_id(pt) >= 0);
+}
+
+// lit_open_element is true for an element of an array that a generic call
+// gives open, such as `idv([3, 1])[0]` or `idv(of2([3, 1]).v)[0]`.
+function lit_open_element(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprIndex(ix) = e else {
+    return false;
+  };
+  let typeinfo.TypeArray(_) = check_expr(ix.array, s) else {
+    return false;
+  };
+  return gcall_open(ix.array, s) || lit_whole_read(ix.array, s);
+}
+
+// lit_whole_field is true for a field of a tuple that a generic call gives
+// whole, such as `idv((4, 300)).0`.
+function lit_whole_field(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprFieldAccess(fa) = e else {
+    return false;
+  };
+  return util.is_all_digits(fa.field) && lit_whole_read(fa.obj, s);
 }
 
 // lit_call_place is true for a field or an element of the result of an open
@@ -49720,7 +49754,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s);
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal

@@ -213,6 +213,7 @@ an_array_step_follows_its_literal_local              0
 an_assignment_takes_the_declared_type_of_the_local   0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
+an_element_of_a_whole_bound_call_follows_its_use     0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
 an_enum_local_of_literals_calls_a_method_with_its_own_type_parameter 0
