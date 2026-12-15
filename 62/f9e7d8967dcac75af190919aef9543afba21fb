@@ -719,3 +719,8 @@ bootstrap/arm64-linux/stage2.size_bytes	24175128
 bootstrap/arm64-linux/stage3.wall_s	76
 bootstrap/arm64-linux/stage3.peak_rss_mb	2803
 bootstrap/arm64-linux/stage3.size_bytes	24175128
+
+# lane: net-h2spec
+h2spec/passed	146
+h2spec/failed	0
+h2spec/skipped	0
