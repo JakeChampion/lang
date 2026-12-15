@@ -41,7 +41,7 @@ func TestSelfHostGenericEnumTupleKey(t *testing.T) {
 		{"simple-and-tuple", `function main(): i32 { let a: Opt[i32] = Sm(3); let b: Opt[(i32, i32)] = Nn; match (a) { Sm(n) => { return n; }, Nn => { return 0; } } }`,
 			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup_i32_i32|Opt[(i32,i32)]"}},
 		{"tuple-of-a-generic-enum", `function main(): i32 { let o: Opt[(Opt[i32], i32)] = Nn; match (o) { Sm(p) => { return 1; }, Nn => { return 0; } } }`,
-			[]string{"Opt|"}},
+			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup_Opt__i32_i32|Opt[(Opt[i32],i32)]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := strings.ReplaceAll(string(runCapture(t, gcc, runner, driver, []byte(decl+tc.body))), " ", "")
