@@ -1,0 +1,21 @@
+// A refused argument binds no type parameter, so the result of the call
+// gives no second diagnostic for the local that takes it.
+
+function ap[T, U](x: T, g: (T) => U): U {
+  return g(x);
+}
+
+function k[T, U](x: T, o: Result[T, U]): T {
+  return x;
+}
+
+function same[T](a: T, b: T): T {
+  return a;
+}
+
+function main(): i32 {
+  let r: i32 = ap(1, (x: string) => x);
+  let z: i32 = k(1, Ok("s"));
+  let b: boolean = same(1, "s");
+  return r + z;
+}

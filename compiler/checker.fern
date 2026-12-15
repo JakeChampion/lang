@@ -5282,6 +5282,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let bound = false;
   let empty = rt;
   let has_empty = false;
+  let walk = walk_call_bindings(sig, c, s);
   // As in bind_from_args, a numeric literal binds only where no other argument does.
   for tier in [0, 1, 2] {
     if (bound) {
@@ -5290,14 +5291,13 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     if (tier == 1) {
       // A typed argument whose type holds the type parameter, such as
       // `o: Option[u8]`, binds it before a literal does.
-      let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
-      let ti = util.index_of_str(tn, sig.ret_type_name);
-      if (ti >= 0) {
-        return (tt[ti], true);
+      let ti = util.index_of_str(walk.names, sig.ret_type_name);
+      if (ti >= 0 && walk.tiers[ti] == 0) {
+        return (walk.types[ti], true);
       }
     }
     for k in 0..sig.param_type_names.len() {
-      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier) {
+      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier && !walk.refused(k)) {
         let kt = check_expr(c.args[k], s);
         if (elemless_array(kt)) {
           if (!has_empty) {
@@ -5932,10 +5932,7 @@ function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, name
 }
 
 function call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
-  let (wn, wt) = written_type_bindings(sig, c, s);
-  let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
-  let (ln, lt) = bind_from_args(sig, c, s, true, tn, tt);
-  return with_bound_bindings(sig, s, tn, tt, ln, lt);
+  return walk_call_bindings(sig, c, s).settled(sig, s);
 }
 
 // with_bound_bindings adds the bindings that the trait bounds give. tn holds
@@ -5969,6 +5966,10 @@ function (w: ArgWalk) settled(sig: FuncSig, s: Scope): (string[], typeinfo.Type[
   return with_bound_bindings(sig, s, tn, tt, w.names, w.types);
 }
 
+function (w: ArgWalk) refused(ai: i32): boolean {
+  return w.label_of(ai).len() > 0;
+}
+
 function (w: ArgWalk) label_of(ai: i32): string {
   if (ai < w.labels.len()) {
     return w.labels[ai];
@@ -5997,7 +5998,7 @@ function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
       let at = check_expr(c.args[i], s);
       let tier = literal_tier(c.args[i]);
       let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
-      if (arg_refused(sig, c, i, s, whole.names, whole.types)) {
+      if (arg_refused(sig, c, i, at, s, whole.names, whole.types)) {
         let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
         if (!matched) {
           label = open_type_label(pref, sig.all_type_params, part.names, part.types, s.type_names());
@@ -6152,23 +6153,36 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
     }
     return false;
   }
+  if (same_nominal(lit, t)) {
+    let la = nominal_args(lit);
+    let ta = nominal_args(t);
+    if (la.len() != ta.len()) {
+      return false;
+    }
+    for i in 0..la.len() {
+      if (!literal_takes(la[i], ta[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
   return typeinfo.spelling(lit) == typeinfo.spelling(t);
 }
 
-// arg_refused reports an argument that cannot have the type of its generic
-// parameter under the bindings wn and wt.
-function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
+// arg_refused reports an argument of the type at that cannot have the type
+// of its generic parameter under the bindings wn and wt.
+function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
   if (!type_contains_unknown(sig.param_types[ai])) {
     return false;
   }
   let want = type_from_ref_subst(sig_param_ref(sig, ai), wn, wt, s.type_names());
-  if (is_unknown(want)) {
+  if (is_unknown(want) || type_eq(at, want)) {
     return false;
   }
   if (type_contains_unknown(want)) {
     return open_param_refused(sig, c, ai, s, wn, wt);
   }
-  return !bound_arg_accepts(c.args[ai], check_expr(c.args[ai], s), want, s);
+  return !bound_arg_accepts(c.args[ai], at, want, s);
 }
 
 function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
@@ -8070,12 +8084,20 @@ function var_bind_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
   if (v.type_name.len() > 0) {
     return var_declared_type(v, s);
   }
-  return inferred_local_type(check_expr(v.init, rec_local_scope(v, s)));
+  let scope = rec_local_scope(v, s);
+  return inferred_local_type(v.init, check_expr(v.init, scope), scope);
 }
 
-function inferred_local_type(inferred: typeinfo.Type): typeinfo.Type {
+// inferred_local_type is the type of a local with no annotation, from the
+// type of its value init in s.
+function inferred_local_type(init: ast.Expr, inferred: typeinfo.Type, s: Scope): typeinfo.Type {
   if (bare_map(inferred)) {
     return t_unknown("map without types");
+  }
+  // The call that leaves a type parameter open has the E040. A use of its
+  // local adds no diagnostic.
+  if (type_contains_unknown(inferred) && open_call_type(init, s).1) {
+    return t_unknown("open call");
   }
   return inferred;
 }
@@ -9385,13 +9407,17 @@ function name_with_args_label(name: string, args: typeinfo.Type[]): string {
     if (i > 0) {
       out += ", ";
     }
-    if (unbound_enum_argument(args[i])) {
-      out += "_";
-    } else {
-      out += type_label(args[i]);
-    }
+    out += part_label(args[i]);
   }
   return out + "]";
+}
+
+// part_label is the label of a part of a type. An open part is `_`.
+function part_label(t: typeinfo.Type): string {
+  if (is_unknown(t)) {
+    return "_";
+  }
+  return type_label(t);
 }
 
 pub function type_label(t: typeinfo.Type): string {
@@ -9427,7 +9453,10 @@ pub function type_label(t: typeinfo.Type): string {
       return func_label(f);
     },
     typeinfo.TypeMap(m) => {
-      return "Map[" + type_label(m.key) + ", " + type_label(m.value) + "]";
+      if (map_new_column(m.key) && map_new_column(m.value)) {
+        return "Map";
+      }
+      return "Map[" + part_label(m.key) + ", " + part_label(m.value) + "]";
     },
     typeinfo.TypeUnion(u) => {
       return name_with_args_label(u.name, u.args);
@@ -9467,14 +9496,14 @@ pub function type_label(t: typeinfo.Type): string {
 
 function array_label(a: typeinfo.TypeArray): string {
   if (a.view) {
-    return "[" + type_label(a.elem) + "]";
+    return "[" + part_label(a.elem) + "]";
   }
   if let typeinfo.TypeFunc(ef) = a.elem {
     if (ef.params_known) {
       return "(" + type_label(a.elem) + ")[]";
     }
   }
-  return type_label(a.elem) + "[]";
+  return part_label(a.elem) + "[]";
 }
 
 function labels_joined(ts: typeinfo.Type[]): string {
@@ -9483,7 +9512,7 @@ function labels_joined(ts: typeinfo.Type[]): string {
     if (i > 0) {
       out += ", ";
     }
-    out += type_label(ts[i]);
+    out += part_label(ts[i]);
   }
   return out;
 }
@@ -9503,13 +9532,13 @@ function func_label(f: typeinfo.TypeFunc): string {
     if (typeinfo.fn_own_at(f, i)) {
       out += "own ";
     }
-    out += type_label(f.param_types[i]);
+    out += part_label(f.param_types[i]);
   }
   out += ") => ";
   if (f.ret_own) {
     out += "own ";
   }
-  return out + type_label(f.ret_type);
+  return out + part_label(f.ret_type);
 }
 
 function keep_code(diags: util.Diag[], code: string): util.Diag[] {
@@ -19192,7 +19221,7 @@ function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
     }
   }
   let it = check_expr(fr.iter, s);
-  if (builtin_iterable(it) || is_unknown(it) && tvar_name(it).len() == 0 || iter_subject(it, s).ok) {
+  if (builtin_iterable(it) || is_unknown(it) && (tvar_name(it).len() == 0 || open_call_type(fr.iter, s).1) || iter_subject(it, s).ok) {
     return none;
   }
   return [dg_at("E083", "cannot iterate over a value of type " + util.show_type_vars(type_label_or_tvar(it)) + ": `for` walks an array, a string, a Map, a range, an iter.Iterator, or a value whose iter() returns one", expr_line(fr.iter), expr_col(fr.iter))];
@@ -20542,7 +20571,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           if (ast.destructures(v)) {
             cur = bind_destructure_names(cur, v, whole);
           } else if (v.type_name.len() == 0 && !ast.var_binds_itself(v)) {
-            cur = cur.bind_inferred(v, inferred_local_type(whole));
+            cur = cur.bind_inferred(v, inferred_local_type(v.init, whole, cur));
           } else {
             cur = bind_var(v, cur, var_bind_type(v, cur));
           }
@@ -43189,7 +43218,7 @@ function annotate_bound(stmt: ast.Stmt, s: Scope): (ast.Stmt, Scope) {
   if let ast.StmtVar(v) = stmt {
     if (!ast.destructures(v)) {
       let init = annotate_var_init(v, s);
-      let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(init.ty) } else { var_bind_type(v, s) };
+      let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(v.init, init.ty, s) } else { var_bind_type(v, s) };
       let annotated = annotate_var(v, init.e, s, t);
       return (annotated, bind_var(v, s, t));
     }
@@ -50292,7 +50321,7 @@ function lit_return_bind(stmt: ast.Stmt, s: Scope, keys: LitBindingSite[]): Scop
     return bind_stmt(stmt, s);
   }
   if let ast.ExprLambda(_) = v.init {
-    return s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(check_expr(v.init, s)), s, keys));
+    return s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, check_expr(v.init, s), s), s, keys));
   }
   let site = lit_var_site(v);
   let k = keys.len() - 1;
@@ -50520,7 +50549,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (ast.var_binds_itself(v)) {
           return (bind_stmt(stmt, s), inferred);
         }
-        return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(open_type), s, inferred.keys)), inferred);
+        return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, open_type, s), s, inferred.keys)), inferred);
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));

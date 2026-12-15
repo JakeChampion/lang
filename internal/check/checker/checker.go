@@ -6073,6 +6073,7 @@ type checker struct {
 	pendingOpenCall   *openCall
 	openGenericCalls  map[*ast.Var]*openCall
 	openPassedOver    map[*ast.Var]bool
+	openUsePassedOver bool
 	current           *ast.FuncDecl
 	loopDepth         int
 	unsafeDepth       int
@@ -8889,6 +8890,12 @@ func arityMsg(subject string, want, got int, unit string) string {
 }
 
 func (c *checker) errfCode(pos ast.Position, code, format string, args ...any) {
+	// The call that left a type open has the E040. A use of that type adds
+	// no diagnostic, and a later use can still give the type.
+	if namesOpenCallResult(args) {
+		c.openUsePassedOver = true
+		return
+	}
 	c.report(c.currentModule(), pos, code, fmt.Sprintf(format, args...))
 }
 
@@ -13603,6 +13610,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if c.holdsPendingLitLocal(n.Inner) {
+		} else if c.quietOpenReceiver(n.Inner) {
+			// The target of a cast gives an open local no type.
 		} else if c.followLitFloatCast(n) {
 		} else if ft, innerIsFloat := inner.(ast.FloatType); innerIsFloat {
 			if _, tgtIsInt := n.Target.(ast.NumberType); tgtIsInt || !ft.Polymorphic {
