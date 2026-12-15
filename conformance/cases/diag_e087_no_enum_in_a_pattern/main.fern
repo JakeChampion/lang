@@ -1,0 +1,14 @@
+// A pattern that names an enum that the module does not declare is an E087.
+
+import "./shapes";
+
+function f(s: shapes.Shape): i32 {
+  return match (s) {
+    shapes.Zed.H { a } => a,
+    _ => 0,
+  };
+}
+
+function main(): void {
+  print(f(shapes.mk()));
+}

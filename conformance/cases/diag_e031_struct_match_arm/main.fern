@@ -1,0 +1,14 @@
+// An arm of a match on a struct that has a different type is an E031 at the
+// arm.
+
+struct Line { n: i32, length: (i32, i32) }
+
+struct Pair { a: i32, b: i32 }
+
+function f(l: Line): i32 {
+  return match (l) { Line { n: 1, .. } => 1, _ => "x" };
+}
+
+function main(): void {
+  print(f(Line { n: 1, length: (2, 3) }));
+}

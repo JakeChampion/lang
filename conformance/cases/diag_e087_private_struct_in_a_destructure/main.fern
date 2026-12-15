@@ -1,0 +1,7 @@
+// A destructure that names a private struct of a module is an E087.
+
+import "./shapes";
+
+function main(): void {
+  let shapes.Priv { n } = shapes.ln();
+}

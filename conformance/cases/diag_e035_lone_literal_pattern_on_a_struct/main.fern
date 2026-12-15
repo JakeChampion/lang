@@ -1,0 +1,13 @@
+// A match on a struct with one literal arm is an E035 that names the struct.
+
+struct Line { n: i32, length: (i32, i32) }
+
+struct Pair { a: i32, b: i32 }
+
+function f(l: Line): i32 {
+  return match (l) { 5 => 1 };
+}
+
+function main(): void {
+  print(f(Line { n: 1, length: (2, 3) }));
+}

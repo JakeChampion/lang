@@ -1,0 +1,7 @@
+// A struct literal of a type that the module does not declare is an E087.
+
+import "./shapes";
+
+function main(): void {
+  let a = shapes.Zed { a: 1 };
+}

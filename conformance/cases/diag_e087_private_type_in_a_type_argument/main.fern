@@ -1,0 +1,7 @@
+// A type argument that names a private type of a module is an E087.
+
+import "./shapes";
+
+function main(): void {
+  let a: Option[shapes.Hidden] = None;
+}

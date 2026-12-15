@@ -1,0 +1,8 @@
+// A `dyn` type of a private trait of a module is an E087 that names the trait
+// as a trait.
+
+import "./shapes";
+
+function f(x: dyn shapes.Quiet): void {}
+
+function main(): void {}

@@ -1,0 +1,1 @@
+main.fern:6:11: error[E087]: shapes.H is a variant of enum Hidden, which is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)

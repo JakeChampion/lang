@@ -1,0 +1,7 @@
+// A literal of a variant of a private enum is an E087 that names the enum.
+
+import "./shapes";
+
+function main(): void {
+  let a = shapes.H { a: 1 };
+}

@@ -1,0 +1,1 @@
+main.fern:5:1: error[E087]: shapes.Quiet is not exported (declare it as `pub trait Quiet …` to make it accessible from other modules)

@@ -97,3 +97,43 @@ func TestUnresolvedImportIsPlacedAtTheImport(t *testing.T) {
 		})
 	}
 }
+
+func TestQualifiedTypeRefusals(t *testing.T) {
+	const lib = "pub struct Line { n: i32 }\nstruct Priv { n: i32 }\npub enum Shape { Dot }\nenum Hidden { H { a: i32 } }\ntrait Quiet {\n  function (s: Self) quiet(): string;\n}\npub function ln(): Line { return Line { n: 1 }; }\n"
+	cases := []struct {
+		name string
+		main string
+		want string
+	}{
+		{"private enum", "function main(): void {\n  let a: Option[lib.Hidden] = None;\n}\n",
+			"main.fern:3:3: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
+		{"private trait", "function f(x: dyn lib.Quiet): void {}\nfunction main(): void {}\n",
+			"main.fern:2:1: error[E087]: lib.Quiet is not exported (declare it as `pub trait Quiet …` to make it accessible from other modules)"},
+		{"private enum as a type argument of a call", "function main(): void {\n  let n = size_of[lib.Hidden]();\n}\n",
+			"main.fern:3:22: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
+		{"private struct in a pattern", "function f(l: lib.Line): i32 {\n  return match (l) {\n    lib.Priv { n } => n,\n    _ => 0,\n  };\n}\nfunction main(): void {}\n",
+			"main.fern:4:5: error[E087]: lib.Priv is not exported (declare it as `pub struct Priv …` to make it accessible from other modules)"},
+		{"cast", "function main(): void {\n  let z = 1;\n  print(2 as lib.Hidden);\n}\n",
+			"main.fern:4:11: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
+		{"lambda", "function main(): void {\n  let z = 1;\n  print(((x: lib.Priv) => 1)(2));\n}\n",
+			"main.fern:4:10: error[E087]: lib.Priv is not exported (declare it as `pub struct Priv …` to make it accessible from other modules)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, src := range map[string]string{"main.fern": "import \"./lib\";\n" + tc.main, "lib.fern": lib} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, srcs, err := Load(filepath.Join(dir, "main.fern"))
+			if err == nil {
+				t.Fatal("want the reference refused")
+			}
+			got, _, _ := strings.Cut(diag.Format("main.fern", srcs[filepath.Join(dir, "main.fern")], err), "\n")
+			if got != tc.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+}
