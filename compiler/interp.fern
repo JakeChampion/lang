@@ -6760,7 +6760,7 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (both_i32(lv, rv) && !ast.is_checked_code(b.code)) {
     return with_env(eval_typed_binary(b.code, lv, rv, bty, bsc), env);
   }
-  if (float_width(rv).len() > 0 && ast.is_unsettled_int_literal(b.left)) {
+  if (float_width(rv).len() > 0 && (ast.is_unsettled_int_literal(b.left) || ast.float_literal_tree(b.left))) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
     env = lv_r.env;
     lv = lv_r.value;
@@ -6844,9 +6844,13 @@ function float_width(v: Value): string {
 
 // An integer literal beside a typed float operand is a float of its width, as
 // the checker settles it. Beside a float literal it keeps its integer type,
-// and the mixed operation is the error the checker reports.
+// and the mixed operation is the error the checker reports. A float literal
+// beside an f32 operand is an f32.
 function float_operand(e: ast.Expr, other: ast.Expr, value: Value): ast.Expr {
   let width = float_width(value);
+  if (width == "f32" && ast.float_literal_tree(e)) {
+    return literals.settle_int_tree(e, width);
+  }
   if (width.len() == 0 || !ast.is_unsettled_int_literal(e) || ast.float_literal_tree(other)) {
     return e;
   }
@@ -11874,7 +11878,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
     let bind_types: string[] = [];
     match (arm.pattern) {
       ast.PatLiteral(literal) => {
-        let low_r = eval_expr(literal.lit, env);
+        let low_r = eval_expr(float_operand(literal.lit, m.scrutinee, sv), env);
         env = low_r.env;
         let low = low_r.value;
         if (is_err(low)) {
@@ -11882,7 +11886,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
         }
         matched = match_test_passes(eval_binary(ast.OP_EQ, sv, low));
         if (literal.has_range) {
-          let high_r = eval_expr(literal.range_hi, env);
+          let high_r = eval_expr(float_operand(literal.range_hi, m.scrutinee, sv), env);
           env = high_r.env;
           let high = high_r.value;
           if (is_err(high)) {
