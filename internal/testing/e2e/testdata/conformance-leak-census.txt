@@ -228,6 +228,7 @@ an_io_error_pattern_beside_std_net                   0
 an_open_enum_local_or_a_constructor_argument_follows_a_generic_call 0
 an_open_float_literal_leads_a_generic_type_argument  0
 an_open_none_in_a_composite_local_with_no_use        0
+an_open_local_joined_with_a_typed_value_follows_it   0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0

@@ -47960,6 +47960,113 @@ function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type
   return (k, type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names()));
 }
 
+// lit_open_join_want is the type of the first value of es that is typed in
+// full, when another value of es reads an open local. A join such as
+// `[o, Opt.Some(2 as u8)]` or `if (c) { o } else { Opt.Some(2 as u8) }`
+// gives that type to the open local.
+function lit_open_join_want(es: ast.Expr[], s: Scope): typeinfo.Type {
+  let none = t_unknown("no open join");
+  let open = false;
+  let typed = none;
+  for e in es {
+    if (lit_reads_open(e, s)) {
+      open = true;
+    } else if (is_unknown(typed)) {
+      let t = check_expr(e, s);
+      if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s)) {
+        typed = t;
+      }
+    }
+  }
+  if (!open) {
+    return none;
+  }
+  return typed;
+}
+
+// lit_open_join gives each value of es that reads an open local the type of
+// the first value of es that is typed in full.
+function lit_open_join(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  let join = lit_open_join_want(es, s);
+  if (is_unknown(join)) {
+    return st;
+  }
+  for e in es {
+    if (lit_reads_open(e, s)) {
+      st = lit_demand(e, join, s, st);
+    }
+  }
+  return st;
+}
+
+// lit_reads_open is true when e is an open local, or a tuple or an array
+// literal that holds one.
+function lit_reads_open(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprIdent(id) = e {
+    return holds_open_marker(s.lookup(id.name));
+  }
+  if let ast.ExprTuple(t) = e {
+    return any_reads_open(t.elements, s);
+  }
+  if let ast.ExprArray(a) = e {
+    return any_reads_open(a.elements, s);
+  }
+  return false;
+}
+
+function any_reads_open(es: ast.Expr[], s: Scope): boolean {
+  for x in es {
+    if (lit_reads_open(x, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function holds_open_marker(t: typeinfo.Type): boolean {
+  return lit_open_id(t) >= 0 || typeinfo.any_child(t, holds_open_marker);
+}
+
+// value_tails is each value that a branch of a value block body gives.
+function value_tails(body: ast.Stmt[]): ast.Expr[] {
+  if (value_local_body(body)) {
+    return value_tails([body[1]]);
+  }
+  if (body.len() == 0) {
+    return [];
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return value_tail(r.value);
+  }
+  if let ast.StmtAssign(a) = last {
+    if (parser.is_value_local_name(a.target)) {
+      return value_tail(a.value);
+    }
+  }
+  if let ast.StmtIf(f) = last {
+    return util.append_all(value_tails(f.then_body), value_tails(f.else_body));
+  }
+  let out: ast.Expr[] = [];
+  if let ast.StmtMatch(m) = last {
+    for arm in m.arms {
+      out = util.append_all(out, value_tails(arm.body));
+    }
+  }
+  return out;
+}
+
+function value_tail(v: ast.Expr): ast.Expr[] {
+  if let ast.ExprCall(inner) = v {
+    if let ast.ExprLambda(ilm) = inner.callee {
+      if (inner.args.len() == 0 && ilm.params.len() == 0) {
+        return value_tails(ilm.body);
+      }
+    }
+  }
+  return [v];
+}
+
 // lit_open_defaults ends a body: an open struct local that reads of its
 // fields gave only some type arguments takes the default type of the
 // literals that give each other one.
@@ -49286,7 +49393,10 @@ function settled_literal(t: typeinfo.Type): typeinfo.Type {
 
 function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (parser.is_value_block(c)) {
-    return lit_value_block(c, t_unknown("value block"), s, st);
+    let ast.ExprLambda(vb) = c.callee else {
+      return st;
+    };
+    return lit_value_block(c, lit_open_join_want(value_tails(vb.body), lambda_body_scope(vb, s)), s, st);
   }
   return lit_call_payload(c, [], s, st);
 }
@@ -50393,7 +50503,7 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 }
 
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  st = lit_settle_func_parts(a.elements, s, st);
+  st = lit_open_join(a.elements, s, lit_settle_func_parts(a.elements, s, st));
   let e: ast.Expr = ast.ExprArray(a);
   let joined = array_elem_type_of(check_expr(e, s));
   let st0 = st;
@@ -50918,7 +51028,7 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
-  let out = st;
+  let out = lit_open_join(arr.elements, s, st);
   let ids: i32[] = [];
   let sibling = t_unknown("no typed element");
   for el in arr.elements {
