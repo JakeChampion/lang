@@ -4082,6 +4082,17 @@ function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: S
   return pattern.type_name;
 }
 
+function bind_names_untyped(arm: Scope, pv: ast.PatVariant): Scope {
+  let sc = arm;
+  let names = [pv.at_binding, pv.binding].concat(pv.extra_bindings);
+  for nm in names {
+    if (nm.len() > 0 && nm != "_") {
+      sc = sc.bind(nm, t_unknown("refused pattern"));
+    }
+  }
+  return sc;
+}
+
 function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, whole: typeinfo.Type): Scope {
   let scalar_name = scalar_binding_name(pvin0, whole, look);
   if (scalar_name.len() > 0) {
@@ -4090,6 +4101,12 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
       arm = arm.bind(pvin0.at_binding, whole);
     }
     return arm;
+  }
+  // A struct refuses a pattern that does not name it. Each name of the pattern has no type.
+  if let typeinfo.TypeStruct(st) = whole {
+    if (pvin0.type_name != st.name) {
+      return bind_names_untyped(arm, pvin0);
+    }
   }
   let scrut_enum = "";
   if let typeinfo.TypeUnion(u) = whole {
@@ -18278,6 +18295,15 @@ function call_diags_slice(s2: ast.ExprSlice, s: Scope, out: util.Diag[]): util.D
   return out;
 }
 
+// A struct pattern reads each field that it tests from the subject of its
+// match. The pattern has the E043 of a field that the struct does not have.
+function reads_match_subject(fa: ast.ExprFieldAccess): boolean {
+  if let ast.ExprIdent(subject) = fa.obj {
+    return parser.is_struct_match_subject(subject.name);
+  }
+  return false;
+}
+
 // E043 for a member that a built-in handle does not have. A handle has no
 // struct declaration, and `fd` is its one field.
 function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Diag[]): util.Diag[] {
@@ -18301,7 +18327,7 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
       if let Some(fsig) = s.lookup_struct(sn.name) {
         if (util.has_str(fsig.field_names, fa.field)) {
           out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
-        } else {
+        } else if (!reads_match_subject(fa)) {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
         }
       }

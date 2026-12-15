@@ -12305,6 +12305,25 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 	}
 }
 
+func payloadAt(payloads []*ast.TuplePatElem, k int) *ast.TuplePatElem {
+	if k < len(payloads) {
+		return payloads[k]
+	}
+	return nil
+}
+
+// poisonFieldBinders binds each name of a refused field pattern with no
+// type, so a use of the name adds no diagnostic.
+func poisonFieldBinders(armScope *scope, name string, payload *ast.TuplePatElem) {
+	if payload != nil {
+		armScope.poisonAll(payload.Binders())
+		return
+	}
+	if name != "" && name != "_" {
+		armScope.poison(name)
+	}
+}
+
 func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 	sd := c.info.Structs[st.Name]
 	if sd == nil {
@@ -12320,6 +12339,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 	}
 	sawIrrefutable := false
+	refused := false
 	var structArms []structArmPat
 	for i, arm := range n.Arms {
 		if sawIrrefutable && !syntheticElseArm(n, i) {
@@ -12339,12 +12359,14 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
-			c.checkBlock(arm.Body, s)
+			refused = true
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
-			c.checkBlock(arm.Body, s)
+			refused = true
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
 			continue
 		}
 		armScope := newScope(s)
@@ -12380,6 +12402,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 					declared = append(declared, df.Name)
 				}
 				c.errUnknownField(arm.P, arm.P, st.Name, field, declared)
+				poisonFieldBinders(armScope, b, payloadAt(arm.Payloads, k))
 				continue
 			}
 			arm.BindingTypes[k] = ft
@@ -12414,7 +12437,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		}
 		c.checkBlock(arm.Body, armScope)
 	}
-	if !sawIrrefutable && !c.payloadsExhaustive(structArms) {
+	if !refused && !sawIrrefutable && !c.payloadsExhaustive(structArms) {
 		c.errfCode(n.P, "E030", "match on struct is not exhaustive — add an unguarded struct-pattern or `_` arm")
 	}
 }
@@ -12641,6 +12664,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 	}
 	sawIrrefutable := false
+	refused := false
 	var structArms []structArmPat
 	var result ast.Type
 	unify := func(armT ast.Type, p ast.Position) {
@@ -12688,10 +12712,14 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
+			refused = true
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
+			refused = true
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
 			continue
 		}
 		armScope := newScope(s)
@@ -12727,6 +12755,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 					declared = append(declared, df.Name)
 				}
 				c.errUnknownField(arm.P, arm.P, st.Name, field, declared)
+				poisonFieldBinders(armScope, b, payloadAt(arm.Payloads, k))
 				continue
 			}
 			arm.BindingTypes[k] = ft
@@ -12761,7 +12790,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
 	}
-	if !sawIrrefutable && !c.payloadsExhaustive(structArms) {
+	if !refused && !sawIrrefutable && !c.payloadsExhaustive(structArms) {
 		c.errfCode(n.P, "E030", "match on struct is not exhaustive — add an unguarded struct-pattern or `_` arm")
 	}
 	if isFloat(result) {

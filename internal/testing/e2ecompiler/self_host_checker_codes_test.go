@@ -744,6 +744,8 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"array-truncate-length-type", `function main(): i32 { let xs: i32[] = [1, 2]; xs = xs.truncate("1"); return xs.len(); }`, []string{"E038"}},
 		{"array-truncate-arity", `function main(): i32 { let xs: i32[] = [1, 2]; xs = xs.truncate(); return xs.len(); }`, []string{"E004"}},
 
+		{"struct-pattern-unknown-field-binds-quietly", `struct Line { n: i32 } function h(l: Line): i32 { return match (l) { Line { length, .. } => length }; } function main(): i32 { return 0; }`, []string{"E043"}},
+		{"struct-pattern-of-another-struct-has-no-e030", `struct Line { n: i32 } struct Pair { a: i32, b: i32 } function bad(l: Line): i32 { return match (l) { Pair { a, b } => 1 }; } function main(): i32 { return 0; }`, []string{"E035"}},
 		{"literal-match-wrong-type", `function main(): i32 { match (true) { 1 => { return 1; }, _ => { return 0; } } }`, []string{"E035"}},
 		{"literal-value-match-wrong-type", `function main(): i32 { let n = match (true) { 1 => 1, _ => 0 }; return n; }`, []string{"E035"}},
 		{"ordinary-equality-mismatch", `function main(): i32 { let n = true == 1; return 0; }`, []string{"E041"}},

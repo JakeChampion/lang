@@ -182,6 +182,52 @@ function main(): i32 {
 }`,
 			want: "struct destructure pattern names T, but the expression is S",
 		},
+		{
+			name: "match pattern, unknown field",
+			src: `struct S { n: i32 }
+function f(s: S): i32 { return match (s) { S { q, .. } => q }; }
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: `struct S has no field "q"`,
+		},
+		{
+			name: "match pattern, unknown field with a sub-pattern",
+			src: `struct S { n: i32 }
+function f(s: S): i32 {
+    match (s) { S { q: Some(inner), .. } => { return inner; }, _ => {} }
+    return 0;
+}
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: `struct S has no field "q"`,
+		},
+		{
+			name: "match pattern names another struct",
+			src: `struct S { n: i32 }
+struct T { n: i32 }
+function f(s: S): i32 { return match (s) { T { n } => n }; }
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: "struct pattern names T, but the scrutinee is S",
+		},
+		{
+			name: "match statement pattern names another struct",
+			src: `struct S { n: i32 }
+struct T { n: i32 }
+function f(s: S): i32 {
+    match (s) { T { n } => { return n; } }
+    return 0;
+}
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: "struct pattern names T, but the scrutinee is S",
+		},
+		{
+			name: "variant pattern on a struct",
+			src: `struct S { n: i32 }
+function f(s: S): i32 {
+    match (s) { Some(n) => { return n; } }
+    return 0;
+}
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: "match on struct `S` only accepts struct patterns",
+		},
 	}
 
 	for _, tc := range cases {
@@ -231,5 +277,46 @@ func TestPoisonedBindingStillCollidesOnRedeclaration(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), `variable "b" already declared in this scope`) {
 		t.Errorf("want E013 for the redeclaration, got: %v", err)
+	}
+}
+
+// A refused pattern keeps the diagnostics of the code beside it.
+func TestRefusedPatternKeepsIndependentErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			name: "body of an arm that the struct refuses",
+			src: `struct S { n: i32 }
+struct T { n: i32 }
+function f(s: S): i32 { return match (s) { T { n } => n + nosuch }; }
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: []string{"struct pattern names T, but the scrutinee is S", `cannot find "nosuch" in this scope`},
+		},
+		{
+			name: "guard of an arm that the struct refuses",
+			src: `struct S { n: i32 }
+struct T { n: i32 }
+function f(s: S): i32 { return match (s) { T { n } when nosuch => 1, _ => 2 }; }
+function main(): i32 { return f(S { n: 1 }); }`,
+			want: []string{"struct pattern names T, but the scrutinee is S", `cannot find "nosuch" in this scope`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkSource(t, tc.src)
+			if err == nil {
+				t.Fatalf("expected diagnostics for:\n%s", tc.src)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("want a diagnostic containing %q, got: %v", want, err)
+				}
+			}
+			if n := diagCount(err); n != len(tc.want) {
+				t.Errorf("want %d diagnostics, got %d:\n%v", len(tc.want), n, err)
+			}
+		})
 	}
 }

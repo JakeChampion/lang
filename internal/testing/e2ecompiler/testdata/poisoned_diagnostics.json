@@ -167,5 +167,63 @@
       "E001",
       "E027"
     ]
+  },
+  {
+    "name": "struct match pattern, unknown field",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { return match (l) { Line { length, .. } => length }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern, unknown field with a sub-pattern",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { match (l) { Line { length: Some(inner), .. } => { return inner; }, _ => {} } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern, unknown field with a literal",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { return match (l) { Line { length: 5, .. } => 1, _ => 2 }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern names another struct",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { return match (l) { Pair { a, b } => a + b }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "struct match pattern names another struct with the same field",
+    "source": "struct Point { x: i32 }\nstruct Size { x: i32 }\nfunction bad(p: Point): i32 { return match (p) { Size { x } => x }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "struct match statement pattern names another struct",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { match (l) { Pair { a, b } => { return a + b; } } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "variant pattern on a struct",
+    "source": "struct Line { n: i32 }\nfunction bad(l: Line): i32 { match (l) { Some(a) => { return a; } } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "refused struct pattern keeps the errors of its guard and body",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { return match (l) { Pair { a, b } when nosuch => a + other, _ => 2 }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E001",
+      "E001",
+      "E035"
+    ]
   }
 ]

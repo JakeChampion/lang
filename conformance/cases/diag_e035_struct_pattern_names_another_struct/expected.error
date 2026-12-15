@@ -1,2 +1,3 @@
 main.fern:12:9: error[E035]:
+main.fern:19:9: error[E035]:
 struct pattern names Size, but the scrutinee is Point
