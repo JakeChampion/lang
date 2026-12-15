@@ -19197,6 +19197,9 @@ function int_literal_side(e: ast.Expr, s: Scope): boolean {
   if (int_literal_tree(e)) {
     return true;
   }
+  if (!ast.read_side_tree(e)) {
+    return false;
+  }
   if let ast.ExprBinary(b) = e {
     return int_operand_op(b.op) && int_literal_side(b.left, s) && int_literal_side(b.right, s);
   }
@@ -19217,7 +19220,13 @@ function float_read_side(e: ast.Expr, s: Scope): boolean {
 // float_literal_side is true for a float literal tree whose leaves may also
 // be reads that float_read_side takes.
 function float_literal_side(e: ast.Expr, s: Scope): boolean {
-  if (float_literal_tree(e) || float_read_side(e, s)) {
+  if (float_literal_tree(e)) {
+    return true;
+  }
+  if (!ast.read_side_tree(e)) {
+    return false;
+  }
+  if (float_read_side(e, s)) {
     return true;
   }
   if let ast.ExprBinary(b) = e {
