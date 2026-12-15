@@ -17429,24 +17429,33 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 	}
 	i64 := ast.NumberType{Width: 64, Signed: true}
 	changed := false
+	composite := map[int]bool{}
 	for i, tp := range fn.TypeParams {
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
 		var bound []ast.Expr
+		var parts []int
 		wide, pinned := false, false
 		for j, p := range fn.Params {
 			if j >= len(call.Args) {
 				break
 			}
-			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !unsettledNumericShape(call.Args[j]) {
+			exprs, ok := c.paramBoundParts(p.Type, call.Args[j], tp)
+			if !ok {
+				pinned = true
+				continue
+			}
+			for _, e := range exprs {
+				if !unsettledNumericShape(e) {
 					pinned = true
 				}
+				wide = wide || c.unsettledIntLitExceeds(e, false, i32Type)
+			}
+			if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
 				bound = append(bound, call.Args[j])
-				wide = wide || c.unsettledIntLitExceeds(call.Args[j], false, i32Type)
-			} else if typeMentionsParam(p.Type, tp) {
-				pinned = true
+			} else if len(exprs) > 0 {
+				parts = append(parts, j)
 			}
 		}
 		if pinned || !wide {
@@ -17454,6 +17463,9 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		}
 		for _, a := range bound {
 			c.settleInt(a, i64)
+		}
+		for _, j := range parts {
+			composite[j] = true
 		}
 		call.TypeArgs[i] = i64
 		changed = true
@@ -17465,7 +17477,128 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 	for i, tp := range fn.TypeParams {
 		sub[tp] = call.TypeArgs[i]
 	}
+	for j := range composite {
+		c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
+	}
 	return c.resolveProj(substituteType(fn.ReturnType, sub))
+}
+
+// paramBoundParts is the parts of the argument e that the type parameter tp
+// binds through the parameter type pt, such as `5000000000` in
+// `Box { v: 5000000000 }` for `b: Box[T]`. It is false when pt names tp in a
+// part of e that is not a literal the walk can follow.
+func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Expr, bool) {
+	if p, ok := pt.(ast.ParamType); ok && p.Name == tp {
+		return []ast.Expr{e}, true
+	}
+	if !typeMentionsParam(pt, tp) {
+		return nil, true
+	}
+	var parts []ast.Expr
+	var types []ast.Type
+	switch t := pt.(type) {
+	case ast.TupleType:
+		tl, ok := e.(*ast.TupleLit)
+		if !ok || len(tl.Elems) != len(t.Elems) {
+			return nil, false
+		}
+		parts, types = tl.Elems, t.Elems
+	case ast.ArrayType:
+		al, ok := e.(*ast.ArrayLit)
+		if !ok {
+			return nil, false
+		}
+		for _, el := range al.Elems {
+			parts = append(parts, el)
+			types = append(types, t.Elem)
+		}
+	case ast.StructType:
+		sl, ok := e.(*ast.StructLit)
+		if !ok || sl.Base != nil || sl.TypeName != t.Name {
+			return nil, false
+		}
+		sd, found := c.info.Structs[t.Name]
+		if !found || len(sd.TypeParams) != len(t.Args) {
+			return nil, false
+		}
+		sub := make(map[string]ast.Type, len(sd.TypeParams))
+		for i, name := range sd.TypeParams {
+			sub[name] = t.Args[i]
+		}
+		for _, f := range sl.Fields {
+			ft := structFieldDeclType(sd, f.Name)
+			if ft == nil {
+				return nil, false
+			}
+			parts = append(parts, f.Value)
+			types = append(types, substituteType(ft, sub))
+		}
+	case ast.EnumType:
+		call, ok := e.(*ast.Call)
+		if !ok || !call.IsVariantCall {
+			return nil, false
+		}
+		payloads, ok := c.variantPayloadsAt(t, variantCallName(call))
+		if !ok || len(payloads) != len(call.Args) {
+			return nil, false
+		}
+		parts, types = call.Args, payloads
+	default:
+		return nil, false
+	}
+	var out []ast.Expr
+	for i := range parts {
+		got, ok := c.paramBoundParts(types[i], parts[i], tp)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, got...)
+	}
+	return out, true
+}
+
+func structFieldDeclType(sd *ast.StructDecl, name string) ast.Type {
+	for _, f := range sd.Fields {
+		if f.Name == name {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+// variantCallName is the name of the variant that a variant call builds.
+func variantCallName(call *ast.Call) string {
+	switch callee := call.Callee.(type) {
+	case *ast.Ident:
+		return callee.Name
+	case *ast.FieldAccess:
+		return callee.Field
+	}
+	return ""
+}
+
+// variantPayloadsAt is the payload types of the variant name of the enum et,
+// with the type arguments of et in place of the type parameters.
+func (c *checker) variantPayloadsAt(et ast.EnumType, name string) ([]ast.Type, bool) {
+	ed, ok := c.info.Enums[et.Name]
+	if !ok || len(ed.TypeParams) != len(et.Args) {
+		return nil, false
+	}
+	sub := make(map[string]ast.Type, len(ed.TypeParams))
+	for i, tp := range ed.TypeParams {
+		sub[tp] = et.Args[i]
+	}
+	for _, v := range ed.Variants {
+		if v.Name != name {
+			continue
+		}
+		out := make([]ast.Type, len(v.Payloads))
+		for i, p := range v.Payloads {
+			out[i] = substituteType(p, sub)
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 func noArgCall(e ast.Expr) bool {

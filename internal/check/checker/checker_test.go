@@ -791,6 +791,42 @@ func TestGenericCallResultCarryingWideLiteralTWidens(t *testing.T) {
 	}
 }
 
+// A wide literal in a composite argument of a generic call widens the type
+// parameter as a direct argument does (#20310).
+func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
+	const big = "4611686018427387904"
+	const decls = "struct Box[T] { v: T } enum Opt[T] { Some(T), None } " +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } } " +
+		"function bget[T](b: Box[T]): T { return b.v; } function oe[T](o: Opt[T], d: T): T { return o.or_else(d); } " +
+		"function first[T](p: (T, string)): T { return p.0; } "
+	accepted := []string{
+		`let x = bget(Box { v: ` + big + ` }); let q: i64 = x;`,
+		`let x = oe(Opt.Some(` + big + `), 1); let q: i64 = x;`,
+		`let x = Opt.Some(` + big + `).or_else(1); let q: i64 = x;`,
+		`let x = first((` + big + `, "s")); let q: i64 = x;`,
+		`let x = bget(Box { v: 250 }); let q: u8 = x;`,
+		`let x = bget(Box { v: ` + big + ` }); print(x);`,
+		`let x = oe(Opt.Some(` + big + `), 1); print(x);`,
+		`let x = Opt.Some(` + big + `).or_else(1); print(x);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let x = bget(Box { v: ` + big + ` }); let q: i32 = x;`, "got i64"},
+		{`let x: i32 = bget(Box { v: ` + big + ` });`, "does not fit in i32"},
+		{`let a: i32 = 1; let x = oe(Opt.Some(` + big + `), a);`, "does not fit in i32"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 func TestArrayArgumentIsItsElementsDestination(t *testing.T) {
 	const decls = "struct Same[T] { a: T, b: T } function take(xs: Same[i64][]): i32 { return xs.len(); } "
 	for _, body := range []string{
