@@ -623,12 +623,21 @@ func TestDWARFMultiFile(t *testing.T) {
 					}
 				}
 				if addr2line != "" {
-					o, err := exec.Command(addr2line, "-e", out, fmt.Sprintf("%#x", inFn[0].Address)).Output()
+					// addr2line reports the last row at an address. An empty prologue puts
+					// the declaration row and the first statement row at one address.
+					q := inFn[0]
+					for _, le := range inFn[1:] {
+						if le.Address != q.Address {
+							break
+						}
+						q = le
+					}
+					o, err := exec.Command(addr2line, "-e", out, fmt.Sprintf("%#x", q.Address)).Output()
 					if err != nil {
 						t.Fatal(err)
 					}
-					if got := strings.TrimSpace(string(o)); !strings.HasSuffix(got, file+":"+strconv.Itoa(inFn[0].Line)) {
-						t.Errorf("addr2line %#x = %q, want a path ending in %s:%d", inFn[0].Address, got, file, inFn[0].Line)
+					if got := strings.TrimSpace(string(o)); !strings.HasSuffix(got, file+":"+strconv.Itoa(q.Line)) {
+						t.Errorf("addr2line %#x = %q, want a path ending in %s:%d", q.Address, got, file, q.Line)
 					}
 				}
 			}
