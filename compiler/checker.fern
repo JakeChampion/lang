@@ -6672,13 +6672,37 @@ function ctor_param_exprs(owner: string, k: i32, es: ast.Expr[], s: Scope): ast.
   let out: ast.Expr[] = [];
   for e in es {
     if let ast.ExprCall(c) = e {
-      let slot = ctor_payload_slot(s, owner, ctor_variant_name(c), k);
-      if (slot >= 0 && slot < c.args.len()) {
-        out = out.append(c.args[slot]);
+      for j in 0..c.args.len() {
+        if (ctor_payload_slot(s, owner, ctor_variant_name(c), j) == k) {
+          out = out.append(c.args[j]);
+        }
       }
     }
   }
   return out;
+}
+
+// ctor_of_owner is true when c calls a variant constructor of the enum `owner`.
+function ctor_of_owner(c: ast.ExprCall, owner: string, s: Scope): boolean {
+  let vname = ctor_variant_name(c);
+  if (owner == "Option") {
+    return vname == "Some" || vname == "None";
+  }
+  if (owner == "Result") {
+    return vname == "Ok" || vname == "Err";
+  }
+  return lit_variant_ctor(c, s) && scope_variant_owner(vname, s) == owner;
+}
+
+// ctor_payload_generic is true when payload j of the variant vname of the
+// enum `owner` names a type parameter of the enum in a part, such as
+// `Box[T]`.
+function ctor_payload_generic(s: Scope, owner: string, vname: string, j: i32): boolean {
+  let Some(us) = s.lookup_union(owner) else {
+    return false;
+  };
+  let sp = payload_spelling(s, us, vname, j);
+  return sp.len() > 0 && !util.has_str(us.type_params, sp) && type_ref_names_any(parser.parse_type_ref(sp), us.type_params);
 }
 
 function widened_field_type(sig: StructSig, j: i32, largs: typeinfo.Type[], s: Scope): typeinfo.Type {
@@ -45398,8 +45422,19 @@ function open_call_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
   return (type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names()), true);
 }
 
-function lit_open_marker(k: i32): typeinfo.Type {
-  return pending(PENDING_OPEN, k, "", []);
+// lit_open_marker is the type of open enum local k. It keeps the name of the
+// generic type of the local, so a method call on the local finds its method.
+function lit_open_marker(k: i32, name: string): typeinfo.Type {
+  return pending(PENDING_OPEN, k, name, []);
+}
+
+function lit_open_name(t: typeinfo.Type): string {
+  if let typeinfo.TypePending(p) = t {
+    if (p.kind == PENDING_OPEN) {
+      return p.name;
+    }
+  }
+  return "";
 }
 
 function lit_open_id(t: typeinfo.Type): i32 {
@@ -47615,6 +47650,9 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   }
   let (name, _) = lit_struct_of(t);
   if (name.len() == 0) {
+    name = lit_open_name(t);
+  }
+  if (name.len() == 0) {
     if let typeinfo.TypeStruct(ts) = t {
       if (ts.args.len() > 0) {
         name = ts.name;
@@ -47858,13 +47896,13 @@ function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope)
 }
 
 // lit_part_literal is true when argument e of parameter k of sig is a tuple,
-// array or struct literal whose parts that bind tp are literals only, such as
-// the `(2, 3)` of `first((2, 3))`.
+// array or struct literal, or a constructor call, whose parts that bind tp are
+// literals only, such as the `(2, 3)` of `first((2, 3))`.
 function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
     return false;
   }
-  if (!lit_composite(e) && !struct_lit_without_base(e)) {
+  if (!lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_literal(e, s)) {
     return false;
   }
   let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
@@ -47939,6 +47977,23 @@ function lit_part_ids(r: parser.TypeRef, e: ast.Expr, tp: string, s: Scope, ids:
     }
     parts = tu.elements;
     refs = r.args;
+  } else if (lit_plain_call(e)) {
+    let ast.ExprCall(cc) = e else {
+      return (false, ids);
+    };
+    if (!ctor_of_owner(cc, r.base, s) || ctor_owner_params(r.base, s) != r.args.len()) {
+      return (false, ids);
+    }
+    let vname = ctor_variant_name(cc);
+    for j in 0..cc.args.len() {
+      let ti = ctor_payload_slot(s, r.base, vname, j);
+      if (ti >= 0 && ti < r.args.len()) {
+        parts = parts.append(cc.args[j]);
+        refs = refs.append(r.args[ti]);
+      } else if (ctor_payload_generic(s, r.base, vname, j)) {
+        return (false, ids);
+      }
+    }
   } else {
     let ast.ExprStructLit(sl) = e else {
       return (false, ids);
@@ -48283,12 +48338,18 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 // lit_method_receiver is the receiver type arguments that the arguments of a
 // method call bind, such as `[i32, string]` for `m.insert(1, "one")` with
 // `insert(k: K, v: V)` on `OrdMap[K, V]`. An argument that the call does not
-// bind stays as it is in `have`.
+// bind stays as it is in `have`. An empty `have`, as `None` gives, holds an
+// open argument in each place.
 function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have: typeinfo.Type[], s: Scope): typeinfo.Type[] {
   let Some(msig) = s.lookup_method(method, name) else {
     return have;
   };
   let rref = parser.parse_type_ref(msig.receiver_type);
+  if (have.len() == 0) {
+    for _ in rref.args {
+      have = have.append(t_unbound("open receiver"));
+    }
+  }
   if (c.args.len() != msig.param_type_names.len() || rref.args.len() != have.len()) {
     return have;
   }
@@ -48356,7 +48417,7 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   };
   let ctor = lit_ctor_literal(fa.obj, s);
   let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
-  let marked = ctor || lit_marked(recv);
+  let marked = ctor || lit_marked(recv) || lit_open_name(recv).len() > 0;
   if let typeinfo.TypeStruct(rs) = recv {
     for arg in rs.args {
       marked = marked || lit_marked(arg);
@@ -48370,6 +48431,8 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     found = array_method_sig(s, fa.field, a.view);
   } else if (cmp_method_receiver(recv).len() > 0) {
     found = s.lookup_method(fa.field, cmp_method_receiver(recv));
+  } else if (lit_open_name(recv).len() > 0) {
+    found = s.lookup_method(fa.field, lit_open_name(recv));
   }
   let Some(ms) = found else {
     return st;
@@ -48383,6 +48446,9 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
+    if (lit_open_arg(c.args[k], s)) {
+      continue;
+    }
     let (n2, t2) = gc_bind_param(parser.parse_type_ref(ms.param_type_names[k]), check_expr(c.args[k], ts), tps, s.type_names(), bn, bt);
     bn = n2;
     bt = t2;
@@ -50555,7 +50621,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (open_call || holds_open_enum(open_type, s)) {
           let ost = lit_expr(v.init, s, st);
           let k = ost.okeys.len();
-          return (s.bind(v.name, lit_open_marker(k)), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(literal_holes(v.init, open_type, s)), ofills: ost.ofills.append(t_unknown("open")) });
+          return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(literal_holes(v.init, open_type, s)), ofills: ost.ofills.append(t_unknown("open")) });
         }
         let inferred = lit_init(v.init, s, st);
         if (ast.var_binds_itself(v)) {
@@ -51577,18 +51643,19 @@ function variant_shaped(name: string): boolean {
 
 function names_unit_variant(e: ast.Expr): boolean {
   match (e) {
-    ast.ExprIdent(id) => {
-      return variant_shaped(id.name);
+    ast.ExprIdent(_) => {
+      return variant_shaped_callee(e);
+    },
+    ast.ExprFieldAccess(_) => {
+      return variant_shaped_callee(e);
     },
     ast.ExprCall(c) => {
       if (variant_shaped_callee(c.callee)) {
         return true;
       }
       for a in c.args {
-        if let ast.ExprIdent(id) = a {
-          if (variant_shaped(id.name)) {
-            return true;
-          }
+        if (variant_shaped_callee(a)) {
+          return true;
         }
       }
       return false;

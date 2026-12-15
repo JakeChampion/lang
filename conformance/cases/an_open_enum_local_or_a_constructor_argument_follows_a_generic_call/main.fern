@@ -1,0 +1,50 @@
+enum Opt[T] { Some(T), None }
+
+function (self: Opt[T]) or_else(d: T): T {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return d;
+    }
+  }
+}
+
+function or_value[T](o: Opt[T], d: T): T {
+  return o.or_else(d);
+}
+
+enum Two[A, B] { L(A), R(B) }
+
+struct W[T] { e: Two[string, T] }
+
+struct R[T] { r: Result[i32, T] }
+
+function main(): void {
+  let x: u8 = Opt.Some(250).or_else(1);
+  print(x);
+  let o = Opt.None;
+  let y: u8 = o.or_else(240);
+  print(y);
+  let k: u8 = 3;
+  let n = Opt.None;
+  print(n.or_else(k));
+  let m = Opt.None;
+  print(m.or_else(230));
+  let v = or_value(Opt.Some(220), 1);
+  let z: u8 = v;
+  print(z);
+  let w = W { e: Two.R(210) };
+  let b: u8 = match (w.e) {
+    Two.L(a) => 0,
+    Two.R(c) => c
+  };
+  print(b);
+  let r = R { r: Err(200) };
+  let e: u8 = match (r.r) {
+    Ok(a) => 0,
+    Err(c) => c
+  };
+  print(e);
+}
