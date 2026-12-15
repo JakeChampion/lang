@@ -41044,8 +41044,19 @@ function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: b
   }
   let made = instantiated_clones(mod, filled, env);
   let found = instance_diags(mod, made, entry_file, raw_floor, typed.funcs);
-  if (made.refused.len() > 0 && found.len() == 0) {
-    found = [refused_diag(mod, made.refused)];
+  if (made.refused.len() > 0) {
+    // Only the type limit diagnostics are true: the calls with no instance
+    // are calls of the generic functions.
+    let limit: util.Diag[] = [];
+    for d in found {
+      if (d.code == "E106") {
+        limit = limit.append(d);
+      }
+    }
+    if (limit.len() == 0) {
+      limit = [refused_diag(mod, made.refused)];
+    }
+    return ModuleTypes { ...mt, all_well_typed: false, diags: limit };
   }
   if (found.len() == 0) {
     return mt;
@@ -41053,9 +41064,7 @@ function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: b
   return ModuleTypes { ...mt, all_well_typed: false, diags: found };
 }
 
-// The type limit diagnostics of the instances of the generic functions of mod.
-// The check of the generic function is the check of each other rule: an
-// instance body has no other diagnostic of its own.
+// The diagnostics of the instances of the generic functions of mod.
 function instance_diags(mod: parser.Module, made: Clones, entry_file: string, raw_floor: boolean, typed: ast.FuncDecl[]): util.Diag[] {
   if (made.funcs.len() == 0) {
     return made.written;
@@ -41067,13 +41076,7 @@ function instance_diags(mod: parser.Module, made: Clones, entry_file: string, ra
     names = names.append(cl.name);
   }
   let cmod = parser.Module { ...mod, funcs: funcs };
-  let limit: util.Diag[] = [];
-  for d in check_module_pass(cmod, admission_env(cmod, entry_file, raw_floor), made.written, names, typed, []).diags {
-    if (d.code == "E106") {
-      limit = limit.append(d);
-    }
-  }
-  return limit;
+  return check_module_pass(cmod, admission_env(cmod, entry_file, raw_floor), made.written, names, typed, []).diags;
 }
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): boolean {
@@ -41202,7 +41205,8 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     if (returns_view_or_holder(mod.funcs[i], fsc) || slc_may_store(mod.funcs[i])) {
       function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], slc_functions[i], slc_sums, slc_ix));
     }
-    if (mc_on) {
+    // The must-consume rule is a rule of the generic function, not of an instance.
+    if (mc_on && focus.names.len() == 0) {
       function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mod.structs, mod.enums, mc_noret));
     }
     function_diags = util.append_diags(function_diags, lret_stmts(dbody, fsc, unions));
