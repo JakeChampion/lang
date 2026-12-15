@@ -48,50 +48,13 @@ function infer_inst_ret(fd: ast.FuncDecl, args: ast.Expr[], expected_ret: string
   return parser.binds_to_key(fd.type_params, binds);
 }
 
-function fn_value_inst_key(fd: ast.FuncDecl, expected: string, funcs: parser.MFns): string {
-  let ret = parser.callable_ret_spelling(expected);
-  let ps = parser.callable_param_spellings(expected);
-  if (ret.len() == 0 || ps.len() != fd.params.len()) {
-    return "";
-  }
-  let binds = parser.MEnv { mnames: [], mtypes: [] };
-  for i in 0..ps.len() {
-    if (parser.type_str_vars(ps[i], []).len() == 0) {
-      binds = parser.bind_unify(parser.param_spelling(fd.params[i]), ps[i], fd.type_params, binds, funcs);
-    }
-  }
-  let fret = fd.ret_type;
-  if (fret == "fn") {
-    fret = "(" + fd.ret_fn_param_types.join(",") + ") => " + fd.ret_fn_ret;
-  }
-  if (parser.type_str_vars(ret, []).len() == 0) {
-    binds = parser.bind_unify(fret, ret, fd.type_params, binds, funcs);
-  }
-  return parser.binds_to_key(fd.type_params, binds);
-}
-
-function generic_fn_value_name(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns): string {
-  if let ast.ExprIdent(id) = e {
-    if (env.elook(id.name).len() == 0 && parser.bg_find(funcs, id.name) >= 0) {
-      return id.name;
-    }
-  }
-  if let ast.ExprFieldAccess(fa) = e {
-    if let ast.ExprIdent(m) = fa.obj {
-      if (parser.bg_find(funcs, m.name + "." + fa.field) >= 0) {
-        return m.name + "." + fa.field;
-      }
-    }
-  }
-  return "";
-}
-
 function mono_fn_value(e: ast.Expr, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
-  let name = generic_fn_value_name(e, env, funcs);
+  let name = parser.generic_fn_value_name(e, env, funcs);
   if (name.len() == 0 || expected.len() == 0) {
     return RExpr { rexpr: e, rins: ins };
   }
-  let key = fn_value_inst_key(funcs.decls[parser.bg_find(funcs, name)], expected, funcs);
+  let fd = funcs.decls[parser.bg_find(funcs, name)];
+  let key = parser.binds_to_key(fd.type_params, parser.fn_value_binds(fd, expected, funcs));
   if (key.len() == 0) {
     return RExpr { rexpr: e, rins: ins };
   }
@@ -123,6 +86,10 @@ function call_param_spellings(c: ast.ExprCall, env: parser.MEnv, funcs: parser.M
       if (spelled.len() > 0) {
         return spelled;
       }
+      let folded = folded_method_spellings(c, fa, env, funcs);
+      if (folded.len() > 0) {
+        return folded;
+      }
       return array_step_spellings(c, fa, env, funcs);
     }
   }
@@ -131,27 +98,35 @@ function call_param_spellings(c: ast.ExprCall, env: parser.MEnv, funcs: parser.M
   }
   for fd in funcs.decls {
     if (fd.name == name && fd.receiver_type.len() == 0) {
-      let out: string[] = [];
-      for p in fd.params {
-        out = out.append(parser.subst_ty(parser.param_spelling(p), fd.all_type_params, call_bound_vars(fd, c, env, funcs)));
-      }
-      return out;
+      return call_bound_params(fd, 0, [], [], c, env, funcs);
     }
   }
   return none;
 }
 
-function call_bound_vars(fd: ast.FuncDecl, c: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): string[] {
-  let binds = parser.full_ret_binds(fd, c.args, env, funcs, fd.all_type_params);
+// The parameters of fd from the index `from`, with the type variables that
+// the arguments of the call c bind. A fold of a method does not list the type
+// parameters that stay erased, so the spelled parameters give the variables.
+// `rvars` and `rcts` are the type arguments of the receiver.
+function call_bound_params(fd: ast.FuncDecl, from: i32, rvars: string[], rcts: string[], c: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): string[] {
+  let vars = fd.all_type_params;
+  for p in fd.params {
+    vars = parser.type_str_vars(parser.param_spelling(p), vars);
+  }
+  let binds = parser.full_ret_binds(fd, c.args, env, funcs, vars);
   let cts: string[] = [];
-  for v in fd.all_type_params {
+  for v in vars {
     if (binds.elook(v).len() > 0) {
       cts = cts.append(binds.elook(v));
     } else {
       cts = cts.append(v);
     }
   }
-  return cts;
+  let out: string[] = [];
+  for i in from..fd.params.len() {
+    out = out.append(parser.subst_ty(parser.subst_ty(parser.param_spelling(fd.params[i]), rvars, rcts), vars, cts));
+  }
+  return out;
 }
 
 function has_free_decl(funcs: parser.MFns, name: string): boolean {
@@ -190,14 +165,46 @@ function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: p
           rcts = rcts.append(rb.elook(v));
         }
       }
-      let out: string[] = [];
-      for p in fd.params {
-        out = out.append(parser.subst_ty(parser.subst_ty(parser.param_spelling(p), rvars, rcts), fd.all_type_params, call_bound_vars(fd, c, env, funcs)));
-      }
-      return out;
+      return call_bound_params(fd, 0, rvars, rcts, c, env, funcs);
     }
   }
   return none;
+}
+
+// The free function that holds the body of the method `field` for a receiver
+// of the type `rt`, or -1. Its first parameter is the receiver.
+function folded_method_at(rt: string, field: string, funcs: parser.MFns): i32 {
+  let concrete = parser.concrete_array_method_at(funcs, rt, field);
+  if (concrete >= 0) {
+    return concrete;
+  }
+  if (parser.array_method_element(rt).len() > 0) {
+    return parser.bg_find(funcs, parser.generic_array_method_name(rt, field));
+  }
+  if (rt.starts_with("Map[")) {
+    return parser.bg_find(funcs, "__mapm_" + field);
+  }
+  if (!parser.smm_any(funcs, field)) {
+    return -1;
+  }
+  let base = parser.fold_base(rt, field, funcs);
+  if (base.len() == 0) {
+    return -1;
+  }
+  return parser.bg_find(funcs, parser.smm_name(base, field));
+}
+
+function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: parser.MEnv, funcs: parser.MFns): string[] {
+  let at = folded_method_at(parser.mono_infer(fa.obj, env, funcs), fa.field, funcs);
+  if (at < 0) {
+    return [];
+  }
+  let fd = funcs.decls[at];
+  let raw: ast.Expr[] = [fa.obj];
+  for arg in c.args {
+    raw = raw.append(arg);
+  }
+  return call_bound_params(fd, 1, [], [], ast.ExprCall { ...c, args: raw }, env, funcs);
 }
 
 // The parameters of the builtin append, with and swap of an array. The stored
@@ -267,7 +274,7 @@ function mono_args_spelled(c: ast.ExprCall, pspell: string[], env: parser.MEnv, 
   let cur = ins;
   for i in 0..c.args.len() {
     let ra = RExpr { rexpr: c.args[i], rins: cur };
-    if (i < pspell.len() && arg_wants_expected(c.args[i], env, funcs) && (parser.type_str_vars(pspell[i], []).len() == 0 || generic_fn_value_name(c.args[i], env, funcs).len() > 0)) {
+    if (i < pspell.len() && arg_wants_expected(c.args[i], env, funcs) && (parser.type_str_vars(pspell[i], []).len() == 0 || parser.generic_fn_value_name(c.args[i], env, funcs).len() > 0)) {
       ra = mono_call_expected(c.args[i], pspell[i], env, funcs, cur);
     } else {
       ra = mono_expr(c.args[i], env, funcs, cur);
@@ -288,7 +295,7 @@ function call_args_want_expected(c: ast.ExprCall, env: parser.MEnv, funcs: parse
 }
 
 function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): boolean {
-  if (generic_fn_value_name(a, env, funcs).len() > 0) {
+  if (parser.generic_fn_value_name(a, env, funcs).len() > 0) {
     return true;
   }
   if let ast.ExprCall(ac) = a {
@@ -780,7 +787,7 @@ function mono_associated_call(c: ast.ExprCall, owner: string, field: string, exp
 }
 
 function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
-  if (generic_fn_value_name(e, env, funcs).len() > 0) {
+  if (parser.generic_fn_value_name(e, env, funcs).len() > 0) {
     return mono_fn_value(e, expected, env, funcs, ins);
   }
   if (expected.len() > 0) {
@@ -1998,7 +2005,7 @@ function lane_map_key(amn: string, elem: string, c: ast.ExprCall, env: parser.ME
   let ast.ExprIdent(kid) = c.args[0] else {
     return "";
   };
-  let kn = generic_fn_value_name(c.args[0], env, funcs);
+  let kn = parser.generic_fn_value_name(c.args[0], env, funcs);
   if (kn.len() == 0 || kn != kid.name) {
     return "";
   }

@@ -1,0 +1,7 @@
+pub struct Grow[T] { next: Option[Grow[(T, T)]] }
+
+pub enum Tree[T] { Leaf, Node(Tree[T[]]) }
+
+pub function run(): i32 {
+  return 1;
+}

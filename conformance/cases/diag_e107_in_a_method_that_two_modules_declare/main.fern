@@ -1,0 +1,9 @@
+// An E107 gives a method its bare name when two modules declare the name.
+
+import "./first";
+import "./second";
+
+function main(): void {
+  print(first.run());
+  print(second.run());
+}

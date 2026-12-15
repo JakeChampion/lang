@@ -1,0 +1,78 @@
+struct W { v: i32 }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function first[A, B](a: A, b: B): A {
+  return a;
+}
+
+function pair[A, B](a: A, b: B): (A, B) {
+  return (a, b);
+}
+
+function (xs: i32[]) apply(f: (i32) => i32): i32 {
+  return f(xs[0]);
+}
+
+function (xs: i32[]) both(f: (i32, string) => i32): i32 {
+  return f(xs[1], "s");
+}
+
+function (xs: string[]) join_with(sep: string, f: (string) => string): string {
+  return f(xs[0]) + sep + f(xs[1]);
+}
+
+function (xs: [u8]) apply(f: (u8) => u8): u8 {
+  return f(xs[0]);
+}
+
+function (xs: T[]) convert[U](f: (T) => U): U {
+  return f(xs[0]);
+}
+
+function (xs: T[]) same(f: (T) => T): T {
+  return f(xs[1]);
+}
+
+function (xs: T[]) joined[R](f: (T, T) => R): R {
+  return f(xs[0], xs[1]);
+}
+
+function (xs: [T]) convert[U](f: (T) => U): U {
+  return f(xs[1]);
+}
+
+function (xs: [T]) same(f: (T) => T): T {
+  return f(xs[0]);
+}
+
+function (w: W) apply(f: (i32) => i32): i32 {
+  return f(w.v);
+}
+
+function (t: (i32, string)) apply(f: (string) => string): string {
+  return f(t.1);
+}
+
+function main(): i32 {
+  print([7, 2].apply(id));
+  let xs = [8, 3];
+  print(xs.apply(id));
+  print(xs.both(first));
+  let words: string[] = ["left", "right"];
+  print(words.join_with("-", id));
+  let source: string = "az";
+  print(source.as_bytes().apply(id) as i32);
+  print(xs.convert(id));
+  print(words.convert(id));
+  print(words.same(id));
+  let joined = xs.joined(pair);
+  print(joined.0 + joined.1);
+  print(source.as_bytes().convert(id) as i32);
+  print(source.as_bytes().same(id) as i32);
+  print(W { v: 5 }.apply(id));
+  print((1, "tuple").apply(id));
+  return 0;
+}

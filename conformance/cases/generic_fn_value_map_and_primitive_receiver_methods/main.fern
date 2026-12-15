@@ -1,0 +1,56 @@
+import "core/map";
+
+function id[T](x: T): T {
+  return x;
+}
+
+function first[A, B](a: A, b: B): A {
+  return a;
+}
+
+function (m: Map[string, i32]) apply(f: (i32) => i32): i32 {
+  return f(m.get_or("a", 0));
+}
+
+function (m: Map[K, V]) read(k: K, d: V, f: (V) => V): V {
+  return f(m.get_or(k, d));
+}
+
+function (n: i32) apply(f: (i32) => i32): i32 {
+  return f(n);
+}
+
+function (n: i32) both(f: (i32, string) => i32): i32 {
+  return f(n, "s");
+}
+
+function (t: string) apply(f: (string) => string): string {
+  return f(t);
+}
+
+function (b: boolean) apply(f: (boolean) => boolean): boolean {
+  return f(b);
+}
+
+function (x: f64) apply(f: (f64) => f64): f64 {
+  return f(x);
+}
+
+function main(): i32 {
+  let m: Map[string, i32] = map_new(0);
+  m = m.insert("a", 5);
+  print(m.apply(id));
+  print(m.read("a", 0, id));
+  let names: Map[i32, string] = map_new(0);
+  names = names.insert(1, "one");
+  print(names.read(2, "none", id));
+  let n = 7;
+  print(n.apply(id));
+  print(n.both(first));
+  let text: string = "text";
+  print(text.apply(id));
+  print(true.apply(id));
+  let x = 1.5;
+  print(x.apply(id));
+  return 0;
+}

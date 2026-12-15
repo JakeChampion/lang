@@ -1,0 +1,2 @@
+lib.fern:1:5: error[E107]: generic struct "lib.Grow" has no last instance: field "next" gives the type parameter "T" a larger type each time
+lib.fern:3:5: error[E107]: generic enum "lib.Tree" has no last instance: variant "Node" gives the type parameter "T" a larger type each time

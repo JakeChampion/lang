@@ -264,12 +264,27 @@ func runFixtureWasm(t *testing.T, mainPath, stdin string) (string, int) {
 }
 
 func runFixtureCompileError(mainPath string) (string, bool) {
-	render := func(err error) string {
-		src, rerr := os.ReadFile(mainPath)
+	renderOne := func(err error) string {
+		path := mainPath
+		if f, ok := err.(diag.Filed); ok && f.File() != "" {
+			path = f.File()
+		}
+		src, rerr := os.ReadFile(path)
 		if rerr != nil {
 			return err.Error()
 		}
-		return diag.Format(mainPath, string(src), err)
+		return diag.Format(path, string(src), err)
+	}
+	render := func(err error) string {
+		errs, ok := err.(diag.Errors)
+		if !ok {
+			return renderOne(err)
+		}
+		parts := make([]string, len(errs))
+		for i, e := range errs {
+			parts[i] = renderOne(e)
+		}
+		return strings.Join(parts, "\n")
 	}
 	if err := fixtureFrontEnd(mainPath); err != nil {
 		return render(err), true
