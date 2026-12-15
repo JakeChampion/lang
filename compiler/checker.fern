@@ -46252,6 +46252,15 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
   return st;
 }
 
+function any_ctor_literal(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (lit_ctor_literal(e, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // lit_ctor_literal is true for a variant constructor call of literals, such
 // as `Some(250)`.
 function lit_ctor_literal(e: ast.Expr, s: Scope): boolean {
@@ -47618,9 +47627,33 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
     }
   }
   if (name.len() == 0) {
+    name = gcall_result_base(fa.obj, s);
+  }
+  if (name.len() == 0) {
     return None;
   }
   return s.lookup_method(fa.field, name);
+}
+
+// gcall_result_base is the generic type that the signature of the call e
+// returns, such as `Box` for `b.me()` with `me(): Box[T]`. A literal local
+// receiver has no checked type in the literal pass, so its signature names
+// the type.
+function gcall_result_base(e: ast.Expr, s: Scope): string {
+  let ast.ExprCall(c) = e else {
+    return "";
+  };
+  if (parser.is_value_block(c)) {
+    return "";
+  }
+  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+    return "";
+  };
+  let r = sig_ret_ref(sig);
+  if (r.is_tuple || r.is_fn || r.array_depth > 0 || r.args.len() == 0) {
+    return "";
+  }
+  return r.base;
 }
 
 // method_view_sig is the signature of a gcall_view call of msig: the
@@ -47658,7 +47691,7 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
       found = true;
     } else if (lit_func_param(sig, k, tp) && lit_func_group(c.args[k], s) >= 0) {
       found = true;
-    } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s)) {
+    } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
       found = true;
     } else if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
       return false;
@@ -47666,6 +47699,116 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
     k += 1;
   }
   return found;
+}
+
+// lit_part_call is true when argument e of parameter k of sig is an open
+// generic call, and the parameter names tp in a part, such as `mk(250)` for
+// the parameter `b: Box[T]`.
+function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
+  return lit_part_param(sig, k, tp) && lit_plain_call(e) && gcall_open_result(e, s);
+}
+
+// lit_part_place is true when argument e of parameter k of sig is a local, a
+// part of one or a call that lit_marked_call accepts, and the parameter names
+// tp in a part.
+function lit_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
+  return lit_part_param(sig, k, tp) && (lit_local_place(e) || lit_marked_call(e, s));
+}
+
+function lit_local_place(e: ast.Expr): boolean {
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  return lit_field_or_index(e);
+}
+
+// lit_marked_call is true for a generic call where an argument gives a type
+// parameter of the result, and that argument holds literal markers, such as
+// `b.me()` after `let b = Box { v: [250, 1] };`.
+function lit_marked_call(e: ast.Expr, s: Scope): boolean {
+  if (!lit_plain_call(e)) {
+    return false;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let ret = sig_ret_ref(sig);
+  for tp in sig_type_params(sig) {
+    if (!type_ref_names_any(ret, [tp])) {
+      continue;
+    }
+    for k in 0..sig.param_type_names.len().min(v.args.len()) {
+      if (!lit_func_param(sig, k, tp) && type_ref_names_any(sig_param_ref(sig, k), [tp]) && lit_marked_arg(v.args[k], s)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function lit_marked_arg(e: ast.Expr, s: Scope): boolean {
+  if (lit_local_place(e)) {
+    return !lit_free(lit_struct_marked(lit_place_type(e, s)));
+  }
+  return lit_marked_call(e, s);
+}
+
+// gcall_open_result is true for a generic call whose result type names a
+// type parameter that only literals bind, such as `mk(250)` or `bid(b)` for
+// a struct local b of literals.
+function gcall_open_result(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let ret = sig_ret_ref(sig);
+  for tp in sig_type_params(sig) {
+    if (type_ref_names_any(ret, [tp]) && lit_bound_typevar(sig, v, tp, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// lit_part_demand demands of argument k of c its parameter type, with w in
+// place of tp, when the parameter names tp in a part. The argument is a
+// constructor call of literals, an open generic call or a place of a local,
+// such as `Some(250)` for `o: Option[T]`, or `mk(250)` or `b` for `b: Box[T]`.
+function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let e = c.args[k];
+  let want = type_from_ref_subst(sig_param_ref(sig, k), [tp], [w], s.type_names());
+  if (lit_part_param(sig, k, tp) && lit_ctor_literal(e, s)) {
+    return lit_ctor_dest_literals(e, want, s, st);
+  }
+  if (!lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s)) {
+    return st;
+  }
+  return lit_demand(e, want, s, st);
+}
+
+// sig_type_params is the type parameters of sig, in both the spelling of
+// its parameter types and the spelling of its declaration.
+function sig_type_params(sig: FuncSig): string[] {
+  let out = sig.type_params;
+  for tp in sig.all_type_params {
+    if (!util.has_str(out, tp)) {
+      out = out.append(tp);
+    }
+  }
+  return out;
+}
+
+// lit_part_param is true when parameter k of sig names tp in a part, such as
+// `b: Box[T]`.
+function lit_part_param(sig: FuncSig, k: i32, tp: string): boolean {
+  return k < sig.param_type_names.len() && sig.param_type_names[k] != tp && !lit_func_param(sig, k, tp) && type_ref_names_any(sig_param_ref(sig, k), [tp]);
 }
 
 // lit_open_arg is true for an argument whose type is still open: a literal
@@ -47961,6 +48104,8 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       st = lit_ctor_dest_literals(c.args[k], w, s, st);
     } else if (sig.param_type_names[k] == tp) {
       st = lit_demand(c.args[k], w, s, st);
+    } else {
+      st = lit_part_demand(c, sig, k, tp, w, s, st);
     }
   }
   return st;
@@ -48016,6 +48161,7 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
       if (lids.len() > 0) {
         out = lit_fix(next, lids, w);
       }
+      out = lit_part_demand(c, sig, k, tp, w, s, out);
     }
     k += 1;
   }
@@ -48202,12 +48348,15 @@ function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 // lit_typed_receiver gives a literal receiver the type that a typed argument
 // gives a type parameter of the receiver, such as `u8[]` for `xs` in
 // `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): boolean => a > 3)`.
+// The receiver can also be a constructor call of literals, such as
+// `Some(250).or_else(y)`.
 function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprFieldAccess(fa) = c.callee else {
     return st;
   };
-  let recv = lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st);
-  let marked = lit_marked(recv);
+  let ctor = lit_ctor_literal(fa.obj, s);
+  let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
+  let marked = ctor || lit_marked(recv);
   if let typeinfo.TypeStruct(rs) = recv {
     for arg in rs.args {
       marked = marked || lit_marked(arg);
@@ -48249,7 +48398,11 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (tps.len() == 0) {
     return st;
   }
-  return lit_demand(fa.obj, type_from_ref_subst(rref, tps, types, s.type_names()), s, st);
+  let want = type_from_ref_subst(rref, tps, types, s.type_names());
+  if (ctor) {
+    return lit_ctor_dest_literals(fa.obj, want, s, st);
+  }
+  return lit_demand(fa.obj, want, s, st);
 }
 
 // settled_literal is the type an untyped literal settles to by default.
@@ -48296,10 +48449,14 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       pts = variant_payload_types(c, s);
     }
     gwants = gcall_arg_wants(c, s, out);
+  } else if (any_ctor_literal(c.args, ks)) {
+    gwants = gcall_arg_wants(c, s, out);
   }
   out = lit_settled_whole_args(c, s, out);
   for i in 0..c.args.len() {
-    if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s)))) {
+    if (i < gwants.len() && settled_type(gwants[i]) && lit_ctor_literal(c.args[i], s)) {
+      out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
+    } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s)))) {
       out = lit_demand(c.args[i], gwants[i], s, out);
     } else if (i < pts.len()) {
       out = lit_demand(c.args[i], pts[i], s, out);
@@ -48333,9 +48490,38 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
         want = gcall_typed_arg(c, sig, sig.param_type_names[k], s, ts);
       }
     }
+    if (is_unknown(want) && k < sig.param_type_names.len()) {
+      want = gcall_part_want(c, sig, k, wn, wt, s, ts);
+    }
     out = out.append(want);
   }
   return out;
+}
+
+// gcall_part_want is the type of parameter k of sig when the parameter names
+// type parameters in parts, and a written type argument or a typed argument
+// decides each of them, such as `Opt[u8]` for `o: Opt[T]` with `d: T` and a
+// u8 local for d.
+function gcall_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, wn: string[], wt: typeinfo.Type[], s: Scope, ts: Scope): typeinfo.Type {
+  let none = t_unknown("no typed argument");
+  let names: string[] = [];
+  let types: typeinfo.Type[] = [];
+  for tp in sig_type_params(sig) {
+    if (!lit_part_param(sig, k, tp)) {
+      continue;
+    }
+    let wi = util.index_of_str(wn, tp);
+    let decided = if (wi >= 0) { wt[wi] } else { gcall_typed_arg(c, sig, tp, s, ts) };
+    if (!settled_type(decided)) {
+      return none;
+    }
+    names = names.append(tp);
+    types = types.append(decided);
+  }
+  if (names.len() == 0) {
+    return none;
+  }
+  return type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names());
 }
 
 // lit_typed_lambda_results gives the result group of each lambda argument of
@@ -48456,7 +48642,7 @@ function typed_place(e: ast.Expr): boolean {
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s)) {
+    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       if (settled_number(at) || settled_type(at) && typed_place(c.args[k])) {
         return at;
