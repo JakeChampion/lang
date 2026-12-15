@@ -14582,6 +14582,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		methodSubResult := ft.Result
+		declaredFt := ft
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.TypeArgs) > 0 &&
 			strings.HasPrefix(id.Name, "__method_") && !c.receiverArgsCapture(id.Name, n.TypeArgs) {
 			rest := id.Name[len("__method_"):]
@@ -14639,6 +14640,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
 		recvRefused := false
+		// A type parameter that only a refused argument binds has its report
+		// in the error of that argument.
+		refusedParams := map[string]bool{}
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -14760,6 +14764,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			c.elemHint = nil
+			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
+				if decided := c.decideLitReceiver(n, genericFn, declaredFt, ft, i, at, sub); decided != nil {
+					ft = decided
+				}
+			}
 			argTypes[i] = at
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
@@ -14800,6 +14809,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
 						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
+						for _, tp := range genericFn.TypeParams {
+							if typeMentionsParam(expected, tp) {
+								refusedParams[tp] = true
+							}
+						}
 					}
 				} else if recvWidth {
 				} else if !c.argOK(&n.Args[i], expected, at, own) {
@@ -14869,7 +14883,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.errArgMismatch(n, d.i, recvIsArg0, want, ast.ArrayType{})
 				}
 			}
-			if c.openCallLet == n && !recvRefused {
+			if c.openCallLet == n && !recvRefused && len(refusedParams) == 0 {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -14895,7 +14909,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
 			if !recvRefused {
-				c.errUninferredParams(n, genericFn, sub)
+				inferred := maps.Clone(sub)
+				for tp := range refusedParams {
+					if _, ok := inferred[tp]; !ok {
+						inferred[tp] = ast.ParamType{Name: tp}
+					}
+				}
+				c.errUninferredParams(n, genericFn, inferred)
 			}
 			return nil
 		}

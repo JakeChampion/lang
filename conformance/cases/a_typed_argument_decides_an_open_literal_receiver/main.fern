@@ -1,0 +1,47 @@
+struct Box[T] { v: T }
+
+function (self: Box[T]) conv[U](f: (T) => U): U {
+  return f(self.v);
+}
+
+function (self: Box[T]) same(o: T): boolean {
+  return true;
+}
+
+function (xs: T[]) has(v: T): boolean {
+  return xs.len() > 0;
+}
+
+function (xs: T[]) mapped[U](f: (T) => U): U[] {
+  let out: U[] = [];
+  for x in xs {
+    out = out.append(f(x));
+  }
+  return out;
+}
+
+function main(): void {
+  let xs = [250, 1];
+  let y: u8 = 1;
+  print(xs.has(y));
+  print(xs[0] + 10);
+  let zs = [250, 1];
+  let ys = zs.mapped((a: u8): u8 => a + 10);
+  print(ys[0]);
+  print(zs[0] + 10);
+  let ws = [250, 1];
+  let g = (a: u8): boolean => a > 3;
+  print(ws.mapped(g).len());
+  print(ws[1] + 255);
+  let b = Box { v: 250 };
+  print(b.conv((x: u8): u8 => x + 10));
+  print(b.v + 10);
+  let c = Box { v: 250 };
+  let k: u8 = 3;
+  print(c.same(k));
+  print(c.v + 10);
+  let fs = [2.5, 1.5];
+  let h: f32 = 0.5;
+  print(fs.has(h));
+  print(fs[0] / 3.0);
+}

@@ -5949,13 +5949,31 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   let pref = sig_param_ref(sig, ai);
   let want = type_from_ref_subst(pref, wn, wt, s.type_names());
   if (type_contains_unknown(want)) {
-    return none;
+    return open_func_arg_diags(sig, c, ai, at, want, wn, wt);
   }
   let out = int_dest_range_diags(c.args[ai], want);
   if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, s)) {
     out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(want) + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai])));
   }
   return out;
+}
+
+// open_func_arg_diags is the E038 for an argument that is not a function
+// where the parameter is a function type that still names an open type
+// parameter, such as `2` for `g: (T) => U`.
+function open_func_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, want: typeinfo.Type, wn: string[], wt: typeinfo.Type[]): util.Diag[] {
+  let none: util.Diag[] = [];
+  let typeinfo.TypeFunc(_) = want else {
+    return none;
+  };
+  if (is_unknown(at) || is_type_variable(at)) {
+    return none;
+  }
+  if let typeinfo.TypeFunc(_) = at {
+    return none;
+  }
+  let spelled = parser.subst_ty(sig.param_type_names[ai], wn, wt.map((t: typeinfo.Type): string => typeinfo.spelling(t)));
+  return [dg_at("E038", arg_subject(c, ai + 1) + ": expected " + spelled + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai]))];
 }
 
 // vec_arg_diags is the E038 for an argument that is none of the lane types a
@@ -5998,6 +6016,17 @@ function call_literal_binding_types(sig: FuncSig, c: ast.ExprCall, s: Scope, bn:
 function elemless_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return is_unknown(a.elem);
+  }
+  return false;
+}
+
+// has_code_from is true when a diagnostic at or after index `from` of `ds`
+// has the code `code`.
+function has_code_from(ds: util.Diag[], from: i32, code: string): boolean {
+  for i in from..ds.len() {
+    if (ds[i].code == code) {
+      return true;
+    }
   }
   return false;
 }
@@ -6116,8 +6145,8 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
     ast.ExprIdent(id) => {
       return !s.is_bound(id.name) && generic_unit_variant(id.name, s);
     },
-    ast.ExprLambda(lm) => {
-      return lm.use_infer && lm.params.len() > 0 && lm.params[0].type_name.len() == 0;
+    ast.ExprLambda(_) => {
+      return is_use_infer(e);
     },
     ast.ExprCall(c) => {
       return ctor_pins_nothing(c, s);
@@ -16695,7 +16724,9 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   if (!arity_matches) {
     out = out.append(dg_at("E004", util.arity_message(call_subject(c), sig.param_types.len(), c.args.len(), "argument"), c.line, c.col));
   } else {
+    let refused: string[] = [];
     for ai in 0..c.args.len() {
+      let before = out.len();
       let at = check_expr(c.args[ai], s);
       out = util.append_diags(out, int_dest_range_diags(c.args[ai], sig.param_types[ai]));
       let bound_checked = param_has_bindings(sig, ai, cbn);
@@ -16708,11 +16739,15 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
       out = util.append_diags(out, array_elem_check(array_elem_type_of(sig.param_types[ai]), c.args[ai], s));
+      let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
+      if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038"))) {
+        refused = parser.type_str_vars(sig.param_type_names[ai], refused);
+      }
     }
     if (sig.all_type_params.len() > 0) {
       out = util.append_diags(out, call_bound_diags(sig.type_params, sig.type_bounds, sig.module, util.demangle(sig.name), cbn, cbt, s, c.line, c.col));
       out = util.append_diags(out, bound_arg_diags(sig, c, cbn, inferred_types, s));
-      out = util.append_diags(out, uninferred_call_diags(sig, c, cbn, id.name, s, dest));
+      out = util.append_diags(out, uninferred_call_diags(sig, c, util.append_all(cbn, refused), id.name, s, dest));
     }
   }
   return out;
@@ -39182,22 +39217,12 @@ function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
   if (c.args.len() == 0) {
     return out;
   }
-  let infer = false;
-  let line = c.line;
-  let col = c.col;
-  match (c.args[c.args.len() - 1]) {
-    ast.ExprLambda(lm) => {
-      if (lm.use_infer && lm.params.len() > 0 && lm.params[0].type_name.len() == 0) {
-        infer = true;
-        line = lm.line;
-        col = lm.col;
-      }
-    },
-    _ => {}
-  }
-  if (!infer) {
+  let last_arg = c.args[c.args.len() - 1];
+  if (!is_use_infer(last_arg)) {
     return out;
   }
+  let line = expr_line(last_arg);
+  let col = expr_col(last_arg);
   let callee_name = "";
   match (c.callee) {
     ast.ExprIdent(id) => {
@@ -39219,7 +39244,7 @@ function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
       out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s last parameter isn't a function — add an explicit `: TYPE` annotation", line, col));
     } else if (use_callback_empty(sig)) {
       out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s callback takes no arguments — there's nothing to bind", line, col));
-    } else if (sig.all_type_params.len() > 0 && is_unknown(use_binding_type(c, cur))) {
+    } else if (use_binding_open(c, sig, cur)) {
       out = out.append(dg_at("E032", "use: could not infer binding type for \"" + callee_name + "\" from its arguments — add an explicit `: TYPE` annotation", line, col));
       let expected = "fn";
       if (last < sig.param_type_names.len()) {
@@ -39253,6 +39278,30 @@ function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
   return out;
 }
 
+// is_use_infer is true for the callback of a `use` statement whose binding
+// has no written type.
+function is_use_infer(e: ast.Expr): boolean {
+  if let ast.ExprLambda(lm) = e {
+    return lm.use_infer && lm.params.len() > 0 && lm.params[0].type_name.len() == 0;
+  }
+  return false;
+}
+
+// use_binding_open is true when a generic callee leaves the binding type of a
+// `use` callback open.
+function use_binding_open(c: ast.ExprCall, sig: FuncSig, s: Scope): boolean {
+  return sig.all_type_params.len() > 0 && is_unknown(use_binding_type(c, s));
+}
+
+// use_callback_refused is true when e032_call_check refuses the callback of
+// this `use` call with E038.
+function use_callback_refused(c: ast.ExprCall, sig: FuncSig, s: Scope): boolean {
+  if (c.args.len() == 0 || !is_use_infer(c.args[c.args.len() - 1]) || sig.param_types.len() == 0) {
+    return false;
+  }
+  return is_func_type(sig.param_types[sig.param_types.len() - 1]) && !use_callback_empty(sig) && use_binding_open(c, sig, s);
+}
+
 function use_callback_empty(sig: FuncSig): boolean {
   if (sig.param_types.len() > 0) {
     if let typeinfo.TypeFunc(f) = sig.param_types[sig.param_types.len() - 1] {
@@ -39263,10 +39312,8 @@ function use_callback_empty(sig: FuncSig): boolean {
 }
 
 function argument_type_label(e: ast.Expr, t: typeinfo.Type, s: Scope): string {
-  if let ast.ExprLambda(lm) = e {
-    if (lm.use_infer && lm.params.len() > 0 && lm.params[0].type_name.len() == 0) {
-      return use_callback_label(e, s);
-    }
+  if (is_use_infer(e)) {
+    return use_callback_label(e, s);
   }
   return type_label(t);
 }
@@ -48075,6 +48122,59 @@ function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   return st;
 }
 
+// lit_typed_receiver gives a literal receiver the type that a typed argument
+// gives a type parameter of the receiver, such as `u8[]` for `xs` in
+// `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): boolean => a > 3)`.
+function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return st;
+  };
+  let recv = lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st);
+  let marked = lit_marked(recv);
+  if let typeinfo.TypeStruct(rs) = recv {
+    for arg in rs.args {
+      marked = marked || lit_marked(arg);
+    }
+  }
+  if (!marked) {
+    return st;
+  }
+  let found: Option[MethodSig] = None;
+  if let typeinfo.TypeArray(a) = recv {
+    found = array_method_sig(s, fa.field, a.view);
+  } else if (cmp_method_receiver(recv).len() > 0) {
+    found = s.lookup_method(fa.field, cmp_method_receiver(recv));
+  }
+  let Some(ms) = found else {
+    return st;
+  };
+  if (c.args.len() != ms.param_type_names.len()) {
+    return st;
+  }
+  let rref = parser.parse_type_ref(ms.receiver_type);
+  let tps = ref_type_vars(rref, ms.all_type_params, s, []);
+  let ts = lit_typed_scope(s, st);
+  let bn: string[] = [];
+  let bt: typeinfo.Type[] = [];
+  for k in 0..c.args.len() {
+    let (n2, t2) = gc_bind_param(parser.parse_type_ref(ms.param_type_names[k]), check_expr(c.args[k], ts), tps, s.type_names(), bn, bt);
+    bn = n2;
+    bt = t2;
+  }
+  let types: typeinfo.Type[] = [];
+  for tp in tps {
+    let bi = util.index_of_str(bn, tp);
+    if (bi < 0 || !settled_number(bt[bi])) {
+      return st;
+    }
+    types = types.append(bt[bi]);
+  }
+  if (tps.len() == 0) {
+    return st;
+  }
+  return lit_demand(fa.obj, type_from_ref_subst(rref, tps, types, s.type_names()), s, st);
+}
+
 // settled_literal is the type an untyped literal settles to by default.
 function settled_literal(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeI32(i) = t {
@@ -48100,7 +48200,7 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 // lit_call_payload is lit_call, where payload, when it is not empty, gives
 // the payload types of a variant constructor call.
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
-  let out = lit_init(c.callee, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st)));
+  let out = lit_init(c.callee, s, lit_typed_receiver(c, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st))));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
   let reads = false;
   let ks = lit_keyed(s, out);

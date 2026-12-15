@@ -2796,6 +2796,52 @@ func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Typ
 	call.TypeArgs = typeArgs
 }
 
+// decideLitReceiver gives an open literal receiver the type that a typed
+// argument gives a type parameter of the receiver, such as the u8 of `y` in
+// `xs.has(y)` for `let xs = [250, 1];`. It returns the signature with that
+// type, or nil when the argument decides nothing.
+func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft *ast.FuncType, i int, at ast.Type, sub map[string]ast.Type) *ast.FuncType {
+	if fn == nil || sub == nil || i >= len(declared.Params) || len(n.Args) == 0 {
+		return nil
+	}
+	probe := map[string]ast.Type{}
+	if !c.unifyType(declared.Params[i], at, probe) {
+		return nil
+	}
+	want := map[string]ast.Type{}
+	for tp, t := range probe {
+		if isPolymorphicNumeric(sub[tp]) && settledNumeric(t) {
+			want[tp] = t
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	recv := substituteType(substituteType(declared.Params[0], want), sub)
+	if containsParamType(recv) {
+		return nil
+	}
+	c.settleNumeric(n.Args[0], recv)
+	for tp, t := range want {
+		sub[tp] = t
+	}
+	if ft == declared {
+		return nil
+	}
+	id, _ := n.Callee.(*ast.Ident)
+	own := map[string]ast.Type{}
+	for _, tp := range fn.TypeParams {
+		if t, ok := sub[tp]; ok && id != nil && c.receiverDeclares(id.Name, tp) {
+			own[tp] = t
+		}
+	}
+	params := make([]ast.Type, len(declared.Params))
+	for k, p := range declared.Params {
+		params[k] = substituteType(p, own)
+	}
+	return &ast.FuncType{Params: params, ParamOwn: ft.ParamOwn, ResultOwn: ft.ResultOwn, Result: substituteType(declared.Result, own)}
+}
+
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
 	ll := c.litReceiverLocal(recv, t)
 	if ll == nil || ll.fixed {
