@@ -1,0 +1,64 @@
+// A local or an operand that a generic call result gives follows a later
+// use when a call in an argument or in the receiver binds the type parameter.
+
+struct Box[T] {
+  v: T[],
+}
+
+struct Wrap[T] {
+  v: T,
+}
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function (b: Box[T]) first(): T {
+  return b.v[0];
+}
+
+function get2[T](b: Box[T]): T {
+  return b.v[0];
+}
+
+function wrap[T](x: T): Wrap[T] {
+  return Wrap { v: x };
+}
+
+function (b: Wrap[T]) get(): T {
+  return b.v;
+}
+
+function two[T](x: T): (T, i32) {
+  return (x, 1);
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let a = of2([250, 1]).first();
+  let u: u8 = a;
+  print(u + 5);
+  let b = get2(of2([200, 3]));
+  let v: u8 = b;
+  print(v + 55);
+  let c = wrap(240).get();
+  let k: u8 = c;
+  print(k + 15);
+  let d = of2([249, 1]).first() + 1;
+  let m: u8 = d;
+  print(m + 5);
+  let e = two(250).0 + 1;
+  let n: u8 = e;
+  print(n + 4);
+  let f = id(two(245).0);
+  let h: u8 = f;
+  print(h + 10);
+  let g = of2([5000000000, 1]).first() + 1;
+  print(g);
+  let q = of2([3, 1]).first() * 2;
+  print(q);
+  return 0;
+}

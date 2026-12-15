@@ -45810,6 +45810,10 @@ const LIT_RANGE_SITE: i32 = 3;
 // The literal result of a lambda argument, at the position of the lambda.
 const LIT_LAMBDA_RESULT: i32 = 4;
 
+// The literal result of an open generic call in a literal tree, or of a
+// field of one, at the position of the call or the field.
+const LIT_CALL_RESULT: i32 = 5;
+
 struct LitBindingSite { name: string, kind: i32, position: i64, range_line: i32 }
 
 struct LitBindingIndex { sites: LitBindingSite[], heads: i32[], next: i32[] }
@@ -46617,6 +46621,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
         fk = lit_element_id(e, s);
       }
       if (fk < 0) {
+        fk = lit_call_result_key(e, s);
+      }
+      if (fk < 0) {
         return (false, ids);
       }
       return (true, ids.append(fk));
@@ -46792,7 +46799,8 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
 // lit_call_local gives the type of a local that a generic call gives, such
 // as `let b = boxed(x);`, with a literal group in each place of a type
 // parameter that only literal arguments bind. A call that returns its type
-// parameter is a literal tree instead.
+// parameter is a literal tree instead, unless a call part binds it, such as
+// `w(250)` in `get1(w(250))`.
 function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a literal call local");
   if let ast.ExprIdent(id) = c.callee {
@@ -46811,7 +46819,11 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
     return (none, st, false);
   }
   if (util.has_str(sig.all_type_params, sig.ret_type_name)) {
-    return lit_call_whole(c, sig, s, st);
+    let (wt, wst, whole) = lit_call_whole(c, sig, s, st);
+    let (seed, _) = lit_call_tree(c, s, []);
+    if (whole || seed) {
+      return (wt, wst, whole);
+    }
   }
   let ret = sig_ret_ref(sig);
   let (bn, bt) = call_type_bindings(sig, c, s);
@@ -47066,6 +47078,10 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
   if (ck >= 0) {
     return (true, ids.append(ck));
   }
+  let rk = lit_call_result_key(ast.ExprCall(c), s);
+  if (rk >= 0) {
+    return (true, ids.append(rk));
+  }
   c = gcall_view(c, s);
   let Some(sig) = gcall_sig(c, s) else {
     return (false, ids);
@@ -47085,8 +47101,12 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     } else if (lit_func_param(sig, k, tp)) {
       out = out.append(lit_func_group(c.args[k], s));
     } else {
-      for g in lit_part_group(sig, k, tp, c.args[k], s) {
-        out = out.append(g);
+      let g = lit_part_group(sig, k, tp, c.args[k], s);
+      if (g.len() == 0 && lit_part_call(sig, k, tp, c.args[k], s)) {
+        return (false, ids);
+      }
+      for gk in g {
+        out = out.append(gk);
       }
     }
   }
@@ -47172,6 +47192,85 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
 // argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
   return Scope { ...s, lit_keys: st.keys };
+}
+
+function lit_call_result_site(e: ast.Expr): LitBindingSite {
+  if let ast.ExprFieldAccess(fa) = e {
+    return LitBindingSite { name: ".", kind: LIT_CALL_RESULT, position: source_position(fa.line, fa.col), range_line: 0 };
+  }
+  if let ast.ExprCall(c) = e {
+    return LitBindingSite { name: "()", kind: LIT_CALL_RESULT, position: source_position(c.line, c.col), range_line: 0 };
+  }
+  return lit_no_binding();
+}
+
+// lit_call_result_key is the group that lit_open_call_results gave to the
+// call or the field e, or -1. Those groups are the last keys, after the
+// groups without a site that the calls opened.
+function lit_call_result_key(e: ast.Expr, s: Scope): i32 {
+  let site = lit_call_result_site(e);
+  let k = s.lit_keys.len() - 1;
+  while (k >= 0 && (s.lit_keys[k].kind == LIT_CALL_RESULT || s.lit_keys[k].kind == LIT_NO_SITE)) {
+    if (lit_site_eq(s.lit_keys[k], site)) {
+      return k;
+    }
+    k -= 1;
+  }
+  return -1;
+}
+
+// lit_open_call_parts is lit_open_call_results for each operand or argument
+// of the literal tree e. A local takes a call or a field as a whole by
+// lit_call_local or lit_call_field_local instead.
+function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprUnary(u) = e {
+    return lit_open_call_results(u.operand, s, st);
+  }
+  if let ast.ExprBinary(b) = e {
+    if (!int_operand_op(b.op)) {
+      return st;
+    }
+    return lit_open_call_results(b.right, s, lit_open_call_results(b.left, s, st));
+  }
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  if let ast.ExprLambda(_) = c.callee {
+    return st;
+  }
+  let out = st;
+  for a in c.args {
+    out = lit_open_call_results(a, s, out);
+  }
+  return out;
+}
+
+// lit_open_call_results gives a group to each call or field in the literal
+// tree e that is not a literal tree itself, when lit_call_or_field_local
+// takes it and its result is one literal group. An example is `b.first()`
+// in `b.first() + 1`, with `b` a local of `of2([3, 1])`.
+function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let out = lit_open_call_parts(e, s, st);
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(_) = c.callee {
+      return st;
+    }
+  } else {
+    let ast.ExprFieldAccess(_) = e else {
+      return out;
+    };
+  }
+  let (seed, _) = lit_seed_tree(e, lit_keyed(s, out), []);
+  if (seed) {
+    return out;
+  }
+  let (t, next, found) = lit_call_or_field_local(e, s, out);
+  let g = lit_id(t);
+  if (!found || g < 0) {
+    return out;
+  }
+  let k = next.parent.len();
+  return lit_link(lit_new(next, lit_call_result_site(e)), [k, g]);
 }
 
 // lit_seed_lambda_args infers the body of each lambda argument of the call e,
@@ -47392,7 +47491,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
       return (false, [], st);
     }
   }
-  let opened = lit_seed_lambda_args(e, s, st);
+  let opened = lit_open_call_parts(e, s, lit_seed_lambda_args(e, s, st));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
   if (!seed || lit_float_mix(opened, e, ids, s)) {
     return (false, ids, st);
