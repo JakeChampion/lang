@@ -46243,7 +46243,8 @@ function lit_struct_read(e: ast.Expr, s: Scope): boolean {
 
 // lit_marked_read is true for a read of a local whose type holds an integer
 // literal, or of one of its elements, such as `bytes`, `bytes[0]` or `t.0`
-// after `let bytes = [1, 2];` or `let t = (1, 2);`. A generic call that gives
+// after `let bytes = [1, 2];` or `let t = (1, 2);`. A field of an element,
+// such as `t.0.v`, is one too. A generic call that gives
 // such a read back as its result, such as `id(bytes[0])`, is one too.
 function lit_marked_read(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprIdent(id) = e {
@@ -46253,7 +46254,10 @@ function lit_marked_read(e: ast.Expr, s: Scope): boolean {
     return lit_marked_read(ix.array, s);
   }
   if let ast.ExprFieldAccess(fa) = e {
-    return util.is_all_digits(fa.field) && lit_marked_read(fa.obj, s);
+    if let ast.ExprIdent(_) = fa.obj {
+      return util.is_all_digits(fa.field) && lit_marked_read(fa.obj, s);
+    }
+    return lit_marked_read(fa.obj, s);
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
@@ -46872,6 +46876,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       }
       let ek = lit_element_id(e, s);
       if (ek < 0) {
+        ek = lit_call_result_key(e, s);
+      }
+      if (ek < 0) {
         return (false, ids);
       }
       return (true, ids.append(ek));
@@ -47439,6 +47446,9 @@ function lit_call_result_site(e: ast.Expr): LitBindingSite {
   if let ast.ExprCall(c) = e {
     return LitBindingSite { name: "()", kind: LIT_CALL_RESULT, position: source_position(c.line, c.col), range_line: 0 };
   }
+  if let ast.ExprIndex(ix) = e {
+    return LitBindingSite { name: "[]", kind: LIT_CALL_RESULT, position: source_position(ix.line, ix.col), range_line: 0 };
+  }
   return lit_no_binding();
 }
 
@@ -47483,7 +47493,7 @@ function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   return out;
 }
 
-// lit_open_call_results gives a group to each call or field in the literal
+// lit_open_call_results gives a group to each call, field or element in the literal
 // tree e that is not a literal tree itself, when lit_call_or_field_local
 // takes it and its result is one literal group. An example is `b.first()`
 // in `b.first() + 1`, with `b` a local of `of2([3, 1])`.
@@ -47493,10 +47503,8 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     if let ast.ExprLambda(_) = c.callee {
       return st;
     }
-  } else {
-    let ast.ExprFieldAccess(_) = e else {
-      return out;
-    };
+  } else if (!lit_field_or_index(e)) {
+    return out;
   }
   let (seed, _) = lit_seed_tree(e, lit_keyed(s, out), []);
   if (seed) {
@@ -48216,6 +48224,19 @@ function lit_is_cmp(op: string): boolean {
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (lit_call_place(e, s)) {
+    let (pt, next, found) = lit_call_or_field_local(e, s, st);
+    if (found) {
+      return lit_type_demand(pt, want, next);
+    }
+  }
+  if let ast.ExprIndex(ix) = e {
+    if let typeinfo.TypeArray(_) = check_expr(ix.array, s) {
+      if (gcall_open(ix.array, s)) {
+        return lit_demand(ix.array, t_array(want), s, st);
+      }
+    }
+  }
   if let ast.ExprIdent(id) = e {
     st = lit_type_demand(s.lookup(id.name), want, st);
     if let typeinfo.TypeFunc(_) = want {
@@ -48312,7 +48333,46 @@ function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo
   if let ast.ExprFieldAccess(fa) = e {
     return lit_call_field_local(fa, s, st);
   }
+  if let ast.ExprIndex(ix) = e {
+    return lit_call_index_local(ix, s, st);
+  }
   return (t_unknown("not a literal call"), st, false);
+}
+
+// lit_call_index_local is lit_call_field_local for an element of an array
+// that a generic call gives, such as `of2([3, 1]).v[0]`.
+function lit_call_index_local(ix: ast.ExprIndex, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not an element of a literal call");
+  let (at, ast2, found) = lit_call_or_field_local(ix.array, s, st);
+  if (!found) {
+    return (none, st, false);
+  }
+  let typeinfo.TypeArray(a) = at else {
+    return (none, st, false);
+  };
+  if (is_unknown(a.elem) && lit_id(a.elem) < 0 || lit_free(a.elem)) {
+    return (none, st, false);
+  }
+  return (a.elem, ast2, true);
+}
+
+// lit_call_place is true for a field or an element of the result of an open
+// generic call, such as `of2([3, 1]).v` or `of2([3, 1]).v[0]`.
+function lit_call_place(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_call_place_root(fa.obj, s);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return lit_call_place_root(ix.array, s);
+  }
+  return false;
+}
+
+function lit_call_place_root(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && !lit_variant_ctor(c, s) && gcall_open(e, s);
+  }
+  return lit_call_place(e, s);
 }
 
 // lit_struct_marked is the struct type of a struct local of literals, with a
@@ -49121,7 +49181,7 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
 // generic call, and the parameter names tp in a part, such as `mk(250)` for
 // the parameter `b: Box[T]`.
 function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
-  return lit_part_param(sig, k, tp) && lit_plain_call(e) && gcall_open_result(e, s);
+  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s));
 }
 
 // lit_part_place is true when argument e of parameter k of sig is a local, a
@@ -49231,7 +49291,7 @@ function lit_part_param(sig: FuncSig, k: i32, tp: string): boolean {
 // tree, a generic call that literals bind, or arithmetic over them.
 function lit_open_arg(e: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(e, s, []);
-  if (seed || lit_arg_literal(e) || float_literal_tree(e) || gcall_open(e, s) && gcall_yields_typevar(e, s)) {
+  if (seed || lit_arg_literal(e) || float_literal_tree(e) || gcall_open(e, s) && gcall_yields_typevar(e, s) || lit_call_place(e, s)) {
     return true;
   }
   if let ast.ExprUnary(u) = e {
@@ -49331,10 +49391,7 @@ function lit_part_call_ids(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Sco
   if (!lit_part_call(sig, k, tp, e, s)) {
     return (none, st);
   }
-  let ast.ExprCall(ic) = e else {
-    return (none, st);
-  };
-  let (it, next, found) = lit_call_local(ic, s, st);
+  let (it, next, found) = lit_call_or_field_local(e, s, st);
   if (!found) {
     return (none, st);
   }
@@ -49663,7 +49720,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s);
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -50948,6 +51005,12 @@ function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type
       return (marked, st, true);
     }
   }
+  if (lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s)) {
+    let (ct, cst, found) = lit_call_or_field_local(e, s, st);
+    if (found) {
+      return (ct, cst, true);
+    }
+  }
   if let ast.ExprTuple(t) = e {
     return lit_composite_tuple(t, s, st);
   }
@@ -52043,8 +52106,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, ct), LitInfer { ...cst, tkeys: cst.tkeys.append(lit_var_site(v)), ttypes: cst.ttypes.append(ct) });
           }
         }
-        if let ast.ExprFieldAccess(vfa) = v.init {
-          let (ft, fst, found) = lit_call_field_local(vfa, s, st);
+        if (lit_field_or_index(v.init)) {
+          let (ft, fst, found) = lit_call_or_field_local(v.init, s, st);
           if (found) {
             return (s.bind(v.name, ft), LitInfer { ...fst, tkeys: fst.tkeys.append(lit_var_site(v)), ttypes: fst.ttypes.append(ft) });
           }
