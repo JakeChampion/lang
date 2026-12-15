@@ -700,7 +700,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			seen[tp] = true
 		}
 		c.collectFreeTypeVars(fn.Receiver.Type, &vars, seen, fn.SourceModule)
-		fn.TypeParams = append(vars, fn.TypeParams...)
+		fn.TypeParams = receiverOrdered(fn.Receiver.Type, append(vars, fn.TypeParams...))
 	}
 
 	c.consts = map[string]*ast.ConstDecl{}
@@ -4859,6 +4859,50 @@ func deriveRecvEnum(ed *ast.EnumDecl) (ast.EnumType, []string) {
 		args[i] = ast.ParamType{Name: tp}
 	}
 	return ast.EnumType{Name: ed.Name, Args: args}, ed.TypeParams
+}
+
+// receiverOrdered puts the type parameters in tps that the receiver type t
+// spells first, in the order of t, so that the type arguments of a receiver
+// such as `PMap[K: cmp.Hash, V]` bind K and V in that order.
+func receiverOrdered(t ast.Type, tps []string) []string {
+	var out []string
+	var walk func(t ast.Type)
+	add := func(name string) {
+		if slices.Contains(tps, name) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	walk = func(t ast.Type) {
+		switch x := t.(type) {
+		case ast.ParamType:
+			add(x.Name)
+		case ast.StructType:
+			add(x.Name)
+			for _, a := range x.Args {
+				walk(a)
+			}
+		case ast.EnumType:
+			add(x.Name)
+			for _, a := range x.Args {
+				walk(a)
+			}
+		case ast.ArrayType:
+			walk(x.Elem)
+		case ast.SliceType:
+			walk(x.Elem)
+		case ast.TupleType:
+			for _, e := range x.Elems {
+				walk(e)
+			}
+		}
+	}
+	walk(t)
+	for _, tp := range tps {
+		if !slices.Contains(out, tp) {
+			out = append(out, tp)
+		}
+	}
+	return out
 }
 
 func (c *checker) collectFreeTypeVars(t ast.Type, out *[]string, seen map[string]bool, src string) {

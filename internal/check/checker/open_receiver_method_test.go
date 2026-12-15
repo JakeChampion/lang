@@ -74,3 +74,34 @@ func TestWideLiteralThroughAnOpenGenericCall(t *testing.T) {
 		t.Errorf("iter chain: rejected, want accepted: %v", err)
 	}
 }
+
+// A bound on one type parameter of a receiver keeps the order of the
+// receiver type arguments, so a second call of the method on a receiver of
+// other key and value types still checks.
+func TestBoundedReceiverKeepsItsTypeArgumentOrder(t *testing.T) {
+	src := `import "core/cmp";
+enum PM[K, V] { E, L(K, V) }
+function (m: PM[K: cmp.Hash + cmp.Eq, V]) get(k: K): Option[V] {
+  match (m) {
+    PM.L(a, b) => { return Some(b); },
+    PM.E => { return None; }
+  }
+}
+function (m: PM[K, V]) put(k: K, v: V): PM[K, V] { return PM.L(k, v); }
+@derive(cmp.Eq)
+struct Co { id: i32 }
+impl cmp.Hash for Co {
+  function (self: Co) hash(): i32 { return self.id; }
+}
+function main(): i32 {
+  let c: PM[Co, i32] = PM.E;
+  let key = Co { id: 1 };
+  c = c.put(key, 3);
+  if (c.get(key) != c.get(key)) { return 1; }
+  return 0;
+}
+`
+	if err := checkModuleSource(t, src); err != nil {
+		t.Errorf("rejected, want accepted: %v", err)
+	}
+}
