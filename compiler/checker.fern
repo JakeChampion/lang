@@ -4857,6 +4857,14 @@ function element_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: Unio
   return type_assignable(from, to, unions);
 }
 
+// element_assignable for a part of a pair that has no view shift.
+function part_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
+  if let typeinfo.TypeDyn(_) = to {
+    return type_eq(from, to);
+  }
+  return shape_assignable(from, to, unions);
+}
+
 function coercible(from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
   return type_assignable(from, to, s.unions.unions) && dyn_conforms(from, to, s);
 }
@@ -5075,7 +5083,16 @@ function any_shifts_view(from: typeinfo.Type[], to: typeinfo.Type[], strings: bo
   return false;
 }
 
+// A view shift in a part of a type is a view shift of the whole type, so
+// shape_assignable does not look for one again in each part.
 function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
+  if (promotes_view(from, to) || lends_array_view(from, to)) {
+    return false;
+  }
+  return shape_assignable(from, to, unions);
+}
+
+function shape_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
   if let typeinfo.TypeNever(_) = from {
     return true;
   }
@@ -5088,10 +5105,7 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
     }
     return is_unknown(from);
   }
-  if (promotes_view(from, to) || lends_array_view(from, to)) {
-    return false;
-  }
-  if (nominal_args_clash(from, to, unions)) {
+  if (args_clash(from, to, unions, part_assignable)) {
     return false;
   }
   // nominal_args_clash above checks the arguments of one generic name, and
@@ -5106,7 +5120,7 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
           if (is_unknown(fe.elem) || is_unknown(te.elem)) {
             return true;
           }
-          return element_assignable(fe.elem, te.elem, unions);
+          return part_assignable(fe.elem, te.elem, unions);
         },
         _ => {
           return false;
@@ -5120,7 +5134,7 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
             return false;
           }
           for i in 0..te.elements.len() {
-            if (!is_unknown(fe.elements[i]) && !is_unknown(te.elements[i]) && !element_assignable(fe.elements[i], te.elements[i], unions)) {
+            if (!is_unknown(fe.elements[i]) && !is_unknown(te.elements[i]) && !part_assignable(fe.elements[i], te.elements[i], unions)) {
               return false;
             }
           }
@@ -5137,8 +5151,8 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
     typeinfo.TypeMap(tm) => {
       match (from) {
         typeinfo.TypeMap(fm) => {
-          let kok = is_unknown(fm.key) || is_unknown(tm.key) || element_assignable(fm.key, tm.key, unions);
-          let vok = is_unknown(fm.value) || is_unknown(tm.value) || element_assignable(fm.value, tm.value, unions);
+          let kok = is_unknown(fm.key) || is_unknown(tm.key) || part_assignable(fm.key, tm.key, unions);
+          let vok = is_unknown(fm.value) || is_unknown(tm.value) || part_assignable(fm.value, tm.value, unions);
           return kok && vok;
         },
         _ => {
@@ -8101,6 +8115,10 @@ function fills_unsettled_argument(from: typeinfo.Type, to: typeinfo.Type): boole
 }
 
 function nominal_args_clash(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
+  return args_clash(from, to, unions, element_assignable);
+}
+
+function args_clash(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[], fits: (typeinfo.Type, typeinfo.Type, UnionSig[]) => boolean): boolean {
   if (!same_nominal(from, to)) {
     return false;
   }
@@ -8113,7 +8131,7 @@ function nominal_args_clash(from: typeinfo.Type, to: typeinfo.Type, unions: Unio
     return fa.len() > 0;
   }
   for i in 0..fa.len() {
-    if (!is_unknown(fa[i]) && !is_unknown(ta[i]) && !element_assignable(fa[i], ta[i], unions)) {
+    if (!is_unknown(fa[i]) && !is_unknown(ta[i]) && !fits(fa[i], ta[i], unions)) {
       return true;
     }
   }
