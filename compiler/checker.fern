@@ -5282,6 +5282,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let bound = false;
   let empty = rt;
   let has_empty = false;
+  let walk = walk_call_bindings(sig, c, s);
   // As in bind_from_args, a numeric literal binds only where no other argument does.
   for tier in [0, 1, 2] {
     if (bound) {
@@ -5290,14 +5291,13 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     if (tier == 1) {
       // A typed argument whose type holds the type parameter, such as
       // `o: Option[u8]`, binds it before a literal does.
-      let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
-      let ti = util.index_of_str(tn, sig.ret_type_name);
-      if (ti >= 0) {
-        return (tt[ti], true);
+      let ti = util.index_of_str(walk.names, sig.ret_type_name);
+      if (ti >= 0 && walk.tiers[ti] == 0) {
+        return (walk.types[ti], true);
       }
     }
     for k in 0..sig.param_type_names.len() {
-      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier) {
+      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier && !walk.refused(k)) {
         let kt = check_expr(c.args[k], s);
         if (elemless_array(kt)) {
           if (!has_empty) {
@@ -5932,10 +5932,7 @@ function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, name
 }
 
 function call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
-  let (wn, wt) = written_type_bindings(sig, c, s);
-  let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
-  let (ln, lt) = bind_from_args(sig, c, s, true, tn, tt);
-  return with_bound_bindings(sig, s, tn, tt, ln, lt);
+  return walk_call_bindings(sig, c, s).settled(sig, s);
 }
 
 // with_bound_bindings adds the bindings that the trait bounds give. tn holds
@@ -5969,6 +5966,10 @@ function (w: ArgWalk) settled(sig: FuncSig, s: Scope): (string[], typeinfo.Type[
   return with_bound_bindings(sig, s, tn, tt, w.names, w.types);
 }
 
+function (w: ArgWalk) refused(ai: i32): boolean {
+  return w.label_of(ai).len() > 0;
+}
+
 function (w: ArgWalk) label_of(ai: i32): string {
   if (ai < w.labels.len()) {
     return w.labels[ai];
@@ -5997,7 +5998,7 @@ function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
       let at = check_expr(c.args[i], s);
       let tier = literal_tier(c.args[i]);
       let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
-      if (arg_refused(sig, c, i, s, whole.names, whole.types)) {
+      if (arg_refused(sig, c, i, at, s, whole.names, whole.types)) {
         let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
         if (!matched) {
           label = open_type_label(pref, sig.all_type_params, part.names, part.types, s.type_names());
@@ -6152,23 +6153,36 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
     }
     return false;
   }
+  if (same_nominal(lit, t)) {
+    let la = nominal_args(lit);
+    let ta = nominal_args(t);
+    if (la.len() != ta.len()) {
+      return false;
+    }
+    for i in 0..la.len() {
+      if (!literal_takes(la[i], ta[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
   return typeinfo.spelling(lit) == typeinfo.spelling(t);
 }
 
-// arg_refused reports an argument that cannot have the type of its generic
-// parameter under the bindings wn and wt.
-function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
+// arg_refused reports an argument of the type at that cannot have the type
+// of its generic parameter under the bindings wn and wt.
+function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
   if (!type_contains_unknown(sig.param_types[ai])) {
     return false;
   }
   let want = type_from_ref_subst(sig_param_ref(sig, ai), wn, wt, s.type_names());
-  if (is_unknown(want)) {
+  if (is_unknown(want) || type_eq(at, want)) {
     return false;
   }
   if (type_contains_unknown(want)) {
     return open_param_refused(sig, c, ai, s, wn, wt);
   }
-  return !bound_arg_accepts(c.args[ai], check_expr(c.args[ai], s), want, s);
+  return !bound_arg_accepts(c.args[ai], at, want, s);
 }
 
 function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
