@@ -1,0 +1,17 @@
+// Each literal alternative on a struct is an E035 that names the struct.
+
+struct Line { n: i32, length: (i32, i32) }
+
+struct Pair { a: i32, b: i32 }
+
+struct Deep { p: Pair, k: i32 }
+
+enum E { A((i32, i32)), B(Option[i32]), C }
+
+function f(l: Line): i32 {
+  return match (l) { 1..5 => 1, 7 | 8 => 3, _ => 2 };
+}
+
+function main(): void {
+  print(f(Line { n: 1, length: (2, 3) }));
+}

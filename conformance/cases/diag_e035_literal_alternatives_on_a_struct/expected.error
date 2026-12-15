@@ -1,0 +1,3 @@
+main.fern:12:22: error[E035]: match on struct `Line` only accepts struct patterns `Line { … }` or `_`
+main.fern:12:33: error[E035]: match on struct `Line` only accepts struct patterns `Line { … }` or `_`
+main.fern:12:37: error[E035]: match on struct `Line` only accepts struct patterns `Line { … }` or `_`
