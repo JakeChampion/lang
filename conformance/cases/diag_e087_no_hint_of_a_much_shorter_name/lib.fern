@@ -1,0 +1,7 @@
+pub function on(): i32 {
+    return 1;
+}
+
+pub function join_lines(xs: string[]): string {
+    return "";
+}

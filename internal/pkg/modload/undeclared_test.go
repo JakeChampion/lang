@@ -143,6 +143,17 @@ pub struct Shown { v: i32 }
 	}
 }
 
+func TestNoSuggestionOfAMuchShorterName(t *testing.T) {
+	lib := "pub function on(): i32 { return 1; }\npub function join_lines(): i32 { return 2; }\n"
+	err := loadWithLib(t, `import "./lib";`+"\n"+`function main(): i32 { return lib.join(); }`, lib)
+	if err == nil {
+		t.Fatalf("expected an error")
+	}
+	if !strings.Contains(err.Error(), `module "lib" has no function "join"`) || strings.Contains(err.Error(), "did you mean") {
+		t.Fatalf("wanted the missing function and no neighbour in:\n%s", err.Error())
+	}
+}
+
 func TestNoSuggestionWhenNothingIsClose(t *testing.T) {
 	lib := `pub function shown_fn(): i32 { return 1; }` + "\n"
 	err := loadWithLib(t, `import "./lib";`+"\n"+`function main(): i32 { return lib.zzzzzzqqqqq(); }`, lib)

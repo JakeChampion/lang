@@ -1,0 +1,8 @@
+// A member that a module does not declare gets no hint of a name that is much
+// shorter, such as "on" for "join".
+import "./lib";
+
+function main(): i32 {
+    print(lib.join(["a", "b"], ", "));
+    return 0;
+}

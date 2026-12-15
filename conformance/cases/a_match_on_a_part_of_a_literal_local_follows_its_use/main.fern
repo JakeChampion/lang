@@ -1,0 +1,50 @@
+enum Opt[T] {
+  Some(T),
+  None,
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let t = (Opt.Some(250), 1);
+  match (t.0) {
+    Opt.Some(v) => {
+      let x: u8 = v;
+      print(id(x) + 10);
+    },
+    Opt.None => {
+      print(0);
+    },
+  }
+  let a = [Opt.Some(251)];
+  match (a[0]) {
+    Opt.Some(v) => {
+      let x: u8 = v;
+      print(x);
+    },
+    Opt.None => {
+      print(0);
+    },
+  }
+  let b = [Opt.Some((252, 2.5))];
+  match (b[0]) {
+    Opt.Some((p, q)) => {
+      let x: u8 = p;
+      let y: f32 = q;
+      print(x);
+      print(y);
+    },
+    Opt.None => {
+      print(0);
+    },
+  }
+  let u = (Opt.Some(253), 2);
+  let z: u8 = match (u.0) {
+    Opt.Some(v) => v,
+    Opt.None => 0,
+  };
+  print(z);
+  print(u.1);
+}

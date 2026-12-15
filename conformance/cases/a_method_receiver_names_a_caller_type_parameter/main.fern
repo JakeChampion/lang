@@ -1,0 +1,36 @@
+struct Box[T] {
+  v: T
+}
+
+function (self: Box[T]) has(): boolean {
+  return true;
+}
+
+function (self: Box[T]) get(): T {
+  return self.v;
+}
+
+function (self: Box[T]) put(v: T): Box[T] {
+  return Box { v: v };
+}
+
+function has_pair[T](x: T): boolean {
+  let b = Box { v: (1, x) };
+  return b.has();
+}
+
+function second[T](x: T): T {
+  let b: Box[(i32, T)] = Box { v: (1, x) };
+  return b.get().1;
+}
+
+function replaced[T](x: T, y: T): T {
+  let b: Box[(i32, T)] = Box { v: (1, x) };
+  return b.put((2, y)).v.1;
+}
+
+function main(): void {
+  print(has_pair("a"));
+  print(second(7));
+  print(replaced("x", "y"));
+}
