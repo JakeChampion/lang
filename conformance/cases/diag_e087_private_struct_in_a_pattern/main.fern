@@ -1,0 +1,14 @@
+// A pattern that names a private struct of a module is an E087.
+
+import "./shapes";
+
+function f(s: shapes.Line): i32 {
+  return match (s) {
+    shapes.Priv { n } => 1,
+    _ => 0,
+  };
+}
+
+function main(): void {
+  print(f(shapes.ln()));
+}

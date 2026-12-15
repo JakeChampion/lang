@@ -1,0 +1,7 @@
+// A function type that names a private type of a module is an E087.
+
+import "./shapes";
+
+function f(x: (shapes.Hidden) => i32): void {}
+
+function main(): void {}

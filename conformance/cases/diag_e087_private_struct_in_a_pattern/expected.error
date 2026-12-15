@@ -1,0 +1,1 @@
+main.fern:7:5: error[E087]: shapes.Priv is not exported (declare it as `pub struct Priv …` to make it accessible from other modules)

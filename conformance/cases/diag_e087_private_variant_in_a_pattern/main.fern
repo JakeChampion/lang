@@ -1,0 +1,14 @@
+// A pattern of a variant of a private enum is an E087 that names the enum.
+
+import "./shapes";
+
+function f(s: shapes.Shape): i32 {
+  return match (s) {
+    shapes.H { a } => 1,
+    _ => 0,
+  };
+}
+
+function main(): void {
+  print(f(shapes.mk()));
+}
