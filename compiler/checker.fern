@@ -48882,12 +48882,17 @@ function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope)
 
 // lit_part_literal is true when argument e of parameter k of sig is a tuple,
 // array or struct literal, or a constructor call, whose parts that bind tp are
-// literals only, such as the `(2, 3)` of `first((2, 3))`.
+// literals only, such as the `(2, 3)` of `first((2, 3))`. It is false when
+// no part binds tp, such as the `Ok(2)` of a parameter `Result[T, U]` for U.
 function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
     return false;
   }
   if (!lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_literal(e, s)) {
+    return false;
+  }
+  let (bn, _) = gc_bind_param(sig_param_ref(sig, k), check_expr(e, s), [tp], s.type_names(), [], []);
+  if (!util.has_str(bn, tp)) {
     return false;
   }
   let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
