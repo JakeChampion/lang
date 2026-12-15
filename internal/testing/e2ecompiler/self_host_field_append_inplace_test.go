@@ -844,35 +844,27 @@ function main(): i32 {
 
 	body := asmFuncBody(t, string(runCaptureStrictIR(t, gcc, runner, driverBin, []byte(src))), "__fn_outer")
 	lines := strings.Split(body, "\n")
-	pushRe := regexp.MustCompile(`^\s*pushq (%r[a-z0-9]+|-\d+\(%rbp\))$`)
+	retainRe := regexp.MustCompile(`^\s*addl \$1, -8\((%r[a-z0-9]+)\)$`)
+	releaseRe := regexp.MustCompile(`^\s*subl \$1, -8\((%r[a-z0-9]+)\)$`)
 
 	held := ""
+	call := -1
 	for i, ln := range lines {
-		if !strings.Contains(ln, "call __fn___fern_rc_inc") {
-			continue
+		if strings.Contains(ln, "call __fn_St__emit") {
+			call = i
+			break
 		}
-		if i > 0 {
-			if m := pushRe.FindStringSubmatch(lines[i-1]); m != nil {
-				held = m[1]
-			}
+		if m := retainRe.FindStringSubmatch(ln); m != nil {
+			held = m[1]
 		}
-		break
 	}
-	if held == "" {
-		t.Fatalf("no bracket retain of a pushed operand in __fn_outer; body:\n%s", body)
+	if call < 0 || held == "" {
+		t.Fatalf("no bracket retain before the call of emit in __fn_outer; body:\n%s", body)
 	}
-	regArgRe := regexp.MustCompile(`^\s*movq (%r[a-z0-9]+|-\d+\(%rbp\)), %rax$`)
-	for i, ln := range lines {
-		if !strings.Contains(ln, "call __fn___fern_arr_dec") {
-			continue
-		}
-		re := pushRe
-		if strings.Contains(ln, "call __fn___fern_arr_dec.r") || strings.Contains(ln, "call __fn___fern_arr_dec.u") {
-			re = regArgRe
-		}
-		m := re.FindStringSubmatch(lines[i-1])
+	for _, ln := range lines[call+1:] {
+		m := releaseRe.FindStringSubmatch(ln)
 		if m == nil {
-			t.Fatalf("bracket release does not pass the retained operand directly (got %q); body:\n%s", strings.TrimSpace(lines[i-1]), body)
+			continue
 		}
 		if m[1] != held {
 			t.Fatalf("bracket released %s but retained %s; body:\n%s", m[1], held, body)
