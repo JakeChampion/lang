@@ -15689,6 +15689,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		clashed := false
+		// A field value with no type has its own diagnostic. The literal gets no E040 for it.
+		unknown := false
 		// An array literal in a generic view field binds the type parameters
 		// the other fields leave open.
 		var lends []lentField
@@ -15720,6 +15722,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
 			if vt == nil {
+				unknown = true
 				continue
 			}
 			if !containsParamType(fieldExpected) {
@@ -15782,7 +15785,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
 				} else {
-					c.errE040StructUninferred(n.P, tp, sd.Name)
+					if !unknown {
+						c.errE040StructUninferred(n.P, tp, sd.Name)
+					}
 					complete = false
 					continue
 				}

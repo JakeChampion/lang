@@ -25,6 +25,16 @@ func checkSource(t *testing.T, src string) error {
 	return err
 }
 
+func TestUnknownFieldValueGivesNoE040(t *testing.T) {
+	err := checkSource(t, "struct P[A, B] { a: A, b: B }\nfunction main(): i32 { let v = P { a: 1, b: nope }; let w = P { a: 2, b: v }; return 0; }")
+	if err == nil || !strings.Contains(err.Error(), `cannot find "nope"`) {
+		t.Fatalf("want an E001, got %v", err)
+	}
+	if strings.Contains(err.Error(), "could not infer") {
+		t.Errorf("the literal has an E040 for a field value that has its own diagnostic: %v", err)
+	}
+}
+
 func TestUnderInferredGenericStructLitIsE040(t *testing.T) {
 	const decls = "struct Stack[T] { items: T[] }\nstruct Tagged[T] { n: i32 }\n"
 	bad := []string{
