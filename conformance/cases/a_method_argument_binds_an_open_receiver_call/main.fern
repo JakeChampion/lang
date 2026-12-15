@@ -1,0 +1,46 @@
+// The arguments of a method call bind the type parameter that the call in
+// receiver position leaves open. The receiver can be owned.
+struct El[M] {
+  kids: El[M][],
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function leaf[M](): El[M] {
+  return El { kids: [], tap: None };
+}
+
+function (own e: El[M]) on(m: M): El[M] {
+  return El { kids: e.kids, tap: Some(m) };
+}
+
+function (own e: El[M]) pad(n: i32): El[M] {
+  return e;
+}
+
+function row[M](kids: El[M][]): El[M] {
+  return El { kids: kids, tap: None };
+}
+
+function one[M](kid: El[M]): El[M] {
+  return kid;
+}
+
+function taps(e: El[Msg]): i32 {
+  return match (e.tap) {
+    Some(_) => 1,
+    None => 0,
+  };
+}
+
+function main(): i32 {
+  let a = row([leaf().on(Msg.A)]).pad(2);
+  let b = row([leaf().on(Msg.A).pad(1), leaf().on(Msg.B)]);
+  let c = one(leaf().pad(1).on(Msg.B));
+  print(a.kids.len() + b.kids.len() * 10 + taps(c) * 100);
+  return 0;
+}
