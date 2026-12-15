@@ -6052,14 +6052,14 @@ function uninferred_call_diags(sig: FuncSig, c: ast.ExprCall, bn: string[], bt: 
 
 function no_argument_binds(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope, bn: string[], bt: typeinfo.Type[]): boolean {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !open_param_refused(sig, c, k, s, bn, bt)) {
+    if (k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !open_param_refused(sig, c, k, s, bn, bt)) {
       return false;
     }
   }
   return true;
 }
 
-function uninferred_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: string, method: string, msig: MethodSig, s: Scope): util.Diag[] {
+function uninferred_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: string, method: string, msig: MethodSig, s: Scope, dest: typeinfo.Type): util.Diag[] {
   let out: util.Diag[] = [];
   if (c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len() || c.args.len() != msig.param_types.len() || msig.all_type_params.len() == 0) {
     return out;
@@ -6067,28 +6067,35 @@ function uninferred_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: 
   let rref = parser.parse_type_ref(msig.receiver_type);
   let ret = parser.parse_type_ref(msig.ret_type_name);
   let rmb = method_binding(c, msig, recv_ty, s);
+  let from_dest: string[] = [];
+  if (!is_unknown(dest)) {
+    let no_types: typeinfo.Type[] = [];
+    let (dn, dt) = gc_bind_param(ret, dest, rmb.full, s.type_names(), [], no_types);
+    from_dest = closed_bindings(dn, dt, s);
+  }
   for tp in msig.all_type_params {
     let no_binding = true;
     for k in 0..c.args.len() {
-      if (type_ref_names_any(parser.parse_type_ref(msig.param_type_names[k]), [tp]) && !binds_nothing(c.args[k], s) && !method_arg_refused(c, k, msig, rmb, s)) {
+      let pref = parser.parse_type_ref(msig.param_type_names[k]);
+      if (type_ref_names_any(pref, [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], pref, tp, s) && !method_arg_refused(c, k, msig, rmb, s)) {
         no_binding = false;
       }
     }
-    if (!type_ref_names_any(rref, [tp]) && !type_ref_names_any(ret, [tp]) && !bound_names_tp(msig.type_bounds, tp) && no_binding) {
+    if (!type_ref_names_any(rref, [tp]) && util.index_of_str(from_dest, tp) < 0 && !bound_names_tp(msig.type_bounds, tp) && no_binding) {
       out = out.append(dg_at("E040", "could not infer type parameter " + tp + " for " + recv + "." + method + " — supply it explicitly at the call site (e.g. ." + method + "[i32](...)) or annotate the binding", c.line, c.col));
     }
   }
   return out;
 }
 
-function declared_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: string, method: string, s: Scope): util.Diag[] {
+function declared_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: string, method: string, s: Scope, dest: typeinfo.Type): util.Diag[] {
   if let Some(msig) = s.lookup_method(method, recv) {
     if (c.args.len() != msig.param_types.len()) {
       return [dg_at("E004", util.arity_message("method \"" + method + "\"", msig.param_types.len(), c.args.len(), "argument"), c.line, c.col)];
     }
     let out = method_arg_diags(c, method, msig, recv_ty, s);
     out = util.append_diags(out, method_type_arg_diags(c, method, msig, recv_ty, s));
-    return util.append_diags(out, uninferred_method_diags(c, recv_ty, recv, method, msig, s));
+    return util.append_diags(out, uninferred_method_diags(c, recv_ty, recv, method, msig, s, dest));
   } else {
     let builtin = builtin_method_sig(recv, method);
     if let typeinfo.TypeFunc(f) = builtin {
@@ -6168,6 +6175,23 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
       return false;
     }
   }
+}
+
+// leaves_open reports an argument whose type has an open enum argument at
+// each place where the parameter type r names tp, as `Ok(2)` has for the
+// error type of a Result.
+function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): boolean {
+  let at = check_expr(e, s);
+  if (!holds_unbound_argument(at)) {
+    return false;
+  }
+  let no_types: typeinfo.Type[] = [];
+  let (bound, _) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
+  return util.index_of_str(bound, tp) < 0;
+}
+
+function holds_unbound_argument(t: typeinfo.Type): boolean {
+  return unbound_enum_argument(t) || typeinfo.any_child(t, holds_unbound_argument);
 }
 
 function ctor_pins_nothing(c: ast.ExprCall, s: Scope): boolean {
@@ -16418,7 +16442,7 @@ function unbound_map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.Typ
   return out;
 }
 
-function map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.TypeMap, s: Scope, out: util.Diag[]): util.Diag[] {
+function map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.TypeMap, s: Scope, dest: typeinfo.Type, out: util.Diag[]): util.Diag[] {
   let Some(want) = map_builtin_arity(method) else {
     if let Some(msig) = s.lookup_method(method, "Map") {
       let recv = typeinfo.TypeMap(mt);
@@ -16430,7 +16454,7 @@ function map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.TypeMap, s:
       }
       out = util.append_diags(out, method_arg_diags(c, method, msig, recv, s));
       out = util.append_diags(out, method_type_arg_diags(c, method, msig, recv, s));
-      return util.append_diags(out, uninferred_method_diags(c, recv, "Map", method, msig, s));
+      return util.append_diags(out, uninferred_method_diags(c, recv, "Map", method, msig, s, dest));
     }
     return out;
   };
@@ -16628,7 +16652,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       if (c.args.len() > 0 && !s.method_missing(receiver, mfa.field)) {
         out = call_argument_diags(c, dest, s.field_call_param_types(c, mfa.field, receiver), s, out);
       }
-      return field_call_diags(c, mfa, receiver, s, out);
+      return field_call_diags(c, mfa, receiver, s, dest, out);
     },
     ast.ExprIdent(cid) => {
       let resolved = is_resolvable_value(cid.name, s);
@@ -16779,7 +16803,7 @@ function argument_diags_for_dests(c: ast.ExprCall, dests: typeinfo.Type[], s: Sc
   return out;
 }
 
-function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope, dest: typeinfo.Type, out: util.Diag[]): util.Diag[] {
   if (mfa.display && !display_unjudged(recv) && !display_resolves(recv, s)) {
     return out.append(dg_at(
       "E038", "an interpolated value of type " + type_label(recv) + " does not implement `Display` — " + display_advice(recv),
@@ -16803,32 +16827,32 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice(int_label(it), mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, int_label(it), mfa.field, s));
+      out = util.append_diags(out, declared_method_diags(c, recv, int_label(it), mfa.field, s, dest));
     },
     typeinfo.TypeFloat(f) => {
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice(float_label(f), mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, float_label(f), mfa.field, s));
+      out = util.append_diags(out, declared_method_diags(c, recv, float_label(f), mfa.field, s, dest));
     },
     typeinfo.TypeBool(_) => {
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("boolean", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, "boolean", mfa.field, s));
+      out = util.append_diags(out, declared_method_diags(c, recv, "boolean", mfa.field, s, dest));
     },
     typeinfo.TypeLanes(l) => {
       let lanes = typeinfo.lanes_spelling(l.width, l.kind);
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice(lanes, mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, lanes, mfa.field, s));
+      out = util.append_diags(out, declared_method_diags(c, recv, lanes, mfa.field, s, dest));
     },
     typeinfo.TypeString(_) => {
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("string", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, "string", mfa.field, s));
+      out = util.append_diags(out, declared_method_diags(c, recv, "string", mfa.field, s, dest));
     },
     typeinfo.TypeArray(ar) => {
       if (!ar.view && mfa.field == "append" && c.args.len() == 1 && !is_unknown(ar.elem)) {
@@ -16880,7 +16904,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if let Some(declared) = s.array_receiver_mismatch(mfa.obj, recv, mfa.field, ar.view) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
       } else if let Some(asig) = s.array_recv_method(mfa.field, ar.view) {
-        out = util.append_diags(out, uninferred_method_diags(c, recv, arr_label, mfa.field, asig, s));
+        out = util.append_diags(out, uninferred_method_diags(c, recv, arr_label, mfa.field, asig, s, dest));
         if (c.args.len() == asig.param_types.len()) {
           out = util.append_diags(out, method_arg_diags(c, mfa.field, asig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, asig, recv, s));
@@ -16892,7 +16916,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       }
     },
     typeinfo.TypeMap(mt) => {
-      out = map_arg_diags(c, mfa.field, mt, s, out);
+      out = map_arg_diags(c, mfa.field, mt, s, dest, out);
       out = unbound_map_arg_diags(c, mfa.field, mt, s, out);
       out = util.append_diags(out, map_method_arg_diags(c, recv, mfa.field, s));
       if (s.method_missing(recv, mfa.field)) {
@@ -16918,7 +16942,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
             out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, msig));
             out = util.append_diags(out, method_arg_diags(c, mfa.field, msig, recv, s));
             out = util.append_diags(out, method_type_arg_diags(c, mfa.field, msig, recv, s));
-            out = util.append_diags(out, uninferred_method_diags(c, recv, sn.name, mfa.field, msig, s));
+            out = util.append_diags(out, uninferred_method_diags(c, recv, sn.name, mfa.field, msig, s, dest));
             out = util.append_diags(out, uninferred_recv_diags(c, sn.name, mfa.field, msig, sn.args, s));
           }
         } else {
@@ -16961,7 +16985,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, umsig));
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
-          out = util.append_diags(out, uninferred_method_diags(c, recv, un.name, mfa.field, umsig, s));
+          out = util.append_diags(out, uninferred_method_diags(c, recv, un.name, mfa.field, umsig, s, dest));
           out = util.append_diags(out, uninferred_recv_diags(c, un.name, mfa.field, umsig, un.args, s));
         }
       }
