@@ -46836,11 +46836,14 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
       let k = out.parent.len();
       out = lit_new(out, lit_no_binding());
       let ids: i32[] = [k];
+      // A part that holds no literal group does not make the group float.
       let float = true;
+      let parts = false;
       for p in 0..sig.param_type_names.len().min(c.args.len()) {
         if (sig.param_type_names[p] == tp) {
           let (_, aids) = lit_seed_tree(c.args[p], s, ids);
           ids = aids;
+          parts = true;
           float = float && (lit_yields_float(c.args[p]) || lit_float_tree(c.args[p], s));
           if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p])) {
             out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
@@ -46854,15 +46857,21 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
           for gk in lids {
             g = g.append(gk);
           }
+          let (cids, cnext) = lit_part_call_ids(sig, p, tp, c.args[p], s, out);
+          out = cnext;
+          for gk in cids {
+            g = g.append(gk);
+          }
           if (g.len() > 0) {
             for gk in g {
               ids = ids.append(gk);
             }
+            parts = true;
             float = float && lit_float_group(out, g);
           }
         }
       }
-      if (float || lit_float_group(out, ids)) {
+      if (parts && float || lit_float_group(out, ids)) {
         out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       out = lit_link(out, ids);
@@ -48925,6 +48934,28 @@ function lit_part_literal_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string,
     next = LitInfer { ...next, wides: next.wides.concat(ids) };
   }
   return (ids, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, k)), ptypes: next.ptypes.append(at) });
+}
+
+// lit_part_call_ids gives the literal groups of the parts of argument k of
+// sig that bind tp, when lit_part_call holds for it, such as the group of
+// `[3, 1]` in `iter.of([3, 1]).collect()`.
+function lit_part_call_ids(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope, st: LitInfer): (i32[], LitInfer) {
+  let none: i32[] = [];
+  if (!lit_part_call(sig, k, tp, e, s)) {
+    return (none, st);
+  }
+  let ast.ExprCall(ic) = e else {
+    return (none, st);
+  };
+  let (it, next, found) = lit_call_local(ic, s, st);
+  if (!found) {
+    return (none, st);
+  }
+  let (ok, ids) = lit_ref_part_ids(sig_param_ref(sig, k), it, tp, []);
+  if (!ok || ids.len() == 0) {
+    return (none, st);
+  }
+  return (ids, next);
 }
 
 // lit_part_ids adds to ids the literal groups of the parts of e where the
