@@ -8913,6 +8913,32 @@ function renamed_receivers(decls: ast.FuncDecl[]): string[] {
   return out;
 }
 
+// The enum that is not generic and has the one variant with the name `name`,
+// or "". `owner` is the enum that the constructor names, or "".
+function plain_variant_enum(fns: MFns, name: string, owner: string): string {
+  let found = "";
+  let i = fns.snames.chain(name);
+  while (i >= 0) {
+    let of = fns.structs[i].enum_owner;
+    if (fns.snames.names[i] == name && of.len() > 0 && (owner.len() == 0 || of == owner)) {
+      if (found.len() > 0) {
+        return "";
+      }
+      found = of;
+    }
+    i = fns.snames.next[i];
+  }
+  if (found.len() == 0) {
+    return "";
+  }
+  for ed in fns.enums {
+    if (ed.name == found && ed.type_params.len() == 0) {
+      return found;
+    }
+  }
+  return "";
+}
+
 function const_type(name: string, fns: MFns): string {
   let k = fns.pix.find(name);
   if (k >= 0 && fns.decls[fns.pat[k]].is_const) {
@@ -10569,6 +10595,10 @@ function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFn
   if (variant.len() > 0) {
     return variant;
   }
+  let plain = plain_variant_enum(funcs, name, "");
+  if (plain.len() > 0) {
+    return plain;
+  }
   if (name == "Some" && c.args.len() == 1) {
     let inner = mono_infer(c.args[0], env, funcs);
     if (inner.len() > 0) {
@@ -10667,7 +10697,11 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
       if (local.len() > 0) {
         return local;
       }
-      return const_type(id.name, funcs);
+      let held = const_type(id.name, funcs);
+      if (held.len() > 0 || util.has_str(env.mnames, id.name) || funcs.pix.find(id.name) >= 0) {
+        return held;
+      }
+      return plain_variant_enum(funcs, id.name, "");
     },
     ast.ExprSlice(sl) => {
       let source = mono_infer(sl.array, env, funcs);
@@ -10745,6 +10779,12 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
             let qat = genum_index(funcs.enums, qid.name);
             if (qat >= 0 && !util.has_str(env.mnames, qid.name) && util.has_str(funcs.enums[qat].variant_names, cfa.field)) {
               return variant_call_type(c, cfa.field, env, funcs);
+            }
+            if (qat < 0 && !util.has_str(env.mnames, qid.name)) {
+              let plain = plain_variant_enum(funcs, cfa.field, qid.name);
+              if (plain.len() > 0) {
+                return plain;
+              }
             }
           }
           let cell_type = mono_cell_read_type(cfa, c.args.len(), env, funcs);
@@ -10863,6 +10903,11 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
     ast.ExprFieldAccess(fa) => {
       let ot = mono_infer(fa.obj, env, funcs);
       if (ot.len() == 0) {
+        if let ast.ExprIdent(oid) = fa.obj {
+          if (!util.has_str(env.mnames, oid.name)) {
+            return plain_variant_enum(funcs, fa.field, oid.name);
+          }
+        }
         return "";
       }
       if (util.is_all_digits(fa.field) && util.is_tuple_type_name(ot)) {

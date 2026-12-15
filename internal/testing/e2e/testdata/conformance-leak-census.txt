@@ -603,6 +603,7 @@ generic_fn_arg_capturing_lambda                      0
 generic_fn_value_array_methods                       0
 generic_fn_value_array_receiver_methods              0
 generic_fn_value_array_result_parameter              0
+generic_fn_value_enum_constructor_receiver           0
 generic_fn_value_map_and_primitive_receiver_methods  0
 generic_fnarg_typevar                                0
 generic_fold_accumulator_reclaim                     0

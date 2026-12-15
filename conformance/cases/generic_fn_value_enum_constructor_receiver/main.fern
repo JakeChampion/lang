@@ -1,0 +1,45 @@
+enum E { A(i32), B }
+
+enum Shape { Dot, Ring(i32) }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function (e: E) eapply(f: (i32) => i32): i32 {
+  match (e) {
+    E.A(n) => {
+      return f(n);
+    },
+    E.B => {
+      return f(3);
+    }
+  }
+}
+
+function (s: Shape) named(f: (string) => string): string {
+  match (s) {
+    Shape.Dot => {
+      return f("dot");
+    },
+    Shape.Ring(size) => {
+      return f("ring");
+    }
+  }
+}
+
+function main(): i32 {
+  print(E.B.eapply(id));
+  print(E.A(5).eapply(id));
+  let e = E.A(1);
+  print(e.eapply(id));
+  let unit = E.B;
+  print(unit.eapply(id));
+  print(B.eapply(id));
+  print(A(9).eapply(id));
+  let bare = A(4);
+  print(bare.eapply(id));
+  print(Shape.Dot.named(id));
+  print(Shape.Ring(2).named(id));
+  return 0;
+}
