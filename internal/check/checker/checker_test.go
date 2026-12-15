@@ -975,6 +975,45 @@ func TestOpenLocalJoinedWithALiteralFollowsItsFirstUse(t *testing.T) {
 	}
 }
 
+// A store to an open local follows the type that a later use gives the
+// local. With no such use, the store gives E003 (#20327).
+func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } " +
+		"function take(w: W[u8]): i32 { return count(w.o); } "
+	accepted := []string{
+		`let o = Opt.None; o = Opt.Some(3); print(count(o));`,
+		`let o = Opt.None; o = Opt.Some(3 as u8); print(count(o));`,
+		`let o = Opt.None; if (true) { o = Opt.Some(2); } print(count(o));`,
+		`let o = Opt.None; o = Opt.None; print(count(o));`,
+		`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`,
+		`let o = Opt.None; o = Opt.Some(5000000000); let w: Opt[i64] = o;`,
+		`let o = Opt.None; print(count(o)); o = Opt.Some(30); print(count(o));`,
+		`let w = W { o: Opt.None }; w = W { o: Opt.Some(3) }; print(take(w));`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let o = Opt.None; o = Opt.Some(300); print(count(o));`, "does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(3); o = Opt.Some(400); print(count(o));`, "literal 400 does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(5000000000); print(count(o));`, "does not fit in u8"},
+		{`let w = W { o: Opt.None }; w = W { o: Opt.Some(300) }; print(take(w));`, "does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(3 as i32); print(count(o));`, "expected Opt[u8], got Opt[i32]"},
+		{`let o = Opt.None; o = Opt.Some("x"); print(count(o));`, "expected Opt[u8], got Opt[string]"},
+		{`let o = Opt.None; o = Opt.Some(3); print(0);`, "expected Opt, got Opt[i32]"},
+		{`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`, "expected Opt, got Opt[u8]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {

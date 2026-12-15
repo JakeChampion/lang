@@ -6076,6 +6076,7 @@ type checker struct {
 	openGenericCalls  map[*ast.Var]*openCall
 	openPassedOver    map[*ast.Var]bool
 	openJoinParts     map[*ast.Var][]openJoinPart
+	openStores        map[*ast.Var][]openStore
 	letJoins          map[*ast.Ident]bool
 	current           *ast.FuncDecl
 	loopDepth         int
@@ -15403,8 +15404,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return nil
 	case *ast.Assign:
 		lt := c.checkExpr(n.Target, s)
-		c.setElemHintFor(n.Value, lt)
-		c.expectedType = lt
+		openTarget := c.isOpenLocal(n.Target, lt, s)
+		if !openTarget {
+			c.setElemHintFor(n.Value, lt)
+			c.expectedType = lt
+		}
 		rt := c.checkExpr(n.Value, s)
 		c.expectedType = nil
 		c.elemHint = nil
@@ -15434,7 +15438,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) { c.settleNumeric(value, w) })
 			}
 		}
-		if lt != nil {
+		if lt != nil && !openTarget {
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
 			rt = c.maybeCoerceToDyn(lt, &n.Value, rt, s)
@@ -15446,7 +15450,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if id, ok := n.Target.(*ast.Ident); ok {
 				what = fmt.Sprintf("variable %q", id.Name)
 			}
-			c.errfCode(n.P, "E003", "%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
+			msg := fmt.Sprintf("%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
+			if !c.passOverOpenStore(n.Target, lt, n.P, msg, s) {
+				c.errfCode(n.P, "E003", "%s", msg)
+			}
 		}
 		if fa, ok := n.Target.(*ast.FieldAccess); ok {
 			c.errfCode(fa.Pos(), "E048",

@@ -349,11 +349,52 @@ func (c *checker) finishOpenEnumLocals() {
 			c.errMapNeedsType(decl)
 		}
 		c.errOpenStructLit(decl)
+		for _, st := range c.openStores[decl] {
+			c.errfCode(st.pos, "E003", "%s", st.msg)
+		}
 	}
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
 	c.openJoinParts = nil
+	c.openStores = nil
+}
+
+// isOpenLocal is true when target names a local whose type no use has given
+// yet. Its type lt is then no destination for a store.
+func (c *checker) isOpenLocal(target ast.Expr, lt ast.Type, s *scope) bool {
+	id, ok := target.(*ast.Ident)
+	if !ok || !c.holdsOpenEnum(lt) {
+		return false
+	}
+	decl := s.lookupVarDecl(id.Name)
+	return decl != nil && c.openEnumLocals[decl] != nil
+}
+
+// An openStore is a store to an open local whose value does not fit the open
+// type. A later use can give the local a type that the value fits.
+type openStore struct {
+	pos ast.Position
+	msg string
+}
+
+// passOverOpenStore passes over a store to an open local, so that a later
+// use can give the local its type. The program is then checked again with
+// that type. The error msg stays when no use gives the type.
+func (c *checker) passOverOpenStore(target ast.Expr, lt ast.Type, pos ast.Position, msg string, s *scope) bool {
+	if !c.isOpenLocal(target, lt, s) {
+		return false
+	}
+	decl := s.lookupVarDecl(target.(*ast.Ident).Name)
+	if c.openStores == nil {
+		c.openStores = map[*ast.Var][]openStore{}
+	}
+	c.openStores[decl] = append(c.openStores[decl], openStore{pos: pos, msg: msg})
+	if c.openPassedOver == nil {
+		c.openPassedOver = map[*ast.Var]bool{}
+	}
+	c.openPassedOver[decl] = true
+	return true
 }
 
 // namesForeignParam is true when t names a type parameter that the function
