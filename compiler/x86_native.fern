@@ -6341,8 +6341,9 @@ function x86_relax_pass(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: Rela
     } else {
       size = 2;
       if (short[e] && judge) {
-        let disp = x86_relax_seen(l, t, st.before, new_start, new_size, prefix, e, i, cum) - (at + 2);
-        if (disp < -128 || disp > 127) {
+        let seen = x86_relax_seen(l, t, st.before, new_start, new_size, prefix, e, i, cum);
+        let disp = seen - (at + 2);
+        if ((disp < -128 || disp > 127) && !x86_relax_held(l, t, st.before, e, i, cum, seen, at)) {
           short = short.with(e, false);
           changed = true;
         }
@@ -6381,6 +6382,25 @@ function x86_relax_seen(l: RelaxLayout, t: RelaxTargets, before: i32[], new_star
     return off + prefix[j - 1];
   }
   return off + before[j - 1] + x86_relax_carried(l, stretch, j, i);
+}
+
+// A forward branch keeps its size for this pass when the pass grew the code
+// before it, an alignment pad lies between it and its target, and the target
+// without that growth is behind it. relax_frag in gas does the same.
+function x86_relax_held(l: RelaxLayout, t: RelaxTargets, before: i32[], k: i32, i: i32, cum: i32, seen: i32, at: i32): boolean {
+  let stretch = cum;
+  if (i > 0) {
+    stretch -= before[i - 1];
+  }
+  if (stretch <= 0 || seen > at) {
+    return false;
+  }
+  let b = t.pad[k];
+  if (b >= 0) {
+    return b >= i && l.pads_before[b + 1] != l.pads_before[i];
+  }
+  let j = t.before[k];
+  return j > 0 && j - 1 >= i && l.pads_before[j] != l.pads_before[i];
 }
 
 function x86_relax_carried(l: RelaxLayout, stretch: i32, j: i32, i: i32): i32 {
