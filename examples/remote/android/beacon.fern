@@ -41,9 +41,12 @@ function main(): i32 {
   let Ok(iface) = i32.parse_i32(argv[6]) else {
     return usage();
   };
-  let Ok(b) = discovery.open(discovery.service(argv[1], port, key, [address]), iface) else {
-    eprint("beacon: the group refused the socket");
-    return 1;
+  let b = match (discovery.open(discovery.service(argv[1], port, key, [address]), iface)) {
+    Ok(opened) => opened,
+    Err(why) => {
+      eprint("beacon: no socket for the group: " + why);
+      return 1;
+    },
   };
   if let Err(why) = b.announce() {
     eprint("beacon: the announcement did not leave: " + why);
