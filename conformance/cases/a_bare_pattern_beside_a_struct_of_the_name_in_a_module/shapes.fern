@@ -1,0 +1,27 @@
+pub enum Shape { Dot, Line { length: i32 } }
+
+pub struct Line { n: i32 }
+
+pub function (s: Shape) size(): i32 {
+  return match (s) {
+    Dot => 0,
+    Line { length } => length,
+  };
+}
+
+pub function (l: Line) size(): i32 {
+  return match (l) {
+    Line { n } => n + 100,
+  };
+}
+
+pub function line(length: i32): Shape {
+  return Shape.Line { length: length };
+}
+
+pub function wrapped(inner: Option[Shape]): i32 {
+  return match (inner) {
+    Some(Line { length }) => length + 1000,
+    _ => 0,
+  };
+}

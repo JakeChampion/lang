@@ -1594,7 +1594,7 @@ func (r *rewriter) rewriteStmt(s ast.Stmt) {
 	case *ast.Match:
 		r.rewriteExpr(&x.Tag)
 		for _, arm := range x.Arms {
-			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, arm.NamedFields, arm.P)
+			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, &arm.StructName, arm.NamedFields, arm.P)
 			r.rewritePatElems(arm.Payloads, arm.TupleElems, arm.P)
 			for _, pe := range arm.PatternExprs() {
 				r.rewriteExpr(pe)
@@ -1783,7 +1783,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 	case *ast.MatchExpr:
 		r.rewriteExpr(&x.Tag)
 		for _, arm := range x.Arms {
-			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, arm.NamedFields, arm.P)
+			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, &arm.StructName, arm.NamedFields, arm.P)
 			r.rewritePatElems(arm.Payloads, arm.TupleElems, arm.P)
 			for _, pe := range arm.PatternExprs() {
 				r.rewriteExpr(pe)
@@ -1827,10 +1827,12 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 	}
 }
 
-// rewriteVariantPattern qualifies the name of a pattern. A pattern with
-// braces can name a struct, so a struct of the module wins there; without
-// braces it names a variant, even when a struct has the same name.
-func (r *rewriter) rewriteVariantPattern(armModule *string, armName *string, braces bool, pos ast.Position) {
+// rewriteVariantPattern qualifies the name of a pattern. A pattern
+// `mod.Name { … }` names a struct that the module exports before a variant.
+// A bare `Name { … }` keeps its name and records the struct of this module
+// that has it, because the type of the scrutinee tells which one it is.
+// Without braces a pattern names a variant.
+func (r *rewriter) rewriteVariantPattern(armModule, armName, structName *string, braces bool, pos ast.Position) {
 	if *armModule != "" {
 		if indexByte(*armModule, '.') >= 0 {
 			*armModule = r.rewriteStructNameAt(*armModule, pos)
@@ -1878,9 +1880,8 @@ func (r *rewriter) rewriteVariantPattern(armModule *string, armName *string, bra
 		*armName = prefix + *armName
 		return
 	}
-	// A struct pattern uses the qualified name of its struct.
 	if r.ownStructs[*armName] && braces {
-		*armName = r.selfPrefix + *armName
+		*structName = r.selfPrefix + *armName
 	}
 }
 
@@ -1905,14 +1906,15 @@ func (r *rewriter) rewritePatElems(payloads []*ast.TuplePatElem, elems []ast.Tup
 
 func (r *rewriter) rewritePatElem(el *ast.TuplePatElem, pos ast.Position) {
 	if el.VariantName != "" {
-		r.rewriteVariantPattern(&el.VariantModule, &el.VariantName, el.VariantFieldNames != nil, pos)
+		r.rewriteVariantPattern(&el.VariantModule, &el.VariantName, &el.StructName, el.VariantFieldNames != nil, pos)
 	}
 	r.rewritePatElems(el.VariantPayloads, el.Nested, pos)
 }
 
 // qualifiedVariantLit resolves `Enum.Variant { … }`, a literal of a variant of
 // an enum that the module declares, and `mod.Variant { … }`, a literal of a
-// variant that an imported module exports. A struct of the same name wins.
+// variant that an imported module exports. A struct that the imported module
+// exports wins `mod.Variant { … }`. No struct wins `Enum.Variant { … }`.
 func (r *rewriter) qualifiedVariantLit(name string, pos ast.Position) (string, string, bool) {
 	dot := indexByte(name, '.')
 	if dot < 0 {

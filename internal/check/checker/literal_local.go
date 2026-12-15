@@ -1590,11 +1590,13 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		if open == nil {
 			break
 		}
+		c.litDefaulting = true
 		if open.float {
 			c.fixLitFloat(open, ast.FloatType{Width: 64})
-			continue
+		} else {
+			c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
 		}
-		c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
+		c.litDefaulting = false
 	}
 	c.propagateLitLocals(body)
 	c.stampLitArraySteps()

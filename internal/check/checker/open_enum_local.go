@@ -145,12 +145,16 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	if s == nil {
 		return
 	}
+	// The default of a literal is no use. The E040 of an open call stays.
+	if c.litDefaulting && c.openGenericCalls[decl] != nil {
+		return
+	}
 	filled, ok := c.fillOpenEnums(decl.Type, hint)
 	if !ok || c.holdsOpenEnum(filled) || c.namesForeignParam(filled) {
 		return
 	}
 	delete(c.openEnumLocals, decl)
-	if c.openPassedOver[decl] {
+	if c.openPassedOver[decl] || c.openUsePassedOver {
 		c.info.recheckOpenLocals = true
 	}
 	decl.Type = filled
@@ -358,6 +362,7 @@ func (c *checker) finishOpenEnumLocals() {
 	c.openPassedOver = nil
 	c.openJoinParts = nil
 	c.openStores = nil
+	c.openUsePassedOver = false
 }
 
 // isOpenLocal is true when target names a local whose type no use has given

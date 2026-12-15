@@ -73,6 +73,13 @@ A module-qualified literal names a variant that an imported module exports:
 `shapes.Rect { w: 3.0, h: 4.0 }`. An enum-qualified literal names the enum:
 `Shape.Rect { w: 3.0, h: 4.0 }`.
 
+A struct can have the name of a variant. Then the bare literal
+`Rect { … }` builds the struct, and the enum-qualified literal
+`Shape.Rect { … }` builds the variant. A module-qualified literal builds a
+struct that the module exports, if one has the name. A bare pattern
+`Rect { … }` is the variant when the scrutinee has the type of the enum. It
+is the struct when the scrutinee has the type of the struct.
+
 Two enums can declare a variant of the same name. Then a bare literal
 builds the variant of the enum that its position expects, as a bare
 variant does. Where no position expects one of the enums, the literal is
@@ -151,11 +158,9 @@ Same layout, same "names are a front-end concern" split:
   `record_pattern_diags` reports it — the same E015 set the Go checker
   reports. The fields it did name correctly still bind, so the arm body does
   not cascade into undefined-name errors.
-- `V { … }` at an arm is also how a struct pattern is spelled. The self-host
-  parser decides on the head name: a struct declared in the same file takes the
-  struct-pattern desugar, anything else (a record variant, or a name from an
-  import) takes the variant path. `Par.structnames` is pre-scanned from the
-  token stream so the decision does not depend on decl order.
+- `V { … }` at an arm is also how a struct pattern is spelled. Where a struct
+  has the name `V`, `resolve_variant_fields_module` does not settle the
+  pattern. The checker settles it from the type of the scrutinee.
 
 `fern -fmt` reconstructs the record DECL form; a settled record PATTERN prints
 as the positional pattern it was rewritten to, which re-parses to the same

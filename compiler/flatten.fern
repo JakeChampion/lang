@@ -947,7 +947,11 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if (slit.has_base) {
         new_base = rewrite_expr(slit.base, ctx);
       }
-      return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_type_name(slit.type_name, ctx), field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
+      let owner = slit.enum_owner;
+      if (owner.len() > 0) {
+        owner = mangle_bare(owner, ctx);
+      }
+      return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_type_name(slit.type_name, ctx), enum_owner: owner, field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
     },
     ast.ExprLambda(lm) => {
       let inner = ctx.locals;

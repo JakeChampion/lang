@@ -1,0 +1,6 @@
+main.fern:8:3: error[E003]: variable "b": expected i32, got (Result[i32, _], i32)
+main.fern:10:3: error[E003]: variable "d": expected i32, got Result[i32, _][]
+main.fern:12:3: error[E003]: variable "f": expected i32, got Option[Result[i32, _]]
+main.fern:14:3: error[E003]: variable "h": expected i32, got (Option, i32)
+main.fern:16:3: error[E003]: variable "j": expected i32, got (Map, i32)
+main.fern:18:3: error[E003]: variable "l": expected i32, got (i32) => Option

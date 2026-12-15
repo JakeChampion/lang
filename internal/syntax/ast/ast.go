@@ -171,7 +171,9 @@ type EnumType struct {
 
 type ParamType struct{ Name string }
 
-type UnboundType struct{}
+// UnboundType is a type argument that nothing gave. OfCall marks one that a
+// generic call left open.
+type UnboundType struct{ OfCall bool }
 
 type SelfType struct{}
 
@@ -1758,11 +1760,14 @@ type Match struct {
 }
 
 type TuplePatElem struct {
-	Name                string
-	IsWildcard          bool
-	Literal             Expr
-	VariantName         string
-	VariantModule       string
+	Name          string
+	IsWildcard    bool
+	Literal       Expr
+	VariantName   string
+	VariantModule string
+	// StructName is the struct that a bare pattern with braces names in its
+	// module. The pattern is of that struct when the scrutinee is one.
+	StructName          string
 	VariantBindings     []string
 	VariantBindingTypes []Type
 	VariantFieldNames   []string
@@ -1777,11 +1782,14 @@ type TuplePatElem struct {
 }
 
 type MatchArm struct {
-	P               Position
-	BareName        bool
-	ScalarBinding   string
-	VariantName     string
-	VariantModule   string
+	P             Position
+	BareName      bool
+	ScalarBinding string
+	VariantName   string
+	VariantModule string
+	// StructName is the struct that a bare pattern with braces names in its
+	// module. The pattern is of that struct when the scrutinee is one.
+	StructName      string
 	Bindings        []string
 	BindingTypes    []Type
 	NamedFields     bool
@@ -1817,11 +1825,14 @@ type MatchExpr struct {
 }
 
 type MatchExprArm struct {
-	P               Position
-	BareName        bool
-	ScalarBinding   string
-	VariantName     string
-	VariantModule   string
+	P             Position
+	BareName      bool
+	ScalarBinding string
+	VariantName   string
+	VariantModule string
+	// StructName is the struct that a bare pattern with braces names in its
+	// module. The pattern is of that struct when the scrutinee is one.
+	StructName      string
 	Bindings        []string
 	BindingTypes    []Type
 	NamedFields     bool

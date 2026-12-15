@@ -2,6 +2,7 @@ package checker
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
@@ -28,7 +29,7 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 	missing := false
 	for _, tp := range fn.TypeParams {
 		if _, ok := sub[tp]; !ok {
-			open[tp] = ast.UnboundType{}
+			open[tp] = ast.UnboundType{OfCall: true}
 			if bare, ok := opened[tp]; ok {
 				open[tp] = bare
 			}
@@ -187,6 +188,37 @@ func (c *checker) finishOpenGenericCalls() {
 
 func (oc *openCall) errUnbound(c *checker) {
 	c.errUninferredParams(oc.call, oc.fn, oc.sub)
+}
+
+// namesOpenCallResult reports a diagnostic argument that is a type with a
+// part that a generic call left open.
+func namesOpenCallResult(args []any) bool {
+	for _, a := range args {
+		if t, ok := a.(ast.Type); ok && holdsOpenCallResult(t) {
+			return true
+		}
+	}
+	return false
+}
+
+func holdsOpenCallResult(t ast.Type) bool {
+	switch x := t.(type) {
+	case ast.UnboundType:
+		return x.OfCall
+	case ast.ArrayType:
+		return holdsOpenCallResult(x.Elem)
+	case ast.SliceType:
+		return holdsOpenCallResult(x.Elem)
+	case ast.TupleType:
+		return slices.ContainsFunc(x.Elems, holdsOpenCallResult)
+	case ast.EnumType:
+		return slices.ContainsFunc(x.Args, holdsOpenCallResult)
+	case ast.StructType:
+		return slices.ContainsFunc(x.Args, holdsOpenCallResult)
+	case *ast.FuncType:
+		return x != nil && (slices.ContainsFunc(x.Params, holdsOpenCallResult) || holdsOpenCallResult(x.Result))
+	}
+	return false
 }
 
 // settleOpenCallByMethod gives an open generic-call local the type

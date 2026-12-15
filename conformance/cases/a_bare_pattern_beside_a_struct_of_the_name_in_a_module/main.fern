@@ -1,0 +1,17 @@
+import "./shapes";
+import "./marks";
+
+function main(): i32 {
+  print(shapes.line(2).size());
+  print(shapes.Line { n: 1 }.size());
+  print(shapes.Shape.Dot.size());
+  print(marks.length(shapes.line(3)));
+  print(marks.tag(marks.Line { tag: "a" + "b" }));
+  print(shapes.wrapped(Some(shapes.line(4))));
+  let shape = shapes.line(5);
+  print(match (shape) {
+    shapes.Dot => 0,
+    shapes.Shape.Line { length } => length,
+  });
+  return 0;
+}
