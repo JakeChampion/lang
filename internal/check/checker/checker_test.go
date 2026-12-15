@@ -53,6 +53,56 @@ func TestPrintOfOpenLocalGivesNoE038(t *testing.T) {
 	}
 }
 
+func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
+	const decls = "struct P { a: i32 }\nfunction mk[U](xs: i32[], ys: U[]): U { return ys[0]; }\nfunction arr[U](x: i32): U[] { return []; }\nfunction take(x: i32): i32 { return x; }\n"
+	uses := []string{
+		"let b = -a;",
+		"let b = !a;",
+		"let b = a && true;",
+		"let b = a < 2;",
+		"if (a) { print(1); }",
+		"let b = a.f;",
+		"let b = a[0];",
+		"let b = a == 1;",
+		"let b = [a, 1];",
+		"match (a) { 1 => { print(1); }, _ => {} }",
+		"for x in a { print(1); }",
+		"let b = a as i64;",
+		"let b = a.len();",
+	}
+	for _, use := range uses {
+		err := checkSource(t, decls+"function main(): void { let a = mk([1], []); "+use+" }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
+			t.Errorf("%s: want the E040 of the call, got %v", use, err)
+			continue
+		}
+		if n := strings.Count(err.Error(), "type error at"); n != 1 {
+			t.Errorf("%s: want one diagnostic, got %d: %v", use, n, err)
+		}
+	}
+	for _, use := range []string{"let n: i32 = r;", "let n = take(r);", "let n = -r;"} {
+		err := checkSource(t, decls+"function main(): void { let r = arr(1); "+use+" }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for arr") {
+			t.Errorf("%s: want the E040 of the call, got %v", use, err)
+			continue
+		}
+		if n := strings.Count(err.Error(), "type error at"); n != 1 {
+			t.Errorf("%s: want one diagnostic, got %d: %v", use, n, err)
+		}
+	}
+	if err := checkSource(t, decls+"function main(): void { let a = mk([1], []); let b = -a; let n: i32 = a; }"); err != nil {
+		t.Errorf("a later use gives the local the type i32, got %v", err)
+	}
+	err := checkSource(t, decls+"function main(): void { let a = mk([1], []); let b = !a; let n: i32 = a; }")
+	if err == nil || !strings.Contains(err.Error(), `operator "!" requires boolean, got i32`) {
+		t.Errorf("want the E009 of the type that a later use gives, got %v", err)
+	}
+	err = checkSource(t, decls+"function main(): void { let x = Ok(1); let b = -x; }")
+	if err == nil || !strings.Contains(err.Error(), "Result[i32, _]") {
+		t.Errorf("want the E009 of a constructor that no call left open, got %v", err)
+	}
+}
+
 func TestRecheckKeepsE040OfOpenCall(t *testing.T) {
 	err := checkSource(t, `import "core/map";
 function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }

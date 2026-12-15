@@ -171,7 +171,9 @@ type EnumType struct {
 
 type ParamType struct{ Name string }
 
-type UnboundType struct{}
+// UnboundType is a type argument that nothing gave. OfCall marks one that a
+// generic call left open.
+type UnboundType struct{ OfCall bool }
 
 type SelfType struct{}
 

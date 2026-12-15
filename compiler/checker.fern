@@ -8084,12 +8084,20 @@ function var_bind_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
   if (v.type_name.len() > 0) {
     return var_declared_type(v, s);
   }
-  return inferred_local_type(check_expr(v.init, rec_local_scope(v, s)));
+  let scope = rec_local_scope(v, s);
+  return inferred_local_type(v.init, check_expr(v.init, scope), scope);
 }
 
-function inferred_local_type(inferred: typeinfo.Type): typeinfo.Type {
+// inferred_local_type is the type of a local with no annotation, from the
+// type of its value init in s.
+function inferred_local_type(init: ast.Expr, inferred: typeinfo.Type, s: Scope): typeinfo.Type {
   if (bare_map(inferred)) {
     return t_unknown("map without types");
+  }
+  // The call that leaves a type parameter open has the E040. A use of its
+  // local adds no diagnostic.
+  if (type_contains_unknown(inferred) && open_call_type(init, s).1) {
+    return t_unknown("open call");
   }
   return inferred;
 }
@@ -19206,7 +19214,7 @@ function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
     }
   }
   let it = check_expr(fr.iter, s);
-  if (builtin_iterable(it) || is_unknown(it) && tvar_name(it).len() == 0 || iter_subject(it, s).ok) {
+  if (builtin_iterable(it) || is_unknown(it) && (tvar_name(it).len() == 0 || open_call_type(fr.iter, s).1) || iter_subject(it, s).ok) {
     return none;
   }
   return [dg_at("E083", "cannot iterate over a value of type " + util.show_type_vars(type_label_or_tvar(it)) + ": `for` walks an array, a string, a Map, a range, an iter.Iterator, or a value whose iter() returns one", expr_line(fr.iter), expr_col(fr.iter))];
@@ -20556,7 +20564,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           if (ast.destructures(v)) {
             cur = bind_destructure_names(cur, v, whole);
           } else if (v.type_name.len() == 0 && !ast.var_binds_itself(v)) {
-            cur = cur.bind_inferred(v, inferred_local_type(whole));
+            cur = cur.bind_inferred(v, inferred_local_type(v.init, whole, cur));
           } else {
             cur = bind_var(v, cur, var_bind_type(v, cur));
           }
@@ -43203,7 +43211,7 @@ function annotate_bound(stmt: ast.Stmt, s: Scope): (ast.Stmt, Scope) {
   if let ast.StmtVar(v) = stmt {
     if (!ast.destructures(v)) {
       let init = annotate_var_init(v, s);
-      let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(init.ty) } else { var_bind_type(v, s) };
+      let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(v.init, init.ty, s) } else { var_bind_type(v, s) };
       let annotated = annotate_var(v, init.e, s, t);
       return (annotated, bind_var(v, s, t));
     }
@@ -50306,7 +50314,7 @@ function lit_return_bind(stmt: ast.Stmt, s: Scope, keys: LitBindingSite[]): Scop
     return bind_stmt(stmt, s);
   }
   if let ast.ExprLambda(_) = v.init {
-    return s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(check_expr(v.init, s)), s, keys));
+    return s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, check_expr(v.init, s), s), s, keys));
   }
   let site = lit_var_site(v);
   let k = keys.len() - 1;
@@ -50534,7 +50542,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (ast.var_binds_itself(v)) {
           return (bind_stmt(stmt, s), inferred);
         }
-        return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(open_type), s, inferred.keys)), inferred);
+        return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, open_type, s), s, inferred.keys)), inferred);
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));

@@ -145,7 +145,7 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 		return
 	}
 	delete(c.openEnumLocals, decl)
-	if c.openPassedOver[decl] {
+	if c.openPassedOver[decl] || c.openUsePassedOver {
 		c.info.recheckOpenLocals = true
 	}
 	decl.Type = filled
@@ -185,6 +185,7 @@ func (c *checker) finishOpenEnumLocals() {
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
+	c.openUsePassedOver = false
 }
 
 // namesForeignParam is true when t names a type parameter that the function

@@ -1,0 +1,14 @@
+main.fern:9:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:11:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:15:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:17:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:19:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:21:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:25:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:27:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:29:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:31:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:38:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:40:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:42:13: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:44:14: error[E040]: could not infer type parameter U for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
