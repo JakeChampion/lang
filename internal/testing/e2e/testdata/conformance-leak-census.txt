@@ -60,6 +60,7 @@ a_generic_call_follows_a_part_of_a_literal_local     0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_settles_a_literal_part_of_its_argument 0
+a_generic_call_takes_a_type_of_4095_parts            0
 a_generic_call_takes_a_whole_composite_literal       0
 a_generic_call_takes_i64_for_a_wide_literal_argument 0
 a_generic_call_takes_its_type_arguments_from_its_first_use 0

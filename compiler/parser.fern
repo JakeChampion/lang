@@ -9653,9 +9653,10 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
     }
     return tup;
   }
-  let k = spare;
-  while (k >= 0) {
-    let end = at + k + 1;
+  let span = declared_span(tokens, at, spare + 1, structs, enums);
+  while (span > 0) {
+    let k = span - 1;
+    let end = at + span;
     let cand = join_dunder(tokens, at, end);
     let params = declared_params(cand, structs, enums);
     if (params == 0) {
@@ -9672,9 +9673,51 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
         return Grouped { pieces: [instance_name(cand, join_dunder(args.pieces, 0, params))], at: args.at };
       }
     }
-    k -= 1;
+    span = declared_span(tokens, at, k, structs, enums);
   }
   return Grouped { pieces: [tokens[at]], at: at + 1 };
+}
+
+// The largest count of tokens from `at`, `limit` at most, that spell a
+// declared name. One token is a candidate each time.
+function declared_span(tokens: string[], at: i32, limit: i32, structs: ast.StructDecl[], enums: EnumDecl[]): i32 {
+  if (limit < 2) {
+    return limit;
+  }
+  let best = 1;
+  for sd in structs {
+    let span = name_span(sd.name, tokens, at);
+    if (span > best && span <= limit) {
+      best = span;
+    }
+  }
+  for ed in enums {
+    let span = name_span(ed.name, tokens, at);
+    if (span > best && span <= limit) {
+      best = span;
+    }
+  }
+  return best;
+}
+
+// The count of tokens from `at` that `name` spells, or 0 when it spells no
+// run of them.
+function name_span(name: string, tokens: string[], at: i32): i32 {
+  let pos = 0;
+  for i in at..tokens.len() {
+    if (!util.str_eq_at(name, pos, tokens[i])) {
+      return 0;
+    }
+    pos += tokens[i].len();
+    if (pos == name.len()) {
+      return i - at + 1;
+    }
+    if (!util.str_eq_at(name, pos, util.NAME_SEP)) {
+      return 0;
+    }
+    pos += util.NAME_SEP.len();
+  }
+  return 0;
 }
 
 function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums: EnumDecl[]): Grouped {
