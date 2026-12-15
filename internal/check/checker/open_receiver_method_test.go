@@ -136,3 +136,39 @@ function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op
 		}
 	}
 }
+
+// The literal of a field or an element of an open generic call follows its
+// destination or a later use (#20345).
+func TestLiteralInAPlaceOfAnOpenCallFollowsItsUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T[] } " +
+		"function of2[T](xs: T[]): Box[T] { return Box { v: xs }; } " +
+		"function fst[T](xs: T[]): T { return xs[0]; } " +
+		"function t8(x: u8): u8 { return x; } "
+	accepted := []string{
+		`let y: u8 = of2([3, 1]).v[0]; print(y);`,
+		`let y = of2([3, 1]).v[0]; let m: u8 = y; print(m);`,
+		`print(t8(of2([3, 1]).v[0]));`,
+		`let y = fst(of2([3, 1]).v); let m: u8 = y; print(m);`,
+		`let y = of2([3000000000, 1]).v[0]; let z: i64 = y; print(z);`,
+		`let y = of2([3000000000, 1]).v[0]; print(y);`,
+		`print(of2([3000000000, 1]).v[0]);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let y: u8 = of2([300, 1]).v[0]; print(y);`, "literal 300 does not fit in u8"},
+		{`let y = of2([300, 1]).v[0]; let m: u8 = y; print(m);`, "literal 300 does not fit in u8"},
+		{`print(t8(of2([300, 1]).v[0]));`, "literal 300 does not fit in u8"},
+		{`let y = fst(of2([300, 1]).v); let m: u8 = y; print(m);`, "literal 300 does not fit in u8"},
+		{`let y: i32 = of2([3000000000, 1]).v[0]; print(y);`, "does not fit in i32"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}

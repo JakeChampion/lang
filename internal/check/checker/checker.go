@@ -12090,15 +12090,20 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 }
 
 // widenGenericValue widens the generic call that e of type t is, that a
-// field projection e reads, such as `of2([5000000000]).v`, or that an element
-// of a tuple literal e is. It gives the new type of e, or nil when nothing
-// widened.
+// field projection or an element e reads, such as `of2([5000000000]).v`, or
+// that an element of a tuple literal e is. It gives the new type of e, or nil
+// when nothing widened.
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	switch x := e.(type) {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x)
 	case *ast.FieldAccess:
 		if c.widenGenericValue(x.Target, nil) == nil {
+			return nil
+		}
+		return c.settledProjectionType(e)
+	case *ast.Index:
+		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
 			return nil
 		}
 		return c.settledProjectionType(e)
@@ -17009,6 +17014,9 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		if !x.IsString && !x.IsSlice {
 			c.settleLitRead(x, hn)
 			c.settleLitPlace(x, hn)
+			if call, _, _ := c.genericCallProjection(x); call != nil {
+				c.settleGenericCallByHint(x, hn)
+			}
 		}
 	}
 }
@@ -17981,6 +17989,14 @@ func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, a
 		if ft := c.declaredFieldType(t, x.Field); ft != nil {
 			return call, fn, ft
 		}
+	case *ast.Index:
+		call, fn, t := c.genericCallProjection(x.Array)
+		if call == nil || x.IsSlice {
+			return nil, nil, nil
+		}
+		if at, ok := t.(ast.ArrayType); ok {
+			return call, fn, at.Elem
+		}
 	}
 	return nil, nil, nil
 }
@@ -18161,7 +18177,7 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 		}
 	case *ast.BlockExpr:
 		return c.unsettledIntLitExceeds(x.Tail, false, t)
-	case *ast.Call, *ast.FieldAccess:
+	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
 			return false

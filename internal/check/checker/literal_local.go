@@ -2212,11 +2212,15 @@ func (c *checker) stampLitArrayStep(call *ast.Call, arr ast.ArrayType) {
 // at each place of the type parameter tp are open. Such a part is a literal
 // tree of a tuple, array or struct literal, or an open part of a composite
 // literal local, such as the receiver `a` of `a.append(0.2)` after
-// `let a = [x];`.
+// `let a = [x];`. A field or an element of an open generic call, such as
+// `of2([3, 1]).v`, is open too.
 func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 	paths, ok := paramPaths(t, tp, nil)
 	if !ok || len(paths) == 0 {
 		return false
+	}
+	if call, _, _ := c.genericCallProjection(arg); call != nil && c.settledProjectionType(arg) == nil {
+		return true
 	}
 	open := true
 	for _, path := range paths {
