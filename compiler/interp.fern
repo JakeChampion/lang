@@ -7759,7 +7759,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
     fvs = fvs.append(fv);
   }
   let (names, values) = declared_field_order(decl, sl.field_names, fvs);
-  return with_env(v_struct_at(env.heap, sl.type_name, names, values, struct_targs(sl.type_name, env)), env);
+  return with_env(VStruct(VStruct { type_name: sl.type_name, field_names: names, field_values: values, owner: sl.enum_owner, targs: struct_targs(sl.type_name, env), key: interpheap.serial(env.heap) }), env);
 }
 
 // The fields of a spread base, with each field that the literal writes
@@ -7796,14 +7796,15 @@ function declared_field_order(decl: Option[ast.StructDecl], names: string[], val
 }
 
 // The declaration of the struct or the variant that a literal builds: of the
-// enum the literal names, if a declaration has it.
+// enum the literal names, if a declaration has it. A literal that names no
+// enum builds the struct, if one has the name.
 function literal_decl(sl: ast.ExprStructLit, env: Env): Option[ast.StructDecl] {
   let base = util.base_type_name(sl.type_name);
   let first: Option[ast.StructDecl] = None;
   let i = env.type_decls.first(base);
   while (i >= 0) {
     let sd = env.type_decls.decls[i];
-    if (sl.enum_owner.len() == 0 || sd.enum_owner == sl.enum_owner) {
+    if (sd.enum_owner == sl.enum_owner) {
       return Some(sd);
     }
     if (first.is_none()) {

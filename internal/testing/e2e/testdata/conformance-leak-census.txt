@@ -17,6 +17,7 @@
 # that starts to leak, or leaks more, fails. A row that goes down also
 # fails, so that the change records the improvement.
 
+a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
@@ -128,6 +129,7 @@ a_once_payload_of_an_owned_generic_value_is_called   0
 a_partly_open_enum_local_settles_at_its_first_use    0
 a_printed_literal_part_takes_its_later_width 0
 a_projection_in_a_generic_body_takes_the_binding_of_the_instance 0
+a_qualified_variant_literal_beside_a_struct_of_the_name 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
 a_range_or_comparison_links_its_open_locals          0

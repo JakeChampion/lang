@@ -15,6 +15,7 @@ var armBinderFields = map[string]bool{
 	"TupleElems":    true,
 	"VariantName":   false,
 	"VariantModule": false,
+	"StructName":    false,
 	"FieldNames":    false,
 	"EnumName":      false,
 

@@ -12815,8 +12815,8 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
 }
 
 // The declared field names of the variant a record pattern names. Where two
-// variants of the name declare different fields, the checker resolves the
-// pattern from the type of its scrutinee.
+// variants of the name declare different fields, or a struct has the name, the
+// checker resolves the pattern from the type of its scrutinee.
 function variant_field_names_of(structs: ast.StructDecl[], name: string): string[] {
   let bare = name;
   for c in 0..name.len() {
@@ -12827,6 +12827,10 @@ function variant_field_names_of(structs: ast.StructDecl[], name: string): string
   let found: string[] = [];
   for i in 0..structs.len() {
     if (structs[i].name == name || structs[i].name == bare) {
+      if (structs[i].name == name && structs[i].enum_owner.len() == 0) {
+        let empty: string[] = [];
+        return empty;
+      }
       if (structs[i].variant_field_names.len() > 0) {
         if (found.len() > 0 && !same_names(found, structs[i].variant_field_names)) {
           let empty: string[] = [];
@@ -12840,8 +12844,9 @@ function variant_field_names_of(structs: ast.StructDecl[], name: string): string
 }
 
 // The variant a literal builds: `E.V { … }` names its enum, and a bare `V { … }`
-// is the one variant of that name. A struct of the name wins. The checker
-// settles a bare name that two enums declare.
+// is the one variant of that name. A struct wins only the name as written, so
+// `E.V { … }` is the variant when a struct V is declared. The checker settles
+// a bare name that two enums declare.
 function literal_variant_index(structs: ast.StructDecl[], sl: ast.ExprStructLit): Option[i32] {
   for sd in structs {
     if (sd.name == sl.type_name && sd.enum_owner.len() == 0) {
@@ -12886,7 +12891,7 @@ function variants_named(structs: ast.StructDecl[], name: string, owner: string):
 // A literal of a named-field variant writes the declared names of its
 // payloads. It takes the payload names, and the variant names its enum.
 function variant_literal(structs: ast.StructDecl[], sl: ast.ExprStructLit): ast.ExprStructLit {
-  if (sl.has_base || sl.enum_owner.len() > 0) {
+  if (sl.enum_owner.len() > 0) {
     return sl;
   }
   let Some(vi) = literal_variant_index(structs, sl) else {

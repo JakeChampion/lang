@@ -1,0 +1,15 @@
+enum Shape {
+  Rect { w: i32, h: i32 },
+  Dot,
+}
+
+struct Rect { side: i32 }
+
+function grow(s: Shape): Shape {
+  return Shape.Rect { ...s, w: 3 };
+}
+
+function main(): i32 {
+  print(Rect { side: 1 }.side);
+  return 0;
+}

@@ -1,0 +1,16 @@
+import "./shapes";
+
+pub struct Line { tag: string }
+
+pub function length(s: shapes.Shape): i32 {
+  return match (s) {
+    Dot => 0,
+    Line { length } => length * 2,
+  };
+}
+
+pub function tag(l: Line): string {
+  return match (l) {
+    Line { tag } => tag,
+  };
+}

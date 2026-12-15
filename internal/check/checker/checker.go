@@ -11078,9 +11078,13 @@ func (c *checker) localDeclared(name string) bool {
 }
 
 // patternNamesStruct reports whether a struct pattern that names *name
-// matches a value of type st. A pattern that names the generic struct of a
-// monomorph clone takes the name of the clone.
-func (c *checker) patternNamesStruct(name *string, st ast.StructType) bool {
+// matches a value of type st. own is the struct of the module that a bare
+// name names. A pattern that names the generic struct of a monomorph clone
+// takes the name of the clone.
+func (c *checker) patternNamesStruct(name *string, own string, st ast.StructType) bool {
+	if own != "" {
+		*name = own
+	}
 	if *name == st.Name {
 		return true
 	}
@@ -11106,7 +11110,7 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		s.poisonAll(n.Names)
 		return
 	}
-	if n.StructName != "" && !c.patternNamesStruct(&n.StructName, st) {
+	if n.StructName != "" && !c.patternNamesStruct(&n.StructName, "", st) {
 		c.errfCode(n.P, "E024", "struct destructure pattern names %s, but the expression is %s", n.StructName, st.Name)
 		s.poisonAll(n.Names)
 		return
@@ -11591,7 +11595,7 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 		c.errfCode(pos, "E035", "struct pattern on element %d must name its fields — `%s { … }`", k, st.Name)
 		return true
 	}
-	if !c.patternNamesStruct(&el.VariantName, st) {
+	if !c.patternNamesStruct(&el.VariantName, el.StructName, st) {
 		c.errfCode(pos, "E035", "struct pattern names %s, but element %d has type %s", el.VariantName, k, st.Name)
 		return true
 	}
@@ -12331,7 +12335,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			c.checkBlock(arm.Body, s)
 			continue
 		}
-		if !c.patternNamesStruct(&arm.VariantName, st) {
+		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			c.checkBlock(arm.Body, s)
 			continue
@@ -12679,7 +12683,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			continue
 		}
-		if !c.patternNamesStruct(&arm.VariantName, st) {
+		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			continue
 		}
@@ -15630,7 +15634,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return n.Type
 	case *ast.StructLit:
 		sd, ok := c.info.Structs[n.TypeName]
-		if !ok {
+		if !ok || n.EnumName != "" {
 			if t, variant := c.checkVariantLit(n, s); variant {
 				return t
 			}
