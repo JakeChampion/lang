@@ -868,6 +868,43 @@ func TestLiteralReadFollowsItsUse(t *testing.T) {
 	}
 }
 
+// A struct literal whose type argument only a unit variant gives takes it
+// from a later use of its local. With no such use it is E040 (#20302).
+func TestOpenStructLiteralFollowsALaterUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } struct N[T] { w: W[T] } " +
+		"struct P[A, B] { a: Opt[A], b: B } function take(w: W[u8]): i32 { return 1; } "
+	accepted := []string{
+		`let w = W { o: Opt.None }; let x: W[u8] = w;`,
+		`let w = W { o: Opt.None }; print(take(w));`,
+		`let w = W { o: Opt.None }; let v: Opt[u8] = w.o;`,
+		`let w = W { o: Opt.None }; let ws: W[u8][] = [w];`,
+		`let w = W { o: Opt.None }; let ws = [w, W { o: Opt.Some(2 as u8) }];`,
+		`let o = Opt.None; let w = W { o: o }; let x: W[u8] = w;`,
+		`let w = W { o: Opt.None }; let n = N { w: w }; let m: N[u8] = n;`,
+		`let n = N { w: W { o: Opt.None } }; let m: N[u8] = n;`,
+		`let n = N { w: W { o: Opt.None } }; let v: Opt[u8] = n.w.o;`,
+		`let p = P { a: Opt.None, b: 3 }; let v: Opt[u8] = p.a; print(p.b);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let w = W { o: Opt.None };`, "could not infer type parameter T for struct W"},
+		{`let o = Opt.None; let w = W { o: o };`, "could not infer type parameter T for struct W"},
+		{`let n = N { w: W { o: Opt.None } };`, "could not infer type parameter T for struct W"},
+		{`let p = P { a: Opt.None, b: 3 }; print(p.b);`, "could not infer type parameter A for struct P"},
+		{`let w = W { o: Opt.None }; let x: W[u8] = w; let y: W[i32] = w;`, "expected W[i32]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {

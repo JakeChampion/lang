@@ -141,6 +141,7 @@ a_struct_destructured_literal_field_follows_its_use  0
 a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
 a_struct_literal_takes_its_type_argument_from_a_returned_function 0
+a_struct_literal_with_only_a_unit_variant_follows_a_later_use 0
 a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
 a_struct_part_follows_its_literal_local              0

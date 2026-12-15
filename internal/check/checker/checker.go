@@ -6071,6 +6071,7 @@ type checker struct {
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
+	openStructLet     *ast.StructLit
 	pendingOpenCall   *openCall
 	openGenericCalls  map[*ast.Var]*openCall
 	openPassedOver    map[*ast.Var]bool
@@ -8301,6 +8302,13 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 		return b
 	}
 	if _, ok := b.(ast.NeverType); ok {
+		return a
+	}
+	// An open type argument, as in the W[_] of `W { o: Opt.None }`, takes the other type.
+	if isUnbound(a) {
+		return b
+	}
+	if isUnbound(b) {
 		return a
 	}
 	// An empty map literal is the open Map, and a typed map gives it its types.
@@ -10894,9 +10902,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if call, ok := n.Init.(*ast.Call); ok && unannotated {
 			c.openCallLet = call
 		}
+		if sl, ok := n.Init.(*ast.StructLit); ok && unannotated && !n.WasAnnotated {
+			c.openStructLet = sl
+		}
 		c.keepLitFuncValue(n.Init)
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
+		c.openStructLet = nil
 		c.expectedType = nil
 		c.elemHint = nil
 		if n.Type != nil {
@@ -13279,6 +13291,33 @@ func callSiteName(fn *ast.FuncDecl) (display, spelling string) {
 		return display, display
 	}
 	return display, "." + fn.MethodSimpleName
+}
+
+// onlyOpenFieldsName is true when a field of the literal names the type
+// parameter tp, and each such field has a value that holds an open unit variant.
+func onlyOpenFieldsName(sd *ast.StructDecl, tp string, fields []ast.FieldInit, openField map[string]bool) bool {
+	others := map[string]bool{}
+	for _, p := range sd.TypeParams {
+		others[p] = p != tp
+	}
+	declared := map[string]ast.Type{}
+	for _, f := range sd.Fields {
+		declared[f.Name] = f.Type
+	}
+	named := false
+	for _, f := range fields {
+		ft, ok := declared[f.Name]
+		if !ok {
+			continue
+		}
+		if _, names := paramTypeNotIn(ft, others); names {
+			if !openField[f.Name] {
+				return false
+			}
+			named = true
+		}
+	}
+	return named
 }
 
 func boundParams(sub map[string]ast.Type) map[string]bool {
@@ -15720,6 +15759,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// An array literal in a generic view field binds the type parameters
 		// the other fields leave open.
 		var lends []lentField
+		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
+		openField := map[string]bool{}
+		openLet := c.openStructLet == n
 		for i := range n.Fields {
 			f := n.Fields[i]
 			expected, present := fieldT[f.Name]
@@ -15745,12 +15787,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			c.keepLitFuncValueFor(f.Value, fieldExpected)
+			if inner, nested := f.Value.(*ast.StructLit); nested && openLet {
+				c.openStructLet = inner
+			}
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
 			if vt == nil {
 				unknown = true
 				continue
 			}
+			openField[f.Name] = c.holdsOpenEnum(vt)
 			if !containsParamType(fieldExpected) {
 				c.settleNumeric(f.Value, fieldExpected)
 				vt = c.postSettleType(f.Value, vt)
@@ -15810,6 +15856,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					args[i] = v
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
+				} else if openLet && n.Base == nil && onlyOpenFieldsName(sd, tp, n.Fields, openField) {
+					// A later use of the local gives the type argument.
+					args[i] = ast.UnboundType{}
+					continue
 				} else {
 					if !unknown {
 						c.errE040StructUninferred(n.P, tp, sd.Name)
@@ -16867,6 +16917,8 @@ func (c *checker) elemSettleable(have, want ast.Type) bool {
 		}
 	}
 	switch h := have.(type) {
+	case ast.UnboundType:
+		return true
 	case ast.NumberType:
 		if h.Polymorphic {
 			switch want.(type) {

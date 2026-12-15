@@ -1,6 +1,11 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // An open local is an unannotated local whose type holds a generic enum
 // with no type arguments, such as `let e = Empty;`, or a map with no type
@@ -153,6 +158,64 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	s.set(decl.Name, filled)
 	c.settleOpenCall(decl, filled)
 	c.settleNumeric(decl.Init, filled)
+	c.stampStructTypeArgs(decl.Init, filled)
+}
+
+// errOpenStructLit reports each type argument of a struct literal local that
+// only open unit variants name, such as the T of `let w = W { o: Opt.None };`.
+func (c *checker) errOpenStructLit(decl *ast.Var) {
+	sl, ok := decl.Init.(*ast.StructLit)
+	st, typed := decl.Type.(ast.StructType)
+	if ok && typed {
+		c.errOpenLit(sl, st.Args)
+	}
+}
+
+// errOpenLit reports at the innermost struct literal that leaves a type
+// argument open.
+func (c *checker) errOpenLit(sl *ast.StructLit, args []ast.Type) {
+	sd := c.info.Structs[sl.TypeName]
+	if sd == nil || len(args) != len(sd.TypeParams) {
+		return
+	}
+	others := map[string]bool{}
+	for i, a := range args {
+		if _, open := a.(ast.UnboundType); !open {
+			continue
+		}
+		tp := sd.TypeParams[i]
+		for _, p := range sd.TypeParams {
+			others[p] = p != tp
+		}
+		inner := false
+		for _, f := range sl.Fields {
+			lit, nested := f.Value.(*ast.StructLit)
+			if !nested || !slices.ContainsFunc(lit.TypeArgs, isUnbound) {
+				continue
+			}
+			if _, names := paramTypeNotIn(fieldType(sd, f.Name), others); names {
+				c.errOpenLit(lit, lit.TypeArgs)
+				inner = true
+			}
+		}
+		if !inner {
+			c.errE040StructUninferred(sl.P, tp, sd.Name)
+		}
+	}
+}
+
+func fieldType(sd *ast.StructDecl, name string) ast.Type {
+	for _, f := range sd.Fields {
+		if f.Name == name {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+func isUnbound(t ast.Type) bool {
+	_, open := t.(ast.UnboundType)
+	return open
 }
 
 func emptyMapLit(e ast.Expr) bool {
@@ -175,12 +238,21 @@ func (c *checker) errMapNeedsType(decl *ast.Var) {
 }
 
 // finishOpenEnumLocals ends a function body: a map that no use gave a type
-// is an error at its `let`.
+// is an error at its `let`, and so is a struct literal that no use gave a
+// type argument.
 func (c *checker) finishOpenEnumLocals() {
+	var open []*ast.Var
 	for decl := range c.openEnumLocals {
+		open = append(open, decl)
+	}
+	slices.SortFunc(open, func(a, b *ast.Var) int {
+		return cmp.Or(cmp.Compare(a.P.Line, b.P.Line), cmp.Compare(a.P.Col, b.P.Col))
+	})
+	for _, decl := range open {
 		if bareMap(decl.Type) {
 			c.errMapNeedsType(decl)
 		}
+		c.errOpenStructLit(decl)
 	}
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil

@@ -6168,6 +6168,16 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
     ast.ExprIdent(id) => {
       return !s.is_bound(id.name) && generic_unit_variant(id.name, s);
     },
+    ast.ExprFieldAccess(fa) => {
+      let en = qual_variant_union(fa, s);
+      if (en == "Option") {
+        return fa.field == "None";
+      }
+      if let Some(owner) = s.lookup_union(en) {
+        return owner.type_params.len() > 0 && variant_value_payloads(s, en, fa.field) == 0;
+      }
+      return false;
+    },
     ast.ExprLambda(_) => {
       return is_use_infer(e);
     },
@@ -6203,6 +6213,9 @@ function use_untyped_call(e: ast.Expr): boolean {
 }
 
 function generic_unit_variant(name: string, s: Scope): boolean {
+  if (name == "None" && parser.builtin_enum_of(name) == "Option") {
+    return true;
+  }
   if let Some(owner) = union_sig_of_variant(name, s.unions) {
     return owner.type_params.len() > 0 && variant_value_payloads(s, "", name) == 0;
   }
@@ -6773,6 +6786,66 @@ function spellings_name(spellings: string[], tp: string): boolean {
   return false;
 }
 
+// lit_spellings is the declared type of each field of the struct literal, or
+// "" for a field that the struct does not declare.
+function lit_spellings(sl: ast.ExprStructLit, ssig: StructSig): string[] {
+  let spellings: string[] = [];
+  for fname in sl.field_names {
+    let fi = util.index_of_str(ssig.field_names, fname);
+    if (fi >= 0 && fi < ssig.field_type_names.len()) {
+      spellings = spellings.append(ssig.field_type_names[fi]);
+    } else {
+      spellings = spellings.append("");
+    }
+  }
+  return spellings;
+}
+
+// lit_open_param is true when only values that leave it open, such as
+// `Opt.None`, give the type parameter i of the struct literal.
+function lit_open_param(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], i: i32, s: Scope): boolean {
+  if (i < 0 || i >= args.len() || i >= ssig.type_params.len() || !unbound_enum_argument(args[i])) {
+    return false;
+  }
+  let spellings = lit_spellings(sl, ssig);
+  let named = false;
+  for k in 0..spellings.len().min(sl.field_values.len()) {
+    if (spellings[k].len() > 0 && type_ref_names_any(parser.parse_type_ref(spellings[k]), [ssig.type_params[i]])) {
+      if (!open_unit_value(sl.field_values[k], s)) {
+        return false;
+      }
+      named = true;
+    }
+  }
+  return named;
+}
+
+// open_unit_value is true for a value that leaves the type arguments of its
+// enum open: a unit variant such as `Opt.None`, or a local or a struct that
+// holds one.
+function open_unit_value(v: ast.Expr, s: Scope): boolean {
+  if let ast.ExprArray(_) = v {
+    return false;
+  }
+  if let ast.ExprLambda(_) = v {
+    return false;
+  }
+  return binds_nothing(v, s) || holds_open_enum(check_expr(v, s), s);
+}
+
+// nested_lit_names is true when a field that names tp holds a struct literal.
+// That literal reports the type parameter that it leaves open.
+function nested_lit_names(spellings: string[], values: ast.Expr[], tp: string): boolean {
+  for k in 0..spellings.len().min(values.len()) {
+    if let ast.ExprStructLit(_) = values[k] {
+      if (spellings[k].len() > 0 && type_ref_names_any(parser.parse_type_ref(spellings[k]), [tp])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], s: Scope): string {
   if (sl.has_base) {
     return "";
@@ -6781,16 +6854,8 @@ function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typ
   while (i < ssig.type_params.len() && i < args.len()) {
     if (is_unknown(args[i])) {
       let tp = ssig.type_params[i];
-      let spellings: string[] = [];
-      for fname in sl.field_names {
-        let fi = util.index_of_str(ssig.field_names, fname);
-        if (fi >= 0 && fi < ssig.field_type_names.len()) {
-          spellings = spellings.append(ssig.field_type_names[fi]);
-        } else {
-          spellings = spellings.append("");
-        }
-      }
-      if (!spellings_name(spellings, tp)) {
+      let spellings = lit_spellings(sl, ssig);
+      if (!spellings_name(spellings, tp) || lit_open_param(sl, ssig, args, i, s) && !nested_lit_names(spellings, sl.field_values, tp)) {
         return tp;
       }
       let (named, all_empty) = empty_array_positions(spellings, sl.field_values, tp, s);
@@ -7449,7 +7514,8 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
     return t_struct(sl.type_name);
   }
   let largs = lit_args_of(sl, ssig, vts, s);
-  if (lit_uninferable_param(sl, ssig, largs, s).len() > 0) {
+  let utp = util.index_of_str(ssig.type_params, lit_uninferable_param(sl, ssig, largs, s));
+  if (utp >= 0 && !lit_open_param(sl, ssig, largs, utp, s)) {
     return t_unknown("struct " + sl.type_name + " has a type argument nothing binds");
   }
   if (lit_field_clash(sl, ssig, largs, vts, s).is_some()) {
@@ -45520,7 +45586,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -45740,7 +45806,7 @@ function lit_open_arg_id(t: typeinfo.Type): i32 {
 // lit_open_enum_args gives a literal enum local whose constructor leaves an
 // argument open, such as `let r = Ok(1);`, an open entry. Each open argument
 // holds the entry, so the first use at a known type settles the whole local.
-function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitInfer) {
+function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let typeinfo.TypeUnion(u) = t else {
     return (t, st);
   };
@@ -45766,7 +45832,7 @@ function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, st: LitInfer): (ty
   }
   let marked = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
   let hole = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: holes });
-  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")) });
+  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")), oparts: st.oparts.append(hole), oinits: st.oinits.append(v.init), oscopes: st.oscopes.append(s) });
 }
 
 function holds_open_enum(t: typeinfo.Type, s: Scope): boolean {
@@ -46115,6 +46181,8 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
   return t;
 }
 
+// lit_open_fill gives open local k the type want. Its initializer then takes
+// that type, so an open local that the initializer reads is filled too.
 function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (!is_unknown(st.ofills[k])) {
     return st;
@@ -46123,7 +46191,7 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (!ok) {
     return st;
   }
-  return LitInfer { ...st, ofills: st.ofills.with(k, filled) };
+  return lit_demand(st.oinits[k], filled, st.oscopes[k], LitInfer { ...st, ofills: st.ofills.with(k, filled) });
 }
 
 function lit_open_read(e: ast.Expr, s: Scope): boolean {
@@ -47549,7 +47617,152 @@ function lit_place_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   if ((is_integer(want) || is_float(want)) && !settled_number(want)) {
     return st;
   }
-  return lit_type_demand(lit_marked_place_type(e, s, st), want, st);
+  return lit_open_field_demand(e, want, s, lit_type_demand(lit_marked_place_type(e, s, st), want, st));
+}
+
+// lit_open_field_demand gives an open struct local, such as the `w` of
+// `let w = W { o: Opt.None };`, the type arguments that a typed destination
+// of one of its fields gives, as in `let v: Opt[u8] = w.o;`.
+function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprFieldAccess(fa) = e else {
+    return st;
+  };
+  let (k, obj) = lit_open_part(fa.obj, s, st);
+  if (k < 0) {
+    return st;
+  }
+  let typeinfo.TypeStruct(have) = obj else {
+    return st;
+  };
+  let Some(sig) = s.lookup_struct(have.name) else {
+    return st;
+  };
+  let fi = util.index_of_str(sig.field_names, fa.field);
+  if (fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != have.args.len()) {
+    return st;
+  }
+  let (bn, bt) = gc_bind_param(parser.parse_type_ref(sig.field_type_names[fi]), want, sig.type_params, s.type_names(), [], []);
+  let args: typeinfo.Type[] = [];
+  for i in 0..have.args.len() {
+    let bi = util.index_of_str(bn, sig.type_params[i]);
+    if (bi >= 0 && unbound_enum_argument(have.args[i]) && !holds_any_unknown(bt[bi])) {
+      args = args.append(bt[bi]);
+    } else {
+      args = args.append(have.args[i]);
+    }
+  }
+  let part = t_struct_g(have.name, args);
+  if let ast.ExprFieldAccess(_) = fa.obj {
+    return lit_open_field_demand(fa.obj, part, s, st);
+  }
+  let filled = lit_open_fill(st, k, part);
+  if (is_unknown(filled.ofills[k])) {
+    return LitInfer { ...filled, oparts: filled.oparts.with(k, part) };
+  }
+  return filled;
+}
+
+// lit_open_part is the open entry and the type, with its open arguments, of an
+// open struct local or of a field of one, such as `n` or `n.w`.
+function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type) {
+  let none = t_unknown("not an open place");
+  if let ast.ExprIdent(id) = e {
+    let k = lit_open_id(s.lookup(id.name));
+    if (k < 0) {
+      return (-1, none);
+    }
+    return (k, st.oparts[k]);
+  }
+  let ast.ExprFieldAccess(fa) = e else {
+    return (-1, none);
+  };
+  let (k, obj) = lit_open_part(fa.obj, s, st);
+  let typeinfo.TypeStruct(ts) = obj else {
+    return (-1, none);
+  };
+  let Some(sig) = s.lookup_struct(ts.name) else {
+    return (-1, none);
+  };
+  let fi = util.index_of_str(sig.field_names, fa.field);
+  if (k < 0 || fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != ts.args.len()) {
+    return (-1, none);
+  }
+  return (k, type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names()));
+}
+
+// lit_open_defaults ends a body: an open struct local that reads of its
+// fields gave only some type arguments takes the default type of the
+// literals that give each other one.
+function lit_open_defaults(st: LitInfer): LitInfer {
+  let out = st;
+  for k in 0..st.okeys.len() {
+    if (is_unknown(out.ofills[k]) && partly_filled(out.oparts[k], out.otypes[k])) {
+      out = lit_open_default(out, k);
+    }
+  }
+  return out;
+}
+
+// partly_filled is true when a field read gave part an argument that the open
+// struct type hole leaves open.
+function partly_filled(part: typeinfo.Type, hole: typeinfo.Type): boolean {
+  let typeinfo.TypeStruct(p) = part else {
+    return false;
+  };
+  let typeinfo.TypeStruct(h) = hole else {
+    return false;
+  };
+  for i in 0..p.args.len().min(h.args.len()) {
+    if (unbound_enum_argument(h.args[i]) && !unbound_enum_argument(p.args[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function lit_open_default(st: LitInfer, k: i32): LitInfer {
+  let typeinfo.TypeStruct(have) = st.oparts[k] else {
+    return st;
+  };
+  let s = st.oscopes[k];
+  let Some(sig) = s.lookup_struct(have.name) else {
+    return st;
+  };
+  if (sig.type_params.len() != have.args.len()) {
+    return st;
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..have.args.len() {
+    let arg = have.args[i];
+    if (unbound_enum_argument(arg)) {
+      arg = literal_default(struct_param_exprs(sig, sig.type_params[i], [st.oinits[k]], s));
+    }
+    args = args.append(arg);
+  }
+  return lit_open_fill(st, k, t_struct_g(have.name, args));
+}
+
+// literal_default is the type that the literals es take when nothing else
+// gives one, or an unknown type when es are not all literals.
+function literal_default(es: ast.Expr[]): typeinfo.Type {
+  let ints = es.len() > 0;
+  let floats = es.len() > 0;
+  let wide = false;
+  for e in es {
+    ints = ints && int_literal_tree(e);
+    floats = floats && float_literal_tree(e);
+    wide = wide || wide_int_tree(e);
+  }
+  if (ints && wide) {
+    return typeinfo.t_i64();
+  }
+  if (ints) {
+    return typeinfo.t_i32();
+  }
+  if (floats) {
+    return typeinfo.t_f64();
+  }
+  return t_unknown("not a literal");
 }
 
 // lit_marked_place_type is lit_place_type, where a field reads a struct
@@ -50886,7 +51099,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if let ast.ExprCall(call) = v.init {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if (!is_unknown(enum_type)) {
-            let (marked, open_state) = lit_open_enum_args(v, enum_type, enum_state);
+            let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
             if (open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s)) {
               open_state = LitInfer { ...open_state, tkeys: open_state.tkeys.append(lit_var_site(v)), ttypes: open_state.ttypes.append(marked) };
             }
@@ -50917,7 +51130,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if let ast.ExprCall(vc) = v.init {
           let (vt, vst, branches) = lit_value_composite(vc, s, st, true);
           if (branches && !lit_args_bound(vt) && union_type(vt)) {
-            let (marked, open_state) = lit_open_enum_args(v, vt, vst);
+            let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
             return (s.bind(v.name, marked), open_state);
           }
         }
@@ -50939,7 +51152,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (open_call || holds_open_enum(open_type, s)) {
           let ost = lit_expr(v.init, s, st);
           let k = ost.okeys.len();
-          return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(literal_holes(v.init, open_type, s)), ofills: ost.ofills.append(t_unknown("open")) });
+          let holes = literal_holes(v.init, open_type, s);
+          return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(holes), ofills: ost.ofills.append(t_unknown("open")), oparts: ost.oparts.append(holes), oinits: ost.oinits.append(v.init), oscopes: ost.oscopes.append(s) });
         }
         let inferred = lit_init(v.init, s, st);
         if (ast.var_binds_itself(v)) {
@@ -52052,7 +52266,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [] })));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
