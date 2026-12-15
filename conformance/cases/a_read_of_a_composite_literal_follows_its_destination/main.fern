@@ -1,0 +1,33 @@
+struct Box[T] { v: T }
+
+function second(): u8 {
+  return (1, 250).1;
+}
+
+function head[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): void {
+  let a: u8 = (1, 250).1;
+  print(a);
+  let b: u8 = [1, 240][1];
+  print(b);
+  let c: u8 = Box { v: 230 }.v;
+  print(c);
+  let d: u8 = Box { v: (1, 220) }.v.1;
+  print(d);
+  let e: u8 = [[1, 2], [3, 210]][1][1];
+  print(e);
+  let f: f64 = (3, 1).0;
+  print(f);
+  let g: u16 = 0;
+  g = [1, 60000][1];
+  print(g);
+  print(second());
+  let h: i64 = [1, 5000000000][1];
+  print(h);
+  print([1, 5000000000][1]);
+  let i = head([1, 4611686018427387904]);
+  print(i);
+}

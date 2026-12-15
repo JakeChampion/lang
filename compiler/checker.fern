@@ -7253,7 +7253,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       }
     }
     let scalar = scalar_numeric_join(first, et);
-    if (!is_unknown(scalar) && element_literal_kind(first_expr, gives) != 1 && (element_literal_kind(a.elements[i], gives) != 1 || wide_literal_widens(a.elements[i], et, first))) {
+    if (!is_unknown(scalar) && (element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1 || wide_literal_widens(a.elements[i], et, first))) {
       first = scalar;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
@@ -7674,7 +7674,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         }
         return CheckResult { scope: s, ty: t };
       }
-      if (!settles_to(r.value, s.ret_type, s) && !coercible(t, s.ret_type, s)) {
+      if (!settles_to(r.value, s.ret_type, s) && !lit_read_settles(r.value, s.ret_type, s) && !coercible(t, s.ret_type, s)) {
         return CheckResult { scope: s, ty: t_unknown("return type doesn't match declaration") };
       }
       return CheckResult { scope: s, ty: t };
@@ -7719,7 +7719,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       if (is_unknown(vt)) {
         return CheckResult { scope: s, ty: vt };
       }
-      if (!settles_to(a.value, existing, s) && !coercible(vt, existing, s)) {
+      if (!settles_to(a.value, existing, s) && !lit_read_settles(a.value, existing, s) && !coercible(vt, existing, s)) {
         return CheckResult { scope: s, ty: t_unknown("type mismatch in assign to `" + a.target + "`") };
       }
       return CheckResult { scope: s, ty: vt };
@@ -9299,11 +9299,11 @@ function keep_code(diags: util.Diag[], code: string): util.Diag[] {
 // the slot in the E002 for a mismatch.
 function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions: UnionSig[], what: string, line: i32, col: i32): util.Diag[] {
   let t = check_expr(value, cur);
-  let out = int_dest_range_diags(value, ty);
+  let out = util.append_diags(int_dest_range_diags(value, ty), lit_read_range_diags(value, ty, cur));
   out = util.append_diags(out, ctor_payload_diags(value, ty, cur));
   let bound = dest_bound_diags(value, ty, cur);
   out = util.append_diags(out, bound);
-  if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
+  if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !lit_read_settles(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
     out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + type_label(t) + str_copy_hint(t, ty), line, col));
   }
   return out;
@@ -18652,6 +18652,157 @@ function settles_to_dest(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   return elem_checked_literal(e, want) || settles_to(e, want, s);
 }
 
+// lit_read_root is true for a composite literal, or a read of one, that a read can settle.
+function lit_read_root(e: ast.Expr): boolean {
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0;
+  }
+  if let ast.ExprTuple(_) = e {
+    return true;
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return !sl.has_base && sl.written.len() == 0;
+  }
+  if let ast.ExprIndex(ix) = e {
+    return lit_read_root(ix.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_read_root(fa.obj);
+  }
+  return false;
+}
+
+// lit_read_base gives the composite literal that the read e takes its value
+// from, and the type that the literal takes when the read takes want. A read
+// is an index of an array literal or a field of a tuple or struct literal.
+function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, ast.Expr, typeinfo.Type) {
+  if let ast.ExprIndex(ix) = e {
+    if (lit_read_root(ix.array) && is_integer(check_expr(ix.index, s))) {
+      return (true, ix.array, t_array(want));
+    }
+  }
+  let ast.ExprFieldAccess(fa) = e else {
+    return (false, e, want);
+  };
+  if (!lit_read_root(fa.obj)) {
+    return (false, e, want);
+  }
+  let ot = check_expr(fa.obj, s);
+  if let typeinfo.TypeTuple(tt) = ot {
+    let k = digit_string_to_i32(fa.field);
+    if (k >= 0 && k < tt.elements.len()) {
+      return (true, fa.obj, typeinfo.TypeTuple(typeinfo.TypeTuple { elements: tt.elements.with(k, want) }));
+    }
+  }
+  if let typeinfo.TypeStruct(ts) = ot {
+    if let Some(sig) = s.lookup_struct(ts.name) {
+      let fi = util.index_of_str(sig.field_names, fa.field);
+      if (fi >= 0 && fi < sig.field_type_names.len() && sig.type_params.len() == ts.args.len()) {
+        let k = util.index_of_str(sig.type_params, sig.field_type_names[fi]);
+        if (k >= 0) {
+          return (true, fa.obj, typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: ts.args.with(k, want) }));
+        }
+      }
+    }
+  }
+  return (false, e, want);
+}
+
+// lit_read_settles is true when the read e of a composite literal takes the
+// number type want, because the literal settles to the matching composite type.
+function lit_read_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  if (!is_integer(want) && !is_float(want)) {
+    return false;
+  }
+  return lit_read_composite(e, want, s);
+}
+
+function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  let (read, obj, obj_want) = lit_read_base(e, want, s);
+  return read && (settles_to(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
+}
+
+// lit_read_parts gives the literal parts that the read e of a composite
+// literal can yield. An index of an array literal yields each element, so
+// each element must be a number literal or a composite literal.
+function lit_read_parts(e: ast.Expr): ast.Expr[] {
+  if let ast.ExprIndex(ix) = e {
+    let out: ast.Expr[] = [];
+    for base in lit_read_parts_or_self(ix.array) {
+      let ast.ExprArray(a) = base else {
+        return [];
+      };
+      for element in a.elements {
+        if (!int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element)) {
+          return [];
+        }
+        out = out.append(element);
+      }
+    }
+    return out;
+  }
+  let ast.ExprFieldAccess(fa) = e else {
+    return [];
+  };
+  let out: ast.Expr[] = [];
+  for base in lit_read_parts_or_self(fa.obj) {
+    if let ast.ExprTuple(et) = base {
+      let k = digit_string_to_i32(fa.field);
+      if (k >= 0 && k < et.elements.len()) {
+        out = out.append(et.elements[k]);
+      }
+    }
+    if let ast.ExprStructLit(sl) = base {
+      let fi = util.index_of_str(sl.field_names, fa.field);
+      if (fi >= 0 && fi < sl.field_values.len()) {
+        out = out.append(sl.field_values[fi]);
+      }
+    }
+  }
+  return out;
+}
+
+// lit_read_range_diags reports each literal part of the read e that does not
+// fit want, when the read settles to want.
+function lit_read_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (!lit_read_settles(e, want, s)) {
+    return out;
+  }
+  for part in lit_read_parts(e) {
+    out = util.append_diags(out, int_dest_range_diags(part, want));
+  }
+  return out;
+}
+
+function lit_read_parts_or_self(e: ast.Expr): ast.Expr[] {
+  let parts = lit_read_parts(e);
+  if (parts.len() == 0) {
+    return [e];
+  }
+  return parts;
+}
+
+// settle_lit_read gives the composite literal of the read e the type that
+// makes the read take t, and gives the read the type t.
+function settle_lit_read(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  let (read, obj, obj_want) = lit_read_base(e, t, s);
+  if (!read) {
+    return e;
+  }
+  let settled = settle_lit_read(obj, obj_want, s);
+  if (!lit_read_composite(obj, obj_want, s)) {
+    settled = settle_at(settle_struct_literals(settle_float_literals(settle_wide_literals(obj, obj_want), obj_want), obj_want), obj_want, s);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return ast.ExprIndex(ast.ExprIndex { ...ix, array: settled, ty: type_to_irtag(t) });
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settled, ty: type_to_irtag(t) });
+  }
+  return e;
+}
+
 function lit_field_type(ssig: StructSig, fi: i32, args: typeinfo.Type[], s: Scope): typeinfo.Type {
   if (args.len() == 0 || args.len() != ssig.type_params.len() || fi >= ssig.field_type_names.len()) {
     return ssig.field_types[fi];
@@ -20201,11 +20352,11 @@ function range_index_assign_msg(name: string): string {
 // assign_value_diags checks an assigned value against its destination type tt; what names the destination in E003.
 function assign_value_diags(value: ast.Expr, tt: typeinfo.Type, what: string, report_misfit: boolean, line: i32, col: i32, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let vt = check_expr(value, cur);
-  let out = int_dest_range_diags(value, tt);
+  let out = util.append_diags(int_dest_range_diags(value, tt), lit_read_range_diags(value, tt, cur));
   out = util.append_diags(out, ctor_payload_diags(value, tt, cur));
   let abound = dest_bound_diags(value, tt, cur);
   out = util.append_diags(out, abound);
-  let misfit = !settles_to_dest(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
+  let misfit = !settles_to_dest(value, tt, cur) && !lit_read_settles(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
   if (report_misfit && abound.len() == 0 && !is_unknown(tt) && !is_unknown(vt) && (misfit || fills_unsettled_argument(vt, tt))) {
     out = out.append(dg_at("E003", what + ": expected " + type_label(tt) + ", got " + type_label(vt) + str_copy_hint(vt, tt), line, col));
   }
@@ -20269,7 +20420,7 @@ function assign_stmt_own_lambdas(st: ast.Stmt, cur: Scope, unions: UnionSig[]): 
 }
 
 function init_fits(init: ast.Expr, t: typeinfo.Type, declared: typeinfo.Type, s: Scope): boolean {
-  return settles_to_dest(init, declared, s) || semtypes.lends_array(t, declared) || coercible(t, declared, s);
+  return settles_to_dest(init, declared, s) || lit_read_settles(init, declared, s) || semtypes.lends_array(t, declared) || coercible(t, declared, s);
 }
 
 function stmts_assign_diags(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.Diag[] {
@@ -20316,6 +20467,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
             out = util.append_diags(out, e045_annot_diags(v.type_name, expr_line(v.init), expr_col(v.init), cur));
           }
           out = util.append_diags(out, int_dest_range_diags(v.init, declared));
+          out = util.append_diags(out, lit_read_range_diags(v.init, declared, cur));
           out = util.append_diags(out, ctor_payload_diags(v.init, declared, cur));
           let vbound = dest_bound_diags(v.init, declared, cur);
           out = util.append_diags(out, vbound);
@@ -42378,6 +42530,9 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 // A literal takes the type that its place declares. The field literals of a
 // generic struct literal take the field types of the declared instance.
 function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (lit_read_settles(e, t, s) && !type_eq(check_expr(e, s), t)) {
+    return settle_lit_read(e, t, s);
+  }
   if (is_integer(t) && int_literal_tree(e)) {
     return literals.settle_int_tree(e, type_to_irtag(t));
   }

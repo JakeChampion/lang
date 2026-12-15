@@ -1,0 +1,195 @@
+package checker
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
+
+// settleLitRead gives the literal parts of the read e of a composite literal
+// the number type want, so that the read takes want. A read is an index of an
+// array literal, or a field of a tuple literal or of a generic struct literal.
+// A part that is not an unsettled number literal leaves the read as it is.
+func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
+	if !settledNumeric(want) {
+		return
+	}
+	parts := c.litReadParts(e)
+	if len(parts) == 0 {
+		return
+	}
+	for _, p := range parts {
+		if !unsettledNumericShape(p) {
+			return
+		}
+	}
+	for _, p := range parts {
+		c.settleNumeric(p, want)
+	}
+	c.retypeLitStructs(e)
+	if c.settledReads == nil {
+		c.settledReads = make(map[ast.Expr]ast.Type)
+	}
+	c.settledReads[e] = want
+}
+
+// retypeLitStructs gives each generic struct literal under the read e the
+// type argument that its settled field now has. The outer read reaches the
+// inner struct literal, so it goes first.
+func (c *checker) retypeLitStructs(e ast.Expr) {
+	switch x := e.(type) {
+	case *ast.Index:
+		c.retypeLitStructs(x.Array)
+	case *ast.FieldAccess:
+		for _, base := range c.litReadPartsOrSelf(x.Target) {
+			sl, ok := base.(*ast.StructLit)
+			if !ok {
+				continue
+			}
+			v := c.litStructParamField(sl, x.Field)
+			sd := c.info.Structs[sl.TypeName]
+			k := slices.Index(sd.TypeParams, typeParamName(structFieldDeclType(sd, x.Field)))
+			if v == nil || k < 0 || k >= len(sl.TypeArgs) {
+				continue
+			}
+			if t := c.litPartType(v, sl.TypeArgs[k]); t != nil {
+				sl.TypeArgs[k] = t
+			}
+		}
+		c.retypeLitStructs(x.Target)
+	}
+}
+
+// litPartType is the type of a settled literal part that had the type prior.
+func (c *checker) litPartType(v ast.Expr, prior ast.Type) ast.Type {
+	switch x := v.(type) {
+	case *ast.StructLit:
+		return ast.StructType{Name: x.TypeName, Args: slices.Clone(x.TypeArgs)}
+	case *ast.TupleLit:
+		pt, ok := prior.(ast.TupleType)
+		if !ok || len(pt.Elems) != len(x.Elems) {
+			return prior
+		}
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = c.litPartType(el, pt.Elems[i])
+		}
+		return ast.TupleType{Elems: elems}
+	case *ast.ArrayLit:
+		pa, ok := prior.(ast.ArrayType)
+		if !ok || len(x.Elems) == 0 {
+			return prior
+		}
+		return ast.ArrayType{Elem: c.litPartType(x.Elems[0], pa.Elem)}
+	}
+	return c.postSettleType(v, prior)
+}
+
+// litReadParts gives the literal parts that the read e of a composite literal
+// can yield. An index of an array literal yields each element, so each element
+// must be a number literal or a composite literal. A field of a struct literal
+// is a part only when its declared type is a type parameter of the struct.
+func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
+	switch x := e.(type) {
+	case *ast.Index:
+		if x.IsString || x.IsSlice {
+			return nil
+		}
+		var out []ast.Expr
+		for _, base := range c.litReadPartsOrSelf(x.Array) {
+			al, ok := base.(*ast.ArrayLit)
+			if !ok || len(al.Elems) == 0 {
+				return nil
+			}
+			for _, el := range al.Elems {
+				if !unsettledNumericShape(el) && !litReadRoot(el) {
+					return nil
+				}
+				out = append(out, el)
+			}
+		}
+		return out
+	case *ast.FieldAccess:
+		var out []ast.Expr
+		for _, base := range c.litReadPartsOrSelf(x.Target) {
+			switch b := base.(type) {
+			case *ast.TupleLit:
+				if k, err := strconv.Atoi(x.Field); err == nil && k >= 0 && k < len(b.Elems) {
+					out = append(out, b.Elems[k])
+				}
+			case *ast.StructLit:
+				if v := c.litStructParamField(b, x.Field); v != nil {
+					out = append(out, v)
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
+	if parts := c.litReadParts(e); len(parts) > 0 {
+		return parts
+	}
+	return []ast.Expr{e}
+}
+
+// litReadRoot is true for a composite literal, or a read of one, that a read
+// can settle.
+func litReadRoot(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return len(x.Elems) > 0
+	case *ast.TupleLit:
+		return true
+	case *ast.StructLit:
+		return x.Base == nil && !x.TypeArgsWritten
+	case *ast.Index:
+		return !x.IsString && !x.IsSlice && litReadRoot(x.Array)
+	case *ast.FieldAccess:
+		return litReadRoot(x.Target)
+	}
+	return false
+}
+
+// litStructParamField is the value of the field name of the struct literal
+// sl, when the struct declares that field with a type parameter as its type.
+func (c *checker) litStructParamField(sl *ast.StructLit, name string) ast.Expr {
+	if sl.Base != nil || sl.TypeArgsWritten {
+		return nil
+	}
+	sd, ok := c.info.Structs[sl.TypeName]
+	if !ok {
+		return nil
+	}
+	if !typeParamRef(structFieldDeclType(sd, name), sd.TypeParams) {
+		return nil
+	}
+	for _, f := range sl.Fields {
+		if f.Name == name {
+			return f.Value
+		}
+	}
+	return nil
+}
+
+// typeParamRef is true when t names one of the type parameters tps.
+func typeParamRef(t ast.Type, tps []string) bool {
+	name := typeParamName(t)
+	return name != "" && slices.Contains(tps, name)
+}
+
+// typeParamName is the name that t gives a type parameter, or "".
+func typeParamName(t ast.Type) string {
+	switch x := t.(type) {
+	case ast.ParamType:
+		return x.Name
+	case ast.StructType:
+		if len(x.Args) == 0 {
+			return x.Name
+		}
+	}
+	return ""
+}

@@ -6067,6 +6067,7 @@ type checker struct {
 	litCompositeOf    map[*ast.Var][]*litLocal
 	litNestedOf       map[*ast.Var][]*litLocal
 	litFields         map[*ast.FieldAccess]*litLocal
+	settledReads      map[ast.Expr]ast.Type
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
@@ -10843,6 +10844,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		got := c.checkExpr(n.Value, s)
 		c.expectedType = nil
 		c.elemHint = nil
+		c.settleLitRead(n.Value, want)
 		c.settleNumeric(n.Value, want)
 		got = c.postSettleType(n.Value, got)
 		got = c.maybeCoerceToDyn(want, &n.Value, got, s)
@@ -10899,6 +10901,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		c.expectedType = nil
 		c.elemHint = nil
 		if n.Type != nil {
+			c.settleLitRead(n.Init, n.Type)
 			c.settleNumeric(n.Init, n.Type)
 			got = c.postSettleType(n.Init, got)
 			c.stampStructTypeArgs(n.Init, n.Type)
@@ -15386,6 +15389,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if lt != nil {
+			c.settleLitRead(n.Value, lt)
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
 			rt = c.maybeCoerceToDyn(lt, &n.Value, rt, s)
@@ -17103,7 +17107,14 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if t := c.litCompositeType(x); t != nil {
 			return t
 		}
+	case *ast.Index:
+		if t := c.settledReads[x]; t != nil {
+			return t
+		}
 	case *ast.FieldAccess:
+		if t := c.settledReads[x]; t != nil {
+			return t
+		}
 		if ll := c.litFields[x]; ll != nil && ll.fixed {
 			return ll.width
 		}

@@ -793,6 +793,41 @@ func TestGenericCallResultCarryingWideLiteralTWidens(t *testing.T) {
 
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
+func TestLiteralReadFollowsItsDestination(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct P { a: i32 } " +
+		"function second(): u8 { return (1, 250).1; } "
+	accepted := []string{
+		`let a: u8 = (1, 250).1;`,
+		`let b: u8 = [1, 240][1];`,
+		`let c: u8 = Box { v: 230 }.v;`,
+		`let d: u8 = Box { v: (1, 220) }.v.1;`,
+		`let e: u8 = Box { v: Box { v: 2 } }.v.v;`,
+		`let f: u8 = [[1, 2], [3, 210]][1][1];`,
+		`let g: f64 = (3, 1).0;`,
+		`let h: u16 = 0; h = [1, 60000][1];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let a: u8 = (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let b: u8 = [1, 300][1];`, "literal 300 does not fit in u8"},
+		{`let c: u8 = Box { v: 300 }.v;`, "literal 300 does not fit in u8"},
+		{`let e: u8 = Box { v: Box { v: 300 } }.v.v;`, "literal 300 does not fit in u8"},
+		{`let i: i32 = [5000000000, 1][1];`, "does not fit in i32"},
+		{`let h: u8 = 0; h = [[1, 2], [3, 300]][1][1];`, "literal 300 does not fit in u8"},
+		{`let p: u8 = P { a: 2 }.a;`, "expected u8"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
 	const big = "4611686018427387904"
 	const decls = "struct Box[T] { v: T } enum Opt[T] { Some(T), None } " +
