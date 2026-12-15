@@ -937,6 +937,44 @@ func TestOpenStructLiteralFollowsALaterUse(t *testing.T) {
 	}
 }
 
+// An open local that a let value joins with an untyped literal shares one
+// type with that literal. The first use of either one decides it (#20324).
+func TestOpenLocalJoinedWithALiteralFollowsItsFirstUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } "
+	accepted := []string{
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; let z: Opt[u8] = o; print(ys.len());`,
+		`let o = Opt.None; let ys = [Opt.Some(2), o]; let z: Opt[u8] = o; print(ys.len());`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(ys[1]) + count(o));`,
+		`let o = Opt.None; let ys = [(o, 1), (Opt.Some(2), 3)]; let z: (Opt[u8], i64) = ys[0]; print(count(o));`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2.5)]; let z: Opt[f32] = o; print(ys.len());`,
+		`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; let z: Opt[u8] = o; print(count(z));`,
+		`let o = Opt.None; let k = 1; let p = match (k) { 1 => o, _ => Opt.Some(2) }; let z: Opt[u8] = o; print(count(p));`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(ys.len());`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; let z: Opt[i64] = ys[1]; print(count(o));`, "expected Opt[u8], got Opt[i64]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(o)); let z: Opt[i64] = ys[1];`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(ys[1])); let z: Opt[i64] = o;`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(300)]; let z: Opt[u8] = o; print(ys.len());`, "does not fit in u8"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2.5)]; let z: Opt[f32] = ys[1]; let w: Opt[f64] = o;`, "expected Opt[f64], got Opt[f32]"},
+		{`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; let z: Opt[i64] = p; print(count(o));`, "expected Opt[u8], got Opt[i64]"},
+		{`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; print(count(p)); let z: Opt[i64] = o;`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; print([o, Opt.Some(2)].len()); let z: Opt[u8] = o;`, "expected Opt[u8], got Opt[i32]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {

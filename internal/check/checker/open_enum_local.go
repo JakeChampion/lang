@@ -159,6 +159,102 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	c.settleOpenCall(decl, filled)
 	c.settleNumeric(decl.Init, filled)
 	c.stampStructTypeArgs(decl.Init, filled)
+	for _, jp := range c.openJoinParts[decl] {
+		c.fixJoinedPart(jp, typeAt(filled, jp.rest))
+	}
+	delete(c.openJoinParts, decl)
+}
+
+// markLetJoins marks each local that the value of an unannotated `let`
+// places in an array, a tuple or a branch of its value. Such a local and the
+// untyped literals beside it take one type, which a later use decides.
+func (c *checker) markLetJoins(e ast.Expr) {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if c.letJoins == nil {
+			c.letJoins = map[*ast.Ident]bool{}
+		}
+		c.letJoins[x] = true
+	case *ast.ArrayLit:
+		for _, el := range x.Elems {
+			c.markLetJoins(el)
+		}
+	case *ast.TupleLit:
+		for _, el := range x.Elems {
+			c.markLetJoins(el)
+		}
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		for _, leaf := range valueLeaves(e) {
+			if leaf != e {
+				c.markLetJoins(leaf)
+			}
+		}
+	}
+}
+
+// settledLiteralParts is t with each untyped literal part at its default type.
+func settledLiteralParts(t ast.Type) ast.Type {
+	switch x := t.(type) {
+	case ast.TupleType:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = settledLiteralParts(el)
+		}
+		return ast.TupleType{Elems: elems}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: settledLiteralParts(x.Elem)}
+	case ast.EnumType:
+		return ast.EnumType{Name: x.Name, Args: settledLiteralArgs(x.Args)}
+	case ast.StructType:
+		return ast.StructType{Name: x.Name, Args: settledLiteralArgs(x.Args)}
+	}
+	return settledLiteralType(t)
+}
+
+func settledLiteralArgs(args []ast.Type) []ast.Type {
+	if args == nil {
+		return nil
+	}
+	out := make([]ast.Type, len(args))
+	for i, a := range args {
+		out[i] = settledLiteralParts(a)
+	}
+	return out
+}
+
+// An openJoinPart is a literal part of a composite local that a value joins
+// with an open local, such as the 2 of `[o, Opt.Some(2)]`. The part is at
+// rest inside the type of the open local.
+type openJoinPart struct {
+	ll   *litLocal
+	rest []int
+	pos  ast.Position
+}
+
+// joinOpenPart links the literal part ll with the open local that id reads,
+// so that the first use of either one decides both.
+func (c *checker) joinOpenPart(ll *litLocal, id *ast.Ident, rest []int, pos ast.Position) {
+	decl := c.litCompositeReads[id]
+	if decl == nil || c.openEnumLocals[decl] == nil {
+		return
+	}
+	if c.openJoinParts == nil {
+		c.openJoinParts = map[*ast.Var][]openJoinPart{}
+	}
+	c.openJoinParts[decl] = append(c.openJoinParts[decl], openJoinPart{ll: ll, rest: slices.Clone(rest), pos: pos})
+}
+
+func (c *checker) fixJoinedPart(jp openJoinPart, t ast.Type) {
+	switch w := t.(type) {
+	case ast.NumberType:
+		if !jp.ll.float && !w.Polymorphic {
+			c.fixLitLocal(jp.ll, w, jp.pos)
+		}
+	case ast.FloatType:
+		if jp.ll.float && !w.Polymorphic {
+			c.fixLitFloat(jp.ll, w)
+		}
+	}
 }
 
 // errOpenStructLit reports each type argument of a struct literal local that
@@ -257,6 +353,7 @@ func (c *checker) finishOpenEnumLocals() {
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
+	c.openJoinParts = nil
 }
 
 // namesForeignParam is true when t names a type parameter that the function

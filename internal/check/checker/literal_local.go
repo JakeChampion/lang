@@ -288,8 +288,12 @@ func (c *checker) noteLitField(fa *ast.FieldAccess, t ast.Type, s *scope) {
 
 func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 	decl := c.litCompositeReads[id]
-	if decl != nil {
+	switch {
+	case decl == nil:
+	case !holdsPolymorphicNumeric(hint):
 		c.settleOpenEnumLocal(decl, hint)
+	case !c.letJoins[id]:
+		c.settleOpenEnumLocal(decl, settledLiteralParts(hint))
 	}
 	for _, ll := range c.litNestedOf[decl] {
 		if ll.fixed {
@@ -700,6 +704,9 @@ func (c *checker) linkLitOperands(l, r ast.Expr, pos ast.Position) {
 // part reads.
 func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos ast.Position) {
 	c.walkLitInitParts(value, path, func(e ast.Expr, rest []int) {
+		if id, ok := e.(*ast.Ident); ok {
+			c.joinOpenPart(ll, id, rest, pos)
+		}
 		if len(rest) == 0 {
 			c.linkLitPart(ll, e, pos)
 			return

@@ -6075,6 +6075,8 @@ type checker struct {
 	pendingOpenCall   *openCall
 	openGenericCalls  map[*ast.Var]*openCall
 	openPassedOver    map[*ast.Var]bool
+	openJoinParts     map[*ast.Var][]openJoinPart
+	letJoins          map[*ast.Ident]bool
 	current           *ast.FuncDecl
 	loopDepth         int
 	unsafeDepth       int
@@ -10911,6 +10913,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.openStructLet = sl
 		}
 		c.keepLitFuncValue(n.Init)
+		if unannotated {
+			c.markLetJoins(n.Init)
+		}
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
 		c.openStructLet = nil
