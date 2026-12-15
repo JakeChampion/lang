@@ -1,0 +1,20 @@
+// The label of a type spells an open part as `_`. An enum or a map that
+// has no type argument has only its name.
+
+import "core/map";
+
+function main(): i32 {
+  let a = (Ok(1), 2);
+  let b: i32 = a;
+  let c = [Ok(1)];
+  let d: i32 = c;
+  let e = Some(Ok(1));
+  let f: i32 = e;
+  let g = (None, 1);
+  let h: i32 = g;
+  let i = (Map { }, 1);
+  let j: i32 = i;
+  let k = (x: i32) => None;
+  let l: i32 = k;
+  return 0;
+}

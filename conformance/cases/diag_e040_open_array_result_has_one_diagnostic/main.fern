@@ -1,0 +1,20 @@
+// The result of the call has an open element type. The call has the E040,
+// and a use of the local adds no diagnostic that names the open type.
+
+function k[T, U](x: T, o: Result[T, U]): U[] {
+  return [];
+}
+
+function take(x: i32): i32 {
+  return x;
+}
+
+function main(): i32 {
+  let r = k(1, Ok(2));
+  let n: i32 = r;
+  let s = k(1, Ok(2));
+  let m = take(s);
+  let t = k(1, Ok(2));
+  let u = -t;
+  return n + m;
+}

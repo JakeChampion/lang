@@ -9407,13 +9407,17 @@ function name_with_args_label(name: string, args: typeinfo.Type[]): string {
     if (i > 0) {
       out += ", ";
     }
-    if (unbound_enum_argument(args[i])) {
-      out += "_";
-    } else {
-      out += type_label(args[i]);
-    }
+    out += part_label(args[i]);
   }
   return out + "]";
+}
+
+// part_label is the label of a part of a type. An open part is `_`.
+function part_label(t: typeinfo.Type): string {
+  if (is_unknown(t)) {
+    return "_";
+  }
+  return type_label(t);
 }
 
 pub function type_label(t: typeinfo.Type): string {
@@ -9449,7 +9453,10 @@ pub function type_label(t: typeinfo.Type): string {
       return func_label(f);
     },
     typeinfo.TypeMap(m) => {
-      return "Map[" + type_label(m.key) + ", " + type_label(m.value) + "]";
+      if (map_new_column(m.key) && map_new_column(m.value)) {
+        return "Map";
+      }
+      return "Map[" + part_label(m.key) + ", " + part_label(m.value) + "]";
     },
     typeinfo.TypeUnion(u) => {
       return name_with_args_label(u.name, u.args);
@@ -9489,14 +9496,14 @@ pub function type_label(t: typeinfo.Type): string {
 
 function array_label(a: typeinfo.TypeArray): string {
   if (a.view) {
-    return "[" + type_label(a.elem) + "]";
+    return "[" + part_label(a.elem) + "]";
   }
   if let typeinfo.TypeFunc(ef) = a.elem {
     if (ef.params_known) {
       return "(" + type_label(a.elem) + ")[]";
     }
   }
-  return type_label(a.elem) + "[]";
+  return part_label(a.elem) + "[]";
 }
 
 function labels_joined(ts: typeinfo.Type[]): string {
@@ -9505,7 +9512,7 @@ function labels_joined(ts: typeinfo.Type[]): string {
     if (i > 0) {
       out += ", ";
     }
-    out += type_label(ts[i]);
+    out += part_label(ts[i]);
   }
   return out;
 }
@@ -9525,13 +9532,13 @@ function func_label(f: typeinfo.TypeFunc): string {
     if (typeinfo.fn_own_at(f, i)) {
       out += "own ";
     }
-    out += type_label(f.param_types[i]);
+    out += part_label(f.param_types[i]);
   }
   out += ") => ";
   if (f.ret_own) {
     out += "own ";
   }
-  return out + type_label(f.ret_type);
+  return out + part_label(f.ret_type);
 }
 
 function keep_code(diags: util.Diag[], code: string): util.Diag[] {
