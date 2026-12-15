@@ -225,5 +225,51 @@
       "E001",
       "E035"
     ]
+  },
+  {
+    "name": "struct literal with a fault has the type of its struct",
+    "source": "struct Line { n: i32 }\nstruct Other { m: i32 }\nfunction main(): i32 { let s: Other = Line { length: 2 }; return 0; }\n",
+    "codes": [
+      "E003",
+      "E005",
+      "E043"
+    ]
+  },
+  {
+    "name": "generic struct literal with a fault has the type of its struct",
+    "source": "struct Other { m: i32 }\nstruct Box[T] { v: T, w: i32 }\nfunction main(): i32 { let s: Other = Box { v: 1, zz: 2 }; return 0; }\n",
+    "codes": [
+      "E003",
+      "E005",
+      "E043"
+    ]
+  },
+  {
+    "name": "struct literal with a fault as an argument and a result",
+    "source": "struct Line { n: i32 }\nstruct Other { m: i32 }\nfunction take(o: Other): i32 { return o.m; }\nfunction make(): Other { return Line { n: 1, n: 2 }; }\nfunction main(): i32 { return take(Line { }); }\n",
+    "codes": [
+      "E002",
+      "E005",
+      "E007",
+      "E038"
+    ]
+  },
+  {
+    "name": "qualified literal names an unknown variant",
+    "source": "enum Shape { Dot, Line { length: i32 } }\nfunction main(): i32 { let s = Shape.Nope { n: 2 }; let o = Option.Nope { n: 2 }; return 0; }\n",
+    "codes": [
+      "E036",
+      "E036"
+    ]
+  },
+  {
+    "name": "literal that names no declaration keeps the errors of its values",
+    "source": "enum Shape { Dot }\nfunction main(): i32 { let s = Shape.Nope { n: nosuch }; let t = Nope { n: other }; return 0; }\n",
+    "codes": [
+      "E001",
+      "E001",
+      "E036",
+      "E043"
+    ]
   }
 ]

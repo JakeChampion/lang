@@ -1,0 +1,9 @@
+// A struct literal has the type of its struct, also when a field is wrong.
+struct Line { n: i32 }
+
+struct Other { m: i32 }
+
+function main(): i32 {
+  let s: Other = Line { length: 2 };
+  return s.m;
+}

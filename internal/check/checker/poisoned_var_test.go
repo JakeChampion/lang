@@ -228,6 +228,23 @@ function f(s: S): i32 {
 function main(): i32 { return f(S { n: 1 }); }`,
 			want: "match on struct `S` only accepts struct patterns",
 		},
+		{
+			name: "literal names a variant that the enum does not have",
+			src: `enum Shape { Dot, Line { length: i32 } }
+function main(): i32 {
+    let s = Shape.Nope { n: 2 };
+    return 0;
+}`,
+			want: `enum Shape has no variant "Nope"`,
+		},
+		{
+			name: "literal names a variant that a built-in enum does not have",
+			src: `function main(): i32 {
+    let s = Option.Nope { n: 2 };
+    return 0;
+}`,
+			want: `enum Option has no variant "Nope"`,
+		},
 	}
 
 	for _, tc := range cases {
@@ -280,8 +297,8 @@ func TestPoisonedBindingStillCollidesOnRedeclaration(t *testing.T) {
 	}
 }
 
-// A refused pattern keeps the diagnostics of the code beside it.
-func TestRefusedPatternKeepsIndependentErrors(t *testing.T) {
+// A refused pattern or literal keeps the diagnostics of the code beside it.
+func TestRefusedPatternAndLiteralKeepIndependentErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		src  string
@@ -302,6 +319,33 @@ struct T { n: i32 }
 function f(s: S): i32 { return match (s) { T { n } when nosuch => 1, _ => 2 }; }
 function main(): i32 { return f(S { n: 1 }); }`,
 			want: []string{"struct pattern names T, but the scrutinee is S", `cannot find "nosuch" in this scope`},
+		},
+		{
+			name: "values of a literal that names no struct",
+			src: `function main(): i32 {
+    let s = Nope { n: nosuch };
+    return 0;
+}`,
+			want: []string{`cannot find struct "Nope" in this scope`, `cannot find "nosuch" in this scope`},
+		},
+		{
+			name: "values of a literal that names no variant",
+			src: `enum Shape { Dot }
+function main(): i32 {
+    let s = Shape.Nope { n: nosuch };
+    return 0;
+}`,
+			want: []string{`enum Shape has no variant "Nope"`, `cannot find "nosuch" in this scope`},
+		},
+		{
+			name: "literal with a fault has the type of its struct",
+			src: `struct Line { n: i32 }
+struct Other { m: i32 }
+function main(): i32 {
+    let s: Other = Line { length: 2 };
+    return 0;
+}`,
+			want: []string{`variable "s": expected Other, got Line`, `struct Line has no field "length"`, `missing field "n" in this Line literal`},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

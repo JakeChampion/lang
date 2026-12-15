@@ -1,0 +1,4 @@
+main.fern:7:3: error[E003]:
+variable "s": expected Other, got Line
+struct Line has no field "length"
+missing field "n" in this Line literal

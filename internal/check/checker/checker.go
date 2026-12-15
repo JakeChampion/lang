@@ -6989,11 +6989,16 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 	}
 	vr, ok, multi := c.resolveVariant(n.TypeName, enumName)
 	if !ok {
-		if !multi {
+		if multi {
+			c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
+				n.TypeName, c.variantEnumList(n.TypeName), c.variantQualifierHint(n.TypeName, " { ... }"))
+			return nil, true
+		}
+		if c.info.Enums[n.EnumName] == nil {
 			return nil, false
 		}
-		c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
-			n.TypeName, c.variantEnumList(n.TypeName), c.variantQualifierHint(n.TypeName, " { ... }"))
+		c.errfCode(n.P, "E036", "enum %s has no variant %q", c.enumHintName(n.EnumName), n.TypeName)
+		c.checkLitValues(n, s)
 		return nil, true
 	}
 	n.EnumName = vr.enumName
@@ -7043,6 +7048,16 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 	}
 	c.variantLitFields[call] = v.FieldNames
 	return c.checkExprInner(call, s), true
+}
+
+// checkLitValues checks the values of a literal that names no declaration.
+func (c *checker) checkLitValues(n *ast.StructLit, s *scope) {
+	for _, f := range n.Fields {
+		c.checkExpr(f.Value, s)
+	}
+	if n.Base != nil {
+		c.checkExpr(n.Base, s)
+	}
 }
 
 func (c *checker) variantQualifierHint(name, suffix string) string {
@@ -15677,6 +15692,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return t
 			}
 			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(n.TypeName))
+			c.checkLitValues(n, s)
 			return nil
 		}
 		c.checkOpaqueAccess(sd, n.P, "construct")

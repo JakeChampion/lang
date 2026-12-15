@@ -96,6 +96,7 @@ Errors:
 - E043: a literal with a base (`Rect { ...r, w: 1.0 }`).
 - E036: a bare literal of a variant that two enums declare, where no
   position expects one of them.
+- E036: an enum-qualified literal of a variant that the enum does not have.
 
 The positional form `Rect(3.0, 4.0)` is also accepted, with the arguments in
 declaration order. #14397 removes it. Do not use it in new code.
