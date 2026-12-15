@@ -49494,13 +49494,17 @@ function lit_ref_part_ids(r: parser.TypeRef, at: typeinfo.Type, tp: string, ids:
 // gcall_yields_typevar is true for a generic call whose result type is one of
 // its type parameters, such as `id(x)`.
 function gcall_yields_typevar(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprCall(c) = e else {
+  let (ce, _, ok) = gcall_of(e, t_unknown("open"), s);
+  if (!ok) {
+    return false;
+  }
+  let ast.ExprCall(c) = ce else {
     return false;
   };
   let Some(sig) = gcall_sig(c, s) else {
     return false;
   };
-  return util.has_str(sig.typevars, sig.ret_type_name);
+  return util.has_str(sig_type_params(sig), sig.ret_type_name);
 }
 
 function gcall_open(e: ast.Expr, s: Scope): boolean {
