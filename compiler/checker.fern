@@ -43129,10 +43129,7 @@ function call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
     return [];
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    let recv = check_expr(fa.obj, s);
-    if let Some(msig) = called_method(fa.field, recv, s) {
-      return s.bound_method_param_types(c, msig, recv);
-    }
+    return s.field_call_param_types(c, fa.field, check_expr(fa.obj, s));
   }
   return [];
 }

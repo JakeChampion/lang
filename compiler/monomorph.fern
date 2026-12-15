@@ -349,6 +349,16 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: parser.MEn
       return [kv[0]];
     }
   }
+  if (parser.type_ends_arr(rty)) {
+    let elem = slice_unchecked(rty, 0, rty.len() - 2).to_owned();
+    if (fa.field == "append") {
+      return [elem];
+    }
+    if (fa.field == "with") {
+      return ["i32", elem];
+    }
+    return [];
+  }
   let Some(at) = me_method_decl(funcs, rty, fa.field) else {
     return [];
   };
