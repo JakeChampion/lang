@@ -1,0 +1,43 @@
+enum Opt[T] { Some(T), None }
+
+struct W[T] { o: Opt[T] }
+
+struct P[T] { p: (T, i32) }
+
+struct A[T] { xs: T[] }
+
+function main(): void {
+  let w = W { o: Opt.Some(250) };
+  match (w.o) {
+    Opt.Some(v) => {
+      let x: u8 = v;
+      print(x);
+    },
+    Opt.None => {}
+  }
+  let w2 = W { o: Opt.Some(200) };
+  let y: u8 = match (w2.o) { Opt.Some(v) => v, Opt.None => 0 };
+  print(y);
+  let w3 = W { o: Opt.Some(255) };
+  let z: Opt[u8] = w3.o;
+  match (z) {
+    Opt.Some(v) => {
+      print(v);
+    },
+    Opt.None => {}
+  }
+  let w4 = W { o: Opt.Some(240) };
+  if let Opt.Some(v) = w4.o {
+    let x: u8 = v;
+    print(x);
+  }
+  let p = P { p: (230, 1) };
+  let (a, b) = p.p;
+  let c: u8 = a;
+  print(c + b as u8);
+  let arr = A { xs: [220, 10] };
+  for v in arr.xs {
+    let x: u8 = v;
+    print(x);
+  }
+}

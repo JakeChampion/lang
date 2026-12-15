@@ -130,6 +130,7 @@ a_projection_in_a_generic_body_takes_the_binding_of_the_instance 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
 a_range_or_comparison_links_its_open_locals          0
+a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0

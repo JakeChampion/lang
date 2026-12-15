@@ -6633,6 +6633,12 @@ function param_exprs(tr: parser.TypeRef, tp: string, es: ast.Expr[], s: Scope): 
     }
     return out;
   }
+  if (ctor_owner_params(tr.base, s) == tr.args.len()) {
+    for k in 0..tr.args.len() {
+      out = util.append_all(out, param_exprs(tr.args[k], tp, ctor_param_exprs(tr.base, k, es, s), s));
+    }
+    return out;
+  }
   let Some(inner) = s.lookup_struct(tr.base) else {
     return out;
   };
@@ -6641,6 +6647,36 @@ function param_exprs(tr: parser.TypeRef, tp: string, es: ast.Expr[], s: Scope): 
   }
   for k in 0..inner.type_params.len() {
     out = util.append_all(out, param_exprs(tr.args[k], tp, struct_param_exprs(inner, inner.type_params[k], es, s), s));
+  }
+  return out;
+}
+
+// ctor_owner_params is the count of type parameters of the enum `owner`, or
+// -1 when `owner` is not an enum.
+function ctor_owner_params(owner: string, s: Scope): i32 {
+  if (owner == "Option") {
+    return 1;
+  }
+  if (owner == "Result") {
+    return 2;
+  }
+  let Some(us) = s.lookup_union(owner) else {
+    return -1;
+  };
+  return us.type_params.len();
+}
+
+// ctor_param_exprs is the payload of each constructor call in es of the enum
+// `owner` that has the type of its type parameter k.
+function ctor_param_exprs(owner: string, k: i32, es: ast.Expr[], s: Scope): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  for e in es {
+    if let ast.ExprCall(c) = e {
+      let slot = ctor_payload_slot(s, owner, ctor_variant_name(c), k);
+      if (slot >= 0 && slot < c.args.len()) {
+        out = out.append(c.args[slot]);
+      }
+    }
   }
   return out;
 }
@@ -46881,6 +46917,10 @@ function lit_not_wide(ids: i32[]): i32[] {
 // constructor scrutinee, such as `Some(5)`, stay open.
 function lit_scrutinee(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let out = lit_arg(e, s, st);
+  let placed = lit_field_place(e, s, st);
+  if (!is_unknown(placed)) {
+    return (placed, out);
+  }
   let whole = check_expr(e, s);
   if let ast.ExprCall(call) = e {
     if (!ctor_name_taken(call, s)) {
@@ -47167,6 +47207,18 @@ function lit_marked_place_type(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Ty
     }
   }
   return lit_place_type(e, s);
+}
+
+// lit_field_place is the marked type of a field read of a local of literals,
+// such as `w.o`. It is unknown for any other value.
+function lit_field_place(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Type {
+  if let ast.ExprFieldAccess(_) = e {
+    let placed = lit_marked_place_type(e, s, st);
+    if (!is_unknown(placed) && !lit_free(placed)) {
+      return placed;
+    }
+  }
+  return t_unknown("not a field of a literal local");
 }
 
 // settled_number is true for an integer or float type that is not polymorphic.
@@ -48661,8 +48713,8 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.T
     return lit_value_body(f.else_body, want, fwant, s, lit_value_body(f.then_body, want, fwant, s, st));
   }
   if let ast.StmtMatch(m) = stmt {
-    st = lit_arg(m.scrutinee, s, st);
-    let whole = check_expr(m.scrutinee, s);
+    let (whole, sst) = lit_scrutinee(m.scrutinee, s, st);
+    st = sst;
     for arm in m.arms {
       let cur = annotate_arm_scope(arm, s, whole);
       if (arm.has_guard) {
@@ -50305,11 +50357,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
           }
         }
-        if let ast.ExprFieldAccess(_) = v.init {
-          let placed = lit_marked_place_type(v.init, s, st);
-          if (!is_unknown(placed) && !lit_free(placed)) {
-            return (s.bind(v.name, placed), st);
-          }
+        let placed = lit_field_place(v.init, s, st);
+        if (!is_unknown(placed)) {
+          return (s.bind(v.name, placed), st);
         }
         let open_type = check_expr(v.init, s);
         let (call_type, open_call) = open_call_type(v.init, s);
@@ -50397,6 +50447,10 @@ function lit_destructure_whole(v: ast.StmtVar, s: Scope, st: LitInfer): (typeinf
     let local = lit_struct_local_type(name, ids, s, st);
     return (local, st, !is_unknown(local));
   }
+  let placed = lit_field_place(v.init, s, st);
+  if (!is_unknown(placed)) {
+    return (placed, st, true);
+  }
   if (open_composite_init(v.init, s)) {
     return (none, st, false);
   }
@@ -50439,6 +50493,10 @@ function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Ty
     if (found) {
       return (ct, LitInfer { ...cst, tkeys: cst.tkeys.append(lit_for_site(fr)), ttypes: cst.ttypes.append(ct) });
     }
+  }
+  let placed = lit_field_place(fr.iter, s, st);
+  if (!is_unknown(placed)) {
+    return (placed, lit_expr(fr.iter, s, st));
   }
   return (check_expr(fr.iter, s), lit_expr(fr.iter, s, st));
 }
