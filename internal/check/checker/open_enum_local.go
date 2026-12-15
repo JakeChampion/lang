@@ -466,6 +466,27 @@ func (c *checker) quietOpenReceiver(e ast.Expr) bool {
 	return true
 }
 
+// settleOpenEnumReceiver gives an open enum local the type arguments that
+// the arguments of a method call on it give, such as `i64` for `o.or(x)`
+// after `let o = Op.Nil;` with `x: i64`. A literal argument gives its
+// default type. It is true when it settles the local.
+func (c *checker) settleOpenEnumReceiver(recv ast.Expr, param ast.Type, sub map[string]ast.Type) bool {
+	id, ok := recv.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil || c.openEnumLocals[decl] == nil {
+		return false
+	}
+	want := settledLiteralParts(substituteType(param, sub))
+	if containsParamType(want) {
+		return false
+	}
+	c.settleOpenEnumLocal(decl, want)
+	return c.openEnumLocals[decl] == nil
+}
+
 // settleOpenMapByCall gives an open map local the types of the key and the
 // value that a call of insert or get_or passes to it.
 func (c *checker) settleOpenMapByCall(call *ast.Call, fa *ast.FieldAccess, s *scope) {

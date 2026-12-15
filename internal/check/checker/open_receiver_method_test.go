@@ -105,3 +105,26 @@ function main(): i32 {
 		t.Errorf("rejected, want accepted: %v", err)
 	}
 }
+
+// An argument of a method call on an open enum local gives the local its type
+// arguments, as the self-host checker does. A later store then checks.
+func TestOpenEnumLocalFollowsAMethodArgument(t *testing.T) {
+	const head = `enum Op[T] { Nil, Has(T, i32) }
+function (o: Op[T]) or(d: T): T { match (o) { Op.Has(x, _) => { return x; }, Op.Nil => { return d; } } }
+function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op.Nil => { return 0; } } }
+`
+	for _, body := range []string{
+		`let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); return o.count() + (e as i32);`,
+		`let x: i64 = 5; let o = Op.Nil; if (x > 1) { o = Op.Has(x, 2); } let e: i64 = o.or(x); return o.count() + (e as i32);`,
+		`let o = Op.Nil; let e = o.or(3); return o.count() + e;`,
+	} {
+		src := head + "function main(): i32 { " + body + " }\n"
+		if err := checkModuleSource(t, src); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", body, err)
+		}
+	}
+	src := head + "function main(): i32 { let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); let y: i32 = o.or(2); return o.count() + y; }\n"
+	if err := checkModuleSource(t, src); err == nil {
+		t.Errorf("accepted a use of Op[i64] as Op[i32], want an error")
+	}
+}

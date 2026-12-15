@@ -15098,6 +15098,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
 				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
+					n.TypeArgs = boundArgs
+				}
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
 			if !recvRefused {
