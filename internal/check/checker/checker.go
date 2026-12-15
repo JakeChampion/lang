@@ -10895,6 +10895,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				err.Related = []diag.Label{{Pos: prior.P, Message: "previous declaration is here", Kind: diag.LabelSecondary}}
 			}
 		}
+		// A recheck retains the inferred types. It infers again a type that
+		// no use settled.
+		if !n.WasAnnotated && n.Type != nil && c.holdsOpenEnum(n.Type) {
+			n.Type = nil
+		}
 		unannotated := n.Type == nil
 		stampLambdaResult(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
@@ -10987,11 +10992,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if unannotated {
 			c.beginLitNestedLocal(n, s)
 		}
-		// A recheck retains inferred Type fields, including unresolved maps.
-		if !n.WasAnnotated {
-			c.beginOpenEnumLocal(n, s)
-		}
 		if unannotated {
+			c.beginOpenEnumLocal(n, s)
 			c.beginOpenGenericCall(n)
 		}
 	case *ast.Destructure:
@@ -14084,9 +14086,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return ast.VoidType{}
 				}
 				if !c.typeImplementsDisplay(at) {
-					c.errfCode(n.Args[0].Pos(), "E038",
-						"argument 1 to %q: %s does not implement `Display` — %s",
-						id.Name, at, displayHint(at))
+					if !c.quietOpenReceiver(n.Args[0]) {
+						c.errfCode(n.Args[0].Pos(), "E038",
+							"argument 1 to %q: %s does not implement `Display` — %s",
+							id.Name, at, displayHint(at))
+					}
 					return ast.VoidType{}
 				}
 				arg := n.Args[0]

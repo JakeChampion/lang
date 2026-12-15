@@ -1,0 +1,52 @@
+// A generic call binds its type parameters from the arguments in order. A
+// typed argument decides a type parameter that only a literal bound. An
+// argument that its parameter type refuses binds only the parts before the
+// first part that does not match, and its diagnostic names the type
+// parameters that are open at that argument.
+function ap[T, U](x: T, g: (T) => U): U {
+  return g(x);
+}
+
+function g[T, U](x: T, p: (T, U)): T {
+  return x;
+}
+
+function g2[T, U](x: T, p: (U, T)): T {
+  return x;
+}
+
+function k[T, U](x: T, o: Result[T, U]): T {
+  return x;
+}
+
+function fold[T, A](xs: T[], init: A, f: (A, T) => A): A {
+  return init;
+}
+
+function wrap[T](o: Option[T], d: T): T {
+  return d;
+}
+
+function same[T](a: T, b: T): T {
+  return a;
+}
+
+function h[T](a: T, o: Option[T], c: T): T {
+  return a;
+}
+
+function main(): void {
+  let wide: i64 = 5;
+  print(ap(1, (x: string) => x));
+  print(g(1, ("a", 3)));
+  print(g2(1, ("a", "b")));
+  print(k(1, Ok("s")));
+  print(fold(3, 0, (a: i32, x: i32) => a + x));
+  print(wrap(3, 3));
+  print(same(1, "s"));
+  print(same(1.5, wide));
+  print(h(1, Some("s"), wide));
+  print(same(1, wide));
+  print(same(1, 2.5));
+  print(h(1, Some(wide), 2));
+}

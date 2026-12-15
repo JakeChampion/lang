@@ -107,6 +107,7 @@ a_method_call_on_a_literal_enum_local_follows_its_use 0
 a_method_call_on_a_literal_expression_takes_its_type 0
 a_method_call_on_a_literal_receiver_keeps_its_own_type_arguments 0
 a_method_call_on_a_literal_struct_local_follows_its_use 0
+a_method_call_on_a_named_field_variant_literal       0
 a_method_receiver_names_a_caller_type_parameter      0
 a_method_receiver_nests_a_type_parameter             0
 a_method_result_takes_no_loan_of_its_owned_argument  0
@@ -226,6 +227,7 @@ an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
 an_open_enum_local_or_a_constructor_argument_follows_a_generic_call 0
 an_open_float_literal_leads_a_generic_type_argument  0
+an_open_none_in_a_composite_local_with_no_use        0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0

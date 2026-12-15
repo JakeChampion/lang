@@ -1,0 +1,82 @@
+import "core/cmp";
+
+enum Shape { Dot, Line { length: i32 }, Label { text: string, size: i32 } }
+
+enum Slot[T] { Empty, Full { value: T } }
+
+trait Named {
+  function (self: Self) name(): string;
+}
+
+impl Named for Shape {
+  function (self: Shape) name(): string {
+    return match (self) {
+      Shape.Dot => "dot",
+      Shape.Line { length } => "line",
+      Shape.Label { text, size } => text,
+    };
+  }
+}
+
+impl cmp.Display for Shape {
+  function (self: Shape) to_string(): string {
+    return "<" + self.name() + ">";
+  }
+}
+
+impl cmp.Eq for Shape {
+  function (self: Shape) eq(other: Shape): boolean {
+    return self.name() == other.name();
+  }
+}
+
+function (s: Shape) plain(): i32 {
+  return 1;
+}
+
+function (s: Shape) scaled(by: i32): i32 {
+  return match (s) {
+    Shape.Dot => 0,
+    Shape.Line { length } => length * by,
+    Shape.Label { text, size } => size * by,
+  };
+}
+
+function (own s: Shape) into_text(): string {
+  return match (s) {
+    Shape.Dot => "",
+    Shape.Line { length } => "",
+    Shape.Label { text, size } => text,
+  };
+}
+
+function (s: Slot[T]) get(fallback: T): T {
+  return match (s) {
+    Slot.Empty => fallback,
+    Slot.Full { value } => value,
+  };
+}
+
+function main(): i32 {
+  print(Shape.Line { length: 2 }.plain());
+  let line = Shape.Line { length: 2 };
+  print(line.plain());
+  print(Shape.Line { length: 2 }.scaled(3));
+  print(line.scaled(4));
+  print(Line { length: 5 }.scaled(2));
+  let bare = Line { length: 6 };
+  print(bare.scaled(2));
+  print(Shape.Label { text: "a" + "b", size: 1 }.name());
+  print(Shape.Label { text: "c" + "d", size: 1 });
+  print(Shape.Line { length: 2 } == Shape.Line { length: 3 });
+  print(Shape.Label { text: "e" + "f", size: 1 }.into_text());
+  let label = Shape.Label { text: "g" + "h", size: 2 };
+  print(label.name());
+  print(label);
+  print(label == Shape.Dot);
+  print(label.into_text());
+  print(Slot.Full { value: 7 }.get(1));
+  let full = Slot.Full { value: "x" + "y" };
+  print(full.get("z"));
+  return 0;
+}

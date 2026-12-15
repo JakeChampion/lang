@@ -860,6 +860,11 @@ function coded_fault(code: string, message: string): ast.Fault {
   return ast.Fault { mark: "", code: code, message: message, scoped: true };
 }
 
+// A fault of a function header. Its position names the function.
+function header_fault(code: string, message: string): ast.Fault {
+  return ast.Fault { mark: "", code: code, message: message, scoped: false };
+}
+
 // A declaration error. A trait body keeps these apart from its methods.
 pub const DECL_FAULT: string = "decl";
 
@@ -7907,7 +7912,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
   let unbounded_tps: string[] = [];
   let all_tps: string[] = [];
   if (p.peek_punct() == "[") {
-    let refused = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, coded_fault("P008", "a function's type parameters come after its name: write function name[T](...), or function (r: R) name[T](...) for a method"))) };
+    let refused = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, header_fault("P008", "a function's type parameters come after its name: write function name[T](...), or function (r: R) name[T](...) for a method"))) };
     let (lead_tps, skipped) = parse_type_param_list(refused);
     p = skipped;
   }
@@ -7970,7 +7975,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
   }
   for tp in all_tps {
     if (util.has_str(recv_names, tp)) {
-      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_p, coded_fault("P007", "the receiver introduces type parameter " + tp + ", so the method must not declare it again: write a bound for " + tp + " in the receiver type, as " + tp + ": Bound"))) };
+      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_p, header_fault("P007", "the receiver introduces type parameter " + tp + ", so the method must not declare it again: write a bound for " + tp + " in the receiver type, as " + tp + ": Bound"))) };
       break;
     }
   }

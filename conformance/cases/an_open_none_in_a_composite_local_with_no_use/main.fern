@@ -1,0 +1,18 @@
+// A None that no use settles, in a tuple or an array local, has no payload type.
+
+function main(): i32 {
+  let first = (None, 3000000000);
+  let second = (1, None);
+  let both = (None, None);
+  let nested = ((None, 1), "s");
+  let mixed = (Some(1), None);
+  let items = [None, None];
+  print(first.1);
+  print(second.0);
+  print(nested.1);
+  print(items.len());
+  if (false) {
+    let dead = (None, 2.5);
+  }
+  return 0;
+}

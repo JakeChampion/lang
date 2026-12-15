@@ -437,8 +437,8 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
     typed = v.name;
     let ty = v.type_name;
     if (ty.len() == 0) {
-      if let ast.ExprStructLit(lit) = v.init {
-        ty = lit.type_name;
+      if let ast.ExprStructLit(_) = v.init {
+        ty = ast.receiver_tag(v.init);
       }
     }
     lt = lt_bind(lt, v.name, ty);
