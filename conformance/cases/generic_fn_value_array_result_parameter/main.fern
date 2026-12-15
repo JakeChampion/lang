@@ -1,0 +1,38 @@
+struct W { v: i32 }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function one[T](x: T): T[] {
+  return [x];
+}
+
+function keepf(f: (i32[]) => i32[]): i32 {
+  return f([1, 2]).len();
+}
+
+function spread(f: (string) => string[]): string {
+  return f("word")[0];
+}
+
+function nested(f: (i32[]) => i32[][]): i32 {
+  return f([4, 5, 6])[0].len();
+}
+
+function (w: W) listed(f: (i32) => i32[]): i32 {
+  return f(w.v)[0];
+}
+
+function (xs: i32[]) kept(f: (i32[]) => i32[]): i32 {
+  return f(xs)[1];
+}
+
+function main(): i32 {
+  print(keepf(id));
+  print(spread(one));
+  print(nested(one));
+  print(W { v: 8 }.listed(one));
+  print([3, 9].kept(id));
+  return 0;
+}

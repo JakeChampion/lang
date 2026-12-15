@@ -1,0 +1,12 @@
+struct Wrap[T] { v: T }
+
+pub function (xs: T[]) deep[U](x: U, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return xs.deep(Wrap { v: x }, n - 1);
+}
+
+pub function run(): i32 {
+  return [1, 2].deep(1.5, 3);
+}

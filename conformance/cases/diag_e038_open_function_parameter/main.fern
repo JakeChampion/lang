@@ -1,0 +1,24 @@
+// A value that is not a function has no place in a parameter of function
+// type, also when a type parameter of that type is still open.
+struct P { a: i32 }
+
+struct B { v: i32 }
+
+function ap[T, U](x: T, g: (T) => U): U {
+  return g(x);
+}
+
+function (b: B) run[U](g: (i32) => U): i32 {
+  return b.v;
+}
+
+function main(): void {
+  print(ap(1, 2));
+  let r: i32 = ap(1, 2);
+  let q = ap(1, 2);
+  print(ap(1, "s"));
+  print(ap("s", P { a: 1 }));
+  print(ap(1, () => 1));
+  let b = B { v: 1 };
+  print(b.run(2));
+}

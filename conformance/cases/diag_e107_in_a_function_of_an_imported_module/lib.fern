@@ -1,0 +1,12 @@
+struct Wrap[T] { v: T }
+
+function deep[U](x: U, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return deep(Wrap { v: x }, n - 1);
+}
+
+pub function run(): i32 {
+  return deep(1, 2);
+}

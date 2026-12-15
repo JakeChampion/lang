@@ -1,0 +1,4 @@
+argument 1 to "keepf": expected (i32[]) => i32, got (i32[]) => i32[]
+argument 1 to "both": expected (i32, string) => i32, got (i32, string) => string
+argument 1 to "apply": expected (i32) => string, got (i32) => i32
+argument 1 to "named": expected (i32) => string, got (i32) => i32

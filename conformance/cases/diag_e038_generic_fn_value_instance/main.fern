@@ -1,0 +1,33 @@
+struct W { v: i32 }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function second[A, B](a: A, b: B): B {
+  return b;
+}
+
+function keepf(f: (i32[]) => i32): i32 {
+  return f([1]);
+}
+
+function both(f: (i32, string) => i32): i32 {
+  return f(1, "s");
+}
+
+function (w: W) apply(f: (i32) => string): string {
+  return f(w.v);
+}
+
+function (xs: i32[]) named(f: (i32) => string): string {
+  return f(xs[0]);
+}
+
+function main(): i32 {
+  print(keepf(id));
+  print(both(second));
+  print(W { v: 1 }.apply(id));
+  print([1].named(id));
+  return 0;
+}

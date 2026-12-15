@@ -1,0 +1,7 @@
+main.fern:16:15: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
+main.fern:17:22: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
+main.fern:18:17: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
+main.fern:19:15: error[E038]: argument 2 to "ap": expected (i32) => U, got string
+main.fern:20:17: error[E038]: argument 2 to "ap": expected (string) => U, got P
+main.fern:21:15: error[E038]: argument 2 to "ap": expected (i32) => U, got () => i32
+main.fern:23:15: error[E038]: argument 1 to "run": expected (i32) => U, got i32

@@ -1,0 +1,29 @@
+function pair[A, B](a: A, b: B): (A, B) {
+  return (a, b);
+}
+
+function second[A, B](a: A, b: B): B {
+  return b;
+}
+
+function (xs: T[]) zipw[U, R](y: U, f: (T, U) => R): R {
+  return f(xs[0], y);
+}
+
+function (xs: [T]) zipv[U, R](y: U, f: (T, U) => R): R {
+  return f(xs[1], y);
+}
+
+function main(): i32 {
+  let zipped = [7, 2].zipw("s", pair);
+  print(zipped.0);
+  print(zipped.1);
+  let words: string[] = ["left", "right"];
+  print(words.zipw(5, second));
+  let nested = words.zipw([1, 2, 3], pair);
+  print(nested.0);
+  print(nested.1.len());
+  let source: string = "az";
+  print(source.as_bytes().zipv("view", second));
+  return 0;
+}

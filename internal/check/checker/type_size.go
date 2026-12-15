@@ -170,7 +170,7 @@ func ResolveProjections(info *Info, t ast.Type) ast.Type {
 // type argument over a type limit.
 func InstanceDepthError(info *Info, fn *ast.FuncDecl) error {
 	c := &checker{info: info}
-	c.errfCode(fn.P, "E107", "generic function %q has an instance with a type argument over a type limit: a call in its body gives it a larger type each time", boundSite(fn))
+	c.report(fn.BodyModule(), fn.P, "E107", fmt.Sprintf("generic function %q has an instance with a type argument over a type limit: a call in its body gives it a larger type each time", boundSite(fn)))
 	return c.errors[0]
 }
 
