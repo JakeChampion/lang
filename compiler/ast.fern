@@ -696,9 +696,13 @@ pub function expr_ty(e: Expr): string {
   }
 }
 
-// receiver_tag is the type name of a struct literal, or the inferred type of any other expression.
+// receiver_tag is the type that holds the methods of a value of `e`: the struct
+// or the enum of a literal, or the inferred type of any other expression.
 pub function receiver_tag(e: Expr): string {
   if let ExprStructLit(lit) = e {
+    if (lit.enum_owner.len() > 0) {
+      return lit.enum_owner;
+    }
     return lit.type_name;
   }
   return expr_ty(e);
