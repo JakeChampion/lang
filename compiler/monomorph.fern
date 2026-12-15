@@ -1172,14 +1172,14 @@ pub function register_array_method_generics(mod: parser.Module): parser.Module {
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     if (is_concrete_array_method(fd)) {
-      let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+      let params: ast.ParamDecl[] = [receiver_param(fd)];
       for param in fd.params {
         params = params.append(param);
       }
       out = out.append(ast.FuncDecl { ...fd, name: parser.concrete_array_method_name(fd.receiver_type, fd.name), receiver_name: "", receiver_type: "", params: params });
     } else if (is_generic_array_method(fd)) {
       let (tps, bounds) = array_fold_type_params(fd, parser.array_method_var(fd.receiver_type));
-      let nparams: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+      let nparams: ast.ParamDecl[] = [receiver_param(fd)];
       for j in 0..fd.params.len() {
         nparams = nparams.append(fd.params[j]);
       }
@@ -1252,7 +1252,7 @@ pub function register_map_method_generics(mod: parser.Module): parser.Module {
     let fd = mod.funcs[i];
     if (is_generic_map_method(fd)) {
       let tps = map_receiver_typevars(fd.receiver_type);
-      let nparams: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+      let nparams: ast.ParamDecl[] = [receiver_param(fd)];
       for j in 0..fd.params.len() {
         nparams = nparams.append(fd.params[j]);
       }
@@ -1296,6 +1296,11 @@ function receiver_param_names(recv: string, type_params: string[], const_params:
     out = out.append(a.base);
   }
   return out;
+}
+
+// The receiver of the method fd as a parameter.
+pub function receiver_param(fd: ast.FuncDecl): ast.ParamDecl {
+  return ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
 
 // method_receiver_vars is the type variables of a method receiver type, in
@@ -1473,7 +1478,7 @@ pub function register_struct_method_generics(mod: parser.Module): parser.Module 
         tps = tps.append(own[oi]);
         bnames = bnames.append(parser.declared_bound(fd, own[oi]));
       }
-      let nparams: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+      let nparams: ast.ParamDecl[] = [receiver_param(fd)];
       for j in 0..fd.params.len() {
         nparams = nparams.append(fd.params[j]);
       }
@@ -1501,7 +1506,7 @@ pub function register_struct_method_generics(mod: parser.Module): parser.Module 
   return parser.Module { ...mod, funcs: out };
 }
 
-function bound_modules_for(fd: ast.FuncDecl, params: string[]): string[] {
+pub function bound_modules_for(fd: ast.FuncDecl, params: string[]): string[] {
   if (fd.bound_modules.len() == 0) {
     return [];
   }

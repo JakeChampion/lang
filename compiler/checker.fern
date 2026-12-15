@@ -7923,12 +7923,7 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
 // arguments and the receiver type alone.
 function receiver_binding(msig: MethodSig, type_args: string[], recv: typeinfo.Type, s: Scope): MethodBinding {
   let rref = parser.parse_type_ref(msig.receiver_type);
-  let full = ref_type_vars(rref, msig.all_type_params, s, []);
-  for tp in msig.all_type_params {
-    if (!util.has_str(full, tp)) {
-      full = full.append(tp);
-    }
-  }
+  let full = method_type_vars(msig.receiver_type, msig.all_type_params, s);
   let names: string[] = [];
   let types: typeinfo.Type[] = [];
   let offset = full.len() - type_args.len();
@@ -7945,6 +7940,18 @@ function receiver_binding(msig: MethodSig, type_args: string[], recv: typeinfo.T
   }
   let (n2, t2) = gc_bind_param(rref, recv, full, s.type_names(), names, types);
   return MethodBinding { names: n2, types: t2, full: full };
+}
+
+// The type variables of a method: those of its receiver type, then the others
+// that it declares.
+function method_type_vars(receiver_type: string, all_type_params: string[], s: Scope): string[] {
+  let full = ref_type_vars(parser.parse_type_ref(receiver_type), all_type_params, s, []);
+  for tp in all_type_params {
+    if (!util.has_str(full, tp)) {
+      full = full.append(tp);
+    }
+  }
+  return full;
 }
 
 function ref_type_vars(r: parser.TypeRef, tparams: string[], s: Scope, acc: string[]): string[] {
@@ -40408,45 +40415,117 @@ function spellable(t: typeinfo.Type): boolean {
   }
 }
 
-function template_index(gens: ast.FuncDecl[], name: string): i32 {
-  for i in 0..gens.len() {
-    if (gens[i].name == name) {
-      return i;
-    }
-  }
-  return -1;
+// The generic functions that have instances. A generic method is here as a
+// function: its receiver is the first parameter. `methods` has the name of
+// each such method as a call writes it.
+struct Templates { funcs: ast.FuncDecl[], index: util.NameIndex, methods: util.NameIndex }
+
+function template_index(gens: Templates, name: string): i32 {
+  return gens.index.find(name);
 }
 
-function call_inst(c: ast.ExprCall, s: Scope, gens: ast.FuncDecl[]): Option[Inst] {
-  if let ast.ExprIdent(id) = c.callee {
-    if (s.defines(id.name)) {
-      return None;
-    }
-    let Some(sig) = s.lookup_sig(id.name) else {
-      return None;
-    };
-    if (sig.all_type_params.len() == 0) {
-      return None;
-    }
-    let gi = template_index(gens, id.name);
-    if (gi < 0) {
-      return None;
-    }
-    let (bn, bt) = call_type_bindings(sig, c, s);
-    let found = bound_inst(gens[gi], bn, bt);
-    if let Some(_) = found {
-      return found;
-    }
-    for a in c.args {
-      if (type_too_large(too_large_part(check_expr(a, s)))) {
-        return Some(Inst { name: id.name, cts: [], key: "", over: true });
-      }
+// The name of the template of fd.
+function template_name(fd: ast.FuncDecl): string {
+  if (fd.receiver_name.len() == 0) {
+    return fd.name;
+  }
+  return method_template_name(fd.receiver_type, fd.name);
+}
+
+function method_template_name(receiver_type: string, method: string): string {
+  return parser.smm_name(parser.receiver_namespace(receiver_type), method);
+}
+
+function method_template(fd: ast.FuncDecl, vars: string[]): ast.FuncDecl {
+  let params: ast.ParamDecl[] = [monomorph.receiver_param(fd)];
+  for p in fd.params {
+    params = params.append(p);
+  }
+  let bounds: string[] = [];
+  for v in vars {
+    bounds = bounds.append(parser.declared_bound(fd, v));
+  }
+  return ast.FuncDecl { ...fd, name: template_name(fd), receiver_name: "", receiver_type: "", receiver_own: false, params: params, type_params: vars, all_type_params: vars, bound_traits: bounds, bound_modules: monomorph.bound_modules_for(fd, vars) };
+}
+
+function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return method_call_inst(c, fa, s, gens);
+  }
+  let ast.ExprIdent(id) = c.callee else {
+    return None;
+  };
+  if (s.defines(id.name)) {
+    return None;
+  }
+  let Some(sig) = s.lookup_sig(id.name) else {
+    return None;
+  };
+  if (sig.all_type_params.len() == 0) {
+    return None;
+  }
+  let gi = template_index(gens, id.name);
+  if (gi < 0) {
+    return None;
+  }
+  let (bn, bt) = call_type_bindings(sig, c, s);
+  return inst_or_over(gens.funcs[gi], bn, bt, c.args, s);
+}
+
+function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, gens: Templates): Option[Inst] {
+  if (!gens.methods.has(fa.field)) {
+    return None;
+  }
+  let recv = check_expr(fa.obj, s);
+  let Some(msig) = declared_method(fa.field, recv, s) else {
+    return None;
+  };
+  let gi = template_index(gens, method_template_name(msig.receiver_type, msig.name));
+  if (gi < 0 || c.args.len() != msig.param_types.len() || !declares(gens.funcs[gi], msig)) {
+    return None;
+  }
+  let mb = method_binding(c, msig, recv, s);
+  let found = inst_or_over(gens.funcs[gi], mb.names, mb.types, c.args, s);
+  if let Some(_) = found {
+    return found;
+  }
+  if (type_too_large(too_large_part(recv))) {
+    return Some(Inst { name: gens.funcs[gi].name, cts: [], key: "", over: true });
+  }
+  return None;
+}
+
+// The method that a program declares for `field` on a receiver of the type
+// recv. An array has its own table of methods.
+function declared_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
+  if let typeinfo.TypeArray(array) = recv {
+    return s.array_recv_method(field, array.view);
+  }
+  return called_method(field, recv, s);
+}
+
+// The template g is the declaration of the method msig. Two modules can
+// declare a method of one name for one receiver.
+function declares(g: ast.FuncDecl, msig: MethodSig): boolean {
+  return g.module == msig.module && g.impl_trait == msig.impl_trait && g.line == msig.line && g.col == msig.col;
+}
+
+// The instance of g that the bindings give. A call that binds no instance,
+// and that has an argument with a type over a type limit, is over the limit.
+function inst_or_over(g: ast.FuncDecl, bn: string[], bt: typeinfo.Type[], args: ast.Expr[], s: Scope): Option[Inst] {
+  let found = bound_inst(g, bn, bt);
+  if let Some(_) = found {
+    return found;
+  }
+  for a in args {
+    if (type_too_large(too_large_part(check_expr(a, s)))) {
+      return Some(Inst { name: g.name, cts: [], key: "", over: true });
     }
   }
   return None;
 }
 
-function fn_value_inst(e: ast.Expr, dest: typeinfo.Type, s: Scope, gens: ast.FuncDecl[]): Option[Inst] {
+function fn_value_inst(e: ast.Expr, dest: typeinfo.Type, s: Scope, gens: Templates): Option[Inst] {
   let ast.ExprIdent(id) = e else {
     return None;
   };
@@ -40461,10 +40540,10 @@ function fn_value_inst(e: ast.Expr, dest: typeinfo.Type, s: Scope, gens: ast.Fun
     return None;
   };
   let (bn, bt) = fn_value_binds(sig, df, s);
-  return bound_inst(gens[gi], bn, bt);
+  return bound_inst(gens.funcs[gi], bn, bt);
 }
 
-function arg_value_insts(c: ast.ExprCall, s: Scope, gens: ast.FuncDecl[], own acc: Inst[]): Inst[] {
+function arg_value_insts(c: ast.ExprCall, s: Scope, gens: Templates, own acc: Inst[]): Inst[] {
   let needs_dest = false;
   for a in c.args {
     if (generic_fn_value_arg(a, s)) {
@@ -40499,12 +40578,17 @@ function arg_value_insts(c: ast.ExprCall, s: Scope, gens: ast.FuncDecl[], own ac
   return out;
 }
 
-function calls_a_generic(stmts: ast.Stmt[], s: Scope): boolean {
+function calls_a_generic(stmts: ast.Stmt[], s: Scope, gens: Templates): boolean {
   function at_call(n: ast.Expr, own hit: boolean): boolean {
     if (hit) {
       return true;
     }
     if let ast.ExprCall(c) = n {
+      if let ast.ExprFieldAccess(fa) = c.callee {
+        if (gens.methods.has(fa.field)) {
+          return true;
+        }
+      }
       if let ast.ExprIdent(id) = c.callee {
         if let Some(sig) = s.lookup_sig(id.name) {
           if (sig.all_type_params.len() > 0) {
@@ -40527,7 +40611,7 @@ function calls_a_generic(stmts: ast.Stmt[], s: Scope): boolean {
   return hit;
 }
 
-function inst_stmts(stmts: ast.Stmt[], s: Scope, gens: ast.FuncDecl[], own acc: Inst[]): Inst[] {
+function inst_stmts(stmts: ast.Stmt[], s: Scope, gens: Templates, own acc: Inst[]): Inst[] {
   let out = acc;
   let cur = s;
   for st in stmts {
@@ -40537,7 +40621,7 @@ function inst_stmts(stmts: ast.Stmt[], s: Scope, gens: ast.FuncDecl[], own acc: 
   return out;
 }
 
-function inst_stmt(st: ast.Stmt, cur: Scope, gens: ast.FuncDecl[], own acc: Inst[]): Inst[] {
+function inst_stmt(st: ast.Stmt, cur: Scope, gens: Templates, own acc: Inst[]): Inst[] {
   function at_node(n: ast.Expr, own a: Inst[]): Inst[] {
     match (n) {
       ast.ExprCall(c) => {
@@ -40716,35 +40800,54 @@ struct Clones { funcs: ast.FuncDecl[], written: util.Diag[], refused: string[], 
 
 // What the instances are made from. `written` holds the generic functions
 // before the checker gives a local the type of its value.
-struct InstSource { mod: parser.Module, written: ast.FuncDecl[], env: ModuleEnv, msc: Scope, gens: ast.FuncDecl[], mf: parser.MFns }
+struct InstSource { mod: parser.Module, written: Templates, env: ModuleEnv, msc: Scope, gens: Templates, mf: parser.MFns }
 
-function generic_funcs(mod: parser.Module): ast.FuncDecl[] {
+// The type variables of the template of fd. A function that is not generic
+// has none.
+function template_vars(fd: ast.FuncDecl, s: Scope): string[] {
+  if (fd.receiver_name.len() == 0) {
+    return fd.all_type_params;
+  }
+  return method_type_vars(fd.receiver_type, fd.all_type_params, s);
+}
+
+function generic_funcs(mod: parser.Module, s: Scope): Templates {
   let gens: ast.FuncDecl[] = [];
+  let names: string[] = [];
+  let methods: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_name.len() == 0 && fd.all_type_params.len() > 0) {
+    let vars = template_vars(fd, s);
+    if (vars.len() == 0) {
+      continue;
+    }
+    names = names.append(template_name(fd));
+    if (fd.receiver_name.len() == 0) {
       gens = gens.append(fd);
+    } else {
+      gens = gens.append(method_template(fd, vars));
+      methods = methods.append(fd.name);
     }
   }
-  return gens;
+  return Templates { funcs: gens, index: util.name_index(names), methods: util.name_index(methods) };
 }
 
 function instantiated_clones(mod: parser.Module, source: parser.Module, env: ModuleEnv): Clones {
   let made = Clones { funcs: [], written: [], refused: [], keys: [] };
-  let gens = generic_funcs(mod);
-  if (gens.len() == 0) {
+  let msc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
+  let gens = generic_funcs(mod, msc);
+  if (gens.funcs.len() == 0) {
     return made;
   }
-  let msc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
   let calls: Inst[] = [];
   for fd in mod.funcs {
-    if (fd.all_type_params.len() == 0) {
+    if (template_vars(fd, msc).len() == 0) {
       calls = body_insts(fd, env, msc, gens, calls);
     }
   }
-  if (calls_a_generic(mod.top_stmts, msc)) {
+  if (calls_a_generic(mod.top_stmts, msc, gens)) {
     calls = inst_stmts(mod.top_stmts, msc, gens, calls);
   }
-  let from = InstSource { mod: mod, written: generic_funcs(source), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
+  let from = InstSource { mod: mod, written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
   return make_instances(calls, from, made);
 }
 
@@ -40761,17 +40864,17 @@ function make_instances(calls: Inst[], from: InstSource, own made: Clones): Clon
       }
     } else if (!util.has_str(made.keys, inst.key)) {
       made = Clones { ...made, keys: made.keys.append(inst.key) };
-      if (!result_over_limit(from.gens[template_index(from.gens, inst.name)], inst.cts)) {
+      if (!result_over_limit(from.gens.funcs[template_index(from.gens, inst.name)], inst.cts)) {
         fresh = inst_sorted_in(fresh, inst);
       }
     }
   }
   for inst in fresh {
-    let g = from.gens[template_index(from.gens, inst.name)];
+    let g = from.gens.funcs[template_index(from.gens, inst.name)];
     let written = made.written;
     let wi = template_index(from.written, inst.name);
     if (wi >= 0) {
-      written = util.append_diags(written, body_depth_diags(from.written[wi], g.all_type_params, inst.cts));
+      written = util.append_diags(written, body_depth_diags(from.written.funcs[wi], g.all_type_params, inst.cts));
     }
     let routed = ast.FuncDecl { ...g, body: parser.route_bound_calls(g, inst.cts, from.env.trait_reqs, from.mf) };
     let cl = parser.instantiate_func(routed, inst.key, g.all_type_params, inst.cts, from.mod.impls);
@@ -40818,17 +40921,22 @@ function refused_diag(mod: parser.Module, refused: string[]): util.Diag {
   }
   let line = 0;
   let col = 0;
+  let site = first;
   for fd in mod.funcs {
-    if (fd.name == first && fd.receiver_name.len() == 0) {
+    if (template_name(fd) == first) {
       line = fd.line;
       col = fd.col;
+      if (fd.receiver_name.len() > 0) {
+        site = parser.receiver_namespace(fd.receiver_type) + "." + fd.name;
+      }
+      break;
     }
   }
-  return dg_at("E107", "generic function \"" + first + "\" has an instance with a type argument over a type limit: a call in its body gives it a larger type each time", line, col);
+  return dg_at("E107", "generic function \"" + site + "\" has an instance with a type argument over a type limit: a call in its body gives it a larger type each time", line, col);
 }
 
-function body_insts(fd: ast.FuncDecl, env: ModuleEnv, msc: Scope, gens: ast.FuncDecl[], own acc: Inst[]): Inst[] {
-  if (!calls_a_generic(fd.body, msc)) {
+function body_insts(fd: ast.FuncDecl, env: ModuleEnv, msc: Scope, gens: Templates, own acc: Inst[]): Inst[] {
+  if (!calls_a_generic(fd.body, msc, gens)) {
     return acc;
   }
   return inst_stmts(fd.body, build_func_scope(fd, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), gens, acc);
@@ -42216,6 +42324,15 @@ function settle_args_at_params(args: ast.Expr[], params: typeinfo.Type[], s: Sco
   return out;
 }
 
+// The method `field` of a receiver of the type recv.
+function called_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
+  let key = receiver_key(recv);
+  if (key.len() > 0) {
+    return s.lookup_method(field, key);
+  }
+  return bound_method(s, tp_receiver(recv, s), field);
+}
+
 function call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
   if let typeinfo.TypeFunc(ft) = check_expr(c.callee, s) {
     if (ft.params_known) {
@@ -42225,14 +42342,7 @@ function call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     let recv = check_expr(fa.obj, s);
-    let key = receiver_key(recv);
-    let found: Option[MethodSig] = None;
-    if (key.len() > 0) {
-      found = s.lookup_method(fa.field, key);
-    } else {
-      found = bound_method(s, tp_receiver(recv, s), fa.field);
-    }
-    if let Some(msig) = found {
+    if let Some(msig) = called_method(fa.field, recv, s) {
       let rmb = method_binding(c, msig, recv, s);
       let out: typeinfo.Type[] = [];
       for i in 0..msig.param_types.len() {

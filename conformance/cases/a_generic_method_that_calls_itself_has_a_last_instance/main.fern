@@ -1,0 +1,50 @@
+// A generic method that calls itself with the same type argument, or with a
+// type that does not grow, has a last instance. Each of these methods
+// compiles.
+struct S {
+  v: i32,
+}
+
+struct Box[T] {
+  v: T,
+}
+
+function (s: S) pick[T](x: T, y: T, first: boolean): T {
+  if (first) {
+    return x;
+  }
+  return y;
+}
+
+function (s: S) count[T](xs: T[], n: i32): i32 {
+  if (n == 0) {
+    return xs.len() + s.v;
+  }
+  return s.count(xs, n - 1);
+}
+
+function (b: Box[T]) with_other[U](u: U): (T, U) {
+  return (b.v, u);
+}
+
+// The first call has a boolean. Each call after it has an i32.
+function (b: Box[T]) depth[U](u: U, n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return 1 + b.depth([u].len(), n - 1);
+}
+
+function main(): i32 {
+  let s = S { v: 10 };
+  print(s.pick(1, 2, true));
+  print(s.pick("a", "b", false));
+  print(s.count([1, 2, 3], 2));
+  print(s.count(["x"], 1));
+  let b = Box[string] { v: "k" };
+  let (p, q) = b.with_other(7);
+  print(p);
+  print(q);
+  print(b.depth(true, 3));
+  return 0;
+}
