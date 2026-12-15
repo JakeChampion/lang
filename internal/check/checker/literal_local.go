@@ -3290,3 +3290,19 @@ func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatT
 	}
 	ll.onFix = append(ll.onFix, func(w ast.NumberType) { cast.InnerType = w })
 }
+
+// holdsOpenArray is true when t is, or holds in a tuple or array part, an
+// array with no element type.
+func holdsOpenArray(t ast.Type) bool {
+	switch t := t.(type) {
+	case ast.ArrayType:
+		return t.Elem == nil || holdsOpenArray(t.Elem)
+	case ast.TupleType:
+		for _, e := range t.Elems {
+			if holdsOpenArray(e) {
+				return true
+			}
+		}
+	}
+	return false
+}

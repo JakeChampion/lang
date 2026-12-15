@@ -10909,7 +10909,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				s.bindVar(n.Name, nil, n)
 				return
 			}
-			if at, ok := got.(ast.ArrayType); ok && at.Elem == nil {
+			if holdsOpenArray(got) {
 				c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
 				s.bindVar(n.Name, nil, n)
 				return

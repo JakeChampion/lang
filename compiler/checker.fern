@@ -14540,8 +14540,8 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
         } else {
           declared = declared.added(v.name);
         }
-        if (v.type_name.len() == 0) {
-          if (empty_array_rooted(v.init)) {
+        if (v.type_name.len() == 0 && !ast.destructures(v)) {
+          if (holds_open_array(v.init)) {
             out = out.append(dg_at("E020", "empty array literal needs a type annotation", v.line, v.col));
           }
         }
@@ -15060,6 +15060,31 @@ function array_step(c: ast.ExprCall): (ast.Expr, ast.Expr, boolean) {
 
 // empty_array_rooted is true for an empty array literal, and for an append or
 // a with call on one.
+// holds_open_array is true when `e` is, or holds in a tuple or array part, an
+// empty array literal that nothing gives an element type.
+function holds_open_array(e: ast.Expr): boolean {
+  if (empty_array_rooted(e)) {
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    for el in t.elements {
+      if (holds_open_array(el)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if let ast.ExprArray(arr) = e {
+    for el in arr.elements {
+      if (!holds_open_array(el)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 function empty_array_rooted(e: ast.Expr): boolean {
   if let ast.ExprArray(arr) = e {
     return arr.elements.len() == 0;
