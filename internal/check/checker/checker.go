@@ -15075,7 +15075,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.errArgMismatch(n, d.i, recvIsArg0, want, ast.ArrayType{})
 				}
 			}
-			if c.openCallLet == n && !recvRefused && len(refusedParams) == 0 {
+			// An open enum receiver settles at the call, so the result is not open.
+			if c.openCallLet == n && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -15099,7 +15100,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.TypeArgs = args
 				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
-					n.TypeArgs = boundArgs
+					return c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
 				}
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}

@@ -117,14 +117,22 @@ function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op
 		`let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); return o.count() + (e as i32);`,
 		`let x: i64 = 5; let o = Op.Nil; if (x > 1) { o = Op.Has(x, 2); } let e: i64 = o.or(x); return o.count() + (e as i32);`,
 		`let o = Op.Nil; let e = o.or(3); return o.count() + e;`,
+		`let o = Op.Nil; let e = o.or(3000000000); print(e); return o.count();`,
+		`let o = Op.Nil; let e: i64 = o.or(3); return o.count() + (e as i32);`,
 	} {
 		src := head + "function main(): i32 { " + body + " }\n"
 		if err := checkModuleSource(t, src); err != nil {
 			t.Errorf("%s: rejected, want accepted: %v", body, err)
 		}
 	}
-	src := head + "function main(): i32 { let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); let y: i32 = o.or(2); return o.count() + y; }\n"
-	if err := checkModuleSource(t, src); err == nil {
-		t.Errorf("accepted a use of Op[i64] as Op[i32], want an error")
+	for _, c := range []struct{ body, want string }{
+		{`let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); let y: i32 = o.or(2); return o.count() + y;`, "expected i32, got i64"},
+		{`let o = Op.Nil; let e = o.or(300); let f: u8 = e; print(f); return o.count();`, "expected u8, got i32"},
+		{`let o = Op.Nil; let e = o.or(3); let f: u8 = e; print(f); return o.count();`, "expected u8, got i32"},
+	} {
+		err := checkModuleSource(t, head+"function main(): i32 { "+c.body+" }\n")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.body, c.want, err)
+		}
 	}
 }

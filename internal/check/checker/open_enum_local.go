@@ -466,19 +466,21 @@ func (c *checker) quietOpenReceiver(e ast.Expr) bool {
 	return true
 }
 
+// openEnumReceiver is true when recv reads an open enum local.
+func (c *checker) openEnumReceiver(recv ast.Expr) bool {
+	id, ok := recv.(*ast.Ident)
+	return ok && c.openEnumLocals[c.litCompositeReads[id]] != nil
+}
+
 // settleOpenEnumReceiver gives an open enum local the type arguments that
 // the arguments of a method call on it give, such as `i64` for `o.or(x)`
 // after `let o = Op.Nil;` with `x: i64`. A literal argument gives its
 // default type. It is true when it settles the local.
 func (c *checker) settleOpenEnumReceiver(recv ast.Expr, param ast.Type, sub map[string]ast.Type) bool {
-	id, ok := recv.(*ast.Ident)
-	if !ok {
+	if !c.openEnumReceiver(recv) {
 		return false
 	}
-	decl := c.litCompositeReads[id]
-	if decl == nil || c.openEnumLocals[decl] == nil {
-		return false
-	}
+	decl := c.litCompositeReads[recv.(*ast.Ident)]
 	want := settledLiteralParts(substituteType(param, sub))
 	if containsParamType(want) {
 		return false
@@ -488,6 +490,25 @@ func (c *checker) settleOpenEnumReceiver(recv ast.Expr, param ast.Type, sub map[
 }
 
 // settleOpenMapByCall gives an open map local the types of the key and the
+// settleOpenReceiverCall gives a method call on an open enum local the type
+// arguments args with each literal part at its default type, as the local
+// takes them. The arguments settle to them, and the result follows.
+func (c *checker) settleOpenReceiverCall(n *ast.Call, ft *ast.FuncType, tps []string, args []ast.Type) ast.Type {
+	sub := make(map[string]ast.Type, len(tps))
+	settled := make([]ast.Type, len(args))
+	for i, a := range args {
+		settled[i] = settledLiteralParts(a)
+		if i < len(tps) {
+			sub[tps[i]] = settled[i]
+		}
+	}
+	n.TypeArgs = settled
+	for i := 1; i < len(n.Args) && i < len(ft.Params); i++ {
+		c.settleNumeric(n.Args[i], substituteType(ft.Params[i], sub))
+	}
+	return c.resolveProj(substituteType(ft.Result, sub))
+}
+
 // value that a call of insert or get_or passes to it.
 func (c *checker) settleOpenMapByCall(call *ast.Call, fa *ast.FieldAccess, s *scope) {
 	id, ok := fa.Target.(*ast.Ident)
