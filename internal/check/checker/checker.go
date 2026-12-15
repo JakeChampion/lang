@@ -15564,6 +15564,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
+		if id, ok := n.Target.(*ast.Ident); ok && openTarget && rt != nil && !c.holdsOpenEnum(rt) && !holdsPolymorphicNumeric(rt) {
+			// A store of a typed value gives the open local its type.
+			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
+			lt, _ = s.lookup(id.Name)
+		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.litIdents[id] != nil {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)

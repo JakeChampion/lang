@@ -52365,6 +52365,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   let target_type = s.lookup(a.target);
   let tk = lit_id(target_type);
   if (tk < 0) {
+    if (lit_open_id(target_type) >= 0) {
+      st = lit_typed_store(target_type, check_expr(a.value, s), s, st);
+    }
     return lit_demand(a.value, target_type, s, st);
   }
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
@@ -52383,6 +52386,15 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
+}
+
+// lit_typed_store gives an open local the type of a stored value that has
+// no open part, such as `o = Op.Has(x, 2)` with `x: i64`.
+function lit_typed_store(target: typeinfo.Type, value: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (is_unknown(value) || holds_poly_literal(value) || holds_lit_marker(value) || holds_open_marker(value) || holds_open_enum(value, s)) {
+    return st;
+  }
+  return lit_type_demand(target, value, st);
 }
 
 function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {

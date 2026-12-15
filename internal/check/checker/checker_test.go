@@ -1026,8 +1026,9 @@ func TestOpenLocalJoinedWithALiteralFollowsItsFirstUse(t *testing.T) {
 	}
 }
 
-// A store to an open local follows the type that a later use gives the
-// local. With no such use, the store gives E003 (#20327).
+// A store of a value with open literals to an open local follows the type
+// that a later use gives the local (#20327). A store of a typed value is a
+// use, so it gives the local its type (#20346).
 func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } " +
 		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } " +
@@ -1037,7 +1038,7 @@ func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 		`let o = Opt.None; o = Opt.Some(3 as u8); print(count(o));`,
 		`let o = Opt.None; if (true) { o = Opt.Some(2); } print(count(o));`,
 		`let o = Opt.None; o = Opt.None; print(count(o));`,
-		`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`,
+		`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`,
 		`let o = Opt.None; o = Opt.Some(5000000000); let w: Opt[i64] = o;`,
 		`let o = Opt.None; print(count(o)); o = Opt.Some(30); print(count(o));`,
 		`let w = W { o: Opt.None }; w = W { o: Opt.Some(3) }; print(take(w));`,
@@ -1055,7 +1056,38 @@ func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 		{`let o = Opt.None; o = Opt.Some(3 as i32); print(count(o));`, "expected Opt[u8], got Opt[i32]"},
 		{`let o = Opt.None; o = Opt.Some("x"); print(count(o));`, "expected Opt[u8], got Opt[string]"},
 		{`let o = Opt.None; o = Opt.Some(3); print(0);`, "expected Opt, got Opt[i32]"},
-		{`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`, "expected Opt, got Opt[u8]"},
+		{`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`, "expected Opt[i32], got Opt[u8]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A store of a typed value to an open enum local gives the local its type, as
+// the first use of the local (#20346).
+func TestTypedStoreSettlesAnOpenLocal(t *testing.T) {
+	const decls = "enum Op[T] { Nil, Has(T, i32) } " +
+		"function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op.Nil => { return 0; } } } " +
+		"function take(o: Op[i64]): i32 { return o.count(); } "
+	accepted := []string{
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; if (x > 1) { o = Op.Has(x, 3); } print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(take(o));`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has(7, 1); print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); let p: Op[i32] = o;`, "expected Op[i32], got Op[i64]"},
+		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has("s", 1);`, "expected Op[i64], got Op[string]"},
+		{`let x: i32 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(take(o));`, "expected Op[i64], got Op[i32]"},
 	}
 	for _, c := range rejected {
 		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
