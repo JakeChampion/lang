@@ -1,0 +1,15 @@
+// A branch of an `if let` on a struct that has a different type is an E031 at
+// the `if`.
+
+struct Line { n: i32, length: (i32, i32) }
+
+struct Pair { a: i32, b: i32 }
+
+function f(l: Line): i32 {
+  let v = if let Line { n: 1, .. } = l { 1 } else { "x" };
+  return 1;
+}
+
+function main(): void {
+  print(f(Line { n: 1, length: (2, 3) }));
+}

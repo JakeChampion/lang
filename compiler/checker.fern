@@ -13333,7 +13333,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
   let out: util.Diag[] = [];
   let local = vb_local_name(lm.body);
   if (lm.params.len() == 0 && parser.is_value_local_name(local)) {
-    out = mx_value_local_arms(lm.body, local, want, s, unions, enums);
+    out = mx_value_local_arms(lm.body, local, want, s, unions, enums, c.line, c.col);
   }
   if (lm.params.len() == 0 && lm.body.len() == 1) {
     let arms = mx_body_result_exprs(lm.body);
@@ -13344,6 +13344,15 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         let enum_match = false;
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
+        }
+        if let typeinfo.TypeStruct(_) = whole {
+          let fold = mx_fold_arms(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, true);
+          if (!fold.ok) {
+            let bad = arms[fold.bad_index];
+            let (line, col) = arm_position(m.arms, expr_line(bad), expr_col(bad));
+            out = util.append_diags(out, mx_named_fold_diags(fold, line, col, "match arms have incompatible types: "));
+          }
+          return util.append_diags(out, vb_pinned_ranges(mts, arms));
         }
         out = util.append_diags(out, mx_e031(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, !enum_match));
         out = util.append_diags(out, vb_pinned_ranges(mts, arms));
@@ -13360,7 +13369,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
 }
 
 // mx_value_local_arms checks that the values each arm stores into the value local agree.
-function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[]): util.Diag[] {
+function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[], at_line: i32, at_col: i32): util.Diag[] {
   let types: typeinfo.Type[] = [];
   let exprs: ast.Expr[] = [];
   for store in vb_leaf_stores(body, local, s) {
@@ -13372,15 +13381,118 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
     return [];
   }
   let bad = exprs[fold.bad_index];
-  return mx_named_fold_diags(fold, expr_line(bad), expr_col(bad), mx_value_local_kind(local));
+  if (vb_enum_match(body, s)) {
+    return mx_named_fold_diags(fold, expr_line(bad), expr_col(bad), "match-expression arms differ: ");
+  }
+  let (nested, in_line, in_col) = vb_nested_position(body, local, s, expr_line(bad), expr_col(bad));
+  if (nested) {
+    return mx_named_fold_diags(fold, in_line, in_col, "match arms have incompatible types: ");
+  }
+  let (line, col) = vb_arm_position(body, expr_line(bad), expr_col(bad), at_line, at_col);
+  return mx_named_fold_diags(fold, line, col, "match arms have incompatible types: ");
 }
 
-// mx_value_local_kind gives the E031 wording the Go checker uses for the match form that owns local.
-function mx_value_local_kind(local: string): string {
-  if (local.starts_with("__tm") || local.starts_with("__sm")) {
-    return "match arms have incompatible types: ";
+// vb_nested_position gives the position of the innermost value block that a
+// store of `body` holds and whose arms disagree at the expression at (line,
+// col). The first value of a block disagrees with an arm of its parent.
+function vb_nested_position(body: ast.Stmt[], local: string, s: Scope, line: i32, col: i32): (boolean, i32, i32) {
+  for store in vb_value_stores(body, local, s) {
+    if let ast.ExprCall(c) = store.e {
+      if (parser.is_value_block(c)) {
+        let inner = parser.vb_body(c);
+        if (stmts_hold_position(inner, line, col)) {
+          let inner_local = vb_local_name(inner);
+          if (inner_local.len() > 0) {
+            let (deeper, in_line, in_col) = vb_nested_position(inner, inner_local, s, line, col);
+            if (deeper) {
+              return (true, in_line, in_col);
+            }
+            let leaves = vb_leaf_stores(inner, inner_local, s);
+            if (leaves.len() > 0 && (expr_line(leaves[0].e) != line || expr_col(leaves[0].e) != col)) {
+              return (true, c.line, c.col);
+            }
+          }
+          return (false, 0, 0);
+        }
+      }
+    }
   }
-  return "match-expression arms differ: ";
+  return (false, 0, 0);
+}
+
+// vb_enum_match is true when the value block `body` is a match on an enum.
+// Its E031 says that the arms "differ", at the value of the arm. Each other
+// match has its E031 at the arm.
+function vb_enum_match(body: ast.Stmt[], s: Scope): boolean {
+  for i in 1..body.len() - 1 {
+    let scrut = astbuild.e_bool(true);
+    if let ast.StmtMatch(m) = body[i] {
+      scrut = m.scrutinee;
+    }
+    if let ast.StmtIf(f) = body[i] {
+      if (f.sugar.arms.len() > 0) {
+        scrut = f.sugar.scrut;
+      }
+    }
+    if let typeinfo.TypeUnion(_) = check_expr(scrut, s) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// arm_position gives the position of the arm that holds the expression at
+// (line, col).
+function arm_position(arms: ast.MatchArm[], line: i32, col: i32): (i32, i32) {
+  for a in arms {
+    if (stmts_hold_position(a.body, line, col)) {
+      return (a.line, a.col);
+    }
+  }
+  return (line, col);
+}
+
+function stmts_hold_position(stmts: ast.Stmt[], line: i32, col: i32): boolean {
+  function at(e: ast.Expr, own hit: boolean): boolean {
+    return hit || expr_line(e) == line && expr_col(e) == col;
+  }
+  for st in stmts {
+    if (astwalk.fold_stmt(st, false, at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// vb_arm_position gives the position of the written arm of the value block
+// `body` that holds the expression at (line, col). An `if let` at (at_line,
+// at_col) has its own position for each branch.
+function vb_arm_position(body: ast.Stmt[], line: i32, col: i32, at_line: i32, at_col: i32): (i32, i32) {
+  if (line == 0) {
+    return (line, col);
+  }
+  for i in 1..body.len() - 1 {
+    if let ast.StmtMatch(m) = body[i] {
+      return arm_position(m.arms, line, col);
+    }
+    if let ast.StmtIf(f) = body[i] {
+      if (f.sugar.origin == "if_let") {
+        return (at_line, at_col);
+      }
+      for a in f.sugar.tup {
+        if (stmts_hold_position(a.body, line, col)) {
+          return (a.line, a.col);
+        }
+      }
+      for a in f.sugar.strct {
+        if (stmts_hold_position(a.body, line, col)) {
+          return (a.line, a.col);
+        }
+      }
+      return arm_position(f.sugar.arms, line, col);
+    }
+  }
+  return (line, col);
 }
 
 function mx_expr(e: ast.Expr, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[]): util.Diag[] {
@@ -14493,7 +14605,7 @@ function sugar_unreachable_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope)
   if (sg.origin != "") {
     return [];
   }
-  let out = util.append_diags(tuple_unreachable_diags(sg.tup), struct_unreachable_diags(sg.strct));
+  let out = util.append_diags(tuple_unreachable_diags(sg.tup), struct_unreachable_diags(sg.strct, s));
   return util.append_diags(out, variant_unreachable_diags(sg.arms, t, s));
 }
 
@@ -14571,18 +14683,59 @@ function tuple_unreachable_diags(arms: ast.TupArm[]): util.Diag[] {
   return out;
 }
 
-function struct_unreachable_diags(arms: ast.StructArm[]): util.Diag[] {
+function struct_unreachable_diags(arms: ast.StructArm[], s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   let covered = false;
   for a in arms {
     if (covered) {
       out = out.append(dg_at("E026", "arm is unreachable — a preceding arm matches every value", a.line, a.col));
     }
-    if (!a.has_guard && (a.is_wild || binds_only(a.field_kinds))) {
+    if (!a.has_guard && (a.is_wild || struct_arm_binds_only(a, s))) {
       covered = true;
     }
   }
   return out;
+}
+
+// A sub-pattern is kind 3.
+function struct_arm_binds_only(a: ast.StructArm, s: Scope): boolean {
+  for i in 0..a.field_kinds.len() {
+    let kind = a.field_kinds[i];
+    if (kind == 3 && i < a.field_pats.len()) {
+      if (!sub_pattern_binds_only(a.field_pats[i], s)) {
+        return false;
+      }
+    } else if (kind != 0 && kind != 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// sub_pattern_binds_only is true for a pattern that matches every value: a
+// tuple or a struct pattern whose parts are binders or such patterns.
+function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): boolean {
+  let ast.PatVariant(p) = pat else {
+    return false;
+  };
+  if (p.type_name.len() == 0) {
+    return p.tup_kinds.len() > 0 && tuple_binders_only(p.tup_kinds, p.tup_pats);
+  }
+  if (!parser.is_record_pattern(p) || p.has_lit_cond) {
+    return false;
+  }
+  let Some(sig) = s.lookup_struct(p.type_name) else {
+    return false;
+  };
+  if (sig.enum_owner.len() > 0) {
+    return false;
+  }
+  for sub in p.nested {
+    if (parser.pattern_needs_probe(sub) && !sub_pattern_binds_only(sub, s)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function tuple_binders_only(kinds: i32[], pats: ast.Pattern[]): boolean {
@@ -19993,6 +20146,31 @@ function literal_comparison_diags(cond: ast.Expr, arm: ast.LitArm, scope: Scope)
   return [];
 }
 
+function struct_match_refusal(name: string, line: i32, col: i32): util.Diag {
+  return dg_at("E035", "match on struct `" + name + "` only accepts struct patterns `" + name + " { … }` or `_`", line, col);
+}
+
+// literal_on_struct gives the name of the struct when the scrutinee of the
+// test of a literal arm is a struct.
+function literal_on_struct(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): Option[string] {
+  let test = pattern;
+  if (arm.has_range) {
+    if let ast.ExprBinary(bounds) = pattern {
+      test = bounds.left;
+    }
+  }
+  if let ast.ExprBinary(compare) = test {
+    if let typeinfo.TypeStruct(st) = check_expr(compare.left, scope) {
+      if let Some(sig) = scope.lookup_struct(st.name) {
+        if (sig.enum_owner.len() == 0) {
+          return Some(st.name);
+        }
+      }
+    }
+  }
+  return None;
+}
+
 // literal_arm_diags checks the condition of one chain link. The link tests the
 // alternatives of one written arm, from arms[at], joined with `||`.
 function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i32, scope: Scope): util.Diag[] {
@@ -20019,6 +20197,12 @@ function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i3
     } else {
       break;
     }
+  }
+  if let Some(name) = literal_on_struct(pattern, arms[at], scope) {
+    for k in at..=last {
+      out = out.append(struct_match_refusal(name, expr_line(arms[k].lit), expr_col(arms[k].lit)));
+    }
+    return out;
   }
   out = util.append_diags(out, literal_test_diags(pattern, arms[at], scope));
   let k = later.len() - 1;
@@ -20212,12 +20396,18 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
           if let Some(msig) = cur.lookup_struct(msts.name) {
             if (ordinary_match_origin(m.origin) && msig.name == msts.name && msig.enum_owner.len() == 0) {
               for sarm in m.arms {
-                if let ast.PatVariant(spv) = sarm.pattern {
-                  if (parser.is_record_pattern(spv) && spv.type_name != msts.name) {
-                    out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but the scrutinee is " + util.demangle(msts.name), sarm.line, sarm.col));
-                  } else if (spv.type_name.len() > 0) {
-                    out = out.append(dg_at("E035", "match on struct `" + msts.name + "` only accepts struct patterns `" + msts.name + " { … }` or `_`", sarm.line, sarm.col));
-                  }
+                match (sarm.pattern) {
+                  ast.PatVariant(spv) => {
+                    if (parser.is_record_pattern(spv) && spv.type_name != msts.name) {
+                      out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but the scrutinee is " + util.demangle(msts.name), sarm.line, sarm.col));
+                    } else if (spv.type_name.len() > 0) {
+                      out = out.append(struct_match_refusal(msts.name, sarm.line, sarm.col));
+                    }
+                  },
+                  ast.PatLiteral(_) => {
+                    out = out.append(struct_match_refusal(msts.name, sarm.line, sarm.col));
+                  },
+                  ast.PatWildcard => {}
                 }
               }
             }

@@ -1,0 +1,7 @@
+// A cast to a private type of a module is an E087 at the cast.
+
+import "./shapes";
+
+function main(): void {
+  let xs = [] as shapes.Hidden[];
+}

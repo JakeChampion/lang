@@ -1,0 +1,1 @@
+main.fern:7:5: error[E087]: module "shapes" has no type "Zed"

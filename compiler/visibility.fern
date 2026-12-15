@@ -484,26 +484,13 @@ function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[]
   if (!cx.priv.has(key)) {
     return out;
   }
-  for en in cx.loaded[mi].mod.enums {
-    if (!en.is_pub && !en.is_package && util.has_str(en.variant_names, r.name)) {
-      return out.append(util.Diag { length: 0, related: [], code: "E087", message: cx.loaded[mi].name + "." + r.name + " is a variant of enum " + en.name + ", which is not exported (declare it as `pub enum " + en.name + " …` to make it accessible from other modules)", line: r.line, col: r.col, fix: None });
-    }
-  }
   let kw = "function";
   if (util.has_str(cx.priv_consts, key)) {
     kw = "const";
   } else if (declares_private_type(cx.loaded[mi].mod, r.name)) {
     kw = type_kind_word(cx.loaded[mi].mod, r.name);
   }
-  return out.append(util.Diag {
-    length: 0,
-    related: [],
-    code: "E087",
-    message: cx.loaded[mi].name + "." + r.name + " is not exported (declare it as `pub " + kw + " " + r.name + " …` to make it accessible from other modules)",
-    line: r.line,
-    col: r.col,
-    fix: None,
-  });
+  return out.append(private_diag(cx, mi, r.name, kw, r.line, r.col));
 }
 
 // its own resolved file. Package identities follow the entry and loaded order.
@@ -595,26 +582,60 @@ function declares_trait_or_resource(mod: parser.Module, name: string): boolean {
   return false;
 }
 
+function declares_private_trait(mod: parser.Module, name: string): boolean {
+  for td in mod.trait_decls {
+    if (td.name == name) {
+      return !td.is_pub && !td.is_package;
+    }
+  }
+  return false;
+}
+
+function declares_variant(mod: parser.Module, name: string): boolean {
+  for en in mod.enums {
+    if (util.has_str(en.variant_names, name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function type_kind_word(mod: parser.Module, name: string): string {
-  for i in 0..mod.structs.len() {
-    if (mod.structs[i].name == name) {
+  for sd in mod.structs {
+    if (sd.name == name) {
       return "struct";
     }
   }
-  for e in 0..mod.enums.len() {
-    if (mod.enums[e].name == name) {
+  for en in mod.enums {
+    if (en.name == name) {
       return "enum";
+    }
+  }
+  for td in mod.trait_decls {
+    if (td.name == name) {
+      return "trait";
     }
   }
   return "type";
 }
 
-function check_type_name(tn: string, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
-  let (q, base) = qual_type_parts(tn);
-  if (q.len() == 0 || base.len() == 0) {
-    return acc;
+// private_diag is the E087 for the private member `name` of the module mi.
+// A variant of a private enum names its enum.
+function private_diag(cx: VisCtx, mi: i32, name: string, kw: string, line: i32, col: i32): util.Diag {
+  let m = cx.loaded[mi].name;
+  let message = m + "." + name + " is not exported (declare it as `pub " + kw + " " + name + " …` to make it accessible from other modules)";
+  for en in cx.loaded[mi].mod.enums {
+    if (!en.is_pub && !en.is_package && util.has_str(en.variant_names, name)) {
+      message = m + "." + name + " is a variant of enum " + en.name + ", which is not exported (declare it as `pub enum " + en.name + " …` to make it accessible from other modules)";
+    }
   }
-  if (!util.has_str(cx.quals, q)) {
+  return util.Diag { length: 0, related: [], code: "E087", message: message, line: line, col: col, fix: None };
+}
+
+// check_type_member examines `q.base` where the source names a type. With
+// `missing`, a name that the module does not declare is an E087.
+function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: i32, missing: boolean, acc: util.Diag[]): util.Diag[] {
+  if (q.len() == 0 || base.len() == 0 || !util.has_str(cx.quals, q)) {
     return acc;
   }
   let (scoped, refused) = package_scope(cx, q, base);
@@ -627,40 +648,88 @@ function check_type_name(tn: string, cx: VisCtx, line: i32, col: i32, acc: util.
   let Some(mi) = loaded_index(cx, q) else {
     return acc;
   };
-  if (!cx.priv.has(module_key(cx.loaded[mi]) + "." + base)) {
-    return acc;
+  let mod = cx.loaded[mi].mod;
+  let key = module_key(cx.loaded[mi]) + "." + base;
+  if (missing && !cx.declared.has(key) && !declares_trait_or_resource(mod, base)) {
+    let r = astwalk.QualRef { qual: q, name: base, line: line, col: col, call: false, args: 0 };
+    return acc.append(missing_member(mod, cx.loaded[mi].name, r, "type"));
   }
-  let m = cx.loaded[mi].name;
-  if (!declares_private_type(cx.loaded[mi].mod, base)) {
-    return acc;
+  if (cx.priv.has(key) && declares_private_type(mod, base) || declares_private_trait(mod, base)) {
+    return acc.append(private_diag(cx, mi, base, type_kind_word(mod, base), line, col));
   }
-  let kind = type_kind_word(cx.loaded[mi].mod, base);
-  return acc.append(util.Diag {
-    length: 0,
-    related: [],
-    code: "E087",
-    message: m + "." + base + " is not exported (declare it as `pub " + kind + " " + base + " …` to make it accessible from other modules)",
-    line: line,
-    col: col,
-    fix: None,
-  });
+  return acc;
 }
 
-// check_written_type examines the type that a declaration writes. A name
-// that the module does not declare is an E087. A pattern and a struct literal
-// keep the diagnostics of the checker for such a name.
+function type_name_byte(c: u8): boolean {
+  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.';
+}
+
+// check_written_type examines each `module.Name` of the type that a
+// declaration writes.
 function check_written_type(tn: string, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
-  let (q, base) = qual_type_parts(tn);
-  if (q.len() == 0 || base.len() == 0 || !util.has_str(cx.quals, q)) {
+  if (util.index_of_byte(tn, b'.', 0) < 0) {
     return acc;
   }
-  if let Some(mi) = loaded_index(cx, q) {
-    if (!cx.pkg.has(owner_ident(cx.src, q) + "." + base) && !cx.declared.has(module_key(cx.loaded[mi]) + "." + base) && !declares_trait_or_resource(cx.loaded[mi].mod, base)) {
-      let r = astwalk.QualRef { qual: q, name: base, line: line, col: col, call: false, args: 0 };
-      return acc.append(missing_member(cx.loaded[mi].mod, cx.loaded[mi].name, r, "type"));
+  let i = 0;
+  while (i < tn.len()) {
+    let start = i;
+    while (i < tn.len() && type_name_byte(tn[i])) {
+      i += 1;
+    }
+    if (i == start) {
+      i += 1;
+    } else {
+      let (q, base) = qual_type_parts(slice_unchecked(tn, start, i).to_owned());
+      acc = check_type_member(q, base, cx, line, col, true, acc);
     }
   }
-  return check_type_name(tn, cx, line, col, acc);
+  return acc;
+}
+
+// check_member_name examines the name of a struct literal or of a pattern.
+// `module.Enum.Variant` names the enum as a type. `module.Name` names a
+// struct or a variant, and only a struct literal refuses a name that the
+// module does not declare.
+function check_member_name(tn: string, cx: VisCtx, line: i32, col: i32, literal: boolean, acc: util.Diag[]): util.Diag[] {
+  let (q, base) = qual_type_parts(tn);
+  let end = q.len() + 1 + base.len();
+  if (end < tn.len() && tn[end] == b'.') {
+    return check_type_member(q, base, cx, line, col, true, acc);
+  }
+  let missing = literal;
+  if (missing) {
+    if let Some(mi) = loaded_index(cx, q) {
+      missing = !declares_variant(cx.loaded[mi].mod, base);
+    }
+  }
+  return check_type_member(q, base, cx, line, col, missing, acc);
+}
+
+// check_fn_type examines the parameter types and the result type of a
+// written function type.
+function check_fn_type(params: string[], ret: string, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
+  for param in params {
+    acc = check_written_type(param, cx, line, col, acc);
+  }
+  return check_written_type(ret, cx, line, col, acc);
+}
+
+function check_param_types(params: ast.ParamDecl[], cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
+  for param in params {
+    acc = check_written_type(param.type_name, cx, line, col, acc);
+    acc = check_fn_type(param.fn_param_types, param.fn_ret, cx, line, col, acc);
+  }
+  return acc;
+}
+
+function destr_type_diags(d: ast.Destr, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
+  acc = check_written_type(d.record, cx, line, col, acc);
+  for bind in d.binds {
+    for nested in bind.nested {
+      acc = destr_type_diags(nested, cx, line, col, acc);
+    }
+  }
+  return acc;
 }
 
 function type_diags(cx: VisCtx): util.Diag[] {
@@ -669,20 +738,23 @@ function type_diags(cx: VisCtx): util.Diag[] {
     return out;
   }
   let src = cx.src;
-  for i in 0..src.funcs.len() {
-    let f = src.funcs[i];
-    for pi in 0..f.params.len() {
-      out = check_written_type(f.params[pi].type_name, cx, f.line, f.col, out);
-    }
+  for f in src.funcs {
+    out = check_param_types(f.params, cx, f.line, f.col, out);
     out = check_written_type(f.ret_type, cx, f.line, f.col, out);
-    for bi in 0..f.body.len() {
-      out = stmt_type_diags(f.body[bi], cx, out);
+    out = check_fn_type(f.ret_fn_param_types, f.ret_fn_ret, cx, f.line, f.col, out);
+    for bound in f.bound_traits {
+      out = check_written_type(bound, cx, f.line, f.col, out);
+    }
+    for st in f.body {
+      out = stmt_type_diags(st, cx, out);
     }
   }
-  for si in 0..src.structs.len() {
-    let sd = src.structs[si];
-    for fi in 0..sd.fields.len() {
-      out = check_written_type(sd.fields[fi].type_name, cx, sd.line, sd.col, out);
+  for st in src.top_stmts {
+    out = stmt_type_diags(st, cx, out);
+  }
+  for sd in src.structs {
+    for field in sd.fields {
+      out = check_written_type(field.type_name, cx, sd.line, sd.col, out);
     }
   }
   return out;
@@ -690,7 +762,7 @@ function type_diags(cx: VisCtx): util.Diag[] {
 
 function pattern_type_diags(p: ast.Pattern, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
   if let ast.PatVariant(v) = p {
-    acc = check_type_name(v.type_name, cx, line, col, acc);
+    acc = check_member_name(v.type_name, cx, line, col, false, acc);
     for child in v.nested {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }
@@ -701,131 +773,42 @@ function pattern_type_diags(p: ast.Pattern, cx: VisCtx, line: i32, col: i32, acc
   return acc;
 }
 
-function stmt_type_diags(st: ast.Stmt, cx: VisCtx, acc: util.Diag[]): util.Diag[] {
-  match (st) {
-    ast.StmtVar(v) => {
-      acc = check_written_type(v.type_name, cx, v.line, v.col, acc);
-      return expr_type_diags(v.init, cx, acc);
-    },
-    ast.StmtReturn(r) => {
-      return expr_type_diags(r.value, cx, acc);
-    },
-    ast.StmtExpr(e) => {
-      return expr_type_diags(e.value, cx, acc);
-    },
-    ast.StmtAssign(a) => {
-      return expr_type_diags(a.value, cx, acc);
-    },
-    ast.StmtDefer(d) => {
-      return stmt_type_diags(d.action, cx, acc);
-    },
-    ast.StmtIf(i) => {
-      acc = expr_type_diags(i.cond, cx, acc);
-      for ti in 0..i.then_body.len() {
-        acc = stmt_type_diags(i.then_body[ti], cx, acc);
+function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.Diag[] {
+  function in_stmt(s: ast.Stmt, own a: util.Diag[]): util.Diag[] {
+    if let ast.StmtVar(v) = s {
+      a = check_written_type(v.type_name, cx, v.line, v.col, a);
+      a = check_fn_type(v.fn_param_types, v.fn_ret, cx, v.line, v.col, a);
+      return destr_type_diags(v.destr, cx, v.line, v.col, a);
+    }
+    if let ast.StmtFor(f) = s {
+      return destr_type_diags(f.destr, cx, f.line, f.col, a);
+    }
+    if let ast.StmtMatch(m) = s {
+      for arm in m.arms {
+        a = pattern_type_diags(arm.pattern, cx, arm.line, arm.col, a);
       }
-      for ei in 0..i.else_body.len() {
-        acc = stmt_type_diags(i.else_body[ei], cx, acc);
+    }
+    return a;
+  }
+  function in_expr(e: ast.Expr, own a: util.Diag[]): util.Diag[] {
+    match (e) {
+      ast.ExprStructLit(sl) => {
+        return check_member_name(sl.type_name, cx, sl.line, sl.col, true, a);
+      },
+      ast.ExprUnary(u) => {
+        return check_written_type(u.cast, cx, u.line, u.col, a);
+      },
+      ast.ExprLambda(lm) => {
+        a = check_param_types(lm.params, cx, lm.line, lm.col, a);
+        a = check_written_type(lm.ret_type, cx, lm.line, lm.col, a);
+        return check_fn_type(lm.ret_fn_param_types, lm.ret_fn_ret, cx, lm.line, lm.col, a);
+      },
+      _ => {
+        return a;
       }
-      return acc;
-    },
-    ast.StmtWhile(w) => {
-      acc = expr_type_diags(w.cond, cx, acc);
-      for wi in 0..w.body.len() {
-        acc = stmt_type_diags(w.body[wi], cx, acc);
-      }
-      return acc;
-    },
-    ast.StmtFor(f) => {
-      acc = expr_type_diags(f.iter, cx, acc);
-      for fi in 0..f.body.len() {
-        acc = stmt_type_diags(f.body[fi], cx, acc);
-      }
-      return acc;
-    },
-    ast.StmtMatch(m) => {
-      acc = expr_type_diags(m.scrutinee, cx, acc);
-      for ai in 0..m.arms.len() {
-        acc = pattern_type_diags(m.arms[ai].pattern, cx, m.arms[ai].line, m.arms[ai].col, acc);
-        let bi = 0;
-        while (bi < m.arms[ai].body.len()) {
-          acc = stmt_type_diags(m.arms[ai].body[bi], cx, acc);
-          bi += 1;
-        }
-      }
-      return acc;
-    },
-    ast.StmtBreak(_) => {
-      return acc;
-    },
-    ast.StmtContinue(_) => {
-      return acc;
-    },
-    ast.StmtUnknown(_) => {
-      return acc;
     }
   }
-}
-
-function expr_type_diags(e: ast.Expr, cx: VisCtx, acc: util.Diag[]): util.Diag[] {
-  match (e) {
-    ast.ExprStructLit(sl) => {
-      acc = check_type_name(sl.type_name, cx, sl.line, sl.col, acc);
-      if (sl.has_base) {
-        acc = expr_type_diags(sl.base, cx, acc);
-      }
-      let i = 0;
-      while (i < sl.field_values.len()) {
-        acc = expr_type_diags(sl.field_values[i], cx, acc);
-        i += 1;
-      }
-      return acc;
-    },
-    ast.ExprBinary(b) => {
-      acc = expr_type_diags(b.left, cx, acc);
-      return expr_type_diags(b.right, cx, acc);
-    },
-    ast.ExprUnary(u) => {
-      return expr_type_diags(u.operand, cx, acc);
-    },
-    ast.ExprCall(c) => {
-      let i = 0;
-      while (i < c.args.len()) {
-        acc = expr_type_diags(c.args[i], cx, acc);
-        i += 1;
-      }
-      return acc;
-    },
-    ast.ExprArray(a) => {
-      let i = 0;
-      while (i < a.elements.len()) {
-        acc = expr_type_diags(a.elements[i], cx, acc);
-        i += 1;
-      }
-      return acc;
-    },
-    ast.ExprTuple(t) => {
-      let i = 0;
-      while (i < t.elements.len()) {
-        acc = expr_type_diags(t.elements[i], cx, acc);
-        i += 1;
-      }
-      return acc;
-    },
-    ast.ExprIndex(x) => {
-      acc = expr_type_diags(x.array, cx, acc);
-      return expr_type_diags(x.index, cx, acc);
-    },
-    ast.ExprLambda(lm) => {
-      for i in 0..lm.body.len() {
-        acc = stmt_type_diags(lm.body[i], cx, acc);
-      }
-      return acc;
-    },
-    _ => {
-      return acc;
-    }
-  }
+  return astwalk.fold_stmt_nodes(st, acc, in_stmt, in_expr, astwalk.descend_all);
 }
 
 function public_value_name(mod: parser.Module, name: string): boolean {
