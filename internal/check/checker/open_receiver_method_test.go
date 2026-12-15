@@ -1,0 +1,76 @@
+package checker
+
+import (
+	"strings"
+	"testing"
+)
+
+// A typed place decides the result of a method on an open literal local,
+// also when the struct name has an underscore or the struct comes from an
+// import (#20337).
+func TestOpenReceiverMethodOfAnyStructName(t *testing.T) {
+	const decls = "struct My_Box[T] { v: T[] } function (b: My_Box[T]) get(): T { return b.v[0]; } "
+	accepted := []string{
+		`let f = My_Box { v: [7, 1] }; let y: u8 = f.get(); print(y);`,
+		`let f = My_Box { v: [7, 1] }; let y: i64 = f.get(); print(y);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let f = My_Box { v: [300, 1] }; let y: u8 = f.get(); print(y); return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	files := map[string]string{
+		"src.fern":  "pub struct Box[T] { v: T[] }\npub function (b: Box[T]) get(): T { return b.v[0]; }\npub function of2[T](xs: T[]): Box[T] { return Box { v: xs }; }\n",
+		"main.fern": "import \"./src\" as src;\nfunction main(): i32 {\n  let f = src.of2([7, 1]); let y: u8 = f.get(); print(y);\n  return 0;\n}\n",
+	}
+	if err, _ := checkFiles(t, files, "main.fern"); err != nil {
+		t.Errorf("imported struct: rejected, want accepted: %v", err)
+	}
+	for _, src := range []string{
+		"import \"core/iter\" as iter;\nfunction main(): i32 { let it = iter.of([3, 1]); let u: u8[] = it.collect(); return u.len(); }\n",
+		"import \"core/iter\" as iter;\nfunction main(): i32 { let u: u8[] = iter.of([3, 1]).collect(); return u.len(); }\n",
+	} {
+		if err := checkModuleSource(t, src); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+}
+
+// A literal that does not fit i32 gives i64 to an open type argument also
+// through a chain of generic calls or a field of one (#20338).
+func TestWideLiteralThroughAnOpenGenericCall(t *testing.T) {
+	const decls = "struct Box[T] { v: T[] } struct P[T] { b: Box[T] } " +
+		"function of2[T](xs: T[]): Box[T] { return Box { v: xs }; } " +
+		"function p2[T](xs: T[]): P[T] { return P { b: of2(xs) }; } " +
+		"function (b: Box[T]) all(): T[] { return b.v; } function (b: Box[T]) first(): T { return b.v[0]; } "
+	accepted := []string{
+		`let ys = of2([5000000000, 1]).all(); let z: i64 = ys[0]; print(z);`,
+		`let ys = of2([5000000000, 1]).v; let z: i64 = ys[0]; print(z);`,
+		`let ys = p2([5000000000, 1]).b.v; let z: i64 = ys[0]; print(z);`,
+		`let ys = of2(of2([5000000000, 1]).all()).all(); let z: i64 = ys[0]; print(z);`,
+		`let (a, b) = (of2([5000000000, 1]).v, 2); let z: i64 = a[0]; print(z + b);`,
+		`let (a, b) = (of2([5000000000, 1]), 2); let z: i64 = a.v[0]; print(z + b);`,
+		`let n = of2([5000000000, 1]).v.len(); print(n);`,
+		`let n = of2([5000000000, 1]).all().len(); print(n);`,
+		`match (of2([5000000000, 1]).v.len()) { 2 => { print(2); }, _ => { print(0); } }`,
+		`let n = of2([5000000000, 1]).first() + 1; let z: i64 = n; print(z);`,
+		`let u: u64[] = of2([5000000000, 1]).all(); print(u[0]);`,
+		`let n: u64 = of2([5000000000, 1]).first(); print(n);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let ys = of2([300, 1]).all(); let u: u8[] = ys; return u.len(); }")
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	if err := checkModuleSource(t, "import \"core/iter\" as iter;\nfunction main(): i32 { let ys = iter.of([5000000000, 1]).collect(); return ys.len(); }\n"); err != nil {
+		t.Errorf("iter chain: rejected, want accepted: %v", err)
+	}
+}

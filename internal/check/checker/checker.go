@@ -10946,10 +10946,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				s.bindVar(n.Name, nil, n)
 				return
 			}
-			if call, ok := n.Init.(*ast.Call); ok {
-				if widened := c.widenGenericCallByLiterals(call); widened != nil {
-					got = widened
-				}
+			if widened := c.widenGenericValue(n.Init, got); widened != nil {
+				got = widened
 			}
 			litLocal := false
 			floatLocal := false
@@ -11015,10 +11013,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			defer s.markHeaders(n)
 		}
 		got := c.checkExpr(n.Init, s)
-		if call, ok := n.Init.(*ast.Call); ok {
-			if widened := c.widenGenericCallByLiterals(call); widened != nil {
-				got = widened
-			}
+		if widened := c.widenGenericValue(n.Init, got); widened != nil {
+			got = widened
 		}
 		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
 			c.settleNumeric(n.Init, widened)
@@ -12028,12 +12024,42 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 }
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
-	if call, ok := tag.(*ast.Call); ok {
-		if widened := c.widenGenericCallByLiterals(call); widened != nil {
-			return widened
-		}
+	if widened := c.widenGenericValue(tag, tagT); widened != nil {
+		return widened
 	}
 	return tagT
+}
+
+// widenGenericValue widens the generic call that e of type t is, that a
+// field projection e reads, such as `of2([5000000000]).v`, or that an element
+// of a tuple literal e is. It gives the new type of e, or nil when nothing
+// widened.
+func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
+	switch x := e.(type) {
+	case *ast.Call:
+		return c.widenGenericCallByLiterals(x)
+	case *ast.FieldAccess:
+		if c.widenGenericValue(x.Target, nil) == nil {
+			return nil
+		}
+		return c.settledProjectionType(e)
+	case *ast.TupleLit:
+		tt, ok := t.(ast.TupleType)
+		if !ok || len(tt.Elems) != len(x.Elems) {
+			return nil
+		}
+		elems := slices.Clone(tt.Elems)
+		changed := false
+		for i, el := range x.Elems {
+			if w := c.widenGenericValue(el, elems[i]); w != nil {
+				elems[i], changed = w, true
+			}
+		}
+		if changed {
+			return ast.TupleType{Elems: elems}
+		}
+	}
+	return nil
 }
 
 func (c *checker) settlePolymorphicScrutinee(tag ast.Expr, tagT ast.Type, pats []ast.Expr) ast.Type {
@@ -14568,6 +14594,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
+					if sig := c.info.FuncSigs[mangled]; sig != nil && !containsParamType(sig.Result) && holdsPolymorphicNumeric(tt) {
+						if w := c.widenGenericValue(fa.Target, tt); w != nil {
+							tt = w
+						}
+					}
 					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
 						Field:      fa.Field,
@@ -14654,9 +14685,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		declaredFt := ft
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.TypeArgs) > 0 &&
 			strings.HasPrefix(id.Name, "__method_") && !c.receiverArgsCapture(id.Name, n.TypeArgs) {
-			rest := id.Name[len("__method_"):]
-			if idx := strings.Index(rest, "_"); idx > 0 {
-				typeName := rest[:idx]
+			typeName := ""
+			if fn := c.info.GenericFuncs[id.Name]; fn != nil && fn.MethodRecv != "" {
+				typeName = fn.MethodRecv
+			} else if idx := strings.Index(id.Name[len("__method_"):], "_"); idx > 0 {
+				typeName = id.Name[len("__method_"):][:idx]
+			}
+			if typeName != "" {
 				var typeParams []string
 				if sd := c.info.Structs[typeName]; sd != nil {
 					typeParams = sd.TypeParams
@@ -17599,6 +17634,9 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	if !typeMentionsParam(pt, tp) {
 		return nil, true
 	}
+	if call, fn, declared := c.genericCallProjection(e); call != nil {
+		return c.callBoundParts(pt, call, fn, declared, tp)
+	}
 	var parts []ast.Expr
 	var types []ast.Type
 	switch t := pt.(type) {
@@ -17654,6 +17692,32 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	var out []ast.Expr
 	for i := range parts {
 		got, ok := c.paramBoundParts(types[i], parts[i], tp)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, got...)
+	}
+	return out, true
+}
+
+// callBoundParts is the parts of the arguments of an open generic call that
+// tp binds through pt, such as `5000000000` in `of2([5000000000])` for
+// `b: Box[T]`. It is false when tp in pt is not a type parameter of the call.
+func (c *checker) callBoundParts(pt ast.Type, call *ast.Call, fn *ast.FuncDecl, declared ast.Type, tp string) ([]ast.Expr, bool) {
+	probe := map[string]ast.Type{}
+	if !c.unifyType(pt, declared, probe) {
+		return nil, false
+	}
+	inner, ok := probe[tp].(ast.ParamType)
+	if !ok || !slices.Contains(fn.TypeParams, inner.Name) {
+		return nil, false
+	}
+	var out []ast.Expr
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		got, ok := c.paramBoundParts(p.Type, call.Args[j], inner.Name)
 		if !ok {
 			return nil, false
 		}
@@ -18005,12 +18069,18 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 		if call == nil {
 			return false
 		}
-		for i, p := range fn.Params {
-			if i >= len(call.Args) {
-				break
+		for k, tp := range fn.TypeParams {
+			if !typeMentionsParam(declared, tp) || !isPolymorphicNumeric(call.TypeArgs[k]) {
+				continue
 			}
-			if pt, ok := p.Type.(ast.ParamType); ok && typeMentionsParam(declared, pt.Name) && c.unsettledIntLitExceeds(call.Args[i], false, t) {
-				return true
+			for i, p := range fn.Params {
+				if i >= len(call.Args) {
+					break
+				}
+				parts, ok := c.paramBoundParts(p.Type, call.Args[i], tp)
+				if ok && slices.ContainsFunc(parts, func(e ast.Expr) bool { return c.unsettledIntLitExceeds(e, false, t) }) {
+					return true
+				}
 			}
 		}
 	}
