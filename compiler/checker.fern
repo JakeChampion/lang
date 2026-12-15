@@ -5324,7 +5324,12 @@ function shared_literal_typevar_width(sig: FuncSig, c: ast.ExprCall, tp: string,
   let n = 0;
   let k = 0;
   while (k < sig.param_type_names.len() && k < c.args.len()) {
-    if (sig.param_type_names[k] == tp) {
+    if (sig.param_type_names[k] != tp) {
+      // A typed argument decides tp before the literals do.
+      if (literal_tier(c.args[k]) == 0 && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s)) {
+        return (wt, false);
+      }
+    } else {
       if (!int_literal_tree(c.args[k])) {
         return (wt, false);
       }
@@ -5912,15 +5917,241 @@ function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, name
 function call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
   let (wn, wt) = written_type_bindings(sig, c, s);
   let (tn, tt) = bind_from_args(sig, c, s, false, wn, wt);
-  let (bn, bt) = bound_bindings(sig, s, tn, tt);
   let (ln, lt) = bind_from_args(sig, c, s, true, tn, tt);
-  for i in tn.len()..ln.len() {
+  return with_bound_bindings(sig, s, tn, tt, ln, lt);
+}
+
+// with_bound_bindings adds the bindings that the trait bounds give. tn holds
+// the bindings of the typed arguments, and ln holds those of each argument.
+function with_bound_bindings(sig: FuncSig, s: Scope, tn: string[], tt: typeinfo.Type[], ln: string[], lt: typeinfo.Type[]): (string[], typeinfo.Type[]) {
+  let (bn, bt) = bound_bindings(sig, s, tn, tt);
+  for i in 0..ln.len() {
     let bi = util.index_of_str(bn, ln[i]);
-    if (bi >= 0 && is_integer(lt[i]) && is_integer(bt[bi])) {
+    if (bi >= 0 && util.index_of_str(tn, ln[i]) < 0 && is_integer(lt[i]) && is_integer(bt[bi])) {
       lt = lt.with(i, bt[bi]);
     }
   }
   return bound_bindings(sig, s, ln, lt);
+}
+
+// The bindings of a call, taken from its arguments from left to right. tiers
+// holds the literal tier of the argument that bound each name. labels holds
+// the expected type of each refused argument, and "" for the others.
+struct ArgWalk { names: string[], types: typeinfo.Type[], tiers: i32[], labels: string[] }
+
+// settled adds the bindings that the trait bounds give.
+function (w: ArgWalk) settled(sig: FuncSig, s: Scope): (string[], typeinfo.Type[]) {
+  let tn: string[] = [];
+  let tt: typeinfo.Type[] = [];
+  for k in 0..w.names.len() {
+    if (w.tiers[k] == 0) {
+      tn = tn.append(w.names[k]);
+      tt = tt.append(w.types[k]);
+    }
+  }
+  return with_bound_bindings(sig, s, tn, tt, w.names, w.types);
+}
+
+function (w: ArgWalk) label_of(ai: i32): string {
+  if (ai < w.labels.len()) {
+    return w.labels[ai];
+  }
+  return "";
+}
+
+// walk_call_bindings binds the type parameters of sig in the order of the
+// arguments. An argument that its parameter type refuses binds only the
+// parts before its first part that does not match.
+function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
+  let (wn, wt) = written_type_bindings(sig, c, s);
+  let tiers: i32[] = [];
+  for _ in wn {
+    tiers = tiers.append(0);
+  }
+  let w = ArgWalk { names: wn, types: wt, tiers: tiers, labels: [] };
+  let count = c.args.len();
+  if (sig.param_type_names.len() < count) {
+    count = sig.param_type_names.len();
+  }
+  for i in 0..count {
+    let label = "";
+    if (!binds_nothing(c.args[i], s)) {
+      let pref = sig_param_ref(sig, i);
+      let at = check_expr(c.args[i], s);
+      let tier = literal_tier(c.args[i]);
+      let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
+      if (arg_refused(sig, c, i, s, whole.names, whole.types)) {
+        let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
+        if (!matched) {
+          label = open_type_label(pref, sig.all_type_params, part.names, part.types, s.type_names());
+          whole = part;
+        }
+      }
+      w = whole;
+    }
+    w = ArgWalk { ...w, labels: w.labels.append(label) };
+  }
+  return w;
+}
+
+// bind_whole_arg binds from each part of an argument. A typed argument
+// decides a type parameter that only a literal bound.
+function bind_whole_arg(r: parser.TypeRef, at: typeinfo.Type, tier: i32, tparams: string[], tn: TypeNames, w: ArgWalk): ArgWalk {
+  let open = w.types;
+  for k in 0..w.names.len() {
+    if (w.tiers[k] > tier) {
+      open = open.with(k, t_var(w.names[k], true));
+    }
+  }
+  let (ns, ts) = gc_bind_param(r, at, tparams, tn, w.names, open);
+  let tiers = w.tiers;
+  for k in 0..ns.len() {
+    if (k >= w.names.len()) {
+      tiers = tiers.append(tier);
+    } else if (w.tiers[k] > tier) {
+      if (!is_type_variable(ts[k]) && literal_takes(w.types[k], ts[k])) {
+        tiers = tiers.with(k, tier);
+      } else {
+        ts = ts.with(k, w.types[k]);
+      }
+    }
+  }
+  return ArgWalk { ...w, names: ns, types: ts, tiers: tiers };
+}
+
+// bind_matching_parts binds from the parts of an argument in order, and it
+// stops at the first part that does not match. The result is false there.
+function bind_matching_parts(r: parser.TypeRef, at: typeinfo.Type, tier: i32, tparams: string[], tn: TypeNames, w: ArgWalk): (ArgWalk, boolean) {
+  if (r.array_depth > 0 || r.is_view) {
+    if let typeinfo.TypeArray(a) = at {
+      if (is_unknown(a.elem) && !is_type_variable(a.elem)) {
+        return (w, true);
+      }
+      if (r.array_depth > 0) {
+        return bind_matching_parts(parser.elem_type_ref(r), a.elem, tier, tparams, tn, w);
+      }
+      return bind_matching_parts(r.args[0], a.elem, tier, tparams, tn, w);
+    }
+    return (w, false);
+  }
+  if (parser.ref_is_fn_value(r)) {
+    if let typeinfo.TypeFunc(f) = at {
+      let fr = parser.ref_ungroup(r);
+      if (!f.params_known || f.param_types.len() + 1 != fr.args.len()) {
+        return (w, false);
+      }
+      for fi in 0..f.param_types.len() {
+        let (w2, matched) = bind_matching_parts(parser.ref_without_own(fr.args[fi]), f.param_types[fi], tier, tparams, tn, w);
+        w = w2;
+        if (!matched) {
+          return (w, false);
+        }
+      }
+      return bind_matching_parts(parser.ref_without_own(parser.ref_fn_result(r)), f.ret_type, tier, tparams, tn, w);
+    }
+    return (w, false);
+  }
+  if (r.is_tuple && r.args.len() >= 2) {
+    if let typeinfo.TypeTuple(tp) = at {
+      if (tp.elements.len() != r.args.len()) {
+        return (w, false);
+      }
+      for ti in 0..r.args.len() {
+        let (w2, matched) = bind_matching_parts(r.args[ti], tp.elements[ti], tier, tparams, tn, w);
+        w = w2;
+        if (!matched) {
+          return (w, false);
+        }
+      }
+      return (w, true);
+    }
+    return (w, false);
+  }
+  if (r.args.len() > 0) {
+    let nargs = nominal_args(at);
+    let no_types: typeinfo.Type[] = [];
+    let named = same_nominal(open_type(r, tparams, [], no_types, tn), at);
+    if let typeinfo.TypeMap(_) = at {
+      named = is_map_ref(r);
+    }
+    if (nargs.len() != r.args.len() || !named) {
+      return (w, false);
+    }
+    for ni in 0..r.args.len() {
+      if (is_unknown(nargs[ni]) && !is_type_variable(nargs[ni])) {
+        continue;
+      }
+      let (w2, matched) = bind_matching_parts(r.args[ni], nargs[ni], tier, tparams, tn, w);
+      w = w2;
+      if (!matched) {
+        return (w, false);
+      }
+    }
+    return (w, true);
+  }
+  if (!gc_is_typevar_name(r.base, tparams, tn)) {
+    let want = type_from_ref_names(r, tn);
+    return (w, typeinfo.spelling(want) == typeinfo.spelling(at) || tier > 0 && literal_takes(at, want));
+  }
+  let index = util.index_of_str(w.names, r.base);
+  if (index < 0) {
+    return (ArgWalk { ...w, names: w.names.append(r.base), types: w.types.append(at), tiers: w.tiers.append(tier) }, true);
+  }
+  let prior = w.types[index];
+  if (typeinfo.spelling(prior) == typeinfo.spelling(at)) {
+    return (w, true);
+  }
+  if (w.tiers[index] > tier && literal_takes(prior, at)) {
+    return (ArgWalk { ...w, types: w.types.with(index, at), tiers: w.tiers.with(index, tier) }, true);
+  }
+  return (w, tier > 0 && literal_takes(at, prior));
+}
+
+// literal_takes reports that a literal of the type lit can have the type t.
+function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
+  if (is_integer(lit)) {
+    return is_integer(t) || is_float(t);
+  }
+  if (is_float(lit)) {
+    return is_float(t);
+  }
+  if let typeinfo.TypeArray(la) = lit {
+    if let typeinfo.TypeArray(ta) = t {
+      return literal_takes(la.elem, ta.elem);
+    }
+    return false;
+  }
+  if let typeinfo.TypeTuple(lt) = lit {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (lt.elements.len() != tt.elements.len()) {
+        return false;
+      }
+      for i in 0..lt.elements.len() {
+        if (!literal_takes(lt.elements[i], tt.elements[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+  return typeinfo.spelling(lit) == typeinfo.spelling(t);
+}
+
+// arg_refused reports an argument that cannot have the type of its generic
+// parameter under the bindings wn and wt.
+function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
+  if (!type_contains_unknown(sig.param_types[ai])) {
+    return false;
+  }
+  let want = type_from_ref_subst(sig_param_ref(sig, ai), wn, wt, s.type_names());
+  if (is_unknown(want)) {
+    return false;
+  }
+  if (type_contains_unknown(want)) {
+    return open_param_refused(sig, c, ai, s, wn, wt);
+  }
+  return !bound_arg_accepts(c.args[ai], check_expr(c.args[ai], s), want, s);
 }
 
 function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
@@ -5944,7 +6175,7 @@ function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string
   return (bn, bt);
 }
 
-function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[]): util.Diag[] {
+function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[], refused_label: string): util.Diag[] {
   let none: util.Diag[] = [];
   let pref = sig_param_ref(sig, ai);
   let want = type_from_ref_subst(pref, wn, wt, s.type_names());
@@ -5953,7 +6184,11 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   }
   let out = int_dest_range_diags(c.args[ai], want);
   if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, s)) {
-    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(want) + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai])));
+    let label = refused_label;
+    if (label.len() == 0) {
+      label = type_label(want);
+    }
+    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai])));
   }
   return out;
 }
@@ -5975,6 +6210,10 @@ function open_param_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn
 // open_type_label spells r under the bindings. A type parameter that has no
 // binding keeps its name.
 function open_type_label(r: parser.TypeRef, tparams: string[], names: string[], types: typeinfo.Type[], tn: TypeNames): string {
+  return type_label(open_type(r, tparams, names, types, tn));
+}
+
+function open_type(r: parser.TypeRef, tparams: string[], names: string[], types: typeinfo.Type[], tn: TypeNames): typeinfo.Type {
   let ns = names;
   let ts = types;
   for tp in tparams {
@@ -5983,7 +6222,7 @@ function open_type_label(r: parser.TypeRef, tparams: string[], names: string[], 
       ts = ts.append(typeinfo.TypeErased(typeinfo.TypeErased { name: tp }));
     }
   }
-  return type_label(type_from_ref_subst(r, ns, ts, tn));
+  return type_from_ref_subst(r, ns, ts, tn);
 }
 
 // vec_arg_diags is the E038 for an argument that is none of the lane types a
@@ -16735,8 +16974,10 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   let cbn: string[] = [];
   let cbt: typeinfo.Type[] = [];
   let inferred_types = cbt;
+  let walk = ArgWalk { names: [], types: [], tiers: [], labels: [] };
   if (sig.all_type_params.len() > 0 && (arity_matches || bind_dests)) {
-    let (names, types) = call_bindings(sig, c, s);
+    walk = walk_call_bindings(sig, c, s);
+    let (names, types) = walk.settled(sig, s);
     cbn = names;
     inferred_types = types;
     cbt = call_literal_binding_types(sig, c, s, names, types);
@@ -16763,13 +17004,17 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       out = util.append_diags(out, int_dest_range_diags(c.args[ai], sig.param_types[ai]));
       let bound_checked = param_has_bindings(sig, ai, cbn);
       if (bound_checked && ai < sig.param_type_names.len()) {
-        out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt));
+        out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt, walk.label_of(ai)));
       }
       out = util.append_diags(out, vec_arg_diags(sig, c, ai, at, s));
       out = util.append_diags(out, ctor_payload_diags(c.args[ai], sig.param_types[ai], s));
       let open_param = sig.all_type_params.len() > 0 && ai < sig.param_type_names.len() && type_contains_unknown(sig.param_types[ai]);
       if (open_param_refused(sig, c, ai, s, cbn, cbt)) {
-        out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + open_type_label(sig_param_ref(sig, ai), sig.all_type_params, cbn, cbt, s.type_names()) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
+        let label = walk.label_of(ai);
+        if (label.len() == 0) {
+          label = open_type_label(sig_param_ref(sig, ai), sig.all_type_params, cbn, cbt, s.type_names());
+        }
+        out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
       if (!bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai]) && !coercible(at, sig.param_types[ai], s)) {
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
