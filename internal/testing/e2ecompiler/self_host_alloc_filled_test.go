@@ -73,6 +73,36 @@ function main(): i32 {
     while (i < d.len()) { t = t + d[i] as i32; i = i + 1; }
     return t;
 }`},
+	// Each length allocates twice. The first array takes junk, and the second
+	// can take the same block back, so each element must read zero again.
+	{"zeroed_again", `function junk_i32(own a: i32[]): i32[] { for i in 0..a.len() { a = a.with(i, -1 - i); } return a; }
+function junk_i64(own a: i64[]): i64[] { for i in 0..a.len() { a = a.with(i, -5i64); } return a; }
+function junk_u16(own a: u16[]): u16[] { for i in 0..a.len() { a = a.with(i, 51 as u16); } return a; }
+function junk_u8(own a: u8[]): u8[] { for i in 0..a.len() { a = a.with(i, 7 as u8); } return a; }
+function junk_bool(own a: boolean[]): boolean[] { for i in 0..a.len() { a = a.with(i, true); } return a; }
+function main(): i32 {
+    let bad: i32 = 0;
+    for n in 1..90 {
+        for round in 0..2 {
+            let a = __alloc_i32(n);
+            let b = __alloc_i64(n);
+            let c = __alloc_u16(n);
+            let d = __alloc_u8(n);
+            let e = __alloc_bool(n);
+            for i in 0..n {
+                if (a[i] != 0 || b[i] != 0i64 || c[i] != 0 as u16 || d[i] != 0 as u8 || e[i]) { bad = bad + 1; }
+            }
+            if (a.len() != n || b.len() != n || c.len() != n || d.len() != n || e.len() != n) { bad = bad + 1; }
+            let ja = junk_i32(a);
+            let jb = junk_i64(b);
+            let jc = junk_u16(c);
+            let jd = junk_u8(d);
+            let je = junk_bool(e);
+            if (ja[n - 1] == 0 || jb[n - 1] == 0i64 || jc[n - 1] == 0 as u16 || jd[n - 1] == 0 as u8 || !je[n - 1]) { bad = bad + 1; }
+        }
+    }
+    return if (bad == 0) { 53 } else { 2 };
+}`},
 }
 
 func TestSelfHostAllocFilled(t *testing.T) {
