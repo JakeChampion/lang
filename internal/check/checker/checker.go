@@ -11012,6 +11012,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			s.poisonAll(n.Names)
 			return
 		}
+		if holdsOpenArray(tup) {
+			c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
+			s.poisonAll(n.Names)
+			return
+		}
 		tempName := c.destructHolderName(n, s)
 		tempVar := &ast.Var{P: n.P, Name: tempName, Type: tup, Init: n.Init}
 		s.bindVar(tempName, tup, tempVar)

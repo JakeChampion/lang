@@ -14540,7 +14540,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
         } else {
           declared = declared.added(v.name);
         }
-        if (v.type_name.len() == 0 && !ast.destructures(v)) {
+        if (v.type_name.len() == 0) {
           if (holds_open_array(v.init)) {
             out = out.append(dg_at("E020", "empty array literal needs a type annotation", v.line, v.col));
           }
