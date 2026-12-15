@@ -14,6 +14,12 @@ function wrong(p: Point): i32 {
     }
 }
 
+function alone(p: Point): i32 {
+    return match (p) {
+        Size { x } => x,
+    };
+}
+
 function main(): i32 {
-    return right(Point { x: 1 }) + wrong(Point { x: 2 });
+    return right(Point { x: 1 }) + wrong(Point { x: 2 }) + alone(Point { x: 3 });
 }

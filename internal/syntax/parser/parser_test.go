@@ -3906,6 +3906,17 @@ func TestQualifiedStructLitTakesPostfix(t *testing.T) {
 	}
 }
 
+func TestStructLitNamesModuleEnumAndVariant(t *testing.T) {
+	prog, err := Parse(`function main(): i32 { let s = shapes.Shape.Line { length: 2 }; return 0; }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lit, ok := prog.Funcs[0].Body.Stmts[0].(*ast.Var).Init.(*ast.StructLit)
+	if !ok || lit.TypeName != "shapes.Shape.Line" || len(lit.Fields) != 1 {
+		t.Errorf("initialiser is %#v, want the literal shapes.Shape.Line", prog.Funcs[0].Body.Stmts[0].(*ast.Var).Init)
+	}
+}
+
 func TestParametricImplKeepsBoundArgs(t *testing.T) {
 	prog, err := Parse(`trait Iter[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct W[I, T] { it: I, k: T }

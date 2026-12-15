@@ -1924,6 +1924,13 @@ func (r *rewriter) qualifiedVariantLit(name string, pos ast.Position) (string, s
 	if r.ownEnums[modName] && !r.localVars[modName] {
 		return variant, r.selfPrefix + modName, true
 	}
+	if last := strings.LastIndexByte(name, '.'); last > dot {
+		// `module.Enum.Variant { … }` names the enum as a type of the module.
+		if _, _, ok := r.importedModule(modName); !ok {
+			return "", "", false
+		}
+		return name[last+1:], r.rewriteStructNameAt(name[:last], pos), true
+	}
 	mod, prefix, ok := r.importedModule(modName)
 	if !ok || mod.publicStructs[variant] {
 		return "", "", false

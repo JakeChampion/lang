@@ -1,0 +1,9 @@
+// A literal `Enum.Name { … }` names a variant. An enum that has no such
+// variant gives the diagnostic of `Enum.Name`.
+enum Shape { Dot, Line { length: i32 } }
+
+function main(): i32 {
+  let s = Shape.Nope { n: 2 };
+  let o = Option.Nope { n: 2 };
+  return 0;
+}

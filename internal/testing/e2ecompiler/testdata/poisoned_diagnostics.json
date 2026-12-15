@@ -167,5 +167,109 @@
       "E001",
       "E027"
     ]
+  },
+  {
+    "name": "struct match pattern, unknown field",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { return match (l) { Line { length, .. } => length }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern, unknown field with a sub-pattern",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { match (l) { Line { length: Some(inner), .. } => { return inner; }, _ => {} } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern, unknown field with a literal",
+    "source": "struct Line { n: i32 }\nfunction h(l: Line): i32 { return match (l) { Line { length: 5, .. } => 1, _ => 2 }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E043"
+    ]
+  },
+  {
+    "name": "struct match pattern names another struct",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { return match (l) { Pair { a, b } => a + b }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "struct match pattern names another struct with the same field",
+    "source": "struct Point { x: i32 }\nstruct Size { x: i32 }\nfunction bad(p: Point): i32 { return match (p) { Size { x } => x }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "struct match statement pattern names another struct",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { match (l) { Pair { a, b } => { return a + b; } } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "variant pattern on a struct",
+    "source": "struct Line { n: i32 }\nfunction bad(l: Line): i32 { match (l) { Some(a) => { return a; } } return 0; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E035"
+    ]
+  },
+  {
+    "name": "refused struct pattern keeps the errors of its guard and body",
+    "source": "struct Line { n: i32 }\nstruct Pair { a: i32, b: i32 }\nfunction bad(l: Line): i32 { return match (l) { Pair { a, b } when nosuch => a + other, _ => 2 }; }\nfunction main(): i32 { return 0; }\n",
+    "codes": [
+      "E001",
+      "E001",
+      "E035"
+    ]
+  },
+  {
+    "name": "struct literal with a fault has the type of its struct",
+    "source": "struct Line { n: i32 }\nstruct Other { m: i32 }\nfunction main(): i32 { let s: Other = Line { length: 2 }; return 0; }\n",
+    "codes": [
+      "E003",
+      "E005",
+      "E043"
+    ]
+  },
+  {
+    "name": "generic struct literal with a fault has the type of its struct",
+    "source": "struct Other { m: i32 }\nstruct Box[T] { v: T, w: i32 }\nfunction main(): i32 { let s: Other = Box { v: 1, zz: 2 }; return 0; }\n",
+    "codes": [
+      "E003",
+      "E005",
+      "E043"
+    ]
+  },
+  {
+    "name": "struct literal with a fault as an argument and a result",
+    "source": "struct Line { n: i32 }\nstruct Other { m: i32 }\nfunction take(o: Other): i32 { return o.m; }\nfunction make(): Other { return Line { n: 1, n: 2 }; }\nfunction main(): i32 { return take(Line { }); }\n",
+    "codes": [
+      "E002",
+      "E005",
+      "E007",
+      "E038"
+    ]
+  },
+  {
+    "name": "qualified literal names an unknown variant",
+    "source": "enum Shape { Dot, Line { length: i32 } }\nfunction main(): i32 { let s = Shape.Nope { n: 2 }; let o = Option.Nope { n: 2 }; return 0; }\n",
+    "codes": [
+      "E036",
+      "E036"
+    ]
+  },
+  {
+    "name": "literal that names no declaration keeps the errors of its values",
+    "source": "enum Shape { Dot }\nfunction main(): i32 { let s = Shape.Nope { n: nosuch }; let t = Nope { n: other }; return 0; }\n",
+    "codes": [
+      "E001",
+      "E001",
+      "E036",
+      "E043"
+    ]
   }
 ]

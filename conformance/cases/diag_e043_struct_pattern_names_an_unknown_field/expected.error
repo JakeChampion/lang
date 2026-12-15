@@ -1,0 +1,3 @@
+main.fern:7:5: error[E043]:
+main.fern:13:5: error[E043]:
+struct Line has no field "length"
