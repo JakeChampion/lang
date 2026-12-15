@@ -17199,6 +17199,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if t := c.settledReads[x]; t != nil {
 			return t
 		}
+		if t := c.litPlaceType(x, prior); t != nil {
+			return t
+		}
 	case *ast.FieldAccess:
 		if t := c.settledReads[x]; t != nil {
 			return t
@@ -17210,6 +17213,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ll.fwidth
 		}
 		if t := c.litStructFieldType(x); t != nil {
+			return t
+		}
+		if t := c.litPlaceType(x, prior); t != nil {
 			return t
 		}
 	case *ast.NumberLit:

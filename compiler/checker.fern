@@ -43021,8 +43021,9 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if (!step || !lit_array_rooted(recv) && !empty_array_rooted(recv)) {
     return e;
   }
-  let obj = settle_array_step(settle_float_literals(settle_wide_literals(recv, t), t), t);
-  return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: c.args.with(c.args.len() - 1, settle_float_literals(settle_wide_literals(arg, at.elem), at.elem)) });
+  let obj = settle_array_step(settle_struct_literals(settle_float_literals(settle_wide_literals(recv, t), t), t), t);
+  let part = settle_struct_literals(settle_float_literals(settle_wide_literals(arg, at.elem), at.elem), at.elem);
+  return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: c.args.with(c.args.len() - 1, part) });
 }
 
 // A literal takes the type that its place declares. The field literals of a
@@ -46003,7 +46004,8 @@ function lit_struct_read(e: ast.Expr, s: Scope): boolean {
 
 // lit_marked_read is true for a read of a local whose type holds an integer
 // literal, or of one of its elements, such as `bytes`, `bytes[0]` or `t.0`
-// after `let bytes = [1, 2];` or `let t = (1, 2);`.
+// after `let bytes = [1, 2];` or `let t = (1, 2);`. A generic call that gives
+// such a read back as its result, such as `id(bytes[0])`, is one too.
 function lit_marked_read(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprIdent(id) = e {
     return lit_marked(s.lookup(id.name));
@@ -46016,7 +46018,20 @@ function lit_marked_read(e: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
-    return step && lit_marked_read(recv, s);
+    if (step) {
+      return lit_marked_read(recv, s);
+    }
+    let Some(sig) = gcall_sig(c, s) else {
+      return false;
+    };
+    if (!util.has_str(sig.all_type_params, sig.ret_type_name)) {
+      return false;
+    }
+    for k in 0..sig.param_type_names.len().min(c.args.len()) {
+      if (sig.param_type_names[k] == sig.ret_type_name && lit_marked_read(c.args[k], s)) {
+        return true;
+      }
+    }
   }
   return false;
 }
@@ -46039,6 +46054,14 @@ function lit_marked(t: typeinfo.Type): boolean {
     },
     typeinfo.TypeUnion(u) => {
       for arg in u.args {
+        if (lit_marked(arg)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    typeinfo.TypeStruct(ts) => {
+      for arg in ts.args {
         if (lit_marked(arg)) {
           return true;
         }

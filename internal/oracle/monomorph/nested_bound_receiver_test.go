@@ -156,3 +156,32 @@ func TestCompositeStepPartFollowsTheUseInRecheck(t *testing.T) {
 		})
 	}
 }
+
+// A struct literal part of an array or a tuple local keeps the type of its use
+// in the second check (#20329).
+func TestStructLiteralPartFollowsTheUseInRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function bx(b: Box[u8]): i32 { return b.v as i32; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"array argument", "let xs = [Box { v: 1 }]; print(bx(xs[0]));"},
+		{"tuple argument", "let t = (Box { v: 1 }, 2); print(bx(t.0));"},
+		{"typed let", "let xs = [Box { v: 1 }]; let y: Box[u8] = xs[0]; print(y.v);"},
+		{"generic call", "let xs = [Box { v: 1 }]; print(bx(id(xs[0])));"},
+		{"append", "let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 2 }); print(bx(ys[1]));"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

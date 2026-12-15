@@ -861,6 +861,23 @@ func (c *checker) litStructFieldType(fa *ast.FieldAccess) ast.Type {
 	return substituteType(tmpl, sub)
 }
 
+// litPlaceType is the type that the read e of a part of a literal composite
+// local has now, when its prior type prior holds an open number.
+func (c *checker) litPlaceType(e ast.Expr, prior ast.Type) ast.Type {
+	if !holdsPolymorphicNumeric(prior) {
+		return nil
+	}
+	id, path := c.litPlacePath(e)
+	if id == nil || len(path) == 0 {
+		return nil
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil || !pathIn(decl.Type, path) {
+		return nil
+	}
+	return typeAt(decl.Type, path)
+}
+
 // litPlacePath is the local that e reads a part of, and the path of that
 // part in the type of the local. An array element has the step 0.
 func (c *checker) litPlacePath(e ast.Expr) (*ast.Ident, []int) {

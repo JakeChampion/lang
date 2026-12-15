@@ -1103,6 +1103,57 @@ func TestCompositeStepPartFollowsTheUse(t *testing.T) {
 	}
 }
 
+// A struct literal part of an array or a tuple local follows the use of the
+// part, as an enum constructor part does (#20329).
+func TestStructLiteralPartFollowsTheUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct Two[A, B] { a: A, b: B } " +
+		"function bx(b: Box[u8]): i32 { return b.v as i32; } function bl(b: Box[i64]): i64 { return b.v; } " +
+		"function id[T](x: T): T { return x; } "
+	accepted := []string{
+		`let xs = [Box { v: 1 }]; print(bx(xs[0]));`,
+		`let xs = [Box { v: 1 }]; let y: Box[u8] = xs[0];`,
+		`let t = (Box { v: 1 }, 2); print(bx(t.0));`,
+		`let t = (Box { v: 1 }, 2); let y: Box[u8] = t.0;`,
+		`let xs = [Box { v: 1 }, Box { v: 2 }]; print(bx(xs[1]));`,
+		`let xs = [Box { v: 1 }]; let n = xs[0]; print(bx(n));`,
+		`let xs = [Box { v: 1 }]; print(bx(id(xs[0])));`,
+		`let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 2 }); print(bx(ys[1]));`,
+		`let xs = [Two { a: 1, b: 2 }]; let y: Two[u8, i64] = xs[0];`,
+		`let xs = [Box { v: Box { v: 1 } }]; let y: Box[Box[u8]] = xs[0];`,
+		`let t = (Box { v: 1 }, Box { v: 2 }); print(bx(t.0) + (bl(t.1) as i32));`,
+		`let xs = [(Box { v: 1 }, 2)]; print(bx(xs[0].0));`,
+		`let xs = [[Box { v: 1 }]]; print(bx(xs[0][0]));`,
+		`let xs = [Box { v: 5000000000 }]; print(bl(xs[0]));`,
+		`let xs = [Box { v: 1 }].append(Box { v: 2 }); print(bx(xs[1]));`,
+		`let xs = [Box { v: 1 }].with(0, Box { v: 2 }); print(bx(xs[0]));`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let xs = [Box { v: 300 }]; print(bx(xs[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 300 }]; let y: Box[u8] = xs[0];`, "literal 300 does not fit in u8"},
+		{`let t = (Box { v: 300 }, 2); print(bx(t.0));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }, Box { v: 300 }]; print(bx(xs[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 300 }); print(bx(ys[1]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }].append(Box { v: 300 }); print(bx(xs[1]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }]; print(bx(xs[0])); print(bl(xs[0]));`, `argument 1 to "bl": expected Box[i64], got Box[u8]`},
+		{`let xs = [Box { v: 5000000000 }]; print(bx(xs[0]));`, `argument 1 to "bx": expected Box[u8], got Box[i64]`},
+		{`let xs = [Box { v: 2.5 }]; print(bx(xs[0]));`, `argument 1 to "bx": expected Box[u8], got Box[f64]`},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+		if err != nil && strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want one diagnostic, got: %v", c.src, err)
+		}
+	}
+}
+
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
