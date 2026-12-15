@@ -600,6 +600,7 @@ generic_enums_that_share_a_variant_have_instances_at_one_key 0
 generic_float_compare_ieee                           0
 generic_float_literal_arg                            0
 generic_fn_arg_capturing_lambda                      0
+generic_fn_value_array_method_two_type_parameters    0
 generic_fn_value_array_methods                       0
 generic_fn_value_array_receiver_methods              0
 generic_fn_value_array_result_parameter              0
