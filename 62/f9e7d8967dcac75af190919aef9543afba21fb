@@ -724,3 +724,15 @@ bootstrap/arm64-linux/stage3.size_bytes	24175128
 h2spec/passed	146
 h2spec/failed	0
 h2spec/skipped	0
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	578.5
+tls/client/openssl.handshakes_per_s	119.0
+tls/client/go.bulk_mbytes_per_s	453.4
+tls/client/go.handshakes_per_s	119.0
+tls/client/rustls.handshakes_per_s	120.5
+tls/client/bssl.handshakes_per_s	121.2
+tls/server/go.bulk_mbytes_per_s	279.6
+tls/server/curl.bulk_mbytes_per_s	330.4
+tls/server/handshakes_per_s	774.2
+tls/server/resumed_handshakes_per_s	893.5
