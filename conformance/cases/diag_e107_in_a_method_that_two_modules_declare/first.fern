@@ -1,0 +1,7 @@
+pub function (xs: T[]) deep[U](x: U): string {
+  return "first";
+}
+
+pub function run(): string {
+  return [1, 2].deep("s");
+}

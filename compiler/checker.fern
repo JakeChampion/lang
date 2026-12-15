@@ -40964,7 +40964,7 @@ function refused_diag(mod: parser.Module, refused: string[]): util.Diag {
       line = fd.line;
       col = fd.col;
       if (fd.receiver_name.len() > 0) {
-        site = parser.receiver_namespace(fd.receiver_type) + "." + fd.name;
+        site = parser.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
       }
       break;
     }
