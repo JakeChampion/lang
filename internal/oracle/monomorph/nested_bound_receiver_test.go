@@ -127,3 +127,32 @@ func TestTypedArgumentDecidesAnOpenLiteralReceiverInRecheck(t *testing.T) {
 		})
 	}
 }
+
+// A step whose result a later use settles keeps the settled instance when
+// monomorph checks the program again (#20328).
+func TestCompositeStepPartFollowsTheUseInRecheck(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\n" +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } }\n" +
+		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"scalar on a local", "let xs = [1]; let ys = xs.append(2); let z: u8 = ys[0]; print(xs.has(z));"},
+		{"enum on a local", "let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2)); print(count(ys[1])); print(xs.has(ys[0]));"},
+		{"tuple on a local", "let xs = [(1, 2)]; let ys = xs.append((3, 4)); let z: (u8, u8) = ys[0]; print(z.1);"},
+		{"store to the local", "let xs = [Opt.Some(1)]; xs = xs.append(Opt.Some(2)); print(count(xs[0]));"},
+		{"array literal", "let ys = [1].append(2); let z: u8 = ys[1]; print(ys.has(z));"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

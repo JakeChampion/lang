@@ -15414,6 +15414,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.elemHint = nil
 		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil) {
 			c.linkLitNestedParts(s.lookupVarDecl(id.Name), n.Value, n.P)
+			c.settleLitStore(s.lookupVarDecl(id.Name), n.Value)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}

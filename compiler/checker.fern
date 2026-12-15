@@ -49314,8 +49314,8 @@ function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (lit_float_in_int(a.elem, arg, st)) {
     return st;
   }
-  if (seed || lit_composite(arg)) {
-    let (part, linked, found) = lit_composite_local(arg, s, st);
+  let (part, linked, found) = lit_composite_local(arg, s, st);
+  if (seed || found || lit_composite(arg)) {
     return lit_type_link(a.elem, part, linked);
   }
   let k = lit_id(a.elem);

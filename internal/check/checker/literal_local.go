@@ -360,6 +360,9 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
+	if t := c.litStepArgParts(call.Args[at], s); t != nil {
+		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
+	}
 	if elem, ok := typeAt(decl.Type, base).(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
 		c.settleNumeric(call.Args[at], ast.FloatType{Width: 64})
 		return nil
@@ -424,6 +427,20 @@ func (c *checker) litStepArgType(arg ast.Expr, s *scope) ast.Type {
 		}
 	}
 	return nil
+}
+
+// litStepArgParts is the type of a composite stored argument of an append or
+// a with call, with each wide literal at i64. Its typed and wide parts settle
+// the same parts of the literal array.
+func (c *checker) litStepArgParts(arg ast.Expr, s *scope) ast.Type {
+	t := c.checkExpr(arg, s)
+	if !isCompositeType(t) {
+		return nil
+	}
+	if w := c.widenCompositeByLiterals(t, arg); w != nil {
+		return w
+	}
+	return t
 }
 
 // litStepRoot is the receiver that a chain of append and with calls starts from.
@@ -1580,6 +1597,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
 	}
 	c.propagateLitLocals(body)
+	c.stampLitArraySteps()
 	c.litLocals = nil
 	c.litLocalOf = nil
 	c.litIdents = nil
@@ -1597,6 +1615,22 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litRecvCalls = nil
 	c.litFollowCalls = nil
 	c.litArraySteps = nil
+}
+
+// stampLitArraySteps gives each append or with call on a literal array
+// local the element type that the local settled to. A use after the call can
+// settle the local, so the type that the call recorded can be the default.
+func (c *checker) stampLitArraySteps() {
+	for call, step := range c.litArraySteps {
+		if step.from == nil || !pathIn(step.from.Type, step.base) {
+			continue
+		}
+		arr, ok := typeAt(step.from.Type, step.base).(ast.ArrayType)
+		if !ok || holdsPolymorphicNumeric(arr.Elem) || len(call.TypeArgs) != 1 {
+			continue
+		}
+		c.stampLitArrayStep(call, arr)
+	}
 }
 
 func (c *checker) propagateLitLocals(body *ast.Block) {
@@ -2111,7 +2145,14 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	if !ok || !isArray || len(call.TypeArgs) != 1 || len(call.Args) < 2 {
 		return
 	}
-	if _, step := c.litArraySteps[call]; !step {
+	step, isStep := c.litArraySteps[call]
+	if !isStep {
+		return
+	}
+	if step.recv != nil {
+		c.settleNumeric(call.Args[0], want)
+		c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
+		c.stampLitArrayStep(call, want)
 		return
 	}
 	paths, ok := numberPartPaths(call.TypeArgs[0], want.Elem, nil)
@@ -2120,12 +2161,32 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	}
 	for _, path := range paths {
 		part := c.litReadPart(call.Args[0], append([]int{0}, path...))
-		if part == nil || !part.fixed {
+		if part == nil {
+			return
+		}
+		if !part.fixed {
+			c.afterLitFix(part, func() { c.settleLitArrayStepCall(e, hint) })
 			return
 		}
 	}
 	c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
-	call.TypeArgs[0] = want.Elem
+	c.stampLitArrayStep(call, want)
+}
+
+// settleLitStore gives the value of a store to a literal composite local the
+// type of the local once each literal part of the local is fixed.
+func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr) {
+	for _, ll := range c.litNestedOf[decl] {
+		c.afterLitFix(ll, func() { c.settleNumeric(value, decl.Type) })
+	}
+}
+
+// stampLitArrayStep gives an append or a with call the array type arr.
+func (c *checker) stampLitArrayStep(call *ast.Call, arr ast.ArrayType) {
+	call.TypeArgs[0] = arr.Elem
+	if call.Method != nil {
+		call.Method.Receiver = arr
+	}
 }
 
 // openParamParts reports an argument arg of the parameter type t whose parts

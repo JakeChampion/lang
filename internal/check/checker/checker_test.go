@@ -1014,6 +1014,44 @@ func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 	}
 }
 
+// The part that an append or a with call adds to a local of literals, or to
+// an array literal, follows the use of the result (#20328).
+func TestCompositeStepPartFollowsTheUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } "
+	accepted := []string{
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2)); print(count(ys[1]));`,
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2 as u8)); print(count(ys[1]));`,
+		`let xs = [Opt.Some(1)]; xs = xs.append(Opt.Some(2)); print(count(xs[0]));`,
+		`let xs = [(1, 2)]; let ys = xs.append((3, 4)); let z: (u8, u8) = ys[0];`,
+		`let xs = [[1]]; let ys = xs.append([2]); let z: u8[] = ys[0];`,
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(5000000000)); let z: Opt[i64] = ys[0];`,
+		`let xs = [(1, 2)]; let ys = xs.append((3, 5000000000)); let z: (i32, i64) = ys[0];`,
+		`let ys = [1].append(2); let z: u8 = ys[1];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(300)); print(count(ys[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.with(0, Opt.Some(300)); print(count(ys[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let z: Opt[u8][] = xs.append(Opt.Some(300));`, "literal 300 does not fit in u8"},
+		{`let xs = [(1, 2)]; let ys = xs.append((3, 300)); let z: (u8, u8) = ys[0];`, "literal 300 does not fit in u8"},
+		{`let ys = [1].append(300); let z: u8 = ys[1];`, "literal 300 does not fit in u8"},
+		{`let ys = [1].append(2).append(300); let z: u8[] = ys;`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(5000000000)); let z: Opt[i32] = ys[0];`, "expected Opt[i32], got Opt[i64]"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2 as i64)); print(count(ys[1]));`, "expected Opt[u8], got Opt[i64]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 // A wide literal in a composite argument of a generic call widens the type
 // parameter as a direct argument does (#20310).
 func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
