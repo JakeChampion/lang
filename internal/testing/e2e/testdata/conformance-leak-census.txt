@@ -164,6 +164,7 @@ a_variant_with_a_tuple_payload_of_an_enum            0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_view_survives_a_park_when_the_task_frame_moves     4
 a_wide_literal_branch_takes_a_float_place            0
+a_wide_literal_tree_takes_the_type_of_its_destination 0
 a_written_tuple_type_argument_names_a_type_parameter 0
 ackermann                                            0
 add_sub_pair                                         0

@@ -42385,10 +42385,6 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let common = binary_numeric_join(b, lt, rt);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
-      if (int_literal_tree(b.left) && int_literal_tree(b.right)) {
-        left = widen_literal_operand(left, lt, common);
-        right = widen_literal_operand(right, rt, common);
-      }
       let bt = rt;
       if (b.op != "__named_arg") {
         bt = binary_result_type(b, lt, rt, s);
@@ -51272,15 +51268,6 @@ function binary_numeric_join(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
     return int_result(lt, rt, b.left, b.right);
   }
   return scalar_numeric_join(lt, rt);
-}
-
-// widen_literal_operand writes the type to on the literal tree e, an operand
-// beside another literal that the join widens, as in `3 + 5000000000`.
-function widen_literal_operand(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type): ast.Expr {
-  if (is_integer(to) && !type_eq(from, to) && typeinfo.lossless_widen(from, to)) {
-    return literals.settle_int_tree(e, type_to_irtag(to));
-  }
-  return e;
 }
 
 function widen_binary_operand(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, line: i32, col: i32): ast.Expr {

@@ -13569,6 +13569,10 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
         }
         return "Option[" + payload + "]";
       }
+      // A wide literal makes its literal tree an i64, as in `3 + 5000000000`.
+      if (left == "i32" && ast.int_literal_tree(e) && irt_guess(b.right, params, funcs, structs, enums) == "i64") {
+        return "i64";
+      }
       return left;
     },
     ast.ExprStructLit(s) => {
