@@ -1,0 +1,35 @@
+// A local that a field of a generic call gives follows a later use, as the
+// call itself does. The call holds integer literals, or float literals.
+
+struct Box[T] {
+  v: T[],
+}
+
+struct Pair[T] {
+  b: Box[T],
+}
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function pair[T](xs: T[]): Pair[T] {
+  return Pair { b: of2(xs) };
+}
+
+function main(): i32 {
+  let ys = of2([250, 1]).v;
+  let u: u8[] = ys;
+  print(u[0] + 5);
+  let zs = pair([200, 3]).b.v;
+  let w: u8[] = zs;
+  print(w[0] + 55);
+  let fs = of2([1.5, 2.25]).v;
+  let f: f32[] = fs;
+  print(f[0] + f[1]);
+  let ns = of2([5000000000, 1]).v;
+  print(ns[0] + 1);
+  let ks = of2([3, 1]).v;
+  print(ks[0] + ks[1]);
+  return 0;
+}

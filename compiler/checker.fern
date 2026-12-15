@@ -47912,20 +47912,52 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     }
   }
   if let ast.ExprFieldAccess(fa) = e {
-    let obj = lit_struct_marked(lit_place_type(fa.obj, s));
-    if let typeinfo.TypeTuple(t) = obj {
-      if (util.is_all_digits(fa.field)) {
-        let i = digit_string_to_i32(fa.field);
-        if (i >= 0 && i < t.elements.len()) {
-          return t.elements[i];
-        }
-      }
-    }
-    if let typeinfo.TypeStruct(ts) = obj {
-      return lit_struct_field_type(ts, fa.field, s);
-    }
+    return lit_marked_field(lit_struct_marked(lit_place_type(fa.obj, s)), fa.field, s);
   }
   return t_unknown("not a literal place");
+}
+
+// lit_marked_field is the type of the field named field of the tuple or
+// struct type obj, with the literal markers of obj.
+function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo.Type {
+  if let typeinfo.TypeTuple(t) = obj {
+    if (util.is_all_digits(field)) {
+      let i = digit_string_to_i32(field);
+      if (i >= 0 && i < t.elements.len()) {
+        return t.elements[i];
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(ts) = obj {
+    return lit_struct_field_type(ts, field, s);
+  }
+  return t_unknown("not a literal place");
+}
+
+// lit_call_field_local gives the type of a local that a field of a generic
+// call gives, such as `let ys = of2([3, 1]).v;`, with the literal groups of
+// the call in its type.
+function lit_call_field_local(fa: ast.ExprFieldAccess, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a field of a literal call");
+  let (ot, ost, found) = lit_call_or_field_local(fa.obj, s, st);
+  if (!found) {
+    return (none, st, false);
+  }
+  let ft = lit_marked_field(ot, fa.field, s);
+  if (is_unknown(ft) || lit_free(ft)) {
+    return (none, st, false);
+  }
+  return (ft, ost, true);
+}
+
+function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if let ast.ExprCall(c) = e {
+    return lit_call_local(c, s, st);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_call_field_local(fa, s, st);
+  }
+  return (t_unknown("not a literal call"), st, false);
 }
 
 // lit_struct_marked is the struct type of a struct local of literals, with a
@@ -51650,6 +51682,12 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (ct, cst, found) = lit_call_local(call, s, st);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cst, tkeys: cst.tkeys.append(lit_var_site(v)), ttypes: cst.ttypes.append(ct) });
+          }
+        }
+        if let ast.ExprFieldAccess(vfa) = v.init {
+          let (ft, fst, found) = lit_call_field_local(vfa, s, st);
+          if (found) {
+            return (s.bind(v.name, ft), LitInfer { ...fst, tkeys: fst.tkeys.append(lit_var_site(v)), ttypes: fst.ttypes.append(ft) });
           }
         }
         if let ast.ExprArray(ea) = v.init {
