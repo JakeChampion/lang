@@ -46920,12 +46920,16 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
 }
 
 // lit_whole_part is lit_whole_arg that also takes a generic call with a
-// composite result, such as `mk(250)`.
+// composite result, such as `mk(250)`, and a field of one, such as
+// `t2(250).0`.
 function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   if let ast.ExprCall(ac) = c.args[p] {
     if (!lit_variant_ctor(ac, s) && !parser.is_value_block(ac)) {
       return lit_call_local(ac, s, st);
     }
+  }
+  if let ast.ExprFieldAccess(afa) = c.args[p] {
+    return lit_call_field_local(afa, s, st);
   }
   return lit_whole_arg(c, p, s, st);
 }
@@ -47944,7 +47948,7 @@ function lit_call_field_local(fa: ast.ExprFieldAccess, s: Scope, st: LitInfer): 
     return (none, st, false);
   }
   let ft = lit_marked_field(ot, fa.field, s);
-  if (is_unknown(ft) || lit_free(ft)) {
+  if (is_unknown(ft) && lit_id(ft) < 0 || lit_free(ft)) {
     return (none, st, false);
   }
   return (ft, ost, true);
