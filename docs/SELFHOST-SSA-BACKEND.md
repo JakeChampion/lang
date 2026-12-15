@@ -859,6 +859,14 @@ caller registers to frame words and loads them back: eight on arm64, four on
 x86-64. A cold-branch call does the same around all of its code
 (`ssa_cold_save`).
 
+On x86-64 the slow path of a push goes in the cold section of its function
+(`EmitState.cold_begin`). The emitter writes that section after the body,
+so the fast path falls through and the slow path jumps back after its call.
+The section stays closed in a function with a shrink-wrapped frame, whose
+CFI rows change from block to block, and in a build for size. On arm64 the
+slow path stays in line: a `tbz` reaches only 32KB, and an external
+assembler does not make it longer.
+
 The frame words keep sp fixed, so the spill slots inside the call keep their
 offsets. A fixed table
 (`ssafixed.with_clobbers`) keeps such values off x0 to x3 and x30 on arm64,

@@ -1175,6 +1175,81 @@ function main(): i32 { return (count(3000i64) % 97i64) as i32; }
 	}
 }
 
+// On x86-64 the slow path of an append, which grows the array, goes after the
+// body of the function. So the loop that appends holds no call and no jump
+// over one.
+func TestSelfHostSSAPushSlowPathIsCold(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "fill.fern")
+	prog := `@noinline function fill(n: i32): i32[] {
+    let xs: i32[] = [];
+    let i: i32 = 0;
+    while (i < n) { xs = xs.append(i * 3); i = i + 1; }
+    return xs;
+}
+function main(): i32 {
+    let xs: i32[] = fill(100);
+    return xs[99] - 290 + xs.len() - 100;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		target string
+		back   *regexp.Regexp
+		call   string
+		ret    string
+	}{
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+j\w+ (\.Lssa_fill_\d+)\n`), "call __fern_arr_push", "\n    ret\n"},
+	}
+	for _, c := range cases {
+		out := filepath.Join(dir, "fill-"+c.target+".s")
+		cmd := exec.Command(h.cli, "-target", c.target, "-backend", "ssa", "-emit", "asm", "-o", out, src, h.stdlib)
+		report, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.target, err, report)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := functionListing(string(asm), "__fn_fill")
+		if fn == "" {
+			t.Fatalf("%s: no __fn_fill in the listing:\n%s", c.target, asm)
+		}
+		head, last := -1, []int(nil)
+		for _, m := range c.back.FindAllStringSubmatchIndex(fn, -1) {
+			if at := strings.Index(fn, "\n"+fn[m[2]:m[3]]+":\n"); at >= 0 && at < m[0] {
+				head, last = at, m
+			}
+		}
+		if last == nil {
+			t.Fatalf("%s: no back edge in fill:\n%s", c.target, fn)
+		}
+		if loop := fn[head:last[1]]; strings.Contains(loop, c.call) {
+			t.Errorf("%s: the loop of fill holds the slow path of the append:\n%s", c.target, loop)
+		}
+		call := strings.Index(fn, c.call)
+		if call < 0 {
+			t.Fatalf("%s: fill has no slow path for the append:\n%s", c.target, fn)
+		}
+		if ret := strings.LastIndex(fn, c.ret); ret < 0 || call < ret {
+			t.Errorf("%s: the slow path of the append is not after the last return of fill:\n%s", c.target, fn)
+		}
+	}
+	bin := filepath.Join(dir, "fill")
+	if report, err := exec.Command(h.cli, "-backend", "ssa", "-o", bin, src, h.stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, report)
+	}
+	cmd := exec.Command(bin)
+	_ = cmd.Run()
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 7 {
+		t.Errorf("fill exits with %v, want 7", cmd.ProcessState)
+	}
+}
+
 func TestSelfHostSSAFloatsStayInFloatRegisters(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
