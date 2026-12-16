@@ -1,0 +1,63 @@
+// A method call on a generic call that leaves a type parameter open takes
+// part in a join, as the call does. A typed element beside it settles the
+// call at the root of the chain.
+
+struct El[M] {
+  size: f64,
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function space[M](): El[M] {
+  return El { size: 0.0, tap: None };
+}
+
+function text[M](s: string): El[M] {
+  return El { size: s.len() as f64, tap: None };
+}
+
+function (e: El[M]) sized(n: f64): El[M] {
+  return El { size: n, tap: e.tap };
+}
+
+function (e: El[M]) on_tap(m: M): El[M] {
+  return El { size: e.size, tap: Some(m) };
+}
+
+function icon(m: Msg): El[Msg] {
+  return El { size: 1.0, tap: Some(m) };
+}
+
+function row[M](xs: El[M][]): El[M][] {
+  return xs;
+}
+
+function taps(xs: El[Msg][]): i32 {
+  let n = 0;
+  for x in xs {
+    match (x.tap) {
+      Some(Msg.A) => {
+        n += 1;
+      },
+      Some(Msg.B) => {
+        n += 10;
+      },
+      None => {}
+    }
+  }
+  return n;
+}
+
+function main(): i32 {
+  let a = row([text("title").sized(28.0), icon(Msg.A)]);
+  print(a[0].size);
+  print(taps(a));
+  let b = row([space(), icon(Msg.A), space(), text("t").on_tap(Msg.B)]);
+  print(b.len());
+  print(taps(b));
+  return 0;
+}
