@@ -885,9 +885,10 @@ pub function check(env: usize): Result[void, JavaError] {
   exception_clear(env);
   let out = described(env, thrown);
   let cause = call_object(env, thrown, "getCause", "()Ljava/lang/Throwable;", []);
+  let failed = clear_if_thrown(env);
   delete_local_ref(env, thrown);
   for depth in 0..MAX_CAUSES {
-    if (clear_if_thrown(env) || cause == 0 as usize) {
+    if (failed || cause == 0 as usize) {
       break;
     }
     let text = described(env, cause);
@@ -895,6 +896,7 @@ pub function check(env: usize): Result[void, JavaError] {
       out += ": caused by " + text;
     }
     let next = call_object(env, cause, "getCause", "()Ljava/lang/Throwable;", []);
+    failed = clear_if_thrown(env);
     delete_local_ref(env, cause);
     cause = next;
   }
