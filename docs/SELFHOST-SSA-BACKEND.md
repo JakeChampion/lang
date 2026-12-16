@@ -752,6 +752,10 @@ A block that holds only phis counts as empty, because each phi move goes on
 the edge into the block. An edge gets a stub only when one of its phis needs
 a move (`ssa_edge_moves`).
 
+On x86-64 the emitter does not lay out such a block when no jump lands on it
+(`ssa_skipped_blocks`). The entry block and a rotated latch stay. A block that
+stays between a branch and its fallthrough makes the branch jump over it.
+
 An `add`, `sub` or `mul` whose only use is the zero-extension after it is one
 32-bit instruction (`ssa.low_word_pair`). On x86-64 it is `leal`, `addl`,
 `subl` or `imull`, and on arm64 it is the `w` form. Both write the upper half

@@ -6825,7 +6825,7 @@ function emit_mismatch_x86(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(lb + "_vlast:\n    cmpq %r8, %rdx\n    jge " + lb + "_eq\n    movq %r8, %rdx\n    subq $16, %rdx\n");
   s = s.write("    movdqu (%rsi,%rdx), %xmm0\n    movdqu (%rcx,%rdx), %xmm1\n");
   s = s.write("    pcmpeqb %xmm1, %xmm0\n    pmovmskb %xmm0, %eax\n");
-  s = s.write("    cmpl $65535, %eax\n    jne " + lb + "_hit\n    jmp " + lb + "_eq\n");
+  s = s.write("    cmpl $65535, %eax\n    je " + lb + "_eq\n");
   s = s.write(lb + "_hit:\n    notl %eax\n    bsfl %eax, %eax\n    addq %rdx, %rax\n    jmp " + lb + "_done\n");
   s = s.write(lb + "_tail:\n    cmpq %r8, %rdx\n    jge " + lb + "_eq\n");
   s = s.write("    movzbq (%rsi,%rdx), %rax\n    movzbq (%rcx,%rdx), %rdi\n");
@@ -12788,7 +12788,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   }
   s = ssa_phi_moves(f, fr, reg_of, blk.id, t.t, s);
   if (stub) {
-    s = ssa_branch(s, J_JMP, ssa_blab(fr, lp, t.t));
+    s = ssa_branch(s, J_JMP, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t)));
     s = asmcore.ssa_x0_forget(s);
     s = s.lab_def(fl);
     s = ssa_phi_moves(f, fr, reg_of, blk.id, t.f, s);
@@ -12835,7 +12835,15 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
     let src = ssa_src(reg_of, t.cond, "%r11");
     let mask = if (src == "%rdx") { "%r11" } else { "%rdx" };
     s = s.write("    movabsq $" + util.i64_to_string(bits) + ", " + mask + "\n    btq " + src + ", " + mask + "\n");
-    s = ssa_branch(ssa_branch(s, J_JB, labs[ssa.switch_hit(t)]), J_JMP, labs[n]);
+    let hit = ssa.switch_hit(t);
+    if (stubs.len() == 0 && ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, ssa.successor_id(t, hit), next)) {
+      s = ssa_branch(s, J_JAE, labs[n]);
+    } else {
+      s = ssa_branch(s, J_JB, labs[hit]);
+      if (stubs.len() > 0 || !ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, ssa.successor_id(t, n), next)) {
+        s = ssa_branch(s, J_JMP, labs[n]);
+      }
+    }
   } else {
     let tl = asmcore.fresh_label(s);
     s = tl.state.write("    movl " + r + ", %r11d\n");
@@ -13025,6 +13033,29 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
       if (ti >= 0 && ti <= bi) {
         out = out.with(ti, true);
       }
+    }
+  }
+  return out;
+}
+
+// A block that holds only phis and a branch with no edge moves is not laid
+// out, because each jump to it goes to its forward target. The entry block,
+// a block that a forward chain stops at, and a rotated latch are laid out.
+function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
+  let landed = __alloc_bool(f.blocks.len());
+  for b in f.blocks {
+    for id in ssa.successors(b.term) {
+      let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id));
+      if (ti >= 0) {
+        landed = landed.with(ti, true);
+      }
+    }
+  }
+  let out = __alloc_bool(f.blocks.len());
+  for bi in 1..f.blocks.len() {
+    let id = f.blocks[bi].id;
+    if (!landed[bi] && ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id) != id && !ssa_rotates(f, fr, bi, f.blocks[bi].term.target)) {
+      out = out.with(bi, true);
     }
   }
   return out;
@@ -13390,12 +13421,26 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if (split.early.len() == 0 && !s.size) {
     s = s.cold_open();
   }
+  let skipped = if (split.early.len() > 0) { __alloc_bool(f.blocks.len()) } else { ssa_skipped_blocks(f, fr, reg_of) };
   let pos = 0;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
+    if (skipped[bi]) {
+      fusions = ssa_retain_fusion(fusions, ssa_fuse(ssa_fuse_view(fr), blk), s.retain_prepared);
+      s = asmcore.dbg_labels(s, dbg, fn_label, pos, pos + blk.insts.len() + 1);
+      pos = pos + blk.insts.len() + 1;
+      continue;
+    }
+    let after = f.blocks.len();
+    for a in bi + 1..f.blocks.len() {
+      if (!skipped[a]) {
+        after = a;
+        break;
+      }
+    }
     let next: i32 = -1;
-    if (bi + 1 < f.blocks.len()) {
-      next = f.blocks[bi + 1].id;
+    if (after < f.blocks.len()) {
+      next = f.blocks[after].id;
     }
     s = asmcore.ssa_x0_forget(s);
     if (tops[bi]) {
@@ -13453,7 +13498,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if (!tailed) {
-      let padded = bi + 1 < f.blocks.len() && tops[bi + 1];
+      let padded = after < f.blocks.len() && tops[after];
       s = ssa_term(f, if (early) { fr_early } else { fr }, blk, reg_of, lp, if (padded) { -1 } else { next }, if (padded) { next } else { -1 }, fu, s);
     }
     pos = pos + blk.insts.len() + 1;

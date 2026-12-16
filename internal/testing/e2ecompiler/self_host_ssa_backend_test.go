@@ -1250,6 +1250,51 @@ function main(): i32 {
 	}
 }
 
+func TestSelfHostSSAForwardBlockIsNotLaidOut(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "plural.fern")
+	// The append that grows in place reaches the join through a block that
+	// holds only a branch. The test of the append must jump to the join.
+	prog := `@noinline function plural(unit: string, n: i32): string {
+    let units = unit;
+    if (n != 1) { units = unit + "s"; }
+    return units + "!";
+}
+function main(): i32 { return plural("ab", 2).len() + plural("cd", 1).len(); }
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "plural.s")
+	if report, err := exec.Command(h.cli, "-target", "x86-64-linux", "-backend", "ssa", "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, report)
+	}
+	asm, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := functionListing(string(asm), "__fn_plural")
+	if fn == "" {
+		t.Fatalf("no __fn_plural in the listing:\n%s", asm)
+	}
+	if !strings.Contains(fn, "call __fn___fern_str_grow\n") {
+		t.Fatalf("plural has no in-place append:\n%s", fn)
+	}
+	if m := regexp.MustCompile(`(?m)^\.Lssa_plural_\d+:\n\s+jmp `).FindString(fn); m != "" {
+		t.Errorf("plural lays out a block that holds only a jump (%q):\n%s", m, fn)
+	}
+	bin := filepath.Join(dir, "plural")
+	if report, err := exec.Command(h.cli, "-backend", "ssa", "-o", bin, src, h.stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, report)
+	}
+	cmd := exec.Command(bin)
+	_ = cmd.Run()
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 7 {
+		t.Errorf("plural exits with %v, want 7", cmd.ProcessState)
+	}
+}
+
 func TestSelfHostSSAFloatsStayInFloatRegisters(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
