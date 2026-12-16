@@ -277,7 +277,7 @@ their heading.
 
 | Date | Phone | Android and patch level | Commit | StrongBox | Steps that pass | Steps not run |
 |---|---|---|---|---|---|---|
-| 2026-12-16 | Model not recorded | API 37, patch level not recorded | 34c25fcb | No | 1, 2 | 3 to 9 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0.0.100, patch level not recorded | 34c25fcb | No | 1, 2 | 3 to 9 |
 
 The StrongBox path of the Keystore module and the identity of Walkie have
 run on an emulator only.
