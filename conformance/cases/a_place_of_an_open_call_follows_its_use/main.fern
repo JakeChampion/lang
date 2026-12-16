@@ -1,0 +1,39 @@
+struct Box[T] { v: T[] }
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function fst[T](xs: T[]): T {
+  return xs[0];
+}
+
+function idv[T](x: T): T {
+  return x;
+}
+
+function t8(x: u8): u8 {
+  return x;
+}
+
+function a8(x: u8[]): u8 {
+  return x[1];
+}
+
+function main(): void {
+  let y = of2([250, 1]).v[0];
+  let m: u8 = y;
+  print(m);
+  print(t8(of2([251, 1]).v[0]));
+  print(t8(fst(of2([252, 1]).v)));
+  let t = (of2([3, 253]), 2);
+  print(a8(t.0.v));
+  print(t8(t.0.v[0]));
+  print(t8(fst(t.0.v)));
+  print(a8(idv(of2([1, 254]).v)));
+  print(t8(idv(of2([255, 1]).v)[0]));
+  let w = (of2([3000000000, 1]), 2);
+  print(w.0.v[0]);
+  let big: u64 = of2([1, 18000000000000000000]).v[1];
+  print(big);
+}

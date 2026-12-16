@@ -28,11 +28,11 @@ function first_msg(ops: ir.Op[], n_params: i32, n_locals: i32): string {
 }
 
 function sp_count(ops: ir.Op[]): i32 {
-  return irverifystack.verify_stack_fn("f", ops, ir.pops_by_kind()).problems.len();
+  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind())).problems.len();
 }
 
 function sp_msg(ops: ir.Op[]): string {
-  let r = irverifystack.verify_stack_fn("f", ops, ir.pops_by_kind());
+  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()));
   if (r.problems.len() == 0) {
     return "";
   }
@@ -40,7 +40,7 @@ function sp_msg(ops: ir.Op[]): string {
 }
 
 function sp_bail(ops: ir.Op[]): string {
-  return irverifystack.verify_stack_fn("f", ops, ir.pops_by_kind()).bail;
+  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind())).bail;
 }
 
 function class_checks(): i32 {
