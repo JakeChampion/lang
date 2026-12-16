@@ -19385,10 +19385,24 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
   for element in arr.elements {
     types = types.append(type_at(element, elem, s));
   }
-  if (types.len() == 0 || any_open_call(types)) {
+  if (types.len() == 0) {
     return t_unknown(OPEN_CALL);
   }
-  return t_array(types[0]);
+  if (!any_open_call(types)) {
+    return t_array(types[0]);
+  }
+  // An open element at a structure over the type parameters of the call
+  // shares them, so a typed element gives the type. A bare type parameter
+  // links nothing.
+  if (is_unknown(elem) || is_type_variable(elem)) {
+    return t_unknown(OPEN_CALL);
+  }
+  for t in types {
+    if (!holds_open_call(t)) {
+      return t_array(t);
+    }
+  }
+  return t_unknown(OPEN_CALL);
 }
 
 // open_call_at is the type of e. When e holds an open call, it is the type

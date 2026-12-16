@@ -1,0 +1,64 @@
+// An array literal is the argument of a generic call, and the parameter
+// has a structure over a type parameter of the call. An element that holds
+// an open call shares that type parameter, so a typed element settles it. A
+// method chain on an open call can be either element.
+
+struct El[M] {
+  tag: string,
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function text[M](tag: string): El[M] {
+  return El { tag: tag, tap: None };
+}
+
+function (e: El[M]) wide(): El[M] {
+  return El { tag: e.tag + "+", tap: e.tap };
+}
+
+function (e: El[M]) on(m: M): El[M] {
+  return El { tag: e.tag, tap: Some(m) };
+}
+
+function tapped(tag: string, m: Msg): El[Msg] {
+  return El { tag: tag, tap: Some(m) };
+}
+
+function row[M](kids: El[M][]): El[M] {
+  let tag = "";
+  let tap: Option[M] = None;
+  for k in kids {
+    tag = tag + k.tag;
+    if let Some(m) = k.tap {
+      tap = Some(m);
+    }
+  }
+  return El { tag: tag, tap: tap };
+}
+
+function shown(e: El[Msg]): string {
+  match (e.tap) {
+    Some(Msg.A) => {
+      return e.tag + ":A";
+    },
+    Some(Msg.B) => {
+      return e.tag + ":B";
+    },
+    None => {
+      return e.tag + ":none";
+    }
+  }
+}
+
+function main(): i32 {
+  print(shown(row([tapped("a", Msg.A), text("b").wide()])));
+  print(shown(row([text("c").wide(), tapped("d", Msg.B)])));
+  print(shown(row([tapped("g", Msg.B), text("h"), text("i").wide().wide()])));
+  print(shown(row([text("j"), text("k").on(Msg.B)])));
+  return 0;
+}
