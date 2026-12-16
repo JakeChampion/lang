@@ -9,11 +9,14 @@ its handshake and its video decoder are Fern code.
   window. The picture keeps its shape. A tap of three fingers shows the
   keyboard of the phone, and the back key hides it. When the keyboard does
   not show, the back key closes the app.
-- `screen.fern` puts the picture in the window.
+- `screen.fern` puts the picture in the window, with the zoom and the
+  position of the view.
 - `input.fern` makes input messages. A finger on the picture moves the
   pointer of the host there. A tap clicks the primary button, and a move of
   more than 16 pixels holds it down. Two fingers that move scroll, and a tap
-  of two fingers clicks the secondary button. A key of a keyboard goes to
+  of two fingers clicks the secondary button. Two fingers that move apart
+  or together change the view. In the trackpad mode, a finger moves the
+  pointer from its position. A key of a keyboard goes to
   the host as its USB HID usage. The character of a key with no usage goes
   as text. When the text of the keyboard of the phone changes, Backspace
   removes each character after the common start of the old and the new
@@ -57,6 +60,36 @@ adb shell am start -n dev.fern.remote/android.app.NativeActivity \
 ```
 
 The app does not read a QR code: a person copies the text of the invite.
+
+## The view and the trackpad mode
+
+Two fingers that move apart make the picture larger, to 8 times at most.
+Two fingers that move together make it smaller, down to the whole
+picture. The point between the fingers stays below them, and the picture
+moves with the fingers. The fingers scroll when the first finger moves
+more than 16 pixels before the distance between them changes by 16
+pixels.
+
+A tap of four fingers changes from the touch mode to the trackpad mode,
+and one more tap changes back. The Intent extra `pointer` with the value
+`trackpad` starts the app in the trackpad mode. In the trackpad mode:
+
+- The app draws a cross at the pointer of the host.
+- A finger that moves anywhere on the window moves the pointer the same
+  distance, with no button down. With more zoom, the pointer moves less
+  on the host, so a small target is easy to reach.
+- A tap clicks the primary button at the pointer.
+
+The trackpad mode also has a drag, a scroll and a view that follows:
+
+- A tap, then a finger that goes down in 300 milliseconds or less, holds
+  the primary button down. The finger then drags, and its lift releases
+  the button.
+- Two fingers scroll at the pointer, and a tap of two fingers clicks the
+  secondary button at the pointer.
+- The view moves to keep the pointer in the window.
+
+The app does not keep the view or the pointer mode for the next start.
 
 ## Hosts on the local network
 
@@ -109,9 +142,10 @@ it.
 
 - The host for Linux keeps the keys of its clients in memory only. After
   it starts again, the app must pair again.
-- The app has no middle button. One finger that moves more than 16
-  pixels always holds the primary button down, so the pointer cannot move
-  with no button down.
+- The app has no middle button. In the touch mode, one finger that moves
+  more than 16 pixels always holds the primary button down.
+- In the touch mode, the view does not follow a drag to the edge of the
+  window: only two fingers move a view with zoom.
 - The keyboard of the phone sends one Backspace for each Unicode scalar
   value that it removes. On the host, one Backspace can remove an emoji of
   more than one scalar value, such as a flag.
@@ -134,7 +168,9 @@ starts the app four times: with the wrong key of a host, with a pairing,
 with the kept key, and with no host. For the last start, the check runs
 `beacon.fern` in the emulator, because multicast does not cross the link
 from the emulator to the runner. The beacon announces the host of the
-runner at 10.0.2.2. The check does not type with the keyboard of the
+runner at 10.0.2.2. The third start is in the trackpad mode, and the check
+moves the pointer with one finger. The check does not change the view:
+`adb shell input` has no touch of two fingers. The check does not type with the keyboard of the
 phone: `adb shell input` cannot tap with three fingers, and
 `adb shell input text` sends key events, which the app gets before the
 field of the keyboard.

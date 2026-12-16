@@ -1,0 +1,78 @@
+// The low-latency device procedure (README.md) for a person with no
+// computer. The app shows a button. A tap measures each size and shows the
+// result on the screen, and logs the lines of latency_app.fern.
+import "std/android";
+import "std/android/launch";
+import "std/android/ui";
+import "std/android/ui/app";
+import "std/video/frame";
+import "std/log";
+import "./latency";
+
+struct Model { lines: string[], ran: boolean }
+
+enum Msg { Run }
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function app_main(ctx: usize): usize {
+  let p = ui.program(view, (own m: Model, msg: Msg): own Model => Model { lines: results(ctx), ran: true });
+  let last = app.run(ctx, Model { lines: [], ran: false }, p);
+  return 0 as usize;
+}
+
+function view(m: Model, s: ui.Screen): ui.El[Msg] {
+  let kids: ui.El[Msg][] = [ui.text("Fern video latency check").sized(22.0).weighted(700)];
+  if (!m.ran) {
+    kids = kids.append(ui.text("Tap the button. Then wait about 20 seconds. The screen does not change while the check runs.").colored(ui.MUTED));
+  }
+  for line in m.lines {
+    kids = kids.append(ui.text(line).sized(14.0));
+  }
+  if (m.ran) {
+    kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.MUTED));
+  }
+  kids = kids.append(ui.button(if (m.ran) { "Run again" } else { "Run the check" }, Run));
+  return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
+}
+
+function sizes(): frame.Format[] {
+  return [
+    frame.Format { width: 320, height: 240 },
+    frame.Format { width: 1280, height: 720 },
+    frame.Format { width: 1920, height: 1080 },
+  ];
+}
+
+function held(m: latency.Measurement): string {
+  return if (m.held_all) { "no frame" } else { m.inputs.to_string() };
+}
+
+function results(ctx: usize): string[] {
+  let env = android.env(ctx);
+  let api = android.sdk_version(ctx);
+  let out: string[] = ["Android API " + api.to_string()];
+  for format in sizes() {
+    let size = format.width.to_string() + "x" + format.height.to_string();
+    let label = "latency-device: size=" + size;
+    match (latency.measured(env, api, format)) {
+      Err(e) => {
+        log.warn(label + " error " + e.message());
+        out = out.append(size + ": error, " + e.message());
+      },
+      Ok(ms) => {
+        for i in 0..ms.len() {
+          log.warn(label + " low_latency=" + (i == 1).to_string() + " inputs_before_output=" + ms[i].inputs.to_string() + " held_all=" + ms[i].held_all.to_string() + " feature=" + ms[i].feature.to_string() + " decoder=" + ms[i].name);
+        }
+        out = out.append(size + ": first frame after " + held(ms[0]) + " (normal), " + held(ms[1]) + " (low latency). Feature: " + (if (ms[1].feature) { "yes" } else { "no" }) + ". Decoder: " + ms[1].name);
+      }
+    }
+  }
+  log.warn("latency-device: done");
+  return out;
+}

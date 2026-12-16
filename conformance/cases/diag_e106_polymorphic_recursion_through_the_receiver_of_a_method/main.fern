@@ -1,0 +1,16 @@
+// Each call gives the method a receiver with one more level of Box. The
+// receiver type of the last instance is over the depth limit.
+struct Box[T] {
+  v: T,
+}
+
+function (b: Box[T]) f(n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return Box[Box[T]] { v: b }.f(n - 1);
+}
+
+function main(): i32 {
+  return Box[i32] { v: 1 }.f(3);
+}

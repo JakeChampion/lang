@@ -1064,9 +1064,10 @@ It also checks that 478 of 500 packets are the same as the libopus packets.
 
 These modules compile for `arm64-android`, as shared libraries.
 The tests verify that build. They do not measure an Android device or its audio callback.
-The `std/android/audio` stream currently accepts mono, signed 16-bit samples stored in `i32` values.
-Stereo playback, device format negotiation, resampling, seek indexes, gapless playback, and callback scheduling need separate player work.
-A player must also handle partial device writes.
+`std/android/audio` plays mono and stereo, signed 16-bit samples stored in `i32` values.
+Its `Buffered` stream takes the samples through the data callback of the device, and `write` gives the number of samples that it took.
+`disconnected` tells that the device of a stream went away, and `Buffered.reopen` moves the sound to the new device.
+`examples/android/tune` is a player on this stream: it moves in a track and follows the change of the device.
 
 ## Verification
 
@@ -1218,6 +1219,17 @@ It also has the allocations of the first decode and the largest count of one lat
 QOA frame decode does not promise zero allocations, so the check records this count and does not judge it.
 
 The check requires each field in the correct form. It does not judge the values, because emulator time measurements are not device evidence.
+
+### Device runs of sustained playback
+
+`tests/android/audio/README.md` is the procedure for a phone. One command plays decoded sound for ten minutes or more.
+It records the underruns, the decode time, the allocations, the battery, the temperature and the power that Android estimates for the app.
+The command prints the row of the run. Add it to this table, and keep `run.json` of the run with the report that uses it.
+
+| Date | Phone (SoC) | Android, patch | Commit | Seconds | Underruns | Decode p95 / max (µs) | Allocations for each decode | Largest callback gap (ms) | Battery level (%) | App power (mAh) | Battery temperature (°C), start to max | Largest thermal status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+No run is recorded yet. The stream of the run is QOA. Runs with the other codecs, and a comparison with a reference player, are not done.
 
 The [2026-11-18 report](benchmarks/audio-decode-2026-11-18/README.md) records fresh measurements after compact arrays and compiler ownership fixes.
 MP2 workspace reuse reduces frame allocations by 31–34% on the tested streams.

@@ -39,7 +39,7 @@ function synth_struct_display(sd: ast.StructDecl): ast.FuncDecl {
   let body: ast.Stmt[] = [astbuild.s_return(expr)];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function dv_is_debug_scalar(t: string): boolean {
@@ -75,7 +75,7 @@ function synth_struct_debug(sd: ast.StructDecl): ast.FuncDecl {
   let body: ast.Stmt[] = [astbuild.s_return(expr)];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_struct_eq(sd: ast.StructDecl): ast.FuncDecl {
@@ -91,7 +91,7 @@ function synth_struct_eq(sd: ast.StructDecl): ast.FuncDecl {
   let body: ast.Stmt[] = [astbuild.s_return(expr)];
   let notp: string[] = [];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: derived_self_type(sd), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_struct_ord(sd: ast.StructDecl): ast.FuncDecl {
@@ -110,7 +110,7 @@ function synth_struct_ord(sd: ast.StructDecl): ast.FuncDecl {
   stmts = stmts.append(astbuild.s_return(astbuild.e_number("0", "", false)));
   let notp: string[] = [];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: derived_self_type(sd), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_struct_hash(sd: ast.StructDecl): ast.FuncDecl {
@@ -124,7 +124,7 @@ function synth_struct_hash(sd: ast.StructDecl): ast.FuncDecl {
   stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_struct_json(sd: ast.StructDecl): ast.FuncDecl {
@@ -141,7 +141,7 @@ function synth_struct_json(sd: ast.StructDecl): ast.FuncDecl {
   let body: ast.Stmt[] = [astbuild.s_return(expr)];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 pub function fromjson_container(t: string): string {
@@ -213,7 +213,7 @@ function synth_from_json_value(json_alias: string, sd: ast.StructDecl): ast.Func
   }
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_value_name(json_alias), type_name: json_alias + ".JsonValue", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let notp: string[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + derived_self_type(sd) + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + derived_self_type(sd) + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function derived_self_type(sd: ast.StructDecl): string {
@@ -238,7 +238,7 @@ function synth_from_json_text(json_alias: string, name: string, self_ty: string)
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), "decode"), args: [astbuild.e_ident(fj_text_name(json_alias))], line: 0, col: 0, type_args: [self_ty], ty: "" });
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_text_name(json_alias), type_name: "string", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let notp: string[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json", receiver_name: "", receiver_type: name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + name + ", " + json_alias + ".JsonError]", body: [astbuild.s_return(call)], line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json", receiver_name: "", receiver_type: name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + name + ", " + json_alias + ".JsonError]", body: [astbuild.s_return(call)], line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function fromjson_decode(json_alias: string, t: string, value: string): ast.Expr {
@@ -275,7 +275,7 @@ function synth_enum_from_json_value(json_alias: string, ename: string, self_ty: 
   let body: ast.Stmt[] = [astbuild.s_match(fj_call(json_alias, "from_json_variant", [astbuild.e_ident(fj_value_name(json_alias))]), arms), astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [fj_call(json_alias, "error", [astbuild.e_string("")])]))];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_value_name(json_alias), type_name: json_alias + ".JsonValue", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let notp: string[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + self_ty + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + self_ty + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function enum_from_json_variant(json_alias: string, v: ast.StructDecl, self_ty: string): ast.Stmt[] {
@@ -352,7 +352,7 @@ function synth_enum_display(ename: string, variants: ast.StructDecl[]): ast.Func
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_enum_debug(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
@@ -376,7 +376,7 @@ function synth_enum_debug(ename: string, variants: ast.StructDecl[]): ast.FuncDe
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_enum_eq(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
@@ -401,7 +401,7 @@ function synth_enum_eq(ename: string, self_ty: string, variants: ast.StructDecl[
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_bool(false))];
   let notp: string[] = [];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: self_ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_enum_ord(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
@@ -444,7 +444,7 @@ function synth_enum_ord(ename: string, self_ty: string, variants: ast.StructDecl
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_number("0", "", false))];
   let notp: string[] = [];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: self_ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_enum_hash(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
@@ -464,7 +464,7 @@ function synth_enum_hash(ename: string, variants: ast.StructDecl[]): ast.FuncDec
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_number("0", "", false))];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function synth_enum_json(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
@@ -482,7 +482,7 @@ function synth_enum_json(ename: string, variants: ast.StructDecl[]): ast.FuncDec
   let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function enum_json_payloads(v: ast.StructDecl): ast.Expr {
@@ -537,7 +537,7 @@ function synth_enum_default(ename: string, type_params: string[], variants: ast.
   let body: ast.Stmt[] = [astbuild.s_return(value)];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: applied_type(ename, type_params), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: applied_type(ename, type_params), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 // The derived methods of an enum, added to funcs. variants holds the declared
@@ -663,7 +663,7 @@ function synth_struct_default(sd: ast.StructDecl): ast.FuncDecl {
   let body: ast.Stmt[] = [astbuild.s_return(lit)];
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: derived_self_type(sd), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: derived_self_type(sd), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 // The size in bytes of a field type in a C struct, which is also its
@@ -775,7 +775,7 @@ function cl_func(sd: ast.StructDecl, name: string, receiver: string, params: ast
     stmts = [astbuild.s_if_tagged(body, "unsafe")];
   }
   let notp: string[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver, receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: ret, body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: impl_trait, dyn_traits: [], streams: [], is_unsafe: unsafe_body };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver, receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: ret, body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: impl_trait, dyn_traits: [], streams: [], is_unsafe: unsafe_body, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 // The functions of @derive(CLayout): `c_size`, the unsafe `c_load` and

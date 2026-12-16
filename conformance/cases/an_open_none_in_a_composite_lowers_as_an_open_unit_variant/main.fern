@@ -1,0 +1,70 @@
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+struct Two[A] {
+  x: A,
+  y: A,
+}
+
+function show(o: Option[i32]): void {
+  match (o) {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print("none");
+    }
+  }
+}
+
+function seen[T](x: T): void {
+  print("seen");
+}
+
+function fst[A, B](p: (A, B)): A {
+  return p.0;
+}
+
+function head[T](xs: T[]): T {
+  return xs[0];
+}
+
+function pick[T](a: (T, i32), b: T): T {
+  return b;
+}
+
+function main(): void {
+  let p = (Some(2), (None, 2.5));
+  match (p) {
+    (Some(v), (w, f)) => {
+      print(v);
+      print(f);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let (a, b) = (Some(3), None);
+  show(a);
+  show(b);
+  let s = Pair { a: Some(4), b: None };
+  show(s.a);
+  show(s.b);
+  let two = Two { x: None, y: Some(5) };
+  show(two.x);
+  show(two.y);
+  let arr = [Pair { a: None, b: 1 }, Pair { a: Some(6), b: 2 }];
+  show(arr[1].a);
+  show(arr[0].a);
+  let Pair { a: c, b: d } = Pair { a: Some(7), b: None };
+  show(c);
+  show(d);
+  seen((Some(1), None));
+  show(fst((Some(8), None)));
+  let xs = [None, Some(9)];
+  show(head(xs));
+  show(xs[1]);
+  show(pick((None, 1), Some(10)));
+}

@@ -135,6 +135,7 @@ function device(): player.Device {
       eprint("sound open " + rate.to_string() + " " + channels.to_string());
       return tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize };
     },
+    rerouted: (s: tune.Sound): tune.Sound => s,
     start: (s: tune.Sound): void => {
       turned(st, true);
       eprint("sound start");

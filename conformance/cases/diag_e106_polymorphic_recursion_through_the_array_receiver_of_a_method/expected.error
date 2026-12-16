@@ -1,0 +1,2 @@
+main.fern:4:11: error[E106]: type nests deeper than 64 levels
+main.fern:8:10: error[E106]: type nests deeper than 64 levels
