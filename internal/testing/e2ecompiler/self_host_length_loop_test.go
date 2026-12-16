@@ -10,6 +10,18 @@ import (
 )
 
 const lengthLoopProgram = `
+struct Sizes { rows: i32, inner: Inner }
+struct Inner { cols: i32 }
+@noinline function by_field(s: Sizes): i32[][] {
+  let out: i32[][] = [];
+  while (out.len() < s.inner.cols) { out = out.append([]); }
+  return out;
+}
+@noinline function by_sum(s: Sizes, k: i32): i32[] {
+  let out: i32[] = [];
+  while (out.len() < s.rows * 2 + k) { out = out.append(k); }
+  return out;
+}
 @noinline function filled(n: i32, v: i32): i32[] {
   let out: i32[] = [];
   while (out.len() < n) { out = out.append(v); }
@@ -80,6 +92,10 @@ function main(): i32 {
   if (twice(5).len() != 6 || twice(6).len() != 6 || twice(6)[5] != 2) { return 8; }
   let s = some_trips(10);
   if (s.len() != 10 || s[9] != 18) { return 9; }
+  let sz = Sizes { rows: n, inner: Inner { cols: n + 1 } };
+  let bf = by_field(sz);
+  let bs = by_sum(sz, 3);
+  if (bf.len() != 3001 || bf[3000].len() != 0 || bs.len() != 6003 || bs[6002] != 3) { return 10; }
   print("length loop controls passed");
   return 0;
 }
@@ -119,7 +135,7 @@ func TestSelfHostLengthLoopReport(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	report := string(out)
-	for fn, reason := range map[string]string{"filled": "reserved", "counts": "reserved", "minus": "constant-filled", "lists": "reference-filled", "texts": "reference-filled"} {
+	for fn, reason := range map[string]string{"filled": "scalar-filled", "counts": "reserved", "minus": "scalar-filled", "lists": "reference-filled", "texts": "reference-filled", "by_field": "reference-filled", "by_sum": "scalar-filled"} {
 		if !strings.Contains(reportSection(report, fn+": counted append capacity"), "reason="+reason+" ") {
 			t.Errorf("%s is not %s:\n%s", fn, reason, report)
 		}

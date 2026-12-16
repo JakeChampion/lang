@@ -3,6 +3,7 @@ import "./ssa";
 import "./ssasem";
 import "./typeinfo";
 import "./sourcepos";
+import "./util";
 
 pub struct Counted { f: ssasem.Func, changed: boolean }
 
@@ -21,7 +22,81 @@ pub function counted(f: ssasem.Func): Counted {
     out = rewritten(out, site);
     changed = true;
   }
+  let d = ssa.def_sites_of(out.graph);
+  for hi in 0..out.graph.blocks.len() {
+    if let Some(at) = growing_entry(out, d, hi) {
+      if let Some(moved) = lifted(out, d, hi, at) {
+        out = moved;
+        changed = true;
+        d = ssa.def_sites_of(out.graph);
+      }
+    }
+  }
   return Counted { f: out, changed: changed };
+}
+
+// The position of the block before the loop, when block `hi` is the header
+// of a loop that grows an array from empty and that block jumps to it.
+function growing_entry(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[i32] {
+  let head = f.graph.blocks[hi];
+  if (head.preds.len() != 2) {
+    return None;
+  }
+  for ins in head.insts {
+    if (ins.kind_tag != ssa.PHI) {
+      break;
+    }
+    if let Some(entry) = grows_by_one(f, d, hi, ins.result) {
+      let at = at_block(f.graph, head.preds[entry]);
+      if (at >= 0 && f.graph.blocks[at].term.kind_tag == ssa.TERM_BR) {
+        return Some(at);
+      }
+    }
+  }
+  return None;
+}
+
+// The header of a loop that grows an array can compute its bound from values
+// before the loop, as `while (out.len() < f.nvals)` does. That work moves to
+// the end of the block before the loop, so the bound is a value from before
+// the loop. The moved instructions cannot trap.
+function lifted(f: ssasem.Func, d: ssa.DefSites, hi: i32, at: i32): Option[ssasem.Func] {
+  let g = f.graph;
+  let head = g.blocks[hi];
+  let kept: ssa.SInst[] = [];
+  let moved: ssa.SInst[] = [];
+  let done: i32[] = [];
+  for ins in head.insts {
+    if (liftable(f, d, ins, at, done)) {
+      moved = moved.append(ins);
+      done = done.append(ins.result);
+    } else {
+      kept = kept.append(ins);
+    }
+  }
+  if (moved.len() == 0) {
+    return None;
+  }
+  let before = g.blocks[at];
+  let blocks = g.blocks.with(hi, ssa.SBlock { ...head, insts: kept }).with(at, ssa.SBlock { ...before, insts: before.insts.concat(moved) });
+  return Some(ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } });
+}
+
+function liftable(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst, at: i32, done: i32[]): boolean {
+  if (ins.result < 0) {
+    return false;
+  }
+  let pure = ins.kind_tag == ssa.CONST_INT && ins.str == "" || ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get() || ins.kind_tag == ssasem.length();
+  let arithmetic = ins.kind_tag == ssa.BINARY && ssasem.is_i32(f.values[ins.result]) && (ins.op >= ast.OP_ADD && ins.op <= ast.OP_MUL || ins.op >= ast.OP_AND && ins.op <= ast.OP_SHR);
+  if (!pure && !arithmetic) {
+    return false;
+  }
+  for a in ins.args {
+    if (a < 0 || a >= d.block.len() || d.block[a] != at && f.graph.blocks[d.block[a]].id != f.graph.entry && util.index_of_i32(done, a) < 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 struct Site { head: i32, entry: i32, latch: i32, length: i32 }

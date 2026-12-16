@@ -146,24 +146,31 @@ function source(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinf
   if (ssasem.word_reference_array(array)) {
     return reference_fill(f, c, value, array);
   }
-  return constant_fill(f, value, array);
+  return scalar_fill(f, c, value, array);
 }
 
-// A nonzero integer or char constant for each element of an integer or char
-// array. The fill kernel of the element width writes its low bytes.
-function constant_fill(f: ssasem.Func, value: i32, array: typeinfo.Type): Option[Source] {
+// One integer or char value for each element of an integer or char array: a
+// constant, or a value from outside the loop. The fill kernel of the element
+// width writes its low bytes.
+function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
   let shift = ssasem.elem_shift(array);
-  let Some(ins) = definition(f, value) else {
-    return None;
-  };
-  if (shift < 0 || !integral(array) || ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.CONST_I64) {
+  if (shift < 0 || !integral(array)) {
     return None;
   }
   let kernel = fill_contract(f, array, rtbytecopy.fill_name(shift), value, ssasem.value_mode());
   if (!agrees(f, kernel)) {
     return None;
   }
-  return Some(Source { kernel: Some(kernel), made: Some(ins), value: value });
+  let Some(ins) = definition(f, value) else {
+    return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
+  };
+  if (ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64) {
+    return Some(Source { kernel: Some(kernel), made: Some(ins), value: value });
+  }
+  if (made_inside(f, c, value)) {
+    return None;
+  }
+  return Some(Source { kernel: Some(kernel), made: None, value: value });
 }
 
 // One value for each element of an array of counted elements: a value from
@@ -179,14 +186,21 @@ function reference_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array:
   let Some(ins) = definition(f, value) else {
     return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
   };
+  if (made_inside(f, c, value)) {
+    return if (counted_literal(ins)) { Some(Source { kernel: Some(kernel), made: Some(ins), value: value }) } else { None };
+  }
+  return Some(Source { kernel: Some(kernel), made: None, value: value });
+}
+
+function made_inside(f: ssasem.Func, c: semunroll.Counted, value: i32): boolean {
   for bi in [c.head, c.bodies[0]] {
-    for inner in f.graph.blocks[bi].insts {
-      if (inner.result == value) {
-        return if (counted_literal(inner)) { Some(Source { kernel: Some(kernel), made: Some(ins), value: value }) } else { None };
+    for ins in f.graph.blocks[bi].insts {
+      if (ins.result == value) {
+        return true;
       }
     }
   }
-  return Some(Source { kernel: Some(kernel), made: None, value: value });
+  return false;
 }
 
 // A function has one contract for each kernel name.
@@ -208,7 +222,7 @@ function fill_contract(f: ssasem.Func, array: typeinfo.Type, name: string, value
   return ssasem.Contract { name: name, params: [array, typeinfo.t_i32(), typeinfo.t_i32(), f.values[value]], modes: [ssasem.counted_mode(), v, v, mode], result: array };
 }
 
-// `zeroed` is false when a fill kernel writes a nonzero constant or a counted
+// `zeroed` is false when a fill kernel writes a nonzero scalar or a counted
 // value, and `counted` is true for the counted value.
 pub struct Filled { f: ssasem.Func, zeroed: boolean, counted: boolean }
 
