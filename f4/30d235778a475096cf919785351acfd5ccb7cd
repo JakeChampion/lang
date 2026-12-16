@@ -1,0 +1,10 @@
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	100
+bootstrap/arm64-darwin/stage1.peak_rss_mb	2814
+bootstrap/arm64-darwin/stage1.size_bytes	24795281
+bootstrap/arm64-darwin/stage2.wall_s	91
+bootstrap/arm64-darwin/stage2.peak_rss_mb	2810
+bootstrap/arm64-darwin/stage2.size_bytes	24927393
+bootstrap/arm64-darwin/stage3.wall_s	126
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2645
+bootstrap/arm64-darwin/stage3.size_bytes	24927393
