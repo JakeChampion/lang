@@ -22902,7 +22902,7 @@ function ocl_lender(id: ast.ExprIdent, facts: OclFacts): OclCapture[] {
   if (facts.updates.has(id.name) && !semtypes.is_fd_handle_name(id.ty)) {
     return [];
   }
-  if (id.ty == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(id.ty)) || ocl_plain(id.ty, facts)) {
+  if (id.ty == "fn" || parser.spelling_is_fn_value(id.ty) || ocl_plain(id.ty, facts)) {
     return [];
   }
   return [OclCapture { ...ocl_capture(id.name, id.ty, true), lent: true }];
@@ -23590,7 +23590,7 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
   if (ref.is_fn && ref.args.len() > 0) {
     result = parser.render_type_ref(parser.ref_fn_result(ref));
   }
-  return c.ty == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(c.ty)) || util.has_str(facts.tparams, c.ty) || parser.ref_is_fn_value(parser.parse_type_ref(result)) || util.has_str(facts.tparams, result);
+  return c.ty == "fn" || parser.spelling_is_fn_value(c.ty) || util.has_str(facts.tparams, c.ty) || parser.spelling_is_fn_value(result) || util.has_str(facts.tparams, result);
 }
 
 // The type of a callee that is a function value. A callee with no known
@@ -24329,7 +24329,7 @@ function ocl_inline_captures(e: ast.Expr, own state: OclInlineFacts): OclInlineF
 }
 
 function ocl_callback_type(spelling: string, tparams: string[]): boolean {
-  return spelling == "fn" || parser.ref_is_fn_value(parser.parse_type_ref(spelling)) || util.has_str(tparams, spelling);
+  return spelling == "fn" || parser.spelling_is_fn_value(spelling) || util.has_str(tparams, spelling);
 }
 
 function ocl_callback_value(e: ast.Expr, facts: OclFacts): boolean {
@@ -24416,7 +24416,7 @@ function ow_capture_diags(value: ast.Expr, moved: MovedEntry[], ctx: OwnCtx, hol
   }
   let ty = check_expr(value, ctx.scope);
   let spelling = typeinfo.spelling(ty);
-  let callback = parser.ref_is_fn_value(parser.parse_type_ref(spelling)) || util.has_str(ctx.scope.tparams, spelling);
+  let callback = parser.spelling_is_fn_value(spelling) || util.has_str(ctx.scope.tparams, spelling);
   if (!callback && !holder) {
     if let ast.ExprIdent(id) = value {
       return ow_lent_diags(id, spelling, moved, ctx);
