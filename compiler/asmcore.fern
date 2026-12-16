@@ -5054,7 +5054,7 @@ pub function entry_check_errors(tm: parser.Module): util.Diag[] {
     eprint("entry check\n");
   }
   let s = new_state();
-  s = with_funcs(EmitState { ...s, struct_decls: irtables.struct_tab(tm.structs) }, tm.funcs);
+  s = with_funcs(EmitState { ...s, struct_decls: irtables.struct_tab(tm.structs, tm.enums) }, tm.funcs);
   let errs = check_module(tm, s);
   s.release();
   return errs;

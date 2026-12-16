@@ -1582,7 +1582,7 @@ function all_lowered_ok(cache: irtables.LowerResult[]): boolean {
 }
 
 pub function wasm_unsupported_import(mod: parser.Module): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.funcs.len() {
     let f = mod.funcs[i];
     if (is_sync_extern(f)) {
@@ -5906,7 +5906,7 @@ pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables
 
 pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: boolean): string {
   let im = returninfer.infer_ret_types_module(mod);
-  return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs), physical, san);
+  return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs, im.enums), physical, san);
 }
 
 function struct_type_id(structs: irtables.StructTab, shape: string): i32 {
@@ -10988,7 +10988,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   let lc = census_on(sw);
   needs = runtime_needs(mod, needs);
   let reports_abort = mode != 1 && needs_abort(needs);
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   parts = parts.append("(module\n");
   if (mode == 0) {
@@ -11682,12 +11682,12 @@ pub function extern_record_result_supported(mod: parser.Module, t: string): bool
   if (!extern_record_param_supported(mod, t)) {
     return false;
   }
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   return extern_record_leaf_count(mod, t) > 1 || extern_field_is_scalar(struct_field_type_at(stab, t, 0));
 }
 
 pub function extern_plain_enum_param(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -11707,7 +11707,7 @@ pub function extern_plain_enum_param(mod: parser.Module, t: string): boolean {
 }
 
 pub function extern_variant_param_supported(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -11775,7 +11775,7 @@ pub function extern_variant_param_supported(mod: parser.Module, t: string): bool
 }
 
 pub function extern_variant_max_fields(mod: parser.Module, t: string): i32 {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -11820,7 +11820,7 @@ function extern_flat_join(a: string, b: string): string {
 }
 
 function extern_variant_slot_join(mod: parser.Module, t: string, j: i32): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let join = "";
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -11867,7 +11867,7 @@ function extern_flat_coerce(v: string, from: string, to: string): string {
 }
 
 pub function extern_variant_multifield_slot(mod: parser.Module, t: string, j: i32, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let join = extern_variant_slot_join(mod, t, j);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -11886,7 +11886,7 @@ pub function extern_variant_multifield_slot(mod: parser.Module, t: string, j: i3
 }
 
 pub function extern_variant_arm_slot(mod: parser.Module, vn: string, j: i32, join: string, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (j < struct_field_count(stab, vn)) {
     let ft = struct_field_type_at(stab, vn, j);
     let addr = "(i32.add (local.get " + boxloc + ") (i32.const " + util.i32_to_string(xbox_field_off(j)) + "))";
@@ -11896,7 +11896,7 @@ pub function extern_variant_arm_slot(mod: parser.Module, vn: string, j: i32, joi
 }
 
 function extern_variant_payload_align(mod: parser.Module, t: string): i32 {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let a = 4;
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -11925,7 +11925,7 @@ function extern_flat_size(flat: string): i32 {
 }
 
 function extern_arm_canon_offs(mod: parser.Module, vn: string): i32[] {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let offs: i32[] = [];
   let off = 0;
   let fj = 0;
@@ -11940,7 +11940,7 @@ function extern_arm_canon_offs(mod: parser.Module, vn: string): i32[] {
 }
 
 function extern_variant_multifield_lift(mod: parser.Module, t: string, poff: i32): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let o = "";
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -11971,7 +11971,7 @@ function extern_variant_multifield_lift(mod: parser.Module, t: string, poff: i32
 }
 
 function extern_variant_area_size(mod: parser.Module, t: string): i32 {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let big = 0;
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -11989,7 +11989,7 @@ function extern_variant_area_size(mod: parser.Module, t: string): i32 {
 }
 
 pub function extern_variant_join_is64(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -12009,7 +12009,7 @@ pub function extern_variant_join_is64(mod: parser.Module, t: string): boolean {
 }
 
 pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -12030,7 +12030,7 @@ pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): boole
 }
 
 pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
       let n = mod.enums[i].variant_names.len();
@@ -12047,7 +12047,7 @@ pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): boolean 
 }
 
 pub function extern_variant_payload_join_i64(mod: parser.Module, t: string, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
       let n = mod.enums[ei].variant_names.len();
@@ -12065,7 +12065,7 @@ pub function extern_variant_payload_join_i64(mod: parser.Module, t: string, boxl
 }
 
 pub function extern_variant_arm_join_i64(mod: parser.Module, vn: string, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (struct_field_count(stab, vn) == 1) {
     let ft = struct_field_type_at(stab, vn, 0);
     let poff = util.i32_to_string(xbox_field_off(0));
@@ -12078,7 +12078,7 @@ pub function extern_variant_arm_join_i64(mod: parser.Module, vn: string, boxloc:
 }
 
 pub function extern_variant_payload_join_i32_f32(mod: parser.Module, t: string, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
       let n = mod.enums[ei].variant_names.len();
@@ -12096,7 +12096,7 @@ pub function extern_variant_payload_join_i32_f32(mod: parser.Module, t: string, 
 }
 
 pub function extern_variant_arm_join_i32_f32(mod: parser.Module, vn: string, boxloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (struct_field_count(stab, vn) == 1) {
     let poff = util.i32_to_string(xbox_field_off(0));
     if (struct_field_type_at(stab, vn, 0) == "f32") {
@@ -12124,7 +12124,7 @@ pub function extern_variant_result_store_f32(mod: parser.Module, t: string): str
 }
 
 pub function extern_variant_result_store_f32_arm(mod: parser.Module, vn: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let poff = util.i32_to_string(xbox_field_off(0));
   if (struct_field_count(stab, vn) == 1 && struct_field_type_at(stab, vn, 0) == "f32") {
     return "(f64.store offset=" + poff + " (local.get $s) (f64.promote_f32 (f32.reinterpret_i32 (i32.load offset=4 (local.get $rb)))))";
@@ -12137,7 +12137,7 @@ pub function extern_variant_result_supported(mod: parser.Module, t: string): boo
 }
 
 pub function extern_variant_string_arms(mod: parser.Module, t: string): i32[] {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let arms: i32[] = [];
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12173,7 +12173,7 @@ function extern_variant_string_arm_test(arms: i32[]): string {
 }
 
 pub function extern_plain_enum_disc(mod: parser.Module, t: string, eploc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (irtables.enum_immediate(stab, mod.funcs, t)) {
     return "(local.get " + eploc + ")";
   }
@@ -12194,7 +12194,7 @@ pub function extern_plain_enum_disc(mod: parser.Module, t: string, eploc: string
 }
 
 pub function extern_plain_enum_sid(mod: parser.Module, t: string, dloc: string): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
       let n = mod.enums[ei].variant_names.len();
@@ -12258,7 +12258,7 @@ pub function extern_canon_field_align(mod: parser.Module, ft: string): i32 {
   if (extern_span_type(ft)) {
     return 4;
   }
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (extern_field_is_scalar(ft)) {
     return extern_canon_field_size(ft);
   }
@@ -12284,7 +12284,7 @@ pub function extern_canon_field_csize(mod: parser.Module, ft: string): i32 {
 }
 
 pub function extern_canon_top_off(mod: parser.Module, tn: string, idx: i32): i32 {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let pos = 0;
   for i in 0..idx {
     let ft = struct_field_type_at(stab, tn, i);
@@ -12304,7 +12304,7 @@ pub function extern_canon_top_off(mod: parser.Module, tn: string, idx: i32): i32
 }
 
 pub function extern_canon_record_size_nested(mod: parser.Module, tn: string): i32 {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let n = struct_field_count(stab, tn);
   if (n == 0) {
     return 0;
@@ -12327,7 +12327,7 @@ pub function extern_canon_record_size_nested(mod: parser.Module, tn: string): i3
 }
 
 pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string, canon_base: i32, depth: i32): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   let nf = struct_field_count(stab, tn);
   for rc in 0..nf {
@@ -12362,7 +12362,7 @@ pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string
 }
 
 pub function extern_emit_record_param_leaves(mod: parser.Module, base_expr: string, tn: string, path: string = ""): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   let n = struct_field_count(stab, tn);
   for fi in 0..n {
@@ -12393,7 +12393,7 @@ pub function struct_field_type_at(structs: irtables.StructTab, tn: string, idx: 
 }
 
 pub function extern_record_ret_direct(mod: parser.Module, t: string): boolean {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   return extern_record_result_supported(mod, t)
     && struct_field_count(stab, t) == 1
     && extern_field_is_scalar(struct_field_type_at(stab, t, 0));
@@ -12585,7 +12585,7 @@ function extern_param_valtypes(mod: parser.Module, t: string): string[] {
 }
 
 pub function extern_imports(mod: parser.Module): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   for i in 0..mod.funcs.len() {
     let f = mod.funcs[i];
@@ -13642,7 +13642,7 @@ function extern_record_wrapper(mod: parser.Module, f: ast.FuncDecl, stab: irtabl
 }
 
 pub function extern_wrappers(mod: parser.Module): string {
-  let stab = irtables.struct_tab(mod.structs);
+  let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   for i in 0..mod.funcs.len() {
     let f = mod.funcs[i];
@@ -13725,7 +13725,7 @@ pub function extern_wrappers(mod: parser.Module): string {
         parts = parts.append(" " + extern_core_arg(f.params[ena].type_name, "$ep" + util.i32_to_string(ena)));
       }
       parts = parts.append("))\n");
-      if (irtables.enum_immediate(irtables.struct_tab(mod.structs), mod.funcs, f.ret_type)) {
+      if (irtables.enum_immediate(irtables.struct_tab(mod.structs, mod.enums), mod.funcs, f.ret_type)) {
         parts = parts.append("    (local.get $d))\n");
       } else {
         parts = parts.append("    (local.set $s " + xbox_new(xbox_bytes(0)) + ")\n");
