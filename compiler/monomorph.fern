@@ -4334,6 +4334,9 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
           if (crt.len() > 0) {
             return crt;
           }
+          if (funcs.free_at(cid.name) < 0) {
+            return parser.mono_infer(e, env, funcs);
+          }
           return parser.func_ret_of(funcs, cid.name);
         },
         ast.ExprFieldAccess(cfa) => {
