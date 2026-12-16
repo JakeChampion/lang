@@ -1,0 +1,49 @@
+import "../typeinfo";
+
+function require(ok: boolean, code: i32): void {
+  if (!ok) {
+    exit(code);
+  }
+}
+
+function spellings(): string[] {
+  let out: string[] = ["f64x2", "f32x4"];
+  for t in typeinfo.integer_lane_types() {
+    out = out.append(t);
+  }
+  return out;
+}
+
+// Each lane builtin name is "__", a lane spelling, "_" and a verb.
+function check_named(name: string): void {
+  let found = 0;
+  for t in spellings() {
+    let prefix = "__" + t + "_";
+    if (name.starts_with(prefix)) {
+      found = typeinfo.lanes_width(t);
+      require(typeinfo.lane_builtin_width(name) == found, 2);
+      require(prefix + typeinfo.lane_builtin_verb(name) == name, 3);
+      require(typeinfo.is_lane_builtin(name), 4);
+    }
+  }
+  require(found > 0, 5);
+}
+
+function check_other(name: string): void {
+  require(typeinfo.lane_builtin_width(name) == 0, 6);
+  require(typeinfo.lane_builtin_verb(name) == "", 7);
+  require(!typeinfo.is_lane_builtin(name), 8);
+}
+
+function main(): void {
+  let names = typeinfo.lane_builtin_names();
+  require(names.len() > 0, 1);
+  for n in names {
+    check_named(n);
+  }
+  let others: string[] = ["", "__f64x2_", "__f64x2", "__f16x8_add", "__f8x16_add", "__x8x16_add", "_u8x16_add", "u8x16_add_", "__u8x16xadd", "__u8x8_add", "__alloc_i32", "__fern_box", "push"];
+  for n in others {
+    check_other(n);
+  }
+  print("lane names checked");
+}

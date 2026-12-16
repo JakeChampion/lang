@@ -406,7 +406,34 @@ function open_live_avc(window: usize, format: frame.Format, csd: nal.Config): Re
 It counts the access units before the first frame, without the low-latency fields and with them.
 The emulator check records the two counts in `metrics.json`. It does not compare them, because a decoder can give one count for the two.
 On the API 36 emulator, `c2.goldfish.h264.decoder` gave its first frame after one access unit in the two cases. It does not declare the feature.
-No measurement on a physical device is on record.
+
+### Device runs of the low-latency procedure
+
+`tests/android/video/README.md` is the procedure. Its app measures a
+hardware decoder at three frame sizes. Add one row for each size of a run.
+Put the log lines of the run under the table, with the date of the run as
+their heading.
+
+| Date | Phone and SoC | Android | Commit | Size | Decoder | `FEATURE_LowLatency` | Inputs without the fields | Inputs with the fields |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 320x240 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 1280x720 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 1920x1080 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+
+#### 2026-12-16
+
+The run used the app with a screen, `latency_screen.fern`. The screen showed these lines:
+
+```
+Android API 37
+320x240: first frame after 1 (normal), 1 (low latency). Feature: yes. Decoder: c2.qti.avc.decoder.low_latency
+1280x720: first frame after 1 (normal), 1 (low latency). Feature: yes. Decoder: c2.qti.avc.decoder.low_latency
+1920x1080: first frame after 1 (normal), 1 (low latency). Feature: yes. Decoder: c2.qti.avc.decoder.low_latency
+```
+
+With the fields, `open_preferred` selected the hardware decoder that declares `FEATURE_LowLatency`, and it gave its first frame after one access unit at each size.
+The decoder without the fields also gave its first frame after one access unit. The screen does not show its name.
+The stream of the check has no B-frames, so this run does not show the frames that a decoder holds for a stream that has them.
 
 ## Android discovery, export, and playback
 

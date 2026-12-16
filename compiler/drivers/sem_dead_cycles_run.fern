@@ -1,0 +1,62 @@
+import "../ast";
+import "../ssa";
+import "../ssasem";
+import "../semdead";
+import "../semrecords";
+import "../typeinfo";
+import "../sourcepos";
+
+function require(ok: boolean, code: i32): void {
+  if (!ok) {
+    exit(code);
+  }
+}
+
+function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
+}
+
+function binary(op: i32, result: i32, args: i32[]): ssa.SInst {
+  return ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false };
+}
+
+// A loop with two cycles of phis and copies. Only v3 and v4 read each other.
+// The return reads v6, and v6, v7 and v11 read each other in turn.
+function looped(): ssasem.Func {
+  let size = typeinfo.t_i32();
+  let flag = typeinfo.t_bool();
+  let blocks: ssa.SBlock[] = [
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0), inst(ssa.CONST_INT, 1, [], 0)], term: ssa.t_br(1) },
+    ssa.SBlock {
+      id: 1, preds: [0, 2],
+      insts: [inst(ssa.PHI, 2, [1, 5], 0), inst(ssa.PHI, 3, [1, 4], 0), inst(ssa.PHI, 6, [0, 7], 0), binary(ast.OP_LT, 8, [2, 0])],
+      term: ssa.t_brif(8, 2, 3),
+    },
+    ssa.SBlock {
+      id: 2, preds: [1],
+      insts: [inst(ssa.COPY, 4, [3], 0), inst(ssa.CONST_INT, 9, [], 1), binary(ast.OP_ADD, 5, [2, 9]), inst(ssa.COPY, 11, [6], 0), inst(ssa.COPY, 7, [11], 0)],
+      term: ssa.t_br(1),
+    },
+    ssa.SBlock { id: 3, preds: [1], insts: [binary(ast.OP_ADD, 10, [2, 6])], term: ssa.t_ret(10) },
+  ];
+  return ssasem.Func {
+    graph: ssa.SFunc { name: "looped", nparams: 1, nvals: 12, entry: 0, takes_env: false, blocks: blocks },
+    values: [size, size, size, size, size, size, size, size, flag, size, size, size], params: [size], result: size,
+    records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
+    map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(), schema_checked: false, shape_slot: false,
+  };
+}
+
+function main(): i32 {
+  let p = semdead.prune(looped());
+  require(p.removed == 2, 1);
+  let results: i32[] = [];
+  for b in p.f.graph.blocks {
+    for ins in b.insts {
+      results = results.append(ins.result);
+    }
+  }
+  require(!results.contains(3) && !results.contains(4), 2);
+  require(results.contains(2) && results.contains(5) && results.contains(6) && results.contains(7) && results.contains(11), 3);
+  return 0;
+}

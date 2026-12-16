@@ -704,22 +704,27 @@ pub function lanes_width(t: string): i32 {
 }
 
 pub function lane_builtin_width(name: string): i32 {
-  if (name.len() <= 8) {
+  if (name.len() <= 8 || name[0] != b'_' || name[1] != b'_' || name[7] != b'_') {
     return 0;
   }
-  if (__mismatch(name, 0, "__f64x2_", 0, 8) == 8) {
+  let k = name[2];
+  if (k != b'u' && k != b'i' && k != b'f') {
+    return 0;
+  }
+  if (__mismatch(name, 3, "64x2", 0, 4) == 4) {
     return 64;
   }
-  if (__mismatch(name, 0, "__f32x4_", 0, 8) == 8) {
+  if (__mismatch(name, 3, "32x4", 0, 4) == 4) {
     return 32;
   }
-  if (name[7] != b'_') {
+  if (k == b'f') {
     return 0;
   }
-  for t in integer_lane_types() {
-    if (__mismatch(name, 2, t, 0, 5) == 5) {
-      return lanes_width(t);
-    }
+  if (__mismatch(name, 3, "16x8", 0, 4) == 4) {
+    return 16;
+  }
+  if (__mismatch(name, 3, "8x16", 0, 4) == 4) {
+    return 8;
   }
   return 0;
 }

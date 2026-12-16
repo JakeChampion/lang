@@ -5773,12 +5773,22 @@ function rewrite_through(f: SFunc, flat: i32[]): SFunc {
 pub function merge_duplicates(f: SFunc, across: boolean): Formed {
   let canon = identity_repl(f.nvals);
   let n = 0;
+  // Only a costly operation merges across blocks, so that needs two of them.
+  let one_costly = false;
+  let two_costly = false;
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_I64 || ins.kind_tag == BINARY || ins.kind_tag == UNARY || ins.kind_tag == TERNARY) {
         n += 1;
       }
+      if (costly_op(ins)) {
+        two_costly = one_costly;
+        one_costly = true;
+      }
     }
+  }
+  if (across && !two_costly) {
+    return Formed { f: f, repl: [] };
   }
   let nb = n * 2 + 1;
   let head = util.minus_ones(nb);
@@ -9044,9 +9054,29 @@ function sink_loads(f: SFunc): SFunc {
 
 struct Sunk { f: SFunc, changed: boolean }
 
+// Only a load in the pure tail of a block that ends in a two-way branch can
+// move.
+function has_tail_load(f: SFunc): boolean {
+  for blk in f.blocks {
+    if (blk.term.kind_tag == TERM_BRIF) {
+      let k = blk.insts.len();
+      while (k > 0 && reads_only(blk.insts[k - 1])) {
+        k -= 1;
+        if (blk.insts[k].kind_tag == LD_AT) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 struct Readers { blocks: i32[][], pinned: boolean[] }
 
 function sink_round(f: SFunc): Sunk {
+  if (!has_tail_load(f)) {
+    return Sunk { f: f, changed: false };
+  }
   let at = block_positions(f);
   let idom = immediate_dominators(f, at);
   let entries = entry_counts(f, at);
@@ -9060,6 +9090,9 @@ function sink_round(f: SFunc): Sunk {
   let changed = false;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
+    if (blk.term.kind_tag != TERM_BRIF) {
+      continue;
+    }
     let kept: SInst[] = [];
     let tail = pure_tail(blk);
     let fl = Flow { at: at, idom: idom, entries: entries, term: blk.term };
@@ -9078,7 +9111,9 @@ function sink_round(f: SFunc): Sunk {
         changed = true;
       }
     }
-    blocks = blocks.with(bi, SBlock { ...blk, insts: kept });
+    if (kept.len() != blk.insts.len()) {
+      blocks = blocks.with(bi, SBlock { ...blk, insts: kept });
+    }
   }
   if (!changed) {
     return Sunk { f: f, changed: false };

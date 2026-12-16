@@ -22,6 +22,12 @@ function closed(): i32;
 @import("libaaudio.so", "mock_buffer_size")
 function buffer_size(): i32;
 
+@import("libaaudio.so", "mock_disconnect")
+function disconnect(): void;
+
+@import("libaaudio.so", "mock_opened")
+function opened(): i32;
+
 // The first `n` samples that the last pull gave.
 function pulled(n: i32): string {
   let out: string[] = [];
@@ -163,6 +169,42 @@ function floats(): i32 {
   return 0;
 }
 
+// The device goes away: the new stream plays what the ring holds.
+function reopened(): i32 {
+  let m = audio.buffered(48000, 2);
+  if (m.ptr == 0 as usize || m.disconnected()) {
+    return 50;
+  }
+  if (m.write([1, 2, 3, 4, 5, 6]) != 6 || !m.start() || pull(1) != 0 || pulled(2) != "1,2") {
+    return 51;
+  }
+  let before = opened();
+  disconnect();
+  if (!m.disconnected()) {
+    return 52;
+  }
+  let old = m.ptr;
+  let next = m.reopen();
+  if (closed() != 0 || opened() != before + 1 || next.ptr == 0 as usize || next.ptr == old || next.ring != m.ring) {
+    return 53;
+  }
+  if (next.disconnected() || next.rate != 48000 || next.channels != 2 || buffer_size() != 2400) {
+    return 54;
+  }
+  if (!next.start() || pull(2) != 0 || pulled(4) != "3,4,5,6") {
+    return 55;
+  }
+  next.close();
+  if (closed() != 1) {
+    return 56;
+  }
+  let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
+  if (none.disconnected() || none.reopen().ptr != 0 as usize || opened() != before + 1) {
+    return 57;
+  }
+  return 0;
+}
+
 pub function main(): i32 {
   let m = audio.buffered(48000, 2);
   if (m.ptr == 0 as usize || m.ring == 0 as usize || m.rate != 48000 || m.channels != 2) {
@@ -249,6 +291,10 @@ pub function main(): i32 {
   m.close();
   if (closed() != 1) {
     return 11;
+  }
+  let again = reopened();
+  if (again != 0) {
+    return again;
   }
   return floats();
 }
