@@ -59,6 +59,20 @@ A size that the phone cannot encode or decode gives one line with `error`.
    git rev-parse --short HEAD
    ```
 
+## With no computer
+
+`latency_screen.fern` is the same check with a screen. Build it on a
+computer one time, and send the APK to the phone:
+
+```sh
+./bin/fern -apk build/latency-check.apk -apk-package dev.fern.latencycheck \
+  -apk-label "Fern Latency Check" -apk-min-sdk 29 tests/android/video/latency_screen.fern
+```
+
+On the phone, install the APK, open the app and tap "Run the check". After
+about 20 seconds the screen shows one line for each size. Take a
+screenshot. The model of the phone is in the settings of the phone.
+
 ## The result
 
 The low-latency fields do their work when, for each size, the line with

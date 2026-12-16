@@ -129,7 +129,7 @@ function submit(decoder: video.Decoder, packet: video.Packet): Result[void, fram
   return Err(frame.Platform);
 }
 
-struct Measurement { name: string, feature: boolean, inputs: i32, held_all: boolean }
+pub struct Measurement { name: string, feature: boolean, inputs: i32, held_all: boolean }
 
 // The number of access units that the decoder takes before its first frame.
 // `held_all` is true when the decoder gives no frame for the whole stream.
@@ -158,15 +158,26 @@ pub function check(env: usize, api: i32): Result[void, frame.VideoError] {
   return check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency");
 }
 
-// Each log line starts with `label`.
-pub function check_at(env: usize, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
+// The measurement with no low-latency field, then the one with the fields.
+pub function measured(env: usize, api: i32, format: frame.Format): Result[Measurement[], frame.VideoError] {
   let packets = encode(env, api, format)?;
+  let out: Measurement[] = [];
   for low in [false, true] {
     let m = measure(env, api, format, packets, low)?;
     if (m.inputs == 0) {
       return Err(frame.Platform);
     }
-    log.warn(label + " low_latency=" + low.to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
+    out = out.append(m);
+  }
+  return Ok(out);
+}
+
+// Each log line starts with `label`.
+pub function check_at(env: usize, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
+  let ms = measured(env, api, format)?;
+  for i in 0..ms.len() {
+    let m = ms[i];
+    log.warn(label + " low_latency=" + (i == 1).to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
   }
   return Ok(());
 }
