@@ -1,0 +1,58 @@
+// A typed value beside a generic call that leaves a type parameter open
+// settles the call: an element of an array literal, or an arm of an if or
+// a match.
+
+struct El[M] {
+  kids: El[M][],
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function leaf[M](): El[M] {
+  return El { kids: [], tap: None };
+}
+
+function tapped[M](m: M): El[M] {
+  return El { kids: [], tap: Some(m) };
+}
+
+function arr[U](x: i32): U[] {
+  return [];
+}
+
+function zero[U](): U[] {
+  return [];
+}
+
+function count(e: El[Msg]): i32 {
+  match (e.tap) {
+    Some(_) => { return 1; },
+    None => { return 0; },
+  }
+}
+
+function main(): i32 {
+  let ys = [leaf(), tapped(Msg.A)];
+  print(count(ys[0]) + count(ys[1]) * 10);
+  let w: i64[] = [3000000000];
+  let a = [arr(1), w];
+  print(a[1][0] + a.len() as i64);
+  let b = [w, zero()];
+  print(b[1].len());
+  let x: u8 = 250;
+  let c = if (b.len() > 1) { zero() } else { [x] };
+  print(c.len());
+  let k = 2;
+  let d = match (k) {
+    1 => [x, x],
+    _ => arr(7),
+  };
+  print(d.len());
+  let e = d.append(5);
+  print(e[0] + 5);
+  return 0;
+}

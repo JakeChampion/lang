@@ -1,0 +1,27 @@
+// A literal beside a generic call that leaves a type parameter open does not
+// settle the call. Nor does a typed value beside a call that holds an open
+// call in an argument, or a value block with no use.
+
+function arr[U](x: i32): U[] {
+  return [];
+}
+
+function mk0[U](): U {
+  return mk0();
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let a = [mk0(), 1];
+  let b = [[1], arr(1)];
+  let x = 1;
+  let c = [[x], arr(1)];
+  let d = [id(mk0()), 3 as u8];
+  let e = if (x > 0) { mk0() } else { 1 };
+  let f = { mk0() };
+  let g = if (x > 0) { mk0() } else { mk0() };
+  return 0;
+}
