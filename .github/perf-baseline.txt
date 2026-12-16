@@ -72,7 +72,7 @@ x86_64/map_int.ir	22056211
 x86_64/map_probe_chain.text	8699
 x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
-x86_64/map_string.ir	45873963	2
+x86_64/map_string.ir	44653417	2
 x86_64/ordmap_insert.text	6510
 x86_64/ordmap_insert.ir	65249569
 x86_64/pmap_insert.text	4088
