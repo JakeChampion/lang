@@ -98,6 +98,10 @@ to mobile data, so that the phones are on different networks.
 - [ ] **Call.** While phone 1 talks, call phone 1 from a third phone. Phone 1
   stops TALKING and shows `a call or another app took the audio`. During
   the call, a press on phone 1 shows `a call or another app has the audio`.
+- [ ] **Headset.** While phone 1 talks, connect a wired or a Bluetooth
+  headset to phone 2. Phone 2 plays the voice in the headset. Remove the
+  headset. Phone 2 plays the voice on its loudspeaker. Do the same on
+  phone 1 while it talks. Phone 2 hears phone 1 after each change.
 - [ ] **Disconnect.** Tap DISCONNECT in the notification. The session ends
   on both phones.
 - [ ] **Third phone (G).** Open the app on a third phone near a connected

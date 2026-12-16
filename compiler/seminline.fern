@@ -2299,7 +2299,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
       // Every splice path must keep an owner alive through a borrowed-word call.
       if (at >= 0 && at != self && !calls_with_read_word(funcs[at], funcs, ix, words, owners)
         && (fsize + sizes[at] <= max_caller_insts() || ctors[at] && funcs[at].params.len() == 0
-        || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared))) {
+        || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared)) && contracts_agree(f, funcs[at])) {
         done += 1;
         if (straight(funcs[at])) {
           let ip = splice_in_place(f, bi, k, funcs[at]);
@@ -2566,6 +2566,19 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
     return InPlace { f: out, from: -1, to: -1 };
   }
   return InPlace { f: out, from: call.result, to: ret_vals[0] };
+}
+
+// A function has one contract for each callee name. A kernel such as
+// __fern_arr_fill_u32 takes i32 and char arrays, so a caller and its callee
+// can each have a different contract of one name.
+function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
+  for c in callee.calls {
+    let at = ssasem.find_contract_in(f.calls, c.name);
+    if (at >= 0 && !ssasem.same_contract(f.calls[at], c)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.Func {
@@ -3109,6 +3122,9 @@ function webs_gone(g: ssa.SFunc, w: Webs): boolean {
 
 function split_round(f: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite {
   let defs = defs_of(f.graph);
+  if (!any_splittable(f, defs)) {
+    return Rewrite { f: f, changed: false };
+  }
   let swap: i32[] = [];
   for v in 0..f.graph.nvals {
     swap = swap.append(-1);
@@ -3163,7 +3179,26 @@ function reads_parts(g: ssa.SFunc): boolean {
 }
 
 function splittable(f: ssasem.Func, e: Edits, v: i32): boolean {
-  let k = def_inst(e.defs, operand(e, v)).kind_tag;
+  return can_split(f, def_inst(e.defs, operand(e, v)).kind_tag, v);
+}
+
+// A round splits a read only when one of them takes apart a construction or
+// a phi. Before the round swaps a read, its operand is the copy root.
+function any_splittable(f: ssasem.Func, defs: Defs): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+        let v = ins.args[0];
+        if (can_split(f, def_inst(defs, ssa.copy_root(defs.insts, v)).kind_tag, v)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function can_split(f: ssasem.Func, k: i32, v: i32): boolean {
   if (!builds(k) && k != ssa.PHI) {
     return false;
   }

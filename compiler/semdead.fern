@@ -1,6 +1,7 @@
 import "./ssa";
 import "./ssasem";
 import "./typeinfo";
+import "./util";
 
 pub struct Pruned { f: ssasem.Func, removed: i32 }
 
@@ -64,57 +65,84 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
   return Round { g: ssa.SFunc { ...g, blocks: blocks }, removed: removed };
 }
 
+// A candidate stays dead while only dead candidates read it. A worklist
+// takes each candidate that something else reads out of the set, and then
+// the candidates that it read.
 function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
-  let dead = candidates(f, g, uses.len());
-  let changed = dead.len() > 0;
-  while (changed) {
-    changed = false;
-    let by_dead = reads_by(g, dead);
-    for v in 0..dead.len() {
+  let c = candidates(f, g, uses.len());
+  let dead = c.dead;
+  if (dead.len() == 0) {
+    return dead;
+  }
+  let by_dead = reads_by(c.insts, dead.len());
+  let work: i32[] = [];
+  for v in 0..dead.len() {
+    if (dead[v] && uses[v] != by_dead[v]) {
+      work = work.append(v);
+    }
+  }
+  while (work.len() > 0) {
+    let next: i32[] = [];
+    for v in work {
       if (dead[v] && uses[v] != by_dead[v]) {
         dead = dead.with(v, false);
-        changed = true;
+        let ins = c.insts[c.at[v]];
+        for a in ins.args {
+          by_dead = counted(by_dead, a, -1);
+          next = with_dead(next, dead, a);
+        }
+        let base = ssasem.update_base(ins);
+        by_dead = counted(by_dead, base, -1);
+        next = with_dead(next, dead, base);
       }
     }
+    work = next;
   }
   return dead;
 }
 
-function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): boolean[] {
-  let out: boolean[] = [];
+// The droppable instructions that no finalizer keeps, and for each value the
+// position of the candidate that defines it.
+struct Candidates { dead: boolean[], insts: ssa.SInst[], at: i32[] }
+
+function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
+  let c = Candidates { dead: [], insts: [], at: [] };
   for b in g.blocks {
     for ins in b.insts {
       if (droppable(ins.kind_tag) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result])) {
-        if (out.len() == 0) {
-          out = __alloc_bool(n);
+        if (c.dead.len() == 0) {
+          c = Candidates { dead: __alloc_bool(n), insts: [], at: util.minus_ones(n) };
         }
-        out = out.with(ins.result, true);
+        c = Candidates { dead: c.dead.with(ins.result, true), insts: c.insts.append(ins), at: c.at.with(ins.result, c.insts.len()) };
       }
     }
+  }
+  return c;
+}
+
+function reads_by(insts: ssa.SInst[], n: i32): i32[] {
+  let out = __alloc_i32(n);
+  for ins in insts {
+    for a in ins.args {
+      out = counted(out, a, 1);
+    }
+    out = counted(out, ssasem.update_base(ins), 1);
   }
   return out;
 }
 
-function reads_by(g: ssa.SFunc, dead: boolean[]): i32[] {
-  let out = __alloc_i32(dead.len());
-  for b in g.blocks {
-    for ins in b.insts {
-      if (droppable(ins.kind_tag) && in_range(ins.result, dead.len()) && dead[ins.result]) {
-        for a in ins.args {
-          out = counted(out, a);
-        }
-        out = counted(out, ssasem.update_base(ins));
-      }
-    }
-  }
-  return out;
-}
-
-function counted(own out: i32[], v: i32): i32[] {
+function counted(own out: i32[], v: i32, step: i32): i32[] {
   if (!in_range(v, out.len())) {
     return out;
   }
-  return out.with(v, out[v] + 1);
+  return out.with(v, out[v] + step);
+}
+
+function with_dead(own work: i32[], dead: boolean[], v: i32): i32[] {
+  if (in_range(v, dead.len()) && dead[v]) {
+    return work.append(v);
+  }
+  return work;
 }
 
 function in_range(v: i32, n: i32): boolean {
@@ -127,11 +155,11 @@ function droppable(k: i32): boolean {
 }
 
 function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boolean {
-  let k = ins.kind_tag;
-  if (k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssa.COPY && k != ssasem.array_lend() && !pure_lane_call(ins)) {
+  if (ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 0) {
     return false;
   }
-  if (ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 0) {
+  let k = ins.kind_tag;
+  if (k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssa.COPY && k != ssasem.array_lend() && !pure_lane_call(ins)) {
     return false;
   }
   return k == ssa.COPY || k == ssasem.call() || k == ssasem.array_lend() || !ssasem.has_finalizer(f, f.values[ins.result]);

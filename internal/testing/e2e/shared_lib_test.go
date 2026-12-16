@@ -903,8 +903,8 @@ static long drop(void* env, long ref) {
   int (*checked)(long,long,long) = dlsym(h,"p_checked");
   int (*void_failed)(long,long,long) = dlsym(h,"p_void_failed");
   pending = 77;
-  if (!checked(0,0,(long)env) || pending || released != 2 || secondary_released != 1) return 52;
-  if (!void_failed(0,0,(long)env) || pending || secondary_released != 2) return 53;
+  if (!checked(0,0,(long)env) || pending || released != 2 || secondary_released != 2) return 52;
+  if (!void_failed(0,0,(long)env) || pending || secondary_released != 3) return 53;
   return 42;
 }`
 	cPath := filepath.Join(dir, "loader.c")

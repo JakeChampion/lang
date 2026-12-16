@@ -111,13 +111,13 @@ compressed.
 | Use of Android and Java libraries | JNI and generated bindings, no JAR or AAR | Direct | Plugins and channels | Native modules |
 | Hot reload | No | Live Edit, limited | Yes, stateful | Fast Refresh |
 | UI model | Model, view and update | Composables | Widgets | React components |
-| Material 3 components | Colors only, few components | Full | Full | Third party |
-| Navigation | By hand | Navigation 3 | Navigator, go_router | React Navigation |
+| Material 3 components | Colors and the common components, no date picker | Full | Full | Third party |
+| Navigation | The page stack `Nav` | Navigation 3 | Navigator, go_router | React Navigation |
 | Accessibility | TalkBack tree, font scale | Semantics | Semantics | Native views |
 | Right-to-left text and shaping | Order, Arabic, Hebrew, Thai, Khmer, Myanmar, Indic, USE and Hangul shaping | Yes | Yes | Yes |
 | UI tests on the computer | Full simulator | Robolectric | Widget tests | Jest |
 | Screenshot tests | PNG of the simulator | Paparazzi, Roborazzi | Golden tests | Third party |
-| Camera, location, push | No | Yes | Plugins | Expo modules |
+| Camera, location, push | Camera and location, no push | Yes | Plugins | Expo modules |
 
 The figures for the other stacks come from their documentation and from
 the measured comparison of Software Mansion (2026). The figures for Fern
@@ -277,6 +277,39 @@ their heading.
 
 | Date | Phone | Android and patch level | Commit | StrongBox | Steps that pass | Steps not run |
 |---|---|---|---|---|---|---|
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0.0.100, patch level not recorded | 34c25fcb | No | 1, 2 | 3 to 9 |
 
-No run is recorded yet. Until one is, the TEE and StrongBox paths of the
-Keystore module and of Walkie have run on an emulator only.
+The StrongBox path of the Keystore module and the identity of Walkie have
+run on an emulator only.
+
+### 2026-12-16
+
+A person with no computer did this run with `tests/android/keystore/screen.fern`.
+The hardware features of the phone are not in the record, because
+`pm list features` needs `adb`.
+
+Step 1, the first tap after the install:
+
+```
+api 37
+restored key false open none seal ok
+plain key true open none seal ok
+strongbox key false open none provision java: android.security.keystore.StrongBoxUnavailableException: Failed to generate key
+auth key false open none seal java: javax.crypto.IllegalBlockSizeException
+```
+
+Step 2, the second tap and the third tap:
+
+```
+api 37
+restored key true open ok
+plain key true open ok
+strongbox key false open none provision java: android.security.keystore.StrongBoxUnavailableException: Failed to generate key
+auth key true open none seal java: javax.crypto.IllegalBlockSizeException
+```
+
+- The phone has no StrongBox, so the `strongbox` line is the correct
+  result.
+- The `auth` key refuses a seal with no authentication, as step 1 requires.
+  Android gives `IllegalBlockSizeException` for it. The cause, which names
+  the authentication, is not in the message.

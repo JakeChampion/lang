@@ -132,10 +132,10 @@ function has_row_at(rows: GrowRow[], ix: util.NameIndex, callee: string, param: 
   return false;
 }
 
-pub function grow_rows(callee: string, f: ssasem.Func, p: Plan, table: GrowRow[], tix: util.NameIndex): GrowRow[] {
+// The rows of the box updates of f. They do not read the table.
+function written_rows(callee: string, f: ssasem.Func, p: Plan): GrowRow[] {
   let out: GrowRow[] = [];
   let defs = p.defs;
-  let at = ssa.block_positions(f.graph);
   let seen = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -168,6 +168,20 @@ pub function grow_rows(callee: string, f: ssasem.Func, p: Plan, table: GrowRow[]
       out = with_row(out, callee, defs[root].imm, field);
     }
   }
+  return out;
+}
+
+// The rows of f against the table.
+pub function grow_rows(callee: string, f: ssasem.Func, p: Plan, table: GrowRow[], tix: util.NameIndex): GrowRow[] {
+  return call_rows(callee, f, p, ssa.block_positions(f.graph), written_rows(callee, f, p), table, tix);
+}
+
+// The written rows of f, then the rows of its calls, which read the table.
+// at holds the block positions of f.
+function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: GrowRow[], table: GrowRow[], tix: util.NameIndex): GrowRow[] {
+  let out = written;
+  let defs = p.defs;
+  let seen = __alloc_bool(f.graph.nvals);
   let partial = GrowTable { rows: table, by_callee: tix };
   for s in p.steps {
     if (s.point < 0) {
@@ -263,7 +277,18 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
   let no_names: string[] = [];
   let tix = util.name_index(no_names);
   let kix = util.name_index(keys);
-  let callers = plan_callers(kix, funcs, plans);
+  let at: i32[][] = [];
+  let written: GrowRow[][] = [];
+  for i in 0..plans.len() {
+    if (plans[i].ok) {
+      at = at.append(ssa.block_positions(funcs[i].graph));
+      written = written.append(written_rows(keys[i], funcs[i], plans[i]));
+    } else {
+      at = at.append([]);
+      written = written.append([]);
+    }
+  }
+  let callers = plan_callers(kix, funcs, plans, at);
   let dirty: boolean[] = [];
   while (dirty.len() < plans.len()) {
     dirty = dirty.append(true);
@@ -274,7 +299,7 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
     for i in 0..plans.len() {
       if (plans[i].ok && dirty[i]) {
         dirty = dirty.with(i, false);
-        for row in grow_rows(keys[i], funcs[i], plans[i], table, tix) {
+        for row in call_rows(keys[i], funcs[i], plans[i], at[i], written[i], table, tix) {
           if (!has_row_at(table, tix, row.callee, row.param, row.field)) {
             table = table.append(row);
             tix = tix.added(row.callee);
@@ -346,17 +371,16 @@ function rows_as(own out: GrowRow[], table: GrowRow[], tix: util.NameIndex, body
   return out;
 }
 
-function plan_callers(kix: util.NameIndex, funcs: ssasem.Func[], plans: Plan[]): i32[][] {
+function plan_callers(kix: util.NameIndex, funcs: ssasem.Func[], plans: Plan[], at: i32[][]): i32[][] {
   let out: i32[][] = [];
   while (out.len() < plans.len()) {
     out = out.append([]);
   }
   for i in 0..plans.len() {
     if (plans[i].ok) {
-      let at = ssa.block_positions(funcs[i].graph);
       for s in plans[i].steps {
         if (s.point >= 0) {
-          let j = kix.find(funcs[i].graph.blocks[at[s.block]].insts[s.point].str);
+          let j = kix.find(funcs[i].graph.blocks[at[i][s.block]].insts[s.point].str);
           if (j >= 0 && (out[j].len() == 0 || out[j][out[j].len() - 1] != i)) {
             out = out.with(j, out[j].append(i));
           }

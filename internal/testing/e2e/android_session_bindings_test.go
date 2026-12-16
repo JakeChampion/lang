@@ -44,7 +44,7 @@ static const char *classes[] = {"", "android/content/Context", "java/lang/ClassL
   "android/media/MediaMetadata", "android/media/session/PlaybackState"};
 enum { GET_LOADER=1, LOAD_CLASS, NEW_INSTANCE, MAIN_LOOPER, NEW_HANDLER, NEW_SESSION, SET_CALLBACK, SET_ACTIVE,
   SET_METADATA, SET_PLAYBACK, GET_TOKEN, RELEASE, NEW_STATE, SET_ACTIONS, SET_STATE, ADD_ACTION, BUILD_STATE,
-  NEW_TRACK, PUT_STRING, PUT_LONG, PUT_BITMAP, BUILD_TRACK, CREATE_BITMAP, ARGB, TO_STRING, MEMBERS };
+  NEW_TRACK, PUT_STRING, PUT_LONG, PUT_BITMAP, BUILD_TRACK, CREATE_BITMAP, ARGB, TO_STRING, GET_CAUSE, MEMBERS };
 static const struct { int class; const char *name, *sig; } members[] = { {0, "", ""},
   {C_CONTEXT, "getClassLoader", "()Ljava/lang/ClassLoader;"},
   {C_LOADER, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"},
@@ -70,7 +70,8 @@ static const struct { int class; const char *name, *sig; } members[] = { {0, "",
   {C_TRACK, "build", "()Landroid/media/MediaMetadata;"},
   {C_BITMAP, "createBitmap", "([IIILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"},
   {C_CONFIG, "ARGB_8888", "Landroid/graphics/Bitmap$Config;"},
-  {C_THROWABLE, "toString", "()Ljava/lang/String;"} };
+  {C_THROWABLE, "toString", "()Ljava/lang/String;"},
+  {C_THROWABLE, "getCause", "()Ljava/lang/Throwable;"} };
 enum { ACTIVITY=100, LOADER, LOADED, CALLBACK, LOOPER, HANDLER, SESSION, STATE_BUILDER, TRACK_BUILDER, STATE_BUILT,
   TRACK_BUILT, TOKEN, PIXELS, CONFIG, BITMAP, EXCEPTION };
 static char texts[16][80];
@@ -128,7 +129,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   case PUT_BITMAP: assert(obj == TRACK_BUILDER && !strcmp(text(args[0]), "android.media.metadata.ALBUM_ART") && args[1] == BITMAP); bitmaps++; return TRACK_BUILDER;
   case BUILD_TRACK: assert(obj == TRACK_BUILDER && strings == 3 && longs == 1 && bitmaps == 1); return TRACK_BUILT;
   case GET_TOKEN: assert(obj == SESSION); return TOKEN;
-  case TO_STRING: assert(obj == EXCEPTION); return 0;
+  case TO_STRING: case GET_CAUSE: assert(obj == EXCEPTION); return 0;
   default: abort();
   }
 }

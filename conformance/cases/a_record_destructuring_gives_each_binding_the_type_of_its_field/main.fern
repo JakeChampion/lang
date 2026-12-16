@@ -1,0 +1,60 @@
+enum Op[T] { Has(T), No }
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+struct Plain {
+  a: Op[i32],
+  b: i32,
+}
+
+function show(o: Op[i32]): void {
+  match (o) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}
+
+function make(): Pair[Op[i32], Op[i32]] {
+  return Pair { a: Op.Has(1), b: Op.No };
+}
+
+function main(): void {
+  let Plain { a, b } = Plain { a: Op.Has(2), b: 3 };
+  match (a) {
+    Op.Has(v) => {
+      print(v + b);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  let Pair { a: c, b: d } = make();
+  show(c);
+  show(d);
+  let Pair { b: e, a: f } = Pair { a: Op.Has(4), b: 2.5 };
+  match (f) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  print(e);
+  let Pair { a: g, b: h } = Pair { a: Op.Has(5), b: Op.No };
+  match (g) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}

@@ -67,6 +67,7 @@ int32_t AAudioStream_setBufferSizeInFrames(void *p, int32_t n) { checked(p); ass
 int32_t AAudioStream_requestStart(void *p) { checked(p); starts++; return mode == 4 ? -899 : 0; }
 int32_t AAudioStream_requestPause(void *p) { checked(p); pauses++; return 0; }
 int32_t AAudioStream_close(void *p) { checked(p)->closed = 1; closes++; return 0; }
+int32_t AAudioStream_getState(void *p) { checked(p); return 2; }
 int32_t AAudioStream_write(void *p, const void *buffer, int32_t frames, int64_t timeout_ns) {
     struct stream *s = checked(p);
     const int16_t *samples = buffer;
