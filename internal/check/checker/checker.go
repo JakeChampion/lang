@@ -9534,7 +9534,7 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	if _, isMutator := pureCollectionMutators[id.Name]; !isMutator {
 		return
 	}
-	c.errfCode(call.Method.FieldPos, "E055",
+	c.errfCode(id.P, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
 		call.Method.Field, call.Method.Field)
 }
