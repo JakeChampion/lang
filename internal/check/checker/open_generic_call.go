@@ -308,6 +308,7 @@ func (c *checker) finishOpenGenericCalls() {
 		oc.errUnbound(c)
 	}
 	c.openGenericCalls = nil
+	c.typedJoinLocals = nil
 }
 
 // errUnbound reports the open call. An open call held in an argument has
@@ -874,10 +875,12 @@ func joinTail(e ast.Expr) ast.Expr {
 }
 
 // An openValues holds the values of a join that leave type parameters open:
-// the calls, and the open call locals that no let or typed parameter defers.
+// the calls, the open call locals that no let or typed parameter defers, and
+// the open call locals that a let defers.
 type openValues struct {
 	calls  []*ast.Call
 	locals []*ast.Var
+	held   []*ast.Var
 }
 
 // openJoin finds the open values of a join, such as an array literal or an
@@ -898,16 +901,41 @@ func (c *checker) openJoin(values []ast.Expr, calls bool, s *scope) openValues {
 			c.joinCalls[x] = nil
 			open.calls = append(open.calls, x)
 		case *ast.Ident:
-			if decl := s.lookupVarDecl(x.Name); decl != nil && c.openGenericCalls[decl] != nil && !c.letJoins[x] {
+			if decl := s.lookupVarDecl(x.Name); decl != nil && c.openGenericCalls[decl] != nil {
 				if c.joinLocals == nil {
 					c.joinLocals = map[*ast.Ident]bool{}
 				}
 				c.joinLocals[x] = true
-				open.locals = append(open.locals, decl)
+				if c.letJoins[x] {
+					open.held = append(open.held, decl)
+				} else {
+					open.locals = append(open.locals, decl)
+				}
 			}
 		}
 	}
 	return open
+}
+
+// defaultJoinedFloatParts gives each float part of the let n its default when
+// no use fixes it, if the value of n joins an open call local beside a typed
+// value. That default settles the local through the type of n.
+func (c *checker) defaultJoinedFloatParts(n *ast.Var, s *scope) {
+	joined := false
+	ast.Walk(n.Init, func(x ast.Node) bool {
+		if id, ok := x.(*ast.Ident); ok && c.letJoins[id] && c.typedJoinLocals[s.lookupVarDecl(id.Name)] {
+			joined = true
+		}
+		return !joined
+	})
+	if !joined {
+		return
+	}
+	for _, ll := range slices.Concat(c.litNestedOf[n], c.litCompositeOf[n]) {
+		if ll.float && !ll.fixed {
+			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) {})
+		}
+	}
 }
 
 // joinExpects reports an expected type that a join takes as its type: one
@@ -924,13 +952,21 @@ func (c *checker) joinExpects(want ast.Type) bool {
 // does this when a value of the join has its own type. Otherwise each open
 // value has its E040. It is false when a value stays open.
 func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type) bool {
-	if len(open.calls) == 0 && len(open.locals) == 0 {
+	if len(open.calls) == 0 && len(open.locals) == 0 && len(open.held) == 0 {
 		return true
 	}
 	typed := result != nil && !holdsOpenCallResult(result) && slices.ContainsFunc(values, c.typedJoinValue)
 	for _, v := range values {
 		if id, ok := joinTail(v).(*ast.Ident); ok {
 			delete(c.joinLocals, id)
+		}
+	}
+	if typed {
+		for _, decl := range slices.Concat(open.locals, open.held) {
+			if c.typedJoinLocals == nil {
+				c.typedJoinLocals = map[*ast.Var]bool{}
+			}
+			c.typedJoinLocals[decl] = true
 		}
 	}
 	settled := true

@@ -1326,6 +1326,39 @@ func TestStoreSettlesAnOpenStructLiteralLocal(t *testing.T) {
 	}
 }
 
+// A named open call local joins as the same call in place does. A typed value
+// beside it settles it, and so does the default of a literal part of that
+// value. The literal part stays open until a use settles it (#20450).
+func TestNamedOpenCallJoinsAsTheCallInPlace(t *testing.T) {
+	for _, src := range []string{
+		`let o = of0(); let a = [o, of2([1])];`,
+		`let o = of0(); let a = [of2([1]), o];`,
+		`let o = of0(); let a = [o, of2([1.5])];`,
+		`let o = of0(); let a = [o, of2([1])]; let n = o.v.len() + a.len();`,
+		`let o = of0(); let a = if (true) { o } else { of2([1]) };`,
+		`let o = of0(); let a = if (true) { o } else { of2([1.5]) };`,
+		`let o = of0(); let a = if (true) { o } else { of2([1]) }; let n = get2(a) + get2(o);`,
+		`let o = of0(); let a = match (1) { 1 => o, _ => of2([1]) };`,
+		`let a = [of0(), of2([1])]; let b: Two[u8][] = a;`,
+		`let o = of0(); let a = [o, of2([1])]; let b: Two[u8][] = a;`,
+		`let o = of0(); let a = [o, Two { v: [1] }]; let b: Two[u8][] = a;`,
+		`let o = of0(); let a = [o, of2([1])]; let z: Two[u8] = o;`,
+		`let o = of0(); let a = if (true) { o } else { of2([1]) }; let b: Two[u8] = a;`,
+		`let a = match (1) { 1 => of0(), _ => of2([1]) }; let b: Two[u8] = a;`,
+		`let a = if (true) { of2([1]) } else { of0() }; let b: Two[u8] = a;`,
+		`let a = if (true) { of2([1]) } else { of2([2]) }; let b: Two[u8] = a;`,
+		`let a = if (true) { of2([1]) } else { Two { v: [2] } }; let b: Two[u8] = a;`,
+	} {
+		if err := checkTwice(t, openCallLocalDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, openCallLocalDecls+"function main(): i32 { let o = of0(); let a = [o, 1]; return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter T for of0") {
+		t.Errorf("a literal beside a named open call: want E040, got: %v", err)
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

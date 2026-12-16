@@ -46980,7 +46980,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ospent: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -49661,7 +49661,7 @@ function lit_spend_open_calls(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer 
     }
   }
   st = lit_spend_tuple_places(es, s, st);
-  if (!is_unknown(lit_open_join_want(es, s, false))) {
+  if (!is_unknown(lit_open_join_want(es, s, false)) || lit_any_typed_value(es, s)) {
     return st;
   }
   for e in es {
@@ -49702,6 +49702,94 @@ function lit_spend_tuple_places(es: ast.Expr[], s: Scope, st: LitInfer): LitInfe
     }
   }
   return st;
+}
+
+// lit_typed_value is true when e, a value of a join, has a type of its own and
+// reads no open local, such as `b` or `of2([1])`. An open local beside such a
+// value takes its type. A literal part of that type stays open until a use or
+// its default settles it.
+function lit_typed_value(e: ast.Expr, s: Scope): boolean {
+  if (lit_reads_open(e, s) || !typed_join_value(e, s)) {
+    return false;
+  }
+  let t = check_expr(e, s);
+  return lit_free(t) && !holds_any_unknown(t) && !type_contains_unknown(t) && !open_join_value(e, t, s);
+}
+
+function lit_any_typed_value(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (lit_typed_value(e, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// lit_mark_typed_joins records each open local that is a value of es beside a
+// typed value. The default of a literal part then settles the local.
+function lit_mark_typed_joins(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  let open: i32[] = [];
+  for e in es {
+    let ast.ExprIdent(id) = e else {
+      continue;
+    };
+    let k = lit_open_id(s.lookup(id.name));
+    if (k >= 0 && !util.has_i32(st.otyped, k)) {
+      open = open.append(k);
+    }
+  }
+  if (open.len() == 0 || !lit_any_typed_value(es, s)) {
+    return st;
+  }
+  return LitInfer { ...st, otyped: st.otyped.concat(open) };
+}
+
+// lit_literal_parts is true when untyped literals give a part of the type of
+// e, such as `of2([1])` or `Two { v: [1] }`. A link with the marked type of e
+// types an open local beside e, so that a later use settles both.
+function lit_literal_parts(e: ast.Expr, s: Scope): boolean {
+  return lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s) || lit_struct_of_literal_reads(e, s);
+}
+
+function lit_any_literal_parts(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (lit_literal_parts(e, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function any_open_call_value(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (open_call_type(e, s).1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// open_values tells if a value of es leaves a type parameter open, and if each
+// such value is a direct open call.
+function open_values(es: ast.Expr[], s: Scope): (boolean, boolean) {
+  let open = false;
+  for e in es {
+    if (open_call_type(e, s).1 || holds_open_element(e, s)) {
+      if (!direct_open_call(e, s)) {
+        return (true, false);
+      }
+      open = true;
+    }
+  }
+  return (open, true);
+}
+
+// open_calls_settled is true when each value of es that leaves a type
+// parameter open is a direct open call, and a typed value is beside it. That
+// value settles the calls.
+function open_calls_settled(es: ast.Expr[], s: Scope): boolean {
+  let (open, direct) = open_values(es, s);
+  return open && direct && lit_any_typed_value(es, s);
 }
 
 // untyped_value is true when the type of e comes from an untyped literal: a
@@ -52532,15 +52620,23 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 }
 
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  st = lit_open_join(a.elements, s, false, lit_settle_func_parts(a.elements, s, st));
+  st = lit_settle_func_parts(a.elements, s, st);
+  if (!lit_any_literal_parts(a.elements, s)) {
+    st = lit_open_join(a.elements, s, false, st);
+  }
   let e: ast.Expr = ast.ExprArray(a);
   let joined = array_elem_type_of(check_expr(e, s));
   let st0 = st;
-  let (elem, next, any) = lit_composite_part(a.elements[0], s, st);
+  let (elem, next, any) = lit_join_part(a.elements[0], s, st);
   st = next;
+  let open_lead = direct_open_call(a.elements[0], s);
   for i in 1..a.elements.len() {
-    let (ty, more, found) = lit_composite_part(a.elements[i], s, st);
+    let (ty, more, found) = lit_join_part(a.elements[i], s, st);
     st = more;
+    if (open_lead) {
+      any = any || found;
+      open_lead = direct_open_call(a.elements[i], s);
+    }
     if (unit_union(ty) || unit_union(elem)) {
       any = any || found;
       st = lit_type_link(elem, ty, st);
@@ -52559,7 +52655,17 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
   if (!lit_args_bound(elem)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
-  return (t_array(elem), st, any);
+  return (t_array(elem), lit_mark_typed_joins(a.elements, s, st), any);
+}
+
+// lit_join_part is lit_composite_part for a value of a join. A direct open
+// call has its result with each open type parameter unbound, so that a typed
+// value beside it binds that part.
+function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (direct_open_call(e, s)) {
+    return (open_call_type(e, s).0, st, false);
+  }
+  return lit_composite_part(e, s, st);
 }
 
 // lit_open_settled is a, where each part that is an open local takes the
@@ -52614,8 +52720,13 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   if (c.args.len() > 0 || lm.params.len() > 0 || !branches) {
     return (none, st, false);
   }
+  let bs = lambda_body_scope(lm, s);
+  let tails = value_tails(lm.body);
+  if (!open_calls_settled(tails, bs) && any_open_call_value(tails, bs)) {
+    return (none, st, false);
+  }
   let no_types: typeinfo.Type[] = [];
-  let (types, out, ok) = lit_composite_arms(lm.body, lambda_body_scope(lm, s), no_types, st);
+  let (types, out, ok) = lit_composite_arms(lm.body, bs, no_types, st);
   if (!ok || types.len() == 0) {
     return (none, st, false);
   }
@@ -52631,7 +52742,7 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   if (lit_free(whole) || lit_local_kind_mixed(types, lit_walk_first(lm, st), walked, out)) {
     return (none, st, false);
   }
-  return (whole, out, true);
+  return (whole, lit_mark_typed_joins(tails, bs, out), true);
 }
 
 // lit_local_kind_mixed is true when the link of the branches puts a float
@@ -52902,7 +53013,11 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
       if (asd.name == bsd.name && asd.args.len() == bsd.args.len()) {
         let args: typeinfo.Type[] = [];
         for i in 0..asd.args.len() {
-          args = args.append(lit_bound_args(asd.args[i], bsd.args[i]));
+          if (unbound_enum_argument(asd.args[i])) {
+            args = args.append(bsd.args[i]);
+          } else {
+            args = args.append(lit_bound_args(asd.args[i], bsd.args[i]));
+          }
         }
         return typeinfo.TypeStruct(typeinfo.TypeStruct { ...asd, args: args });
       }
@@ -53048,7 +53163,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
     return (types.append(unit), out, true);
   }
   if (!literal_only(v)) {
-    return (types, st, false);
+    return lit_composite_call(v, cur, types, st, out);
   }
   if let ast.ExprStructLit(bsl) = v {
     let (bt, bst, bparts) = lit_struct_part(bsl, cur, out);
@@ -53064,7 +53179,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
       if let typeinfo.TypeUnion(_) = plain {
         return (types.append(plain), lit_expr(v, cur, out), true);
       }
-      return (types, st, false);
+      return lit_composite_call(v, cur, types, st, out);
     }
   }
   if (!lit_composite(v)) {
@@ -53072,6 +53187,23 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
   }
   let (ty, rst, found) = lit_composite_local(v, cur, out);
   return (types.append(ty), rst, true);
+}
+
+// lit_composite_call gives the type of v, a generic call that a branch
+// yields. Literals can give a part of its type, as in `of2([1])`, and that
+// part settles at the first use. A direct open call takes the type of a typed
+// sibling.
+function lit_composite_call(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st: LitInfer, out: LitInfer): (typeinfo.Type[], LitInfer, boolean) {
+  if (lit_plain_call(v) && gcall_open_result(v, cur) || lit_call_place(v, cur)) {
+    let (ct, cst, found) = lit_call_or_field_local(v, cur, out);
+    if (found) {
+      return (types.append(ct), cst, true);
+    }
+  }
+  if (direct_open_call(v, cur)) {
+    return (types.append(open_call_type(v, cur).0), out, true);
+  }
+  return (types, st, false);
 }
 
 // lit_float_in_int is true when arg is a float literal and elem is an
@@ -53155,12 +53287,8 @@ function holds_open_element(e: ast.Expr, s: Scope): boolean {
   let ast.ExprArray(a) = e else {
     return false;
   };
-  for element in a.elements {
-    if (open_call_type(element, s).1 || holds_open_element(element, s)) {
-      return true;
-    }
-  }
-  return false;
+  let (open, direct) = open_values(a.elements, s);
+  return open && !(direct && lit_any_typed_value(a.elements, s));
 }
 
 // lit_sibling_type is the type that the element e of an array literal gives
@@ -54164,9 +54292,10 @@ function open_rewrites(st: LitInfer, own keys: LitBindingSite[], own tags: strin
 
 // lit_default_fills_call is true when open local k holds a generic call and
 // a literal default gives a part of its fill. A literal default does not
-// settle a type parameter of a call, so the local keeps its E040.
+// settle a type parameter of a call, so the local keeps its E040. A literal
+// part of a typed value beside the local does settle it.
 function lit_default_fills_call(st: LitInfer, k: i32): boolean {
-  return holds_default_literal(st.ofills[k], st) && open_call_type(st.oinits[k], st.oscopes[k]).1;
+  return !util.has_i32(st.otyped, k) && holds_default_literal(st.ofills[k], st) && open_call_type(st.oinits[k], st.oscopes[k]).1;
 }
 
 function holds_default_literal(t: typeinfo.Type, st: LitInfer): boolean {
@@ -54816,7 +54945,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ospent: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

@@ -48,7 +48,7 @@ func TestSettledNestedOpenCallSurvivesRecheck(t *testing.T) {
 // An assignment or a typed use settles an open call local after other uses.
 // Each call that read the local takes the settled type arguments in the
 // instances. A type parameter of a function is a type in its body
-// (#20435, #20436, #20443).
+// (#20435, #20436, #20443, #20450).
 func TestOpenCallLocalSettledByALaterUseSurvivesRecheck(t *testing.T) {
 	const decls = "struct Two[T] { v: T[] }\n" +
 		"function of0[T](): Two[T] { return Two { v: [] }; }\n" +
@@ -67,6 +67,9 @@ func TestOpenCallLocalSettledByALaterUseSurvivesRecheck(t *testing.T) {
 		{"let of the enclosing type parameter", "function kept[V](): Two[V] { let p: Two[V] = of2(none()); return p; }\n" +
 			"function outer[W](): Two[W] { return kept(); }\n" +
 			"function main(): i32 { let p: Two[i64] = outer(); return p.v.len(); }\n"},
+		{"named open call beside a typed value", "function main(): i32 { let o = of0(); let a = [o, of2([1])]; return o.v.len() + a.len(); }\n"},
+		{"literal part of a typed value settled by a later let", "function main(): i32 { let a = [of0(), of2([1])]; let b: Two[u8][] = a; return b.len(); }\n"},
+		{"if of a named open call settled by a later let", "function main(): i32 { let o = of0(); let a = if (true) { o } else { of2([1]) }; let b: Two[u8] = a; return b.v.len(); }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := decls + tc.src

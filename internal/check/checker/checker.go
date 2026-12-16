@@ -6125,6 +6125,9 @@ type checker struct {
 	// the open call of each one that does.
 	joinCalls  map[*ast.Call]*openCall
 	joinLocals map[*ast.Ident]bool
+	// typedJoinLocals holds the open call locals that a join puts beside a
+	// typed value. The default of a literal part of that value settles them.
+	typedJoinLocals map[*ast.Var]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls          map[*ast.Call]*openCall
@@ -11080,6 +11083,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if unannotated {
 			c.beginLitNestedLocal(n, s)
+			c.defaultJoinedFloatParts(n, s)
 		}
 		if unannotated {
 			c.beginOpenEnumLocal(n, s)

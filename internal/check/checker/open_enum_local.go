@@ -145,8 +145,9 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	if s == nil {
 		return
 	}
-	// The default of a literal is no use. The E040 of an open call stays.
-	if c.litDefaulting && c.openGenericCalls[decl] != nil {
+	// The default of a literal beside the local is no use. The E040 of an
+	// open call stays.
+	if c.litDefaulting && c.openGenericCalls[decl] != nil && !c.typedJoinLocals[decl] {
 		return
 	}
 	filled, ok := c.fillOpenEnums(decl.Type, hint)

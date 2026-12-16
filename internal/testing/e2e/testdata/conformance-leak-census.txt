@@ -131,6 +131,7 @@ a_method_result_takes_no_loan_of_its_owned_argument  0
 a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
 a_module_names_variants_its_imports_reach            0
+a_named_open_call_joins_as_the_call_in_place 0
 a_nested_part_follows_the_composite_it_reads         0
 a_nested_struct_literal_follows_its_local            0
 a_nested_value_is_a_branch_of_its_value              0
