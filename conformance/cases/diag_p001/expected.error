@@ -1,1 +1,2 @@
-expected ";", got "}"
+main.fern:7:1: error[P001]: expected ";", got "}"
+main.fern:10:15: error[P001]: expected an expression, got ";"

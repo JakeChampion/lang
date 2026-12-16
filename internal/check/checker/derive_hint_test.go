@@ -175,6 +175,20 @@ function main(): i32 {
 	}
 }
 
+// No module can implement Display for a Map, so the hint names no derive.
+func TestPrintOfMapHintNamesNoDerive(t *testing.T) {
+	err := checkModuleSource(t, `import "core/map";
+function main(): i32 {
+    let m: Map[i32, i32] = Map { 1: 2 };
+    print(m);
+    return 0;
+}`)
+	const want = "Map[i32, i32] does not implement `Display` — Map[i32, i32] cannot implement `Display`: convert its parts to strings first"
+	if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "@derive") {
+		t.Errorf("want %q, got: %v", want, err)
+	}
+}
+
 func TestMapKeyFallbackHintNamesQualifiedDerive(t *testing.T) {
 	err := checkModuleSource(t, `import "core/map";
 function main(): i32 {
