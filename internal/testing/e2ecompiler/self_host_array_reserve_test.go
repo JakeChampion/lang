@@ -3,7 +3,6 @@ package e2ecompiler
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -41,7 +40,7 @@ function main(): i32 {
       records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [],
       shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [] };
     let checked = ssasem.analyze(f);
-    if (checked.ok != (row < 2 || row >= 7 || row == 5 && COUNTED)) { print(checked.why); return row + 1; }
+    if (checked.ok != (row < 2 || row >= 7 || row == 5)) { print(checked.why); return row + 1; }
     row = row + 1;
   }
   return 0;
@@ -51,15 +50,15 @@ function main(): i32 {
 			gcc, runner := x86_64Tooling(t)
 			dir := t.TempDir()
 			copySelfHostDriver(t, dir, "ssasem.fern")
+			// Both admit counted elements: a reservation makes an empty array, and a
+			// fill kernel writes each element of a zeroed array.
 			program := strings.ReplaceAll(src, "ssasem.array_reserve()", "ssasem."+operation+"()")
-			// A reservation makes an empty array, so it also admits counted elements.
-			program = strings.ReplaceAll(program, "COUNTED", strconv.FormatBool(operation == "array_reserve"))
 			if err := os.WriteFile(filepath.Join(dir, "reserve-admission.fern"), []byte(program), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			bin := buildSelfHostBin(t, gcc, dir, "reserve-admission.fern", "reserve-admission")
 			if out, err := runX86_64Bin(runner, bin).CombinedOutput(); err != nil {
-				t.Fatalf("scalar allocation admission: %v\n%s", err, out)
+				t.Fatalf("allocation admission: %v\n%s", err, out)
 			}
 		})
 	}

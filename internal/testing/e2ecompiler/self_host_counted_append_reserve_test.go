@@ -42,6 +42,11 @@ const countedAppendProgram = `
   for i in 0..n { out = out.append(row); }
   return out;
 }
+@noinline function fresh_rows(n: i32): i32[][] {
+  let out: i32[][] = [];
+  for i in 0..n { out = out.append([i]); }
+  return out;
+}
 struct Tag { name: string, n: i32 }
 @noinline function tags(tag: Tag, n: i32): Tag[] {
   let out: Tag[] = [];
@@ -163,6 +168,8 @@ function main(): i32 {
   let rows = shared_rows(row, 96000);
   print(__heap_alloc_count() - rows_before);
   if (rows.len() != 96000 || rows[0][0] != 4 || rows[95999][2] != 6) { return 19; }
+  let fresh = fresh_rows(30);
+  if (fresh.len() != 30 || fresh[29][0] != 29) { return 19; }
   let ts = tags(Tag { name: "t", n: 7 }, 20);
   if (ts.len() != 20 || ts[19].name != "t" || ts[19].n != 7) { return 20; }
   for i in 0..96000 {
@@ -246,10 +253,17 @@ func TestSelfHostCountedAppendReserveReport(t *testing.T) {
 		}
 	}
 	lines := strings.Split(text, "\n")
-	for _, name := range []string{"branched", "running", "words", "shared_rows", "tags"} {
+	for _, name := range []string{"branched", "running", "words", "fresh_rows"} {
 		at := slices.Index(lines, name+": counted append capacity")
 		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=reserved") {
 			t.Errorf("%s is not reserved:\n%s", name, text)
+		}
+	}
+	// One shared reference for each element is a fill, not a reservation.
+	for _, name := range []string{"shared_rows", "tags"} {
+		at := slices.Index(lines, name+": counted append capacity")
+		if at < 0 || at+1 >= len(lines) || !strings.Contains(lines[at+1], "reason=reference-filled") {
+			t.Errorf("%s is not reference-filled:\n%s", name, text)
 		}
 	}
 	for _, name := range []string{"extended", "merged"} {
