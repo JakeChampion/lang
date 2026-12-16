@@ -181,7 +181,39 @@ function thrown_part(e: usize): Result[void, jni.JavaError] {
   let after = integers.parse_int(e, "7")?;
   integers.release(e);
   log.warn("jnibind: thrown " + thrown + " then " + after.to_string());
+  log.warn("jnibind: caused " + caused(e));
   return Ok(());
+}
+
+// A new exception of the class `name`, with the message `text` and the
+// cause `cause`.
+function throwable(e: usize, name: string, text: string, cause: usize): usize {
+  let class = jni.find_class(e, name);
+  let message = jni.new_string(e, text);
+  let args = jni.jvalues([message, cause]);
+  let made = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
+  jni.free_buffer(args);
+  jni.delete_local_ref(e, message);
+  jni.delete_local_ref(e, class);
+  return made;
+}
+
+// The message of an exception has its causes. The exception has a cause
+// that has a cause, and the message of the first cause has the text of the
+// second one.
+function caused(e: usize): string {
+  let inner = throwable(e, "java/lang/IllegalArgumentException", "fern inner", 0 as usize);
+  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner);
+  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle);
+  jni.throw(e, outer);
+  let text = match (jni.check(e)) {
+    Ok(_) => "no error",
+    Err(err) => err.message(),
+  };
+  jni.delete_local_ref(e, inner);
+  jni.delete_local_ref(e, middle);
+  jni.delete_local_ref(e, outer);
+  return text;
 }
 
 // Use the device provider, including its random IV and authentication check.
