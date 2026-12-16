@@ -199,8 +199,8 @@ func TestSelfHostDeclNamesGateRawPathsX86_64(t *testing.T) {
 			{"keyword-const", "const use: i32 = 1;\nfunction main(): i32 { return 0; }\n", "expected a name, got \"use\" (1:7)"},
 			{"pathless-import", "import;\nfunction main(): i32 { return 0; }\n", "malformed import: its path could not be read (1:7)"},
 			// The parser diagnoses the retired declaration before checking its name.
-			{"keyword-alias", "type match = i32;\nfunction main(): i32 { return 0; }\n", "error[P001]: at top level: `type` declares nothing"},
-			{"numeric-alias-name", "type 123 = i32;\nfunction main(): i32 { return 0; }\n", "error[P001]: at top level: `type` declares nothing"},
+			{"keyword-alias", "type match = i32;\nfunction main(): i32 { return 0; }\n", "error[P001]: `type` declares nothing"},
+			{"numeric-alias-name", "type 123 = i32;\nfunction main(): i32 { return 0; }\n", "error[P001]: `type` declares nothing"},
 		} {
 			mainPath := writeTemp(t, stage, tc.name+".fern", []byte(tc.src))
 			for _, args := range ld.modes {

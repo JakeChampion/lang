@@ -1,1 +1,1 @@
-introduces a named declaration
+main.fern:7:13: error[P006]: `function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`
