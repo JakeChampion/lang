@@ -9170,6 +9170,9 @@ pub function elem_type_ref(t: TypeRef): TypeRef {
 }
 
 pub function top_arrow_at(s: string): i32 {
+  if (!s.contains("=>")) {
+    return -1;
+  }
   let depth = 0;
   for i in 0..s.len() {
     if (s[i] == b'[' || s[i] == b'(') {
