@@ -142,7 +142,7 @@ profile/x86-64-linux/enum_match.minimal.ir	13275096
 profile/x86-64-linux/enum_match.safe.bytes	5312
 profile/x86-64-linux/enum_match.safe.emit	1088
 profile/x86-64-linux/enum_match.safe.ir	13275096
-profile/x86-64-linux/http_hello.diagnostic.bytes	197928
+profile/x86-64-linux/http_hello.diagnostic.bytes	195928
 profile/x86-64-linux/http_hello.diagnostic.emit	22810
 profile/x86-64-linux/http_hello.diagnostic.ir	71310056
 profile/x86-64-linux/http_hello.hardened.bytes	87280
