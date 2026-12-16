@@ -283,7 +283,10 @@ Mac comes first, because CI can test it today.
    record.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
-   USB HID usage. Two fingers scroll or click the secondary button. A tap
+   USB HID usage. Two fingers scroll or click the secondary button, and
+   two fingers that move apart or together change the zoom of the view. A
+   tap of four fingers changes to a trackpad mode, where a finger moves
+   the pointer from its position with no button down. A tap
    of three fingers shows the keyboard of the phone. Each change of its
    text goes to the host as Backspace keys and text. Host tests and the
    emulator lane check it. The emulator lane does not type with the
