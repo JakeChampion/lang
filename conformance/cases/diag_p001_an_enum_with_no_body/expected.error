@@ -1,0 +1,2 @@
+main.fern:3:1: error[P001]:
+expected "{", got "function"

@@ -41,6 +41,7 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	}
 	p := &parser{tokens: tokens, ctx: ctx, constNames: scanConstNames(tokens)}
 	prog := p.parseProgram()
+	p.errors = endOfInput(tokens, p.errors)
 	prog.Comments = comments
 	prog.BlankLines = blankLineNumbers(src)
 	prog.TypeRefs = p.typeRefs
@@ -53,6 +54,57 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	}
 	elideLenBoundedChecks(prog)
 	return prog, nil
+}
+
+// endOfInput gives an input that ends inside a bracket one error at its end:
+// the one that names the innermost open bracket.
+func endOfInput(tokens []lexer.Token, errs []error) []error {
+	if len(tokens) == 0 || tokens[len(tokens)-1].Kind != lexer.EOF {
+		return errs
+	}
+	open := innermostOpen(tokens)
+	if open < 0 {
+		return errs
+	}
+	end := tokens[len(tokens)-1].Pos
+	var kept []error
+	for _, err := range errs {
+		if pe, ok := err.(*Error); ok && pe.Pos == end {
+			continue
+		}
+		kept = append(kept, err)
+	}
+	o := tokens[open]
+	closer := map[string]string{"(": ")", "[": "]", "{": "}"}[o.Text]
+	return append(kept, &Error{Pos: end, ErrCode: "P001", Msg: fmt.Sprintf("expected %q before the end of the input, to close the %q at %d:%d", closer, o.Text, o.Pos.Line, o.Pos.Col)})
+}
+
+// innermostOpen gives the index of the last bracket that no bracket of its
+// kind closes, or -1.
+func innermostOpen(tokens []lexer.Token) int {
+	opens := map[string][]int{}
+	openerOf := map[string]string{")": "(", "]": "[", "}": "{"}
+	for i, t := range tokens {
+		if t.Kind != lexer.Punct {
+			continue
+		}
+		switch t.Text {
+		case "(", "[", "{":
+			opens[t.Text] = append(opens[t.Text], i)
+		case ")", "]", "}":
+			o := openerOf[t.Text]
+			if n := len(opens[o]); n > 0 {
+				opens[o] = opens[o][:n-1]
+			}
+		}
+	}
+	open := -1
+	for _, stack := range opens {
+		for _, i := range stack {
+			open = max(open, i)
+		}
+	}
+	return open
 }
 
 func scanConstNames(tokens []lexer.Token) map[string]bool {
