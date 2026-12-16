@@ -6036,7 +6036,7 @@ function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, dest: typein
   }
   if (sig.all_type_params.len() > 0 && is_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
     let (rtv, rtv_bound) = ret_typevar_arg_type(sig, c, s);
-    if (rtv_bound) {
+    if (rtv_bound && !mentions_foreign_type_variable(rtv, s)) {
       return rtv;
     }
   }
@@ -6097,7 +6097,7 @@ function open_params_at(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: S
   if (c.type_args.len() > 0) {
     return out;
   }
-  let bound = bn;
+  let bound = closed_bindings(bn, bt, s);
   if (!is_unknown(dest)) {
     let no_types: typeinfo.Type[] = [];
     let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), [], no_types);
@@ -6727,15 +6727,22 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
 // leaves_open reports an argument whose type has an open enum argument at
 // each place where the parameter type r names tp, as `Ok(2)` has for the
 // error type of a Result. An open enum local such as `let o = None;` has a
-// bare enum type, which leaves each argument open.
+// bare enum type, which leaves each argument open. Outside the reporting
+// walk, an open call argument gives a type parameter of its own callee, and
+// that leaves tp open too.
 function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): boolean {
   let at = check_expr(e, s);
-  if (!holds_unbound_argument(at) && !holds_open_enum(at, s)) {
+  let open_call_arg = false;
+  if let ast.ExprCall(_) = e {
+    open_call_arg = !s.reporting && mentions_foreign_type_variable(at, s);
+  }
+  if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_call_arg) {
     return false;
   }
   let no_types: typeinfo.Type[] = [];
-  let (bound, _) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
-  return util.index_of_str(bound, tp) < 0;
+  let (bound, types) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
+  let k = util.index_of_str(bound, tp);
+  return k < 0 || open_call_arg && mentions_foreign_type_variable(types[k], s);
 }
 
 function holds_unbound_argument(t: typeinfo.Type): boolean {
@@ -8322,7 +8329,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         if (is_unknown(declared)) {
           return CheckResult { scope: s.bind(v.name, declared), ty: declared };
         }
-        if (!init_fits(v.init, t, declared, init_scope)) {
+        if (!init_fits(v.init, type_at(v.init, declared, init_scope), declared, init_scope)) {
           let err = t_unknown("var `" + v.name + "`: init type doesn't match annotation `" + v.type_name + "`");
           return CheckResult { scope: s.bind(v.name, declared), ty: err };
         }
@@ -20129,7 +20136,7 @@ function nominal_name(t: typeinfo.Type): string {
 // The type of the receiver of a method call whose result goes to dest.
 function receiver_type_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let plain = check_expr(fa.obj, s);
-  if (!open_call(plain)) {
+  if (!open_call(plain) && !mentions_foreign_type_variable(plain, s)) {
     return plain;
   }
   return type_at(fa.obj, receiver_dest(c, fa, plain, dest, s), s);

@@ -1,0 +1,38 @@
+// The written type of a `let` is the destination of its value. Through the
+// receiver of a method call, it binds the type parameter that `of2([])`
+// leaves open, also inside the argument of another generic call.
+
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function (t: Two[T]) first(): T {
+  return t.v[0];
+}
+
+function (t: Two[T]) all(): T[] {
+  return t.v;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let x: u8 = of2([200]).first();
+  let y: u8 = id(of2([7]).first());
+  let e: u8[] = of2([]).all();
+  let f: u8[] = id(of2([]).all());
+  print(x);
+  print(y);
+  print(e.len());
+  print(f.len());
+  if (e.len() > 0) {
+    let z: u8 = of2([]).first();
+    print(z);
+  }
+}
