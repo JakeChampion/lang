@@ -269,8 +269,7 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 			"error[P001]: expected an expression, got \";\" (3:16)\n" +
 				"error[P001]: expected an expression, got \"@\" (4:16)\n" +
 				"error[P001]: expected \"{\", got \")\" (8:11)\n" +
-				"error[P001]: expected \"function\", got \"let\" (1:1)\n" +
-				"error[P001]: expected \"function\", got \"return\" (9:3)"},
+				"error[P001]: expected \"function\", got \"let\" (1:1)"},
 		{"missing-comma-between-expression-arms",
 			"function main(): void {\n  let y = match (1) {\n    1 => \"one\"\n    _ => \"other\",\n  };\n  print(y);\n}\n",
 			"error[P001]: expected \",\", got \"_\" (4:5)"},

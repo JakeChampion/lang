@@ -808,30 +808,21 @@ func (p *parser) skipParenthesized() {
 	}
 }
 
-// skipAnonymousFunction moves past a retired `function (...) R { ... }`
-// expression, so that recovery resumes after its body.
-func (p *parser) skipAnonymousFunction() {
-	p.advance()
-	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "{") && !p.match(lexer.Punct, ";") && !p.match(lexer.Punct, "}") {
-		if p.match(lexer.Punct, "(") {
-			p.skipParenthesized()
-			continue
-		}
-		p.advance()
-	}
-	if p.match(lexer.Punct, "{") {
-		p.skipBraced()
-	}
-}
-
+// syncToStmt skips a braced block in the bad statement as one unit, so the
+// block's `;` and `}` do not end the statement or the block around it.
 func (p *parser) syncToStmt() {
+	depth := 0
 	for !p.match(lexer.EOF, "") {
-		if p.match(lexer.Punct, ";") {
+		switch {
+		case depth == 0 && p.match(lexer.Punct, ";"):
 			p.advance()
 			return
-		}
-		if p.match(lexer.Punct, "}") {
+		case depth == 0 && p.match(lexer.Punct, "}"):
 			return
+		case p.match(lexer.Punct, "{"):
+			depth++
+		case p.match(lexer.Punct, "}"):
+			depth--
 		}
 		p.advance()
 	}
@@ -5789,10 +5780,8 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 		case "match":
 			return p.parseMatchExpr()
 		case "function":
-			err := p.errorfCode(t.Pos, "P006",
+			return nil, p.errorfCode(t.Pos, "P006",
 				"`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`")
-			p.skipAnonymousFunction()
-			return nil, err
 		}
 		if isTypeKeyword(t.Text) &&
 			p.i+1 < len(p.tokens) &&

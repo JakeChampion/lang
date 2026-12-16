@@ -4581,135 +4581,133 @@ function parse_unknown_error(f: ast.Fault, line: i32, col: i32): util.Diag {
   return util.Diag { related: [], length: 0, code: f.code, message: f.message, line: line, col: col, fix: None };
 }
 
-function unknown_error_stmt_at(st: ast.Stmt, own errs: util.Diag[]): util.Diag[] {
+function unknown_error_stmt_at(st: ast.Stmt, own a: util.Diag[]): util.Diag[] {
   match (st) {
     ast.StmtReturn(_) => {
-      return errs;
+      return a;
     },
     ast.StmtUnknown(u) => {
       if (u.fault.code.len() == 0) {
-        return errs;
+        return a;
       }
-      return errs.append(parse_unknown_error(u.fault, u.line, u.col));
+      return a.append(parse_unknown_error(u.fault, u.line, u.col));
     },
     ast.StmtDefer(_) => {
-      return errs;
+      return a;
     },
     ast.StmtVar(_) => {
-      return errs;
+      return a;
     },
     ast.StmtExpr(_) => {
-      return errs;
+      return a;
     },
     ast.StmtIf(_) => {
-      return errs;
+      return a;
     },
     ast.StmtWhile(_) => {
-      return errs;
+      return a;
     },
     ast.StmtAssign(_) => {
-      return errs;
+      return a;
     },
     ast.StmtMatch(_) => {
-      return errs;
+      return a;
     },
     ast.StmtFor(_) => {
-      return errs;
+      return a;
     },
     ast.StmtBreak(_) => {
-      return errs;
+      return a;
     },
     ast.StmtContinue(_) => {
-      return errs;
+      return a;
     }
   }
 }
 
-function unknown_error_expr_at(e: ast.Expr, own errs: util.Diag[]): util.Diag[] {
+function unknown_error_expr_at(e: ast.Expr, own a: util.Diag[]): util.Diag[] {
   match (e) {
     ast.ExprBytes(_) => {
-      return errs;
+      return a;
     },
     ast.ExprUnknown(u) => {
       if (u.fault.code.len() == 0) {
-        return errs;
+        return a;
       }
-      return errs.append(parse_unknown_error(u.fault, u.line, u.col));
+      return a.append(parse_unknown_error(u.fault, u.line, u.col));
     },
     ast.ExprIdent(_) => {
-      return errs;
+      return a;
     },
     ast.ExprNumber(_) => {
-      return errs;
+      return a;
     },
     ast.ExprString(_) => {
-      return errs;
+      return a;
     },
     ast.ExprBool(_) => {
-      return errs;
+      return a;
     },
     ast.ExprBinary(_) => {
-      return errs;
+      return a;
     },
     ast.ExprUnary(_) => {
-      return errs;
+      return a;
     },
     ast.ExprCall(_) => {
-      return errs;
+      return a;
     },
     ast.ExprArray(_) => {
-      return errs;
+      return a;
     },
     ast.ExprTuple(_) => {
-      return errs;
+      return a;
     },
     ast.ExprMapLit(_) => {
-      return errs;
+      return a;
     },
     ast.ExprFString(_) => {
-      return errs;
+      return a;
     },
     ast.ExprIndex(_) => {
-      return errs;
+      return a;
     },
     ast.ExprSlice(_) => {
-      return errs;
+      return a;
     },
     ast.ExprStructLit(_) => {
-      return errs;
+      return a;
     },
     ast.ExprFieldAccess(_) => {
-      return errs;
+      return a;
     },
     ast.ExprLambda(_) => {
-      return errs;
+      return a;
     },
     ast.ExprZero(_) => {
-      return errs;
+      return a;
     }
   }
 }
 
-function unknown_errors_stmts(stmts: ast.Stmt[], own errs: util.Diag[]): util.Diag[] {
+function unknown_errors_stmts(stmts: ast.Stmt[], errs: util.Diag[]): util.Diag[] {
   for st in stmts {
     errs = astwalk.fold_stmt_nodes(st, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
   }
   return errs;
 }
 
-function unknown_errors_expr(e: ast.Expr, own errs: util.Diag[]): util.Diag[] {
-  return astwalk.fold_expr_nodes(e, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
-}
-
 pub function parse_unknown_errors_module(mod: parser.Module): util.Diag[] {
   let errs: util.Diag[] = [];
-  for fd in mod.funcs {
-    for pd in fd.params {
-      if (pd.has_default) {
-        errs = unknown_errors_expr(pd.default_value, errs);
+  for fi in 0..mod.funcs.len() {
+    let pi = 0;
+    while (pi < mod.funcs[fi].params.len()) {
+      if (mod.funcs[fi].params[pi].has_default) {
+        errs = astwalk.fold_expr_nodes(mod.funcs[fi].params[pi].default_value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
       }
+      pi += 1;
     }
-    errs = unknown_errors_stmts(fd.body, errs);
+    errs = unknown_errors_stmts(mod.funcs[fi].body, errs);
   }
   return unknown_errors_stmts(mod.faults, errs);
 }
@@ -5092,7 +5090,7 @@ function map_chain_check_expr(e: ast.Expr, errs: util.Diag[]): util.Diag[] {
                     + " unannotated " + mroot + "() chain it is called on — the"
                     + " ctor's key/value types are not inferable through a method"
                     + " chain; bind it first (let m: Map[K, V] = " + mroot + "(n))",
-                  line: 0, col: 0,
+                  line: fa.line, col: fa.col,
                   fix: None,
                 });
               }

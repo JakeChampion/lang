@@ -891,7 +891,7 @@ function punct_fault(text: string): ast.Fault {
 }
 
 function lex_fault(e: lexer.TokError): ast.Fault {
-  return coded_fault(e.code, e.msg);
+  return ast.Fault { mark: "", code: e.code, message: e.msg };
 }
 
 function nest_fault(): ast.Fault {
@@ -4764,14 +4764,22 @@ function (p: Par) after_stmt_end(): boolean {
 }
 
 // sync_to_stmt moves past the rest of a statement that stopped at a fault:
-// to the token after the next ";", or to the next "}".
+// to the token after the next ";", or to the next "}". A braced block in the
+// bad statement is skipped as one unit.
 function sync_to_stmt(p: Par): Par {
   while (!p.at_end()) {
-    if (p.peek_punct() == ";") {
+    let pc = p.peek_punct();
+    if (pc == ";") {
       return p.advance();
     }
-    if (p.peek_punct() == "}") {
+    if (pc == "}") {
       return p;
+    }
+    if (pc == "{") {
+      if (p.tables.closers[p.pos] < 0) {
+        return Par { ...p, pos: p.tables.closers.len() - 1 };
+      }
+      p = Par { ...p, pos: p.tables.closers[p.pos] };
     }
     p = p.advance();
   }

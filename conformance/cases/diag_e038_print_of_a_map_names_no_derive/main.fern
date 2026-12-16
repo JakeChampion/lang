@@ -1,0 +1,8 @@
+// No module can implement Display for a Map, so the hint names no derive.
+import "core/map";
+
+function main(): i32 {
+  let m: Map[i32, i32] = Map { 1: 2 };
+  print(m);
+  return 0;
+}

@@ -48,14 +48,14 @@ function verify_provided_module(merged: parser.Module, target: string): i32 {
   let probs: irverify.Problem[] = [];
   let calls = 0;
   let cov = irverifystack.coverage_new();
-  let pops = ir.pops_by_kind();
+  let stack_tab = irverifystack.stack_table(ir.pops_by_kind());
   for k in 0..names.len() {
     let r = irverifyprovided.verify_provided_fn(names[k], bodies[k], ix);
     calls += r.calls;
     for p in r.problems {
       probs = probs.append(p);
     }
-    cov = irverifystack.coverage_add(cov, names[k], irverifystack.verify_stack_fn(names[k], bodies[k], pops).bail);
+    cov = irverifystack.coverage_add(cov, names[k], irverifystack.verify_stack_fn(names[k], bodies[k], stack_tab).bail);
   }
   let checked = names.len();
   let tally: string = "checked " + util.i32_to_string(checked) + " functions, "

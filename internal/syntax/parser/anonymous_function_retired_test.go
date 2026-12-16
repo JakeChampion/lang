@@ -34,11 +34,27 @@ function main(): i32 { return g(function (x: i32): i32 { return x + 1; }); }`,
 			t.Errorf("want code P006, got %q: %v", got, err)
 		}
 		if es, ok := err.(diag.Errors); ok && len(es) != 1 {
-			t.Errorf("want only the P006, got %d faults: %v", len(es), err)
+			t.Errorf("want one diagnostic for the one fault, got %d: %v", len(es), err)
 		}
 		if !strings.Contains(err.Error(), "=>") {
 			t.Errorf("the diagnostic should name the arrow form that replaced it, got: %v", err)
 		}
+	}
+}
+
+func TestRecoveryAfterAnonymousFunctionKeepsTheRestOfTheBody(t *testing.T) {
+	prog, err := Parse(`function main(): i32 {
+	let f = function (a: i32): i32 { return a; };
+	let g = ;
+	return 0;
+}
+function after(): i32 { return 1; }`)
+	es, ok := err.(diag.Errors)
+	if !ok || len(es) != 2 || firstCode(es[0]) != "P006" || firstCode(es[1]) != "P001" {
+		t.Fatalf("want P006 then the P001 of the next statement, got: %v", err)
+	}
+	if len(prog.Funcs) != 2 || len(prog.Funcs[0].Body.Stmts) != 1 {
+		t.Errorf("want main with its return statement, then after, got %d functions", len(prog.Funcs))
 	}
 }
 

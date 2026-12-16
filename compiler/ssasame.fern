@@ -165,6 +165,7 @@ function round(f: ssa.SFunc): ssa.Threading {
     }
   }
   let dom = ssadeps.dominates_at(f, at);
+  let uses: i32[] = [];
   for p in tests {
     let first = first_at(f, at, defs, p);
     if (first.p < 0) {
@@ -179,7 +180,14 @@ function round(f: ssa.SFunc): ssa.Threading {
       if (side >= 0) {
         return ssa.Threading { f: reachable(below(f, dom, first, b, picked(first, again, f.blocks[b].term, side))), changed: true };
       }
-      let joined = at_join(f, at, defs, dom, first, b, again);
+      let jb = f.blocks[b];
+      if (jb.preds.len() != 2 || jb.id == f.entry) {
+        continue;
+      }
+      if (uses.len() < f.nvals) {
+        uses = ssa.use_counts(f);
+      }
+      let joined = at_join(f, at, defs, dom, first, b, again, uses);
       if (joined.changed) {
         return joined;
       }
@@ -247,13 +255,12 @@ function only_tests(b: ssa.SBlock, uses: i32[]): boolean {
   return true;
 }
 
-// The join at j ends in the test `again`. Its two predecessors are on the two
-// sides of `first`. `side` is the position of the target that only jumps to
-// `rest`, the other target.
-function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, first: First, j: i32, again: Test): ssa.Threading {
+// The join at j ends in the test `again`. It has two predecessors, on the two
+// sides of `first`. `uses` is the use count of each value of f.
+function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, first: First, j: i32, again: Test, uses: i32[]): ssa.Threading {
   let same = ssa.Threading { f: f, changed: false };
   let jb = f.blocks[j];
-  if (jb.preds.len() != 2 || jb.id == f.entry || !only_tests(jb, ssa.use_counts(f))) {
+  if (!only_tests(jb, uses)) {
     return same;
   }
   let a = ssa.position_of(at, jb.preds[0]);
