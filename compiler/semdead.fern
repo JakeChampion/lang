@@ -127,11 +127,11 @@ function droppable(k: i32): boolean {
 }
 
 function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boolean {
-  let k = ins.kind_tag;
-  if (k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssa.COPY && k != ssasem.array_lend() && !pure_lane_call(ins)) {
+  if (ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 0) {
     return false;
   }
-  if (ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 0) {
+  let k = ins.kind_tag;
+  if (k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssa.COPY && k != ssasem.array_lend() && !pure_lane_call(ins)) {
     return false;
   }
   return k == ssa.COPY || k == ssasem.call() || k == ssasem.array_lend() || !ssasem.has_finalizer(f, f.values[ins.result]);
