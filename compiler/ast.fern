@@ -45,11 +45,11 @@ pub struct ExprStructLit { type_name: string, field_names: string[], field_lines
 pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: boolean, display: boolean }
 
 // A parse error, or a mark where the parser has no node. A mark has no
-// code. A scoped error names the function it is in.
-pub struct Fault { mark: string, code: string, message: string, scoped: boolean }
+// code.
+pub struct Fault { mark: string, code: string, message: string }
 
 pub function fault_mark(name: string): Fault {
-  return Fault { mark: name, code: "", message: "", scoped: false };
+  return Fault { mark: name, code: "", message: "" };
 }
 
 // The message of an error, or the name of a mark.

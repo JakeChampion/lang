@@ -36,11 +36,7 @@ function main(): void {
   let d = Opt.None;
   let e: u8 = 250;
   d = Opt.Some(e);
-  let dz: Opt[i32] = d;
-  match (dz) {
-    Opt.Some(v) => { print(v + 10); },
-    Opt.None => { print(0); },
-  }
+  print(count(d));
   let w = W { o: Opt.None };
   print(take(w));
   w = W { o: Opt.Some(9) };

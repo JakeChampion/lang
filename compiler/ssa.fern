@@ -10136,12 +10136,15 @@ pub function hoisted_invariants(f: SFunc): Formed {
     let pre = if (last > h) { loop_entry(blocks, preds, at, h, last) } else { -1 };
     if (pre >= 0) {
       let nvals = f.nvals + made.len();
-      let reads = if (loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { __alloc_i32(nvals) };
+      let reads = if (loop_lanes(blocks, h, last) && loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
       let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads);
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
       for bi in h..=last {
+        if (!moves_from(blocks[bi], inv)) {
+          continue;
+        }
         let kept: SInst[] = [];
         for ins in blocks[bi].insts {
           if (ins.result < 0 || !inv[ins.result]) {
@@ -10301,6 +10304,18 @@ pub function hoisted_constants(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
+// A lane computation in the loop from `h` to `last`.
+function loop_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    for ins in blocks[bi].insts {
+      if (pure_lane(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // A call in the loop from `h` to `last`. No lane register is kept across a
 // call, so a lane value that moves in front of such a loop takes a frame slot.
 function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
@@ -10320,29 +10335,63 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // operand that is not a constant: one of constants only gains nothing in front
 // of the loop, and it holds a register across the loop there. A lane value of
 // constants takes more than one instruction to make, so it moves. A lane value
-// with more than one count in `reads` stays.
+// with more than one count in `reads` stays. The result is empty when no
+// value moves.
 //
 // A length that the loop head loads moves when a binary computation that
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
 // target can compare with the word in memory.
+//
+// A load of a field of a record defined before the loop moves when the loop
+// head loads a word of that record at the same offset or further in, and the
+// loop stores to no field and to no address.
 function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[]): boolean[] {
-  let inv = __alloc_bool(f.nvals);
+  let inv: boolean[] = [];
   // The head length that a value waits for, plus one, or 0.
-  let waits = __alloc_i32(f.nvals);
-  let moves = __alloc_bool(f.nvals);
+  let waits: i32[] = [];
+  let moves: boolean[] = [];
   let waiting = false;
   if (!changes_lengths(blocks, h, last)) {
     for ins in blocks[h].insts {
       if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last)) {
+        if (!waiting) {
+          waits = __alloc_i32(f.nvals);
+          moves = __alloc_bool(f.nvals);
+          waiting = true;
+        }
         waits = waits.with(ins.result, ins.result + 1);
-        waiting = true;
       }
     }
   }
+  // The values defined before the loop that the loop head loads a word of,
+  // and how far into each it loads.
+  let based: i32[] = [];
+  let reach: i32[] = [];
+  for ins in blocks[h].insts {
+    if (ins.kind_tag == LD_AT && ins.str == "" && ins.args.len() == 1 && defined_before(f, def_pos, ins.args[0], h, last)) {
+      let k = util.index_of_i32(based, ins.args[0]);
+      if (k < 0) {
+        based = based.append(ins.args[0]);
+        reach = reach.append(ins.imm + 8);
+      } else if (ins.imm + 8 > reach[k]) {
+        reach = reach.with(k, ins.imm + 8);
+      }
+    }
+  }
+  if (based.len() > 0 && changes_fields(blocks, h, last)) {
+    based = [];
+  }
   for bi in h..=last {
     for ins in blocks[bi].insts {
-      if (!hoistable(ins, defs) || pure_lane(ins) && reads[ins.result] > 1) {
+      if (based.len() > 0 && field_load(ins) && ins.result < f.nvals) {
+        let k = util.index_of_i32(based, ins.args[0]);
+        if (k >= 0 && ins.imm + 8 <= reach[k]) {
+          inv = with_move(inv, ins.result, f.nvals);
+          continue;
+        }
+      }
+      if (!hoistable(ins, defs) || pure_lane(ins) && reads.len() > 0 && reads[ins.result] > 1) {
         continue;
       }
       let ok = true;
@@ -10353,9 +10402,9 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
           ok = false;
         } else if (is_constant(defs[a], f.nvals)) {
           continue;
-        } else if (inv[a] || defined_before(f, def_pos, a, h, last)) {
+        } else if (inv.len() > 0 && inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;
-        } else if (waits[a] > 0) {
+        } else if (waiting && waits[a] > 0) {
           reads_non_constant = true;
           length = waits[a];
         } else {
@@ -10366,7 +10415,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
         continue;
       }
       if (length == 0) {
-        inv = inv.with(ins.result, true);
+        inv = with_move(inv, ins.result, f.nvals);
         continue;
       }
       waits = waits.with(ins.result, length);
@@ -10382,11 +10431,49 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
   if (waiting) {
     for v in 0..f.nvals {
       if (waits[v] > 0 && moves[waits[v] - 1]) {
-        inv = inv.with(v, true);
+        inv = with_move(inv, v, f.nvals);
       }
     }
   }
   return inv;
+}
+
+// `inv` with `v` marked, where an empty `inv` marks no value of the `n`.
+function with_move(own inv: boolean[], v: i32, n: i32): boolean[] {
+  if (inv.len() == 0) {
+    inv = __alloc_bool(n);
+  }
+  return inv.with(v, true);
+}
+
+// Whether a value of `b` moves, where an empty `inv` moves none.
+function moves_from(b: SBlock, inv: boolean[]): boolean {
+  if (inv.len() > 0) {
+    for ins in b.insts {
+      if (ins.result >= 0 && inv[ins.result]) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A load of a field of a record or of a tuple.
+function field_load(ins: SInst): boolean {
+  return ins.kind_tag == LD_AT && (ins.ir_kind == ir.K_STRUCT_GET || ins.ir_kind == ir.K_TUPLE_GET) && ins.args.len() == 1 && ins.args[0] >= 0 && ins.imm >= 0 && ins.str == "" && ins.result >= 0;
+}
+
+// Whether the loop from `h` to `last` stores to a field or to an address.
+function changes_fields(blocks: SBlock[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    for ins in blocks[bi].insts {
+      let k = ins.kind_tag;
+      if (k == ST_AT || k == ST_IDX || k == ST_BYTE || k == LANE_STORE || k == STORE_ELEM || k >= BUF_NEW && k <= BUF_FREE) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // An instruction that has no effect and cannot trap wherever it runs. A
@@ -13327,7 +13414,7 @@ pub function rotr_count(ins: SInst): i32 {
 }
 
 pub function prune_dead(f: SFunc): SFunc {
-  let live = prune_mark(f, prune_roots(f));
+  let live = prune_marks(f);
   let nblocks: SBlock[] = [];
   let copying = false;
   for bi in 0..f.blocks.len() {
@@ -13336,7 +13423,7 @@ pub function prune_dead(f: SFunc): SFunc {
     let pruned = false;
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
-      let stays = inst_has_effect(ins.kind_tag) || live[ins.result] == 1;
+      let stays = ins.result >= 0 && ins.result < f.nvals && live[ins.result] || inst_has_effect(ins.kind_tag);
       if (pruned) {
         if (stays) {
           ninsts = ninsts.append(ins);
@@ -13385,50 +13472,47 @@ function inst_has_effect(k: i32): boolean {
   return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL && k != LIT_EQ;
 }
 
-function prune_roots(f: SFunc): i32[] {
+// The values that an instruction with an effect, a return or a branch
+// reads, directly or through other values.
+function prune_marks(f: SFunc): boolean[] {
+  let live = __alloc_bool(f.nvals);
+  let def_b = __alloc_i32(f.nvals);
+  let def_k = __alloc_i32(f.nvals);
   let work: i32[] = [];
-  for blk in f.blocks {
-    for ins in blk.insts {
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      if (ins.result >= 0 && ins.result < f.nvals) {
+        def_b = def_b.with(ins.result, bi + 1);
+        def_k = def_k.with(ins.result, k);
+      }
       if (inst_has_effect(ins.kind_tag)) {
         for a in ins.args {
-          work = work.append(a);
+          if (a >= 0 && a < f.nvals && !live[a]) {
+            live = live.with(a, true);
+            work = work.append(a);
+          }
         }
       }
     }
-    if (blk.term.kind_tag == TERM_RET) {
-      work = work.append(blk.term.value);
-    }
-    if (tests(blk.term)) {
-      work = work.append(blk.term.cond);
-    }
-  }
-  return work;
-}
-
-function prune_mark(f: SFunc, work: i32[]): i32[] {
-  let live = __alloc_i32(f.nvals);
-  let def_b = __alloc_i32(f.nvals);
-  let def_k = __alloc_i32(f.nvals);
-  for bi in 0..f.blocks.len() {
-    for k in 0..f.blocks[bi].insts.len() {
-      let r = f.blocks[bi].insts[k].result;
-      def_b = def_b.with(r, bi + 1);
-      def_k = def_k.with(r, k);
+    let t = if (blk.term.kind_tag == TERM_RET) { blk.term.value } else if (tests(blk.term)) { blk.term.cond } else { -1 };
+    if (t >= 0 && t < f.nvals && !live[t]) {
+      live = live.with(t, true);
+      work = work.append(t);
     }
   }
   let at = 0;
   while (at < work.len()) {
     let v = work[at];
     at += 1;
-    if (v < 0 || v >= f.nvals || live[v] == 1) {
-      continue;
-    }
-    live = live.with(v, 1);
-    if (def_b[v] == 0) {
-      continue;
-    }
-    for a in f.blocks[def_b[v] - 1].insts[def_k[v]].args {
-      work = work.append(a);
+    if (def_b[v] > 0) {
+      for a in f.blocks[def_b[v] - 1].insts[def_k[v]].args {
+        if (a >= 0 && a < f.nvals && !live[a]) {
+          live = live.with(a, true);
+          work = work.append(a);
+        }
+      }
     }
   }
   return live;

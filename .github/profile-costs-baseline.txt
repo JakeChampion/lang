@@ -54,7 +54,7 @@ profile/arm64-linux/http_hello.diagnostic.bytes	218600
 profile/arm64-linux/http_hello.diagnostic.emit	28696
 profile/arm64-linux/http_hello.hardened.bytes	96168
 profile/arm64-linux/http_hello.hardened.emit	21963
-profile/arm64-linux/http_hello.minimal.bytes	70584
+profile/arm64-linux/http_hello.minimal.bytes	71336
 profile/arm64-linux/http_hello.minimal.emit	15703
 profile/arm64-linux/http_hello.safe.bytes	89240
 profile/arm64-linux/http_hello.safe.emit	20001
@@ -87,13 +87,13 @@ profile/x86-64-linux/array_append.diagnostic.emit	2090
 profile/x86-64-linux/array_append.diagnostic.ir	51049577
 profile/x86-64-linux/array_append.hardened.bytes	7184
 profile/x86-64-linux/array_append.hardened.emit	1572
-profile/x86-64-linux/array_append.hardened.ir	9217939
+profile/x86-64-linux/array_append.hardened.ir	8417969
 profile/x86-64-linux/array_append.minimal.bytes	5616
 profile/x86-64-linux/array_append.minimal.emit	1216
 profile/x86-64-linux/array_append.minimal.ir	8805469
-profile/x86-64-linux/array_append.safe.bytes	5984
+profile/x86-64-linux/array_append.safe.bytes	6048
 profile/x86-64-linux/array_append.safe.emit	1304
-profile/x86-64-linux/array_append.safe.ir	8805589
+profile/x86-64-linux/array_append.safe.ir	8005589
 profile/x86-64-linux/call_overhead.diagnostic.bytes	9680
 profile/x86-64-linux/call_overhead.diagnostic.emit	934
 profile/x86-64-linux/call_overhead.diagnostic.ir	7913366
@@ -127,7 +127,7 @@ profile/x86-64-linux/deflate_decode.hardened.ir	26470134
 profile/x86-64-linux/deflate_decode.minimal.bytes	48144
 profile/x86-64-linux/deflate_decode.minimal.emit	11532
 profile/x86-64-linux/deflate_decode.minimal.ir	28904127
-profile/x86-64-linux/deflate_decode.safe.bytes	66512
+profile/x86-64-linux/deflate_decode.safe.bytes	65664
 profile/x86-64-linux/deflate_decode.safe.emit	14851
 profile/x86-64-linux/deflate_decode.safe.ir	26008938
 profile/x86-64-linux/enum_match.diagnostic.bytes	15904
@@ -142,18 +142,18 @@ profile/x86-64-linux/enum_match.minimal.ir	13275096
 profile/x86-64-linux/enum_match.safe.bytes	5312
 profile/x86-64-linux/enum_match.safe.emit	1088
 profile/x86-64-linux/enum_match.safe.ir	13275096
-profile/x86-64-linux/http_hello.diagnostic.bytes	197928
+profile/x86-64-linux/http_hello.diagnostic.bytes	195928
 profile/x86-64-linux/http_hello.diagnostic.emit	22810
 profile/x86-64-linux/http_hello.diagnostic.ir	71310056
-profile/x86-64-linux/http_hello.hardened.bytes	88368
+profile/x86-64-linux/http_hello.hardened.bytes	87280
 profile/x86-64-linux/http_hello.hardened.emit	19498
-profile/x86-64-linux/http_hello.hardened.ir	28598567
+profile/x86-64-linux/http_hello.hardened.ir	28309425
 profile/x86-64-linux/http_hello.minimal.bytes	63216
 profile/x86-64-linux/http_hello.minimal.emit	15032
 profile/x86-64-linux/http_hello.minimal.ir	23104352
-profile/x86-64-linux/http_hello.safe.bytes	83888
+profile/x86-64-linux/http_hello.safe.bytes	82432
 profile/x86-64-linux/http_hello.safe.emit	19074
-profile/x86-64-linux/http_hello.safe.ir	21180352
+profile/x86-64-linux/http_hello.safe.ir	20936352
 profile/x86-64-linux/int_loop.diagnostic.bytes	9168
 profile/x86-64-linux/int_loop.diagnostic.emit	853
 profile/x86-64-linux/int_loop.diagnostic.ir	12000230
@@ -169,7 +169,7 @@ profile/x86-64-linux/int_loop.safe.ir	12000077
 profile/x86-64-linux/map_string.diagnostic.bytes	151952
 profile/x86-64-linux/map_string.diagnostic.emit	13796
 profile/x86-64-linux/map_string.diagnostic.ir	117825203	2
-profile/x86-64-linux/map_string.hardened.bytes	45568
+profile/x86-64-linux/map_string.hardened.bytes	45040
 profile/x86-64-linux/map_string.hardened.emit	10128
 profile/x86-64-linux/map_string.hardened.ir	46679337	2
 profile/x86-64-linux/map_string.minimal.bytes	36736

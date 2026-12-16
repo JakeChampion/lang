@@ -27,6 +27,7 @@ function main(): i32 {
   r = r.it("a top-level type declares nothing", check_type_declares_nothing);
   r = r.it("match statements", check_match_statements);
   r = r.it("let-else in a value branch", check_let_else_value_tail);
+  r = r.it("a block that holds only a value", check_value_only_block);
   r = r.it("let-else in a lambda body", check_let_else_lambda_tail);
   r = r.it("local declaration IDs across parser states", check_local_declaration_ids);
   r = r.it("var annotations", check_var_annotations);
@@ -867,6 +868,24 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
+  return test.pass();
+}
+
+// A block that holds only a value is that value, as in the Go parser.
+function check_value_only_block(): test.TestOutcome {
+  let prog = parser.parse_program(lexer.tokenize("let r = { { a + 1 } } * 2; return r;"));
+  let ast.StmtVar(v) = prog[0] else {
+    return test.fail("prog[0] is not a let");
+  };
+  let ast.ExprBinary(mul) = v.init else {
+    return test.fail("the initializer is not a binary expression");
+  };
+  let ast.ExprBinary(add) = mul.left else {
+    return test.fail("the block is not its value");
+  };
+  if (mul.op != "*" || add.op != "+") {
+    return test.fail("the operators are not * over +");
+  }
   return test.pass();
 }
 

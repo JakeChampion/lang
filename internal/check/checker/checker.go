@@ -4155,11 +4155,7 @@ func cmpParts(t ast.Type) ([]ast.Type, bool) {
 
 // displayHint is the advice of an E038 for a print of t.
 func displayHint(t ast.Type) string {
-	tn, _ := methodTypeName(t)
-	if _, ok := cmpParts(t); ok || tn == "" {
-		return cmpHint(t, "cmp.Display", "cmp.Display")
-	}
-	return deriveHint(tn, "cmp.Display", "cmp.Display")
+	return cmpHint(t, "cmp.Display", "cmp.Display")
 }
 
 func deriveHint(tn, derive, trait string) string {
@@ -6118,6 +6114,9 @@ type checker struct {
 	openStructLet     *ast.StructLit
 	pendingOpenCall   *openCall
 	openGenericCalls  map[*ast.Var]*openCall
+	// joinCalls holds the calls that a value of a join can leave open, and
+	// the open call of each one that does.
+	joinCalls         map[*ast.Call]*openCall
 	openPassedOver    map[*ast.Var]bool
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
@@ -9531,7 +9530,7 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	if _, isMutator := pureCollectionMutators[id.Name]; !isMutator {
 		return
 	}
-	c.errfCode(call.Method.FieldPos, "E055",
+	c.errfCode(id.P, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
 		call.Method.Field, call.Method.Field)
 }
@@ -10132,22 +10131,6 @@ func fitsAll(open, known []ast.Type, inScope map[string]bool) bool {
 		}
 	}
 	return true
-}
-
-func mentionsTypeParam(t ast.Type) bool {
-	switch v := t.(type) {
-	case ast.ParamType:
-		return true
-	case ast.ArrayType:
-		return mentionsTypeParam(v.Elem)
-	case ast.TupleType:
-		return slices.ContainsFunc(v.Elems, mentionsTypeParam)
-	case ast.StructType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	case ast.EnumType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	}
-	return false
 }
 
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
@@ -12090,15 +12073,20 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 }
 
 // widenGenericValue widens the generic call that e of type t is, that a
-// field projection e reads, such as `of2([5000000000]).v`, or that an element
-// of a tuple literal e is. It gives the new type of e, or nil when nothing
-// widened.
+// field projection or an element e reads, such as `of2([5000000000]).v`, or
+// that an element of a tuple literal e is. It gives the new type of e, or nil
+// when nothing widened.
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	switch x := e.(type) {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x)
 	case *ast.FieldAccess:
 		if c.widenGenericValue(x.Target, nil) == nil {
+			return nil
+		}
+		return c.settledProjectionType(e)
+	case *ast.Index:
+		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
 			return nil
 		}
 		return c.settledProjectionType(e)
@@ -14044,37 +14032,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = elemExpected
 			return ast.ArrayType{Elem: elemExpected}
 		}
-		originalElemExpected := elemExpected
-		// A first element that is a call with no argument takes the type
-		// of the first element that has arguments.
-		if openPlace := elemExpected == nil || mentionsTypeParam(elemExpected); openPlace && noArgCall(n.Elems[0]) {
-			for _, el := range n.Elems[1:] {
-				if noArgCall(el) {
-					continue
-				}
-				if lead := checkElem(el); lead != nil && !mentionsTypeParam(lead) {
-					elemExpected = lead
-				}
-				break
-			}
+		var joined []*ast.Call
+		if elemExpected == nil {
+			joined = c.openJoin(n.Elems)
 		}
 		elemT := checkElem(n.Elems[0])
-		elemExpected = originalElemExpected
 		elemTypes := []ast.Type{elemT}
 		invalid := false
 		floatDest, toFloat := elemExpected.(ast.FloatType)
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
 		for i, el := range n.Elems[1:] {
-			// A call with no argument has only its place to give it a type:
-			// it takes the type of the first element as its expected type.
-			if noArgCall(el) && (elemExpected == nil || mentionsTypeParam(elemExpected)) && elemT != nil && !mentionsTypeParam(elemT) {
-				elemExpected = elemT
-			}
 			t := c.wideLiteralElem(checkElem(el), elemT, el)
-			elemExpected = originalElemExpected
 			elemTypes = append(elemTypes, t)
-			if t == nil || elemT == nil {
+			if t == nil || elemT == nil || holdsOpenCallResult(t) {
+				continue
+			}
+			if holdsOpenCallResult(elemT) {
+				elemT = t
 				continue
 			}
 			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil && !toFloat {
@@ -14109,6 +14084,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
 			invalid = true
+		}
+		if len(joined) > 0 && !c.settleJoin(joined, n.Elems, elemT) {
+			return nil
 		}
 		if elemT == nil || invalid && elemExpected != nil && c.elemSettleable(elemT, elemExpected) {
 			return nil
@@ -14551,6 +14529,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var openRecv *litLocal
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			c.settleOpenMapByCall(n, fa, s)
+			c.settleOpenArrayByCall(n, fa, callExpected, s)
 			c.settleOpenCallByMethod(n, fa, s)
 			recvHint := c.settleLitArrayByCall(n, fa, callExpected, s)
 			if recvHint != nil {
@@ -14931,7 +14910,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
-					if _, isEnum := pt.(ast.EnumType); isEnum {
+					if call, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
+						// A typed parameter binds the open type parameters of a call argument (#20332).
+						c.expectedType = pt
+					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
@@ -15076,7 +15058,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			if c.openCallLet == n && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -15145,6 +15127,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if lt == nil || rt == nil {
 			return nil
+		}
+		if operandsShareType(n.Op) {
+			if c.settleOpenOperand(n.Left, rt) {
+				lt = c.checkExpr(n.Left, s)
+			}
+			if c.settleOpenOperand(n.Right, lt) {
+				rt = c.checkExpr(n.Right, s)
+			}
 		}
 		if ft, ok := lt.(ast.FloatType); ok && !ft.Polymorphic {
 			if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic {
@@ -15559,6 +15549,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
+		if id, ok := n.Target.(*ast.Ident); ok && openTarget && rt != nil && !c.holdsOpenEnum(rt) && !holdsPolymorphicNumeric(rt) {
+			// A store of a typed value gives the open local its type.
+			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
+			lt, _ = s.lookup(id.Name)
+		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.litIdents[id] != nil {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
@@ -15719,6 +15714,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
 			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be boolean, got %s", ct)
 		}
+		var joined []*ast.Call
+		if want == nil {
+			joined = c.openJoin([]ast.Expr{n.Then, n.Else})
+		}
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
 		result := unifyIfArms(tt, et)
@@ -15734,6 +15733,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if result == nil {
 			result = et
+		}
+		if len(joined) > 0 && !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
+			return nil
 		}
 		result = c.floatArmsType(result, n.Then, n.Else)
 		if isFloat(result) {
@@ -15751,12 +15753,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.MatchExpr:
 		want := c.expectedType
 		c.expectedType = nil
-		result := c.checkMatchExpr(n, s, want)
 		var bodies []ast.Expr
 		for _, arm := range n.Arms {
 			if arm != nil {
 				bodies = append(bodies, arm.Body)
 			}
+		}
+		var joined []*ast.Call
+		if want == nil {
+			joined = c.openJoin(bodies)
+		}
+		result := c.checkMatchExpr(n, s, want)
+		if len(joined) > 0 && !c.settleJoin(joined, bodies, result) {
+			return nil
 		}
 		result = c.floatArmsType(result, bodies...)
 		for _, arm := range n.Arms {
@@ -16712,6 +16721,7 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
+	c.settleOpenLeaves(e, hint)
 	c.settleLitRead(e, hint)
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -16771,6 +16781,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		c.settleLitPlace(fa, hint)
 		c.settleGenericCallByHint(fa, hint)
+		c.settleWholeElement(fa, hint)
 		return
 	}
 	if id, ok := e.(*ast.Ident); ok {
@@ -17005,12 +17016,59 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		c.settleLitRead(x, hn)
 		c.settleLitPlace(x, hn)
 		c.settleGenericCallByHint(x, hn)
+		c.settleWholeElement(x, hn)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
 			c.settleLitRead(x, hn)
 			c.settleLitPlace(x, hn)
+			if call, _, _ := c.genericCallProjection(x); call != nil {
+				c.settleGenericCallByHint(x, hn)
+			}
+			c.settleWholeElement(x, hn)
 		}
 	}
+}
+
+// settleWholeElement settles a generic call whose type parameter a composite
+// binds as a whole, at an element or a field e of its result, such as
+// `idv([300, 1])[0]` or `idv((300, 1)).0`.
+func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
+	var target ast.Expr
+	switch x := e.(type) {
+	case *ast.Index:
+		target = x.Array
+	case *ast.FieldAccess:
+		target = x.Target
+	default:
+		return
+	}
+	call, fn, declared := c.genericCallProjection(target)
+	pt, ok := declared.(ast.ParamType)
+	if call == nil || !ok {
+		return
+	}
+	k := slices.Index(fn.TypeParams, pt.Name)
+	if k < 0 {
+		return
+	}
+	var whole ast.Type
+	switch x := e.(type) {
+	case *ast.Index:
+		if _, ok := call.TypeArgs[k].(ast.ArrayType); !ok {
+			return
+		}
+		whole = ast.ArrayType{Elem: hint}
+	case *ast.FieldAccess:
+		tt, ok := call.TypeArgs[k].(ast.TupleType)
+		idx, err := strconv.Atoi(x.Field)
+		if !ok || err != nil || idx < 0 || idx >= len(tt.Elems) {
+			return
+		}
+		elems := slices.Clone(tt.Elems)
+		elems[idx] = hint
+		whole = ast.TupleType{Elems: elems}
+	}
+	c.settleGenericCallByHint(target, whole)
 }
 
 func unsettledNumericShape(e ast.Expr) bool {
@@ -17867,11 +17925,6 @@ func (c *checker) variantPayloadsAt(et ast.EnumType, name string) ([]ast.Type, b
 	return nil, false
 }
 
-func noArgCall(e ast.Expr) bool {
-	call, ok := e.(*ast.Call)
-	return ok && len(call.Args) == 0
-}
-
 func isCellNew(call *ast.Call) bool {
 	id, ok := call.Callee.(*ast.Ident)
 	return ok && id.Name == "cell_new" && !id.Local
@@ -17981,6 +18034,14 @@ func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, a
 		if ft := c.declaredFieldType(t, x.Field); ft != nil {
 			return call, fn, ft
 		}
+	case *ast.Index:
+		call, fn, t := c.genericCallProjection(x.Array)
+		if call == nil || x.IsSlice {
+			return nil, nil, nil
+		}
+		if at, ok := t.(ast.ArrayType); ok {
+			return call, fn, at.Elem
+		}
 	}
 	return nil, nil, nil
 }
@@ -18007,6 +18068,13 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 		}
 	}
 	return nil
+}
+
+// openCallPlace is true for an open generic call, or a field or an element
+// of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
+func (c *checker) openCallPlace(e ast.Expr) bool {
+	call, _, _ := c.genericCallProjection(e)
+	return call != nil && c.settledProjectionType(e) == nil
 }
 
 func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
@@ -18161,13 +18229,16 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 		}
 	case *ast.BlockExpr:
 		return c.unsettledIntLitExceeds(x.Tail, false, t)
-	case *ast.Call, *ast.FieldAccess:
+	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
+			if ix, ok := x.(*ast.Index); ok {
+				return c.unsettledIntLitExceeds(ix.Array, false, t)
+			}
 			return false
 		}
 		for k, tp := range fn.TypeParams {
-			if !typeMentionsParam(declared, tp) || !isPolymorphicNumeric(call.TypeArgs[k]) {
+			if !typeMentionsParam(declared, tp) || !holdsPolymorphicNumeric(call.TypeArgs[k]) {
 				continue
 			}
 			for i, p := range fn.Params {
