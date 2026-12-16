@@ -1121,7 +1121,7 @@ const TAIL_LAMBDA_VOID_BRANCHES: i32 = 3;
 // of that body.
 // These tables belong to one token stream. The cursor can advance without
 // copying each table into its next state.
-struct ParseTables { constnames: string[], closers: i32[] }
+struct ParseTables { constnames: util.NameIndex, closers: i32[] }
 
 struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: boolean, map_kind: i32, tables: ParseTables, verbatim: boolean, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: boolean[], strict_semi: boolean, tail_close: i32, tail_kind: i32 }
 
@@ -1603,7 +1603,7 @@ function (p: Par) peek_is_literal(): boolean {
 // A const name in a pattern is a literal of the value of the const.
 function (p: Par) peek_is_const_name(): boolean {
   let name = p.peek_ident();
-  if (name.len() == 0 || !util.has_str(p.tables.constnames, name)) {
+  if (name.len() == 0 || !p.tables.constnames.has(name)) {
     return false;
   }
   let next = p.peek2_punct();
@@ -6594,7 +6594,7 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   if let Some(le) = stream_lex_error(toks) {
     return [s_unknown_at(lex_fault(le), le.line, le.col)];
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: scan_const_names(toks), closers: closers(toks) }, verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: util.name_index(scan_const_names(toks)), closers: closers(toks) }, verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
   let out: ast.Stmt[] = [];
   while (!p.at_end()) {
     let (r_stmt, r_p) = parse_stmt(p);
@@ -16704,7 +16704,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: scan_const_names(toks), closers: closers(toks) }, verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: util.name_index(scan_const_names(toks)), closers: closers(toks) }, verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
   let trait_reqs: TraitReq[] = [];

@@ -7671,8 +7671,9 @@ function shadowed_builtins(mod: parser.Module): string[] {
       keys = keys.append(parser.decl_key(fd));
     }
   }
+  let declared = util.name_index(keys);
   for b in builtin_contracts() {
-    if (util.index_of_str(keys, b.name) >= 0 && util.index_of_str(out, b.name) < 0) {
+    if (declared.has(b.name) && util.index_of_str(out, b.name) < 0) {
       out = out.append(b.name);
     }
   }

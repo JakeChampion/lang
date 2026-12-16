@@ -10826,7 +10826,7 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
   let kind = match (t) { typeinfo.TypeStruct(_) => "struct:", typeinfo.TypeUnion(_) => "union:", typeinfo.TypeArray(_) => "array:", typeinfo.TypeTuple(_) => "tuple:", typeinfo.TypeMap(_) => "map:", _ => { return false; } };
   let spelling = typeinfo.spelling(t);
   if (spelling.len() == 0) {
-    let (holds, _) = type_holds_view(t, s, []);
+    let (holds, _) = type_holds_view(t, s, util.name_index([]));
     return holds;
   }
   let key = kind + spelling;
@@ -10836,7 +10836,7 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
   if (at >= 0) {
     return memo.holds[at];
   }
-  let (holds, _) = type_holds_view(t, s, []);
+  let (holds, _) = type_holds_view(t, s, util.name_index([]));
   // The cell gives up the table, so the arrays of the table grow in place.
   s.unions.view_memo.set(ViewMemo { names: util.name_index([]), holds: [] });
   s.unions.view_memo.set(ViewMemo { names: memo.names.added(key), holds: memo.holds.append(holds) });
@@ -19086,7 +19086,7 @@ function capture_view_diags(lm: ast.ExprLambda, s: Scope): util.Diag[] {
     if (!s.is_bound(name)) {
       continue;
     }
-    let (holds, _) = type_holds_view(s.lookup(name), s, []);
+    let (holds, _) = type_holds_view(s.lookup(name), s, util.name_index([]));
     if (holds) {
       out = out.append(dg_at("E082", "closure captures \"" + name + "\", which holds a borrowed view: a function value's environment cannot carry a view — copy it into an owned value before the closure (`.to_owned()` on a `str`)", lm.line, lm.col));
     }
@@ -19094,7 +19094,7 @@ function capture_view_diags(lm: ast.ExprLambda, s: Scope): util.Diag[] {
   return out;
 }
 
-function type_holds_view(t: typeinfo.Type, s: Scope, seen: string[]): (boolean, string[]) {
+function type_holds_view(t: typeinfo.Type, s: Scope, seen: util.NameIndex): (boolean, util.NameIndex) {
   if (is_str_view(t) || typeinfo.is_array_view(t)) {
     return (true, seen);
   }
@@ -19108,10 +19108,10 @@ function type_holds_view(t: typeinfo.Type, s: Scope, seen: string[]): (boolean, 
     return any_holds_view([m.key, m.value], s, seen);
   }
   if let typeinfo.TypeStruct(st) = t {
-    if (util.has_str(seen, st.name)) {
+    if (seen.has(st.name)) {
       return (false, seen);
     }
-    let (in_args, after) = any_holds_view(st.args, s, seen.append(st.name));
+    let (in_args, after) = any_holds_view(st.args, s, seen.added(st.name));
     if (in_args) {
       return (true, after);
     }
@@ -19119,10 +19119,10 @@ function type_holds_view(t: typeinfo.Type, s: Scope, seen: string[]): (boolean, 
     return any_holds_view(fields, s, after);
   }
   if let typeinfo.TypeUnion(u) = t {
-    if (util.has_str(seen, u.name)) {
+    if (seen.has(u.name)) {
       return (false, seen);
     }
-    let (in_args, after) = any_holds_view(u.args, s, seen.append(u.name));
+    let (in_args, after) = any_holds_view(u.args, s, seen.added(u.name));
     if (in_args) {
       return (true, after);
     }
@@ -19141,7 +19141,7 @@ function type_holds_view(t: typeinfo.Type, s: Scope, seen: string[]): (boolean, 
   return (false, seen);
 }
 
-function any_holds_view(ts: typeinfo.Type[], s: Scope, seen: string[]): (boolean, string[]) {
+function any_holds_view(ts: typeinfo.Type[], s: Scope, seen: util.NameIndex): (boolean, util.NameIndex) {
   let at = seen;
   for t in ts {
     let (found, next) = type_holds_view(t, s, at);
@@ -22399,17 +22399,17 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
       }
     }
   }
-  let keys: string[] = [];
+  let keys = util.name_index([]);
   let inherent: i32[] = [];
   let traited: i32[] = [];
   let out: util.Diag[] = [];
   for fi in order {
     let fd = mod.funcs[fi];
     let key = parser.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
-    let k = util.index_of_str(keys, key);
+    let k = keys.find(key);
     if (k < 0) {
-      k = keys.len();
-      keys = keys.append(key);
+      k = inherent.len();
+      keys = util.grown(keys, key);
       inherent = inherent.append(-1);
       traited = traited.append(-1);
     }

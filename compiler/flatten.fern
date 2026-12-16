@@ -1528,11 +1528,11 @@ pub function modules(loaded: LoadedModule[]): parser.Module[] {
   return out;
 }
 
-struct MethodDedup { mod: parser.Module, keys: string[] }
+struct MethodDedup { mod: parser.Module, keys: util.NameIndex }
 
-function disambiguate_methods(mod: parser.Module, ns: string, claimed: string[]): MethodDedup {
+function disambiguate_methods(mod: parser.Module, ns: string, claimed: util.NameIndex): MethodDedup {
   let out: ast.FuncDecl[] = [];
-  let added: string[] = [];
+  let added = util.name_index([]);
   let i = 0;
   while (i < mod.funcs.len()) {
     let fd = mod.funcs[i];
@@ -1546,9 +1546,9 @@ function disambiguate_methods(mod: parser.Module, ns: string, claimed: string[])
       base = parser.receiver_namespace(fd.receiver_type);
     }
     let key = base + "." + fd.name;
-    if (util.index_of_str(claimed, key) < 0) {
-      if (util.index_of_str(added, key) < 0) {
-        added = added.append(key);
+    if (!claimed.has(key)) {
+      if (!added.has(key)) {
+        added = util.grown(added, key);
       }
       out = out.append(fd);
       i += 1;
@@ -1556,18 +1556,18 @@ function disambiguate_methods(mod: parser.Module, ns: string, claimed: string[])
     }
     let renamed = ns + "." + fd.name;
     let rkey = base + "." + renamed;
-    if (util.index_of_str(claimed, rkey) >= 0 || util.index_of_str(added, rkey) >= 0) {
+    if (claimed.has(rkey) || added.has(rkey)) {
       out = out.append(fd);
       i += 1;
       continue;
     }
-    added = added.append(rkey);
+    added = util.grown(added, rkey);
     out = out.append(ast.FuncDecl { ...fd, name: renamed });
     i += 1;
   }
   let keys = claimed;
-  for k in 0..added.len() {
-    keys = keys.append(added[k]);
+  for key in added.names {
+    keys = util.grown(keys, key);
   }
   let deduped = parser.Module { ...mod, funcs: out };
   return MethodDedup { mod: deduped, keys: keys };
@@ -1673,7 +1673,7 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
   let inferred = mangled_substituted_consts(imports, pfxs, entry);
   let paths = method_paths(imports, pfxs);
   let renamed = rename_imports(entry, imports, ids, pfxs, graph, ivar_names, ivar_mangled, rx, paths);
-  let mclaims: string[] = [];
+  let mclaims = util.name_index([]);
   for i in 0..imports.len() {
     let pfx = pfxs[i];
     let md = disambiguate_methods(renamed.mods[i], pfx, mclaims);
@@ -1809,15 +1809,19 @@ pub function is_method_path(mod: parser.Module, name: string): boolean {
 
 // The mangled names `m.f` that is_method_path accepts.
 function method_paths(imports: LoadedModule[], pfxs: string[]): util.NameIndex {
-  let keys: string[] = [];
+  let keys = util.name_index([]);
   for i in 0..imports.len() {
     for fd in imports[i].mod.funcs {
-      if (fd.receiver_name.len() > 0 && !util.has_str(keys, util.mangled(pfxs[i], fd.name)) && is_method_path(imports[i].mod, fd.name)) {
-        keys = keys.append(util.mangled(pfxs[i], fd.name));
+      if (fd.receiver_name.len() == 0) {
+        continue;
+      }
+      let key = util.mangled(pfxs[i], fd.name);
+      if (!keys.has(key) && is_method_path(imports[i].mod, fd.name)) {
+        keys = util.grown(keys, key);
       }
     }
   }
-  return util.name_index(keys);
+  return keys;
 }
 
 pub function build_reexports(imports: LoadedModule[], ids: string[], pfxs: string[]): ReexportTable {
@@ -1902,7 +1906,7 @@ pub function bundle_per_module(entry0: parser.Module, imports0: LoadedModule[], 
   let all_funcs: ast.FuncDecl[] = [];
   let paths = method_paths(imports, pfxs);
   let renamed = rename_imports(entry, imports, ids, pfxs, graph, ivar_names, ivar_mangled, rx, paths);
-  let mclaims: string[] = [];
+  let mclaims = util.name_index([]);
   for i in 0..imports.len() {
     let pfx = pfxs[i];
     let md = disambiguate_methods(renamed.mods[i], pfx, mclaims);
