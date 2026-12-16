@@ -406,7 +406,18 @@ function open_live_avc(window: usize, format: frame.Format, csd: nal.Config): Re
 It counts the access units before the first frame, without the low-latency fields and with them.
 The emulator check records the two counts in `metrics.json`. It does not compare them, because a decoder can give one count for the two.
 On the API 36 emulator, `c2.goldfish.h264.decoder` gave its first frame after one access unit in the two cases. It does not declare the feature.
-No measurement on a physical device is on record.
+
+### Device runs of the low-latency procedure
+
+`tests/android/video/README.md` is the procedure. Its app measures a
+hardware decoder at three frame sizes. Add one row for each size of a run.
+Put the log lines of the run under the table, with the date of the run as
+their heading.
+
+| Date | Phone and SoC | Android | Commit | Size | Decoder | `FEATURE_LowLatency` | Inputs without the fields | Inputs with the fields |
+|---|---|---|---|---|---|---|---|---|
+
+No run is recorded yet.
 
 ## Android discovery, export, and playback
 

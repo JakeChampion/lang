@@ -111,13 +111,13 @@ compressed.
 | Use of Android and Java libraries | JNI and generated bindings, no JAR or AAR | Direct | Plugins and channels | Native modules |
 | Hot reload | No | Live Edit, limited | Yes, stateful | Fast Refresh |
 | UI model | Model, view and update | Composables | Widgets | React components |
-| Material 3 components | Colors only, few components | Full | Full | Third party |
-| Navigation | By hand | Navigation 3 | Navigator, go_router | React Navigation |
+| Material 3 components | Colors and the common components, no date picker | Full | Full | Third party |
+| Navigation | The page stack `Nav` | Navigation 3 | Navigator, go_router | React Navigation |
 | Accessibility | TalkBack tree, font scale | Semantics | Semantics | Native views |
 | Right-to-left text and shaping | Order, Arabic, Hebrew, Thai, Khmer, Myanmar, Indic, USE and Hangul shaping | Yes | Yes | Yes |
 | UI tests on the computer | Full simulator | Robolectric | Widget tests | Jest |
 | Screenshot tests | PNG of the simulator | Paparazzi, Roborazzi | Golden tests | Third party |
-| Camera, location, push | No | Yes | Plugins | Expo modules |
+| Camera, location, push | Camera and location, no push | Yes | Plugins | Expo modules |
 
 The figures for the other stacks come from their documentation and from
 the measured comparison of Software Mansion (2026). The figures for Fern

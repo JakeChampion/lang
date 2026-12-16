@@ -61,8 +61,8 @@ function drain(encoder: video.Encoder, own stream: Stream): Result[Stream, frame
 
 // The packets of an AVC encoder for `FRAMES` gray frames. MediaCodec gives
 // them in Annex B, with the parameter sets in a codec-config packet.
-function encode(env: usize, api: i32): Result[video.Packet[], frame.VideoError] {
-  let config = video.default_encoder_config(video.H264, frame.Format { width: SIDE, height: SIDE }, 200000, 30);
+function encode(env: usize, api: i32, format: frame.Format): Result[video.Packet[], frame.VideoError] {
+  let config = video.default_encoder_config(video.H264, format, 200000, 30);
   let infos = capabilities.discover(env, api, video.encoder_request(config), capabilities.default_limits())?;
   let selected = match (video.select_encoder(config, infos, capabilities.PreferHardware, frame.default_limits())) {
     Ok(value) => value, Err(e) => { return Err(e.error); },
@@ -70,8 +70,9 @@ function encode(env: usize, api: i32): Result[video.Packet[], frame.VideoError] 
   let encoder = selected.encoder;
   defer close_encoder(encoder);
   let pixels: u8[] = [];
-  for i in 0..SIDE * SIDE * 3 / 2 {
-    pixels = pixels.append(if (i < SIDE * SIDE) { 126u8 } else { 128u8 });
+  let luma = format.width * format.height;
+  for i in 0..luma * 3 / 2 {
+    pixels = pixels.append(if (i < luma) { 126u8 } else { 128u8 });
   }
   let started = clock.monotonic_nanos();
   let submitted = 0;
@@ -132,8 +133,8 @@ struct Measurement { name: string, feature: boolean, inputs: i32, held_all: bool
 
 // The number of access units that the decoder takes before its first frame.
 // `held_all` is true when the decoder gives no frame for the whole stream.
-function measure(env: usize, api: i32, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
-  let base = video.default_config(video.H264, frame.Format { width: SIDE, height: SIDE }, [], []);
+function measure(env: usize, api: i32, format: frame.Format, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
+  let base = video.default_config(video.H264, format, [], []);
   let config = video.Config { ...base, low_latency: low, realtime: low };
   let selected = match (video.open_preferred(env, api, config, 0 as usize, frame.default_limits())) {
     Ok(value) => value, Err(e) => { return Err(e.error); },
@@ -154,13 +155,18 @@ function measure(env: usize, api: i32, packets: [video.Packet], low: boolean): R
 }
 
 pub function check(env: usize, api: i32): Result[void, frame.VideoError] {
-  let packets = encode(env, api)?;
+  return check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency");
+}
+
+// Each log line starts with `label`.
+pub function check_at(env: usize, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
+  let packets = encode(env, api, format)?;
   for low in [false, true] {
-    let m = measure(env, api, packets, low)?;
+    let m = measure(env, api, format, packets, low)?;
     if (m.inputs == 0) {
       return Err(frame.Platform);
     }
-    log.warn("videotest: latency low_latency=" + low.to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
+    log.warn(label + " low_latency=" + low.to_string() + " inputs_before_output=" + m.inputs.to_string() + " held_all=" + m.held_all.to_string() + " feature=" + m.feature.to_string() + " decoder=" + m.name);
   }
   return Ok(());
 }
