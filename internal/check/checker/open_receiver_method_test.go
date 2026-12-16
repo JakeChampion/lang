@@ -204,3 +204,38 @@ func TestElementOfAWholeBoundCallFollowsItsUse(t *testing.T) {
 		}
 	}
 }
+
+// A call that reads a local that holds a struct literal with an open enum
+// gives the local its type arguments, as for an open enum local. The open
+// part binds no type parameter, so the order of the arguments has no effect.
+// When no use gives the arguments, the struct literal has the one E040
+// (#20362).
+func TestCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
+	const decls = "struct Box[T] { v: Option[T] }\n" +
+		"function tb[T](b: Box[T], d: T): T { return d; }\n" +
+		"function bt[T](d: T, b: Box[T]): T { return d; }\n" +
+		"function (b: Box[T]) put(x: T): Box[T] { return Box { v: Some(x) }; }\n" +
+		"function (b: Box[T]) get(d: T): T { return match (b.v) { Some(x) => x, None => d }; }\n" +
+		"function (b: Box[T]) size(): i32 { return 0; }\n"
+	accepted := []string{
+		"let b = Box { v: None }; b = b.put(1);",
+		"let n: i64 = 5; let c = Box { v: None }; let k = c.get(n); let w: i64 = k;",
+		"let b = Box { v: None }; b = Box { v: Some(2) }; let k: Box[u8] = b;",
+		"let b = Box { v: None }; let x = tb(b, \"s\"); let y: string = x;",
+		"let b = Box { v: None }; let x = bt(\"s\", b); let y: string = x;",
+	}
+	for _, body := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		"let e = Box { v: None }; print(e.size());",
+		"let g = Box { v: None }; g = Box { v: Some(1) };",
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), "could not infer type parameter T for struct Box") {
+			t.Errorf("%s: want only the E040 of the struct literal, got: %v", body, err)
+		}
+	}
+}

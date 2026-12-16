@@ -14710,12 +14710,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.Args = append([]ast.Expr{fa.Target}, n.Args...)
 					recvIsArg0 = true
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
-					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
+					// The arguments of a receiver with an open part, such as
+					// `Box { v: None }`, bind its type parameters.
+					openParts := c.holdsOpenEnum(tt)
+					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 						c.followLitReceiver(n, fa.Target)
 					}
-					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
+					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && !openParts && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
 						c.followLitReceiver(n, fa.Target)
@@ -15018,6 +15021,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if sub != nil {
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
+					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
 					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
 						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 						for _, tp := range genericFn.TypeParams {
@@ -15128,6 +15132,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				for tp := range refusedParams {
 					if _, ok := inferred[tp]; !ok {
 						inferred[tp] = ast.ParamType{Name: tp}
+					}
+				}
+				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openStructLitReceiver(n.Args[0]) {
+					for _, tp := range genericFn.TypeParams {
+						if _, bound := inferred[tp]; !bound && c.receiverDeclares(id.Name, tp) {
+							inferred[tp] = ast.ParamType{Name: tp}
+						}
 					}
 				}
 				c.errUninferredParams(n, genericFn, inferred)
@@ -15625,7 +15636,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				what = fmt.Sprintf("variable %q", id.Name)
 			}
 			msg := fmt.Sprintf("%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
-			if !c.passOverOpenStore(n.Target, lt, n.P, msg, s) {
+			if !c.passOverOpenStore(n.Target, lt, rt, n.P, msg, s) {
 				c.errfCode(n.P, "E003", "%s", msg)
 			}
 		}
