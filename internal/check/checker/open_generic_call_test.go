@@ -92,3 +92,38 @@ func TestDestinationBindsACallInsideItsValue(t *testing.T) {
 		}
 	}
 }
+
+// Each parameter type is the destination of its argument. Through the
+// receiver of a method call, it binds the type parameter of a generic call
+// whose arguments leave it open, such as the T of `of2([])` (#20367).
+func TestParameterTypeBindsTheReceiverOfAnArgument(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function (t: Two[T]) first(): T { return t.v[0]; }\n" +
+		"function (t: Two[T]) all(): T[] { return t.v; }\n" +
+		"function (t: Two[T]) me(): Two[T] { return t; }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function t8(x: u8): u8 { return x; }\n" +
+		"function ta(x: u8[]): i32 { return 0; }\n"
+	for _, body := range []string{
+		"print(t8(of2([]).first()));",
+		"print(t8(of2([]).me().first()));",
+		"print(t8(id(of2([]).first())));",
+		"print(ta(of2([]).all()));",
+		"let x: u8 = of2([]).first(); print(x);",
+		"let y: u8[] = of2([]).all(); print(y.len());",
+	} {
+		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"print(id(of2([]).first()));", "could not infer type parameter T for of2"},
+		{"print(t8(of2([\"a\"]).first()));", "argument 1 to \"t8\": expected u8, got string"},
+	} {
+		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
+		}
+	}
+}

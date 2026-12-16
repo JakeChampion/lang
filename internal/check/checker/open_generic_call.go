@@ -363,8 +363,8 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	if _, ok := fa.Target.(*ast.Call); !ok {
 		return nil
 	}
-	open := c.openCallNominal(fa.Target)
-	name := open
+	open := c.callNominal(fa.Target, true)
+	name := c.callNominal(fa.Target, false)
 	if name == "" {
 		name, _, _ = nominalParts(expected)
 	}
@@ -414,17 +414,17 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	return nil
 }
 
-// openCallNominal names the struct or enum that a call gives when the call
-// leaves type parameters of a generic function unbound, directly or through
-// the receivers of a chain of method calls. It is "" for each other
-// expression.
-func (c *checker) openCallNominal(e ast.Expr) string {
+// callNominal names the struct or enum that a generic call gives, directly
+// or through the receivers of a chain of method calls. With open, the call
+// must leave a type parameter that no parameter names unbound. It is "" for
+// each other expression.
+func (c *checker) callNominal(e ast.Expr, open bool) string {
 	call, ok := e.(*ast.Call)
 	if !ok {
 		return ""
 	}
 	if fa, ok := call.Callee.(*ast.FieldAccess); ok {
-		name := c.openCallNominal(fa.Target)
+		name := c.callNominal(fa.Target, open)
 		if name == "" {
 			return ""
 		}
@@ -445,7 +445,7 @@ func (c *checker) openCallNominal(e ast.Expr) string {
 	}
 	name, args, _ := nominalParts(fn.ReturnType)
 	for _, a := range args {
-		if p, ok := a.(ast.ParamType); ok && !funcParamsMention(fn, p.Name) {
+		if p, ok := a.(ast.ParamType); ok && (!open || !funcParamsMention(fn, p.Name)) {
 			return name
 		}
 	}
@@ -464,8 +464,13 @@ func funcParamsMention(fn *ast.FuncDecl, tp string) bool {
 // leavesTypeParamOpen reports a call of a generic function that its own
 // arguments cannot settle: a type parameter that no bound names and no
 // argument binds. An empty array literal, or a call that leaves a type
-// parameter open itself, binds nothing.
+// parameter open itself, binds nothing. A method call on such a call, as in
+// `of2([]).all()`, leaves the parameter open too.
 func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
+	if fa, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
+		recv, isCall := fa.Target.(*ast.Call)
+		return isCall && c.leavesTypeParamOpen(recv)
+	}
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
 		return false

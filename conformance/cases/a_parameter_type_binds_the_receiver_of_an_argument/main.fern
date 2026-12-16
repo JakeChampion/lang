@@ -1,0 +1,25 @@
+// A parameter type is the destination of its argument. Through the receiver
+// of a method call, it binds the type parameter that `of2([])` leaves open.
+
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function (t: Two[T]) first(): T {
+  return t.v[0];
+}
+
+function t8(x: u8): u8 {
+  return x;
+}
+
+function main(): void {
+  print(t8(of2([200]).first()));
+  if (false) {
+    print(t8(of2([]).first()));
+  }
+}
