@@ -239,3 +239,22 @@ func TestCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
 		}
 	}
 }
+
+// A local that holds an open call result has the E040 of that call. A
+// generic call that reads the local adds no E040 of its own: the open part of
+// a call result binds the type parameter, unlike an open enum part.
+func TestUseOfAnOpenCallLocalAddsNoE040(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of0[T](): Two[T] { return Two { v: [] }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n"
+	for _, body := range []string{
+		"let o = of0(); let n = get2(o) + 1;",
+		"let o = of0(); let n = get2(o);",
+	} {
+		err := checkSource(t, decls+"function main(): void { "+body+" }\n")
+		const want = "4:36: could not infer type parameter T for of0"
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want only %q, got: %v", body, want, err)
+		}
+	}
+}

@@ -526,9 +526,10 @@ func operandsShareType(op string) bool {
 
 // unifyOpenParts is unifyType for the type of an open local, such as the
 // `Box[_]` of `let b = Box { v: None };`. An open part binds nothing, so the
-// other arguments of a call that reads the local can bind it.
+// other arguments of a call that reads the local can bind it. The open part
+// of a generic call result binds, and that call has the report.
 func (c *checker) unifyOpenParts(expected, actual ast.Type, sub map[string]ast.Type) bool {
-	if unboundEnumArg(actual) {
+	if u, open := actual.(ast.UnboundType); open && !u.OfCall {
 		return true
 	}
 	en, eArgs, eok := nominalParts(expected)
