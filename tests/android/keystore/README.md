@@ -155,6 +155,34 @@ and 2 on the old version. Install the update, unlock the phone and start the
 app. The lines must be the lines of step 2. When no update is available,
 write "not run" in the record.
 
+## With no computer
+
+`screen.fern` is the same check with a screen. It needs no `adb`. Each tap
+of its button does one run and shows the lines of the run, with no
+`keystore-device:` at the start. `device.fern` has the check that the two
+apps share.
+
+```sh
+./bin/fern -apk build/keystore-check.apk -apk-package dev.fern.keystorecheck \
+  -apk-label "Fern Keystore Check" -apk-backup tests/android/keystore/screen.fern
+```
+
+The Android lane of CI builds this app as `fern-keystorecheck.apk` in its
+artifact. Put the APK on the phone and install it.
+
+1. Set a PIN as the screen lock.
+2. Open the app and tap the button. The lines must be the lines of step 1.
+   Take a screenshot.
+3. Tap the button again. The lines must be the lines of step 2. Take a
+   screenshot.
+4. For step 3, restart the phone, unlock it, open the app and tap the
+   button one time.
+5. For step 4, remove the screen lock, open the app and tap the button one
+   time. Then set the PIN again.
+
+Step 5 needs `adb`. Write the phone model and the Android version from the
+settings of the phone in the record.
+
 ## Walkie
 
 Walkie seals its identity seed and its list of known phones with Keystore

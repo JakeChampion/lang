@@ -1,0 +1,85 @@
+// The check of the device procedure of std/android/keystore (README.md).
+// One run opens the envelopes of the run before, and makes a key and an
+// envelope for each alias that has none.
+import "core/error";
+import "std/android";
+import "std/android/keystore";
+import "std/crypto";
+
+struct Alias { name: string, alias: string, options: keystore.KeyOptions }
+
+const VALUE: string = "fern keystore device check";
+
+function aliases(): Alias[] {
+  let none = keystore.key_options();
+  return [
+    Alias { name: "plain", alias: "fern.device.plain", options: none },
+    Alias { name: "strongbox", alias: "fern.device.strongbox", options: keystore.KeyOptions { ...none, strongbox_required: true } },
+    Alias { name: "auth", alias: "fern.device.auth", options: keystore.KeyOptions { ...none, user_authentication_required: true } },
+  ];
+}
+
+// The lines of one run: the API level, one line for each step, and `done`.
+pub function lines(ctx: usize): string[] {
+  let e = android.env(ctx);
+  let keys = android.no_backup_dir(ctx);
+  let data = android.data_dir(ctx);
+  let out: string[] = ["api " + android.sdk_version(ctx).to_string()];
+  // Android backs up the data directory and not the key, so a restore
+  // gives this envelope with no key to open it.
+  out = out.append("restored " + report(e, aliases()[0], data + "/plain.sealed"));
+  for a in aliases() {
+    out = out.append(a.name + " " + report(e, a, keys + "/" + a.name + ".sealed"));
+  }
+  return out.append("done");
+}
+
+// The key state of `a`, the result of opening the envelope at `path`, and
+// the result of sealing a new envelope there when the path has none.
+function report(e: usize, a: Alias, path: string): string {
+  let had = match (keystore.has_key(e, a.alias)) {
+    Ok(b) => b.to_string(),
+    Err(err) => "error " + err.message(),
+  };
+  let line = "key " + had;
+  let saved = read_file_bytes(path);
+  match (saved) {
+    Ok(envelope) => {
+      return line + " open " + opened(e, a, envelope);
+    },
+    Err(NotFound(_)) => {},
+    Err(err) => {
+      return line + " read " + err.message();
+    }
+  }
+  if (had != "true") {
+    if let Err(err) = keystore.ensure_key_with_options(e, a.alias, a.options) {
+      return line + " open none provision " + err.message();
+    }
+  }
+  return line + " open none seal " + sealed(e, a, path);
+}
+
+function opened(e: usize, a: Alias, envelope: [u8]): string {
+  match (keystore.open(e, a.alias, envelope)) {
+    Ok(plain) => {
+      if (crypto.consteq(plain, VALUE.as_bytes())) {
+        return "ok";
+      }
+      return "changed";
+    },
+    Err(err) => {
+      return err.message();
+    }
+  }
+}
+
+function sealed(e: usize, a: Alias, path: string): string {
+  return match (keystore.seal(e, a.alias, VALUE.as_bytes())) {
+    Ok(envelope) => match (write_file_bytes(path, envelope)) {
+      Ok(_) => "ok",
+      Err(err) => "write " + err.message(),
+    },
+    Err(err) => err.message(),
+  };
+}
