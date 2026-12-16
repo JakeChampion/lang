@@ -1,0 +1,2 @@
+main.fern:6:4: error[E055]: result of `.insert(...)` is unused; assign it back (e.g. `x = x.insert(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)
+main.fern:8:4: error[E055]: result of `.append(...)` is unused; assign it back (e.g. `x = x.append(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)
