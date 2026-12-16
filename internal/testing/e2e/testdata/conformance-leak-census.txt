@@ -239,6 +239,7 @@ an_integer_literal_local_reads_as_a_float_in_a_float_branch 0
 an_integer_literal_takes_a_float_literal_local       0
 an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
+an_open_call_argument_takes_its_parameter_type 0
 an_open_call_local_settles_at_its_first_typed_use 0
 an_open_call_receiver_follows_a_later_use 0
 an_open_call_result_follows_a_later_use 0

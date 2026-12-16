@@ -14937,7 +14937,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
-					if _, isEnum := pt.(ast.EnumType); isEnum {
+					if _, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) {
+						// A typed parameter binds the open type parameters of a call argument (#20332).
+						c.expectedType = pt
+					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt

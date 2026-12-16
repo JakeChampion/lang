@@ -104,6 +104,31 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 	}
 }
 
+func TestParameterTypeSettlesAnOpenCallArgument(t *testing.T) {
+	const decls = "function arr[U](x: i32): U[] { return []; }\nfunction one[U](x: U[]): U[] { return x; }\nfunction id[T](x: T): T { return x; }\nfunction sum(xs: i32[]): i32 { return xs.len(); }\nfunction tu8(x: u8): u8 { return x; }\n"
+	for _, body := range []string{
+		"print(sum(arr(2)));",
+		"let b: i32[] = id(arr(3));",
+		"print(sum(one([])));",
+		"print(tu8(id(250)));",
+		"print(sum(id(arr(2))));",
+	} {
+		if err := checkSource(t, decls+"function main(): void { "+body+" }"); err != nil {
+			t.Errorf("%s: want no diagnostic, got %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"print(id(arr(2)).len());", "could not infer type parameter U for arr"},
+		{"print(tu8(id(300)));", "literal 300 does not fit in u8"},
+		{"let w: i64 = 4; print(tu8(id(w)));", "expected u8, got i64"},
+	} {
+		err := checkSource(t, decls+"function main(): void { "+c.body+" }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got %v", c.body, c.want, err)
+		}
+	}
+}
+
 func TestRecheckKeepsE040OfOpenCall(t *testing.T) {
 	err := checkSource(t, `import "core/map";
 function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }
