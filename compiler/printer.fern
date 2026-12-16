@@ -393,13 +393,25 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
   }
 }
 
+// The state after the braces of a lambda on `line` whose body is one return
+// on the later line `first`. The braces go away in print, so a block of the
+// value must not take their span.
+function without_own_block(f: Fmt, line: i32, first: i32): Fmt {
+  for i in f.si..f.spans.firsts.len() {
+    if (f.spans.firsts[i] == first && f.spans.opens[i] >= line) {
+      return if (f.spans.opens[i] < first) { Fmt { ...f, si: i + 1 } } else { f };
+    }
+  }
+  return f;
+}
+
 // A body that holds a comment stays a block, so that the comment stays in the
 // lambda.
-function print_lambda_body(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
+function print_lambda_body(body: ast.Stmt[], line: i32, depth: i32, f: Fmt): (string, Fmt) {
   if (body.len() == 0 || holds_comment(f, ast.stmt_line(body[0]))) {
     return print_block(body, depth, f);
   }
-  let (av, g) = print_return_only_c(body, depth, f);
+  let (av, g) = print_return_only_c(body, depth, without_own_block(f, line, ast.stmt_line(body[0])));
   if (av.len() > 0) {
     return (av, g);
   }
@@ -1287,7 +1299,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         out += arrow_return_type(lm.ret_type);
       }
       out += " => ";
-      let (text, g) = print_lambda_body(drop_prelude(lm.body, npre), depth, f);
+      let (text, g) = print_lambda_body(drop_prelude(lm.body, npre), lm.line, depth, f);
       out += text;
       if (parent_prec > prec_assign()) {
         return ("(" + out + ")", g);
