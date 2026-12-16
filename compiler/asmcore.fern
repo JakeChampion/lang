@@ -4541,45 +4541,6 @@ pub function declares_main(funcs: ast.FuncDecl[]): boolean {
   return false;
 }
 
-pub function is_script_module(mod: parser.Module): boolean {
-  if (has_main(mod)) {
-    return false;
-  }
-  return mod.top_stmts.len() > 0;
-}
-
-pub function synth_script_main(mod: parser.Module): parser.Module {
-  if (!is_script_module(mod)) {
-    return mod;
-  }
-  let body = mod.top_stmts;
-  let ends_in_return = false;
-  match (body[body.len() - 1]) {
-    ast.StmtReturn(r) => {
-      ends_in_return = true;
-    },
-    _ => {}
-  }
-  if (!ends_in_return) {
-    body = body.append(ast.StmtReturn(ast.StmtReturn {
-      value: ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }),
-      line: 0,
-      col: 0,
-    }));
-  }
-  let entry = ast.FuncDecl {
-    bound_modules: [], is_unsafe: false,
-    stdlib: "", no_inline: false, always_inline: false,
-    name: "main", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [],
-    params: [], ret_own: false, ret_type: "i32", body: body, line: 0, col: 0,
-    import_iface: "", import_wit: "", import_weak: false, all_type_params: [],
-    bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
-    is_pub: true,
-    is_const: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [],
-  };
-  return parser.Module { ...mod, funcs: mod.funcs.append(entry), top_stmts: [] };
-}
-
 pub struct CheckCtx { st: EmitState, diags: util.Diag[] }
 
 pub function is_wrapper(tag: Ty): boolean {
@@ -4750,7 +4711,7 @@ pub function parse_unknown_errors_module(mod: parser.Module): util.Diag[] {
     }
     errs = unknown_errors_stmts(fd.body, errs);
   }
-  return unknown_errors_stmts(mod.top_stmts, errs);
+  return unknown_errors_stmts(mod.faults, errs);
 }
 
 function display_is_dyn(label: string): boolean {
@@ -4825,11 +4786,7 @@ pub function display_errs_module(mod: parser.Module, s: EmitState): util.Diag[] 
     }
     out = util.append_diags(out, ctx.diags);
   }
-  let tctx = DisplayCtx { st: s, diags: [] };
-  for ti in 0..mod.top_stmts.len() {
-    tctx = astwalk.fold_stmt(mod.top_stmts[ti], tctx, display_fold);
-  }
-  return util.append_diags(out, tctx.diags);
+  return out;
 }
 
 struct DisplayCtx { st: EmitState, diags: util.Diag[] }
@@ -5295,7 +5252,6 @@ function callgate_known_names(mod: parser.Module): string[] {
       out = out.append(mod.funcs[fi].name);
     }
   }
-  out = astwalk.collect_bound_stmts(mod.top_stmts, out);
   return out;
 }
 
@@ -5510,10 +5466,6 @@ function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
     bound = astwalk.collect_bound_stmts(fd.body, bound);
     errs = callgate_stmts(fd.body, g, bound, errs);
   }
-  if (g.check_undef) {
-    let tb = astwalk.collect_bound_stmts(mod.top_stmts, []);
-    errs = callgate_stmts(mod.top_stmts, g, tb, errs);
-  }
   return errs;
 }
 
@@ -5578,7 +5530,6 @@ pub function check_decl_names(mod: parser.Module): util.Diag[] {
 
 pub function parse_errors(mod: parser.Module): util.Diag[] {
   let errs = util.append_diags(parse_unknown_errors_module(mod), check_decl_names(mod));
-  errs = util.append_diags(errs, check_top_level_stmts(mod));
   let ordered: util.Diag[] = [];
   for d in errs {
     ordered = insert_by_position(ordered, d);
@@ -5618,67 +5569,15 @@ function malformed_type_decl_message(kw: string): string {
   return "malformed " + kw + " declaration: its name could not be read (a keyword such as `type` or `match` cannot be a name)";
 }
 
-pub function check_top_level_stmts(mod: parser.Module): util.Diag[] {
-  let errs: util.Diag[] = [];
-  if (mod.top_stmts.len() == 0) {
-    return errs;
-  }
-  let has_main = false;
-  for fi in 0..mod.funcs.len() {
-    if (mod.funcs[fi].receiver_type.len() == 0 && mod.funcs[fi].name == "main") {
-      has_main = true;
-    }
-  }
-  if (!has_main) {
-    return errs;
-  }
-  for st in mod.top_stmts {
-    if (!is_parse_sentinel(st)) {
-      errs = errs.append(util.Diag {
-        length: 0,
-        related: [],
-        code: "P001",
-        message: "statement at top level: a module declaring `main` runs that, so this never executes — move it inside a function",
-        line: ast.stmt_line(st), col: ast.stmt_col(st),
-        fix: None,
-      });
-    }
-  }
-  return errs;
-}
-
-// The parse errors of imported modules that their bodies, merged into the
-// entry, do not carry: a module that did not lex, and top-level statements.
+// The parse errors of imported modules that are outside their functions. The
+// merged entry does not carry them.
 pub function imported_parse_errors(mods: parser.Module[]): util.Diag[] {
   let errs: util.Diag[] = [];
   let none: ast.FuncDecl[] = [];
   for m in mods {
     errs = util.append_diags(errs, parse_unknown_errors_module(parser.Module { ...m, funcs: none }));
-    for st in m.top_stmts {
-      if (!is_parse_sentinel(st)) {
-        errs = errs.append(util.Diag {
-          length: 0,
-          related: [],
-          code: "P001",
-          message: "statement at top level of an imported module: only the entry module runs top-level statements, so this never executes — move it inside a function",
-          line: ast.stmt_line(st), col: ast.stmt_col(st),
-          fix: None,
-        });
-      }
-    }
   }
   return errs;
-}
-
-function is_parse_sentinel(st: ast.Stmt): boolean {
-  match (st) {
-    ast.StmtUnknown(_) => {
-      return true;
-    },
-    _ => {
-      return false;
-    }
-  }
 }
 
 pub function check_undefined_calls(mod: parser.Module): util.Diag[] {

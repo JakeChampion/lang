@@ -270,7 +270,7 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 				"error[P001]: expected an expression, got \"@\" (4:16)\n" +
 				"error[P001]: expected an expression, got \";\" (9:14)\n" +
 				"error[P001]: expected \"{\", got \")\" (8:11)\n" +
-				"error[P001]: expected an expression, got \";\" (1:14)"},
+				"error[P001]: expected \"function\", got \"let\" (1:1)"},
 		{"pub-use-empty-list-without-semicolon",
 			"pub use \"./m\".{}",
 			"error[P001]: expected \";\", got the end of the file (1:17)"},

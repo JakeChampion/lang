@@ -73,7 +73,7 @@ pub function module_rank(sights: ModuleSight[], from: string, decl: string): i32
   return 2;
 }
 
-pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], imports: Import[], top_stmts: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
+pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], imports: Import[], faults: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
 
 pub function with_stdlib_origin(mod: Module, path: string): Module {
   if (!util.is_stdlib_path(path)) {
@@ -1095,7 +1095,7 @@ pub function resolve_labels_module(mod: Module): Module {
     }
     funcs = funcs.append(fd);
   }
-  return Module { ...mod, funcs: funcs, top_stmts: resolve_labels_block(mod.top_stmts, none) };
+  return Module { ...mod, funcs: funcs };
 }
 
 pub function has_labeled_jump(stmts: ast.Stmt[]): boolean {
@@ -13162,7 +13162,7 @@ pub function resolve_variant_fields_module(mod: Module): Module {
     let fd = mod.funcs[i];
     funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, mod.structs) });
   }
-  return Module { ...mod, funcs: funcs, top_stmts: rvf_block(mod.top_stmts, mod.structs) };
+  return Module { ...mod, funcs: funcs };
 }
 
 pub function is_named_marker(e: ast.Expr): boolean {
@@ -13306,9 +13306,8 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   if (generics.len() == 0 && methods.len() == 0) {
     return mod;
   }
-  let top_site = rta_has_index_call(mod.top_stmts);
   let sites: boolean[] = [];
-  let any_site = top_site;
+  let any_site = false;
   for fd in mod.funcs {
     let site = rta_has_index_call(fd.body);
     sites = sites.append(site);
@@ -13358,14 +13357,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
-  if (!top_site) {
-    return Module { ...mod, funcs: funcs };
-  }
-  let top_shadow = astwalk.collect_bound_stmts(mod.top_stmts, consts);
-  function top_rw(x: ast.Expr): ast.Expr {
-    return rta_call_of(x, generics, methods, const_firsts, types, top_shadow);
-  }
-  return Module { ...mod, funcs: funcs, top_stmts: astwalk.map_stmts(mod.top_stmts, top_rw) };
+  return Module { ...mod, funcs: funcs };
 }
 
 function rta_has_index_call(stmts: ast.Stmt[]): boolean {
@@ -16527,7 +16519,7 @@ pub function settle_module(mod: Module): Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: settle_block(fd.body, fd.ret_type, locals, fns, structs) });
   }
-  return Module { ...mod, funcs: funcs, top_stmts: settle_block(mod.top_stmts, "", no_settle_locals(), fns, structs) };
+  return Module { ...mod, funcs: funcs };
 }
 
 pub struct ConstTable { names: string[], values: ast.Expr[] }
@@ -16574,7 +16566,7 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, t.names, t.values) });
   }
-  return Module { ...mod, funcs: funcs, top_stmts: astwalk.substitute_consts(mod.top_stmts, [], t.names, t.values) };
+  return Module { ...mod, funcs: funcs };
 }
 
 pub function rewrite_assoc_const_reads(mod: Module): Module {
@@ -16618,7 +16610,7 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     let fn_types = astwalk.TypeNames { index: index, params: util.append_all(fd.type_params, fd.all_type_params) };
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
   }
-  return Module { ...mod, funcs: funcs, top_stmts: astwalk.rewrite_assoc_const_reads(mod.top_stmts, [], astwalk.TypeNames { index: index, params: [] }, enums, enum_assoc) };
+  return Module { ...mod, funcs: funcs };
 }
 
 function const_table_within(t: ConstTable, names: util.NameIndex): ConstTable {
@@ -16732,7 +16724,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   let impl_infos: ImplInfo[] = [];
   let structs: ast.StructDecl[] = [];
   let imports: Import[] = [];
-  let top_stmts: ast.Stmt[] = [];
+  let faults: ast.Stmt[] = [];
   let enums: EnumDecl[] = [];
   let resources: ResourceDecl[] = [];
   let exports: ExportBinding[] = [];
@@ -16749,7 +16741,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     let (attrs, da_bad, da_p) = parse_decl_attrs(p);
     if (da_bad.len() > 0) {
       for b in da_bad {
-        top_stmts = top_stmts.append(b);
+        faults = faults.append(b);
       }
       p = skip_failed_decl(da_p, decl_start);
       continue;
@@ -16771,7 +16763,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let pub_bad = pub_errors(pub_at, p);
       if (pub_bad.len() > 0) {
         for b in pub_bad {
-          top_stmts = top_stmts.append(b);
+          faults = faults.append(b);
         }
         p = skip_failed_decl(p, decl_start);
         continue;
@@ -16825,13 +16817,13 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     }
     let misfit = first_misfit(attrs, decl_kind);
     if (misfit.len() > 0) {
-      top_stmts = top_stmts.append(decl_sentinel(p, attr_misplaced(misfit)));
+      faults = faults.append(decl_sentinel(p, attr_misplaced(misfit)));
       p = skip_failed_decl(p, decl_start);
       continue;
     }
     if (util.has_str(["struct", "enum", "trait", "const"], kw) && p.advance().peek_ident().len() == 0) {
       for bad in expected_here(p.advance(), "a name") {
-        top_stmts = top_stmts.append(bad);
+        faults = faults.append(bad);
       }
       p = skip_failed_decl(p.advance(), decl_start);
       continue;
@@ -16842,7 +16834,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       p = fr_p;
       if (fr_func.name.len() == 0) {
         if (p.type_errs.len() == errors_before) {
-          top_stmts = top_stmts.append(s_unknown_at(decl_fault(malformed_fn_decl_message()), fr_func.line, fr_func.col));
+          faults = faults.append(s_unknown_at(decl_fault(malformed_fn_decl_message()), fr_func.line, fr_func.col));
         }
         p = sync_to_top_level(p);
         continue;
@@ -16913,7 +16905,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
         imports = imports.append(ir_imp);
       }
       for b in ir_bad {
-        top_stmts = top_stmts.append(b);
+        faults = faults.append(b);
       }
       continue;
     }
@@ -16924,7 +16916,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
         imports = imports.append(ur_imp);
       }
       for b in ur_bad {
-        top_stmts = top_stmts.append(b);
+        faults = faults.append(b);
       }
       continue;
     }
@@ -16932,7 +16924,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let (tpr_defaults, tpr_req, tpr_decl, tpr_bad, tpr_p) = parse_trait_decl(p);
       p = tpr_p;
       for b in tpr_bad {
-        top_stmts = top_stmts.append(b);
+        faults = faults.append(b);
       }
       traits = traits.append(TraitDecl { ...tpr_decl, is_pub: decl_pub, is_package: decl_package });
       for tdi in 0..tpr_defaults.len() {
@@ -16945,7 +16937,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let (imr_funcs, imr_trait_name, imr_impl_type, imr_type_params, imr_bounds, imr_method_names, imr_trait_spelling, imr_decl, imr_bad, imr_p) = parse_impl_decl(p);
       p = imr_p;
       for b in imr_bad {
-        top_stmts = top_stmts.append(b);
+        faults = faults.append(b);
       }
       impl_decls = impl_decls.append(imr_decl);
       let imr_info = ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col };
@@ -16973,13 +16965,12 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       resources = resources.append(ResourceDecl { name: rnr_name, iface: rnr_import.iface, wit: rnr_import.wit, line: rnr_line, col: rnr_col });
       continue;
     }
-    let (stmtR_stmt, stmtR_p) = parse_stmt(p);
-    if (stmtR_p.pos == p.pos) {
-      p = p.advance();
-      continue;
+    faults = faults.append(decl_sentinel(p, "expected \"function\", got " + tok_desc(p.peek())));
+    let resync = sync_to_top_level(p);
+    if (resync.pos == p.pos) {
+      resync = resync.advance();
     }
-    p = stmtR_p;
-    top_stmts = top_stmts.append(stmtR_stmt);
+    p = resync;
   }
   let own_vec = declares_vec(structs, enums, traits);
   for v in vec_impls {
@@ -17010,15 +17001,15 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     iii += 1;
   }
   for te in p.type_errs {
-    top_stmts = top_stmts.append(te);
+    faults = faults.append(te);
   }
   match (unclosed_brace(toks)) {
     Some(ub) => {
-      top_stmts = top_stmts.append(ub);
+      faults = faults.append(ub);
     },
     None => {}
   }
-  let parsed = Module { funcs: funcs, structs: structs, imports: imports, top_stmts: top_stmts, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
+  let parsed = Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if (!verbatim) {
     let inferred = substituted_const_names(funcs);
     let nothing: string[] = [];
@@ -17049,7 +17040,7 @@ function stream_lex_error(toks: lexer.Token[]): Option[lexer.TokError] {
 }
 
 function lex_error_module(le: lexer.TokError): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
-  let m = Module { funcs: [], structs: [], imports: [], top_stmts: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
+  let m = Module { funcs: [], structs: [], imports: [], faults: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
   let traits: TraitDecl[] = [];
   let impls: ImplDecl[] = [];
   let flines: FieldLines[] = [];

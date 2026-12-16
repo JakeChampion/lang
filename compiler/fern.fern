@@ -123,7 +123,6 @@ function content_print(src: string): string {
   for ii in m.impls {
     out = out.append("impl " + ii.trait_name + " " + ii.impl_type + " " + util.i32_to_string(ii.method_names.len()) + "\n");
   }
-  out = out.append("statements " + util.i32_to_string(m.top_stmts.len()));
   return util.str_join_chunks(out);
 }
 
@@ -153,7 +152,7 @@ function fmt_wrap(body: string): string {
 
 function parses_as_decls(src: string): boolean {
   let m = parser.parse_module(lexer.tokenize(src));
-  return m.top_stmts.len() == 0 && parse_findings(m).len() == 0;
+  return parse_findings(m).len() == 0;
 }
 
 function trim_trailing_newlines(s: string): string {
@@ -4221,7 +4220,7 @@ function report_checked(st: DiagStyle, c: Checked): i32 {
 }
 
 function executable_entry_diags(mod: parser.Module, target: string, shared: boolean, form: string): util.Diag[] {
-  if (shared || form == "asm" || mod.top_stmts.len() > 0 || platforms.for_target(target).environment == "wasi-http") {
+  if (shared || form == "asm" || platforms.for_target(target).environment == "wasi-http") {
     return [];
   }
   if (platforms.for_target(target).isa == "wasm32" && mod.exports.len() > 0) {

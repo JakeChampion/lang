@@ -1592,7 +1592,7 @@ function promote_erased_forwarders(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
   return out;
 }
 
-function promote_value_named(funcs: ast.FuncDecl[], top_stmts: ast.Stmt[]): ast.FuncDecl[] {
+function promote_value_named(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
   let names: string[] = [];
   let at: i32[] = [];
   let gnames: string[] = [];
@@ -1619,9 +1619,6 @@ function promote_value_named(funcs: ast.FuncDecl[], top_stmts: ast.Stmt[]): ast.
     if (fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() && body_names_value(fd.body, gnames)) {
       enclosers = enclosers.append(fi);
     }
-  }
-  for st in top_stmts {
-    scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
   }
   let out = funcs;
   for k in 0..names.len() {
@@ -1866,7 +1863,7 @@ function stranded_names(mod: parser.Module, candidates: string[], erased: string
   if (candidates.len() == 0) {
     return out;
   }
-  let refs = astwalk.collect_free_idents([], mod.top_stmts, []);
+  let refs: string[] = [];
   for fd in mod.funcs {
     let bound = parser.param_names(fd.params);
     if (fd.receiver_name.len() > 0) {
@@ -1926,7 +1923,7 @@ function erase_promotions(funcs: ast.FuncDecl[], erased: string[]): ast.FuncDecl
 }
 
 function monomorphize_module(mod: parser.Module, erased: string[]): parser.Module {
-  let funcs = erase_promotions(promote_erased_forwarders(promote_value_named(mod.funcs, mod.top_stmts)), erased);
+  let funcs = erase_promotions(promote_erased_forwarders(promote_value_named(mod.funcs)), erased);
   let any_bg = false;
   for bi in 0..funcs.len() {
     if (funcs[bi].receiver_name.len() == 0 && funcs[bi].type_params.len() > 0 || parser.is_concrete_array_fold(funcs[bi])) {
@@ -1952,9 +1949,6 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
       rewritten = rewritten.append(ast.FuncDecl { ...fd, body: rb.rstmts });
     }
   }
-  let topenv = parser.MEnv { mnames: [], mtypes: [] };
-  let tr = mono_stmts(mod.top_stmts, topenv, fns, ins, "");
-  ins = tr.rins3;
 
   let done = parser.Insts { inames: [], itypes: [], iargs: [] };
   let wi = 0;
@@ -1983,7 +1977,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
     wi += 1;
   }
 
-  return parser.Module { ...mod, funcs: util.append_all(rewritten, lane_map_decls(done)), top_stmts: tr.rstmts };
+  return parser.Module { ...mod, funcs: util.append_all(rewritten, lane_map_decls(done)) };
 }
 
 function folded_array_call(amn: string, key: string, c: ast.ExprCall, fac: ast.ExprFieldAccess, raw: ast.Expr[], env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
@@ -3506,9 +3500,6 @@ function ms_module(mod: parser.Module): parser.Module {
   }
 
   nfuncs = util.append_all(nfuncs, enum_bg_templates(mod.funcs, enum_refs, keep));
-  let topenv = parser.MEnv { mnames: [], mtypes: [] };
-  let tr = ms_stmts(mod.top_stmts, topenv, gstructs, sfns, ins, "");
-  ins = tr.rins3;
 
   let nimpls = mod.impls;
   let done = parser.Insts { inames: [], itypes: [], iargs: [] };
@@ -3565,7 +3556,7 @@ function ms_module(mod: parser.Module): parser.Module {
     wi += 1;
   }
 
-  return parser.Module { ...mod, funcs: nfuncs, structs: nstructs, top_stmts: tr.rstmts, impls: nimpls };
+  return parser.Module { ...mod, funcs: nfuncs, structs: nstructs, impls: nimpls };
 }
 
 function genum_single_arg(ty: string): string {
@@ -4843,9 +4834,6 @@ function me_unkeyable_bases(mod: parser.Module): string[] {
       u = astwalk.fold_stmt_nodes(st, u, me_use_stmt, me_use_expr, astwalk.descend_all);
     }
   }
-  for st in mod.top_stmts {
-    u = astwalk.fold_stmt_nodes(st, u, me_use_stmt, me_use_expr, astwalk.descend_all);
-  }
   for sd in mod.structs {
     for f in sd.fields {
       u = me_use_slot(f.type_name, f.fn_ret, f.fn_param_types, u);
@@ -4912,9 +4900,6 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
       nfuncs = nfuncs.append(rfn);
     }
   }
-  let topenv = parser.MEnv { mnames: [], mtypes: [] };
-  let tr = me_stmts(mod.top_stmts, topenv, "", menums, mod.structs, efns, ins);
-  ins = tr.rins3;
 
   for sfi in 0..mod.structs.len() {
     let sfd = mod.structs[sfi].fields;
@@ -5021,7 +5006,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
     nfuncs = nfuncs.append(held[hi]);
   }
 
-  return parser.Module { ...mod, funcs: nfuncs, structs: out_structs, top_stmts: tr.rstmts, enums: out_enums, impls: nimpls };
+  return parser.Module { ...mod, funcs: nfuncs, structs: out_structs, enums: out_enums, impls: nimpls };
 }
 
 function replace_struct_ident(ty: string, from: string, to: string): string {

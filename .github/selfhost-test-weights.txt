@@ -3223,7 +3223,6 @@ TestSelfHostScanSetIRWasm 2
 TestSelfHostScanSetIRX86_64 2
 TestSelfHostScanSetRuntimeTable 8
 TestSelfHostScopeCollisionIRX86_64 3
-TestSelfHostScriptMainIRX86_64 3
 TestSelfHostScriptReturnType 4
 TestSelfHostScryptKernelArm64 4
 TestSelfHostScryptKernelCensus 4

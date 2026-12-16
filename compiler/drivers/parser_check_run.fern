@@ -25,6 +25,7 @@ function main(): i32 {
   r = r.it("struct declarations", check_struct_declarations);
   r = r.it("struct literals", check_struct_literals);
   r = r.it("a top-level type declares nothing", check_type_declares_nothing);
+  r = r.it("a statement at the top level is a fault", check_top_level_statement_is_a_fault);
   r = r.it("match statements", check_match_statements);
   r = r.it("let-else in a value branch", check_let_else_value_tail);
   r = r.it("a block that holds only a value", check_value_only_block);
@@ -565,8 +566,8 @@ function check_module_functions(): test.TestOutcome {
   if (mod.funcs.len() != 2) {
     return test.fail("mod.funcs.len() != 2");
   }
-  if (mod.top_stmts.len() != 0) {
-    return test.fail("mod.top_stmts.len() != 0");
+  if (mod.faults.len() != 0) {
+    return test.fail("mod.faults.len() != 0");
   }
   if (mod.funcs[0].name != "add") {
     return test.fail("mod.funcs[0].name != \"add\"");
@@ -767,7 +768,7 @@ function check_type_declares_nothing(): test.TestOutcome {
     return test.fail("the parse did not resume at function main");
   }
   let found = false;
-  for st in m.top_stmts {
+  for st in m.faults {
     if let ast.StmtUnknown(u) = st {
       if (u.fault.code == "P001" && u.fault.message.contains("`type` declares nothing")) {
         found = true;
@@ -778,6 +779,21 @@ function check_type_declares_nothing(): test.TestOutcome {
     return test.fail("no P001 for the type declaration");
   }
   return test.pass();
+}
+
+function check_top_level_statement_is_a_fault(): test.TestOutcome {
+  let src = "let y = 1;\nprint(y);\nfunction main(): i32 {\n  return 0;\n}\nx + 1 = 2;\n\"s\";\n";
+  let m = parser.parse_module(lexer.tokenize(src));
+  if (m.funcs.len() != 1 || m.funcs[0].name != "main") {
+    return test.fail("the parse did not resume at function main");
+  }
+  let got: string[] = [];
+  for st in m.faults {
+    if let ast.StmtUnknown(u) = st {
+      got = got.append(u.line.to_string() + ":" + u.col.to_string() + " " + u.fault.code + " " + u.fault.message);
+    }
+  }
+  return test.assert_eq(got.join("\n"), "1:1 P001 expected \"function\", got \"let\"\n6:1 P001 expected \"function\", got \"x\"");
 }
 
 function check_match_statements(): test.TestOutcome {
