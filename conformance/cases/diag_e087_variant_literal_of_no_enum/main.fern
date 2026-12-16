@@ -1,0 +1,7 @@
+// A variant literal of an enum that the module does not declare is an E087.
+
+import "./shapes";
+
+function main(): void {
+  let a = shapes.Zed.Nope { a: 1 };
+}

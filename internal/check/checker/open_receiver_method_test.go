@@ -1,0 +1,138 @@
+package checker
+
+import (
+	"strings"
+	"testing"
+)
+
+// A typed place decides the result of a method on an open literal local,
+// also when the struct name has an underscore or the struct comes from an
+// import (#20337).
+func TestOpenReceiverMethodOfAnyStructName(t *testing.T) {
+	const decls = "struct My_Box[T] { v: T[] } function (b: My_Box[T]) get(): T { return b.v[0]; } "
+	accepted := []string{
+		`let f = My_Box { v: [7, 1] }; let y: u8 = f.get(); print(y);`,
+		`let f = My_Box { v: [7, 1] }; let y: i64 = f.get(); print(y);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let f = My_Box { v: [300, 1] }; let y: u8 = f.get(); print(y); return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	files := map[string]string{
+		"src.fern":  "pub struct Box[T] { v: T[] }\npub function (b: Box[T]) get(): T { return b.v[0]; }\npub function of2[T](xs: T[]): Box[T] { return Box { v: xs }; }\n",
+		"main.fern": "import \"./src\" as src;\nfunction main(): i32 {\n  let f = src.of2([7, 1]); let y: u8 = f.get(); print(y);\n  return 0;\n}\n",
+	}
+	if err, _ := checkFiles(t, files, "main.fern"); err != nil {
+		t.Errorf("imported struct: rejected, want accepted: %v", err)
+	}
+	for _, src := range []string{
+		"import \"core/iter\" as iter;\nfunction main(): i32 { let it = iter.of([3, 1]); let u: u8[] = it.collect(); return u.len(); }\n",
+		"import \"core/iter\" as iter;\nfunction main(): i32 { let u: u8[] = iter.of([3, 1]).collect(); return u.len(); }\n",
+	} {
+		if err := checkModuleSource(t, src); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+}
+
+// A literal that does not fit i32 gives i64 to an open type argument also
+// through a chain of generic calls or a field of one (#20338).
+func TestWideLiteralThroughAnOpenGenericCall(t *testing.T) {
+	const decls = "struct Box[T] { v: T[] } struct P[T] { b: Box[T] } " +
+		"function of2[T](xs: T[]): Box[T] { return Box { v: xs }; } " +
+		"function p2[T](xs: T[]): P[T] { return P { b: of2(xs) }; } " +
+		"function (b: Box[T]) all(): T[] { return b.v; } function (b: Box[T]) first(): T { return b.v[0]; } "
+	accepted := []string{
+		`let ys = of2([5000000000, 1]).all(); let z: i64 = ys[0]; print(z);`,
+		`let ys = of2([5000000000, 1]).v; let z: i64 = ys[0]; print(z);`,
+		`let ys = p2([5000000000, 1]).b.v; let z: i64 = ys[0]; print(z);`,
+		`let ys = of2(of2([5000000000, 1]).all()).all(); let z: i64 = ys[0]; print(z);`,
+		`let (a, b) = (of2([5000000000, 1]).v, 2); let z: i64 = a[0]; print(z + b);`,
+		`let (a, b) = (of2([5000000000, 1]), 2); let z: i64 = a.v[0]; print(z + b);`,
+		`let n = of2([5000000000, 1]).v.len(); print(n);`,
+		`let n = of2([5000000000, 1]).all().len(); print(n);`,
+		`match (of2([5000000000, 1]).v.len()) { 2 => { print(2); }, _ => { print(0); } }`,
+		`let n = of2([5000000000, 1]).first() + 1; let z: i64 = n; print(z);`,
+		`let u: u64[] = of2([5000000000, 1]).all(); print(u[0]);`,
+		`let n: u64 = of2([5000000000, 1]).first(); print(n);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let ys = of2([300, 1]).all(); let u: u8[] = ys; return u.len(); }")
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	if err := checkModuleSource(t, "import \"core/iter\" as iter;\nfunction main(): i32 { let ys = iter.of([5000000000, 1]).collect(); return ys.len(); }\n"); err != nil {
+		t.Errorf("iter chain: rejected, want accepted: %v", err)
+	}
+}
+
+// A bound on one type parameter of a receiver keeps the order of the
+// receiver type arguments, so a second call of the method on a receiver of
+// other key and value types still checks.
+func TestBoundedReceiverKeepsItsTypeArgumentOrder(t *testing.T) {
+	src := `import "core/cmp";
+enum PM[K, V] { E, L(K, V) }
+function (m: PM[K: cmp.Hash + cmp.Eq, V]) get(k: K): Option[V] {
+  match (m) {
+    PM.L(a, b) => { return Some(b); },
+    PM.E => { return None; }
+  }
+}
+function (m: PM[K, V]) put(k: K, v: V): PM[K, V] { return PM.L(k, v); }
+@derive(cmp.Eq)
+struct Co { id: i32 }
+impl cmp.Hash for Co {
+  function (self: Co) hash(): i32 { return self.id; }
+}
+function main(): i32 {
+  let c: PM[Co, i32] = PM.E;
+  let key = Co { id: 1 };
+  c = c.put(key, 3);
+  if (c.get(key) != c.get(key)) { return 1; }
+  return 0;
+}
+`
+	if err := checkModuleSource(t, src); err != nil {
+		t.Errorf("rejected, want accepted: %v", err)
+	}
+}
+
+// An argument of a method call on an open enum local gives the local its type
+// arguments, as the self-host checker does. A later store then checks.
+func TestOpenEnumLocalFollowsAMethodArgument(t *testing.T) {
+	const head = `enum Op[T] { Nil, Has(T, i32) }
+function (o: Op[T]) or(d: T): T { match (o) { Op.Has(x, _) => { return x; }, Op.Nil => { return d; } } }
+function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op.Nil => { return 0; } } }
+`
+	for _, body := range []string{
+		`let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); return o.count() + (e as i32);`,
+		`let x: i64 = 5; let o = Op.Nil; if (x > 1) { o = Op.Has(x, 2); } let e: i64 = o.or(x); return o.count() + (e as i32);`,
+		`let o = Op.Nil; let e = o.or(3); return o.count() + e;`,
+		`let o = Op.Nil; let e = o.or(3000000000); print(e); return o.count();`,
+		`let o = Op.Nil; let e: i64 = o.or(3); return o.count() + (e as i32);`,
+	} {
+		src := head + "function main(): i32 { " + body + " }\n"
+		if err := checkModuleSource(t, src); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{`let x: i64 = 5; let o = Op.Nil; let e: i64 = o.or(x); let y: i32 = o.or(2); return o.count() + y;`, "expected i32, got i64"},
+		{`let o = Op.Nil; let e = o.or(300); let f: u8 = e; print(f); return o.count();`, "expected u8, got i32"},
+		{`let o = Op.Nil; let e = o.or(3); let f: u8 = e; print(f); return o.count();`, "expected u8, got i32"},
+	} {
+		err := checkModuleSource(t, head+"function main(): i32 { "+c.body+" }\n")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.body, c.want, err)
+		}
+	}
+}

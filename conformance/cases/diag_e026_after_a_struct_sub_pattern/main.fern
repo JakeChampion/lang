@@ -1,0 +1,19 @@
+// A struct pattern with a struct pattern of binders matches every value. The
+// arm after it is an E026.
+
+struct Line { n: i32, length: (i32, i32) }
+
+struct Pair { a: i32, b: i32 }
+
+struct Deep { p: Pair, k: i32 }
+
+enum E { A((i32, i32)), B(Option[i32]), C }
+
+function f(l: Line): i32 {
+  let d = Deep { p: Pair { a: 1, b: 2 }, k: 3 };
+  return match (d) { Deep { p: Pair { a, b }, k } => a, _ => 2 };
+}
+
+function main(): void {
+  print(f(Line { n: 1, length: (2, 3) }));
+}

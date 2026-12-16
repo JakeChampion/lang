@@ -1,5 +1,4 @@
 main.fern:17:22: error[E038]: argument 2 to "ap": expected (i32) => U, got (string) => string
-main.fern:18:17: error[E040]: could not infer type parameter U for k — supply it explicitly at the call site (e.g. k[i32](...)) or annotate the binding
 main.fern:18:23: error[E038]: argument 2 to "k": expected Result[i32, U], got Result[string, _]
 main.fern:19:3: error[E003]: variable "b": expected boolean, got i32
 main.fern:19:28: error[E038]: argument 2 to "same": expected i32, got string

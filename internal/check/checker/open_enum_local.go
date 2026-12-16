@@ -1,6 +1,11 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // An open local is an unannotated local whose type holds a generic enum
 // with no type arguments, such as `let e = Empty;`, or a map with no type
@@ -140,6 +145,10 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	if s == nil {
 		return
 	}
+	// The default of a literal is no use. The E040 of an open call stays.
+	if c.litDefaulting && c.openGenericCalls[decl] != nil {
+		return
+	}
 	filled, ok := c.fillOpenEnums(decl.Type, hint)
 	if !ok || c.holdsOpenEnum(filled) || c.namesForeignParam(filled) {
 		return
@@ -153,6 +162,160 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	s.set(decl.Name, filled)
 	c.settleOpenCall(decl, filled)
 	c.settleNumeric(decl.Init, filled)
+	c.stampStructTypeArgs(decl.Init, filled)
+	for _, jp := range c.openJoinParts[decl] {
+		c.fixJoinedPart(jp, typeAt(filled, jp.rest))
+	}
+	delete(c.openJoinParts, decl)
+}
+
+// markLetJoins marks each local that the value of an unannotated `let`
+// places in an array, a tuple or a branch of its value. Such a local and the
+// untyped literals beside it take one type, which a later use decides.
+func (c *checker) markLetJoins(e ast.Expr) {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if c.letJoins == nil {
+			c.letJoins = map[*ast.Ident]bool{}
+		}
+		c.letJoins[x] = true
+	case *ast.ArrayLit:
+		for _, el := range x.Elems {
+			c.markLetJoins(el)
+		}
+	case *ast.TupleLit:
+		for _, el := range x.Elems {
+			c.markLetJoins(el)
+		}
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		for _, leaf := range valueLeaves(e) {
+			if leaf != e {
+				c.markLetJoins(leaf)
+			}
+		}
+	}
+}
+
+// settledLiteralParts is t with each untyped literal part at its default type.
+func settledLiteralParts(t ast.Type) ast.Type {
+	switch x := t.(type) {
+	case ast.TupleType:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = settledLiteralParts(el)
+		}
+		return ast.TupleType{Elems: elems}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: settledLiteralParts(x.Elem)}
+	case ast.EnumType:
+		return ast.EnumType{Name: x.Name, Args: settledLiteralArgs(x.Args)}
+	case ast.StructType:
+		return ast.StructType{Name: x.Name, Args: settledLiteralArgs(x.Args)}
+	}
+	return settledLiteralType(t)
+}
+
+func settledLiteralArgs(args []ast.Type) []ast.Type {
+	if args == nil {
+		return nil
+	}
+	out := make([]ast.Type, len(args))
+	for i, a := range args {
+		out[i] = settledLiteralParts(a)
+	}
+	return out
+}
+
+// An openJoinPart is a literal part of a composite local that a value joins
+// with an open local, such as the 2 of `[o, Opt.Some(2)]`. The part is at
+// rest inside the type of the open local.
+type openJoinPart struct {
+	ll   *litLocal
+	rest []int
+	pos  ast.Position
+}
+
+// joinOpenPart links the literal part ll with the open local that id reads,
+// so that the first use of either one decides both.
+func (c *checker) joinOpenPart(ll *litLocal, id *ast.Ident, rest []int, pos ast.Position) {
+	decl := c.litCompositeReads[id]
+	if decl == nil || c.openEnumLocals[decl] == nil {
+		return
+	}
+	if c.openJoinParts == nil {
+		c.openJoinParts = map[*ast.Var][]openJoinPart{}
+	}
+	c.openJoinParts[decl] = append(c.openJoinParts[decl], openJoinPart{ll: ll, rest: slices.Clone(rest), pos: pos})
+}
+
+func (c *checker) fixJoinedPart(jp openJoinPart, t ast.Type) {
+	switch w := t.(type) {
+	case ast.NumberType:
+		if !jp.ll.float && !w.Polymorphic {
+			c.fixLitLocal(jp.ll, w, jp.pos)
+		}
+	case ast.FloatType:
+		if jp.ll.float && !w.Polymorphic {
+			c.fixLitFloat(jp.ll, w)
+		}
+	}
+}
+
+// errOpenStructLit reports each type argument of a struct literal local that
+// only open unit variants name, such as the T of `let w = W { o: Opt.None };`.
+func (c *checker) errOpenStructLit(decl *ast.Var) {
+	sl, ok := decl.Init.(*ast.StructLit)
+	st, typed := decl.Type.(ast.StructType)
+	if ok && typed {
+		c.errOpenLit(sl, st.Args)
+	}
+}
+
+// errOpenLit reports at the innermost struct literal that leaves a type
+// argument open.
+func (c *checker) errOpenLit(sl *ast.StructLit, args []ast.Type) {
+	sd := c.info.Structs[sl.TypeName]
+	if sd == nil || len(args) != len(sd.TypeParams) {
+		return
+	}
+	others := map[string]bool{}
+	for i, a := range args {
+		if _, open := a.(ast.UnboundType); !open {
+			continue
+		}
+		tp := sd.TypeParams[i]
+		for _, p := range sd.TypeParams {
+			others[p] = p != tp
+		}
+		inner := false
+		for _, f := range sl.Fields {
+			lit, nested := f.Value.(*ast.StructLit)
+			if !nested || !slices.ContainsFunc(lit.TypeArgs, isUnbound) {
+				continue
+			}
+			if _, names := paramTypeNotIn(fieldType(sd, f.Name), others); names {
+				c.errOpenLit(lit, lit.TypeArgs)
+				inner = true
+			}
+		}
+		if !inner {
+			c.errE040StructUninferred(sl.P, tp, sd.Name)
+		}
+	}
+}
+
+func fieldType(sd *ast.StructDecl, name string) ast.Type {
+	for _, f := range sd.Fields {
+		if f.Name == name {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+func isUnbound(t ast.Type) bool {
+	_, open := t.(ast.UnboundType)
+	return open
 }
 
 func emptyMapLit(e ast.Expr) bool {
@@ -175,17 +338,68 @@ func (c *checker) errMapNeedsType(decl *ast.Var) {
 }
 
 // finishOpenEnumLocals ends a function body: a map that no use gave a type
-// is an error at its `let`.
+// is an error at its `let`, and so is a struct literal that no use gave a
+// type argument.
 func (c *checker) finishOpenEnumLocals() {
+	var open []*ast.Var
 	for decl := range c.openEnumLocals {
+		open = append(open, decl)
+	}
+	slices.SortFunc(open, func(a, b *ast.Var) int {
+		return cmp.Or(cmp.Compare(a.P.Line, b.P.Line), cmp.Compare(a.P.Col, b.P.Col))
+	})
+	for _, decl := range open {
 		if bareMap(decl.Type) {
 			c.errMapNeedsType(decl)
+		}
+		c.errOpenStructLit(decl)
+		for _, st := range c.openStores[decl] {
+			c.errfCode(st.pos, "E003", "%s", st.msg)
 		}
 	}
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
+	c.openJoinParts = nil
+	c.openStores = nil
 	c.openUsePassedOver = false
+}
+
+// isOpenLocal is true when target names a local whose type no use has given
+// yet. Its type lt is then no destination for a store.
+func (c *checker) isOpenLocal(target ast.Expr, lt ast.Type, s *scope) bool {
+	id, ok := target.(*ast.Ident)
+	if !ok || !c.holdsOpenEnum(lt) {
+		return false
+	}
+	decl := s.lookupVarDecl(id.Name)
+	return decl != nil && c.openEnumLocals[decl] != nil
+}
+
+// An openStore is a store to an open local whose value does not fit the open
+// type. A later use can give the local a type that the value fits.
+type openStore struct {
+	pos ast.Position
+	msg string
+}
+
+// passOverOpenStore passes over a store to an open local, so that a later
+// use can give the local its type. The program is then checked again with
+// that type. The error msg stays when no use gives the type.
+func (c *checker) passOverOpenStore(target ast.Expr, lt ast.Type, pos ast.Position, msg string, s *scope) bool {
+	if !c.isOpenLocal(target, lt, s) {
+		return false
+	}
+	decl := s.lookupVarDecl(target.(*ast.Ident).Name)
+	if c.openStores == nil {
+		c.openStores = map[*ast.Var][]openStore{}
+	}
+	c.openStores[decl] = append(c.openStores[decl], openStore{pos: pos, msg: msg})
+	if c.openPassedOver == nil {
+		c.openPassedOver = map[*ast.Var]bool{}
+	}
+	c.openPassedOver[decl] = true
+	return true
 }
 
 // namesForeignParam is true when t names a type parameter that the function
@@ -252,7 +466,49 @@ func (c *checker) quietOpenReceiver(e ast.Expr) bool {
 	return true
 }
 
+// openEnumReceiver is true when recv reads an open enum local.
+func (c *checker) openEnumReceiver(recv ast.Expr) bool {
+	id, ok := recv.(*ast.Ident)
+	return ok && c.openEnumLocals[c.litCompositeReads[id]] != nil
+}
+
+// settleOpenEnumReceiver gives an open enum local the type arguments that
+// the arguments of a method call on it give, such as `i64` for `o.or(x)`
+// after `let o = Op.Nil;` with `x: i64`. A literal argument gives its
+// default type. It is true when it settles the local.
+func (c *checker) settleOpenEnumReceiver(recv ast.Expr, param ast.Type, sub map[string]ast.Type) bool {
+	if !c.openEnumReceiver(recv) {
+		return false
+	}
+	decl := c.litCompositeReads[recv.(*ast.Ident)]
+	want := settledLiteralParts(substituteType(param, sub))
+	if containsParamType(want) {
+		return false
+	}
+	c.settleOpenEnumLocal(decl, want)
+	return c.openEnumLocals[decl] == nil
+}
+
 // settleOpenMapByCall gives an open map local the types of the key and the
+// settleOpenReceiverCall gives a method call on an open enum local the type
+// arguments args with each literal part at its default type, as the local
+// takes them. The arguments settle to them, and the result follows.
+func (c *checker) settleOpenReceiverCall(n *ast.Call, ft *ast.FuncType, tps []string, args []ast.Type) ast.Type {
+	sub := make(map[string]ast.Type, len(tps))
+	settled := make([]ast.Type, len(args))
+	for i, a := range args {
+		settled[i] = settledLiteralParts(a)
+		if i < len(tps) {
+			sub[tps[i]] = settled[i]
+		}
+	}
+	n.TypeArgs = settled
+	for i := 1; i < len(n.Args) && i < len(ft.Params); i++ {
+		c.settleNumeric(n.Args[i], substituteType(ft.Params[i], sub))
+	}
+	return c.resolveProj(substituteType(ft.Result, sub))
+}
+
 // value that a call of insert or get_or passes to it.
 func (c *checker) settleOpenMapByCall(call *ast.Call, fa *ast.FieldAccess, s *scope) {
 	id, ok := fa.Target.(*ast.Ident)

@@ -148,7 +148,7 @@ selfhost/x86-64-linux/utf8_ingest_validated.emit	10536
 selfhost/x86-64-linux/perceus_cfold.emit	2344
 selfhost/arm64-linux/perceus_cfold.emit	2593
 selfhost/wasm32-wasi/perceus_cfold.emit	2126
-selfhost/x86-64-linux/perceus_deriv.emit	3066
+selfhost/x86-64-linux/perceus_deriv.emit	3032
 selfhost/arm64-linux/perceus_deriv.emit	3368
 selfhost/wasm32-wasi/perceus_deriv.emit	3153
 selfhost/x86-64-linux/perceus_nqueens.emit	1802

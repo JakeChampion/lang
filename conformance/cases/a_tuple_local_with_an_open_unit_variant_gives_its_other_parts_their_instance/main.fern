@@ -1,0 +1,54 @@
+enum Op[T] { Has(T), No }
+
+function show(o: Op[i32]): void {
+  match (o) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}
+
+function main(): void {
+  let p = (Op.Has(2), (Op.No, 2.5));
+  match (p) {
+    (Op.Has(v), (w, f)) => {
+      print(v);
+      print(f);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let x: i32 = 4;
+  let q = (Op.Has(x), Op.No);
+  match (q.0) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  let r = (Op.Has(x), Op.Has(x + 1));
+  match (r.1) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  let s = (Op.No, Op.Has(x));
+  match (s.1) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+  show(q.0);
+}

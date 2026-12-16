@@ -1,0 +1,23 @@
+pub struct Line { n: i32 }
+
+struct Priv { n: i32 }
+
+pub enum Shape { Circle { r: i32 }, Dot }
+
+enum Hidden { H { a: i32 }, K(i32) }
+
+pub trait Show {
+  function (s: Self) show(): string;
+}
+
+trait Quiet {
+  function (s: Self) quiet(): string;
+}
+
+pub function mk(): Shape {
+  return Dot;
+}
+
+pub function ln(): Line {
+  return Line { n: 1 };
+}

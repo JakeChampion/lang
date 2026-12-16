@@ -4547,7 +4547,7 @@ function leaf_trap(n: i32): string {
 
 function emit_trap_stubs(s: asmcore.EmitState): asmcore.EmitState {
   for trap in ssa_jumped_traps() {
-    for n in 0..=ssa_nsaved() + 1 {
+    for n in 0..=ssa_nsaved() {
       if (trap_stub_needed(s, trap + leaf_trap(n))) {
         s = s.write(trap + leaf_trap(n) + ":\n");
         s = s.write("    pushq " + util.i32_to_string(8 * n) + "(%rsp)\n");
@@ -4571,7 +4571,7 @@ function trap_stub_needed(s: asmcore.EmitState, stub: string): boolean {
 
 function emit_trap_stub_globls(s: asmcore.EmitState): asmcore.EmitState {
   for trap in ssa_jumped_traps() {
-    for n in 0..=ssa_nsaved() + 1 {
+    for n in 0..=ssa_nsaved() {
       if (trap_stub_needed(s, trap + leaf_trap(n))) {
         s = s.write(".globl " + trap + leaf_trap(n) + "\n");
       }
@@ -8033,9 +8033,6 @@ function ssa_emit_epilogue(fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitStat
 }
 
 function ssa_restore_bare(fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
-  if (fr.pad > 0) {
-    s = ssa_cfi(ssa_lea(s, 64, "%rsp", lea_at("%rsp", 8)), 3, "", 8 + 8 * fr.saved.len());
-  }
   let j = fr.saved.len() - 1;
   while (j >= 0) {
     s = ssa_cfi(ssa_pop_r(s, ssa_reg(fr.saved[j])), 3, "", 8 + 8 * j);
@@ -11710,7 +11707,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
   return ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s));
 }
 
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: boolean[], read_next: boolean[], carry: i32[], nsave: i32, saved: i32[], leaf: boolean, bare: boolean, pad: i32, epilogue: string, imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32 }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: boolean[], read_next: boolean[], carry: i32[], nsave: i32, saved: i32[], leaf: boolean, bare: boolean, epilogue: string, imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32 }
 
 // With `test`, `b` is the immediate mask of an `and` whose result the compare tested against zero.
 // load_bits is not 0 when the compare reads one operand from memory, with a
@@ -13368,15 +13365,11 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     save = canary;
   }
   let dbg = asmcore.dbg_vars(fn_label, alloc, r, formed.repl, if (s.var_rows) { seen_vals } else { [] }, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
-  let pad = 0;
-  if (saved.len() % 2 == 0) {
-    pad = 8;
-  }
   let epilogue = ssa_epilogue_for(saved);
   if (leaf) {
     epilogue = ssa_epilogue_mark();
   } else if (bare) {
-    epilogue = ssa_bare_epilogue(saved, pad);
+    epilogue = ssa_bare_epilogue(saved);
   }
 
   let lbase = s.nlab;
@@ -13384,19 +13377,16 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let lanes = ssa.lane_values(f);
   let uses = ssa.use_counts(f);
   let carry = ssa.carry_roles(f, uses);
-  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, pad: pad, epilogue: epilogue, imm: imm, shift32: ssa.narrow_right_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
+  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_right_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
   let early_homes = ssa_early_homes(f, reg_of, s);
   let split = if (bare) { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
   // An early block returns with no frame to take down.
-  let fr_early = SsaFrame { ...fr, saved: [], pad: 0, epilogue: ssa_bare_epilogue([], 0) };
+  let fr_early = SsaFrame { ...fr, saved: [], epilogue: ssa_bare_epilogue([]) };
   let cfi_framed = false;
   let fusions: ssaprepare.Fusion[] = [];
   let framed = !leaf;
   let frame = ssa_frame_words(fr.nspill, views, cold) * 8;
   if (canary > 0) {
-    frame += 8;
-  }
-  if ((frame + 8 * saved.len()) % 16 != 0) {
     frame += 8;
   }
   let outer = s.capture;
@@ -13405,9 +13395,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     body = buf_new(4096);
     s = asmcore.EmitState { ...s, capture: body };
   } else if (split.early.len() > 0) {
-    s = asmcore.EmitState { ...ssa_cfi(s, 7, "", 0), ssa_trap_suffix: leaf_trap(saved.len() + pad / 8) };
+    s = asmcore.EmitState { ...ssa_cfi(s, 7, "", 0), ssa_trap_suffix: leaf_trap(saved.len()) };
   } else if (bare) {
-    s = asmcore.EmitState { ...ssa_bare_frame(s, saved, pad), ssa_trap_suffix: leaf_trap(saved.len() + pad / 8) };
+    s = asmcore.EmitState { ...ssa_leaf_save(s, saved), ssa_trap_suffix: leaf_trap(saved.len()) };
   } else {
     s = ssa_frame(s, saved, frame, canary);
   }
@@ -13457,10 +13447,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       if (cfi_framed) {
         s = ssa_cfi_no_frame(s);
       }
-      s = ssa_late_params(frame_homes, early_homes, ssa_bare_frame(s, saved, pad));
+      s = ssa_late_params(frame_homes, early_homes, ssa_leaf_save(s, saved));
       cfi_framed = true;
     } else if (split.early.len() > 0 && early == cfi_framed) {
-      s = if (early) { ssa_cfi_no_frame(s) } else { ssa_cfi_bare_frame(s, saved, pad) };
+      s = if (early) { ssa_cfi_no_frame(s) } else { ssa_cfi_bare_frame(s, saved) };
       cfi_framed = !early;
     }
     let fu = ssa_fuse(ssa_fuse_view(fr), blk);
@@ -13606,18 +13596,6 @@ function ssa_frame_drop(s: asmcore.EmitState, frame: i32): asmcore.EmitState {
   return s.write("    cmpq $4095, %r11\n    ja " + lo.name + "\n    subq %r11, %rsp\n");
 }
 
-function ssa_bare_frame(s: asmcore.EmitState, saved: i32[], pad: i32): asmcore.EmitState {
-  s = ssa_leaf_save(s, saved);
-  if (pad == 0) {
-    return s;
-  }
-  let off = 16 + 8 * saved.len();
-  if (!s.records()) {
-    return s.write("    pushq %rcx\n    .cfi_def_cfa_offset " + util.i32_to_string(off) + "\n");
-  }
-  return ssa_cfi(ssa_push_r(s, "%rcx"), 3, "", off);
-}
-
 // The blocks of a function with a bare frame that run before the frame, and
 // the blocks that make it (ssa.frame_split).
 function ssa_frame_split(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHomes): ssa.FrameSplit {
@@ -13744,8 +13722,8 @@ function ssa_taken_home(late: i32[], h: i32): boolean {
 
 // The CFI rows of the bare frame, for a block that follows text with no
 // frame.
-function ssa_cfi_bare_frame(s: asmcore.EmitState, saved: i32[], pad: i32): asmcore.EmitState {
-  s = ssa_cfi(s, 3, "", 8 + 8 * saved.len() + pad);
+function ssa_cfi_bare_frame(s: asmcore.EmitState, saved: i32[]): asmcore.EmitState {
+  s = ssa_cfi(s, 3, "", 8 + 8 * saved.len());
   for i in 0..saved.len() {
     s = ssa_cfi(s, 6, ssa_reg(saved[i]), -(16 + 8 * i));
   }
@@ -13757,11 +13735,8 @@ function ssa_cfi_no_frame(s: asmcore.EmitState): asmcore.EmitState {
   return ssa_cfi(ssa_cfi(s, 8, "", 0), 7, "", 0);
 }
 
-function ssa_bare_epilogue(saved: i32[], pad: i32): string {
+function ssa_bare_epilogue(saved: i32[]): string {
   let out = "    .cfi_remember_state\n";
-  if (pad > 0) {
-    out = out + "    leaq 8(%rsp), %rsp\n    .cfi_def_cfa_offset " + util.i32_to_string(8 + 8 * saved.len()) + "\n";
-  }
   let i = saved.len() - 1;
   while (i >= 0) {
     out = out + "    popq " + ssa_reg(saved[i]) + "\n    .cfi_def_cfa_offset " + util.i32_to_string(8 + 8 * i) + "\n";

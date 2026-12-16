@@ -1,0 +1,7 @@
+// A variant of a struct of a module is an E001 at the name of the module.
+
+import "./shapes";
+
+function main(): void {
+  let a = shapes.Line.Nope(1);
+}

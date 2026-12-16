@@ -100,6 +100,7 @@ type module struct {
 	publicEnums      map[string]bool
 	allStructs       map[string]bool
 	allEnums         map[string]bool
+	allTraits        map[string]bool
 	publicVariants   map[string]string
 	allVariants      map[string]string
 	allConsts        map[string]bool
@@ -229,6 +230,7 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		publicEnums:      map[string]bool{},
 		allStructs:       map[string]bool{},
 		allEnums:         map[string]bool{},
+		allTraits:        map[string]bool{},
 		publicVariants:   map[string]string{},
 		packageVariants:  map[string]string{},
 		allVariants:      map[string]string{},
@@ -310,6 +312,7 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 	}
 	for _, td := range prog.Traits {
 		td.SourceModule = path
+		mod.allTraits[td.Name] = true
 		if td.Public {
 			mod.publicStructs[td.Name] = true
 		}
@@ -1433,7 +1436,26 @@ func (r *rewriter) checkPublicStruct(mod *module, name string, pos ast.Position)
 		r.reportUndeclared(mod, name, "type", pos)
 		return
 	}
-	r.refuse(pos, "%s.%s is not exported (declare it as `pub struct %s …` to make it accessible from other modules)", mod.name, name, name)
+	kind := mod.typeKind(name)
+	if kind == "" {
+		kind = "struct"
+	}
+	r.refuse(pos, "%s.%s is not exported (declare it as `pub %s %s …` to make it accessible from other modules)", mod.name, name, kind, name)
+}
+
+// typeKind is the keyword that declares the type name, or "" when name is
+// not a type of the module.
+func (m *module) typeKind(name string) string {
+	if m.allEnums[name] {
+		return "enum"
+	}
+	if m.allStructs[name] {
+		return "struct"
+	}
+	if m.allTraits[name] {
+		return "trait"
+	}
+	return ""
 }
 
 func (r *rewriter) checkPublicValue(mod *module, name string, pos ast.Position) {
@@ -1450,6 +1472,8 @@ func (r *rewriter) checkPublicValue(mod *module, name string, pos ast.Position) 
 	hint := "function"
 	if mod.allConsts[name] {
 		hint = "const"
+	} else if kind := mod.typeKind(name); kind != "" {
+		hint = kind
 	}
 	r.refuse(pos, "%s.%s is not exported (declare it as `pub %s %s …` to make it accessible from other modules)", mod.name, name, hint, name)
 }
@@ -1696,7 +1720,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		if qual, ok := x.Target.(*ast.FieldAccess); ok {
 			if id, ok := qual.Target.(*ast.Ident); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
 				if mod, _, ok := r.importedModule(id.Name); ok && (mod.allEnums[qual.Field] || mod.structQualifier(qual.Field)) {
-					x.Target = &ast.Ident{P: qual.P, Name: r.rewriteStructNameAt(id.Name+"."+qual.Field, qual.P)}
+					x.Target = &ast.Ident{P: id.P, Name: r.rewriteStructNameAt(id.Name+"."+qual.Field, qual.P)}
 					return
 				}
 			}
@@ -1749,10 +1773,10 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		r.rewriteExpr(&x.Inner)
 	case *ast.CastExpr:
 		r.rewriteExpr(&x.Inner)
-		r.rewriteType(&x.Target)
+		r.rewriteTypeAt(&x.Target, x.P)
 	case *ast.DowncastExpr:
 		r.rewriteExpr(&x.Inner)
-		r.rewriteType(&x.Target)
+		r.rewriteTypeAt(&x.Target, x.P)
 	case *ast.SliceExpr:
 		r.rewriteExpr(&x.Source)
 		if x.Low != nil {
@@ -1776,9 +1800,9 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		}
 	case *ast.Lambda:
 		for i := range x.Params {
-			r.rewriteType(&x.Params[i].Type)
+			r.rewriteTypeAt(&x.Params[i].Type, x.P)
 		}
-		r.rewriteType(&x.ReturnType)
+		r.rewriteTypeAt(&x.ReturnType, x.P)
 		r.rewriteNestedFuncBody(x.Params, x.Body)
 	case *ast.MatchExpr:
 		r.rewriteExpr(&x.Tag)
@@ -1876,6 +1900,9 @@ func (r *rewriter) rewriteVariantPattern(armModule, armName, structName *string,
 			*armName = original
 			*armModule = origin
 			return
+		}
+		if mod.allStructs[*armName] {
+			r.checkPublicStruct(mod, *armName, pos)
 		}
 		*armName = prefix + *armName
 		return
@@ -2081,6 +2108,14 @@ func (r *rewriter) bindTypeParams(names []string) func() {
 	return func() { r.typeParams = previous }
 }
 
+// rewriteTypeAt rewrites a type that an expression at pos writes.
+func (r *rewriter) rewriteTypeAt(slot *ast.Type, pos ast.Position) {
+	outer := r.declPos
+	r.declPos = pos
+	r.rewriteType(slot)
+	r.declPos = outer
+}
+
 func (r *rewriter) rewriteType(slot *ast.Type) {
 	if slot == nil || *slot == nil {
 		return
@@ -2136,7 +2171,7 @@ func (r *rewriter) rewriteType(slot *ast.Type) {
 		changed := false
 		newTraits := make([]string, len(t.Traits))
 		for i, tr := range t.Traits {
-			nt := r.rewriteTraitNameAt(tr, ast.Position{})
+			nt := r.rewriteTraitNameAt(tr, r.declPos)
 			newTraits[i] = nt
 			if nt != tr {
 				changed = true

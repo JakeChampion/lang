@@ -1,0 +1,1 @@
+main.fern:8:22: error[E035]: match on struct `Line` only accepts struct patterns `Line { … }` or `_`

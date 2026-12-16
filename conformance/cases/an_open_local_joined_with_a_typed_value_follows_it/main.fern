@@ -1,0 +1,48 @@
+enum Opt[T] { Some(T), None }
+
+struct W[T] { o: Opt[T] }
+
+function take(w: W[u8]): i32 {
+  match (w.o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return 7; },
+  }
+}
+
+function count(o: Opt[u8]): i32 {
+  match (o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return 0; },
+  }
+}
+
+function main(): void {
+  let o = Opt.None;
+  let a = [o, Opt.Some(2 as u8)];
+  print(count(a[0]) + count(a[1]));
+  let b = [Opt.Some(3 as u8), o];
+  print(count(b[0]));
+  let c = if (b.len() > 1) { o } else { Opt.Some(4 as u8) };
+  print(count(c));
+  let k = 3;
+  let d = match (k) {
+    3 => Opt.Some(5 as u8),
+    _ => o,
+  };
+  print(count(d));
+  let e = [(o, 1), (Opt.Some(6 as u8), 3)];
+  let (ea, eb) = e[1];
+  print(count(ea) + eb);
+  let t = (o, 1);
+  let f = [t, (Opt.Some(2 as u8), 3)];
+  let (fa, fb) = f[0];
+  print(count(fa) + fb);
+  let g = [[o], [Opt.Some(8 as u8)]];
+  print(count(g[1][0]));
+  let x = W { o: Opt.None };
+  let h = [x, W { o: Opt.Some(9 as u8) }];
+  print(take(h[0]) + take(h[1]));
+  let y = W { o: Opt.None };
+  let i = if (k > 5) { W { o: Opt.Some(1 as u8) } } else { y };
+  print(take(i));
+}

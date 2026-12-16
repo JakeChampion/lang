@@ -1,0 +1,8 @@
+// A type argument that names a type that the module does not declare is an
+// E087.
+
+import "./shapes";
+
+function main(): void {
+  let a: Option[shapes.Zed] = None;
+}

@@ -4644,8 +4644,21 @@ function x86_gas_xchg_family(own a: X86Asm, mnem: string, size: i32, src: string
   if (r1 < 0 || r2 < 0 || src_mem) {
     return x86_gas_bad(a, mnem + " " + src + ", " + dst);
   }
-  util.push_bytes(a.code, x86_op_rr([], size, 134, r1, r2));
+  util.push_bytes(a.code, x86_xchg_rr(size, r1, r2));
   return a;
+}
+
+// gas takes the one-byte form 90+r when one operand is the accumulator. It
+// keeps 87 for xchg %eax, %eax, which clears the upper half and is no nop.
+function x86_xchg_rr(size: i32, r1: i32, r2: i32): i32[] {
+  if (size == 8 || r1 != 0 && r2 != 0 || size == 32 && r1 == r2) {
+    return x86_op_rr([], size, 134, r1, r2);
+  }
+  let r = r1 + r2;
+  if (size == 64 && r == 0) {
+    return [144];
+  }
+  return x86_rex_r(x86_osz([], size), size, r).append(144 + (r & 7));
 }
 
 function x86_gas_cmov_family(own a: X86Asm, mnem: string, src: string, dst: string): X86Asm {

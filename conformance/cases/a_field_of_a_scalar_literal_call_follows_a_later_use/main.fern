@@ -1,0 +1,37 @@
+// A local that a field of a generic call gives follows a later use when a
+// bare literal argument binds the type parameter of the field.
+
+struct Wrap[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Wrap[T] {
+  return Wrap { v: x };
+}
+
+function two[T](x: T): (T, i32) {
+  return (x, 1);
+}
+
+function main(): i32 {
+  let a = two(250).0;
+  let u: u8 = a;
+  print(u + 5);
+  let b = wrap(200).v;
+  let w: u8 = b;
+  print(w + 55);
+  let c = two(2.5).0;
+  let f: f32 = c;
+  print(f + 0.25);
+  let d = wrap(two(1.5).0).v;
+  let g: f32 = d;
+  print(g);
+  let e = two(two(240).0).0;
+  let h: u8 = e;
+  print(h + 15);
+  let n = two(5000000000).0;
+  print(n + 1);
+  let k = two(7).0;
+  print(k * 2);
+  return 0;
+}

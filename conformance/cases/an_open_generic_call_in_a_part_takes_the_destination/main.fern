@@ -1,0 +1,84 @@
+// A generic call that leaves a type parameter of its result open takes that
+// parameter from the destination. The destination can be the type of a field,
+// of a tuple or array element, of a constructor payload, of a value block or
+// of the receiver of a method call.
+import "std/ordmap";
+
+struct Box[T] { items: T[] }
+
+struct P { a: i32[], b: Option[i32[]] }
+
+struct S { n: i32 }
+
+function (s: S) conv[U](): U[] {
+  return [];
+}
+
+function arr[U](x: i32): U[] {
+  return [];
+}
+
+function one[U](d: i32): Option[U] {
+  return None;
+}
+
+function two[A](): (A[], i32) {
+  return ([], 1);
+}
+
+function give(): i32[] {
+  return arr(7);
+}
+
+function opt(): Option[i32[]] {
+  return Some(arr(1));
+}
+
+function pick(c: boolean): i32[] {
+  return if (c) { arr(1) } else { [1] };
+}
+
+function block(): i32[] {
+  return { let n = 1; arr(n) };
+}
+
+function arm(n: i32): i32[] {
+  return match (n) { 0 => arr(1), _ => [2] };
+}
+
+function chain(): ordmap.OrdMap[i32, i32] {
+  return ordmap.new().insert(1, 2).insert(3, 4);
+}
+
+function count(o: Option[i32[]]): i32 {
+  return match (o) { Some(items) => items.len() + 10, None => 0 };
+}
+
+function held(r: Result[i32[], string]): i32 {
+  return match (r) { Ok(items) => items.len() + 20, Err(_) => 0 };
+}
+
+function small(o: Option[i32]): i32 {
+  return match (o) { Some(n) => n, None => 100 };
+}
+
+function main(): i32 {
+  let t: (i32[], i32) = (arr(6), 1);
+  let xs: i32[][] = [arr(1), [2]];
+  let o: Option[i32[]] = Some(arr(1));
+  let r: Result[i32[], string] = Ok(arr(2));
+  let p = P { a: arr(1), b: Some(arr(2)) };
+  let b: Box[i32] = Box { items: arr(3) };
+  let q: (string[], i32) = two();
+  let s = S { n: 1 };
+  let c: i32[] = s.conv();
+  let z: Option[i32] = one(1);
+  let v: i32[] = if (t.1 > 0) { arr(1) } else { [1] };
+  let m: ordmap.OrdMap[i32, i32] = ordmap.new().insert(1, 2);
+  let w: i32[] = [];
+  w = arr(9);
+  let sizes = t.0.len() + xs.len() + p.a.len() + b.items.len() + c.len() + v.len() + w.len();
+  let calls = give().len() + pick(false).len() + block().len() + arm(1).len() + chain().len();
+  print(sizes + calls + q.1 + m.len() + count(o) + count(opt()) + held(r) + small(z));
+  return 0;
+}

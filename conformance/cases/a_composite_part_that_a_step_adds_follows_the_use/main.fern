@@ -1,0 +1,42 @@
+enum Opt[T] { Some(T), None }
+
+function count(o: Opt[u8]): i32 {
+  match (o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return -1; },
+  }
+}
+
+function wide(o: Opt[i64]): i64 {
+  match (o) {
+    Opt.Some(v) => { return v; },
+    Opt.None => { return -1; },
+  }
+}
+
+function (xs: T[]) first(): T {
+  return xs[0];
+}
+
+function main(): void {
+  let a = [Opt.Some(1)];
+  let ay = a.append(Opt.Some(250));
+  print(count(ay[1]) + count(a.first()));
+  let b = [Opt.Some(2)];
+  b = b.append(Opt.None);
+  print(count(b[0]) + count(b[1]));
+  let c = [(1, 2)];
+  let cy = c.append((3, 255));
+  let cz: (u8, u8) = cy[1];
+  print(cz.1);
+  let d = [Opt.Some(1)];
+  let dy = d.with(0, Opt.Some(5000000000));
+  print(wide(dy[0]));
+  let ey = [1].append(200);
+  let ez: u8 = ey[1];
+  print(ez);
+  let f = [[1]];
+  f = f.append([7]);
+  let fz: u8[] = f[1];
+  print(fz[0]);
+}

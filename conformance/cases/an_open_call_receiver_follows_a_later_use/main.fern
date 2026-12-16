@@ -1,0 +1,30 @@
+// The result of a generic call on an open call receiver follows a later
+// use. The receiver holds integer literals, or float literals.
+
+import "core/iter" as iter;
+
+struct Box[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function (b: Box[T]) all(): T[] {
+  return b.v;
+}
+
+function main(): i32 {
+  let ys = of2([250, 1]).all();
+  let u: u8[] = ys;
+  print(u[0] + 5);
+  let fs = of2([1.5, 2.0]).all();
+  print(fs[0] + fs[1]);
+  let zs = iter.of([200, 3]).collect();
+  let w: u8[] = zs;
+  print(w[0] + 55);
+  let ns = iter.of([3, 1, 2]).collect();
+  print(ns[0] + ns[1] + ns[2]);
+  return 0;
+}

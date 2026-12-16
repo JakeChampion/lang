@@ -1,0 +1,35 @@
+struct Box[T] { v: T }
+
+struct Two[A, B] { a: A, b: B }
+
+function narrow(b: Box[u8]): i32 {
+  return b.v as i32;
+}
+
+function wide(b: Box[i64]): i64 {
+  return b.v;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let a = [Box { v: 250 }];
+  print(narrow(a[0]));
+  let t = (Box { v: 1 }, Box { v: 5000000000 });
+  print(narrow(t.0) + (wide(t.1) / 1000000000) as i32);
+  let b = [Box { v: 7 }];
+  let n = b[0];
+  print(narrow(n) + narrow(id(b[0])));
+  let c = [Box { v: 1 }];
+  let cy = c.append(Box { v: 255 });
+  print(narrow(cy[1]));
+  let d = [Two { a: 3, b: 4 }];
+  let dz: Two[u8, i64] = d[0];
+  print(dz.a as i64 + dz.b);
+  let e = [[Box { v: 9 }]];
+  print(narrow(e[0][0]));
+  let f = [Box { v: 1 }].append(Box { v: 254 });
+  print(narrow(f[1]));
+}

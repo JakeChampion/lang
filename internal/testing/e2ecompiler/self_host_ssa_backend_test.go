@@ -1496,6 +1496,64 @@ function main(): i32 {
 	}
 }
 
+// A caller that lends a record to a grow function and then reads it holds a
+// count on the field across the call. The SSA emitters write that retain
+// (__fern_arr_share_inc) in line.
+func TestSelfHostSSAShareRetainIsInline(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "share.fern")
+	prog := `struct G { xs: i32[], n: i32 }
+@noinline function grow(g: G, v: i32): G { return G { xs: g.xs.append(v), n: g.n + 1 }; }
+@noinline function caller(g: G, v: i32): i32 {
+    let h: G = grow(g, v);
+    return g.n + g.xs.len() * 10 + h.xs.len() * 100;
+}
+function main(): i32 {
+    let g: G = G { xs: [1, 2], n: 3 };
+    return caller(g, 4);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		target string
+		retain *regexp.Regexp
+		call   string
+		grow   string
+	}{
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+addl \$1, -8\(%r\w+\)$`), "call __fn___fern_rc_inc", "call __fn_grow"},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+add w\d+, w\d+, #1$`), "bl __fn___fern_rc_inc", "bl __fn_grow"},
+	}
+	for _, c := range cases {
+		out := filepath.Join(dir, "share-"+c.target+".s")
+		cmd := exec.Command(h.cli, "-target", c.target, "-backend", "ssa", "-emit", "asm", "-o", out, src, h.stdlib)
+		report, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.target, err, report)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := functionListing(string(asm), "__fn_caller")
+		if fn == "" {
+			t.Fatalf("%s: no __fn_caller in the listing:\n%s", c.target, asm)
+		}
+		if strings.Contains(fn, c.call) {
+			t.Errorf("%s: caller calls the retain stub:\n%s", c.target, fn)
+		}
+		grow := strings.Index(fn, c.grow)
+		if grow < 0 {
+			t.Fatalf("%s: caller does not call grow:\n%s", c.target, fn)
+		}
+		if !c.retain.MatchString(fn[:grow]) {
+			t.Errorf("%s: caller has no in-line retain before the call of grow:\n%s", c.target, fn)
+		}
+	}
+}
+
 func TestSelfHostSSAStrEqComparesLengthsInline(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
