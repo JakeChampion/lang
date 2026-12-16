@@ -316,9 +316,15 @@ function __str_two_way(s: string, sLen: i32, needle: string, m: i32, start: i32,
 ```fern
 <<4 function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from: i32): i32>>=
 function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from: i32): i32 {
+  let first = needle[0] as i32;
+  let last = sLen - nLen;
   let i = from;
-  while (i <= sLen - nLen) {
-    let k = 0;
+  while (i <= last) {
+    i = __memchr(s, first, i);
+    if (i < 0 || i > last) {
+      return -1;
+    }
+    let k = 1;
     while (k < nLen && s[i + k] == needle[k]) {
       k += 1;
     }
