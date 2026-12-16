@@ -49192,7 +49192,8 @@ function lit_open_join_want(es: ast.Expr[], s: Scope, poly: boolean): typeinfo.T
       open = true;
     } else if (is_unknown(typed)) {
       let t = check_expr(e, s);
-      if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !holds_poly_literal(t))) {
+      let untyped = holds_poly_literal(t) || lit_tree(e, s, []).0;
+      if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !untyped)) {
         typed = t;
       }
     }
@@ -53462,12 +53463,29 @@ function lit_struct_tags(st: LitInfer): (LitBindingSite[], string[]) {
 // tags of the rewrites.
 function open_rewrites(st: LitInfer, own keys: LitBindingSite[], own tags: string[]): (LitBindingSite[], string[]) {
   for oi in 0..st.okeys.len() {
-    if (!is_unknown(st.ofills[oi])) {
+    let filled = !is_unknown(st.ofills[oi]) || lit_id(st.ofills[oi]) >= 0;
+    if (filled && !lit_default_fills_call(st, oi)) {
       keys = keys.append(st.okeys[oi]);
       tags = tags.append(open_spelling(lit_typed_type(st.ofills[oi], st, false)));
     }
   }
   return (keys, tags);
+}
+
+// lit_default_fills_call is true when open local k holds a generic call and
+// a literal default gives a part of its fill. A literal default does not
+// settle a type parameter of a call, so the local keeps its E040.
+function lit_default_fills_call(st: LitInfer, k: i32): boolean {
+  return holds_default_literal(st.ofills[k], st) && open_call_type(st.oinits[k], st.oscopes[k]).1;
+}
+
+function holds_default_literal(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  if (k >= 0) {
+    let w = st.width[lit_find(st, k)];
+    return w == LIT_OPEN_WIDTH || is_poly_float(st.width_types[w]);
+  }
+  return typeinfo.any_child(t, (c: typeinfo.Type): boolean => holds_default_literal(c, st));
 }
 
 function lit_rewrites(st: LitInfer): LitRewrite {
