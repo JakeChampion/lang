@@ -62,7 +62,7 @@ function same(a: ir.OptimizedOps, b: ir.OptimizedOps): boolean {
 }
 
 function stack_neutral(ops: ir.Op[]): i32 {
-  let r = irverifystack.verify_stack_fn("f", ops, ir.pops_by_kind());
+  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()));
   if (r.bail.len() > 0 || r.problems.len() > 0) {
     return 0;
   }

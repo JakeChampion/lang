@@ -5,12 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
-
-var diagLabel = regexp.MustCompile(`^(?:at top level: |in fn '[^']*': )`)
 
 func TestSelfHostFirstParseErrorInSourceOrder(t *testing.T) {
 	h := selfHostCLIForHost(t)
@@ -79,7 +76,7 @@ func TestSelfHostFirstParseErrorInSourceOrder(t *testing.T) {
 			continue
 		}
 		pos := fmt.Sprintf("%d:%d", first.Range.Start.Line+1, first.Range.Start.Character+1)
-		if first.Code != "P001" || pos != want[1] || diagLabel.ReplaceAllString(first.Message, "") != want[2] {
+		if first.Code != "P001" || pos != want[1] || first.Message != want[2] {
 			t.Errorf("language server on %q: want %s %q first (native), got %s %s %q", prog, want[1], want[2], pos, first.Code, first.Message)
 		}
 	}
@@ -105,7 +102,7 @@ func TestSelfHostMalformedDeclarationsAllFindings(t *testing.T) {
 	findings := func(out []byte) []string {
 		var result []string
 		for _, m := range nativeDiagPos.FindAllStringSubmatch(string(out), -1) {
-			result = append(result, m[1]+":"+m[2]+" "+m[3]+" "+diagLabel.ReplaceAllString(m[4], ""))
+			result = append(result, m[1]+":"+m[2]+" "+m[3]+" "+m[4])
 		}
 		return result
 	}
