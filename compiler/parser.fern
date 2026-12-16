@@ -14572,7 +14572,7 @@ function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
       return ast.binary(b.op, b.left, b.right, b.line, b.col, subst_ty(b.ty, vars, cts));
     },
     ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)));
+      return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)), subst_ty(u.cast, vars, cts)));
     },
     ast.ExprIndex(ix) => {
       return ast.ExprIndex(ast.ExprIndex { ...ix, ty: subst_ty(ix.ty, vars, cts) });

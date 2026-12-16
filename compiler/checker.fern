@@ -18481,7 +18481,8 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
   if (unresolved.len() > 0) {
     return unresolved;
   }
-  if (type_contains_unknown(tgt) || type_contains_unknown(cot)) {
+  // A type parameter of this function is a known type that `as` does not convert.
+  if (type_contains_unknown(tgt) && !own_type_variable(tgt, s) || type_contains_unknown(cot) && !own_type_variable(cot, s)) {
     return none;
   }
   if (heap_pointer_cast(cot, tgt)) {
@@ -19981,6 +19982,11 @@ function lit_dest_args(sl: ast.ExprStructLit, dest_args: typeinfo.Type[], s: Sco
     }
   }
   return out;
+}
+
+// A type parameter of the function that this scope checks.
+function own_type_variable(t: typeinfo.Type, s: Scope): boolean {
+  return is_type_variable(t) && !foreign_type_variable(t, s);
 }
 
 // A type variable of another function, such as a type parameter of the
