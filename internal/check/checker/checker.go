@@ -10997,9 +10997,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.openStructLet = sl
 		}
 		c.keepLitFuncValue(n.Init)
-		if unannotated {
-			c.markLetJoins(n.Init)
-		}
+		c.markLetJoins(n.Init)
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
 		c.openStructLet = nil

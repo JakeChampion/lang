@@ -1209,6 +1209,31 @@ func TestLiteralBesideAnOpenCallLocalLeavesItsE040(t *testing.T) {
 	}
 }
 
+// A typed value, a typed let or a typed parameter settles an open call local
+// beside a literal. An append or a with call passes the type on (#20432).
+// Monomorph checks the tree a second time.
+func TestTypedPlaceSettlesAnOpenCallLocalBesideALiteral(t *testing.T) {
+	const decls = "function mk[U](xs: i32[], ys: U[]): U { return ys[0]; } function gen[T](xs: T[]): i32 { return xs.len(); } function take(xs: u8[]): i32 { return xs.len(); } "
+	for _, src := range []string{
+		`let b: u8 = 2; let o = mk([1], []); let n = gen([o, b]);`,
+		`let o = mk([1], []); let n = gen([o, 1 as u8]);`,
+		`let o = mk([1], []); let p: u8[] = [o, 1];`,
+		`let o = mk([1], []); let n = take([o, 1].append(2));`,
+		`let o = mk([1], []); let n = take([o, 1].with(0, 2));`,
+		`let o = mk([1], []); let p = [o, 1].append(2); let n = take(p);`,
+	} {
+		prog, err := parser.Parse(decls + "function main(): i32 { " + src + " return 0; }")
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if _, err := Check(prog); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		} else if _, err := Check(prog); err != nil {
+			t.Errorf("%s: second check rejected it: %v", src, err)
+		}
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).

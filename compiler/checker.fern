@@ -49725,6 +49725,22 @@ function lit_reads_open(e: ast.Expr, s: Scope): boolean {
   return false;
 }
 
+// lit_joins_open is true when e is a join with an open local as a value: an
+// array or a tuple literal that holds one, or a branch value block. A type
+// parameter of a callee is no type for the join, so its values decide it.
+function lit_joins_open(e: ast.Expr, s: Scope): boolean {
+  if (lit_reads_open(e, s)) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprLambda(vb) = c.callee else {
+    return false;
+  };
+  return parser.is_value_block(c) && any_reads_open(value_tails(vb.body), lambda_body_scope(vb, s));
+}
+
 function all_read_open(es: ast.Expr[], s: Scope): boolean {
   for x in es {
     if (!lit_reads_open(x, s)) {
@@ -51345,7 +51361,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
     } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s)))) {
       out = lit_demand(c.args[i], gwants[i], s, out);
-    } else if (i < pts.len()) {
+    } else if (i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s))) {
       out = lit_demand(c.args[i], pts[i], s, out);
     } else {
       out = lit_arg(c.args[i], s, out);

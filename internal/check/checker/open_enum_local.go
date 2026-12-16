@@ -169,9 +169,10 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	delete(c.openJoinParts, decl)
 }
 
-// markLetJoins marks each local that the value of an unannotated `let`
-// places in an array, a tuple or a branch of its value. Such a local and the
-// untyped literals beside it take one type, which a later use decides.
+// markLetJoins marks each local that the value of a `let` places in a join:
+// an array, an append or a with call on one, a tuple or a branch. Such a
+// local and the untyped literals beside it take one type. The type of the let
+// or a later use decides it.
 func (c *checker) markLetJoins(e ast.Expr) {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -186,6 +187,12 @@ func (c *checker) markLetJoins(e ast.Expr) {
 	case *ast.TupleLit:
 		for _, el := range x.Elems {
 			c.markLetJoins(el)
+		}
+	case *ast.Call:
+		if litArrayRooted(x) {
+			fa := x.Callee.(*ast.FieldAccess)
+			c.markLetJoins(fa.Target)
+			c.markLetJoins(x.Args[litArrayStepArg(x, fa)])
 		}
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {
