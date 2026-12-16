@@ -91,7 +91,13 @@ lowered function it:
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
    length that the loop head loads moves with a binary computation that
-   reads it, when nothing in the loop can change a length. A
+   reads it, when nothing in the loop can change a length. A load of a
+   field of a record or of a tuple can move too, when the record comes from
+   before the loop. The loop head must also load a word of that record at
+   the same offset or further in. The head runs each time the block before
+   it runs, so the moved load reads memory that the record holds. No other
+   code changes a field of such a record while the loop reads it. The load
+   stays when the loop stores to a field or to an address. A
    constant stays in the loop, where a target can use it as an immediate,
    and the moved computation reads a copy of it. The arm64 backend then
    moves a constant that costs an instruction in each trip
@@ -757,6 +763,10 @@ still empty. A branch or a jump into it goes to the end of the chain
 A block that holds only phis counts as empty, because each phi move goes on
 the edge into the block. An edge gets a stub only when one of its phis needs
 a move (`ssa_edge_moves`).
+
+On x86-64 the emitter does not lay out such a block when no jump lands on it
+(`ssa_skipped_blocks`). The entry block and a rotated latch stay. A block that
+stays between a branch and its fallthrough makes the branch jump over it.
 
 An `add`, `sub` or `mul` whose only use is the zero-extension after it is one
 32-bit instruction (`ssa.low_word_pair`). On x86-64 it is `leal`, `addl`,

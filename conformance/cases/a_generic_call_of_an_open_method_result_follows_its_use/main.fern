@@ -1,0 +1,36 @@
+// A generic call whose argument is a method result on an open literal
+// receiver follows the parameter type or a later use, as the method result
+// does on its own.
+
+struct Box[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function (b: Box[T]) first(): T {
+  return b.v[0];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function t8(x: u8): u8 {
+  return x;
+}
+
+function main(): i32 {
+  let b = of2([3, 1]);
+  print(t8(id(b.first())));
+  print(t8(id(of2([4, 1]).first())));
+  print(t8(id(id(b.first()))));
+  let y = id(of2([250, 1]).first());
+  let m: u8 = y;
+  print(m + 5);
+  let c = of2([3000000000, 1]);
+  print(id(c.first()));
+  return 0;
+}
