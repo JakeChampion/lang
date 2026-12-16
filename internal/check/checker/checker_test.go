@@ -1097,6 +1097,47 @@ func TestTypedStoreSettlesAnOpenLocal(t *testing.T) {
 	}
 }
 
+// The first use of an open call local at a known type gives the call its type
+// arguments: a typed operand, a typed destination of an arithmetic, a
+// destination of any type, and an append or a with call (#20317). A use beside
+// a literal alone leaves the call open.
+func TestFirstUseSettlesAnOpenCallLocal(t *testing.T) {
+	const decls = "struct P { a: i32 } function mk0[U](): U { return mk0(); } function mkp[U](ys: U[]): U { return ys[0]; } function mka[U](ys: U[]): U[] { return ys; } function mk2[U](xs: U[], y: U): U { return y; } function takeP(p: P): i32 { return p.a; } "
+	accepted := []string{
+		`let d = mk0(); let e: i32 = d + 1;`,
+		`let d = mk0(); let x: i64 = 5; let e = d + x;`,
+		`let d = mk0(); let x: i64 = 5; if (d < x) { print(1); }`,
+		`let d = mk0(); let e: i64 = d * 2 + 1;`,
+		`let d = mk0(); let e: f64 = d * 2.0;`,
+		`let d = mk0(); let e: i64 = -d;`,
+		`let d = mkp([]); let e: P = d;`,
+		`let d = mkp([]); let e: i32[] = d;`,
+		`let d = mkp([]); takeP(d);`,
+		`let d = mka([]); let e: P[] = d;`,
+		`let d = mkp([]); let x: u8 = 5; let e = x + d;`,
+		`let d = mka([]); let e = d.append(3);`,
+		`let d = mka([]); let e: u8[] = d.append(3);`,
+		`let d = mk2([], 3); let e: u8 = d;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []string{
+		`let d = mk0(); let e = d + 1;`,
+		`let d = mk0(); let e: bool = d < 3;`,
+		`let d = mkp([]); let x: i64 = 5; let e = (d + 1) * x;`,
+		`let d = mka([]); let e = d.len();`,
+	}
+	for _, src := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U") {
+			t.Errorf("%s: want E040, got: %v", src, err)
+		}
+	}
+}
+
 // The part that an append or a with call adds to a local of literals, or to
 // an array literal, follows the use of the result (#20328).
 func TestCompositeStepPartFollowsTheUse(t *testing.T) {

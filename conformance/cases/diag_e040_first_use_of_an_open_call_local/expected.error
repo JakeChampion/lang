@@ -1,0 +1,2 @@
+main.fern:26:14: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:28:14: error[E040]: could not infer type parameter U for mkp — supply it explicitly at the call site (e.g. mkp[i32](...)) or annotate the binding

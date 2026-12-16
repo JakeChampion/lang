@@ -14556,6 +14556,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var openRecv *litLocal
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			c.settleOpenMapByCall(n, fa, s)
+			c.settleOpenArrayByCall(n, fa, callExpected, s)
 			c.settleOpenCallByMethod(n, fa, s)
 			recvHint := c.settleLitArrayByCall(n, fa, callExpected, s)
 			if recvHint != nil {
@@ -15150,6 +15151,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if lt == nil || rt == nil {
 			return nil
+		}
+		if operandsShareType(n.Op) {
+			if c.settleOpenOperand(n.Left, rt) {
+				lt = c.checkExpr(n.Left, s)
+			}
+			if c.settleOpenOperand(n.Right, lt) {
+				rt = c.checkExpr(n.Right, s)
+			}
 		}
 		if ft, ok := lt.(ast.FloatType); ok && !ft.Polymorphic {
 			if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic {
@@ -16722,6 +16731,7 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
+	c.settleOpenLeaves(e, hint)
 	c.settleLitRead(e, hint)
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {

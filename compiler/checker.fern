@@ -15962,11 +15962,18 @@ function open_elements(els: ast.Expr[]): boolean {
   return open_elements(inner);
 }
 
+function empty_array_literal(e: ast.Expr): boolean {
+  if let ast.ExprArray(arr) = e {
+    return arr.elements.len() == 0;
+  }
+  return false;
+}
+
 // empty_array_rooted is true for an empty array literal, and for an append or
 // a with call on one.
 function empty_array_rooted(e: ast.Expr): boolean {
-  if let ast.ExprArray(arr) = e {
-    return arr.elements.len() == 0;
+  if (empty_array_literal(e)) {
+    return true;
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
@@ -48595,6 +48602,9 @@ function lit_is_cmp(op: string): boolean {
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (is_integer(want) || is_float(want)) {
+    st = lit_open_leaves(e, want, s, st);
+  }
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
     if (found) {
@@ -49272,6 +49282,9 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (!int_operand_op(b.op) && !lit_is_cmp(b.op)) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
   }
+  if (b.op != "<<" && b.op != ">>") {
+    st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
+  }
   let (ls, lids, lst) = lit_tree_at(b.left, s, st);
   let (rs, rids, rst) = lit_tree_at(b.right, s, lst);
   if (ls && rs) {
@@ -49290,6 +49303,41 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
     return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
   return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, st)));
+}
+
+// lit_open_beside gives the open local that e reads the number type of the
+// other operand, such as `i64` for `d + x` with `x: i64`.
+function lit_open_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if (!lit_open_read(e, s) || float_open_tree(other, s)) {
+    return st;
+  }
+  let t = check_expr(other, s);
+  if (!is_integer(t) && !is_float(t) || holds_poly_literal(t) || holds_lit_marker(t) || holds_open_marker(t)) {
+    return st;
+  }
+  return lit_demand(e, t, s, st);
+}
+
+// lit_open_leaves gives the number type want of a destination to each open
+// local that the arithmetic e reads, such as `d` in `-d` or `d * 2.0`.
+function lit_open_leaves(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprIdent(id) = e {
+    let t = s.lookup(id.name);
+    if (lit_open_id(t) >= 0) {
+      return lit_type_demand(t, want, st);
+    }
+  }
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return lit_open_leaves(u.operand, want, s, st);
+    }
+  }
+  if let ast.ExprBinary(b) = e {
+    if (int_operand_op(b.op) && b.op != "<<" && b.op != ">>") {
+      return lit_open_leaves(b.right, want, s, lit_open_leaves(b.left, want, s, st));
+    }
+  }
+  return st;
 }
 
 function lit_beside(ids: i32[], other: ast.Expr, open: boolean, s: Scope, st: LitInfer): LitInfer {
@@ -49613,8 +49661,14 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
     return false;
   }
   let found = false;
-  let k = 0;
-  while (k < sig.param_type_names.len() && k < c.args.len()) {
+  for k in 0..sig.param_type_names.len() {
+    if (k >= c.args.len()) {
+      break;
+    }
+    // An empty array in a part binds nothing, so tp stays open for any type.
+    if (empty_array_literal(c.args[k]) && sig.param_type_names[k] != tp) {
+      continue;
+    }
     if (sig.param_type_names[k] == tp) {
       if (!lit_open_arg(c.args[k], s)) {
         return false;
@@ -49627,7 +49681,6 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
     } else if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
       return false;
     }
-    k += 1;
   }
   return found;
 }
@@ -50251,6 +50304,13 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     },
     typeinfo.TypeUnion(h) => {
       return lit_open_fill(st, k, typeinfo.TypeUnion(typeinfo.TypeUnion { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
+    },
+    typeinfo.TypeArray(_) => {
+      let (_, arg, step) = array_step(c);
+      if (step) {
+        return lit_open_fill(st, k, t_array(settled_literal(check_expr(arg, ts))));
+      }
+      return st;
     },
     _ => {}
   }
