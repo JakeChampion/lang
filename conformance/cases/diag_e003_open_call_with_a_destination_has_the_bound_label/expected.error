@@ -1,0 +1,8 @@
+main.fern:15:3: error[E002]: return value: expected (string[], string), got (string[], i32)
+main.fern:19:3: error[E003]: variable "t": expected (i32[], string), got (i32[], i32)
+main.fern:20:21: error[E040]: could not infer type parameter A for two — supply it explicitly at the call site (e.g. two[i32](...)) or annotate the binding
+main.fern:22:5: error[E003]: variable "q": expected (string[], string), got (string[], i32)
+main.fern:23:20: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:24:15: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:26:31: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:26:47: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
