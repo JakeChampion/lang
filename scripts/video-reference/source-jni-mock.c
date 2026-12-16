@@ -59,6 +59,7 @@ static void *get_class(void *e, void *obj) {
 static void *method(void *e, void *cls, const char *name, const char *sig) {
     (void)e; assert(cls && !pending);
     if (cls == objects + CLASS) {
+        if (!strcmp(name, "getCause")) { assert(!strcmp(sig, "()Ljava/lang/Throwable;")); return (void *)(uintptr_t)(GET_FD + 2); }
         assert(!strcmp(name, "toString") && !strcmp(sig, "()Ljava/lang/String;"));
         return (void *)(uintptr_t)(GET_FD + 1);
     }
@@ -111,6 +112,7 @@ static void *object_call(void *e, void *obj, void *id, Value *args) {
     (void)e; assert(obj && id && !pending);
     switch ((uintptr_t)id) {
     case GET_FD + 1: assert(obj == objects + EXCEPTION); pending = 1; return 0;
+    case GET_FD + 2: assert(obj == objects + EXCEPTION); return 0;
     case RESOLVE:
         assert(obj == objects + CONTEXT);
         if (mode == 8) { pending = 1; return 0; }
