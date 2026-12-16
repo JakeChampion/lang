@@ -54,15 +54,12 @@ function candidate(f: ssasem.Func, r: semrecords.Record): boolean {
   if (r.views || r.nests_func || r.secret || r.declared.len() > 0 || r.fields.len() == 0) {
     return false;
   }
-  if (semtypes.is_env(r.ty) || semtypes.is_handle(r.ty) || typeinfo.is_cell(r.ty) || ssasem.has_finalizer(f, r.ty)) {
-    return false;
-  }
   for fl in r.fields {
     if (!narrow_field(fl.ty) && !wide_field(fl.ty) || ssasem.is_char(fl.ty)) {
       return false;
     }
   }
-  return true;
+  return !semtypes.is_env(r.ty) && !semtypes.is_handle(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
 }
 
 function slot_of(r: semrecords.Record): typeinfo.Type {
@@ -265,8 +262,11 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
   for i in 0..funcs.len() {
     let f = funcs[i];
     for r in f.records.list {
+      if (!candidate(f, r)) {
+        continue;
+      }
       let key = ssasem.type_key(r.ty);
-      if (s.index.find(key) < 0 && candidate(f, r)) {
+      if (s.index.find(key) < 0) {
         s = Scan { ...s, keys: s.keys.append(key), recs: s.recs.append(r), bad: s.bad.append(false), why: s.why.append(""), index: s.index.added(key) };
       }
     }
