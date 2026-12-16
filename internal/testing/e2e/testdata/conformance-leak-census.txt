@@ -18,6 +18,7 @@
 # fails, so that the change records the improvement.
 
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
+a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_block_that_holds_only_a_value_is_that_value 0
 a_body_can_declare_again_a_name_its_header_binds     0
@@ -62,6 +63,7 @@ a_function_body_ends_in_its_value                    0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
 a_function_type_argument_binds_through_its_array     0
+a_generic_call_binds_a_tuple_argument_with_an_open_unit_variant 0
 a_generic_call_follows_a_part_of_a_literal_local     0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
@@ -147,6 +149,7 @@ a_read_of_a_composite_literal_follows_its_destination 0
 a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
+a_record_destructuring_gives_each_binding_the_type_of_its_field 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_to_an_open_local_follows_a_later_use 0
@@ -155,6 +158,7 @@ a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
 a_struct_literal_part_follows_its_use 0
 a_struct_literal_takes_its_type_argument_from_a_returned_function 0
+a_struct_literal_with_an_open_unit_variant_gives_its_other_fields_their_instance 0
 a_struct_literal_with_only_a_unit_variant_follows_a_later_use 0
 a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
@@ -224,6 +228,7 @@ an_enum_local_of_literals_calls_a_method_with_its_own_type_parameter 0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
 an_enum_of_structs_holds_each_struct_in_its_own_box  0
 an_if_let_after_a_plain_if_is_a_value_branch         0
+an_if_let_binding_takes_the_payload_type_of_a_constructor_local 0
 an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_impl_for_one_instance_of_a_generic_struct         0
@@ -254,6 +259,8 @@ an_open_generic_call_in_a_part_takes_the_destination 0
 an_open_none_in_a_composite_local_with_no_use        0
 an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
+an_open_none_in_a_composite_lowers_as_an_open_unit_variant 0
+an_open_unit_variant_in_an_array_takes_the_instance_of_another_element 0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0

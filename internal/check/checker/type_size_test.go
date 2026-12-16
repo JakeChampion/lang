@@ -113,6 +113,53 @@ func TestTypeDepthLimit(t *testing.T) {
 	}
 }
 
+const pDecl = "struct P[A, B] { a: A, b: B }\n"
+
+// structLets is a chain of lets that each hold the let before in one more
+// level of P.
+func structLets(steps int) string {
+	var b strings.Builder
+	b.WriteString(pDecl + "function main(): i32 {\n\tlet a0 = 3;\n")
+	for i := 1; i <= steps; i++ {
+		fmt.Fprintf(&b, "\tlet a%d = P { a: 1, b: a%d };\n", i, i-1)
+	}
+	fmt.Fprintf(&b, "\tprint(a%d.a);\n\treturn 0;\n}\n", steps)
+	return b.String()
+}
+
+// A struct literal whose type is over the depth limit has the E106 at the
+// literal. A literal or a let that holds it has no diagnostic.
+func TestTypeDepthLimitOnStructLiterals(t *testing.T) {
+	if msg := checkSrc(t, structLets(63)); msg != "" {
+		t.Fatalf("64 levels: %s", msg)
+	}
+	msg := checkSrc(t, structLets(70))
+	if n := strings.Count(msg, "error"); n != 1 {
+		t.Errorf("want one diagnostic, got %d:\n%s", n, msg)
+	}
+	if !strings.Contains(msg, "67:12: type nests deeper than 64 levels") {
+		t.Errorf("want the E106 at the literal of a64, got:\n%s", msg)
+	}
+	msg = checkSrc(t, pDecl+nested("", "P { a: 1, b: ", "2", " }", 70))
+	if n := strings.Count(msg, "error"); n != 1 {
+		t.Errorf("want one diagnostic, got %d:\n%s", n, msg)
+	}
+	if !strings.Contains(msg, "3:88: type nests deeper than 64 levels") {
+		t.Errorf("want the E106 at the literal of 64 levels, got:\n%s", msg)
+	}
+}
+
+// A struct literal whose type holds a type parameter has no limit: a larger
+// type at each call is the E107 of the generic function.
+func TestStructLiteralWithATypeParameterHasNoLimit(t *testing.T) {
+	src := pDecl + "function f[T](x: T): i32 {\n\tlet v = " +
+		strings.Repeat("P { a: 1, b: ", 70) + "x" + strings.Repeat(" }", 70) +
+		";\n\treturn v.a;\n}\n"
+	if msg := checkSrc(t, src); msg != "" {
+		t.Errorf("want no diagnostic, got:\n%s", msg)
+	}
+}
+
 // A call of a function value whose type is over the depth limit has no E106.
 // The lambda body that makes the type has it.
 func TestCallOfOverLimitFunctionValueHasNoSecondE106(t *testing.T) {

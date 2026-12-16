@@ -1,0 +1,84 @@
+enum Op[T] { Has(T), No }
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+struct Two[A] {
+  x: A,
+  y: A,
+}
+
+function show(o: Op[i32]): void {
+  match (o) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}
+
+function (p: Pair[A, B]) first(): A {
+  return p.a;
+}
+
+function make(): Pair[Op[i32], Op[i32]] {
+  let s = Pair { a: Op.Has(9), b: Op.No };
+  return s;
+}
+
+function main(): void {
+  let s = Pair { a: Op.Has(2), b: Op.No };
+  show(s.a);
+  match (s) {
+    Pair { a: Op.Has(v), b } => {
+      print(v);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let r = Pair { a: Op.No, b: Op.Has(3) };
+  show(r.b);
+  let n = Pair { a: 1, b: Op.No };
+  print(n.a);
+  let t = Pair { a: (Op.Has(4), Op.No), b: 2.5 };
+  match (t.a) {
+    (Op.Has(v), w) => {
+      print(v);
+      print(t.b);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let two = Two { x: Op.No, y: Op.Has(5) };
+  show(two.x);
+  show(two.y);
+  let arr = [Pair { a: Op.No, b: 1 }, Pair { a: Op.Has(6), b: 2 }];
+  show(arr[1].a);
+  show(arr[0].a);
+  let later = [Pair { a: Op.Has(11), b: 3 }, Pair { a: Op.No, b: 4 }];
+  show(later[1].a);
+  print(later[0].b);
+  let p = (Pair { a: Op.Has(7), b: Op.No }, 8);
+  show(p.0.a);
+  print(p.1);
+  let f = Pair { a: Op.Has(10), b: Op.No };
+  show(f.first());
+  let m = make();
+  show(m.a);
+  show(m.b);
+  let d = Pair { a: Op.Has(12), b: (Op.No, Op.Has(13)) };
+  match (d.b) {
+    (w, Op.Has(v)) => {
+      print(v);
+    },
+    _ => {
+      print("none");
+    }
+  }
+}

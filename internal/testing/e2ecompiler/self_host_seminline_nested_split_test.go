@@ -84,7 +84,8 @@ func TestSelfHostSeminlineSplitsNestedConstructionsAtAnyDepth(t *testing.T) {
 	}
 	for _, shape := range shapes {
 		want := mainLines(t, cli, shape.name+"/2", shape.src(2))
-		for _, depth := range []int{8, 16, 64} {
+		// 63 is the deepest generic record that the type depth limit allows.
+		for _, depth := range []int{8, 16, 63} {
 			name := fmt.Sprintf("%s/%d", shape.name, depth)
 			if got := mainLines(t, cli, name, shape.src(depth)); got != want {
 				t.Errorf("%s: main has %d lines of assembly, want the %d of depth 2", name, got, want)
