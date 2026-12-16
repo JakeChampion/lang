@@ -41,6 +41,12 @@ func TestSelfHostX86GasRelaxation(t *testing.T) {
 		// The jumps before jb grow in the first pass, and its target is past a
 		// pad. Without that growth the target is behind jb, so jb stays short.
 		{strings.Repeat("jmp F\n", 80) + "jb L\n" + nops(10) + ".p2align 6\nL: ret\n" + nops(200) + "F: ret", far(80, 249) + "722e" + hexNops(10) + strings.Repeat("66662e0f1f840000000000", 3) + "0f1f00" + "c3" + hexNops(200) + "c3"},
+		// The jumps grow by more than the pad after them, so the code past the
+		// pad moves by 64 bytes. jz crosses that point and grows in the next pass.
+		{strings.Repeat("jmp F\n", 20) + "jz L\n" + nops(10) + ".p2align 6\njmp X\nX:\n" + nops(110) + "L: ret\n" + nops(200) + "F: ret", far(20, 341) + "0f8486000000" + hexNops(10) + "66662e0f1f84000000000090" + "eb00" + hexNops(110) + "c3" + hexNops(200) + "c3"},
+		// jz grows in the second pass and moves the code past the pad by 64
+		// bytes. jnz crosses that point backward and grows in the same pass.
+		{strings.Repeat("jmp F\n", 23) + "B:\n" + nops(2) + "jz L\n" + nops(6) + ".p2align 6\njmp X\nX:\n" + nops(82) + "jnz B\n" + nops(61) + "L: ret\n" + nops(200) + "F: ret", far(23, 429) + hexNops(2) + "0f84dc000000" + hexNops(6) + strings.Repeat("66662e0f1f840000000000", 5) + "0f1f840000000000" + "eb00" + hexNops(82) + "0f8559ffffff" + hexNops(61) + "c3" + hexNops(200) + "c3"},
 	}
 	var body strings.Builder
 	for i, c := range cases {
