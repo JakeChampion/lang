@@ -128,12 +128,12 @@ func TestSelfHostBuildGateX86_64(t *testing.T) {
 		{
 			name:     "struct-type-param-bound-P001",
 			src:      "trait B { function (self: Self) b(): i32; }\nstruct W[T: B] { v: T }\nfunction main(): i32 { return 0; }\n",
-			wantDiag: "error[P001]: at top level: struct W: a bound on type parameter T belongs on an impl",
+			wantDiag: "error[P001]: struct W: a bound on type parameter T belongs on an impl",
 		},
 		{
 			name:     "enum-type-param-bound-P001",
 			src:      "trait B { function (self: Self) b(): i32; }\nenum E[T: B] { A(T), N }\nfunction main(): i32 { return 0; }\n",
-			wantDiag: "error[P001]: at top level: enum E: a bound on type parameter T belongs on an impl",
+			wantDiag: "error[P001]: enum E: a bound on type parameter T belongs on an impl",
 		},
 		{
 			name:     "type-tuple-trailing-comma",
