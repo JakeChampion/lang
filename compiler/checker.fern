@@ -49512,6 +49512,13 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   if let ast.ExprFieldAccess(_) = fa.obj {
     return lit_open_field_demand(fa.obj, part, s, st);
   }
+  return lit_open_part_fill(st, k, part);
+}
+
+// lit_open_part_fill fills open struct local k with part. When a type
+// argument that only a literal gives stays open, the fill waits for a later
+// use, and the end of the body gives that argument its default type.
+function lit_open_part_fill(st: LitInfer, k: i32, part: typeinfo.Type): LitInfer {
   let filled = lit_open_fill(st, k, part);
   if (is_unknown(filled.ofills[k])) {
     return LitInfer { ...filled, oparts: filled.oparts.with(k, part) };
@@ -50970,7 +50977,7 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let ts = lit_typed_scope(s, st);
   match (st.otypes[k]) {
     typeinfo.TypeStruct(h) => {
-      return lit_open_fill(st, k, typeinfo.TypeStruct(typeinfo.TypeStruct { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
+      return lit_open_part_fill(st, k, typeinfo.TypeStruct(typeinfo.TypeStruct { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
     },
     typeinfo.TypeUnion(h) => {
       return lit_open_fill(st, k, typeinfo.TypeUnion(typeinfo.TypeUnion { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
@@ -50995,6 +51002,59 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 // `insert(k: K, v: V)` on `OrdMap[K, V]`. An argument that the call does not
 // bind stays as it is in `have`. An empty `have`, as `None` gives, holds an
 // open argument in each place.
+// lit_open_call_args fills each open struct local that is an argument of a
+// generic function call. The type parameters that the other arguments bind
+// give the open type arguments of the local.
+function lit_open_call_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprIdent(_) = c.callee else {
+    return st;
+  };
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_type_names.len()) {
+    return st;
+  }
+  let ts = lit_typed_scope(s, st);
+  let tps = sig_type_params(sig);
+  let bn: string[] = [];
+  let bt: typeinfo.Type[] = [];
+  for i in 0..c.args.len() {
+    if (!lit_open_read(c.args[i], s)) {
+      let (n2, t2) = gc_bind_param(parser.parse_type_ref(sig.param_type_names[i]), settled_literal(check_expr(c.args[i], ts)), tps, s.type_names(), bn, bt);
+      bn = n2;
+      bt = t2;
+    }
+  }
+  for i in 0..c.args.len() {
+    let ast.ExprIdent(id) = c.args[i] else {
+      continue;
+    };
+    let k = lit_open_id(s.lookup(id.name));
+    if (k < 0) {
+      continue;
+    }
+    let typeinfo.TypeStruct(h) = st.otypes[k] else {
+      continue;
+    };
+    let pref = parser.parse_type_ref(sig.param_type_names[i]);
+    if (pref.base != h.name || pref.args.len() != h.args.len()) {
+      continue;
+    }
+    let args: typeinfo.Type[] = [];
+    for j in 0..h.args.len() {
+      let at = util.index_of_str(bn, pref.args[j].base);
+      if (unbound_enum_argument(h.args[j]) && at >= 0 && pref.args[j].args.len() == 0 && !holds_open_part(bt[at])) {
+        args = args.append(bt[at]);
+      } else {
+        args = args.append(h.args[j]);
+      }
+    }
+    st = lit_open_part_fill(st, k, typeinfo.TypeStruct(typeinfo.TypeStruct { name: h.name, args: args }));
+  }
+  return st;
+}
+
 function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have: typeinfo.Type[], s: Scope): typeinfo.Type[] {
   let Some(msig) = s.lookup_method(method, name) else {
     return have;
@@ -51154,7 +51214,7 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 // lit_call_payload is lit_call, where payload, when it is not empty, gives
 // the payload types of a variant constructor call.
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
-  let out = lit_init(c.callee, s, lit_typed_receiver(c, s, lit_array_receiver(c, s, lit_open_receiver(c, s, st))));
+  let out = lit_init(c.callee, s, lit_typed_receiver(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st)))));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
   let reads = false;
   let ks = lit_keyed(s, out);

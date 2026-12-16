@@ -1,0 +1,48 @@
+// A local that holds a struct literal with an open enum takes its type
+// arguments from a generic function call, as from a method call. The other
+// arguments of the call bind them. A type argument that only a literal of
+// the struct gives takes the default type of the literal.
+
+struct Box[T] {
+  v: Option[T],
+}
+
+struct Pair[A, B] {
+  a: Option[A],
+  b: B,
+}
+
+function tb[T](b: Box[T], d: T): T {
+  return match (b.v) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function bt[T](d: T, b: Box[T]): T {
+  return tb(b, d);
+}
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function takes[A, B](p: Pair[A, B], d: A): A {
+  return p.first(d);
+}
+
+function main(): void {
+  let b = Box { v: None };
+  print(tb(b, "s"));
+  let c = Box { v: None };
+  print(bt("t", c));
+  let p = Pair { a: None, b: 2 };
+  print(p.first("u"));
+  print(p.b);
+  let q = Pair { a: None, b: 3 };
+  print(takes(q, "v"));
+  print(q.b);
+}
