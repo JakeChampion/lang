@@ -10137,22 +10137,6 @@ func fitsAll(open, known []ast.Type, inScope map[string]bool) bool {
 	return true
 }
 
-func mentionsTypeParam(t ast.Type) bool {
-	switch v := t.(type) {
-	case ast.ParamType:
-		return true
-	case ast.ArrayType:
-		return mentionsTypeParam(v.Elem)
-	case ast.TupleType:
-		return slices.ContainsFunc(v.Elems, mentionsTypeParam)
-	case ast.StructType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	case ast.EnumType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	}
-	return false
-}
-
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
 	var unified ast.Type
 	hasVoid := false
