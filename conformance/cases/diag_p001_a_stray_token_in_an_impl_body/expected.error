@@ -1,0 +1,2 @@
+main.fern:10:3: error[P001]:
+unexpected token in an impl body: expected `function`, `type` or `const`

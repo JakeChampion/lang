@@ -855,6 +855,45 @@ function skip_body_item(p: Par): Par {
   return q;
 }
 
+// skip_to_item moves past tokens that cannot start an item of a trait or
+// impl body, to the next item or to the "}" of the body.
+function skip_to_item(p: Par): Par {
+  while (!p.at_end() && p.peek_punct() != "}" && !function_head(p) && p.peek_keyword() != "type" && p.peek_keyword() != "const") {
+    if (p.peek_punct() == ";") {
+      return p.advance();
+    }
+    p = skip_braced(p);
+  }
+  return p;
+}
+
+// skip_braced moves past a braced block, or past one token that does not
+// open a block.
+function skip_braced(p: Par): Par {
+  if (p.peek_punct() != "{") {
+    return p.advance();
+  }
+  if (p.tables.closers[p.pos] < 0) {
+    return Par { ...p, pos: p.tables.closers.len() - 1 };
+  }
+  return Par { ...p, pos: p.tables.closers[p.pos] + 1 };
+}
+
+// open_body reads the "{" of a trait or impl body. When it is missing, it
+// records the fault and skips to a "{" or to the next declaration.
+function open_body(p: Par, bad: ast.Stmt[]): (boolean, ast.Stmt[], Par) {
+  if (p.peek_punct() != "{") {
+    bad = bad.append(decl_sentinel(p, "expected \"{\", got " + tok_desc(p.peek())));
+    while (!p.at_end() && p.peek_punct() != "{" && !at_top_level_decl(p)) {
+      p = p.advance();
+    }
+  }
+  if (p.peek_punct() == "{") {
+    return (true, bad, p.advance());
+  }
+  return (false, bad, p);
+}
+
 pub function malformed_fn_decl_message(): string {
   return "malformed function declaration: its name or signature could not be read (a keyword such as `use`, `type` or `match` cannot be a name)";
 }
@@ -1892,7 +1931,7 @@ function parse_arrow_lambda(p: Par, once: boolean): (ast.Expr, Par) {
         }
         break;
       }
-      let (pr_param, pr_p) = parse_param(p, params.len());
+      let (pr_param, pr_p) = parse_param(p, params.len(), true);
       p = pr_p;
       params = params.append(pr_param);
       if (p.peek_punct() == ",") {
@@ -6516,6 +6555,9 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       }
       return (s_unknown_at(decl_fault(malformed_fn_decl_message()), fr_func.line, fr_func.col), p);
     }
+    if (p.type_errs.len() == errors_before && bodiless(p, fr_func)) {
+      return (s_unknown_at(decl_fault(body_attr_message([], fr_func.name, true)), fr_func.line, fr_func.col), p);
+    }
     if (fr_func.all_type_params.len() > 0) {
       return (s_unknown_at(decl_fault("nested function \"" + fr_func.name + "\" declares type parameters: declare a generic function at the top level"), fr_func.line, fr_func.col), p);
     }
@@ -7559,7 +7601,9 @@ function refused_variant_param(p: Par): (ast.ParamDecl, Par) {
   return (ast.ParamDecl { recv: false, name: "__invalid_pattern", type_name: tr.name, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: 0, col: 0 }, next);
 }
 
-function parse_param(p: Par, nth: i32): (ast.ParamDecl, Par) {
+// A trait item takes no default values, so with defaults false a "=" ends the
+// parameter.
+function parse_param(p: Par, nth: i32, defaults: boolean): (ast.ParamDecl, Par) {
   if (p.peek_ident().len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == ".")) {
     return refused_variant_param(p);
   }
@@ -7590,7 +7634,7 @@ function parse_param(p: Par, nth: i32): (ast.ParamDecl, Par) {
   p = tr_p;
   let has_def = false;
   let def_val = astbuild.e_unknown("");
-  if (p.peek_punct() == "=") {
+  if (defaults && p.peek_punct() == "=") {
     p = p.advance();
     let (de_expr, de_p) = parse_expr(p);
     p = de_p;
@@ -7954,7 +7998,7 @@ function opens_recv_slot(punct: string): boolean {
 }
 
 function parse_func_decl(p: Par): (ast.FuncDecl, Par) {
-  return parse_fn_decl(p, false);
+  return parse_fn_decl(p, "");
 }
 
 // The receiver clause of a trait item or an impl item is the first
@@ -7981,7 +8025,8 @@ function parse_item_receiver(open: Par): (ast.ParamDecl, Par) {
   return (ast.ParamDecl { recv: true, name: name, type_name: tr.name, own: own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: line, col: col }, p);
 }
 
-function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
+// item is "" for a top-level function, else "impl" or "trait".
+function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
   let decl_unsafe = unsafe_function_head(p);
   if (decl_unsafe) {
     p = p.advance();
@@ -8009,7 +8054,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
   let recv_tps = TpList { tnames: [], tbounds: [] };
   let recv_names: string[] = [];
   let item_params: ast.ParamDecl[] = [];
-  if (item && !p.verbatim && receiver_clause(p)) {
+  if (item.len() > 0 && !p.verbatim && receiver_clause(p)) {
     let (recv, recv_p) = parse_item_receiver(p);
     item_params = [recv];
     p = recv_p;
@@ -8097,7 +8142,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
         }
         break;
       }
-      let (pr_param, pr_p) = parse_param(p, params.len());
+      let (pr_param, pr_p) = parse_param(p, params.len(), item != "trait");
       p = pr_p;
       params = params.append(pr_param);
       if (p.peek_punct() == ",") {
@@ -8164,8 +8209,16 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
       bound_names = bound_names.append("");
     }
   }
-  if (p.peek_punct() == ";") {
-    p = p.advance();
+  // A fault in the signature is the one fault of the declaration.
+  let sig_fault = p.type_errs.len() > errs_before;
+  if (sig_fault || p.peek_punct() == ";") {
+    if (!sig_fault) {
+      p = p.advance();
+    } else if (item.len() > 0) {
+      p = skip_body_item(p);
+    } else {
+      p = sync_to_top_level(p);
+    }
     if (pd.len() > 0) {
       return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
     }
@@ -8176,10 +8229,10 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
     let (fb_body, fb_p) = parse_lambda_body(p, ret_type.len() == 0 || ret_type == "void");
     blk_body = fb_body;
     p = fb_p;
-  } else if (item) {
-    let (mb_body, mb_p) = parse_block(p);
-    blk_body = mb_body;
-    p = mb_p;
+  } else if (item == "trait") {
+    p = skip_body_item(p.expect(";"));
+  } else if (item == "impl") {
+    p = skip_body_item(p.expect("{"));
   } else {
     p = sync_to_top_level(p.expect("{"));
   }
@@ -15156,6 +15209,34 @@ function with_attr_export(exports: ExportBinding[], attr: DeclAttr, f: ast.FuncD
   return exports.append(ExportBinding { func_name: f.name, iface: attr.iface, wit: attr.wit, c_abi: false, method: f.receiver_name.len() > 0, jni: attr.name == "jni" });
 }
 
+// bodiless tells if the function declaration that ends before p ended with
+// `;` and so has no body.
+function bodiless(p: Par, f: ast.FuncDecl): boolean {
+  return f.body.len() == 0 && p.pos > 0 && p.peek_punct_at(-1) == ";";
+}
+
+// The fault of a function whose body does not suit its attributes, or "".
+function body_attr_message(attrs: DeclAttr[], name: string, no_body: boolean): string {
+  for attr in attrs {
+    if (attr.name == "import" || attr.name == "callback") {
+      if (no_body) {
+        return "";
+      }
+      return "@" + attr.name + " function \"" + name + "\" must be body-less (end with `;`)";
+    }
+  }
+  if (!no_body) {
+    return "";
+  }
+  if (has_decl_attr(attrs, "export")) {
+    return "@export function \"" + name + "\" must have a body";
+  }
+  if (has_decl_attr(attrs, "jni")) {
+    return "@jni function \"" + name + "\" must have a body";
+  }
+  return "function \"" + name + "\" has no body (only @import functions may omit a body)";
+}
+
 function no_decl_attr(): DeclAttr {
   return DeclAttr { name: "", derives: [], iface: "", wit: "", weak: false };
 }
@@ -15514,20 +15595,24 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     impl_bad = impl_bad.append(decl_sentinel(first_at, inherent_impl_message(first_name)));
     impl_type = first_name;
   }
-  if (p.peek_punct() == "{") {
-    p = p.advance();
+  let open = false;
+  if (trait_name.len() == 0) {
+    if (p.peek_punct() == "{") {
+      p = skip_braced(p);
+    }
+  } else {
+    let (ob_open, ob_bad, ob_p) = open_body(p, impl_bad);
+    open = ob_open;
+    impl_bad = ob_bad;
+    p = ob_p;
   }
   let assoc_names: string[] = [];
   let assoc_values: string[] = [];
-  while (!p.at_end()) {
+  while (open && !p.at_end()) {
     if (p.peek_punct() == "}") {
       break;
     }
     let kw = p.peek_keyword();
-    if (kw == "pub") {
-      p = p.advance();
-      kw = p.peek_keyword();
-    }
     if (kw == "type") {
       p = p.advance();
       let ab_name = p.peek_ident();
@@ -15535,6 +15620,8 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
         p = p.advance();
       } else {
         impl_bad = impl_bad.append(decl_sentinel(p, "malformed associated type binding: its name could not be read (a keyword such as `type` or `match` cannot be a name)"));
+        p = skip_body_item(p);
+        continue;
       }
       p = p.expect("=");
       let (ab_ty, ab_fnret, ab_p) = parse_type_name(p);
@@ -15550,7 +15637,9 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       let (ic_func, ic_p) = parse_assoc_const_decl(p, true);
       p = ic_p;
       if (p.verbatim) {
-        out = out.append(ic_func);
+        let (vc_func, vc_bad) = take_fn_faults(ic_func, impl_bad);
+        impl_bad = vc_bad;
+        out = out.append(vc_func);
       } else {
         out = out.append(finalize_impl_method(ic_func, impl_type, impl_tps, impl_tbs));
       }
@@ -15572,11 +15661,12 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     }
     if (!function_head(p)) {
       impl_bad = impl_bad.append(decl_sentinel(p, "unexpected token in an impl body: expected `function`, `type` or `const`"));
-      p = skip_body_item(p.advance());
+      p = skip_to_item(p.advance());
       continue;
     }
     let name_at = p.advance();
-    let (fr_func0, fr_p) = parse_fn_decl(p, true);
+    let errs_before = p.type_errs.len();
+    let (fr_func0, fr_p) = parse_fn_decl(p, "impl");
     let fr_func = ast.FuncDecl { ...fr_func0, always_inline: hint == "inline", no_inline: hint == "noinline" };
     p = fr_p;
     if (fr_func.receiver_name.len() == 0) {
@@ -15584,6 +15674,10 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     }
     if (fr_func.name.len() == 0) {
       p = skip_body_item(p);
+    }
+    if (p.type_errs.len() == errs_before && bodiless(p, fr_func)) {
+      impl_bad = impl_bad.append(s_unknown_at(decl_fault("impl method \"" + fr_func.name + "\" has no body (only @import functions may omit a body)"), fr_func.line, fr_func.col));
+      continue;
     }
     let m = fr_func;
     if (m.params.len() > 0 && m.params[0].recv && m.params[0].type_name.len() > 0) {
@@ -15593,13 +15687,17 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       }
     }
     if (p.verbatim) {
-      out = out.append(m);
+      // The formatter keeps impl methods out of the module functions, so
+      // their faults move to the impl.
+      let (vm, vm_bad) = take_fn_faults(m, impl_bad);
+      impl_bad = vm_bad;
+      out = out.append(vm);
     } else {
       out = out.append(finalize_impl_method(m, impl_type, impl_tps, impl_tbs));
     }
     method_names = method_names.append(m.name);
   }
-  if (p.peek_punct() == "}") {
+  if (open && p.peek_punct() == "}") {
     p = p.advance();
   }
   return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
@@ -16302,14 +16400,10 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
       }
     }
   }
-  if (p.peek_punct() != "{") {
-    trait_bad = trait_bad.append(decl_sentinel(p, "expected \"{\", got " + tok_desc(p.peek())));
-    while (!p.at_end() && p.peek_punct() != "{" && !at_top_level_decl(p)) {
-      p = p.advance();
-    }
-  }
-  if (p.peek_punct() == "{") {
-    p = p.advance();
+  let (open, open_bad, open_p) = open_body(p, trait_bad);
+  trait_bad = open_bad;
+  p = open_p;
+  if (open) {
     while (!p.at_end()) {
       if (p.peek_punct() == "}") {
         break;
@@ -16322,13 +16416,17 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
           assoc_types = assoc_types.append(at_name);
         } else {
           trait_bad = trait_bad.append(decl_sentinel(p, "malformed associated type declaration: its name could not be read (a keyword such as `type` or `match` cannot be a name)"));
+          p = skip_body_item(p);
+          continue;
         }
         p = p.expect_semi();
         continue;
       }
       if (p.peek_keyword() == "const") {
-        let (ac_func, ac_p) = parse_assoc_const_decl(p, false);
+        let (ac_func0, ac_p) = parse_assoc_const_decl(p, false);
         p = ac_p;
+        let (ac_func, ac_faults) = take_fn_faults(ac_func0, trait_bad);
+        trait_bad = ac_faults;
         decl_methods = decl_methods.append(ac_func);
         provided = provided.append(ac_func.name);
         assoc_sigs = assoc_sigs.append(ac_func);
@@ -16343,7 +16441,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
       }
       if (function_head(p)) {
         let fn_at = p;
-        let (fr_func, fr_p) = parse_fn_decl(p, true);
+        let (fr_func, fr_p) = parse_fn_decl(p, "trait");
         p = fr_p;
         trait_bad = required_own_tps(trait_bad, fn_at, fr_func);
         if (fr_func.name.len() == 0) {
@@ -16360,7 +16458,10 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
           }
           method_body = method_body.append(st);
         }
-        fr_func = ast.FuncDecl { ...fr_func, body: method_body };
+        // Each impl that inherits a default body holds a copy of it.
+        let (muted, body_faults) = take_fn_faults(ast.FuncDecl { ...fr_func, body: method_body }, trait_bad);
+        trait_bad = body_faults;
+        fr_func = muted;
         decl_methods = decl_methods.append(fr_func);
         provided = provided.append(fr_func.name);
         if (fr_func.params.len() == 0 || !fr_func.params[0].recv) {
@@ -16375,7 +16476,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
         }
       } else {
         trait_bad = trait_bad.append(decl_sentinel(p, "unexpected token in a trait body: expected `function`, `type` or `const`"));
-        p = skip_body_item(p.advance());
+        p = skip_to_item(p.advance());
       }
     }
     if (p.peek_punct() == "}") {
@@ -17039,6 +17140,10 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
         p = sync_to_top_level(p);
         continue;
       }
+      let body_message = body_attr_message(attrs, fr_func.name, bodiless(p, fr_func));
+      if (p.type_errs.len() == errors_before && body_message.len() > 0) {
+        faults = faults.append(s_unknown_at(decl_fault(body_message), fr_func.line, fr_func.col));
+      }
       let never_inline = has_decl_attr(attrs, "noinline");
       let always_inline = has_decl_attr(attrs, "inline");
       if (verbatim && (never_inline || always_inline)) {
@@ -17309,6 +17414,40 @@ function mute_expr_at(e: ast.Expr, at: FaultAt): (ast.Expr, FaultAt, boolean) {
     }
   }
   return (e, at, false);
+}
+
+function take_stmt_fault(st: ast.Stmt, bad: ast.Stmt[]): (ast.Stmt, ast.Stmt[], boolean) {
+  if let ast.StmtUnknown(u) = st {
+    if (u.fault.code.len() > 0) {
+      return (ast.StmtUnknown(ast.StmtUnknown { ...u, fault: ast.fault_mark(REPORTED) }), bad.append(st), true);
+    }
+  }
+  return (st, bad, false);
+}
+
+function take_expr_fault(e: ast.Expr, bad: ast.Stmt[]): (ast.Expr, ast.Stmt[], boolean) {
+  if let ast.ExprUnknown(u) = e {
+    if (u.fault.code.len() > 0) {
+      return (ast.ExprUnknown(ast.ExprUnknown { ...u, fault: ast.fault_mark(REPORTED) }), bad.append(s_unknown_at(u.fault, u.line, u.col)), true);
+    }
+  }
+  return (e, bad, false);
+}
+
+// take_fn_faults moves the faults of fd to bad and leaves marks in their
+// place. It is for a function that the module functions hold more than once,
+// or not at all.
+function take_fn_faults(fd: ast.FuncDecl, bad: ast.Stmt[]): (ast.FuncDecl, ast.Stmt[]) {
+  let params = fd.params;
+  for pi in 0..params.len() {
+    if (params[pi].has_default) {
+      let (dv, dbad, _) = astwalk.map_expr_where(params[pi].default_value, bad, take_stmt_fault, take_expr_fault, is_unknown_expr);
+      bad = dbad;
+      params = params.with(pi, ast.ParamDecl { ...params[pi], default_value: dv });
+    }
+  }
+  let (body, body_bad) = astwalk.map_stmts_where(fd.body, bad, take_stmt_fault, take_expr_fault, is_unknown_expr);
+  return (ast.FuncDecl { ...fd, body: body, params: params }, body_bad);
 }
 
 function is_unknown_expr(e: ast.Expr): boolean {

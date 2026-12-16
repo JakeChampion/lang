@@ -1,10 +1,6 @@
 package parser
 
-import (
-	"testing"
-
-	"github.com/jakechampion/lang/internal/syntax/diag"
-)
+import "testing"
 
 // An input that ends inside a bracket gives one error at its end, and it names
 // the innermost open bracket. A missing "{" or ")" is an error where it is
@@ -57,28 +53,6 @@ func TestEndOfInputAndMissingBrackets(t *testing.T) {
 			[]string{`1:28: expected ")", got ":"`, `1:47: expected ")" before the end of the input, to close the "(" at 1:11`}},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse(tc.src)
-			errs, ok := err.(diag.Errors)
-			if !ok {
-				t.Fatalf("err = %v, want parse errors", err)
-			}
-			var got []string
-			for _, e := range errs {
-				pe, ok := e.(*Error)
-				if !ok {
-					t.Fatalf("error %v is not a parse error", e)
-				}
-				got = append(got, pe.Pos.String()+": "+pe.Msg)
-			}
-			if len(got) != len(tc.want) {
-				t.Fatalf("errors = %q, want %q", got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Fatalf("errors = %q, want %q", got, tc.want)
-				}
-			}
-		})
+		t.Run(tc.name, func(t *testing.T) { wantFaults(t, tc.src, tc.want) })
 	}
 }

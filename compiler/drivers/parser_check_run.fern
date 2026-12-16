@@ -144,14 +144,30 @@ function check_owned_composite_type_refs(): test.TestOutcome {
 
 function check_invalid_ownership_prefixes(): test.TestOutcome {
   let own = parser.parse_module(lexer.tokenize("function bad(f: (() => own;)): void {}"));
-  if (own.funcs.len() != 1 || own.funcs[0].body.len() == 0) {
+  if (!has_fault(own, "`own` in a type must be followed by a resource name")) {
     return test.fail("an own prefix without a result type must fail");
   }
   let borrow = parser.parse_module(lexer.tokenize("function bad(f: (() => borrow(i32))): void {}"));
-  if (borrow.funcs.len() != 1 || borrow.funcs[0].body.len() == 0) {
+  if (!has_fault(borrow, "`borrow` in a type must be followed by a resource name")) {
     return test.fail("a borrow prefix cannot qualify a grouped result");
   }
   return test.pass();
+}
+
+// Whether m records a P001 fault whose message holds text, in its own faults or in a function body.
+function has_fault(m: parser.Module, text: string): boolean {
+  let stmts = m.faults;
+  for f in m.funcs {
+    stmts = stmts.concat(f.body);
+  }
+  for st in stmts {
+    if let ast.StmtUnknown(u) = st {
+      if (u.fault.code == "P001" && u.fault.message.contains(text)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function check_operator_precedence(): test.TestOutcome {

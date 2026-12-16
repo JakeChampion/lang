@@ -99,6 +99,53 @@ func TestSelfHostMalformedDeclarationsAllFindings(t *testing.T) {
 		"function f(x): i32 { return 0; }\nfunction use(): i32 { return 1; }\n",
 		"function main(): i32 { return @; }\ntrait Conv { function conv(self): i32 { return 0; } }\nstruct A { }\nimpl Conv for A { }\n",
 	}
+	checkFindingsAgree(t, h, programs, 2)
+}
+
+// The parse errors of a malformed item of a trait or impl body, and of a
+// function body that does not suit its attributes, agree with the oracle.
+// Under -fmt, a fault in an impl method is an error, not a dropped expression.
+func TestSelfHostItemFaultsAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	const traitT = "struct A { }\ntrait T { function f(self: Self): i32; }\n"
+	const main = "function main(): i32 { return 0; }\n"
+	programs := []string{
+		"trait T { function f(self: Self): i32; 42 }\n" + main,
+		traitT + "impl T for A { 42 function f(self: A): i32 { return 1; } }\n" + main,
+		traitT + "impl T for A { function f(self: A): i32 { return 1; } 42 function g(self: A): i32 { return @; } }\n",
+		traitT + "impl T for A { pub function f(self: A): i32 { return 1; } }\n" + main,
+		traitT + "impl T for A { @inline const N: i32 = 1; function f(self: A): i32 { return 1; } }\n" + main,
+		"trait T { function f(self: Self): i32 }\n" + main + "function g(): i32 { return @; }\n",
+		"trait T { function f(self: Self): i32 return 1; function g(self: Self): i32; }\n" + main,
+		"trait T {\n  function f(self): i32\n}\n" + main,
+		traitT + "impl T for A { function f(self: A): i32 return 1; }\n" + main,
+		traitT + "impl T for A { function f(self): i32 return 1; }\n" + main,
+		traitT + "impl T for A\nfunction f(self: A): i32 { return 1; }\n" + main,
+		traitT + "impl T for A { function f(self: A): i32 { return @; } }\n" + main,
+		"trait T { function f(self: Self, x: i32 = @): i32 { return x; } }\n" + main,
+		"struct A { }\nstruct B { }\ntrait T { function f(self: Self): i32 { return @; } }\nimpl T for A { }\nimpl T for B { }\n" + main,
+		"trait T { const N: i32 = @; }\nstruct A { }\nstruct B { }\nimpl T for A { }\nimpl T for B { }\n" + main,
+		"trait T { type match; function f(self: Self): i32; }\n" + main,
+		traitT + "impl T for A { type = i32; function f(self: A): i32 { return 1; } }\n" + main,
+		traitT + "impl T for A { function f(self: A): i32; }\n" + main,
+		"struct S { a: i32 }\nimpl S {\n  function get(self): i32 return self.a;\n}\n" + main,
+		"function f(): void;\nfunction main(): i32 { f(); return 0; }\n",
+		"function main(): i32 { function g(): i32; return 0; }\n",
+		"@import(\"env\", \"f\")\nfunction f(): i32 { return 1; }\n" + main,
+		"@export(\"env\", \"f\")\nfunction f(): i32;\n" + main,
+		"@import(\"env\", \"f\")\nfunction f(x): i32;\n" + main,
+		"@import(\"env\", \"f\")\nfunction f(x): i32 { return 1; }\n" + main,
+		"@import(\"env\", \"f\")\nfunction f(): i32 { return @; }\n" + main,
+		"function f(x): i32\n" + main,
+		"function f(x: i32, y): i32 return 1;\n" + main,
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// checkFindingsAgree compares every parse error of the self-host, under -check
+// and -fmt, with those of the oracle, which must report at least `least`.
+func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {
+	t.Helper()
 	findings := func(out []byte) []string {
 		var result []string
 		for _, m := range nativeDiagPos.FindAllStringSubmatch(string(out), -1) {
@@ -110,8 +157,8 @@ func TestSelfHostMalformedDeclarationsAllFindings(t *testing.T) {
 		src := writeTemp(t, t.TempDir(), fmt.Sprintf("all%d.fern", i), []byte(source))
 		native, err := exec.Command(h.native, "-check", src).CombinedOutput()
 		want := findings(native)
-		if err == nil || len(want) < 2 {
-			t.Fatalf("oracle must report at least two parse errors:\n%s", native)
+		if err == nil || len(want) < least {
+			t.Fatalf("oracle must report at least %d parse errors:\n%s", least, native)
 		}
 		for _, args := range [][]string{{"-check", src, h.stdlib}, {"-fmt", src}} {
 			out, err := exec.Command(h.cli, args...).CombinedOutput()
