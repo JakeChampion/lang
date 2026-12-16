@@ -91,7 +91,7 @@ x86_64/string_build.text	2187
 x86_64/string_build.ir	39381528
 x86_64/string_count_byte.text	1491
 x86_64/string_count_byte.ir	41173368
-x86_64/string_find_byte.text	1779
+x86_64/string_find_byte.text	1858
 x86_64/string_find_byte.ir	43687425
 x86_64/string_rfind_byte.text	1944
 x86_64/string_rfind_byte.ir	43695768
@@ -170,7 +170,7 @@ aarch64/string_build.text	2517
 aarch64/string_build.ir	40927780
 aarch64/string_count_byte.text	1717
 aarch64/string_count_byte.ir	75235258
-aarch64/string_find_byte.text	2067
+aarch64/string_find_byte.text	2159
 aarch64/string_find_byte.ir	55735315
 aarch64/string_rfind_byte.text	2201
 aarch64/string_rfind_byte.ir	55668589
