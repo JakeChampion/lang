@@ -472,6 +472,48 @@ func (c *checker) openEnumReceiver(recv ast.Expr) bool {
 	return ok && c.openEnumLocals[c.litCompositeReads[id]] != nil
 }
 
+// settleOpenOperand gives the open local that e reads the number type t of
+// the other operand or of the destination, such as `i64` for `d + x` with
+// `x: i64`. It is true when it settles the local.
+func (c *checker) settleOpenOperand(e ast.Expr, t ast.Type) bool {
+	if !c.openEnumReceiver(e) || isPolymorphicNumeric(t) || !isInteger(t) && !isFloat(t) {
+		return false
+	}
+	decl := c.litCompositeReads[e.(*ast.Ident)]
+	c.settleOpenEnumLocal(decl, t)
+	return c.openEnumLocals[decl] == nil
+}
+
+// settleOpenLeaves gives the number type t of a destination to each open
+// local that the arithmetic e reads, such as `d` in `-d` or `d * 2.0`.
+func (c *checker) settleOpenLeaves(e ast.Expr, t ast.Type) {
+	switch x := e.(type) {
+	case *ast.Ident:
+		c.settleOpenOperand(x, t)
+	case *ast.Unary:
+		if x.Op == "-" || x.Op == "+" {
+			c.settleOpenLeaves(x.Operand, t)
+		}
+	case *ast.Binary:
+		switch x.Op {
+		case "+", "-", "*", "/", "%", "&", "|", "^":
+			if !x.IsStringConcat {
+				c.settleOpenLeaves(x.Left, t)
+				c.settleOpenLeaves(x.Right, t)
+			}
+		}
+	}
+}
+
+// operandsShareType is true for an operator whose two operands have one type.
+func operandsShareType(op string) bool {
+	switch op {
+	case "+", "-", "*", "/", "%", "&", "|", "^", "==", "!=", "<", "<=", ">", ">=":
+		return true
+	}
+	return false
+}
+
 // settleOpenEnumReceiver gives an open enum local the type arguments that
 // the arguments of a method call on it give, such as `i64` for `o.or(x)`
 // after `let o = Op.Nil;` with `x: i64`. A literal argument gives its
@@ -525,6 +567,31 @@ func (c *checker) settleOpenMapByCall(call *ast.Call, fa *ast.FieldAccess, s *sc
 		return
 	}
 	c.settleOpenEnumLocal(decl, ast.StructType{Name: "Map", Args: []ast.Type{k, v}})
+}
+
+// settleOpenArrayByCall gives an open array local the element type that an
+// append or a with call on it passes, such as `i32[]` for `d.append(3)`. A
+// typed destination of the call gives its type first.
+func (c *checker) settleOpenArrayByCall(call *ast.Call, fa *ast.FieldAccess, want ast.Type, s *scope) {
+	id, ok := fa.Target.(*ast.Ident)
+	at := litArrayStepArg(call, fa)
+	if !ok || at < 0 {
+		return
+	}
+	decl := s.lookupVarDecl(id.Name)
+	if decl == nil || c.openEnumLocals[decl] == nil {
+		return
+	}
+	if _, ok := decl.Type.(ast.ArrayType); !ok {
+		return
+	}
+	if wa, ok := want.(ast.ArrayType); ok && !containsParamType(wa) && !c.holdsOpenEnum(wa) {
+		c.settleOpenEnumLocal(decl, wa)
+		return
+	}
+	if t := settledLiteralType(c.checkExpr(call.Args[at], s)); t != nil {
+		c.settleOpenEnumLocal(decl, ast.ArrayType{Elem: t})
+	}
 }
 
 // settledLiteralType is the type an untyped literal settles to by default.

@@ -43,8 +43,20 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 	if containsParamType(result) {
 		return nil, false
 	}
-	c.pendingOpenCall = &openCall{call: call, fn: fn, ft: ft, sub: sub}
+	oc := &openCall{call: call, fn: fn, ft: ft, sub: sub}
+	if _, joined := c.joinCalls[call]; joined {
+		c.joinCalls[call] = oc
+	} else {
+		c.pendingOpenCall = oc
+	}
 	return result, true
+}
+
+// mayStayOpen reports a call that can leave type parameters open: the value
+// of a `let` with no type, or a value of a join.
+func (c *checker) mayStayOpen(call *ast.Call) bool {
+	_, joined := c.joinCalls[call]
+	return c.openCallLet == call || joined
 }
 
 // unbindOpenVariantParams leaves unbound each type parameter that only unit
@@ -153,6 +165,12 @@ func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
 		return
 	}
 	delete(c.openGenericCalls, decl)
+	oc.settle(c, filled)
+}
+
+// settle gives the open call the type arguments that the type filled of its
+// result implies. It is false when filled leaves one open.
+func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	tpSet := make(map[string]bool, len(oc.fn.TypeParams))
 	sub := make(map[string]ast.Type, len(oc.sub))
 	for _, tp := range oc.fn.TypeParams {
@@ -169,12 +187,13 @@ func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
 		v, ok := sub[tp]
 		if !ok {
 			c.errUninferredParams(oc.call, oc.fn, sub)
-			return
+			return false
 		}
 		args[i] = v
 	}
 	c.checkTypeArgBounds(oc.fn, args, sub, tpSet, oc.call.P)
 	oc.call.TypeArgs = args
+	return true
 }
 
 // finishOpenGenericCalls ends a function body: an open call that no use gave
@@ -438,6 +457,63 @@ func funcParamsMention(fn *ast.FuncDecl, tp string) bool {
 	return false
 }
 
+// leavesTypeParamOpen reports a call of a generic function that its own
+// arguments cannot settle: a type parameter that no bound names and no
+// argument binds. An empty array literal, or a call that leaves a type
+// parameter open itself, binds nothing.
+func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok || len(call.TypeArgs) > 0 {
+		return false
+	}
+	fn := c.info.GenericFuncs[id.Name]
+	if fn == nil {
+		return false
+	}
+	for _, tp := range fn.TypeParams {
+		if !boundsMention(fn, tp) && !c.argumentBinds(call, fn, tp) {
+			return true
+		}
+	}
+	return false
+}
+
+// argumentBinds reports an argument of call whose parameter type names tp
+// and that has a type to bind it.
+func (c *checker) argumentBinds(call *ast.Call, fn *ast.FuncDecl, tp string) bool {
+	for i, p := range fn.Params {
+		if i >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
+			continue
+		}
+		switch a := call.Args[i].(type) {
+		case *ast.ArrayLit:
+			if len(a.Elems) == 0 {
+				continue
+			}
+		case *ast.Call:
+			if c.leavesTypeParamOpen(a) {
+				continue
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// boundsMention reports a bound of fn whose type arguments name tp.
+func boundsMention(fn *ast.FuncDecl, tp string) bool {
+	for _, bounds := range fn.BoundArgs {
+		for _, args := range bounds {
+			for _, a := range args {
+				if typeMentionsParam(a, tp) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func typeMentionsAny(t ast.Type, tpSet map[string]bool) bool {
 	for tp := range tpSet {
 		if typeMentionsParam(t, tp) {
@@ -576,4 +652,69 @@ func resolveFuncValueHints(args []ast.Expr, sub map[string]ast.Type) {
 			id.TypeArgs[i] = substituteType(typ, bindings)
 		}
 	}
+}
+
+// joinTail gives the value of e, a value of a join: the tail of a block.
+func joinTail(e ast.Expr) ast.Expr {
+	for {
+		b, ok := e.(*ast.BlockExpr)
+		if !ok || b.Tail == nil {
+			return e
+		}
+		e = b.Tail
+	}
+}
+
+// openJoin lets each call that is a value of a join, such as an element of
+// an array literal or an arm of an if, leave type parameters open. A typed
+// value beside it settles them (#20351).
+func (c *checker) openJoin(values []ast.Expr) []*ast.Call {
+	var calls []*ast.Call
+	for _, v := range values {
+		if call, ok := joinTail(v).(*ast.Call); ok {
+			if c.joinCalls == nil {
+				c.joinCalls = map[*ast.Call]*openCall{}
+			}
+			c.joinCalls[call] = nil
+			calls = append(calls, call)
+		}
+	}
+	return calls
+}
+
+// settleJoin gives each open call of a join the type result of the join, when
+// a value of the join has a type of its own. Otherwise each open call has its
+// E040. It is false when a call stays open.
+func (c *checker) settleJoin(calls []*ast.Call, values []ast.Expr, result ast.Type) bool {
+	typed := result != nil && !holdsOpenCallResult(result) && slices.ContainsFunc(values, c.typedJoinValue)
+	settled := true
+	for _, call := range calls {
+		oc := c.joinCalls[call]
+		delete(c.joinCalls, call)
+		if oc == nil {
+			continue
+		}
+		if !typed {
+			oc.errUnbound(c)
+			settled = false
+		} else if !oc.settle(c, result) {
+			settled = false
+		}
+	}
+	return settled
+}
+
+// typedJoinValue reports a value of a join that has a type of its own: not a
+// literal tree, not an array literal of them, and not a call that left type
+// parameters open.
+func (c *checker) typedJoinValue(v ast.Expr) bool {
+	switch tail := joinTail(v).(type) {
+	case *ast.ArrayLit:
+		return slices.ContainsFunc(tail.Elems, c.typedJoinValue)
+	case *ast.Call:
+		if c.joinCalls[tail] != nil {
+			return false
+		}
+	}
+	return !unsettledNumericShape(joinTail(v)) && !c.literalArg(joinTail(v))
 }
