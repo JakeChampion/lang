@@ -37,3 +37,15 @@ h3spec/pending	0
 h2spec/passed	146
 h2spec/failed	0
 h2spec/skipped	0
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	599.2
+tls/client/openssl.handshakes_per_s	119.0
+tls/client/go.bulk_mbytes_per_s	466.0
+tls/client/go.handshakes_per_s	119.8
+tls/client/rustls.handshakes_per_s	122.0
+tls/client/bssl.handshakes_per_s	122.7
+tls/server/go.bulk_mbytes_per_s	294.3
+tls/server/curl.bulk_mbytes_per_s	354.7
+tls/server/handshakes_per_s	896.8
+tls/server/resumed_handshakes_per_s	894.2
