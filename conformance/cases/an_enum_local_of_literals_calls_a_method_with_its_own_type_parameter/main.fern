@@ -1,0 +1,27 @@
+enum Opt[T] { Some(T), None }
+
+function (self: Opt[T]) pick[U](u: U): U {
+  return u;
+}
+
+function (self: Opt[T]) or_value(d: T): T {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return d;
+    }
+  }
+}
+
+function main(): void {
+  let o = Opt.Some(250);
+  print(o.pick(true));
+  print(o.pick("text"));
+  let x: u8 = o.or_value(1);
+  print(x);
+  let n = Opt.Some(2.5);
+  print(n.pick(7));
+  print(n.or_value(1.5));
+}

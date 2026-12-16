@@ -1,13 +1,7 @@
-main.fern:16:11: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
 main.fern:16:15: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
 main.fern:17:22: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
-main.fern:18:13: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
 main.fern:18:17: error[E038]: argument 2 to "ap": expected (i32) => U, got i32
-main.fern:19:11: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
 main.fern:19:15: error[E038]: argument 2 to "ap": expected (i32) => U, got string
-main.fern:20:11: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
 main.fern:20:17: error[E038]: argument 2 to "ap": expected (string) => U, got P
-main.fern:21:11: error[E040]: could not infer type parameter U for ap — supply it explicitly at the call site (e.g. ap[i32](...)) or annotate the binding
 main.fern:21:15: error[E038]: argument 2 to "ap": expected (i32) => U, got () => i32
-main.fern:23:14: error[E040]: could not infer type parameter U for B.run — supply it explicitly at the call site (e.g. .run[i32](...)) or annotate the binding
 main.fern:23:15: error[E038]: argument 1 to "run": expected (i32) => U, got i32

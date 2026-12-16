@@ -1,0 +1,8 @@
+// The arguments of `insert` bind the type parameters that `ordmap.new()`
+// leaves open. The call has no E040, and the value has the E003.
+import "std/ordmap";
+
+function main(): i32 {
+  let n: i32 = ordmap.new().insert(1, 2);
+  return n;
+}

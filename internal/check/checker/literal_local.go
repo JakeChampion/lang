@@ -288,8 +288,12 @@ func (c *checker) noteLitField(fa *ast.FieldAccess, t ast.Type, s *scope) {
 
 func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 	decl := c.litCompositeReads[id]
-	if decl != nil {
+	switch {
+	case decl == nil:
+	case !holdsPolymorphicNumeric(hint):
 		c.settleOpenEnumLocal(decl, hint)
+	case !c.letJoins[id]:
+		c.settleOpenEnumLocal(decl, settledLiteralParts(hint))
 	}
 	for _, ll := range c.litNestedOf[decl] {
 		if ll.fixed {
@@ -356,6 +360,9 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
+	if t := c.litStepArgParts(call.Args[at], s); t != nil {
+		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
+	}
 	if elem, ok := typeAt(decl.Type, base).(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
 		c.settleNumeric(call.Args[at], ast.FloatType{Width: 64})
 		return nil
@@ -420,6 +427,20 @@ func (c *checker) litStepArgType(arg ast.Expr, s *scope) ast.Type {
 		}
 	}
 	return nil
+}
+
+// litStepArgParts is the type of a composite stored argument of an append or
+// a with call, with each wide literal at i64. Its typed and wide parts settle
+// the same parts of the literal array.
+func (c *checker) litStepArgParts(arg ast.Expr, s *scope) ast.Type {
+	t := c.checkExpr(arg, s)
+	if !isCompositeType(t) {
+		return nil
+	}
+	if w := c.widenCompositeByLiterals(t, arg); w != nil {
+		return w
+	}
+	return t
 }
 
 // litStepRoot is the receiver that a chain of append and with calls starts from.
@@ -700,6 +721,9 @@ func (c *checker) linkLitOperands(l, r ast.Expr, pos ast.Position) {
 // part reads.
 func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos ast.Position) {
 	c.walkLitInitParts(value, path, func(e ast.Expr, rest []int) {
+		if id, ok := e.(*ast.Ident); ok {
+			c.joinOpenPart(ll, id, rest, pos)
+		}
 		if len(rest) == 0 {
 			c.linkLitPart(ll, e, pos)
 			return
@@ -835,6 +859,23 @@ func (c *checker) litStructFieldType(fa *ast.FieldAccess) ast.Type {
 		sub[tp] = st.Args[i]
 	}
 	return substituteType(tmpl, sub)
+}
+
+// litPlaceType is the type that the read e of a part of a literal composite
+// local has now, when its prior type prior holds an open number.
+func (c *checker) litPlaceType(e ast.Expr, prior ast.Type) ast.Type {
+	if !holdsPolymorphicNumeric(prior) {
+		return nil
+	}
+	id, path := c.litPlacePath(e)
+	if id == nil || len(path) == 0 {
+		return nil
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil || !pathIn(decl.Type, path) {
+		return nil
+	}
+	return typeAt(decl.Type, path)
 }
 
 // litPlacePath is the local that e reads a part of, and the path of that
@@ -1566,13 +1607,16 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		if open == nil {
 			break
 		}
+		c.litDefaulting = true
 		if open.float {
 			c.fixLitFloat(open, ast.FloatType{Width: 64})
-			continue
+		} else {
+			c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
 		}
-		c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
+		c.litDefaulting = false
 	}
 	c.propagateLitLocals(body)
+	c.stampLitArraySteps()
 	c.litLocals = nil
 	c.litLocalOf = nil
 	c.litIdents = nil
@@ -1590,6 +1634,22 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litRecvCalls = nil
 	c.litFollowCalls = nil
 	c.litArraySteps = nil
+}
+
+// stampLitArraySteps gives each append or with call on a literal array
+// local the element type that the local settled to. A use after the call can
+// settle the local, so the type that the call recorded can be the default.
+func (c *checker) stampLitArraySteps() {
+	for call, step := range c.litArraySteps {
+		if step.from == nil || !pathIn(step.from.Type, step.base) {
+			continue
+		}
+		arr, ok := typeAt(step.from.Type, step.base).(ast.ArrayType)
+		if !ok || holdsPolymorphicNumeric(arr.Elem) || len(call.TypeArgs) != 1 {
+			continue
+		}
+		c.stampLitArrayStep(call, arr)
+	}
 }
 
 func (c *checker) propagateLitLocals(body *ast.Block) {
@@ -2104,7 +2164,14 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	if !ok || !isArray || len(call.TypeArgs) != 1 || len(call.Args) < 2 {
 		return
 	}
-	if _, step := c.litArraySteps[call]; !step {
+	step, isStep := c.litArraySteps[call]
+	if !isStep {
+		return
+	}
+	if step.recv != nil {
+		c.settleNumeric(call.Args[0], want)
+		c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
+		c.stampLitArrayStep(call, want)
 		return
 	}
 	paths, ok := numberPartPaths(call.TypeArgs[0], want.Elem, nil)
@@ -2113,12 +2180,32 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	}
 	for _, path := range paths {
 		part := c.litReadPart(call.Args[0], append([]int{0}, path...))
-		if part == nil || !part.fixed {
+		if part == nil {
+			return
+		}
+		if !part.fixed {
+			c.afterLitFix(part, func() { c.settleLitArrayStepCall(e, hint) })
 			return
 		}
 	}
 	c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
-	call.TypeArgs[0] = want.Elem
+	c.stampLitArrayStep(call, want)
+}
+
+// settleLitStore gives the value of a store to a literal composite local the
+// type of the local once each literal part of the local is fixed.
+func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr) {
+	for _, ll := range c.litNestedOf[decl] {
+		c.afterLitFix(ll, func() { c.settleNumeric(value, decl.Type) })
+	}
+}
+
+// stampLitArrayStep gives an append or a with call the array type arr.
+func (c *checker) stampLitArrayStep(call *ast.Call, arr ast.ArrayType) {
+	call.TypeArgs[0] = arr.Elem
+	if call.Method != nil {
+		call.Method.Receiver = arr
+	}
 }
 
 // openParamParts reports an argument arg of the parameter type t whose parts
@@ -2796,6 +2883,52 @@ func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Typ
 	call.TypeArgs = typeArgs
 }
 
+// decideLitReceiver gives an open literal receiver the type that a typed
+// argument gives a type parameter of the receiver, such as the u8 of `y` in
+// `xs.has(y)` for `let xs = [250, 1];`. It returns the signature with that
+// type, or nil when the argument decides nothing.
+func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft *ast.FuncType, i int, at ast.Type, sub map[string]ast.Type) *ast.FuncType {
+	if fn == nil || sub == nil || i >= len(declared.Params) || len(n.Args) == 0 {
+		return nil
+	}
+	probe := map[string]ast.Type{}
+	if !c.unifyType(declared.Params[i], at, probe) {
+		return nil
+	}
+	want := map[string]ast.Type{}
+	for tp, t := range probe {
+		if isPolymorphicNumeric(sub[tp]) && settledNumeric(t) {
+			want[tp] = t
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	recv := substituteType(substituteType(declared.Params[0], want), sub)
+	if containsParamType(recv) {
+		return nil
+	}
+	c.settleNumeric(n.Args[0], recv)
+	for tp, t := range want {
+		sub[tp] = t
+	}
+	if ft == declared {
+		return nil
+	}
+	id, _ := n.Callee.(*ast.Ident)
+	own := map[string]ast.Type{}
+	for _, tp := range fn.TypeParams {
+		if t, ok := sub[tp]; ok && id != nil && c.receiverDeclares(id.Name, tp) {
+			own[tp] = t
+		}
+	}
+	params := make([]ast.Type, len(declared.Params))
+	for k, p := range declared.Params {
+		params[k] = substituteType(p, own)
+	}
+	return &ast.FuncType{Params: params, ParamOwn: ft.ParamOwn, ResultOwn: ft.ResultOwn, Result: substituteType(declared.Result, own)}
+}
+
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
 	ll := c.litReceiverLocal(recv, t)
 	if ll == nil || ll.fixed {
@@ -3243,4 +3376,90 @@ func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatT
 		return
 	}
 	ll.onFix = append(ll.onFix, func(w ast.NumberType) { cast.InnerType = w })
+}
+
+// openArrayLit is true when e is, or holds in a tuple or array part, an empty
+// array literal that nothing gives an element type. It reads the literal as
+// the self-host checker does.
+func openArrayLit(e ast.Expr) bool {
+	if emptyArrayRooted(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		for _, el := range x.Elems {
+			if openArrayLit(el) {
+				return true
+			}
+		}
+	case *ast.ArrayLit:
+		return openElements(x.Elems)
+	}
+	return false
+}
+
+// openElements is true when an array literal with the elements els has an
+// open element type. Each element must leave the same part open, such as the
+// second part of each tuple in `[([1], []), ([2], [])]`.
+func openElements(els []ast.Expr) bool {
+	if len(els) == 0 {
+		return true
+	}
+	if first, ok := els[0].(*ast.TupleLit); ok {
+		for i := range first.Elems {
+			column := make([]ast.Expr, 0, len(els))
+			for _, el := range els {
+				t, ok := el.(*ast.TupleLit)
+				if !ok || len(t.Elems) != len(first.Elems) {
+					return false
+				}
+				column = append(column, t.Elems[i])
+			}
+			if openElements(column) {
+				return true
+			}
+		}
+		return false
+	}
+	var inner []ast.Expr
+	for _, el := range els {
+		if emptyArrayRooted(el) {
+			continue
+		}
+		a, ok := el.(*ast.ArrayLit)
+		if !ok {
+			return false
+		}
+		inner = append(inner, a.Elems...)
+	}
+	return openElements(inner)
+}
+
+// emptyArrayRooted is true for an empty array literal, and for an append or a
+// with call on one.
+func emptyArrayRooted(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return len(x.Elems) == 0
+	case *ast.Call:
+		fa, ok := x.Callee.(*ast.FieldAccess)
+		return ok && litArrayStepArg(x, fa) >= 0 && emptyArrayRooted(fa.Target)
+	}
+	return false
+}
+
+// holdsOpenArray is true when t is, or holds in a tuple or array part, an
+// array with no element type.
+func holdsOpenArray(t ast.Type) bool {
+	switch t := t.(type) {
+	case ast.ArrayType:
+		return t.Elem == nil || holdsOpenArray(t.Elem)
+	case ast.TupleType:
+		for _, e := range t.Elems {
+			if holdsOpenArray(e) {
+				return true
+			}
+		}
+	}
+	return false
 }

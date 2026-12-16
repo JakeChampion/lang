@@ -1,0 +1,50 @@
+enum Opt[T] { Some(T), None }
+
+function count(o: Opt[u8]): i32 {
+  match (o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return 0; },
+  }
+}
+
+function wide(o: Opt[i64]): i64 {
+  match (o) {
+    Opt.Some(v) => { return v; },
+    Opt.None => { return -1; },
+  }
+}
+
+function main(): void {
+  let a = Opt.None;
+  let xa = [a, Opt.Some(200)];
+  let za: Opt[u8] = a;
+  print(count(xa[1]) + count(za));
+  let b = Opt.None;
+  let xb = [b, Opt.Some(3)];
+  print(wide(xb[1]) + wide(b));
+  let c = Opt.None;
+  let xc = [(c, 1), (Opt.Some(4), 5000000000)];
+  let (cv, cn) = xc[1];
+  print(count(cv) + count(c));
+  print(cn);
+  let d = Opt.None;
+  let pd = if (xa.len() > 1) { d } else { Opt.Some(6) };
+  print(count(pd));
+  let e = Opt.None;
+  let pe = match (xb.len()) {
+    2 => Opt.Some(7),
+    _ => e,
+  };
+  print(wide(pe) + wide(e));
+  let f = Opt.None;
+  let xf = [f, Opt.Some(2.5)];
+  let zf: Opt[f32] = f;
+  match (xf[1]) {
+    Opt.Some(v) => { print(v); },
+    Opt.None => { print(0); },
+  }
+  match (zf) {
+    Opt.Some(_) => { print("some"); },
+    Opt.None => { print("none"); },
+  }
+}

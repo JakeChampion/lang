@@ -1269,7 +1269,7 @@ pub function rc_inlined(ins: SInst): boolean {
   if (ins.kind_tag != CALL || ins.args.len() != 1) {
     return false;
   }
-  return ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_inc" || shared_dec(ins) || static_release(ins);
+  return ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_inc" || ins.str == "__fern_arr_share_inc" || shared_dec(ins) || static_release(ins);
 }
 
 function calls_before(calls: i32[], total_pos: i32): i32[] {

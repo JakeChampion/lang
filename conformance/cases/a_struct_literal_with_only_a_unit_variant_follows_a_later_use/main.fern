@@ -1,0 +1,57 @@
+enum Opt[T] { Some(T), None }
+
+struct W[T] { o: Opt[T] }
+struct N[T] { w: W[T] }
+struct P[A, B] { a: Opt[A], b: B }
+
+function take(w: W[u8]): i32 {
+  match (w.o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return 7; },
+  }
+}
+
+function count(o: Opt[u8]): i32 {
+  match (o) {
+    Opt.Some(_) => { return 1; },
+    Opt.None => { return 0; },
+  }
+}
+
+function make(): W[i64] {
+  let w = W { o: Opt.None };
+  return w;
+}
+
+function main(): void {
+  let a = W { o: Opt.None };
+  print(take(a));
+  let b = W { o: Opt.None };
+  let bs: W[u8][] = [b, W { o: Opt.Some(2 as u8) }];
+  print(take(bs[1]) + take(bs[0]));
+  let c = W { o: Opt.None };
+  let v: Opt[u8] = c.o;
+  print(count(v));
+  let n = N { w: W { o: Opt.None } };
+  let m: N[u8] = n;
+  print(take(m.w));
+  let p = P { a: Opt.None, b: 5000000000 };
+  let pa: Opt[u8] = p.a;
+  print(p.b);
+  let o = Opt.None;
+  let e = W { o: o };
+  let ee: W[u8] = e;
+  print(take(ee));
+  let x = B2 { v: None };
+  let xs: B2[string] = x;
+  match (xs.v) {
+    Some(t) => { print(t); },
+    None => { print("none"); },
+  }
+  match (make().o) {
+    Opt.Some(_) => { print(1); },
+    Opt.None => { print(0); },
+  }
+}
+
+struct B2[T] { v: Option[T] }

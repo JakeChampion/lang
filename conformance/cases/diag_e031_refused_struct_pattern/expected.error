@@ -1,0 +1,2 @@
+main.fern:9:22: error[E035]: struct pattern names Pair, but the scrutinee is Line
+main.fern:9:42: error[E031]: match arms have incompatible types: i32 vs string

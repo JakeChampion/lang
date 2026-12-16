@@ -677,6 +677,12 @@ other slots (`ssa.assign_spill_slots`). The emitter reads the argument
 where the caller put it, and the entry does not copy it
 (`ssa_arg_homes`). The frame does not hold these slots.
 
+On x86-64, a call from one Fern function to another does not keep `%rsp`
+16-byte aligned. No Fern body needs that alignment: a slot of lanes uses
+unaligned moves. The shim of a C call (`emit_ccall_shim1`) aligns `%rsp`
+before it calls the C function. Thus a bare frame pushes only the registers
+it saves, and a frame does not round its size to 16 bytes.
+
 The live positions come from the block liveness (`ssalive.lives`), not from
 the interval. An interval runs from the first position to the last in block
 order. An exit block after a later loop can read a value. The interval of that

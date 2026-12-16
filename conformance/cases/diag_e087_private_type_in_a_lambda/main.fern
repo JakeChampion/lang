@@ -1,0 +1,7 @@
+// A lambda parameter of a private type of a module is an E087 at the lambda.
+
+import "./shapes";
+
+function main(): void {
+  let f = (x: shapes.Hidden) => 1;
+}

@@ -65,6 +65,7 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 		"let b = a[0];",
 		"let b = a == 1;",
 		"let b = [a, 1];",
+		"let b = (a, 1);",
 		"match (a) { 1 => { print(1); }, _ => {} }",
 		"for x in a { print(1); }",
 		"let b = a as i64;",
@@ -864,6 +865,322 @@ func TestGenericCallResultCarryingWideLiteralTWidens(t *testing.T) {
 		{`let p = pair(` + big + `, "hello"); let q: i32 = p.0;`, "got i64"},
 		{`let q = both(1, ` + big + `); let a: i32 = q.0;`, "got i64"},
 		{`let a: i32 = 1; let q = both(a, ` + big + `);`, "does not fit in i32"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A read of a composite literal, such as `(1, 2).1`, follows a typed
+// destination as a literal does.
+func TestLiteralReadFollowsItsDestination(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct P { a: i32 } " +
+		"function second(): u8 { return (1, 250).1; } "
+	accepted := []string{
+		`let a: u8 = (1, 250).1;`,
+		`let b: u8 = [1, 240][1];`,
+		`let c: u8 = Box { v: 230 }.v;`,
+		`let d: u8 = Box { v: (1, 220) }.v.1;`,
+		`let e: u8 = Box { v: Box { v: 2 } }.v.v;`,
+		`let f: u8 = [[1, 2], [3, 210]][1][1];`,
+		`let g: f64 = (3, 1).0;`,
+		`let h: u16 = 0; h = [1, 60000][1];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let a: u8 = (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let b: u8 = [1, 300][1];`, "literal 300 does not fit in u8"},
+		{`let c: u8 = Box { v: 300 }.v;`, "literal 300 does not fit in u8"},
+		{`let e: u8 = Box { v: Box { v: 300 } }.v.v;`, "literal 300 does not fit in u8"},
+		{`let i: i32 = [5000000000, 1][1];`, "does not fit in i32"},
+		{`let h: u8 = 0; h = [[1, 2], [3, 300]][1][1];`, "literal 300 does not fit in u8"},
+		{`let p: u8 = P { a: 2 }.a;`, "expected u8"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A read of a composite literal follows each use that a literal follows: an
+// argument, a field, an element, a binary operand and a local (#20312).
+func TestLiteralReadFollowsItsUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct Q { a: u8 } function g(a: u8): u8 { return a; } "
+	accepted := []string{
+		`let a = g([1, 2][1]);`,
+		`let b = Q { a: (1, 250).1 };`,
+		`let c: u8[] = [(1, 2).1];`,
+		`let x: u8 = 3; let d = x + [1, 2][1];`,
+		`let e: u8 = (1, 2).1 + 3;`,
+		`let x = (1, 2).1; let f: u8 = x;`,
+		`let x = Box { v: 2 }.v; let h: u8 = x;`,
+		`let x = (1, 5000000000).1; let i: i64 = x;`,
+		`let j: i64 = (1, 2).1 + 5000000000;`,
+		`let x: f32 = 1.0; let k = x + (1.5, 2.5).1 + (1, 2).1;`,
+		`let x = (1.5, 2.5).1; let l: f32 = x;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let a = g([1, 300][1]);`, "literal 300 does not fit in u8"},
+		{`let b = Q { a: (1, 300).1 };`, "literal 300 does not fit in u8"},
+		{`let c: u8[] = [(1, 300).1];`, "literal 300 does not fit in u8"},
+		{`let x: u8 = 3; let d = x + (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let x: u8 = 3; let e = x == (1, 300).1;`, "literal 300 does not fit in u8"},
+		{`let f: u8 = (1, 300).1 + 3;`, "literal 300 does not fit in u8"},
+		{`let x = (1, 300).1; let h: u8 = x;`, "literal 300 does not fit in u8"},
+		{`let x = (1, 5000000000).1; let i: i32 = x;`, "expected i32"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A struct literal whose type argument only a unit variant gives takes it
+// from a later use of its local. With no such use it is E040 (#20302).
+func TestOpenStructLiteralFollowsALaterUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } struct N[T] { w: W[T] } " +
+		"struct P[A, B] { a: Opt[A], b: B } function take(w: W[u8]): i32 { return 1; } "
+	accepted := []string{
+		`let w = W { o: Opt.None }; let x: W[u8] = w;`,
+		`let w = W { o: Opt.None }; print(take(w));`,
+		`let w = W { o: Opt.None }; let v: Opt[u8] = w.o;`,
+		`let w = W { o: Opt.None }; let ws: W[u8][] = [w];`,
+		`let w = W { o: Opt.None }; let ws = [w, W { o: Opt.Some(2 as u8) }];`,
+		`let o = Opt.None; let w = W { o: o }; let x: W[u8] = w;`,
+		`let w = W { o: Opt.None }; let n = N { w: w }; let m: N[u8] = n;`,
+		`let n = N { w: W { o: Opt.None } }; let m: N[u8] = n;`,
+		`let n = N { w: W { o: Opt.None } }; let v: Opt[u8] = n.w.o;`,
+		`let p = P { a: Opt.None, b: 3 }; let v: Opt[u8] = p.a; print(p.b);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let w = W { o: Opt.None };`, "could not infer type parameter T for struct W"},
+		{`let o = Opt.None; let w = W { o: o };`, "could not infer type parameter T for struct W"},
+		{`let n = N { w: W { o: Opt.None } };`, "could not infer type parameter T for struct W"},
+		{`let p = P { a: Opt.None, b: 3 }; print(p.b);`, "could not infer type parameter A for struct P"},
+		{`let w = W { o: Opt.None }; let x: W[u8] = w; let y: W[i32] = w;`, "expected W[i32]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// An open local that a let value joins with an untyped literal shares one
+// type with that literal. The first use of either one decides it (#20324).
+func TestOpenLocalJoinedWithALiteralFollowsItsFirstUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } "
+	accepted := []string{
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; let z: Opt[u8] = o; print(ys.len());`,
+		`let o = Opt.None; let ys = [Opt.Some(2), o]; let z: Opt[u8] = o; print(ys.len());`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(ys[1]) + count(o));`,
+		`let o = Opt.None; let ys = [(o, 1), (Opt.Some(2), 3)]; let z: (Opt[u8], i64) = ys[0]; print(count(o));`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2.5)]; let z: Opt[f32] = o; print(ys.len());`,
+		`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; let z: Opt[u8] = o; print(count(z));`,
+		`let o = Opt.None; let k = 1; let p = match (k) { 1 => o, _ => Opt.Some(2) }; let z: Opt[u8] = o; print(count(p));`,
+		`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(ys.len());`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; let z: Opt[i64] = ys[1]; print(count(o));`, "expected Opt[u8], got Opt[i64]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(o)); let z: Opt[i64] = ys[1];`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2)]; print(count(ys[1])); let z: Opt[i64] = o;`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(300)]; let z: Opt[u8] = o; print(ys.len());`, "does not fit in u8"},
+		{`let o = Opt.None; let ys = [o, Opt.Some(2.5)]; let z: Opt[f32] = ys[1]; let w: Opt[f64] = o;`, "expected Opt[f64], got Opt[f32]"},
+		{`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; let z: Opt[i64] = p; print(count(o));`, "expected Opt[u8], got Opt[i64]"},
+		{`let o = Opt.None; let c = true; let p = if (c) { o } else { Opt.Some(2) }; print(count(p)); let z: Opt[i64] = o;`, "expected Opt[i64], got Opt[u8]"},
+		{`let o = Opt.None; print([o, Opt.Some(2)].len()); let z: Opt[u8] = o;`, "expected Opt[u8], got Opt[i32]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A store to an open local follows the type that a later use gives the
+// local. With no such use, the store gives E003 (#20327).
+func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } " +
+		"function take(w: W[u8]): i32 { return count(w.o); } "
+	accepted := []string{
+		`let o = Opt.None; o = Opt.Some(3); print(count(o));`,
+		`let o = Opt.None; o = Opt.Some(3 as u8); print(count(o));`,
+		`let o = Opt.None; if (true) { o = Opt.Some(2); } print(count(o));`,
+		`let o = Opt.None; o = Opt.None; print(count(o));`,
+		`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`,
+		`let o = Opt.None; o = Opt.Some(5000000000); let w: Opt[i64] = o;`,
+		`let o = Opt.None; print(count(o)); o = Opt.Some(30); print(count(o));`,
+		`let w = W { o: Opt.None }; w = W { o: Opt.Some(3) }; print(take(w));`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let o = Opt.None; o = Opt.Some(300); print(count(o));`, "does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(3); o = Opt.Some(400); print(count(o));`, "literal 400 does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(5000000000); print(count(o));`, "does not fit in u8"},
+		{`let w = W { o: Opt.None }; w = W { o: Opt.Some(300) }; print(take(w));`, "does not fit in u8"},
+		{`let o = Opt.None; o = Opt.Some(3 as i32); print(count(o));`, "expected Opt[u8], got Opt[i32]"},
+		{`let o = Opt.None; o = Opt.Some("x"); print(count(o));`, "expected Opt[u8], got Opt[string]"},
+		{`let o = Opt.None; o = Opt.Some(3); print(0);`, "expected Opt, got Opt[i32]"},
+		{`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`, "expected Opt, got Opt[u8]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// The part that an append or a with call adds to a local of literals, or to
+// an array literal, follows the use of the result (#20328).
+func TestCompositeStepPartFollowsTheUse(t *testing.T) {
+	const decls = "enum Opt[T] { Some(T), None } " +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } "
+	accepted := []string{
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2)); print(count(ys[1]));`,
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2 as u8)); print(count(ys[1]));`,
+		`let xs = [Opt.Some(1)]; xs = xs.append(Opt.Some(2)); print(count(xs[0]));`,
+		`let xs = [(1, 2)]; let ys = xs.append((3, 4)); let z: (u8, u8) = ys[0];`,
+		`let xs = [[1]]; let ys = xs.append([2]); let z: u8[] = ys[0];`,
+		`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(5000000000)); let z: Opt[i64] = ys[0];`,
+		`let xs = [(1, 2)]; let ys = xs.append((3, 5000000000)); let z: (i32, i64) = ys[0];`,
+		`let ys = [1].append(2); let z: u8 = ys[1];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(300)); print(count(ys[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.with(0, Opt.Some(300)); print(count(ys[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let z: Opt[u8][] = xs.append(Opt.Some(300));`, "literal 300 does not fit in u8"},
+		{`let xs = [(1, 2)]; let ys = xs.append((3, 300)); let z: (u8, u8) = ys[0];`, "literal 300 does not fit in u8"},
+		{`let ys = [1].append(300); let z: u8 = ys[1];`, "literal 300 does not fit in u8"},
+		{`let ys = [1].append(2).append(300); let z: u8[] = ys;`, "literal 300 does not fit in u8"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(5000000000)); let z: Opt[i32] = ys[0];`, "expected Opt[i32], got Opt[i64]"},
+		{`let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2 as i64)); print(count(ys[1]));`, "expected Opt[u8], got Opt[i64]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A struct literal part of an array or a tuple local follows the use of the
+// part, as an enum constructor part does (#20329).
+func TestStructLiteralPartFollowsTheUse(t *testing.T) {
+	const decls = "struct Box[T] { v: T } struct Two[A, B] { a: A, b: B } " +
+		"function bx(b: Box[u8]): i32 { return b.v as i32; } function bl(b: Box[i64]): i64 { return b.v; } " +
+		"function id[T](x: T): T { return x; } "
+	accepted := []string{
+		`let xs = [Box { v: 1 }]; print(bx(xs[0]));`,
+		`let xs = [Box { v: 1 }]; let y: Box[u8] = xs[0];`,
+		`let t = (Box { v: 1 }, 2); print(bx(t.0));`,
+		`let t = (Box { v: 1 }, 2); let y: Box[u8] = t.0;`,
+		`let xs = [Box { v: 1 }, Box { v: 2 }]; print(bx(xs[1]));`,
+		`let xs = [Box { v: 1 }]; let n = xs[0]; print(bx(n));`,
+		`let xs = [Box { v: 1 }]; print(bx(id(xs[0])));`,
+		`let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 2 }); print(bx(ys[1]));`,
+		`let xs = [Two { a: 1, b: 2 }]; let y: Two[u8, i64] = xs[0];`,
+		`let xs = [Box { v: Box { v: 1 } }]; let y: Box[Box[u8]] = xs[0];`,
+		`let t = (Box { v: 1 }, Box { v: 2 }); print(bx(t.0) + (bl(t.1) as i32));`,
+		`let xs = [(Box { v: 1 }, 2)]; print(bx(xs[0].0));`,
+		`let xs = [[Box { v: 1 }]]; print(bx(xs[0][0]));`,
+		`let xs = [Box { v: 5000000000 }]; print(bl(xs[0]));`,
+		`let xs = [Box { v: 1 }].append(Box { v: 2 }); print(bx(xs[1]));`,
+		`let xs = [Box { v: 1 }].with(0, Box { v: 2 }); print(bx(xs[0]));`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let xs = [Box { v: 300 }]; print(bx(xs[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 300 }]; let y: Box[u8] = xs[0];`, "literal 300 does not fit in u8"},
+		{`let t = (Box { v: 300 }, 2); print(bx(t.0));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }, Box { v: 300 }]; print(bx(xs[0]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 300 }); print(bx(ys[1]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }].append(Box { v: 300 }); print(bx(xs[1]));`, "literal 300 does not fit in u8"},
+		{`let xs = [Box { v: 1 }]; print(bx(xs[0])); print(bl(xs[0]));`, `argument 1 to "bl": expected Box[i64], got Box[u8]`},
+		{`let xs = [Box { v: 5000000000 }]; print(bx(xs[0]));`, `argument 1 to "bx": expected Box[u8], got Box[i64]`},
+		{`let xs = [Box { v: 2.5 }]; print(bx(xs[0]));`, `argument 1 to "bx": expected Box[u8], got Box[f64]`},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+		if err != nil && strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want one diagnostic, got: %v", c.src, err)
+		}
+	}
+}
+
+// A wide literal in a composite argument of a generic call widens the type
+// parameter as a direct argument does (#20310).
+func TestWideLiteralInACompositeArgumentWidens(t *testing.T) {
+	const big = "4611686018427387904"
+	const decls = "struct Box[T] { v: T } enum Opt[T] { Some(T), None } " +
+		"function (self: Opt[T]) or_else(d: T): T { match (self) { Opt.Some(v) => { return v; }, Opt.None => { return d; } } } " +
+		"function bget[T](b: Box[T]): T { return b.v; } function oe[T](o: Opt[T], d: T): T { return o.or_else(d); } " +
+		"function first[T](p: (T, string)): T { return p.0; } "
+	accepted := []string{
+		`let x = bget(Box { v: ` + big + ` }); let q: i64 = x;`,
+		`let x = oe(Opt.Some(` + big + `), 1); let q: i64 = x;`,
+		`let x = Opt.Some(` + big + `).or_else(1); let q: i64 = x;`,
+		`let x = first((` + big + `, "s")); let q: i64 = x;`,
+		`let x = bget(Box { v: 250 }); let q: u8 = x;`,
+		`let x = bget(Box { v: ` + big + ` }); print(x);`,
+		`let x = oe(Opt.Some(` + big + `), 1); print(x);`,
+		`let x = Opt.Some(` + big + `).or_else(1); print(x);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let x = bget(Box { v: ` + big + ` }); let q: i32 = x;`, "got i64"},
+		{`let x: i32 = bget(Box { v: ` + big + ` });`, "does not fit in i32"},
+		{`let a: i32 = 1; let x = oe(Opt.Some(` + big + `), a);`, "does not fit in i32"},
 	}
 	for _, c := range rejected {
 		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")

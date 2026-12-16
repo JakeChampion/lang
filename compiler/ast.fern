@@ -109,6 +109,10 @@ const LIT_FLOAT: i32 = 8;
 // Integers with any suffix below a negation, a cast, `+`, `-` and `*`.
 const LIT_OPERAND: i32 = 16;
 
+// Numbers with no suffix and reads of a field or an element, below `-`, `+`
+// and the integer operators. A read of a composite literal can then settle.
+const LIT_READ: i32 = 32;
+
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
   let code = binary_code(op);
   return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left) & lit_class(right)), code: code, sc: scalar_code(ty) });
@@ -340,6 +344,12 @@ function lit_class(e: Expr): i32 {
     ExprBinary(b) => {
       return b.lit;
     },
+    ExprIndex(_) => {
+      return LIT_READ;
+    },
+    ExprFieldAccess(_) => {
+      return LIT_READ;
+    },
     _ => {
       return 0;
     }
@@ -349,7 +359,7 @@ function lit_class(e: Expr): i32 {
 function number_class(n: ExprNumber): i32 {
   if (n.is_float) {
     if (n.suffix.len() == 0) {
-      return LIT_FLOAT;
+      return LIT_FLOAT | LIT_READ;
     }
     return 0;
   }
@@ -357,9 +367,9 @@ function number_class(n: ExprNumber): i32 {
     return LIT_OPERAND;
   }
   if (literal_is_i64(n.text)) {
-    return LIT_OPERAND | LIT_INT | LIT_ARITH;
+    return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_READ;
   }
-  return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32;
+  return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ;
 }
 
 function unary_class(op: string, operand: Expr): i32 {
@@ -373,7 +383,7 @@ function unary_class(op: string, operand: Expr): i32 {
     return inner;
   }
   if (op == "+") {
-    return inner & (LIT_INT | LIT_ARITH | LIT_FLOAT);
+    return inner & (LIT_INT | LIT_ARITH | LIT_FLOAT | LIT_READ);
   }
   if (op == CAST) {
     return inner & LIT_OPERAND;
@@ -390,10 +400,10 @@ function binary_class(code: i32, both: i32): i32 {
     return both;
   }
   if (code == OP_DIV) {
-    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT);
+    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ);
   }
   if (int_literal_code(code)) {
-    return both & LIT_INT;
+    return both & (LIT_INT | LIT_READ);
   }
   return 0;
 }
@@ -421,6 +431,10 @@ pub function float_literal_tree(e: Expr): boolean {
 
 pub function literal_operand(e: Expr): boolean {
   return (lit_class(e) & LIT_OPERAND) != 0;
+}
+
+pub function read_side_tree(e: Expr): boolean {
+  return (lit_class(e) & LIT_READ) != 0;
 }
 
 pub function is_unit_literal(n: ExprNumber): boolean {

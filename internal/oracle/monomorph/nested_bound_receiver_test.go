@@ -97,3 +97,91 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCallInRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestTypedArgumentDecidesAnOpenLiteralReceiverInRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) conv[U](f: (T) => U): U { return f(self.v); }\n" +
+		"function (self: Box[T]) same(o: T): boolean { return true; }\n" +
+		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n" +
+		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"typed element argument", "let xs = [250, 1]; let y: u8 = 1; print(xs.has(y)); print(xs[0] + 10);"},
+		{"typed lambda parameter", "let zs = [250, 1]; let ys = zs.mapped((a: u8): u8 => a + 10); print(ys[0]); print(zs[0] + 10);"},
+		{"function value", "let ws = [250, 1]; let g = (a: u8): boolean => a > 3; print(ws.mapped(g).len()); print(ws[1] + 255);"},
+		{"struct with typed lambda", "let b = Box { v: 250 }; print(b.conv((x: u8): u8 => x + 10)); print(b.v + 10);"},
+		{"struct with typed argument", "let c = Box { v: 250 }; let k: u8 = 3; print(c.same(k)); print(c.v + 10);"},
+		{"float receiver", "let fs = [2.5, 1.5]; let h: f32 = 0.5; print(fs.has(h)); print(fs[0] / 3.0);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A step whose result a later use settles keeps the settled instance when
+// monomorph checks the program again (#20328).
+func TestCompositeStepPartFollowsTheUseInRecheck(t *testing.T) {
+	const pre = "enum Opt[T] { Some(T), None }\n" +
+		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } }\n" +
+		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"scalar on a local", "let xs = [1]; let ys = xs.append(2); let z: u8 = ys[0]; print(xs.has(z));"},
+		{"enum on a local", "let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2)); print(count(ys[1])); print(xs.has(ys[0]));"},
+		{"tuple on a local", "let xs = [(1, 2)]; let ys = xs.append((3, 4)); let z: (u8, u8) = ys[0]; print(z.1);"},
+		{"store to the local", "let xs = [Opt.Some(1)]; xs = xs.append(Opt.Some(2)); print(count(xs[0]));"},
+		{"array literal", "let ys = [1].append(2); let z: u8 = ys[1]; print(ys.has(z));"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A struct literal part of an array or a tuple local keeps the type of its use
+// in the second check (#20329).
+func TestStructLiteralPartFollowsTheUseInRecheck(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function bx(b: Box[u8]): i32 { return b.v as i32; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"array argument", "let xs = [Box { v: 1 }]; print(bx(xs[0]));"},
+		{"tuple argument", "let t = (Box { v: 1 }, 2); print(bx(t.0));"},
+		{"typed let", "let xs = [Box { v: 1 }]; let y: Box[u8] = xs[0]; print(y.v);"},
+		{"generic call", "let xs = [Box { v: 1 }]; print(bx(id(xs[0])));"},
+		{"append", "let xs = [Box { v: 1 }]; let ys = xs.append(Box { v: 2 }); print(bx(ys[1]));"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

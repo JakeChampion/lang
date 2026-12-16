@@ -157,3 +157,51 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCall(t *testing.T) {
 		})
 	}
 }
+
+func TestTypedArgumentDecidesAnOpenLiteralReceiver(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\n" +
+		"function (self: Box[T]) conv[U](f: (T) => U): U { return f(self.v); }\n" +
+		"function (self: Box[T]) same(o: T): boolean { return true; }\n" +
+		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n" +
+		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed argument of the element", "let xs = [250, 1]; let y: u8 = 1; let h = xs.has(y); let z: u8 = xs[0];", ""},
+		{"typed lambda parameter", "let xs = [250, 1]; let ys = xs.mapped((a: u8): boolean => a > 3); let z: u8 = xs[0];", ""},
+		{"function value", "let xs = [250, 1]; let g = (a: u8): boolean => a > 3; let ys = xs.mapped(g); let z: u8 = xs[0];", ""},
+		{"struct receiver and typed lambda", "let b = Box { v: 250 }; let r: u8 = b.conv((x: u8): u8 => x + 10); let z: u8 = b.v;", ""},
+		{"struct receiver and typed argument", "let b = Box { v: 250 }; let k: u8 = 3; let h = b.same(k); let z: u8 = b.v;", ""},
+		{"float receiver", "let fs = [2.5, 1.5]; let w: f32 = 0.5; let h = fs.has(w); let z: f32 = fs[0];", ""},
+		{"later argument of another type", "let xs = [250, 1]; let y: u8 = 1; let h = xs.has(y); let ys = xs.mapped((a: i64): boolean => a > 3);", "E038"},
+		{"literal that does not fit", "let xs = [300, 1]; let y: u8 = 1; let h = xs.has(y);", "E047"},
+		{"struct literal that does not fit", "let b = Box { v: 256 }; let k: u8 = 3; let h = b.same(k);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestRefusedArgumentLeavesNoUninferredParameter(t *testing.T) {
+	const pre = "function ap[T, U](x: T, g: (T) => U): U { return g(x); }\n" +
+		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"free function in a let", "let y: u8 = 1; let r = ap(y, (a: i64): boolean => a > 3);", "E038"},
+		{"free function as an argument", "let y: u8 = 1; print(ap(y, (a: i64): boolean => a > 3));", "E038"},
+		{"method of a typed receiver", "let xs: u8[] = [250, 1]; let ys = xs.mapped((a: i64): boolean => a > 3);", "E038"},
+		{"parameter that no argument binds", "let r = ap(1, 2);", "E038"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

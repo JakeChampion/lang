@@ -1,0 +1,63 @@
+struct Box[T] { v: T }
+
+function (self: Box[T]) get(): T {
+  return self.v;
+}
+
+function (self: Box[T]) put(d: T): Box[T] {
+  return Box { v: d };
+}
+
+function (self: Box[T]) me(): Box[T] {
+  return self;
+}
+
+enum Opt[T] { Some(T), None }
+
+function (self: Opt[T]) or_else(d: T): T {
+  match (self) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return d;
+    }
+  }
+}
+
+function get[T](b: Box[T]): T {
+  return b.v;
+}
+
+function or_value[T](o: Opt[T], d: T): T {
+  return o.or_else(d);
+}
+
+function main(): void {
+  let b = Box { v: 250 };
+  let x: u8 = b.me().get();
+  print(x);
+  let y: u8 = b.put(3).get();
+  print(y);
+  let a = Box { v: [250, 1] };
+  let xs: u8[] = a.get();
+  print(xs[0]);
+  let ys: u8[] = get(a);
+  print(ys.len());
+  let zs: u8[] = a.me().get();
+  print(zs[1]);
+  let t = Box { v: (250, 1) };
+  let p: (u8, i32) = t.get();
+  print(p.0);
+  let o = Opt.Some(Box { v: 240 });
+  let z: u8 = o.or_else(Box { v: 1 }).get();
+  print(z);
+  let e = Box { v: Opt.Some(230) };
+  let w: u8 = e.get().or_else(1);
+  print(w);
+  let v: u8 = or_value(Opt.Some(220), 1);
+  print(v);
+  let k: u8 = 3;
+  print(or_value(Opt.Some(210), k));
+  print(Opt.Some(200).or_else(k));
+}

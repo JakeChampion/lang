@@ -1,0 +1,41 @@
+// A literal argument of append or with takes the element type of the
+// array. The constructor and the struct literal hold u8 values.
+
+import "core/cmp";
+
+enum Opt[T] {
+  Some(T),
+  None,
+}
+
+struct Box[T] {
+  v: T,
+}
+
+function payload(o: Opt[u8]): u8 {
+  match (o) {
+    Opt.Some(v) => {
+      return v;
+    },
+    Opt.None => {
+      return 0;
+    },
+  }
+}
+
+function main(): i32 {
+  let xs: Opt[u8][] = [Opt.None];
+  xs = xs.append(Opt.Some(250));
+  xs = xs.with(0, Opt.Some(251));
+  print(payload(xs[0]) + 4);
+  print(payload(xs[1]) + 5);
+  let ts: (Opt[u8], i32)[] = [];
+  ts = ts.append((Opt.Some(252), 7));
+  print(payload(ts[0].0) + 3);
+  print(ts[0].1);
+  let bs: Box[u8][] = [];
+  bs = bs.append(Box { v: 253 });
+  bs = bs.with(0, Box { v: 254 });
+  print(bs[0].v + 1);
+  return 0;
+}

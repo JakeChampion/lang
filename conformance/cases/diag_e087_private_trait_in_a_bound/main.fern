@@ -1,0 +1,7 @@
+// A bound that names a private trait of a module is an E087.
+
+import "./shapes";
+
+function f[T: shapes.Quiet](x: T): void {}
+
+function main(): void {}

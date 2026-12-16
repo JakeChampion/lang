@@ -1,0 +1,33 @@
+struct Box[T] { v: T }
+struct Q { a: u8 }
+
+function g(a: u8): u8 {
+  return a;
+}
+
+function main(): void {
+  print(g([1, 250][1]));
+  let q = Q { a: (1, 240).1 };
+  print(q.a);
+  let xs: u8[] = [(1, 230).1];
+  print(xs[0]);
+  let x: u8 = 250;
+  print(x + (1, 10).1);
+  let y: u8 = (1, 200).1 + 20;
+  print(y);
+  let w = (1, 210).1;
+  let z: u8 = w;
+  print(z);
+  let v = Box { v: 2 }.v;
+  let u: u16 = v;
+  print(u);
+  let big = (1, 5000000000).1;
+  print(big);
+  let sum: i64 = (1, 2).1 + 5000000000;
+  print(sum);
+  let f: f32 = 1.0;
+  print(f + (1.5, 2.5).1 + [1, 2][1]);
+  let h = (0.5, 0.25).1;
+  let k: f32 = h;
+  print(k);
+}
