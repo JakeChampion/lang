@@ -54,7 +54,7 @@ profile/arm64-linux/http_hello.diagnostic.bytes	218600
 profile/arm64-linux/http_hello.diagnostic.emit	28696
 profile/arm64-linux/http_hello.hardened.bytes	96168
 profile/arm64-linux/http_hello.hardened.emit	21963
-profile/arm64-linux/http_hello.minimal.bytes	70584
+profile/arm64-linux/http_hello.minimal.bytes	71336
 profile/arm64-linux/http_hello.minimal.emit	15703
 profile/arm64-linux/http_hello.safe.bytes	89240
 profile/arm64-linux/http_hello.safe.emit	20001
