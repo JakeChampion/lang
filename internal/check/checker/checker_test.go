@@ -1182,6 +1182,33 @@ func TestTypedParameterSettlesAnOpenCallLocalBesideALiteral(t *testing.T) {
 	}
 }
 
+// Outside a let, a literal beside an open call local does not settle it. A
+// later use also does not settle it. The call has its E040, as the same call
+// written in place does. A type parameter of a callee is no type (#20432).
+func TestLiteralBesideAnOpenCallLocalLeavesItsE040(t *testing.T) {
+	const decls = "function mk[U](xs: i32[], ys: U[]): U { return ys[0]; } function gen[T](xs: T[]): i32 { return xs.len(); } function gen1[T](x: T): i32 { return 1; } "
+	for _, src := range []string{
+		`let o = mk([1], []); let n = gen([o, 1]);`,
+		`let o = mk([1], []); let n = gen([1, o]);`,
+		`let n = gen([mk([1], []), 1]);`,
+		`let n = gen([1, mk([1], [])]);`,
+		`let o = mk([1], []); let n = gen1(if (true) { o } else { 1 });`,
+		`let o = mk([1], []); let n = [o, 1].len();`,
+		`let o = mk([1], []); let n = [o, 1][0];`,
+		`let o = mk([1], []); let n = [o, 1].append(3).len();`,
+		`let o = mk([1], []); for x in [o, 1] { print(x); }`,
+		`let o = mk([1], []); let n = [[o], [1]].len();`,
+		`let o = mk([1], []); let n = [(o, 1), (2, 3)].len();`,
+		`let o = mk([1], []); let s = (match (2) { 1 => o, _ => 1 }).to_string();`,
+		`let o = mk([1], []); let n = [o, 1].len(); let z: u8 = o;`,
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
+			t.Errorf("%s: want E040 at mk, got: %v", src, err)
+		}
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).

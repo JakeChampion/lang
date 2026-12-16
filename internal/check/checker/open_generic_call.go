@@ -813,30 +813,68 @@ func joinTail(e ast.Expr) ast.Expr {
 	}
 }
 
-// openJoin lets each call that is a value of a join, such as an element of
-// an array literal or an arm of an if, leave type parameters open. A typed
-// value beside it settles them (#20351).
-func (c *checker) openJoin(values []ast.Expr) []*ast.Call {
-	var calls []*ast.Call
+// An openValues holds the values of a join that leave type parameters open:
+// the calls, and the open call locals that no let or typed parameter defers.
+type openValues struct {
+	calls  []*ast.Call
+	locals []*ast.Var
+}
+
+// openJoin finds the open values of a join, such as an array literal or an
+// if. With calls, each call that is a value can leave type parameters open. A typed value beside an open value settles
+// it (#20351). Without calls, the type parameters of an outer call give each
+// call its type.
+func (c *checker) openJoin(values []ast.Expr, calls bool, s *scope) openValues {
+	var open openValues
 	for _, v := range values {
-		if call, ok := joinTail(v).(*ast.Call); ok {
+		switch x := joinTail(v).(type) {
+		case *ast.Call:
+			if !calls {
+				continue
+			}
 			if c.joinCalls == nil {
 				c.joinCalls = map[*ast.Call]*openCall{}
 			}
-			c.joinCalls[call] = nil
-			calls = append(calls, call)
+			c.joinCalls[x] = nil
+			open.calls = append(open.calls, x)
+		case *ast.Ident:
+			if decl := s.lookupVarDecl(x.Name); decl != nil && c.openGenericCalls[decl] != nil && !c.letJoins[x] {
+				if c.joinLocals == nil {
+					c.joinLocals = map[*ast.Ident]bool{}
+				}
+				c.joinLocals[x] = true
+				open.locals = append(open.locals, decl)
+			}
 		}
 	}
-	return calls
+	return open
 }
 
-// settleJoin gives each open call of a join the type result of the join, when
-// a value of the join has a type of its own. Otherwise each open call has its
-// E040. It is false when a call stays open.
-func (c *checker) settleJoin(calls []*ast.Call, values []ast.Expr, result ast.Type) bool {
+// joinExpects reports an expected type that a join takes as its type: one
+// that names no type parameter of the call that the join is an argument of.
+func (c *checker) joinExpects(want ast.Type) bool {
+	if want == nil {
+		return false
+	}
+	_, open := paramTypeNotIn(want, c.typeParamsInScope())
+	return !open
+}
+
+// settleJoin gives each open value of a join the type result of the join. It
+// does this when a value of the join has its own type. Otherwise each open
+// value has its E040. It is false when a value stays open.
+func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type) bool {
+	if len(open.calls) == 0 && len(open.locals) == 0 {
+		return true
+	}
 	typed := result != nil && !holdsOpenCallResult(result) && slices.ContainsFunc(values, c.typedJoinValue)
+	for _, v := range values {
+		if id, ok := joinTail(v).(*ast.Ident); ok {
+			delete(c.joinLocals, id)
+		}
+	}
 	settled := true
-	for _, call := range calls {
+	for _, call := range open.calls {
 		oc := c.joinCalls[call]
 		delete(c.joinCalls, call)
 		if oc == nil {
@@ -849,18 +887,38 @@ func (c *checker) settleJoin(calls []*ast.Call, values []ast.Expr, result ast.Ty
 			settled = false
 		}
 	}
+	for _, decl := range open.locals {
+		if c.openGenericCalls[decl] != nil && !typed {
+			c.endOpenCallLocal(decl)
+			settled = false
+		}
+	}
 	return settled
 }
 
+// endOpenCallLocal gives the open call of decl its E040 now. Outside a let,
+// the default of a literal settles a join. But a literal does not settle a
+// type parameter, as for the call written in place.
+func (c *checker) endOpenCallLocal(decl *ast.Var) {
+	oc := c.openGenericCalls[decl]
+	delete(c.openGenericCalls, decl)
+	delete(c.openEnumLocals, decl)
+	oc.errUnbound(c)
+}
+
 // typedJoinValue reports a value of a join that has a type of its own: not a
-// literal tree, not an array literal of them, and not a call that left type
-// parameters open.
+// literal tree, not an array literal of them, and not a call or a local that
+// left type parameters open.
 func (c *checker) typedJoinValue(v ast.Expr) bool {
 	switch tail := joinTail(v).(type) {
 	case *ast.ArrayLit:
 		return slices.ContainsFunc(tail.Elems, c.typedJoinValue)
 	case *ast.Call:
 		if c.joinCalls[tail] != nil {
+			return false
+		}
+	case *ast.Ident:
+		if c.joinLocals[tail] {
 			return false
 		}
 	}

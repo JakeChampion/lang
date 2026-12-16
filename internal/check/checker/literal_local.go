@@ -292,7 +292,10 @@ func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 	case decl == nil:
 	case !holdsPolymorphicNumeric(hint):
 		c.settleOpenEnumLocal(decl, hint)
-	case !c.letJoins[id]:
+	case c.letJoins[id]:
+	case c.openGenericCalls[decl] != nil:
+		c.endOpenCallLocal(decl)
+	default:
 		c.settleOpenEnumLocal(decl, settledLiteralParts(hint))
 	}
 	for _, ll := range c.litNestedOf[decl] {

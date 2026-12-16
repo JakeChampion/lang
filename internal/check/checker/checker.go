@@ -6123,7 +6123,8 @@ type checker struct {
 	openGenericCalls map[*ast.Var]*openCall
 	// joinCalls holds the calls that a value of a join can leave open, and
 	// the open call of each one that does.
-	joinCalls map[*ast.Call]*openCall
+	joinCalls  map[*ast.Call]*openCall
+	joinLocals map[*ast.Ident]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls          map[*ast.Call]*openCall
@@ -14104,9 +14105,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = elemExpected
 			return ast.ArrayType{Elem: elemExpected}
 		}
-		var joined []*ast.Call
-		if elemExpected == nil {
-			joined = c.openJoin(n.Elems)
+		var joined openValues
+		if !c.joinExpects(elemExpected) {
+			joined = c.openJoin(n.Elems, elemExpected == nil, s)
 		}
 		elemT := checkElem(n.Elems[0])
 		elemTypes := []ast.Type{elemT}
@@ -14146,18 +14147,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				elemT = unified
 				continue
 			}
+			// An untyped literal does not settle the type parameter of an outer call.
 			inScope := c.typeParamsInScope()
 			if fitsOpen(t, elemT, inScope) {
+				if holdsPolymorphicNumeric(elemT) {
+					elemT = t
+				}
 				continue
 			}
 			if fitsOpen(elemT, t, inScope) {
-				elemT = t
+				if !holdsPolymorphicNumeric(t) {
+					elemT = t
+				}
 				continue
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
 			invalid = true
 		}
-		if len(joined) > 0 && !c.settleJoin(joined, n.Elems, elemT) {
+		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
 		if elemT == nil || invalid && elemExpected != nil && c.elemSettleable(elemT, elemExpected) {
@@ -15869,9 +15876,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
 			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be boolean, got %s", ct)
 		}
-		var joined []*ast.Call
-		if want == nil {
-			joined = c.openJoin([]ast.Expr{n.Then, n.Else})
+		var joined openValues
+		if !c.joinExpects(want) {
+			joined = c.openJoin([]ast.Expr{n.Then, n.Else}, want == nil, s)
 		}
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
@@ -15889,7 +15896,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if result == nil {
 			result = et
 		}
-		if len(joined) > 0 && !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
+		if !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
 			return nil
 		}
 		result = c.floatArmsType(result, n.Then, n.Else)
@@ -15914,12 +15921,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				bodies = append(bodies, arm.Body)
 			}
 		}
-		var joined []*ast.Call
-		if want == nil {
-			joined = c.openJoin(bodies)
+		var joined openValues
+		if !c.joinExpects(want) {
+			joined = c.openJoin(bodies, want == nil, s)
 		}
 		result := c.checkMatchExpr(n, s, want)
-		if len(joined) > 0 && !c.settleJoin(joined, bodies, result) {
+		if !c.settleJoin(joined, bodies, result) {
 			return nil
 		}
 		result = c.floatArmsType(result, bodies...)
