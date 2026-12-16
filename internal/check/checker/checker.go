@@ -14042,10 +14042,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if n.ElemType != nil {
 				return ast.ArrayType{Elem: n.ElemType}
 			}
-			if dest := (ast.ArrayType{Elem: elemExpected}); elemExpected != nil && c.typeLimitMessage(dest) != "" {
-				// The literal has the E106 of its destination type.
-				return dest
-			}
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {

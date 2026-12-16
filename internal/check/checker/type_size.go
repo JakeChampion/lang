@@ -20,9 +20,11 @@ const maxTypeDepth = 64
 // literal or a struct literal and t is over a limit. A nil type stops the
 // growth. A value that holds e is over the limit too, and gets no diagnostic
 // for it. A call of a function value whose type is over a limit gets none:
-// the type of the callee has the diagnostic. A struct literal whose type has a
-// type parameter, or that is in an instance, has no limit: a larger type there
-// each time is polymorphic recursion, and has the E107 of the function.
+// the type of the callee has the diagnostic. An empty array literal gets none:
+// its type is the written type that has the diagnostic. A struct literal whose
+// type has a type parameter, or that is in an instance, has no limit: a larger
+// type there each time is polymorphic recursion, and has the E107 of the
+// function.
 func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	if c.overLimit[e] {
 		return nil
@@ -60,7 +62,9 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	if msg == "" {
 		return t
 	}
-	c.errfCode(e.Pos(), "E106", "%s", msg)
+	if lit, ok := e.(*ast.ArrayLit); !ok || len(lit.Elems) > 0 {
+		c.errfCode(e.Pos(), "E106", "%s", msg)
+	}
 	c.markOverLimit(e)
 	return nil
 }
