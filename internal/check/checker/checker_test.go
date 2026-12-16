@@ -1359,6 +1359,53 @@ func TestNamedOpenCallJoinsAsTheCallInPlace(t *testing.T) {
 	}
 }
 
+// A typed destination that gives a type parameter an integer type refuses a
+// float literal argument at that type parameter. The E038 is at the argument.
+// A local of literals is no typed destination, so a store to it is an E003
+// (#20452).
+func TestFloatLiteralAtAnIntegerDestinationIsE038(t *testing.T) {
+	const decls = openCallLocalDecls + "function take(t: Two[i32]): i32 { return t.v.len(); } " +
+		"function ti(x: i32): i32 { return x; } function pair[T](a: T, b: T): T { return b; } "
+	for _, tc := range []struct{ src, arg, msg string }{
+		{`let w: Two[i32] = of2([1.5]);`, "[1.5]", `argument 1 to "of2": expected i32[], got f64[]`},
+		{`let w: Two[i32] = of2([1]); w = of2([1.5]);`, "[1.5]", `argument 1 to "of2": expected i32[], got f64[]`},
+		{`let n = take(of2([1.5]));`, "[1.5]", `argument 1 to "of2": expected i32[], got f64[]`},
+		{`let w: Two[u8] = of2([1.5, 2]);`, "[1.5, 2]", `argument 1 to "of2": expected u8[], got f64[]`},
+		{`let w: i32 = idt(1.5);`, "1.5", `argument 1 to "idt": expected i32, got f64`},
+		{`let w: i32 = 0; w = idt(1.5);`, "1.5", `argument 1 to "idt": expected i32, got f64`},
+		{`let n = ti(idt(1.5));`, "1.5", `argument 1 to "idt": expected i32, got f64`},
+		{`let w: i32[] = idt([1.5]);`, "[1.5]", `argument 1 to "idt": expected i32[], got f64[]`},
+		{`let w: i32 = pair(1, 2.5);`, "2.5", `argument 2 to "pair": expected i32, got f64`},
+		{`let w: i32 = 0; w = pair(1.5, 2);`, "1.5", `argument 1 to "pair": expected i32, got f64`},
+		{`let x = 1; let y: i32 = x; x = idt(1.5);`, "1.5", `argument 1 to "idt": expected i32, got f64`},
+	} {
+		src := decls + "function main(): i32 { " + tc.src + " return 0; }"
+		err := checkSource(t, src)
+		if got := errCodes(err); got != "E038" {
+			t.Errorf("%s: codes %q, want E038: %v", tc.src, got, err)
+			continue
+		}
+		ce := err.(diag.Errors)[0].(*Error)
+		if col := strings.LastIndex(src, tc.arg) + 1; ce.Msg != tc.msg || ce.Pos.Line != 1 || ce.Pos.Col != col {
+			t.Errorf("%s: got %v %q, want 1:%d %q", tc.src, ce.Pos, ce.Msg, col, tc.msg)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let w: Two[i32][] = [of2([1])]; w[0] = of2([1.5]); return 0; }")
+	if got := errCodes(err); got != "E038,E056" {
+		t.Errorf("a store to an element: codes %q, want E038,E056: %v", got, err)
+	}
+	for _, tc := range []struct{ src, msg string }{
+		{`let x = 1; x = idt(1.5);`, `variable "x": expected i32, got f64`},
+		{`let x = idt(1); x = idt(1.5);`, `variable "x": expected i32, got f64`},
+		{`let w = of2([1]); w = of2([1.5]);`, `variable "w": expected Two[i32], got Two[f64]`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != "E003" || !strings.Contains(err.Error(), tc.msg) {
+			t.Errorf("%s: want the E003 %q, got: %v", tc.src, tc.msg, err)
+		}
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

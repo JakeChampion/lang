@@ -18142,7 +18142,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
-			c.settleCompositeTypeArg(fn, call, tp, whole)
+			if !c.errFloatArgs(call, fn, tp, whole) {
+				c.settleCompositeTypeArg(fn, call, tp, whole)
+			}
 			call.TypeArgs[i] = whole
 			continue
 		}
@@ -18174,14 +18176,84 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if pinned {
 			continue
 		}
-		for _, a := range bound {
-			c.settleNumeric(a, want)
-		}
-		for _, j := range nested {
-			c.settleParamParts(fn, call, j, tp, want)
+		if !c.errFloatArgs(call, fn, tp, want) {
+			for _, a := range bound {
+				c.settleNumeric(a, want)
+			}
+			for _, j := range nested {
+				c.settleParamParts(fn, call, j, tp, want)
+			}
 		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// errFloatArgs reports each argument of call that gives a float literal where
+// the destination of the call gives the type parameter tp of fn an integer
+// type, as want does. It is true when it reports one.
+func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+	reported := false
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		paths, ok := paramPaths(p.Type, tp, nil)
+		if !ok {
+			continue
+		}
+		float := false
+		for _, path := range paths {
+			c.walkLitInitParts(call.Args[j], path, func(e ast.Expr, rest []int) {
+				float = float || len(rest) == 0 && c.floatLitInInteger(e, want)
+			})
+		}
+		if float {
+			c.errArgMismatch(call, j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: integersAsF64(want)}))
+			reported = true
+		}
+	}
+	return reported
+}
+
+// floatLitInInteger reports a float literal in e at a place where want has an
+// integer type.
+func (c *checker) floatLitInInteger(e ast.Expr, want ast.Type) bool {
+	switch w := want.(type) {
+	case ast.NumberType:
+		_, isInt := c.litTreeLocals(e, nil)
+		_, isFloat := c.litFloatTreeLocals(e, nil)
+		return !w.Polymorphic && isFloat && !isInt
+	case ast.ArrayType:
+		if a, ok := e.(*ast.ArrayLit); ok {
+			return slices.ContainsFunc(a.Elems, func(el ast.Expr) bool { return c.floatLitInInteger(el, w.Elem) })
+		}
+	case ast.TupleType:
+		if t, ok := e.(*ast.TupleLit); ok && len(t.Elems) == len(w.Elems) {
+			for i, el := range t.Elems {
+				if c.floatLitInInteger(el, w.Elems[i]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// integersAsF64 is t with each integer part f64.
+func integersAsF64(t ast.Type) ast.Type {
+	switch x := t.(type) {
+	case ast.NumberType:
+		return ast.FloatType{Width: 64}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: integersAsF64(x.Elem)}
+	case ast.TupleType:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = integersAsF64(el)
+		}
+		return ast.TupleType{Elems: elems}
+	}
+	return t
 }
 
 // openNumericArg reports an argument whose type is still open: a literal
