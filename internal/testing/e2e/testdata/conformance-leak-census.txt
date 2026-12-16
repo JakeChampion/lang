@@ -19,6 +19,7 @@
 
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_binding_arm_can_follow_a_literal_arm               0
+a_block_that_holds_only_a_value_is_that_value 0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
 a_bounded_type_parameter_compares_through_its_trait  0
