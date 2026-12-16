@@ -1163,6 +1163,53 @@ func TestFirstUseSettlesAnOpenCallLocal(t *testing.T) {
 	}
 }
 
+// A typed value beside an open generic call in an array literal, an if or a
+// match settles the call. A literal beside it, or an open call in an argument,
+// does not (#20351, #20383, #20384).
+func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
+	const decls = "struct El[M] { tap: Option[M] } enum Msg { A, B } " +
+		"function leaf[M](): El[M] { return El { tap: None }; } function tapped[M](m: M): El[M] { return El { tap: Some(m) }; } " +
+		"function arr[U](x: i32): U[] { return []; } function mk0[U](): U { return mk0(); } function id[T](x: T): T { return x; } " +
+		"function f(xs: u8[]): i32 { return xs.len(); } "
+	accepted := []string{
+		`let w: u8[] = [1]; let a = [arr(1), w];`,
+		`let w: u8[] = [1]; let a = [w, arr(1)];`,
+		`let x: u8 = 3; let a = [mk0(), x];`,
+		`let a = [mk0(), 3 as u8];`,
+		`let a = [leaf(), tapped(Msg.A)];`,
+		`let x: u8 = 3; let c = if (x > 1) { mk0() } else { x };`,
+		`let x: u8 = 3; let c = match (x) { 1 => x, _ => mk0() };`,
+		`let x: u8 = 3; let c = if (x > 1) { arr(1) } else { [x] };`,
+		`let a: u8[] = [mk0()];`,
+		`let a: u8[] = [id(mk0())];`,
+		`print(f([mk0()]));`,
+		`let x: i32 = 1; let a = [[x], arr(1)];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []string{
+		`let a = [mk0(), 1];`,
+		`let a = [arr(1), [1]];`,
+		`let a = [[1], arr(1)];`,
+		`let x = 1; let a = [[x], arr(1)];`,
+		`let a = [id(mk0()), 3 as u8];`,
+		`let x: u8 = 3; let a = [[mk0()], [x]];`,
+		`let c = if (true) { mk0() } else { 1 };`,
+		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
+		`let a = { mk0() };`,
+		`let c = if (true) { mk0() } else { mk0() };`,
+	}
+	for _, src := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter") {
+			t.Errorf("%s: want E040, got: %v", src, err)
+		}
+	}
+}
+
 // The part that an append or a with call adds to a local of literals, or to
 // an array literal, follows the use of the result (#20328).
 func TestCompositeStepPartFollowsTheUse(t *testing.T) {

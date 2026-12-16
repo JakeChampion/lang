@@ -6118,6 +6118,9 @@ type checker struct {
 	openStructLet     *ast.StructLit
 	pendingOpenCall   *openCall
 	openGenericCalls  map[*ast.Var]*openCall
+	// joinCalls holds the calls that a value of a join can leave open, and
+	// the open call of each one that does.
+	joinCalls         map[*ast.Call]*openCall
 	openPassedOver    map[*ast.Var]bool
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
@@ -14049,37 +14052,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = elemExpected
 			return ast.ArrayType{Elem: elemExpected}
 		}
-		originalElemExpected := elemExpected
-		// A first element that is a call with no argument takes the type
-		// of the first element that has arguments.
-		if openPlace := elemExpected == nil || mentionsTypeParam(elemExpected); openPlace && noArgCall(n.Elems[0]) {
-			for _, el := range n.Elems[1:] {
-				if noArgCall(el) {
-					continue
-				}
-				if lead := checkElem(el); lead != nil && !mentionsTypeParam(lead) {
-					elemExpected = lead
-				}
-				break
-			}
+		var joined []*ast.Call
+		if elemExpected == nil {
+			joined = c.openJoin(n.Elems)
 		}
 		elemT := checkElem(n.Elems[0])
-		elemExpected = originalElemExpected
 		elemTypes := []ast.Type{elemT}
 		invalid := false
 		floatDest, toFloat := elemExpected.(ast.FloatType)
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
 		for i, el := range n.Elems[1:] {
-			// A call with no argument has only its place to give it a type:
-			// it takes the type of the first element as its expected type.
-			if noArgCall(el) && (elemExpected == nil || mentionsTypeParam(elemExpected)) && elemT != nil && !mentionsTypeParam(elemT) {
-				elemExpected = elemT
-			}
 			t := c.wideLiteralElem(checkElem(el), elemT, el)
-			elemExpected = originalElemExpected
 			elemTypes = append(elemTypes, t)
-			if t == nil || elemT == nil {
+			if t == nil || elemT == nil || holdsOpenCallResult(t) {
+				continue
+			}
+			if holdsOpenCallResult(elemT) {
+				elemT = t
 				continue
 			}
 			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil && !toFloat {
@@ -14114,6 +14104,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
 			invalid = true
+		}
+		if len(joined) > 0 && !c.settleJoin(joined, n.Elems, elemT) {
+			return nil
 		}
 		if elemT == nil || invalid && elemExpected != nil && c.elemSettleable(elemT, elemExpected) {
 			return nil
@@ -14937,7 +14930,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
-					if _, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) {
+					if call, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
@@ -15085,7 +15078,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			if c.openCallLet == n && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -15741,6 +15734,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
 			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be boolean, got %s", ct)
 		}
+		var joined []*ast.Call
+		if want == nil {
+			joined = c.openJoin([]ast.Expr{n.Then, n.Else})
+		}
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
 		result := unifyIfArms(tt, et)
@@ -15756,6 +15753,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if result == nil {
 			result = et
+		}
+		if len(joined) > 0 && !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
+			return nil
 		}
 		result = c.floatArmsType(result, n.Then, n.Else)
 		if isFloat(result) {
@@ -15773,12 +15773,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.MatchExpr:
 		want := c.expectedType
 		c.expectedType = nil
-		result := c.checkMatchExpr(n, s, want)
 		var bodies []ast.Expr
 		for _, arm := range n.Arms {
 			if arm != nil {
 				bodies = append(bodies, arm.Body)
 			}
+		}
+		var joined []*ast.Call
+		if want == nil {
+			joined = c.openJoin(bodies)
+		}
+		result := c.checkMatchExpr(n, s, want)
+		if len(joined) > 0 && !c.settleJoin(joined, bodies, result) {
+			return nil
 		}
 		result = c.floatArmsType(result, bodies...)
 		for _, arm := range n.Arms {
@@ -17936,11 +17943,6 @@ func (c *checker) variantPayloadsAt(et ast.EnumType, name string) ([]ast.Type, b
 		return out, true
 	}
 	return nil, false
-}
-
-func noArgCall(e ast.Expr) bool {
-	call, ok := e.(*ast.Call)
-	return ok && len(call.Args) == 0
 }
 
 func isCellNew(call *ast.Call) bool {
