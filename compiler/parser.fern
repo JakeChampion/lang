@@ -10577,12 +10577,17 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
   return rt;
 }
 
+// The result is "" when the arguments leave a type parameter of fd open: the
+// call site has no such variable, so the destination gives the type.
 function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, rt0: string, rvars: string[]): string {
   let fb = full_ret_binds(fd, args, env, funcs, rvars);
   let rcts: string[] = [];
   for vi in 0..rvars.len() {
     let bv = fb.elook(rvars[vi]);
     if (bv.len() == 0) {
+      if (erased_type_param(fd, rvars[vi])) {
+        return "";
+      }
       bv = rvars[vi];
     }
     rcts = rcts.append(bv);
@@ -10861,7 +10866,19 @@ function open_none_type(e: ast.Expr, funcs: MFns): string {
 // A generic function's written result names its own type parameters, which are not this call's types.
 function uninferred_generic_ret(funcs: MFns, name: string): boolean {
   let at = bg_find(funcs, name);
-  return at >= 0 && spelling_mentions_tparam(funcs.decls[at].ret_type, funcs.decls[at].type_params);
+  if (at < 0) {
+    at = funcs.free_at(name);
+  }
+  if (at < 0) {
+    return false;
+  }
+  let fd = funcs.decls[at];
+  return spelling_mentions_tparam(fd.ret_type, fd.type_params) || spelling_mentions_tparam(fd.ret_type, fd.all_type_params);
+}
+
+// A type parameter of fd that is not cloned per instance: the typed lowering binds it at each call.
+function erased_type_param(fd: ast.FuncDecl, v: string): boolean {
+  return util.has_str(fd.all_type_params, v) && !util.has_str(fd.type_params, v);
 }
 
 function explicit_call_ret(c: ast.ExprCall, name: string, funcs: MFns): string {
