@@ -1,0 +1,28 @@
+// A destination binds the open type parameter of a generic call. When the
+// value does not fit, the diagnostic names the bound type. A destination that
+// does not bind the parameter gives the E040 and no other diagnostic.
+struct P { a: i32[], b: string }
+
+function arr[U](x: i32): U[] {
+  return [];
+}
+
+function two[A](): (A[], i32) {
+  return ([], 1);
+}
+
+function ret(): (string[], string) {
+  return two();
+}
+
+function main(): i32 {
+  let t: (i32[], string) = (arr(6), 1);
+  let p = P { a: two(), b: "s" };
+  let q: (string[], string) = (["a"], "b");
+  q = two();
+  let u: i32 = [arr(1)];
+  let w = (arr(2), 1);
+  let x: i32 = w;
+  let z: i32 = if (true) { arr(1) } else { arr(2) };
+  return 0;
+}

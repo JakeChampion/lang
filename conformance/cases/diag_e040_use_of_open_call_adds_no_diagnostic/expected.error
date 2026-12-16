@@ -1,0 +1,19 @@
+main.fern:45:19: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:46:15: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:47:17: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:48:10: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:51:14: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:52:14: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:53:14: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:54:15: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:55:14: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:56:15: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:57:20: error[E040]: could not infer type parameter B for pair — supply it explicitly at the call site (e.g. pair[i32](...)) or annotate the binding
+main.fern:58:21: error[E040]: could not infer type parameter U for boxed — supply it explicitly at the call site (e.g. boxed[i32](...)) or annotate the binding
+main.fern:59:21: error[E040]: could not infer type parameter U for maybe — supply it explicitly at the call site (e.g. maybe[i32](...)) or annotate the binding
+main.fern:60:21: error[E040]: could not infer type parameter U for later — supply it explicitly at the call site (e.g. later[i32](...)) or annotate the binding
+main.fern:61:20: error[E040]: could not infer type parameter U for fill — supply it explicitly at the call site (e.g. fill[i32](...)) or annotate the binding
+main.fern:63:22: error[E040]: could not infer type parameter U for Stack.conv — supply it explicitly at the call site (e.g. .conv[i32](...)) or annotate the binding
+main.fern:64:18: error[E040]: could not infer type parameter U for Stack.conv — supply it explicitly at the call site (e.g. .conv[i32](...)) or annotate the binding
+main.fern:66:3: error[E003]: variable "p": expected i32, got Result[i32, _]
+main.fern:67:18: error[E038]: argument 1 to "take": expected i32, got Result[i32, _]

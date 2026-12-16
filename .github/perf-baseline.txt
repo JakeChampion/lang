@@ -68,9 +68,9 @@ x86_64/http_hello.ir	21180352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
 x86_64/map_int.text	8695
-x86_64/map_int.ir	22584741
+x86_64/map_int.ir	22056211
 x86_64/map_probe_chain.text	8699
-x86_64/map_probe_chain.ir	223421679
+x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
 x86_64/map_string.ir	45873963	2
 x86_64/ordmap_insert.text	6510
@@ -82,7 +82,7 @@ x86_64/pvec_with.ir	38546309
 x86_64/record_update.ir	31137597
 x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1758
-x86_64/sort_inplace.ir	31590857
+x86_64/sort_inplace.ir	31235857
 x86_64/sort_ints.text	2428
 x86_64/sort_ints.ir	19944454
 x86_64/sort_strings.text	4004
@@ -187,9 +187,9 @@ aarch64/utf8_ingest_unchecked.ir	1638073
 aarch64/utf8_ingest_validated.text	10850
 aarch64/utf8_ingest_validated.ir	3605897
 x86_64/perceus_cfold.text	2344
-x86_64/perceus_cfold.ir	35195331
-x86_64/perceus_deriv.text	3066
-x86_64/perceus_deriv.ir	51936734
+x86_64/perceus_cfold.ir	34647730
+x86_64/perceus_deriv.text	3032
+x86_64/perceus_deriv.ir	50525532
 x86_64/perceus_nqueens.text	1802
 x86_64/perceus_nqueens.ir	59561468
 x86_64/perceus_rbtree.text	2714
@@ -226,7 +226,7 @@ x86_64/base64_decode.ir	307913110
 aarch64/base64_decode.text	2955
 aarch64/base64_decode.ir	211041959
 x86_64/gather_many.text	6738
-x86_64/gather_many.ir	33806829
+x86_64/gather_many.ir	33321849
 aarch64/gather_many.text	7158
 aarch64/gather_many.ir	38117604
 aarch64/hex_decode.ir	152395928
