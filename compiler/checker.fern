@@ -6190,6 +6190,14 @@ function (w: ArgWalk) label_of(ai: i32): string {
 // arguments. An argument that its parameter type refuses binds only the
 // parts before its first part that does not match.
 function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
+  return walk_call_bindings_with(sig, c, s, true);
+}
+
+// walk_call_bindings_with is walk_call_bindings. When open_args_bind is
+// false, an argument that is an open call binds nothing, also when its type
+// variables have the names of type parameters of the caller. A later
+// argument can then bind the parameter.
+function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_args_bind: boolean): ArgWalk {
   let (wn, wt) = written_type_bindings(sig, c, s);
   let tiers: i32[] = [];
   for _ in wn {
@@ -6205,16 +6213,19 @@ function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
     if (!binds_nothing(c.args[i], s)) {
       let pref = sig_param_ref(sig, i);
       let at = open_call_at(c.args[i], sig.param_types[i], s);
-      let tier = literal_tier(c.args[i]);
-      let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
-      if (arg_refused(sig, c, i, at, s, whole.names, whole.types)) {
-        let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
-        if (!matched) {
-          label = open_type_label(pref, sig.all_type_params, part.names, part.types, s.type_names());
-          whole = part;
+      let skip = !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
+      if (!skip) {
+        let tier = literal_tier(c.args[i]);
+        let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
+        if (arg_refused(sig, c, i, at, s, whole.names, whole.types)) {
+          let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
+          if (!matched) {
+            label = open_type_label(pref, sig.all_type_params, part.names, part.types, s.type_names());
+            whole = part;
+          }
         }
+        w = whole;
       }
-      w = whole;
     }
     w = ArgWalk { ...w, labels: w.labels.append(label) };
   }
@@ -47154,16 +47165,9 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
     return (none, false);
   }
-  let (cn, ct) = call_type_bindings(sig, c, s);
-  // An argument that is an open call has a type variable of its own callee.
-  let bn: string[] = [];
-  let bt: typeinfo.Type[] = [];
-  for k in 0..cn.len() {
-    if (open_args_bind || !mentions_foreign_type_variable(ct[k], s)) {
-      bn = bn.append(cn[k]);
-      bt = bt.append(ct[k]);
-    }
-  }
+  let (wn, wt) = walk_call_bindings_with(sig, c, s, open_args_bind).settled(sig, s);
+  let bn = wn;
+  let bt = call_literal_binding_types(sig, c, s, wn, wt);
   let open = false;
   for tp in sig.all_type_params {
     if (util.index_of_str(bn, tp) < 0) {

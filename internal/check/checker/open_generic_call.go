@@ -16,12 +16,20 @@ type openCall struct {
 	fn   *ast.FuncDecl
 	ft   *ast.FuncType
 	sub  map[string]ast.Type
+	held []heldArg
+}
+
+// A heldArg is an open call in argument i of an open call. It settles when
+// that call binds the type parameters of its parameter i.
+type heldArg struct {
+	i  int
+	oc *openCall
 }
 
 // openGenericResult gives the result of call with each unbound type
 // parameter left open: the bare enum of the unit variants that bound it in
 // opened, or else unbound. It is false when every parameter is bound.
-func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, sub, opened map[string]ast.Type) (ast.Type, bool) {
+func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, sub, opened map[string]ast.Type, held []heldArg) (ast.Type, bool) {
 	// A call whose argument failed has no type, so its local reads as failed.
 	if c.anyFailed(call.Args) {
 		return nil, false
@@ -47,9 +55,11 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 	if containsParamType(result) {
 		return nil, false
 	}
-	oc := &openCall{call: call, fn: fn, ft: ft, sub: sub}
+	oc := &openCall{call: call, fn: fn, ft: ft, sub: sub, held: held}
 	if _, joined := c.joinCalls[call]; joined {
 		c.joinCalls[call] = oc
+	} else if _, isArg := c.argCalls[call]; isArg {
+		c.argCalls[call] = oc
 	} else {
 		c.pendingOpenCall = oc
 	}
@@ -57,10 +67,19 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 }
 
 // mayStayOpen reports a call that can leave type parameters open: the value
-// of a `let` with no type, or a value of a join.
+// of a `let` with no type, a value of a join, or an argument that is held.
 func (c *checker) mayStayOpen(call *ast.Call) bool {
 	_, joined := c.joinCalls[call]
-	return c.openCallLet == call || joined
+	_, held := c.argCalls[call]
+	return c.openCallLet == call || joined || held
+}
+
+// holdsArgs reports a call that holds an open call in an argument. A typed
+// value beside a join value settles only a direct open call, so a join value
+// holds none.
+func (c *checker) holdsArgs(call *ast.Call) bool {
+	_, joined := c.joinCalls[call]
+	return !joined
 }
 
 // unbindOpenVariantParams leaves unbound each type parameter that only unit
@@ -107,6 +126,23 @@ func (c *checker) openVariant(e ast.Expr) bool {
 	}
 	ed := c.info.Enums[id.EnumName]
 	return ed != nil && len(ed.TypeParams) > 0
+}
+
+// unifyOutsideHints binds sub from the expected type of a held call, less
+// each binding that names a type parameter out of scope. That name is the
+// hint of the outer call, which can still bind it, so it binds nothing.
+func (c *checker) unifyOutsideHints(pattern, expected ast.Type, sub map[string]ast.Type) {
+	inScope := c.typeParamsInScope()
+	got := map[string]ast.Type{}
+	c.unifyType(pattern, expected, got)
+	for tp, bound := range got {
+		if _, done := sub[tp]; done {
+			continue
+		}
+		if _, hint := paramTypeNotIn(bound, inScope); !hint {
+			sub[tp] = bound
+		}
+	}
 }
 
 // errUninferredParams reports the type parameters of fn that sub leaves
@@ -190,13 +226,21 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	for i, tp := range oc.fn.TypeParams {
 		v, ok := sub[tp]
 		if !ok {
-			c.errUninferredParams(oc.call, oc.fn, sub)
+			if len(oc.held) > 0 {
+				oc.errUnbound(c)
+			} else {
+				c.errUninferredParams(oc.call, oc.fn, sub)
+			}
 			return false
 		}
 		args[i] = v
 	}
 	c.checkTypeArgBounds(oc.fn, args, sub, tpSet, oc.call.P)
 	oc.call.TypeArgs = args
+	for _, h := range oc.held {
+		h.oc.settle(c, substituteType(oc.ft.Params[h.i], sub))
+	}
+	resolveCallHints(oc.call.Args, sub)
 	return true
 }
 
@@ -209,7 +253,15 @@ func (c *checker) finishOpenGenericCalls() {
 	c.openGenericCalls = nil
 }
 
+// errUnbound reports the open call. An open call held in an argument has
+// the report in its place: the innermost open call has the E040.
 func (oc *openCall) errUnbound(c *checker) {
+	if len(oc.held) > 0 {
+		for _, h := range oc.held {
+			h.oc.errUnbound(c)
+		}
+		return
+	}
 	if c.holdsOpenCall(oc.call) {
 		return
 	}
@@ -724,6 +776,29 @@ func resolveFuncValueHints(args []ast.Expr, sub map[string]ast.Type) {
 			}
 			id.TypeArgs[i] = substituteType(typ, bindings)
 		}
+	}
+}
+
+// resolveCallHints gives each generic call nested in args the types that sub
+// binds in place of the hint names of an in-scope type parameter. Such a call
+// took its type arguments from the hint of an argument of the outer call.
+func resolveCallHints(args []ast.Expr, sub map[string]ast.Type) {
+	bindings := make(map[string]ast.Type, len(sub))
+	for name, bound := range sub {
+		bindings[unboundHintName(name)] = bound
+	}
+	for _, arg := range args {
+		ast.Walk(arg, func(n ast.Node) bool {
+			if call, ok := n.(*ast.Call); ok {
+				for i, typ := range call.TypeArgs {
+					if containsParamType(typ) {
+						call.TypeArgs[i] = substituteType(typ, bindings)
+					}
+				}
+			}
+			_, nested := n.(*ast.FuncDecl)
+			return !nested
+		})
 	}
 }
 

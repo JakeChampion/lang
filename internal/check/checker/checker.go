@@ -6121,7 +6121,10 @@ type checker struct {
 	openGenericCalls map[*ast.Var]*openCall
 	// joinCalls holds the calls that a value of a join can leave open, and
 	// the open call of each one that does.
-	joinCalls         map[*ast.Call]*openCall
+	joinCalls map[*ast.Call]*openCall
+	// argCalls holds the calls in an argument of a generic call whose
+	// parameter is still open, and the open call of each one that does.
+	argCalls          map[*ast.Call]*openCall
 	openPassedOver    map[*ast.Var]bool
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
@@ -14953,6 +14956,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			own      bool
 		}
 		var deferredArgs []deferredEmptyArg
+		var heldArgs []heldArg
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
@@ -15013,6 +15017,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
+				argCall, holds := n.Args[i].(*ast.Call)
+				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall)
+				if holds {
+					if c.argCalls == nil {
+						c.argCalls = map[*ast.Call]*openCall{}
+					}
+					c.argCalls[argCall] = nil
+				}
 				if openArg {
 					c.openArgDepth++
 				}
@@ -15021,6 +15033,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.openArgDepth--
 				}
 				c.expectedType = nil
+				if holds {
+					oc := c.argCalls[argCall]
+					delete(c.argCalls, argCall)
+					if oc != nil {
+						// The call settles when this call binds its parameter.
+						heldArgs = append(heldArgs, heldArg{i: i, oc: oc})
+						argTypes[i] = at
+						continue
+					}
+				}
 			} else if genericFn != nil && receiverNestsArgs(genericFn) {
 				if hp := c.argHint(ft.Params[0], genericFn, hintSub); !containsParamType(hp) {
 					c.settleNumeric(n.Args[0], hp)
@@ -15097,7 +15119,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if sub != nil && !recvIsArg0 {
 				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub)
 			}
-			if callExpected != nil && sub != nil {
+			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
+				c.unifyOutsideHints(ft.Result, callExpected, sub)
+			} else if callExpected != nil && sub != nil {
 				c.unifyType(ft.Result, callExpected, sub)
 			}
 			tpSet := make(map[string]bool, len(genericFn.TypeParams))
@@ -15156,8 +15180,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			// An open enum receiver settles at the call, so the result is not open.
 			// A typed value beside it in a join settles only a direct open call.
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || !anyUnbound(openParams, sub)) {
-				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
+			_, isArgCall := c.argCalls[n]
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
+				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened, heldArgs); open {
 					return result
 				}
 			}
@@ -15174,7 +15199,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			if complete {
+				for _, h := range heldArgs {
+					argTypes[h.i] = substituteType(ft.Params[h.i], sub)
+					h.oc.settle(c, argTypes[h.i])
+				}
 				resolveFuncValueHints(n.Args, sub)
+				resolveCallHints(n.Args, sub)
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
 				n.TypeArgs = args
@@ -15194,6 +15224,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openStructLitReceiver(n.Args[0]) {
 					for _, tp := range genericFn.TypeParams {
 						if _, bound := inferred[tp]; !bound && c.receiverDeclares(id.Name, tp) {
+							inferred[tp] = ast.ParamType{Name: tp}
+						}
+					}
+				}
+				for _, h := range heldArgs {
+					h.oc.errUnbound(c)
+					for _, tp := range genericFn.TypeParams {
+						if _, ok := inferred[tp]; !ok && typeMentionsParam(ft.Params[h.i], tp) {
 							inferred[tp] = ast.ParamType{Name: tp}
 						}
 					}

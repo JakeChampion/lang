@@ -228,3 +228,43 @@ func TestOuterCallBindsAnOpenCallInItsArgument(t *testing.T) {
 		t.Errorf("nested open call: want only %q, got: %v", want, err)
 	}
 }
+
+// An open call in an argument of a generic call is held as its own open
+// call when the parameter of the argument is still open. The outer call
+// settles it when the outer call binds that parameter, or when a use settles
+// the outer call. When nothing settles it, the held call has the only E040.
+// A typed value beside a join value settles only a direct open call.
+func TestOpenCallHeldInAnArgument(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function id2[T](x: T, y: T): T { return x; }\n" +
+		"function none[U](): U[] { return []; }\n" +
+		"function take(t: Two[u8]): i32 { return 0; }\n"
+	for _, body := range []string{
+		"let o = id(of2([])); let n: Two[u8] = o;",
+		"let e = id(none()); let w: u8[] = e;",
+		"let o = id(id(of2(none()))); let n: Two[u8] = o;",
+		"let x: Two[u8] = of2([]); let o = id2(of2([]), x);",
+		"let x: Two[u8] = of2([]); print(id2(of2([]), x).v.len());",
+		"let o = id2(of2([]), of2([])); let n: Two[u8] = o;",
+		"let o = id(of2([])); let n = take(o);",
+		"let x: u8 = 1; let o = id2(none(), [x]);",
+	} {
+		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"let o = id(of2([]));", "8:39: could not infer type parameter T for of2"},
+		{"let o = id(of2([])); let n: u8 = o;", "8:39: could not infer type parameter T for of2"},
+		{"print(get2(id(of2([]))) + 1);", "8:42: could not infer type parameter T for of2"},
+		{"let x: Two[u8] = of2([]); let d = [id(of2([])), x];", "8:66: could not infer type parameter T for of2"},
+	} {
+		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
+		}
+	}
+}

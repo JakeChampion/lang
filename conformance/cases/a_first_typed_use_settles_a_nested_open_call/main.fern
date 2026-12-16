@@ -1,6 +1,8 @@
 // A local that holds a generic call whose argument is an open generic call
 // is open. Its first typed use gives the type arguments to both calls. An
-// element of an array beside a typed element is such a use.
+// element of an array beside a typed element is such a use. A type parameter
+// of a callee with the name of a type parameter of the caller binds nothing
+// through that name.
 
 struct Two[T] {
   v: T[],
@@ -40,6 +42,21 @@ function row[M](kids: El[M][]): El[M] {
   return El { kids: kids, tap: None };
 }
 
+function id[T](x: T): T {
+  return x;
+}
+
+function none[U](): U[] {
+  return [];
+}
+
+function inner[T](x: T): i32 {
+  let b = all2(of2([]));
+  let s: string[] = b;
+  let c = all2(of2([x]));
+  return s.len() + c.len();
+}
+
 function main(): void {
   let b = all2(of2([]));
   let n: u8[] = b;
@@ -53,4 +70,12 @@ function main(): void {
   let h = row([leaf()]);
   let t = row([h, El { kids: [], tap: Some(Msg.A) }]);
   print(t.kids.len());
+  let o = id(of2([]));
+  let w: Two[u8] = o;
+  print(w.v.len());
+  let e = id(none());
+  let z: u8[] = e;
+  print(z.len());
+  print(inner(1));
+  print(inner("a"));
 }
