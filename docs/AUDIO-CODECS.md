@@ -1231,6 +1231,20 @@ The command prints the row of the run. Add it to this table, and keep `run.json`
 
 No run is recorded yet. The stream of the run is QOA. Runs with the other codecs, and a comparison with a reference player, are not done.
 
+#### Runs of the app with a screen
+
+`sustained_screen.fern` plays the same stream for three minutes or less and shows the result. It has no battery or thermal reading.
+These runs do not fill the table above.
+
+| Date | Phone (SoC) | Android | Seconds | Underruns | Blocks | Longest decode (ms) | Allocations for each decode | Largest callback gap (ms) | Device changes | New streams |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 120 | 0 | 5853 | 2.5 | 0 | 570.0 | Not recorded | 0 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 180 | 0 | 8949 | 4.6 | 0 | 405.3 | 2 to 957 at 5 s, 957 to 2 at 37 s | 0 |
+
+In the two runs the person connected Bluetooth earphones and removed them again. Android moved the stream with no disconnect, and the sound continued on each device.
+The largest callback gap of each run is more than the 100 ms limit of the procedure, with no underrun. The runs do not show if the gap is at the start of the stream or at a change of the device.
+The two runs were of builds before this file was in the repository. Those builds had the same playback code, and the second one also opened a new stream after two seconds with no callback, which did not occur.
+
 The [2026-11-18 report](benchmarks/audio-decode-2026-11-18/README.md) records fresh measurements after compact arrays and compiler ownership fixes.
 MP2 workspace reuse reduces frame allocations by 31–34% on the tested streams.
 The combined MP2 changes reduce decode time by 7–13% locally and 7–12% on native ARM64.

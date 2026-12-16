@@ -80,3 +80,30 @@ The battery level of a phone on USB goes up during the run. The power of
 the app comes from the statistics of Android, which estimate it from the
 time of the CPU and of the audio. It is not a measurement of the current.
 For a measurement of the current, use a phone with a power monitor.
+
+## With no computer
+
+`sustained_screen.fern` is the same playback with the result on the screen.
+It plays the tone for three minutes. It does not read the battery or the
+temperature, so it is not the ten-minute run.
+
+```sh
+./bin/fern -apk build/soundcheck.apk -apk-package dev.fern.soundcheck \
+  -apk-label "Fern sound check" -apk-min-sdk 28 tests/android/audio/sustained_screen.fern
+```
+
+The Android job of CI builds the same file as `fern-soundcheck.apk`.
+
+1. Install the APK on the phone and open "Fern sound check".
+2. Keep the screen open. The tone is in the left channel only, so listen
+   with the left ear of a headset.
+3. To test a change of the audio device, connect a headset or a Bluetooth
+   device while the tone plays, and then remove it.
+4. After three minutes the screen shows the result. Take a screenshot.
+
+The result has the underruns, the number of decoded blocks, the longest
+decode, the allocations of a decode and the longest callback gap. It has
+one line for each change of the audio device id, with the second of the
+change. "New streams" is the number of streams that the app opened after
+Android disconnected one. Record the run in "Runs of the app with a screen"
+in `docs/AUDIO-CODECS.md`.

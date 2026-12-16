@@ -1,0 +1,188 @@
+// The device procedure of sustained playback (README.md) for a person with
+// no computer. The app plays the stereo tone for three minutes and shows the
+// result on the screen. It follows the sound to a new audio device, so a
+// person can connect or remove a headset while it plays.
+import "std/android";
+import "std/android/launch";
+import "std/clock";
+import "std/log";
+import "./sustained";
+
+const SECONDS: i64 = 180i64;
+
+const SECOND_NS: i64 = 1000000000i64;
+
+// `shown` is the second that the screen shows. `worst_ns` is the longest
+// decode, and `allocations` is the most allocations of one decode after
+// the first. `reopens` counts the streams opened after a disconnect, and
+// `events` has one line for each change of the audio device.
+struct App { ctx: usize, window: usize, player: Option[sustained.Player], started_ns: i64, shown: i64, worst_ns: i64, allocations: i64, reopens: i32, lines: string[], done: boolean, device: i32, events: string[] }
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function app_main(ctx: usize): usize {
+  let first = App { ctx: ctx, window: 0 as usize, player: None, started_ns: 0i64, shown: -1i64, worst_ns: 0i64, allocations: 0i64, reopens: 0, lines: [], done: false, device: -1, events: [] };
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e, clock.monotonic_nanos()), (s: App): i32 => if (s.done) { -1 } else { 5 });
+  return 0 as usize;
+}
+
+function step(own s: App, e: android.Event, now: i64): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      return drawn(App { ...s, window: w.ptr });
+    },
+    android.WindowResized(w) => {
+      return drawn(App { ...s, window: w.ptr });
+    },
+    android.WindowRedraw(w) => {
+      return drawn(App { ...s, window: w.ptr });
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...s, window: 0 as usize };
+    },
+    android.Resume => {
+      return if (s.done || s.player.is_some()) { s } else { started(s, now) };
+    },
+    android.Pause => {
+      // A run that leaves the screen is not a measurement.
+      return if (s.done || s.player.is_none()) { s } else { ended(s, now, "the app left the screen") };
+    },
+    android.Tick => {
+      return if (s.done) { s } else { played(s, now) };
+    },
+    android.Key(code, action) => {
+      if (code == 4 && action == 1) {
+        android.finish(s.ctx);
+      }
+      return s;
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+function drawn(s: App): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
+  let f = android.Window { ptr: s.window }.lock();
+  if (f.width == 0) {
+    return s;
+  }
+  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+  let scale = (f.width / 540).max(1);
+  let y = f.height / 5;
+  f.text(24, y, "Fern sound check", scale + 1, android.rgb(255, 255, 255));
+  y += 56 * scale;
+  for line in s.lines {
+    f.text(24, y, line, scale, android.rgb(210, 210, 210));
+    y += 36 * scale;
+  }
+  android.post(f);
+  return s;
+}
+
+function started(own s: App, now: i64): App {
+  android.keep_screen_on(s.ctx, true);
+  let Some(p) = sustained.start() else {
+    log.warn("audio-device: no stream");
+    return drawn(App { ...s, lines: ["Result: no sound stream", "Take a screenshot."], done: true });
+  };
+  log.warn("audio-device: start seconds=" + SECONDS.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string());
+  return App { ...s, player: Some(p), started_ns: now };
+}
+
+// The last `n` lines of `list`.
+function last(list: [string], n: i32): string[] {
+  let from = (list.len() - n).max(0);
+  let out: string[] = [];
+  for k in from..list.len() {
+    out = out.append(list[k]);
+  }
+  return out;
+}
+
+function ms(ns: i64): string {
+  return (ns / 1000000i64).to_string() + "." + (ns / 100000i64 % 10i64).to_string() + " ms";
+}
+
+function reading(value: Option[i32]): string {
+  return match (value) { Some(n) => n.to_string(), None => "unavailable" };
+}
+
+function played(own s: App, now: i64): App {
+  let App { ctx, window, player, started_ns, shown, worst_ns, allocations, reopens, lines, done, device, events } = s;
+  let Some(p) = player else {
+    return App { ctx: ctx, window: window, player: None, started_ns: started_ns, shown: shown, worst_ns: worst_ns, allocations: allocations, reopens: reopens, lines: lines, done: done, device: device, events: events };
+  };
+  let q = sustained.step(p);
+  let why = if (q.failed) { "the decode failed" } else { "" };
+  let second = (now - started_ns) / SECOND_NS;
+  let at = second.to_string() + "s ";
+  if (why == "" && q.stream.disconnected()) {
+    events = events.append(at + "disconnected, new stream");
+    let m = q.stream.reopen();
+    if (m.ptr == 0 as usize || !m.start()) {
+      why = "no stream on new device";
+    }
+    q = sustained.Player { ...q, stream: m };
+    reopens += 1;
+    log.warn("audio-device: reopen " + reopens.to_string());
+  }
+  let fresh = second != shown;
+  if (fresh) {
+    let (w, r) = sustained.turned(q);
+    q = r;
+    worst_ns = worst_ns.max(w.decode.max);
+    allocations = allocations.max(w.allocations);
+    shown = second;
+    let id = q.stream.device_id().unwrap_or(-1);
+    if (id != device && device != -1) {
+      events = events.append(at + "device " + device.to_string() + " to " + id.to_string());
+    }
+    device = id;
+    lines = ["Playing: " + second.to_string() + " of " + SECONDS.to_string() + " seconds", "The tone is in the LEFT ear only.", "Keep this screen open.", "Audio device id: " + id.to_string(), "New streams: " + reopens.to_string()].concat(last(events, 8));
+  }
+  let t = App { ctx: ctx, window: window, player: Some(q), started_ns: started_ns, shown: shown, worst_ns: worst_ns, allocations: allocations, reopens: reopens, lines: lines, done: done, device: device, events: events };
+  if (why != "") {
+    return ended(t, now, why);
+  }
+  if (second >= SECONDS) {
+    return ended(t, now, "complete");
+  }
+  return if (fresh) { drawn(t) } else { t };
+}
+
+// Shows the result with the reason `why`, logs it and closes the stream.
+function ended(own s: App, now: i64, why: string): App {
+  let lines: string[] = ["Result: " + why];
+  if let Some(p) = s.player {
+    let c = p.stream.callbacks();
+    let (w, r) = sustained.turned(p);
+    let worst = s.worst_ns.max(w.decode.max);
+    let allocations = s.allocations.max(w.allocations);
+    lines = lines.concat([
+      "Seconds: " + ((now - s.started_ns) / SECOND_NS).to_string(),
+      "Android API: " + android.sdk_version(s.ctx).to_string(),
+      "Underruns: " + reading(r.stream.xrun_count()),
+      "Blocks decoded: " + r.blocks.to_string(),
+      "Longest decode: " + ms(worst),
+      "Allocations per decode: " + allocations.to_string(),
+      "Longest callback gap: " + ms(c.largest_gap_ns),
+      "New streams: " + s.reopens.to_string(),
+      "Audio device id: " + reading(r.stream.device_id()),
+    ]).concat(last(s.events, 12)).concat(["Take a screenshot."]);
+    for line in lines {
+      log.warn("audio-device: " + line);
+    }
+    sustained.stop(r);
+  }
+  android.keep_screen_on(s.ctx, false);
+  return drawn(App { ...s, player: None, lines: lines, done: true });
+}
