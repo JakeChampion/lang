@@ -268,9 +268,19 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 			"let g: i32 = ;\nfunction a(): i32 {\n  let x: i32 = ;\n  let y: i32 = @;\n  return 0;\n}\nfunction b(): i32 {\n  if x > 1) { return 1; }\n  return 1 + ;\n}\nfunction main(): i32 {\n  return a() + b() + g;\n}\n",
 			"error[P001]: expected an expression, got \";\" (3:16)\n" +
 				"error[P001]: expected an expression, got \"@\" (4:16)\n" +
-				"error[P001]: expected an expression, got \";\" (9:14)\n" +
 				"error[P001]: expected \"{\", got \")\" (8:11)\n" +
-				"error[P001]: expected \"function\", got \"let\" (1:1)"},
+				"error[P001]: expected \"function\", got \"let\" (1:1)\n" +
+				"error[P001]: expected \"function\", got \"return\" (9:3)"},
+		{"missing-comma-between-expression-arms",
+			"function main(): void {\n  let y = match (1) {\n    1 => \"one\"\n    _ => \"other\",\n  };\n  print(y);\n}\n",
+			"error[P001]: expected \",\", got \"_\" (4:5)"},
+		{"missing-comma-between-statement-arms",
+			"enum E { A(i32), B }\nfunction main(): i32 {\n  match (A(1)) {\n    A(n) => { return n; }\n    B => { return 0; }\n  }\n  return 1;\n}\n",
+			"error[P001]: expected \",\", got \"B\" (5:5)"},
+		{"statement-fault-skips-to-its-end",
+			"function main(): i32 {\n  let t = (1, 2);\n  let y = match (t) {\n    (1, b) => b\n    (_, _) => 0,\n  };\n  return y;\n}\n",
+			"error[P001]: expected \"}\", got \"=>\" (5:12)\n" +
+				"error[P001]: expected \"function\", got \";\" (6:4)"},
 		{"pub-use-empty-list-without-semicolon",
 			"pub use \"./m\".{}",
 			"error[P001]: expected \";\", got the end of the file (1:17)"},

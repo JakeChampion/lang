@@ -1310,7 +1310,7 @@ function (p: Par) expect_semi(): Par {
   if (p.peek_punct() == ";") {
     return p.advance();
   }
-  if (p.pos > 0 && tok_spelling(p.toks[p.pos - 1]) == ";" || p.peek_punct() == ")" || p.peek_punct() == "]") {
+  if (p.pos > 0 && tok_spelling(p.toks[p.pos - 1]) == ";" || p.peek_punct() == ")" || p.peek_punct() == "]" || p.reported_at(p.peek_line(), p.peek_col())) {
     return p;
   }
   return Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected \";\", got " + tok_desc(p.peek())))) };
@@ -1320,10 +1320,23 @@ function (p: Par) expect(t: string): Par {
   if (p.peek_punct() == t || p.peek_keyword() == t) {
     return p.advance();
   }
-  if (p.at_end()) {
+  if (p.at_end() || p.reported_at(p.peek_line(), p.peek_col())) {
     return p;
   }
   return Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected \"" + t + "\", got " + tok_desc(p.peek())))) };
+}
+
+// arm_sep moves past the comma after a match arm and tells if another arm
+// follows. A token that can start a pattern is the next arm without its comma.
+// The missing comma is a fault, and the arms continue.
+function (p: Par) arm_sep(): (Par, boolean) {
+  if (p.peek_punct() == ",") {
+    return (p.advance(), true);
+  }
+  if (p.peek_ident().len() == 0 && p.peek_punct() != "(" && !p.peek_is_pat_literal()) {
+    return (p, false);
+  }
+  return (p.expect(","), true);
 }
 
 function (p: Par) reported_at(line: i32, col: i32): boolean {
@@ -4171,11 +4184,11 @@ function parse_literal_match_expr(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol:
         lai += 1;
       }
     }
-    if (p.peek_punct() == ",") {
-      p = p.advance();
-      continue;
+    let (sep, more) = p.arm_sep();
+    p = sep;
+    if (!more) {
+      break;
     }
-    break;
   }
   p = p.expect("}");
   if (preserve_patterns) {
@@ -4271,11 +4284,11 @@ function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i3
           etarms = etarms.append(ast.TupArm { is_wild: false, elem_kinds: etpa.elem_kinds, binds: etpa.binds, lits: etpa.lits, elem_pats: etpa.elem_pats, at_binding: et_at, guard: et_guard, has_guard: et_has_guard, body: etbody, line: etline, col: etcol, alt_cont: etalt > 0 });
         }
       }
-      if (p.peek_punct() == ",") {
-        p = p.advance();
-        continue;
+      let (sep, more) = p.arm_sep();
+      p = sep;
+      if (!more) {
+        break;
       }
-      break;
     }
     p = p.expect("}");
     let etval = "__tm" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
@@ -4338,11 +4351,11 @@ function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i3
       let (fa_pat, fa_g, fa_hg) = fold_lit_cond(pats[pi], arm_guard, arm_has_guard);
       arms = arms.append(ast.MatchArm { pattern: fa_pat, body: abody, line: aline, col: acol, guard: fa_g, has_guard: fa_hg, alt_cont: false });
     }
-    if (p.peek_punct() == ",") {
-      p = p.advance();
-      continue;
+    let (sep, more) = p.arm_sep();
+    p = sep;
+    if (!more) {
+      break;
     }
-    break;
   }
   p = p.expect("}");
   let esugar: ast.MatchArm[] = [];
@@ -4731,10 +4744,38 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
       p = p.advance();
       continue;
     }
+    let faulted = r_p.type_errs.len() > p.type_errs.len() || stmts_have_parse_error([r_stmt]);
     p = r_p;
+    if (faulted && !p.after_stmt_end()) {
+      p = sync_to_stmt(p);
+    }
     body = body.append(r_stmt);
   }
   return (body, p);
+}
+
+// after_stmt_end is true when the token before p ends a statement.
+function (p: Par) after_stmt_end(): boolean {
+  if (p.pos == 0) {
+    return false;
+  }
+  let prev = Par { ...p, pos: p.pos - 1 }.peek_punct();
+  return prev == ";" || prev == "}";
+}
+
+// sync_to_stmt moves past the rest of a statement that stopped at a fault:
+// to the token after the next ";", or to the next "}".
+function sync_to_stmt(p: Par): Par {
+  while (!p.at_end()) {
+    if (p.peek_punct() == ";") {
+      return p.advance();
+    }
+    if (p.peek_punct() == "}") {
+      return p;
+    }
+    p = p.advance();
+  }
+  return p;
 }
 
 // The block of an `if` or an `else`.
@@ -5543,11 +5584,11 @@ function parse_literal_match_stmt(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol:
         lai += 1;
       }
     }
-    if (p.peek_punct() == ",") {
-      p = p.advance();
-      continue;
+    let (sep, more) = p.arm_sep();
+    p = sep;
+    if (!more) {
+      break;
     }
-    break;
   }
   p = p.expect("}");
   if (preserve_patterns) {
@@ -5623,11 +5664,11 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
           tarms = tarms.append(ast.TupArm { is_wild: false, elem_kinds: tpa.elem_kinds, binds: tpa.binds, lits: tpa.lits, elem_pats: tpa.elem_pats, at_binding: t_at, guard: t_guard, has_guard: t_has_guard, body: tbb_body, line: taline, col: tacol, alt_cont: talt > 0 });
         }
       }
-      if (p.peek_punct() == ",") {
-        p = p.advance();
-        continue;
+      let (sep, more) = p.arm_sep();
+      p = sep;
+      if (!more) {
+        break;
       }
-      break;
     }
     p = p.expect("}");
     return (build_tuple_match(sr_expr, tarms, mkline, mkcol), p);
@@ -5666,11 +5707,11 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       let (fs_pat, fs_g, fs_hg) = fold_lit_cond(pats[pi], arm_guard, arm_has_guard);
       arms = arms.append(ast.MatchArm { pattern: fs_pat, body: bb_body, line: aline, col: acol, guard: fs_g, has_guard: fs_hg, alt_cont: false });
     }
-    if (p.peek_punct() == ",") {
-      p = p.advance();
-      continue;
+    let (sep, more) = p.arm_sep();
+    p = sep;
+    if (!more) {
+      break;
     }
-    break;
   }
   p = p.expect("}");
   let sugar: ast.MatchArm[] = [];

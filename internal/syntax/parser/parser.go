@@ -3744,10 +3744,9 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
-			continue
+		if !p.armSep() {
+			break
 		}
-		break
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, err
@@ -3755,6 +3754,21 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 	m.Arms = flatStmtArms(raw)
 	p.accept(lexer.Punct, ";")
 	return m, nil
+}
+
+// armSep moves past the comma after a match arm and tells if another arm
+// follows. A token that can start a pattern is the next arm without its comma.
+// The missing comma is an error, and the arms continue.
+func (p *parser) armSep() bool {
+	if _, ok := p.accept(lexer.Punct, ","); ok {
+		return true
+	}
+	if t := p.peek(); t.Kind != lexer.Ident && !(t.Kind == lexer.Punct && t.Text == "(") && !p.atLiteralPattern() {
+		return false
+	}
+	_, err := p.expect(lexer.Punct, ",")
+	p.errors = append(p.errors, err)
+	return true
 }
 
 func flatStmtArms(raw []stmtRawArm) []*ast.MatchArm {
@@ -4351,10 +4365,9 @@ func (p *parser) parseMatchExpr() (ast.Expr, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
-			continue
+		if !p.armSep() {
+			break
 		}
-		break
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, err
