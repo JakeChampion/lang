@@ -3013,7 +3013,7 @@ function bool_closing_arm(arms: ast.LitArm[]): Option[i32] {
   return None;
 }
 
-function close_bool_arms(arms: ast.LitArm[]): ast.LitArm[] {
+pub function close_bool_arms(arms: ast.LitArm[]): ast.LitArm[] {
   let Some(k) = bool_closing_arm(arms) else {
     return arms;
   };
@@ -3095,7 +3095,7 @@ function build_literal_match(scrut: ast.Expr, arms: ast.LitArm[], mkline: i32, m
 // alternation_start is the index of the first alternative in the written arm
 // that holds arms[last]. A wildcard, which close_bool_arms can make from the
 // last alternative, stays an arm of its own.
-function alternation_start(arms: ast.LitArm[], last: i32): i32 {
+pub function alternation_start(arms: ast.LitArm[], last: i32): i32 {
   let first = last;
   while (first > 0 && arms[first].alt_cont && !arms[first].is_wild) {
     first -= 1;
@@ -3134,7 +3134,7 @@ function literal_arm_chain(arms: ast.LitArm[], first: i32, last: i32, scrut: ast
 
 // The name that every alternative in arms[first..=last] binds with `@`, or ""
 // when some alternative binds none.
-function shared_at_binding(arms: ast.LitArm[], first: i32, last: i32): string {
+pub function shared_at_binding(arms: ast.LitArm[], first: i32, last: i32): string {
   let at = arms[first].at_binding;
   for k in first + 1..last + 1 {
     if (arms[k].at_binding != at) {

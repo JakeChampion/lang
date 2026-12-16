@@ -65,17 +65,21 @@ func TestSelfHostCheckOfANestedGenericLiteralIsFast(t *testing.T) {
 // The literal pass walks each level of nested block values one time. Each
 // case took more than 20 seconds when each level walked the level below it
 // once for each route that it tried. A tail that is a local of a settled type
-// failed two routes after their walks.
+// failed two routes after their walks. The match on literals took 11 seconds
+// and 3.8 GB at a depth of 20, because the lexical pass resolved each arm in
+// its if chain and again in its sugar.
 func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
 	cases := []struct {
 		name, inner, arm string
 		depth            int
 		nestInElse       bool
+		inMatch          bool
 	}{
-		{"literal tail", "[1]", "[5]", 14, false},
-		{"settled call", "arr[i32](1)", "[5]", 20, false},
-		{"settled call in the else arm", "arr[i32](1)", "[5]", 20, true},
-		{"settled locals", "arr[i32](1)", "let w: i32[] = [5]; w", 13, false},
+		{"literal tail", "[1]", "[5]", 14, false, false},
+		{"settled call", "arr[i32](1)", "[5]", 20, false, false},
+		{"settled call in the else arm", "arr[i32](1)", "[5]", 20, true, false},
+		{"settled locals", "arr[i32](1)", "let w: i32[] = [5]; w", 13, false, false},
+		{"match on literals", "arr[i32](1)", "[5]", 21, false, true},
 	}
 	cli := buildSelfHostCLI(t)
 	for _, tc := range cases {
@@ -83,7 +87,9 @@ func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
 			value := tc.inner
 			for i := 0; i < tc.depth; i++ {
 				nest := "let q = 1; let z = " + value + "; z"
-				if tc.nestInElse {
+				if tc.inMatch {
+					value = "match (c) { 0 => " + tc.arm + ", _ => { " + nest + " } }"
+				} else if tc.nestInElse {
 					value = "if (c > 0) { " + tc.arm + " } else { " + nest + " }"
 				} else {
 					value = "if (c > 0) { " + nest + " } else { " + tc.arm + " }"
