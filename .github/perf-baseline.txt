@@ -64,7 +64,7 @@ x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
 x86_64/http_hello.text	19074
-x86_64/http_hello.ir	21180352
+x86_64/http_hello.ir	20936352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
 x86_64/map_int.text	8695
@@ -72,7 +72,7 @@ x86_64/map_int.ir	22056211
 x86_64/map_probe_chain.text	8699
 x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
-x86_64/map_string.ir	45873963	2
+x86_64/map_string.ir	44653417	2
 x86_64/ordmap_insert.text	6510
 x86_64/ordmap_insert.ir	65249569
 x86_64/pmap_insert.text	4088
@@ -143,7 +143,7 @@ aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20001
-aarch64/http_hello.ir	23000520
+aarch64/http_hello.ir	22744520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	8459
@@ -251,7 +251,7 @@ aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9391489
 aarch64/hex_decode.dr	24275034
 aarch64/hex_encode.dr	3287599
-aarch64/http_hello.dr	4160093
+aarch64/http_hello.dr	4100093
 aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
@@ -297,7 +297,7 @@ x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9618727
 x86_64/hex_decode.dr	31562591
 x86_64/hex_encode.dr	6369332
-x86_64/http_hello.dr	5044038
+x86_64/http_hello.dr	4980038
 x86_64/int_loop.dr	2
 x86_64/map_int.dr	4609812
 x86_64/map_probe_chain.dr	40997017
