@@ -416,9 +416,9 @@ their heading.
 
 | Date | Phone and SoC | Android | Commit | Size | Decoder | `FEATURE_LowLatency` | Inputs without the fields | Inputs with the fields |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-16 | Model not recorded, Qualcomm SoC | API 37 | 1d02d942 | 320x240 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
-| 2026-12-16 | Model not recorded, Qualcomm SoC | API 37 | 1d02d942 | 1280x720 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
-| 2026-12-16 | Model not recorded, Qualcomm SoC | API 37 | 1d02d942 | 1920x1080 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 320x240 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 1280x720 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
+| 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0 | 1d02d942 | 1920x1080 | `c2.qti.avc.decoder.low_latency` | yes | 1 | 1 |
 
 #### 2026-12-16
 
