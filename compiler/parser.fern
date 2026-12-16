@@ -9921,7 +9921,12 @@ pub function bind_unify(pattern: string, concrete: string, tparams: string[], bi
 // open_enum_settles is true when have is a generic enum without arguments
 // (`Op`) and concrete is an instance of it (`Op[i32]`).
 function open_enum_settles(have: string, concrete: string, enums: EnumDecl[]): boolean {
-  return genum_index(enums, have) >= 0 && strip_struct_base(concrete) == have && concrete != have;
+  return generic_enum_name(have, enums) && strip_struct_base(concrete) == have && concrete != have;
+}
+
+// generic_enum_name is true when name is a generic enum, a built-in one too.
+function generic_enum_name(name: string, enums: EnumDecl[]): boolean {
+  return genum_index(enums, name) >= 0 || reserved_enum_tparams(name).len() > 0;
 }
 
 // settle_open_parts gives each open part of have the part of other at the same
@@ -9958,7 +9963,7 @@ function settled_parts(have: string[], other: string[], enums: EnumDecl[]): stri
 
 // has_open_part is true when t names a generic enum without its arguments.
 pub function has_open_part(t: string, enums: EnumDecl[]): boolean {
-  if (genum_index(enums, t) >= 0) {
+  if (generic_enum_name(t, enums)) {
     return true;
   }
   if (type_ends_arr(t)) {
@@ -10800,7 +10805,7 @@ pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: MFns): string {
   }
   let owner = genum_owner_of_ctor(funcs.enums, e, name);
   if (owner < 0) {
-    return "";
+    return open_none_type(e, funcs);
   }
   let ed = funcs.enums[owner];
   if let Some(vidx) = variant_struct_index(funcs.structs, name, ed.name) {
@@ -10809,6 +10814,23 @@ pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: MFns): string {
     }
   }
   return ed.name;
+}
+
+// open_none_type is `Option` when e is the built-in `None` or `Option.None`.
+function open_none_type(e: ast.Expr, funcs: MFns): string {
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(oid) = fa.obj {
+      if (oid.name == "Option" && fa.field == "None") {
+        return "Option";
+      }
+    }
+  }
+  if let ast.ExprIdent(id) = e {
+    if (id.name == "None" && plain_variant_enum(funcs, id.name, "").len() == 0) {
+      return "Option";
+    }
+  }
+  return "";
 }
 
 // A generic function's written result names its own type parameters, which are not this call's types.

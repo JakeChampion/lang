@@ -6360,6 +6360,10 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
   if (same_nominal(lit, t)) {
     let la = nominal_args(lit);
     let ta = nominal_args(t);
+    // An enum without arguments, such as the type of `None`, takes each instance.
+    if (la.len() == 0 && union_type(lit)) {
+      return true;
+    }
     if (la.len() != ta.len()) {
       return false;
     }
@@ -44454,7 +44458,8 @@ function all_names_whole(ts: typeinfo.Type[], s: Scope): boolean {
   return true;
 }
 
-function union_arity(s: Scope, name: string): i32 {
+// union_arity counts the type parameters of an enum, built-in ones included.
+pub function union_arity(s: Scope, name: string): i32 {
   if (name == "Option") {
     return 1;
   }
@@ -52163,6 +52168,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
       out = lit_type_link(first, ty, more);
+      first = lit_bound_args(first, ty);
       found = found || f2;
     }
     if (found) {
@@ -52229,8 +52235,9 @@ function all_literal_only(es: ast.Expr[]): boolean {
   return true;
 }
 
-// lit_bound_args is the enum type a with each unbound argument taken from b.
-// A bare a, such as the type of `None`, takes all of b.
+// lit_bound_args is a with each unbound enum argument taken from b, in an
+// array, a tuple or a struct part too. A bare enum, such as the type of
+// `None`, takes all of the part of b.
 function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
@@ -52245,6 +52252,17 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
           elems = elems.append(lit_bound_args(at.elements[i], bt.elements[i]));
         }
         return t_tuple(elems);
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(asd) = a {
+    if let typeinfo.TypeStruct(bsd) = b {
+      if (asd.name == bsd.name && asd.args.len() == bsd.args.len()) {
+        let args: typeinfo.Type[] = [];
+        for i in 0..asd.args.len() {
+          args = args.append(lit_bound_args(asd.args[i], bsd.args[i]));
+        }
+        return typeinfo.TypeStruct(typeinfo.TypeStruct { ...asd, args: args });
       }
     }
   }

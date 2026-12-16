@@ -503,7 +503,7 @@ function union_arguments(u: typeinfo.TypeUnion, scope: checker.Scope): typeinfo.
     return argued_list(u.args, scope);
   }
   let args: typeinfo.Type[] = [];
-  for _ in checker.union_type_params(scope, u.name) {
+  for _ in 0..checker.union_arity(scope, u.name) {
     args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
   }
   return args;
@@ -521,7 +521,7 @@ function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
   match (t) {
     typeinfo.TypeUnion(u) => {
       if (u.args.len() == 0) {
-        return checker.union_type_params(scope, u.name).len() > 0;
+        return checker.union_arity(scope, u.name) > 0;
       }
       return any_names_argless_enum(u.args, scope);
     },
@@ -664,31 +664,12 @@ function settled(t: typeinfo.Type): typeinfo.Type {
       if (checker.unbound_enum_argument(a)) {
         args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
       } else {
-        args = args.append(settled_payload(a));
+        args = args.append(settled(a));
       }
     }
     return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
   }
   return t;
-}
-
-function settled_payload(t: typeinfo.Type): typeinfo.Type {
-  if let typeinfo.TypeUnion(u) = t {
-    if (u.name == "Option" && u.args.len() == 0) {
-      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: [typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 })] });
-    }
-  }
-  if let typeinfo.TypeTuple(tup) = t {
-    let els: typeinfo.Type[] = [];
-    for el in tup.elements {
-      els = els.append(settled_payload(el));
-    }
-    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: els });
-  }
-  if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: settled_payload(a.elem) });
-  }
-  return settled(t);
 }
 
 function checked(e: ast.Expr, s: State): typeinfo.Type {
@@ -2554,7 +2535,7 @@ function type_detail(t: typeinfo.Type): string {
   if (checker.is_unknown(t)) {
     return checker.unknown_reason(t);
   }
-  return typeinfo.spelling(t);
+  return checker.type_label(t);
 }
 
 function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
@@ -4056,7 +4037,8 @@ function qualified_binding(c: ast.ExprCall, contract: ssasem.Contract, head: str
     if let ast.ExprFieldAccess(field) = c.callee {
       if let ast.ExprIdent(receiver) = field.obj {
         let pattern = resolved(checker.signature_receiver(s.scope, sig), true, ssasem.unbound(), s.scope);
-        let actual = settled(resolved(checker.spelled_type(s.scope, receiver.name), s.template, s.binding, s.scope));
+        // A bare type name writes no arguments, so it does not take never as each one.
+        let actual = settled(resolved_checked(checker.spelled_type(s.scope, receiver.name), s.template, s.binding, s.scope));
         if (semtypes.concrete(actual, false)) {
           binding = ssasem.bind_type(binding, pattern, actual);
         }
@@ -4665,7 +4647,7 @@ function declare_tuple(v: ast.StmtVar, s: State): State {
     return s;
   }
   if (!semtypes.equal(s.values[whole.id], ty)) {
-    return fail(s, mismatch(v.name, ty, s.values[whole.id]));
+    return fail(s, mismatch("(" + ast.destr_text(v.destr) + ")", ty, s.values[whole.id]));
   }
   if (v.destr.at.len() > 0) {
     s = bind_projection(s, v.destr.at, whole.id, after);
@@ -4765,7 +4747,7 @@ function has_tuple_arity(t: typeinfo.Type, arity: i32): boolean {
 }
 
 function mismatch(name: string, declared: typeinfo.Type, value: typeinfo.Type): string {
-  return "binding " + name + " declared " + typeinfo.spelling(declared) + " holds a semantic value of " + typeinfo.spelling(value);
+  return "binding " + name + " declared " + type_detail(declared) + " holds a semantic value of " + type_detail(value);
 }
 
 function declare(v: ast.StmtVar, s: State): State {
@@ -4782,9 +4764,6 @@ function declare(v: ast.StmtVar, s: State): State {
   }
   if (!semtypes.concrete(ty, false) && ast.is_call(v.init)) {
     return declare_from_call(v, s, bound);
-  }
-  if (!semtypes.concrete(ty, true)) {
-    ty = settled_payload(ty);
   }
   if (!semtypes.concrete(ty, true)) {
     return fail(s, "unresolved type of binding " + v.name + ": " + type_detail(ty));
