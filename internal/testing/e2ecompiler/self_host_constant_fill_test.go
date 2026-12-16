@@ -62,6 +62,21 @@ const constantFillProgram = `
   for _ in 0..n { out = out.append(out.len() + 3); }
   return out;
 }
+function sevens(n: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n { out = out.append(7); }
+  return out;
+}
+function letters(n: i32): char[] {
+  let out: char[] = [];
+  for _ in 0..n { out = out.append('a'); }
+  return out;
+}
+@noinline function inlined_pair(n: i32): i32 {
+  let a = sevens(n);
+  let b = letters(n);
+  return a.len() + b.len() + a[n - 1] + if (b[n - 1] == 'a') { 1 } else { 0 };
+}
 function main(): i32 {
   let before = __heap_alloc_count();
   let a = minus_i32(3000);
@@ -87,6 +102,7 @@ function main(): i32 {
   let p = parameter(40, 11);
   let r = read_inside(40);
   for i in 0..40 { if (p[i] != 11 || r[i] != i + 3) { return 11; } }
+  if (inlined_pair(20) != 48) { return 12; }
   print("constant fill controls passed");
   return 0;
 }
@@ -126,7 +142,7 @@ func TestSelfHostConstantFillReport(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	report := string(out)
-	for _, fn := range []string{"minus_i32", "seven_u32", "wide_i64", "high_u64", "byte_u8", "half_u16", "letter", "both"} {
+	for _, fn := range []string{"minus_i32", "seven_u32", "wide_i64", "high_u64", "byte_u8", "half_u16", "letter", "both", "sevens", "letters"} {
 		section := reportSection(report, fn+": counted append capacity")
 		if !strings.Contains(section, "reason=constant-filled storage=filled") {
 			t.Errorf("%s is not constant-filled:\n%s", fn, report)
