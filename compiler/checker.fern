@@ -48598,7 +48598,13 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
     if (found) {
-      return lit_type_demand(pt, want, next);
+      if (!lit_width_given(pt, next)) {
+        return lit_type_demand(pt, want, next);
+      }
+      let (call, lifted, lifts) = lit_place_lift(e, want, s);
+      if (lifts) {
+        return lit_expr(e, s, gcall_demand(call, lifted, s, st));
+      }
     }
   }
   if (lit_open_element(e, s)) {
@@ -49440,6 +49446,54 @@ function field_want_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, 
     return (t_struct_g(sn.name, unknown_slots(sig.type_params.len()).with(ti, want)), true);
   }
   return (ot, false);
+}
+
+// lit_place_lift gives the generic call at the root of the place e, such as
+// `of2([1, 2]).v[0]`, and the type that want at e asks of that call.
+function lit_place_lift(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typeinfo.Type, boolean) {
+  if let ast.ExprIndex(ix) = e {
+    let typeinfo.TypeArray(_) = check_expr(ix.array, s) else {
+      return (e, want, false);
+    };
+    return lit_place_lift(ix.array, t_array(want), s);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    let ot = check_expr(fa.obj, s);
+    let (lifted, ok) = field_want_lift(ot, fa.field, want, s);
+    if (ok) {
+      return lit_place_lift(fa.obj, lifted, s);
+    }
+    let (bound, bok) = field_part_lift(ot, fa.field, want, s);
+    if (!bok) {
+      return (e, want, false);
+    }
+    return lit_place_lift(fa.obj, bound, s);
+  }
+  return gcall_of(e, want, s);
+}
+
+// field_part_lift is field_want_lift for a field whose type names a type
+// parameter in a part, such as `v: T[]` of `Box[T]`.
+function field_part_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, s: Scope): (typeinfo.Type, boolean) {
+  let typeinfo.TypeStruct(sn) = ot else {
+    return (ot, false);
+  };
+  let Some(sig) = s.lookup_struct(sn.name) else {
+    return (ot, false);
+  };
+  let fi = util.index_of_str(sig.field_names, field);
+  if (fi < 0 || fi >= sig.field_type_names.len()) {
+    return (ot, false);
+  }
+  let (bn, bt) = gc_bind_param(parser.parse_type_ref(sig.field_type_names[fi]), want, sig.type_params, s.type_names(), [], []);
+  let slots = unknown_slots(sig.type_params.len());
+  for i in 0..bn.len() {
+    let ti = util.index_of_str(sig.type_params, bn[i]);
+    if (ti >= 0) {
+      slots = slots.with(ti, bt[i]);
+    }
+  }
+  return (t_struct_g(sn.name, slots), bn.len() > 0);
 }
 
 function unknown_slots(n: i32): typeinfo.Type[] {
@@ -51608,6 +51662,19 @@ function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInf
       if (lit_find(after, k) == lit_find(after, l) && lit_float_group(before, [k]) != lit_float_group(after, [k])) {
         return true;
       }
+    }
+  }
+  return false;
+}
+
+// lit_width_given is true when a literal group of t already has a width, as
+// for `both(1, 18000000000000000000).1`. A demand cannot change that width,
+// so the destination must settle the literals of the call.
+function lit_width_given(t: typeinfo.Type, st: LitInfer): boolean {
+  for k in lit_type_ids(t, []) {
+    let w = st.width[lit_find(st, k)];
+    if (w != LIT_OPEN_WIDTH && !is_poly_float(st.width_types[w])) {
+      return true;
     }
   }
   return false;

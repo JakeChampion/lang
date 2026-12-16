@@ -34,4 +34,6 @@ function main(): void {
   print(t8(idv(of2([255, 1]).v)[0]));
   let w = (of2([3000000000, 1]), 2);
   print(w.0.v[0]);
+  let big: u64 = of2([1, 18000000000000000000]).v[1];
+  print(big);
 }
