@@ -6056,6 +6056,8 @@ type checker struct {
 	noRCIdentTypes map[*ast.Ident]ast.Type
 	// litTypes holds the type each struct literal checked to.
 	litTypes map[*ast.StructLit]ast.Type
+	// ownLitTypes holds the type of each generic struct literal with no destination.
+	ownLitTypes map[*ast.StructLit]ast.Type
 	// variantLitFields holds the declared field names of the constructor call
 	// that checks a variant literal.
 	variantLitFields map[*ast.Call][]string
@@ -16087,6 +16089,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
 		openLet := c.openStructLet == n
+		// ownSub binds the type parameters from the fields alone, with no destination.
+		var ownSub map[string]ast.Type
+		if len(sd.TypeParams) > 0 && !n.TypeArgsWritten {
+			ownSub = map[string]ast.Type{}
+		}
 		for i := range n.Fields {
 			f := n.Fields[i]
 			expected, present := fieldT[f.Name]
@@ -16120,6 +16127,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if vt == nil {
 				unknown = true
 				continue
+			}
+			if own := c.ownValueType(f.Value, vt); own != nil && ownSub != nil {
+				c.unifyType(expected, own, ownSub)
 			}
 			openField[f.Name] = c.holdsOpenEnum(vt)
 			if !containsParamType(fieldExpected) {
@@ -16204,6 +16214,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				n.TypeArgs = args
+				c.recordOwnLitType(n, sd, ownSub, baseArgs)
 				return ast.StructType{Name: sd.Name, Args: args}
 			}
 			return nil

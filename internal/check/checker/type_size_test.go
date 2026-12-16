@@ -73,6 +73,29 @@ func TestTypeDepthLimitOnAnEmptyArrayOfAWrittenType(t *testing.T) {
 	}
 }
 
+// A struct literal has an E106 only when its own type is over the depth limit:
+// a written type argument or a destination over the limit has the E106.
+func TestTypeDepthLimitOnAStructLiteral(t *testing.T) {
+	deep := "i32" + strings.Repeat("[]", 66)
+	t63 := "i32" + strings.Repeat("[]", 63)
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{"let b = Box[" + deep + "] { v: [] };", 1},
+		{"let d: Box[" + deep + "] = Box { v: [] };", 1},
+		{"let d: Box[Box[" + deep + "]] = Box { v: Box { v: [] } };", 1},
+		{"let b = Box[" + t63 + "] { v: x };", 1},
+		{"let b = Box { v: x };", 1},
+		{"let b: Box[" + t63 + "] = Box { v: x };", 2},
+	} {
+		msg := checkSrc(t, "struct Box[T] { v: T }\nfunction f(x: "+t63+"): i32 {\n\t"+tc.body+"\n\treturn 0;\n}\nfunction main(): i32 {\n\treturn 0;\n}\n")
+		if n := strings.Count(msg, "type nests deeper than 64 levels"); n != tc.want {
+			t.Errorf("%s: want %d E106, got %d:\n%s", tc.body, tc.want, n, msg)
+		}
+	}
+}
+
 // A generic call that takes a local over the limit adds no E040 (#20370).
 func TestTypeSizeLimitOnTupleLetPassedToAGenericCall(t *testing.T) {
 	src := "function id[T](x: T): T { return x; }\n" +

@@ -21,10 +21,11 @@ const maxTypeDepth = 64
 // growth. A value that holds e is over the limit too, and gets no diagnostic
 // for it. A call of a function value whose type is over a limit gets none:
 // the type of the callee has the diagnostic. An empty array literal gets none:
-// its type is the written type that has the diagnostic. A struct literal whose
-// type has a type parameter, or that is in an instance, has no limit: a larger
-// type there each time is polymorphic recursion, and has the E107 of the
-// function.
+// its type is the written type that has the diagnostic. A struct literal gets
+// one only when its own type is over the limit, and no written type argument
+// is. A struct literal whose type has a type parameter, or that is in an
+// instance, has no limit: a larger type there each time is polymorphic
+// recursion, and has the E107 of the function.
 func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	if c.overLimit[e] {
 		return nil
@@ -62,11 +63,75 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	if msg == "" {
 		return t
 	}
-	if lit, ok := e.(*ast.ArrayLit); !ok || len(lit.Elems) > 0 {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		if len(x.Elems) == 0 {
+			msg = ""
+		}
+	case *ast.StructLit:
+		msg = c.ownLimitMessage(x, t)
+	}
+	if msg != "" {
 		c.errfCode(e.Pos(), "E106", "%s", msg)
 	}
 	c.markOverLimit(e)
 	return nil
+}
+
+// ownLimitMessage is the E106 message of the struct literal x of type t, or
+// "" when a written type or the destination of x has the diagnostic.
+func (c *checker) ownLimitMessage(x *ast.StructLit, t ast.Type) string {
+	if x.TypeArgsWritten {
+		for _, a := range x.TypeArgs {
+			if c.typeLimitMessage(a) != "" {
+				return ""
+			}
+		}
+		return c.typeLimitMessage(t)
+	}
+	if own, ok := c.ownLitTypes[x]; ok {
+		return c.typeLimitMessage(own)
+	}
+	return c.typeLimitMessage(t)
+}
+
+// ownValueType is the type that the value e of type t has with no
+// destination, or nil when the destination gives e its type.
+func (c *checker) ownValueType(e ast.Expr, t ast.Type) ast.Type {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		if len(x.Elems) == 0 {
+			return nil
+		}
+	case *ast.StructLit:
+		if own, ok := c.ownLitTypes[x]; ok {
+			return own
+		}
+	}
+	return t
+}
+
+// recordOwnLitType keeps the type of the generic struct literal n as its
+// fields bind it, with no destination. A parameter that no field binds is
+// unbound.
+func (c *checker) recordOwnLitType(n *ast.StructLit, sd *ast.StructDecl, ownSub map[string]ast.Type, baseArgs []ast.Type) {
+	if ownSub == nil {
+		return
+	}
+	args := make([]ast.Type, len(sd.TypeParams))
+	for i, tp := range sd.TypeParams {
+		if v, ok := ownSub[tp]; ok {
+			args[i] = v
+		} else if i < len(baseArgs) {
+			args[i] = baseArgs[i]
+		} else {
+			args[i] = ast.UnboundType{}
+		}
+	}
+	if c.ownLitTypes == nil {
+		c.ownLitTypes = map[*ast.StructLit]ast.Type{}
+	}
+	c.ownLitTypes[n] = ast.StructType{Name: sd.Name, Args: args}
 }
 
 // typeLimitMessage is the E106 message for a type over a limit, or "".
