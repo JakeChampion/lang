@@ -58,7 +58,7 @@ pub struct Request { key: string, name: string, binding: ssasem.Binding }
 // out as their parts, as `records` now has them.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[] }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[], builtins: Builtins }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -503,7 +503,7 @@ function union_arguments(u: typeinfo.TypeUnion, scope: checker.Scope): typeinfo.
     return argued_list(u.args, scope);
   }
   let args: typeinfo.Type[] = [];
-  for _ in checker.union_type_params(scope, u.name) {
+  for _ in 0..checker.union_arity(scope, u.name) {
     args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
   }
   return args;
@@ -521,7 +521,7 @@ function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
   match (t) {
     typeinfo.TypeUnion(u) => {
       if (u.args.len() == 0) {
-        return checker.union_type_params(scope, u.name).len() > 0;
+        return checker.union_arity(scope, u.name) > 0;
       }
       return any_names_argless_enum(u.args, scope);
     },
@@ -664,31 +664,12 @@ function settled(t: typeinfo.Type): typeinfo.Type {
       if (checker.unbound_enum_argument(a)) {
         args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
       } else {
-        args = args.append(settled_payload(a));
+        args = args.append(settled(a));
       }
     }
     return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
   }
   return t;
-}
-
-function settled_payload(t: typeinfo.Type): typeinfo.Type {
-  if let typeinfo.TypeUnion(u) = t {
-    if (u.name == "Option" && u.args.len() == 0) {
-      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: [typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 })] });
-    }
-  }
-  if let typeinfo.TypeTuple(tup) = t {
-    let els: typeinfo.Type[] = [];
-    for el in tup.elements {
-      els = els.append(settled_payload(el));
-    }
-    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: els });
-  }
-  if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: settled_payload(a.elem) });
-  }
-  return settled(t);
 }
 
 function checked(e: ast.Expr, s: State): typeinfo.Type {
@@ -2554,7 +2535,7 @@ function type_detail(t: typeinfo.Type): string {
   if (checker.is_unknown(t)) {
     return checker.unknown_reason(t);
   }
-  return typeinfo.spelling(t);
+  return checker.type_label(t);
 }
 
 function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
@@ -4056,7 +4037,8 @@ function qualified_binding(c: ast.ExprCall, contract: ssasem.Contract, head: str
     if let ast.ExprFieldAccess(field) = c.callee {
       if let ast.ExprIdent(receiver) = field.obj {
         let pattern = resolved(checker.signature_receiver(s.scope, sig), true, ssasem.unbound(), s.scope);
-        let actual = settled(resolved(checker.spelled_type(s.scope, receiver.name), s.template, s.binding, s.scope));
+        // A bare type name writes no arguments, so it does not take never as each one.
+        let actual = settled(resolved_checked(checker.spelled_type(s.scope, receiver.name), s.template, s.binding, s.scope));
         if (semtypes.concrete(actual, false)) {
           binding = ssasem.bind_type(binding, pattern, actual);
         }
@@ -4665,7 +4647,7 @@ function declare_tuple(v: ast.StmtVar, s: State): State {
     return s;
   }
   if (!semtypes.equal(s.values[whole.id], ty)) {
-    return fail(s, mismatch(v.name, ty, s.values[whole.id]));
+    return fail(s, mismatch("(" + ast.destr_text(v.destr) + ")", ty, s.values[whole.id]));
   }
   if (v.destr.at.len() > 0) {
     s = bind_projection(s, v.destr.at, whole.id, after);
@@ -4765,7 +4747,7 @@ function has_tuple_arity(t: typeinfo.Type, arity: i32): boolean {
 }
 
 function mismatch(name: string, declared: typeinfo.Type, value: typeinfo.Type): string {
-  return "binding " + name + " declared " + typeinfo.spelling(declared) + " holds a semantic value of " + typeinfo.spelling(value);
+  return "binding " + name + " declared " + type_detail(declared) + " holds a semantic value of " + type_detail(value);
 }
 
 function declare(v: ast.StmtVar, s: State): State {
@@ -4782,9 +4764,6 @@ function declare(v: ast.StmtVar, s: State): State {
   }
   if (!semtypes.concrete(ty, false) && ast.is_call(v.init)) {
     return declare_from_call(v, s, bound);
-  }
-  if (!semtypes.concrete(ty, true)) {
-    ty = settled_payload(ty);
   }
   if (!semtypes.concrete(ty, true)) {
     return fail(s, "unresolved type of binding " + v.name + ": " + type_detail(ty));
@@ -7655,7 +7634,7 @@ function finalized_types(mod: parser.Module): ssasem.Finalizer[] {
   return out;
 }
 
-function shadowed_builtins(mod: parser.Module): string[] {
+function shadowed_builtins(mod: parser.Module, builtins: Builtins): string[] {
   let out: string[] = [];
   let keys: string[] = [];
   let std_string = false;
@@ -7672,7 +7651,7 @@ function shadowed_builtins(mod: parser.Module): string[] {
     }
   }
   let declared = util.name_index(keys);
-  for b in builtin_contracts() {
+  for b in builtins.list {
     if (declared.has(b.name) && util.index_of_str(out, b.name) < 0) {
       out = out.append(b.name);
     }
@@ -8480,7 +8459,7 @@ function callee_name(call: ast.ExprCall): string {
   return "";
 }
 
-function contracts(mod: parser.Module, scopes: checker.Scope[]): ssasem.Contracts {
+function contracts(mod: parser.Module, scopes: checker.Scope[], builtins: Builtins): ssasem.Contracts {
   let out: ssasem.Contract[] = [];
   let keys: string[] = [];
   for fd in mod.funcs {
@@ -8510,15 +8489,10 @@ function contracts(mod: parser.Module, scopes: checker.Scope[]): ssasem.Contract
     }
   }
   let declared = util.name_index(contract_names(out));
-  let builtins = builtin_contracts();
-  let bnames: string[] = [];
-  for b in builtins {
-    bnames = bnames.append(b.name);
-  }
-  let bix = util.name_index(bnames);
-  for j in 0..builtins.len() {
-    if (!declared.has(bnames[j]) && bix.find(bnames[j]) == j) {
-      out = out.append(builtins[j]);
+  for j in 0..builtins.list.len() {
+    let name = builtins.list[j].name;
+    if (!declared.has(name) && builtins.names.find(name) == j) {
+      out = out.append(builtins.list[j]);
     }
   }
   return ssasem.contracts_of(out);
@@ -8830,6 +8804,17 @@ function byte_copy_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__fern_bytes_write_range", params: [bytes, typeinfo.t_i32(), view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [counted, value, borrow, value, value], result: bytes },
     ssasem.Contract { name: "__fern_bytes_append_back", params: [bytes, typeinfo.t_i32(), typeinfo.t_i32()], modes: [counted, value, value], result: bytes },
   ];
+}
+
+// The contracts of the builtins, built once for each module, and an index of
+// their names. The lowering replaces a call to one of these names with the
+// contract's op, such as string.to_ascii_upper with the runtime kernel. Thus
+// a splice of the function's own body must not replace that call first.
+pub struct Builtins { list: ssasem.Contract[], names: util.NameIndex }
+
+function module_builtins(): Builtins {
+  let list = builtin_contracts();
+  return Builtins { list: list, names: util.name_index(contract_names(list)) };
 }
 
 function builtin_contracts(): ssasem.Contract[] {
@@ -9851,7 +9836,7 @@ function row_bits(p: Produced, escapes: boolean[], kernel: boolean): boolean[] {
   return mode_bits(p, escapes);
 }
 
-function infer_rows(all: Produced[], names: string[], pinned: string[]): ownership.Escapes[] {
+function infer_rows(all: Produced[], names: string[], pinned: string[], builtins: Builtins): ownership.Escapes[] {
   let taken = pinned;
   for k in 0..all.len() {
     if (all[k].ok) {
@@ -9859,7 +9844,7 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
     }
   }
   let taken_ix = util.name_index(taken);
-  let lowered = lowered_names();
+  let lowered = builtins.names;
   let rows: ownership.Escapes[] = [];
   let analyses: ssasem.Analysis[] = [];
   let modes_change: boolean[] = [];
@@ -9878,11 +9863,10 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
   }
   let produced = ownership.index(rows);
   rows = quiet_cycles(rows, produced, all, names);
-  let builtins = util.name_index([]);
-  for c in builtin_contracts() {
-    if (ownership.find(rows, produced, c.name) < 0 && !builtins.has(c.name)) {
+  for j in 0..builtins.list.len() {
+    let c = builtins.list[j];
+    if (builtins.names.find(c.name) == j && ownership.find(rows, produced, c.name) < 0) {
       rows = rows.append(builtin_row(c));
-      builtins = builtins.added(c.name);
     }
   }
   let ix = ownership.index(rows);
@@ -10013,8 +9997,8 @@ function row_dependents(all: Produced[], own_row: i32[], rows: ownership.Escapes
   return out;
 }
 
-function infer_ownership(all: Produced[], names: string[], table: ssasem.Contracts, pinned: string[]): Inferred {
-  let rows = infer_rows(all, names, pinned);
+function infer_ownership(all: Produced[], names: string[], table: ssasem.Contracts, pinned: string[], builtins: Builtins): Inferred {
+  let rows = infer_rows(all, names, pinned, builtins);
   let ix = ownership.index(rows);
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -10076,10 +10060,11 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   let impls = parser.impls_with_derives(mod);
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
-  let table = contracts(mod, scopes);
+  let builtins = module_builtins();
+  let table = contracts(mod, scopes, builtins);
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
-  let shadows = shadowed_builtins(mod);
+  let shadows = shadowed_builtins(mod, builtins);
   let layout = layout_of(opts, finalizers, impls);
   let views: string[] = [];
   if (scopes.len() > 0) {
@@ -10136,13 +10121,13 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   names = anchored.names;
   let laid: semrecords.Record[] = [];
   if (verify) {
-    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes);
+    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
     names = sp.names;
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
     // array. Prove caller and field bounds while that origin is still visible.
     let ranged = if (opts.passes.range_proofs) { caller_ranges(sp.all, names, mod) } else { sp.all };
-    let inlined = inline_leaves(ranged, names, mod, opts, sp.roots);
+    let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
     all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(without_unnamed(inlined.all, names, inlined.spliced, mod), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
@@ -10177,7 +10162,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     i += 1;
   }
   let records = laid_records(semrecords.Records { list: memo.records, names: memo.record_names }, laid);
-  return Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: memo.enums, finalizers: finalizers, laid: laid, instance_contracts: instance_contracts };
+  return Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: memo.enums, finalizers: finalizers, laid: laid, instance_contracts: instance_contracts, builtins: builtins };
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
@@ -10484,7 +10469,7 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
   return out;
 }
 
-function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, roots: i32[]): Spliced {
+function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if (!opts.passes.inline) {
     return Spliced { all: all, spliced: [], laid: [] };
   }
@@ -10497,7 +10482,6 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   let always: boolean[] = [];
   let late = util.name_index(late_named(all));
   let keys = decl_keys(mod.funcs);
-  let lowered = lowered_names();
   let sw = optbisect.switches();
   let layouts = util.name_index(stdlib_names(all, names, mod.funcs, "std/ndarray"));
   let i = 0;
@@ -10729,13 +10713,6 @@ function inlinable_decl(fd: ast.FuncDecl): boolean {
   return !fd.no_inline && !fd.fip && !fd.fbip;
 }
 
-// The lowering replaces a call to a contract's name with the contract's op,
-// such as string.to_ascii_upper with the runtime kernel. Splicing the
-// function's own body would replace that call before the lowering sees it.
-pub function lowered_names(): util.NameIndex {
-  return util.name_index(contract_names(builtin_contracts()));
-}
-
 function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module): boolean {
   if (p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !parser.reached_directly(mod, name) || util.contains(name, ".")) {
     return false;
@@ -10764,7 +10741,7 @@ function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): boolean {
 // roots[i] is the entry that all[i] is a clone of, or i.
 struct Specialised { all: Produced[], names: string[], table: ssasem.Contracts, roots: i32[] }
 
-function specialize_calls(all: Produced[], names: string[], table: ssasem.Contracts, mod: parser.Module, passes: PassSwitches): Specialised {
+function specialize_calls(all: Produced[], names: string[], table: ssasem.Contracts, mod: parser.Module, passes: PassSwitches, lowered: util.NameIndex): Specialised {
   if (!passes.inline) {
     return Specialised { all: all, names: names, table: table, roots: seminline.own_roots(all.len()) };
   }
@@ -10783,7 +10760,6 @@ function specialize_calls(all: Produced[], names: string[], table: ssasem.Contra
     return Specialised { all: all, names: names, table: table, roots: seminline.own_roots(all.len()) };
   }
   let keys = decl_keys(mod.funcs);
-  let lowered = lowered_names();
   let inlinable: boolean[] = [];
   let clone: boolean[] = [];
   for i in 0..sp.funcs.len() {
@@ -11109,7 +11085,7 @@ pub function with_inferred_modes(b: Built): Built {
     }
     pinned = pinned.append(finalizer.symbol);
   }
-  let inferred = infer_ownership(all, b.names, b.contracts, pinned);
+  let inferred = infer_ownership(all, b.names, b.contracts, pinned, b.builtins);
   let decls: Produced[] = [];
   let instances: Produced[] = [];
   for i in 0..inferred.all.len() {

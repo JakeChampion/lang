@@ -1,0 +1,47 @@
+enum Op[T] { Has(T), No }
+
+function show(o: Op[i32]): void {
+  match (o) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}
+
+function seen[T](x: T): void {
+  print("seen");
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function fst[A, B](p: (A, B)): A {
+  return p.0;
+}
+
+function pick[T](a: (T, i32), b: T): T {
+  return b;
+}
+
+function keep[T](a: T, b: (T, i32)): T {
+  return a;
+}
+
+function main(): void {
+  seen((Op.Has(1), Op.No));
+  let p = (Op.Has(2), Op.No);
+  seen(p);
+  show(fst(p));
+  show(fst((Op.Has(3), Op.No)));
+  let q = id((Op.Has(4), Op.No));
+  show(q.0);
+  show(q.1);
+  let x = pick((Op.No, 1), Op.Has(5));
+  show(x);
+  show(pick((Op.No, 1), Op.Has(6)));
+  show(keep(Op.Has(7), (Op.No, 1)));
+}

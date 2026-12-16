@@ -1,0 +1,76 @@
+enum Op[T] { Has(T), No }
+
+struct Wrap {
+  o: Option[Op[i32]],
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function show(p: Op[i32]): void {
+  match (p) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("no");
+    }
+  }
+}
+
+function main(): void {
+  let o = Some(Op.Has(2));
+  if let Some(p) = o {
+    match (p) {
+      Op.Has(v) => {
+        print(v);
+      },
+      Op.No => {
+        print("no");
+      }
+    }
+  }
+  let n = Some(Some(Op.Has(3)));
+  if let Some(q) = n {
+    if let Some(p) = q {
+      show(p);
+    }
+  }
+  let m = Some(Op.Has(4));
+  match (m) {
+    Some(p) => {
+      show(p);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let k = Some(Op.Has(5));
+  if let Some(Op.Has(v)) = k {
+    print(v);
+  }
+  let g = id(Some(Op.Has(6)));
+  if let Some(p) = g {
+    show(p);
+  }
+  let w = Wrap { o: Some(Op.Has(7)) };
+  if let Some(p) = w.o {
+    show(p);
+  }
+  let t = (Some(Op.Has(8)), 1);
+  if let Some(p) = t.0 {
+    show(p);
+  }
+  let e = Some(Op.No);
+  if let Some(p) = e {
+    match (p) {
+      Op.Has(v) => {
+        print(v);
+      },
+      Op.No => {
+        print("no");
+      }
+    }
+  }
+}

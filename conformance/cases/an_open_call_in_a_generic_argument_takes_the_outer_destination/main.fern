@@ -1,0 +1,67 @@
+// A generic call takes an open generic call as its argument, and only the
+// destination of the outer call settles the inner call. The destination is a
+// declared local, a parameter, a result, or an element.
+
+struct El[M] {
+  tag: string,
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function text[M](tag: string): El[M] {
+  return El { tag: tag, tap: None };
+}
+
+function same[T](x: T): T {
+  return x;
+}
+
+function tapped(tag: string, m: Msg): El[Msg] {
+  return El { tag: tag, tap: Some(m) };
+}
+
+function row[M](kids: El[M][]): El[M] {
+  let tag = "";
+  let tap: Option[M] = None;
+  for k in kids {
+    tag = tag + k.tag;
+    if let Some(m) = k.tap {
+      tap = Some(m);
+    }
+  }
+  return El { tag: tag, tap: tap };
+}
+
+function shown(e: El[Msg]): string {
+  match (e.tap) {
+    Some(Msg.A) => {
+      return e.tag + ":A";
+    },
+    Some(Msg.B) => {
+      return e.tag + ":B";
+    },
+    None => {
+      return e.tag + ":none";
+    }
+  }
+}
+
+function given(): El[Msg] {
+  return same(text("r"));
+}
+
+function main(): i32 {
+  let a: El[Msg] = same(text("a"));
+  print(shown(a));
+  print(shown(same(text("b"))));
+  print(shown(given()));
+  let xs: El[Msg][] = [same(text("c")), tapped("d", Msg.B)];
+  print(shown(row(xs)));
+  print(shown(same(same(text("e")))));
+  print(shown(row([same(text("f")), tapped("g", Msg.A)])));
+  return 0;
+}

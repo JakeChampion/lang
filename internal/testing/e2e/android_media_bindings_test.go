@@ -29,7 +29,7 @@ static void clear(uintptr_t e) { pending = 0; }
 static uintptr_t class_of(uintptr_t e, uintptr_t obj) { assert(obj); return 1; }
 static const char *methods[] = {"getContentResolver","getContentUri","query","moveToFirst","getLong","close",
   "withAppendedId","singletonList","createWriteRequest","getIntentSender","startIntentSenderForResult",
-  "openOutputStream","write","toString"};
+  "openOutputStream","write","toString","getCause"};
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   if (missing_request && !strcmp(name,"createWriteRequest")) { pending = 1; return 0; }
   for (unsigned i=0; i<sizeof(methods)/sizeof(*methods); i++)
@@ -47,7 +47,7 @@ static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uint
   if (!strcmp(name,"close")) { if (obj == 201) cursors++; else { assert(obj == 202); streams++; } }
   if (!strcmp(name,"write")) { assert(obj == 202 && args[1] == 0 && args[2] == 2); writes++; }
   if (!strcmp(name,"startIntentSenderForResult")) { assert(args[1] == 7301 && !args[2]); dialogs++; }
-  if (!strcmp(name,"toString")) return 0;
+  if (!strcmp(name,"toString") || !strcmp(name,"getCause")) return 0;
   return 200;
 }
 static uintptr_t string(uintptr_t e, const uint16_t *s, int n) { return 200; }

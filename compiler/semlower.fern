@@ -245,7 +245,7 @@ function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, ch
 }
 
 function running_bodies(mod: parser.Module, built: semsource.Built, keys: string[]): boolean[] {
-  let lowered = semsource.lowered_names();
+  let lowered = built.builtins.names;
   let out: boolean[] = [];
   for i in 0..keys.len() {
     out = out.append(semsource.body_runs(produced_at(built, mod, i), keys[i], lowered));

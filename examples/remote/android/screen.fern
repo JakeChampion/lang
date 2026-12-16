@@ -21,24 +21,112 @@ pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
   return Place { x: (w - width) / 2, y: (h - height) / 2, width: width, height: height };
 }
 
-// The picture of `w0` by `h0` pixels at `width` by `height` pixels, as red,
-// green, blue and alpha bytes. Each pixel takes the nearest pixel of the
-// picture. The result is empty when `pixels` is not a full picture.
-pub function scaled(pixels: [u32], w0: i32, h0: i32, width: i32, height: i32): u8[] {
-  if (w0 <= 0 || h0 <= 0 || width <= 0 || height <= 0 || pixels.len() != w0 * h0) {
+// The part of the picture that the window shows. `zoom` is 1 for the whole
+// picture. `x` and `y` give the point of the picture at the middle of the
+// window, as parts of its width and its height from 0 to 1.
+pub struct View { zoom: f32, x: f32, y: f32 }
+
+// The largest zoom of a view.
+pub const MAX_ZOOM: f32 = 8.0f32;
+
+pub function whole(): View {
+  return View { zoom: 1.0f32, x: 0.5f32, y: 0.5f32 };
+}
+
+// The start of a box of `size` pixels with the part `at` of it at the
+// middle of `room` pixels. A box that is smaller than the room stays in the
+// middle. A larger box covers the room.
+function start(size: i32, room: i32, at: f32): i32 {
+  if (size <= room) {
+    return (room - size) / 2;
+  }
+  let first = room / 2 - (at * (size as f32)) as i32;
+  return first.min(0).max(room - size);
+}
+
+// The box of a picture of `w0` by `h0` pixels in a window of `w` by `h`
+// pixels with the view `v`. The box can be larger than the window.
+pub function placed(w0: i32, h0: i32, w: i32, h: i32, v: View): Place {
+  let base = fit(w0, h0, w, h);
+  if (base.width == 0) {
+    return base;
+  }
+  let zoom = if (v.zoom < 1.0f32) { 1.0f32 } else if (v.zoom > MAX_ZOOM) { MAX_ZOOM } else { v.zoom };
+  let width = ((base.width as f32 * zoom) as i32).max(1);
+  let height = ((base.height as f32 * zoom) as i32).max(1);
+  return Place { x: start(width, w, v.x), y: start(height, h, v.y), width: width, height: height };
+}
+
+// The view that puts a box of `zoom` at `x`, `y` in the window, moved to a
+// position that `placed` permits.
+function viewed(w0: i32, h0: i32, w: i32, h: i32, zoom: f32, x: f32, y: f32): View {
+  let size = placed(w0, h0, w, h, View { zoom: zoom, x: 0.5f32, y: 0.5f32 });
+  if (size.width == 0) {
+    return whole();
+  }
+  let raw = View { zoom: size.width as f32 / (fit(w0, h0, w, h).width as f32), x: ((w / 2) as f32 - x) / (size.width as f32), y: ((h / 2) as f32 - y) / (size.height as f32) };
+  let p = placed(w0, h0, w, h, raw);
+  return View { zoom: raw.zoom, x: (w / 2 - p.x) as f32 / (p.width as f32), y: (h / 2 - p.y) as f32 / (p.height as f32) };
+}
+
+// The view after two fingers change it. The zoom changes by `ratio`, and
+// the point of the picture at `fx`, `fy` in the window stays there. Then
+// the picture moves `dx` and `dy` pixels.
+pub function (v: View) pinched(w0: i32, h0: i32, w: i32, h: i32, fx: f32, fy: f32, ratio: f32, dx: f32, dy: f32): View {
+  let p = placed(w0, h0, w, h, v);
+  if (p.width == 0 || ratio <= 0.0f32) {
+    return v;
+  }
+  let zoom = v.zoom * ratio;
+  zoom = if (zoom < 1.0f32) { 1.0f32 } else if (zoom > MAX_ZOOM) { MAX_ZOOM } else { zoom };
+  let scale = zoom / v.zoom;
+  return viewed(w0, h0, w, h, zoom, fx + dx - (fx - p.x as f32) * scale, fy + dy - (fy - p.y as f32) * scale);
+}
+
+// The view that has the point `x`, `y` of the picture in the window, with
+// the same zoom. `x` and `y` are parts of the width and the height of the
+// picture from 0 to 1. A view that has the point does not change.
+pub function (v: View) showing(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32): View {
+  let p = placed(w0, h0, w, h, v);
+  if (p.width == 0) {
+    return v;
+  }
+  let at_x = p.x as f32 + x * (p.width as f32);
+  let at_y = p.y as f32 + y * (p.height as f32);
+  let move_x = if (at_x < 0.0f32) { 0.0f32 - at_x } else if (at_x > w as f32) { w as f32 - at_x } else { 0.0f32 };
+  let move_y = if (at_y < 0.0f32) { 0.0f32 - at_y } else if (at_y > h as f32) { h as f32 - at_y } else { 0.0f32 };
+  if (move_x == 0.0f32 && move_y == 0.0f32) {
+    return v;
+  }
+  return viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y);
+}
+
+// The part of the box `p` that a window of `w` by `h` pixels shows.
+pub function visible(p: Place, w: i32, h: i32): Place {
+  let x = p.x.max(0);
+  let y = p.y.max(0);
+  return Place { x: x, y: y, width: ((p.x + p.width).min(w) - x).max(0), height: ((p.y + p.height).min(h) - y).max(0) };
+}
+
+// The pixels of the box `part` of the window, as red, green, blue and alpha
+// bytes, for a picture of `w0` by `h0` pixels in the box `p`. `part` is in
+// `p`. Each pixel takes the nearest pixel of the picture. The result is
+// empty when `pixels` is not a full picture.
+pub function scaled(pixels: [u32], w0: i32, h0: i32, p: Place, part: Place): u8[] {
+  if (w0 <= 0 || h0 <= 0 || part.width <= 0 || part.height <= 0 || pixels.len() != w0 * h0) {
     return [];
   }
   let columns: i32[] = [];
-  for x in 0..width {
-    columns = columns.append(((x as i64 * 2i64 + 1i64) * (w0 as i64) / (width as i64 * 2i64)) as i32);
+  for x in 0..part.width {
+    columns = columns.append((((x + part.x - p.x) as i64 * 2i64 + 1i64) * (w0 as i64) / (p.width as i64 * 2i64)) as i32);
   }
-  let out = __alloc_u8(width * height * 4);
-  for y in 0..height {
-    let row = ((y as i64 * 2i64 + 1i64) * (h0 as i64) / (height as i64 * 2i64)) as i32 * w0;
-    let at = y * width * 4;
-    for x in 0..width {
-      let p = pixels[row + columns[x]];
-      out = out.with(at, (p >> 16u32 & 255u32) as u8).with(at + 1, (p >> 8u32 & 255u32) as u8).with(at + 2, (p & 255u32) as u8).with(at + 3, 255u8);
+  let out = __alloc_u8(part.width * part.height * 4);
+  for y in 0..part.height {
+    let row = (((y + part.y - p.y) as i64 * 2i64 + 1i64) * (h0 as i64) / (p.height as i64 * 2i64)) as i32 * w0;
+    let at = y * part.width * 4;
+    for x in 0..part.width {
+      let px = pixels[row + columns[x]];
+      out = out.with(at, (px >> 16u32 & 255u32) as u8).with(at + 1, (px >> 8u32 & 255u32) as u8).with(at + 2, (px & 255u32) as u8).with(at + 3, 255u8);
       at += 4;
     }
   }

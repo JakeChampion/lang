@@ -22,7 +22,7 @@ pub function last(ctx: usize): i32 {
 
 enum { ACTIVITY=100, MANAGER, LOADER, CLASS, LISTENER, LOOPER, FIX, EXCEPTION };
 enum { PERMISSION=1, SERVICE, GET_LOADER, LOAD, NEW_INSTANCE, MAIN_LOOPER, REQUEST, REMOVE, LAST,
-  LAT, LON, ALT, ACC, SPEED, BEARING, MS, TO_STRING };
+  LAT, LON, ALT, ACC, SPEED, BEARING, MS, TO_STRING, GET_CAUSE };
 static int frames, globals, registrations, removals, pending, refuse, no_ref, missing;
 // android.has_permission looks up the Context class with no frame of its own, and deletes the one local reference.
 static uintptr_t find(uintptr_t e, const char *name) { assert(frames == 1 || !strcmp(name, "android/content/Context")); return 1; }
@@ -30,10 +30,10 @@ static uintptr_t get_class(uintptr_t e, uintptr_t obj) { assert(obj==ACTIVITY ||
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   const char *names[] = {"", "checkSelfPermission", "getSystemService", "getClassLoader", "loadClass",
     "newInstance", "getMainLooper", "requestLocationUpdates", "removeUpdates", "getLastKnownLocation",
-    "getLatitude", "getLongitude", "getAltitude", "getAccuracy", "getSpeed", "getBearing", "getTime", "toString"};
-  for (int i=1; i<=TO_STRING; i++) if (!strcmp(name,names[i])) return i;
+    "getLatitude", "getLongitude", "getAltitude", "getAccuracy", "getSpeed", "getBearing", "getTime", "toString", "getCause"};
+  for (int i=1; i<=GET_CAUSE; i++) if (!strcmp(name,names[i])) return i;
   // The bindings look up each member of a class. The test calls only the members above.
-  return TO_STRING + 1;
+  return GET_CAUSE + 1;
 }
 enum { FINE=200, LOCATION, CLASS_NAME, GPS };
 static int permission(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_t *args) {
@@ -47,7 +47,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   case NEW_INSTANCE: assert(obj==CLASS); return LISTENER;
   case MAIN_LOOPER: assert(obj==ACTIVITY); return LOOPER;
   case LAST: assert(obj==MANAGER && args[0]==GPS); return missing ? 0 : FIX;
-  case TO_STRING: assert(obj==EXCEPTION); return 0;
+  case TO_STRING: case GET_CAUSE: assert(obj==EXCEPTION); return 0;
   default: abort();
   }
 }

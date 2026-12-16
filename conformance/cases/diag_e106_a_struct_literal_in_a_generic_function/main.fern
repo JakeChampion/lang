@@ -1,0 +1,15 @@
+// The type of the literals has no type parameter of f, so the depth limit
+// applies in the generic function too.
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function f[T](x: T): i32 {
+  let v = P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: P { a: 1, b: 3 } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } };
+  return v.a;
+}
+
+function main(): i32 {
+  return f(1);
+}
