@@ -262,6 +262,7 @@ an_io_error_pattern_beside_std_net                   0
 an_open_argument_call_takes_a_type_parameter_of_the_enclosing_function 0
 an_open_call_argument_takes_its_parameter_type 0
 an_open_call_in_a_generic_argument_takes_the_outer_destination 0
+an_open_call_in_a_join_in_a_generic_argument_takes_its_sibling_type 0
 an_open_call_in_the_argument_of_a_generic_call_takes_the_destination 0
 an_open_call_local_settles_at_its_first_typed_use 0
 an_open_call_receiver_follows_a_later_use 0

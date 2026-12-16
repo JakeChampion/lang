@@ -1406,6 +1406,30 @@ func TestFloatLiteralAtAnIntegerDestinationIsE038(t *testing.T) {
 	}
 }
 
+// An open call in a join that is an argument of a generic call takes the type
+// of a typed value beside it. The parameter type names a type parameter of the
+// callee, which is no type for the join.
+func TestOpenCallJoinInAGenericArgumentTakesItsSiblingType(t *testing.T) {
+	const decls = openCallLocalDecls + "function gen[T](xs: T[]): i32 { return xs.len(); } "
+	for _, src := range []string{
+		`let n = get2(if (true) { of0() } else { of2([1.5]) });`,
+		`let n = get2(if (true) { of0() } else { of2([1]) });`,
+		`let x: u8 = 1; let n = get2(if (true) { of0() } else { of2([x]) });`,
+		`let n = get2(match (1) { 1 => of2([1.5]), _ => of0() });`,
+		`let x: u8 = 1; let n = get2(match (1) { 1 => of0(), _ => of2([x]) });`,
+		`let x: u8 = 1; let n = gen([of0(), of2([x])]);`,
+		`let n = gen([of0(), of2([1])]);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkSource(t, decls+"function main(): i32 { let n = get2(if (true) { of0() } else { of0() }); return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter T for of0") {
+		t.Errorf("two open calls: want E040, got: %v", err)
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

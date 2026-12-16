@@ -884,17 +884,13 @@ type openValues struct {
 }
 
 // openJoin finds the open values of a join, such as an array literal or an
-// if. With calls, each call that is a value can leave type parameters open. A typed value beside an open value settles
-// it (#20351). Without calls, the type parameters of an outer call give each
-// call its type.
-func (c *checker) openJoin(values []ast.Expr, calls bool, s *scope) openValues {
+// if. Each call that is a value can leave type parameters open. A typed value
+// beside an open value settles it (#20351).
+func (c *checker) openJoin(values []ast.Expr, s *scope) openValues {
 	var open openValues
 	for _, v := range values {
 		switch x := joinTail(v).(type) {
 		case *ast.Call:
-			if !calls {
-				continue
-			}
 			if c.joinCalls == nil {
 				c.joinCalls = map[*ast.Call]*openCall{}
 			}

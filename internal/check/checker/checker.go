@@ -14109,7 +14109,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var joined openValues
 		if !c.joinExpects(elemExpected) {
-			joined = c.openJoin(n.Elems, elemExpected == nil, s)
+			joined = c.openJoin(n.Elems, s)
 		}
 		elemT := checkElem(n.Elems[0])
 		elemTypes := []ast.Type{elemT}
@@ -15911,7 +15911,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var joined openValues
 		if !c.joinExpects(want) {
-			joined = c.openJoin([]ast.Expr{n.Then, n.Else}, want == nil, s)
+			joined = c.openJoin([]ast.Expr{n.Then, n.Else}, s)
+			// A type parameter of the callee in want is no type for an arm.
+			if len(joined.calls) > 0 {
+				want = nil
+			}
 		}
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
@@ -15956,7 +15960,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var joined openValues
 		if !c.joinExpects(want) {
-			joined = c.openJoin(bodies, want == nil, s)
+			joined = c.openJoin(bodies, s)
+			if len(joined.calls) > 0 {
+				want = nil
+			}
 		}
 		result := c.checkMatchExpr(n, s, want)
 		if !c.settleJoin(joined, bodies, result) {
