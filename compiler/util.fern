@@ -265,6 +265,19 @@ pub function (ix: NameIndex) has(name: string): boolean {
   return ix.find(name) >= 0;
 }
 
+// The places of `name` in the list, in order.
+pub function (ix: NameIndex) entries(name: string): i32[] {
+  let out: i32[] = [];
+  let i = ix.chain(name);
+  while (i >= 0) {
+    if (ix.names[i] == name) {
+      out = out.append(i);
+    }
+    i = ix.next[i];
+  }
+  return out;
+}
+
 pub function (ix: NameIndex) added(name: string): NameIndex {
   let names = ix.names.append(name);
   if (names.len() > ix.head.len()) {

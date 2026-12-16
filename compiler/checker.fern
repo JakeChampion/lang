@@ -10839,13 +10839,7 @@ function slc_call_name_at(e: ast.Expr, own acc: string[]): string[] {
 function slc_callees(calls: util.NameIndex, names: util.NameIndex): i32[] {
   let out: i32[] = [];
   for name in calls.names {
-    let k = names.chain(name);
-    while (k >= 0) {
-      if (names.names[k] == name) {
-        out = out.append(k);
-      }
-      k = names.next[k];
-    }
+    out = out.concat(names.entries(name));
   }
   return out;
 }
@@ -16408,16 +16402,13 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag
 function qual_enum_name(obj: ast.Expr, s: Scope): string {
   match (obj) {
     ast.ExprIdent(oid) => {
+      if (!s.has_union(oid.name) && !parser.is_reserved_enum_name(oid.name)) {
+        return "";
+      }
       if (s.known(oid.name)) {
         return "";
       }
-      if (s.has_union(oid.name)) {
-        return oid.name;
-      }
-      if (parser.is_reserved_enum_name(oid.name)) {
-        return oid.name;
-      }
-      return "";
+      return oid.name;
     },
     _ => {
       return "";
@@ -26102,7 +26093,8 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // last use is then a key, and so is a field that a literal based on its owner
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: LuFlow, body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
+// mentions has the names of facts.occ in their order.
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: LuFlow, body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -26585,13 +26577,7 @@ function lu_primitive_array_copy(ty: string): boolean {
 }
 
 function lu_occ_count(fx: LuFn, name: string): i32 {
-  let n = 0;
-  for o in fx.facts.occ {
-    if (o.name == name) {
-      n += 1;
-    }
-  }
-  return n;
+  return fx.mentions.entries(name).len();
 }
 
 function lu_decl_count(fx: LuFn, name: string): i32 {
@@ -29412,8 +29398,9 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
   let lent_known = false;
   let late = LuLate { name: name, lambdas: [], in_lambda: [], in_defer: [] };
   let late_known = false;
-  for o in fx.facts.occ {
-    if (o.name != name || o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
+  for i in fx.mentions.entries(name) {
+    let o = fx.facts.occ[i];
+    if (o.line == q.line && o.col == q.col || lu_has_selection(apart, o.line, o.col)) {
       continue;
     }
     if (o.line > q.line || o.line == q.line && o.col > q.col) {
@@ -30117,8 +30104,9 @@ function lu_taken_fields(fx: LuFn, id: ast.ExprIdent): string[] {
 // A run reads `name` after the place (line, col).
 function lu_read_after(fx: LuFn, name: string, line: i32, col: i32): boolean {
   let n = -2;
-  for o in fx.facts.occ {
-    if (o.name == name && (o.line > line || o.line == line && o.col > col)) {
+  for i in fx.mentions.entries(name) {
+    let o = fx.facts.occ[i];
+    if (o.line > line || o.line == line && o.col > col) {
       if (n == -2) {
         n = lu_flow_node(fx.flow, lu_place(line, col));
       }
@@ -31895,11 +31883,9 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
   if let ast.StmtAssign(a) = st {
     own_reads = own_reads.append(lu_place(a.target_line, a.target_col));
   }
-  for o in fx.facts.occ {
+  for i in fx.mentions.entries(owner) {
+    let o = fx.facts.occ[i];
     let p = lu_place(o.line, o.col);
-    if (o.name != owner) {
-      continue;
-    }
     if (p > from && p < to && own_reads.index_of(p).is_none()) {
       return true;
     }
@@ -33402,8 +33388,12 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
   for v in facts.vars {
     decls = decls.append(v.name);
   }
+  let mentions: string[] = [];
+  for o in facts.occ {
+    mentions = mentions.append(o.name);
+  }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: lu_flow(fn.body, spans, noret), body: fn.body, proofs: proofs };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: lu_flow(fn.body, spans, noret), body: fn.body, proofs: proofs };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
