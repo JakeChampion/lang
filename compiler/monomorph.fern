@@ -4583,6 +4583,16 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: parser.E
 
 function me_bind_var(env: parser.MEnv, v: ast.StmtVar, vty: string, enums: parser.EnumDecl[], structs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts): parser.MEnv {
   let names = v.destr.binds;
+  if (ast.record_destr(v.destr)) {
+    let rty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
+    let rout = env;
+    for i in 0..names.len() {
+      if (names[i].name.len() > 0 && i < v.destr.fields.len()) {
+        rout = rout.ebind(names[i].name, parser.me_field_type_of(structs, rty, v.destr.fields[i]));
+      }
+    }
+    return rout;
+  }
   if (names.len() < 2) {
     return env.ebind(v.name, vty);
   }

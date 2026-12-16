@@ -148,6 +148,7 @@ a_read_of_a_composite_literal_follows_its_destination 0
 a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
+a_record_destructuring_gives_each_binding_the_type_of_its_field 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_to_an_open_local_follows_a_later_use 0
