@@ -40,10 +40,18 @@ The method creates no intermediate PCM array. Effects and resampling remain with
 
 A stream with `ptr` 0 did not open. Close each other stream once.
 
-Android disconnects a stream when its device goes away: the person connects
-or removes a headset, or a Bluetooth device. A disconnected stream plays and
-captures no more. `disconnected` of `Stream`, `Music` and `Buffered` reads
-that state. It does not block, and a loop can call it at each step.
+The device of a stream changes when the person connects or removes a
+headset, or a Bluetooth device. Android then does one of two things. It
+moves the stream to the new device: the stream plays on, `device_id` gives
+the new device, and the app does nothing. Or it disconnects the stream: a
+disconnected stream plays and captures no more. `disconnected` of `Stream`,
+`Music` and `Buffered` reads that state. It does not block, and a loop can
+call it at each step.
+
+On a OnePlus Open with Android API 37, Android moved a `Buffered` stream to
+Bluetooth earphones and back with no disconnect (2026-12-16). No run on a
+phone that disconnects a stream is on record.
+
 For a `Stream` or a `Music` stream, close it and open a new stream. The new
 stream uses the device that Android routes the sound to now.
 `Buffered.reopen` does the two steps and keeps the ring. The frame positions
