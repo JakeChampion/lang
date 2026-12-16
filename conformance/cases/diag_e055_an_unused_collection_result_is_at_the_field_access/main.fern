@@ -1,0 +1,10 @@
+// E055 is at the field access of the call, as E043 for the same call is.
+import "core/map";
+
+function main(): i32 {
+  let m: Map[i32, i32] = Map { };
+  m.insert(1, 2);
+  let a: i32[] = [1];
+  a.append(2);
+  return 0;
+}
