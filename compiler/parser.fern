@@ -9487,10 +9487,39 @@ pub function ref_is_fn_value(r: TypeRef): boolean {
   return f.array_depth == 0 && f.is_fn;
 }
 
-// ref_is_fn_value of the parsed spelling `s`. A function type has an arrow,
-// so a spelling without one is not parsed.
+// ref_is_fn_value of the parsed spelling `s`, read without the parse.
+// parse_type_ref sets is_fn only for a top-level arrow after a parameter
+// list, after a `once`, or inside groups of one element.
 pub function spelling_is_fn_value(s: string): boolean {
-  return s.contains("=>") && ref_is_fn_value(parse_type_ref(s));
+  if (!s.contains("=>")) {
+    return false;
+  }
+  let once = once_fn_body(s);
+  if (once.len() > 0) {
+    return spelling_has_fn_arrow(once);
+  }
+  if (spelling_has_fn_arrow(s)) {
+    return true;
+  }
+  let n = s.len();
+  if (n < 2 || s[0] != b'(' || s[n - 1] != b')') {
+    return false;
+  }
+  let segs = split_top_commas(slice_unchecked(s, 1, n - 1));
+  return segs.len() == 1 && spelling_is_fn_value(segs[0]);
+}
+
+// Whether `s` has a top-level arrow after a parameter list.
+function spelling_has_fn_arrow(s: string): boolean {
+  let arrow = top_arrow_at(s);
+  if (arrow <= 0) {
+    return false;
+  }
+  let end = arrow;
+  while (end > 0 && s[end - 1] == b' ') {
+    end -= 1;
+  }
+  return end >= 2 && s[0] == b'(' && s[end - 1] == b')';
 }
 
 pub function spelling_is_view(spelling: string): boolean {
