@@ -3109,6 +3109,9 @@ function webs_gone(g: ssa.SFunc, w: Webs): boolean {
 
 function split_round(f: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite {
   let defs = defs_of(f.graph);
+  if (!any_splittable(f, defs)) {
+    return Rewrite { f: f, changed: false };
+  }
   let swap: i32[] = [];
   for v in 0..f.graph.nvals {
     swap = swap.append(-1);
@@ -3163,7 +3166,26 @@ function reads_parts(g: ssa.SFunc): boolean {
 }
 
 function splittable(f: ssasem.Func, e: Edits, v: i32): boolean {
-  let k = def_inst(e.defs, operand(e, v)).kind_tag;
+  return can_split(f, def_inst(e.defs, operand(e, v)).kind_tag, v);
+}
+
+// A round splits a read only when one of them takes apart a construction or
+// a phi. Before the round swaps a read, its operand is the copy root.
+function any_splittable(f: ssasem.Func, defs: Defs): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+        let v = ins.args[0];
+        if (can_split(f, def_inst(defs, ssa.copy_root(defs.insts, v)).kind_tag, v)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function can_split(f: ssasem.Func, k: i32, v: i32): boolean {
   if (!builds(k) && k != ssa.PHI) {
     return false;
   }

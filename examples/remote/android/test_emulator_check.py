@@ -62,6 +62,13 @@ class PictureTest(unittest.TestCase):
                 check.check_input(log)
                 self.assertEqual(len(failures), want, log)
 
+    def test_the_trackpad_move_of_the_host(self):
+        for log, want in (("pointer 1 button 0 at 40000 32767\npointer 1 button 0 at 61000 32767\n", 0), ("pointer 1 button 0 at 61000 32766\n", 1),
+                          ("pointer 1 button 0 at 40000 32767\n", 1), ("pointer 2 button 0 at 61000 32767\n", 1), ("", 1)):
+            with patch.object(check, "failures", []) as failures, patch.object(check, "fail", lambda message, failures=failures: failures.append(message)):
+                check.check_trackpad(log)
+                self.assertEqual(len(failures), want, log)
+
     def test_the_sessions_of_the_host(self):
         log = "listening 1\nkey 02\npaired 01\nended 1 3 pictures\nended 2 9 pictures\n"
         for (pairings, sessions), want in (((1, 2), 0), ((0, 2), 1), ((1, 1), 1), ((2, 3), 2)):

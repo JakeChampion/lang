@@ -234,7 +234,7 @@ pub function lower_defers_prepass_module(mod: parser.Module, funcs: ast.FuncDecl
       type_params: no_tp, params: hp, ret_own: false, ret_type: "void", body: no_body,
       line: 0, col: 0, import_iface: iface2, import_wit: "[resource-drop]" + wit2, import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
       is_pub: true,
-      is_const: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [],
+      is_const: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
     });
   }
   return parser.Module { ...mod, funcs: out_funcs };

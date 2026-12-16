@@ -1163,6 +1163,25 @@ func TestFirstUseSettlesAnOpenCallLocal(t *testing.T) {
 	}
 }
 
+// A typed parameter settles an open call local in an array argument together
+// with the literals beside it (#20427).
+func TestTypedParameterSettlesAnOpenCallLocalBesideALiteral(t *testing.T) {
+	const decls = "function mk[U](xs: i32[], ys: U[]): U { return ys[0]; } function take(xs: u8[]): i32 { return xs.len(); } "
+	for _, src := range []string{
+		`let o = mk([1], []); let n = take([o, 1]);`,
+		`let o = mk([1], []); let n = take([1, o]);`,
+	} {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	src := `let o = mk([1], []); let n = take([o, 300]);`
+	err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("%s: want E047, got: %v", src, err)
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).

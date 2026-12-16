@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./localfuncs";
+import "./parser";
 import "./util";
 import "std/string";
 
@@ -313,7 +314,8 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
       let (tb, ts) = body(f.then_body, cs);
       let (eb, es) = body(f.else_body, leave(ts, cs));
       let out = leave(es, s);
-      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_sugar(f.sugar, out) }), out, true);
+      let resolved = ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb };
+      return (ast.StmtIf(ast.StmtIf { ...resolved, sugar: written_sugar(f, resolved, out) }), out, true);
     },
     ast.StmtWhile(w) => {
       let (cond, cs) = expr(w.cond, s);
@@ -358,9 +360,11 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
 }
 
 // The arms of a match on literals as written, which the sugar of its if chain
-// keeps. The chain holds the bindings of the function, so the bindings of
-// these copies are not kept. A match on a struct pattern keeps its scrutinee.
-function written_sugar(sugar: ast.MatchSugar, s: Scope): ast.MatchSugar {
+// keeps. An arm that the chain holds takes its resolved body from the chain, so
+// each body is resolved one time. Another arm is resolved again, and its
+// bindings are not kept. A match on a struct pattern keeps its scrutinee.
+function written_sugar(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
+  let sugar = f.sugar;
   if (sugar.lits.len() == 0) {
     if (sugar.strct.len() > 0) {
       let (scrut, _) = expr(sugar.scrut, s);
@@ -368,9 +372,32 @@ function written_sugar(sugar: ast.MatchSugar, s: Scope): ast.MatchSugar {
     }
     return sugar;
   }
-  let (scrut, cur) = expr(sugar.scrut, s);
+  let chain: ast.Stmt[] = [ast.StmtIf(resolved)];
+  let scrut = sugar.scrut;
+  let cur = s;
+  if (scrut_local_head(f)) {
+    chain = [resolved.then_body[1]];
+    if let ast.StmtVar(v) = resolved.then_body[0] {
+      scrut = v.init;
+    }
+  } else {
+    let (sc, cs) = expr(sugar.scrut, s);
+    scrut = sc;
+    cur = cs;
+  }
+  let shared = chain_arms(sugar.lits, chain);
   let lits: ast.LitArm[] = [];
-  for arm in sugar.lits {
+  for k in 0..sugar.lits.len() {
+    let arm = sugar.lits[k];
+    if (shared[k].found) {
+      let guard = arm.guard;
+      if (arm.has_guard) {
+        let (g, _) = expr(guard, cur);
+        guard = g;
+      }
+      lits = lits.append(ast.LitArm { ...arm, at_binding: shared[k].at, guard: guard, body: shared[k].body });
+      continue;
+    }
     let inner = bind_one(cur, arm.at_binding, arm.line, arm.col);
     let guard = arm.guard;
     if (arm.has_guard) {
@@ -383,6 +410,94 @@ function written_sugar(sugar: ast.MatchSugar, s: Scope): ast.MatchSugar {
     cur = leave(tail, cur);
   }
   return ast.MatchSugar { ...sugar, scrut: scrut, lits: lits };
+}
+
+// A match on a scrutinee that is not a name binds it to a local first.
+function scrut_local_head(f: ast.StmtIf): boolean {
+  if (f.then_body.len() != 2) {
+    return false;
+  }
+  if let ast.StmtVar(v) = f.then_body[0] {
+    if let ast.ExprBool(b) = f.cond {
+      return b.value && parser.is_literal_scrut_local(v.name);
+    }
+  }
+  return false;
+}
+
+struct ChainArm { found: boolean, at: string, body: ast.Stmt[] }
+
+// chain_arms finds the body of each written arm in the if chain that the
+// parser builds from the arms, and the name of the `@` local of the body.
+function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
+  let none = ChainArm { found: false, at: "", body: [] };
+  let out: ChainArm[] = [];
+  for _ in arms {
+    out = out.append(none);
+  }
+  let closed = parser.close_bool_arms(arms);
+  let lasts: i32[] = [];
+  let i = closed.len() - 1;
+  while (i >= 0) {
+    lasts = lasts.append(i);
+    i = parser.alternation_start(closed, i) - 1;
+  }
+  let rest = chain;
+  let first = 0;
+  for gi in 0..lasts.len() {
+    let last = lasts[lasts.len() - 1 - gi];
+    let a = closed[last];
+    if (a.is_wild && !a.has_guard) {
+      // A first arm of this kind is the whole chain, and the parser gives the
+      // sugar to the first statement of its body.
+      if (first > 0) {
+        out = with_chain_arm(out, arms, first, last, ChainArm { found: true, at: "", body: rest });
+      }
+      return out;
+    }
+    if (rest.len() != 1) {
+      return out;
+    }
+    let ast.StmtIf(node) = rest[0] else {
+      return out;
+    };
+    let found = ChainArm { found: true, at: "", body: node.then_body };
+    if (!a.is_wild && parser.shared_at_binding(closed, first, last).len() > 0) {
+      found = header_arm(node.then_body);
+    }
+    out = with_chain_arm(out, arms, first, last, found);
+    rest = node.else_body;
+    first = last + 1;
+  }
+  return out;
+}
+
+// header_arm is the body of an arm that the chain gives an `@` local.
+function header_arm(stmts: ast.Stmt[]): ChainArm {
+  let none = ChainArm { found: false, at: "", body: [] };
+  if (stmts.len() == 0) {
+    return none;
+  }
+  let ast.StmtVar(v) = stmts[0] else {
+    return none;
+  };
+  let rest: ast.Stmt[] = [];
+  for k in 1..stmts.len() {
+    rest = rest.append(stmts[k]);
+  }
+  return ChainArm { found: true, at: v.name, body: rest };
+}
+
+// An arm whose `@` local the chain does not bind, or whose guard reads that
+// local, is resolved on its own.
+function with_chain_arm(own out: ChainArm[], arms: ast.LitArm[], first: i32, last: i32, found: ChainArm): ChainArm[] {
+  for k in first..last + 1 {
+    let named = arms[k].at_binding.len() > 0;
+    if (found.found && (!named || found.at.len() > 0 && !arms[k].has_guard)) {
+      out = out.with(k, found);
+    }
+  }
+  return out;
 }
 
 function reserve(name: string, own acc: string[]): string[] {

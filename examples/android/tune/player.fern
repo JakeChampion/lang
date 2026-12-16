@@ -67,6 +67,9 @@ pub struct Device {
   part: (string, i64, i32) => u8[],
   read: (string) => u8[],
   open: (i32, i32) => tune.Sound,
+  // The sound on the device that plays now: the same sound while its device
+  // stays, and a new sound that is not started when its device went away.
+  rerouted: (tune.Sound) => tune.Sound,
   start: (tune.Sound) => void,
   pause: (tune.Sound) => void,
   flush: (tune.Sound) => void,
@@ -662,7 +665,11 @@ function pumped(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
   let Some(first) = deck else {
     return wrap(m);
   };
-  let sound = m.sound;
+  let sound = dev.rerouted(m.sound);
+  if (sound.ptr != m.sound.ptr) {
+    dev.start(sound);
+    m = tune.Model { ...m, sound: sound };
+  }
   let fresh = m.pending.len();
   let (d, ready) = filled(first, m.pending, sound.rate * sound.channels / READY_PARTS, m.speed as f64 / 100.0, m.pitch, tune.leveled(m, m.gain));
   let fade_ms = m.fade_s as i64 * 1000i64;

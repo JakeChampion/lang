@@ -99,6 +99,7 @@ static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const ui
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   note_call(name_of(id), args, arities[id - 1]);
   if (!strcmp(name_of(id), "toString")) return text("write failed");
+  if (!strcmp(name_of(id), "getCause")) return 0;
   if (!strcmp(name_of(id), "getPackageName")) return text("dev.fern.plex");
   if (!strcmp(name_of(id), "query")) {
     require(args[1] && !args[2] && !args[3] && !args[4], "query uses a projection and no selection");

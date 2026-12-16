@@ -2156,6 +2156,8 @@ type FuncDecl struct {
 	// VisibleFrom holds the modules that may call a method declared without
 	// `pub`; nil when every importer may.
 	VisibleFrom map[string]bool
+	// Instance marks a monomorph clone of a generic function.
+	Instance bool
 }
 
 func (f *FuncDecl) BodyModule() string {

@@ -1,0 +1,44 @@
+enum Op[T] { Has(T), No }
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+struct Two[A] {
+  x: A,
+  y: A,
+}
+
+function show(o: Op[i32]): void {
+  match (o) {
+    Op.Has(v) => {
+      print(v);
+    },
+    Op.No => {
+      print("none");
+    }
+  }
+}
+
+function pick[T](a: (T, i32), b: T): T {
+  return b;
+}
+
+function keep[T](a: T, b: (T, i32)): T {
+  return a;
+}
+
+function main(): void {
+  let two = Two { x: No, y: Has(1) };
+  show(two.x);
+  show(two.y);
+  let arr = [Pair { a: No, b: 1 }, Pair { a: Has(2), b: 2 }];
+  show(arr[1].a);
+  show(arr[0].a);
+  print(arr[0].b);
+  let x = pick((No, 1), Has(3));
+  show(x);
+  show(pick((No, 1), Has(4)));
+  show(keep(Has(5), (No, 1)));
+}

@@ -19,14 +19,14 @@ pub function listen(ctx: usize): i32 {
 #include <string.h>
 
 enum { ACTIVITY=100, APP, LOADER, CLASS, RECEIVER, FILTER, CLASS_NAME, ACTION, EXCEPTION };
-enum { APPLICATION=1, GET_LOADER, LOAD, NEW_INSTANCE, CONSTRUCTOR, REGISTER, UNREGISTER, TO_STRING };
+enum { APPLICATION=1, GET_LOADER, LOAD, NEW_INSTANCE, CONSTRUCTOR, REGISTER, UNREGISTER, TO_STRING, GET_CAUSE };
 static int frames, globals, registrations, removals, pending, refuse, no_ref;
 static uintptr_t find(uintptr_t e, const char *name) { assert(frames == 1); return 1; }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { assert(obj == EXCEPTION); return 1; }
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   const char *names[] = {"", "getApplicationContext", "getClassLoader", "loadClass", "newInstance",
-    "<init>", "registerReceiver", "unregisterReceiver", "toString"};
-  for (int i=1; i<=TO_STRING; i++) if (!strcmp(name,names[i])) return i;
+    "<init>", "registerReceiver", "unregisterReceiver", "toString", "getCause"};
+  for (int i=1; i<=GET_CAUSE; i++) if (!strcmp(name,names[i])) return i;
   abort();
 }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_t *args) {
@@ -38,7 +38,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   case REGISTER:
     assert(obj == APP && args[0] == RECEIVER && args[1] == FILTER);
     registrations++; pending=refuse; return 0;
-  case TO_STRING: assert(obj == EXCEPTION); return 0;
+  case TO_STRING: case GET_CAUSE: assert(obj == EXCEPTION); return 0;
   default: abort();
   }
 }

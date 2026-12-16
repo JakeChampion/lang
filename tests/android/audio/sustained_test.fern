@@ -1,0 +1,90 @@
+// The sustained player of the device procedure against a stand-in for
+// libaaudio.so (scripts/audio-reference/aaudio-buffered-mock.c). main gives
+// 0, or the number of the first check that fails.
+import "std/android/audio";
+import "std/audio/pcm";
+import "std/audio/qoa";
+import "./decoded";
+import "./sustained";
+
+@import("libaaudio.so", "mock_pull")
+function pull(frames: i32): i32;
+
+@import("libaaudio.so", "mock_sample")
+function sample(i: i32): i32;
+
+// The interleaved samples of each frame of `input`, from the frame decoder.
+function reference(input: [u8]): i32[] {
+  let out: i32[] = [];
+  let at = 0;
+  while (at < input.len()) {
+    let Ok(frame) = qoa.decode_frame(input, at, pcm.default_limits()) else {
+      return [];
+    };
+    out = out.concat(frame.samples);
+    at += frame.bytes_read;
+  }
+  return out;
+}
+
+// The device takes `frames` frames. True when they are the frames of `want`
+// from the frame `from`, where the first frame follows the last.
+function tone(want: [i32], from: i32, frames: i32): boolean {
+  if (pull(frames) != 0) {
+    return false;
+  }
+  for i in 0..frames {
+    let at = 2 * ((from + i) % (want.len() / 2));
+    if (sample(2 * i) != want[at] || sample(2 * i + 1) != want[at + 1]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+pub function main(): i32 {
+  let Some(p) = sustained.start() else {
+    return 1;
+  };
+  // One step fills the ring ahead and does not wait.
+  p = sustained.step(p);
+  let ahead = p.stream.queued() - p.idle;
+  if (ahead < 8820 || ahead > 8820 + decoded.BLOCK || p.failed) {
+    return 2;
+  }
+  let first = p.blocks;
+  // A second step with a ring that holds enough decodes nothing.
+  p = sustained.step(p);
+  if (p.blocks != first) {
+    return 3;
+  }
+  // The device plays three times the length of the tone: the player
+  // starts the tone again, and each frame has its sound.
+  let want = reference(p.input);
+  if (want.len() != decoded.BLOCKS * decoded.BLOCK * 2) {
+    return 9;
+  }
+  for k in 0..3 * decoded.BLOCKS * decoded.BLOCK / 1000 {
+    if (!tone(want, k * 1000, 1000)) {
+      return 4;
+    }
+    p = sustained.step(p);
+    if (p.failed) {
+      return 5;
+    }
+  }
+  if (p.blocks < 3i64 * (decoded.BLOCKS as i64) || p.wrote != p.blocks * (decoded.BLOCK as i64) * 2i64 - (p.have - p.put) as i64) {
+    return 6;
+  }
+  // A window has its decodes, and no decode after the first allocates.
+  let blocks = p.blocks;
+  let (w, q) = sustained.turned(p);
+  if (w.blocks as i64 != blocks || w.decode.count != w.blocks || w.allocations != 0i64 || q.window.blocks != 0) {
+    return 7;
+  }
+  if (!w.line().starts_with("blocks=" + w.blocks.to_string() + " decode_ns_p50=") || !w.line().ends_with(" steady_allocations=0")) {
+    return 8;
+  }
+  sustained.stop(q);
+  return 0;
+}
