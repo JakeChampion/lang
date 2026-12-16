@@ -103,6 +103,17 @@ function main(): i32 {
 			want: `cannot find "nosuch" in this scope`,
 		},
 		{
+			name: "undefined name value, passed to a generic call",
+			src: `function id[T](x: T): T { return x; }
+function main(): i32 {
+    let a1 = nosuch;
+    let r = id(a1);
+    let s = id(a1.len());
+    return 0;
+}`,
+			want: `cannot find "nosuch" in this scope`,
+		},
+		{
 			name: "array literal whose elements failed to check",
 			src: `function main(): i32 {
     let xs = [nosuch(), 1];

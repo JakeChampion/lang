@@ -51,8 +51,18 @@ func TestTypeSizeLimitOnTupleLets(t *testing.T) {
 		t.Fatalf("10 steps: %s", msg)
 	}
 	msg := checkSrc(t, tupleLets(40))
-	if !strings.Contains(msg, "type has more than 4096 parts") {
-		t.Errorf("want E106, got:\n%s", msg)
+	if n := strings.Count(msg, "type has more than 4096 parts"); n != 1 {
+		t.Errorf("want one E106, got %d:\n%s", n, msg)
+	}
+}
+
+// A generic call that takes a local over the limit adds no E040 (#20370).
+func TestTypeSizeLimitOnTupleLetPassedToAGenericCall(t *testing.T) {
+	src := "function id[T](x: T): T { return x; }\n" +
+		strings.Replace(tupleLets(12), "\treturn 0;", "\tlet t = id(a11);\n\tlet u = id(a12);\n\treturn 0;", 1)
+	msg := checkSrc(t, src)
+	if n := strings.Count(msg, "type has more than 4096 parts"); n != 1 || strings.Contains(msg, "could not infer") {
+		t.Errorf("want one E106 and no E040, got:\n%s", msg)
 	}
 }
 
