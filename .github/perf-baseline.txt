@@ -40,7 +40,7 @@
 # aarch64 runner.
 
 x86_64/array_append.text	1304
-x86_64/array_append.ir	8805589
+x86_64/array_append.ir	8005589
 x86_64/array_index.text	1311
 x86_64/array_index.ir	10280978
 x86_64/array_scale_f64.text	1493
@@ -64,7 +64,7 @@ x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
 x86_64/http_hello.text	19074
-x86_64/http_hello.ir	21180352
+x86_64/http_hello.ir	20964352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
 x86_64/map_int.text	8695
@@ -74,7 +74,7 @@ x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
 x86_64/map_string.ir	44653417	2
 x86_64/ordmap_insert.text	6510
-x86_64/ordmap_insert.ir	65249569
+x86_64/ordmap_insert.ir	64197660
 x86_64/pmap_insert.text	4088
 x86_64/pmap_insert.ir	47377552
 x86_64/pvec_with.text	3440
@@ -84,7 +84,7 @@ x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1758
 x86_64/sort_inplace.ir	31235857
 x86_64/sort_ints.text	2428
-x86_64/sort_ints.ir	19944454
+x86_64/sort_ints.ir	19587471
 x86_64/sort_strings.text	4004
 x86_64/sort_strings.ir	87765027
 x86_64/string_build.text	2187
@@ -225,7 +225,7 @@ x86_64/base64_decode.text	2893
 x86_64/base64_decode.ir	307913110
 aarch64/base64_decode.text	2955
 aarch64/base64_decode.ir	211041959
-x86_64/gather_many.text	6738
+x86_64/gather_many.text	6669
 x86_64/gather_many.ir	33321849
 aarch64/gather_many.text	7158
 aarch64/gather_many.ir	38117604

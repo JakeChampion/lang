@@ -758,6 +758,10 @@ A block that holds only phis counts as empty, because each phi move goes on
 the edge into the block. An edge gets a stub only when one of its phis needs
 a move (`ssa_edge_moves`).
 
+On x86-64 the emitter does not lay out such a block when no jump lands on it
+(`ssa_skipped_blocks`). The entry block and a rotated latch stay. A block that
+stays between a branch and its fallthrough makes the branch jump over it.
+
 An `add`, `sub` or `mul` whose only use is the zero-extension after it is one
 32-bit instruction (`ssa.low_word_pair`). On x86-64 it is `leal`, `addl`,
 `subl` or `imull`, and on arm64 it is the `w` form. Both write the upper half
@@ -864,6 +868,14 @@ register. The emitter keeps it there. A push's slow path stores the live
 caller registers to frame words and loads them back: eight on arm64, four on
 x86-64. A cold-branch call does the same around all of its code
 (`ssa_cold_save`).
+
+On x86-64 the slow path of a push goes in the cold section of its function
+(`EmitState.cold_begin`). The emitter writes that section after the body,
+so the fast path falls through and the slow path jumps back after its call.
+The section stays closed in a function with a shrink-wrapped frame, whose
+CFI rows change from block to block, and in a build for size. On arm64 the
+slow path stays in line: a `tbz` reaches only 32KB, and an external
+assembler does not make it longer.
 
 The frame words keep sp fixed, so the spill slots inside the call keep their
 offsets. A fixed table

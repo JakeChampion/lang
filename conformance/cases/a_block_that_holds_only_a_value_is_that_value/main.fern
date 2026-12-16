@@ -1,0 +1,27 @@
+// A block that holds only a value is that value, so an open call in it
+// follows the use of its local.
+struct P { x: i32 }
+
+function zero[U](): U[] {
+  return [];
+}
+
+function f(o: Option[i32]): i32 {
+  let v = { let Some(x) = o else { return 0; }; x };
+  let w = { 1 + 2 } * 3;
+  let p = { P { x: 4 } }.x;
+  let q = { { 7 } };
+  return v + w + p + q;
+}
+
+function main(): void {
+  print(f(Some(5)));
+  print(f(None));
+  let a = { zero() };
+  let b: u64[] = a;
+  let c = b.append(3000000000);
+  print(c[0]);
+  let d = { zero() };
+  let e = d.append(2 as u8);
+  print(e.len());
+}
