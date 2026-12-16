@@ -4155,11 +4155,7 @@ func cmpParts(t ast.Type) ([]ast.Type, bool) {
 
 // displayHint is the advice of an E038 for a print of t.
 func displayHint(t ast.Type) string {
-	tn, _ := methodTypeName(t)
-	if _, ok := cmpParts(t); ok || tn == "" {
-		return cmpHint(t, "cmp.Display", "cmp.Display")
-	}
-	return deriveHint(tn, "cmp.Display", "cmp.Display")
+	return cmpHint(t, "cmp.Display", "cmp.Display")
 }
 
 func deriveHint(tn, derive, trait string) string {
@@ -9534,7 +9530,7 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	if _, isMutator := pureCollectionMutators[id.Name]; !isMutator {
 		return
 	}
-	c.errfCode(call.Method.FieldPos, "E055",
+	c.errfCode(id.P, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
 		call.Method.Field, call.Method.Field)
 }
@@ -10135,22 +10131,6 @@ func fitsAll(open, known []ast.Type, inScope map[string]bool) bool {
 		}
 	}
 	return true
-}
-
-func mentionsTypeParam(t ast.Type) bool {
-	switch v := t.(type) {
-	case ast.ParamType:
-		return true
-	case ast.ArrayType:
-		return mentionsTypeParam(v.Elem)
-	case ast.TupleType:
-		return slices.ContainsFunc(v.Elems, mentionsTypeParam)
-	case ast.StructType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	case ast.EnumType:
-		return slices.ContainsFunc(v.Args, mentionsTypeParam)
-	}
-	return false
 }
 
 func (c *checker) inferReturnType(fn *ast.FuncDecl, rets []ast.Type) {
