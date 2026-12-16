@@ -25,10 +25,10 @@ enum { ACTIVITY=100, SERVICE, LOOPER, CHANNEL, LOADER, CLASS, RECEIVER, FILTER, 
 static const char *methods[] = {"", "getClassLoader", "getMainLooper", "getSystemService", "registerReceiver",
   "unregisterReceiver", "getAction", "getIntExtra", "getParcelableExtra", "<init>", "addAction",
   "cancelConnect", "connect", "discoverPeers", "initialize", "removeGroup", "stopPeerDiscovery",
-  "getDeviceList", "getHostAddress", "toArray", "newInstance", "loadClass", "toString", 0};
+  "getDeviceList", "getHostAddress", "toArray", "newInstance", "loadClass", "toString", "getCause", 0};
 enum { GET_LOADER=1, MAIN_LOOPER, SYSTEM_SERVICE, REGISTER, UNREGISTER, GET_ACTION, INT_EXTRA, PARCELABLE_EXTRA,
   INIT, ADD_ACTION, CANCEL, CONNECT, DISCOVER, INITIALIZE, REMOVE_GROUP, STOP_DISCOVERY, DEVICE_LIST,
-  HOST_ADDRESS, TO_ARRAY, NEW_INSTANCE, LOAD_CLASS, TO_STRING };
+  HOST_ADDRESS, TO_ARRAY, NEW_INSTANCE, LOAD_CLASS, TO_STRING, GET_CAUSE };
 static const char *fields[] = {"", "deviceAddress", "deviceName", "status", "groupFormed", "groupOwnerAddress", "isGroupOwner", 0};
 enum { DEVICE_ADDRESS=1 };
 static int frames, globals, pending, refuse, no_service;
@@ -56,7 +56,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   case REGISTER:
     assert(obj == ACTIVITY && args[0] == RECEIVER && args[1] == FILTER && actions == 3);
     registrations++; pending=refuse; return 0;
-  case TO_STRING: assert(obj == EXCEPTION); return 0;
+  case TO_STRING: case GET_CAUSE: assert(obj == EXCEPTION); return 0;
   default: abort();
   }
 }

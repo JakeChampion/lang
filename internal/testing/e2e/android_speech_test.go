@@ -125,6 +125,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
     return INTENT;
   }
   if (is(id, "toString")) { require(obj == EXCEPTION, "the text of the exception"); return 0; }
+  if (is(id, "getCause")) { require(obj == EXCEPTION, "the cause of the exception"); return 0; }
   require(0, names[id - 1]);
   return 0;
 }

@@ -152,7 +152,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   if (is(id, "newWakeLock")) { assert(obj == POWER && (int)args[0] == 1 && !strcmp(text(args[1]), "keep")); return WAKE; }
   if (is(id, "createWifiLock")) { assert(obj == WIFI && (int)args[0] == 3 && !strcmp(text(args[1]), "keep")); return WIFI_LOCK; }
   if (is(id, "createMulticastLock")) { assert(obj == WIFI && !strcmp(text(args[0]), "mdns")); return MULTICAST_LOCK; }
-  if (is(id, "toString")) { assert(obj == EXCEPTION); return 0; }
+  if (is(id, "toString") || is(id, "getCause")) { assert(obj == EXCEPTION); return 0; }
   fprintf(stderr, "no object call: %s\n", members[id - 1].name); abort();
 }
 static uintptr_t void_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_t *args) {
