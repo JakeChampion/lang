@@ -1,5 +1,6 @@
 // A parameter type is the destination of its argument. Through the receiver
-// of a method call, it binds the type parameter that `of2([])` leaves open.
+// of a method call, it binds the type parameter that `of2([])` leaves open,
+// also inside the argument of another generic call.
 
 struct Two[T] {
   v: T[],
@@ -13,13 +14,24 @@ function (t: Two[T]) first(): T {
   return t.v[0];
 }
 
+function (t: Two[T]) all(): T[] {
+  return t.v;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
 function t8(x: u8): u8 {
   return x;
 }
 
+function ta(x: u8[]): i32 {
+  return x.len();
+}
+
 function main(): void {
   print(t8(of2([200]).first()));
-  if (false) {
-    print(t8(of2([]).first()));
-  }
+  print(ta(of2([]).all()));
+  print(ta(id(of2([]).all())));
 }

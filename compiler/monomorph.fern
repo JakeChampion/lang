@@ -962,7 +962,7 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
   if (!arg_wants_expected(fac.obj, env, funcs)) {
     return None;
   }
-  let wanted = receiver_spelling(fac.field, c.args.len(), expected, funcs);
+  let wanted = receiver_spelling(fac.field, c.args.len(), expected, receiver_base(fac.obj, expected, funcs), funcs);
   if (wanted.len() == 0) {
     return None;
   }
@@ -971,11 +971,35 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
   return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, obj: recv.rexpr }), args: nargs }), rins: cur });
 }
 
+// receiver_base is the struct or enum that the receiver e gives: the
+// declared result of the generic function that it calls, or of each method of
+// a chain on such a call. Otherwise it is the base of `expected`.
+function receiver_base(e: ast.Expr, expected: string, funcs: parser.MFns): string {
+  let fallback = parser.strip_struct_base(expected);
+  let ast.ExprCall(c) = e else {
+    return fallback;
+  };
+  if let ast.ExprIdent(cid) = c.callee {
+    let bi = parser.bg_find(funcs, cid.name);
+    if (bi >= 0) {
+      return parser.strip_struct_base(funcs.decls[bi].ret_type);
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let inner = receiver_base(fa.obj, "", funcs);
+    for fd in funcs.decls {
+      if (inner.len() > 0 && fd.name == fa.field && fd.receiver_name.len() > 0 && parser.strip_struct_base(fd.receiver_type) == inner) {
+        return parser.strip_struct_base(fd.ret_type);
+      }
+    }
+  }
+  return fallback;
+}
+
 // The receiver type with which the method `field` of `argc` arguments gives
 // `expected`, or "" when the result type does not bind each type variable of
-// the receiver.
-function receiver_spelling(field: string, argc: i32, expected: string, funcs: parser.MFns): string {
-  let base = parser.strip_struct_base(expected);
+// the receiver. base is the struct or enum of the receiver.
+function receiver_spelling(field: string, argc: i32, expected: string, base: string, funcs: parser.MFns): string {
   for fd in funcs.decls {
     if (fd.name == field && fd.receiver_name.len() > 0 && fd.params.len() == argc && parser.strip_struct_base(fd.receiver_type) == base) {
       let vars = parser.type_str_vars(fd.receiver_type, []);
