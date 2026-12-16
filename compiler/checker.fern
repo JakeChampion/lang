@@ -9307,7 +9307,9 @@ function generic_vecs(fd: ast.FuncDecl, tps: string[], tn: TypeNames): string[] 
     spellings = spellings.append(p.type_name);
   }
   for sp in spellings {
-    out = vecs_in_ref(parser.parse_type_ref(sp), tps, tn, out);
+    if (sp.contains("Vec[")) {
+      out = vecs_in_ref(parser.parse_type_ref(sp), tps, tn, out);
+    }
   }
   return out;
 }
