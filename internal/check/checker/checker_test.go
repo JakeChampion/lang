@@ -1234,6 +1234,68 @@ func TestTypedPlaceSettlesAnOpenCallLocalBesideALiteral(t *testing.T) {
 	}
 }
 
+const openCallLocalDecls = "struct Two[T] { v: T[] } " +
+	"function of0[T](): Two[T] { return Two { v: [] }; } " +
+	"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; } " +
+	"function get2[T](t: Two[T]): i32 { return t.v.len(); } " +
+	"function first[T](t: Two[T]): T { return t.v[0]; } " +
+	"function idt[T](t: T): T { return t; } " +
+	"function none[U](): U[] { return []; } " +
+	"function arr2[T](xs: T[]): T[][] { return [xs]; } "
+
+// checkTwice checks src as the oracle does: Check, then Check again on the
+// same tree, as monomorph does.
+func checkTwice(t *testing.T, src string) error {
+	t.Helper()
+	prog, err := parser.Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if _, err := Check(prog); err != nil {
+		return err
+	}
+	_, err = Check(prog)
+	return err
+}
+
+// An assignment is a use of an open call local at the type of the value. The
+// literals of the value have their default types. An open call in the value
+// settles with the local (#20435).
+func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
+	for _, src := range []string{
+		`let o = of0(); o = of2([1]);`,
+		`let o = of0(); o = of2([1]); o = of2([2, 3]);`,
+		`let o = of0(); o = of2([1]); let m: Two[i32] = o;`,
+		`let o = of0(); o = of2([1.5]); let m: Two[f64] = o;`,
+		`let o = of0(); o = Two { v: [1] };`,
+		`let o = of0(); o = idt(of2([1]));`,
+		`let o = of0(); if (true) { o = of2([1]); }`,
+		`let o = of0(); o = of0(); let m: Two[u8] = o;`,
+		`let o = of0(); o = of2([]); let m: Two[u8] = o;`,
+		`let o = of0(); o = of2([1]); let p = of0(); p = o;`,
+		`let x: i64[] = [5]; let o = of0(); o = of2(x); o = of2([1]);`,
+	} {
+		if err := checkTwice(t, openCallLocalDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, want string }{
+		{`let o = of0(); o = of2([1]); let m: Two[i64] = o;`, `variable "m": expected Two[i64], got Two[i32]`},
+		{`let z: i64 = 4; let o = of0(); o = of2([1]); o = of2([z]);`, `variable "o": expected Two[i32], got Two[i64]`},
+		{`let k = 3; let o = of0(); o = of2([k]);`, "could not infer type parameter T for of0"},
+		{`let o = of0(); o = of0();`, "could not infer type parameter T for of0"},
+		{`let o = of0(); let p = of0(); p = o; o = of2([2]);`, "could not infer type parameter T for of0"},
+	} {
+		err := checkSource(t, openCallLocalDecls+"function main(): i32 { "+tc.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got: %v", tc.src, tc.want, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "expected Two[_]") {
+			t.Errorf("%s: a store adds an E003 to the E040 of the call: %v", tc.src, err)
+		}
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).

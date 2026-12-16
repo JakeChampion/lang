@@ -51315,6 +51315,32 @@ function settled_literal(t: typeinfo.Type): typeinfo.Type {
   return t;
 }
 
+// settled_literal_parts is t with each untyped literal part at its default
+// type.
+function settled_literal_parts(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeArray(a) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: settled_literal_parts(a.elem) });
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: settled_literal_list(tt.elements) });
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: settled_literal_list(ts.args) });
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: settled_literal_list(u.args) });
+  }
+  return settled_literal(t);
+}
+
+function settled_literal_list(ts: typeinfo.Type[]): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for t in ts {
+    out = out.append(settled_literal_parts(t));
+  }
+  return out;
+}
+
 function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (parser.is_value_block(c)) {
     let ast.ExprLambda(vb) = c.callee else {
@@ -53784,8 +53810,12 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   let target_type = s.lookup(a.target);
   let tk = lit_id(target_type);
   if (tk < 0) {
-    if (lit_open_id(target_type) >= 0) {
-      st = lit_typed_store(target_type, check_expr(a.value, s), s, st);
+    let o = lit_open_id(target_type);
+    if (o >= 0) {
+      st = lit_typed_store(target_type, lit_stored_type(a.value, o, s, st), s, st);
+      if (!is_unknown(st.ofills[o])) {
+        return lit_demand(a.value, st.ofills[o], s, st);
+      }
     }
     return lit_demand(a.value, target_type, s, st);
   }
@@ -53805,6 +53835,21 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
+}
+
+// lit_stored_type is the type that a store of e gives the open local o. A
+// read of an open local that a use filled has that fill. The literals of a
+// value that an open call local takes have their default types, as in a `let`.
+function lit_stored_type(e: ast.Expr, o: i32, s: Scope, st: LitInfer): typeinfo.Type {
+  let t = check_expr(e, s);
+  let read = lit_open_id(t);
+  if (read >= 0) {
+    return st.ofills[read];
+  }
+  if (holds_poly_literal(t) && !holds_lit_marker(t) && open_call_type(st.oinits[o], st.oscopes[o]).1) {
+    return settled_literal_parts(t);
+  }
+  return t;
 }
 
 // lit_typed_store gives an open local the type of a stored value that has

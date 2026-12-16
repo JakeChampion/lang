@@ -44,3 +44,33 @@ func TestSettledNestedOpenCallSurvivesRecheck(t *testing.T) {
 		})
 	}
 }
+
+// An assignment settles an open call local, and an open call that it stores
+// settles with the local (#20435).
+func TestOpenCallLocalSettledByALaterUseSurvivesRecheck(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of0[T](): Two[T] { return Two { v: [] }; }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function get2[T](t: Two[T]): i32 { return t.v.len(); }\n" +
+		"function first[T](t: Two[T]): T { return t.v[0]; }\n" +
+		"function none[U](): U[] { return []; }\n"
+	for _, tc := range []struct{ name, src string }{
+		{"assignment", "function main(): i32 { let o = of0(); o = of2([1]); return o.v.len(); }\n"},
+		{"assigned open call", "function main(): i32 { let o = of0(); o = of0(); let m: Two[u8] = o; return m.v.len(); }\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := decls + tc.src
+			prog, err := parser.Parse(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatalf("check: %v\n%s", err, src)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatalf("monomorph: %v\n%s", err, src)
+			}
+		})
+	}
+}

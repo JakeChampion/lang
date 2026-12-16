@@ -15700,7 +15700,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.setElemHintFor(n.Value, lt)
 			c.expectedType = lt
 		}
+		openCallTarget := c.openCallTarget(n.Target, openTarget, s)
+		prevLet := c.openCallLet
+		if call, ok := n.Value.(*ast.Call); ok && openCallTarget != nil {
+			c.openCallLet = call
+		}
 		rt := c.checkExpr(n.Value, s)
+		c.openCallLet = prevLet
+		if openCallTarget != nil {
+			c.holdStoredOpenCall(openCallTarget, n.Value)
+		}
 		c.expectedType = nil
 		c.elemHint = nil
 		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil) {
@@ -15713,7 +15722,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A store of a typed value gives the open local its type.
 			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
 			lt, _ = s.lookup(id.Name)
+		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) {
+			// The literals of the value have their default types, as in a
+			// `let` with no type.
+			c.settleOpenEnumLocal(openCallTarget, settledLiteralParts(rt))
+			lt, _ = s.lookup(openCallTarget.Name)
 		}
+		openTarget = openTarget && c.isOpenLocal(n.Target, lt, s)
 		if id, ok := n.Target.(*ast.Ident); ok && c.litIdents[id] != nil {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)

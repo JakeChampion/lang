@@ -224,6 +224,7 @@ an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
 an_array_step_follows_its_literal_local              0
+an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0

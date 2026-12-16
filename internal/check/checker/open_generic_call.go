@@ -17,6 +17,9 @@ type openCall struct {
 	ft   *ast.FuncType
 	sub  map[string]ast.Type
 	held []heldArg
+	// stores holds the open calls that assignments give the local. Each one
+	// settles to the type of the local.
+	stores []*openCall
 }
 
 // A heldArg is an open call in argument i of an open call. It settles when
@@ -197,6 +200,57 @@ func (c *checker) beginOpenGenericCall(decl *ast.Var) {
 	c.openGenericCalls[decl] = oc
 }
 
+// openCallTarget gives the open call local that the open target of a store
+// names, or nil.
+func (c *checker) openCallTarget(target ast.Expr, open bool, s *scope) *ast.Var {
+	id, ok := target.(*ast.Ident)
+	if !open || !ok {
+		return nil
+	}
+	decl := s.lookupVarDecl(id.Name)
+	if decl == nil || c.openGenericCalls[decl] == nil {
+		return nil
+	}
+	return decl
+}
+
+// holdStoredOpenCall ties an open call that a store gives to the open call
+// local decl to the open call of decl, as for the same call in a `let`.
+func (c *checker) holdStoredOpenCall(decl *ast.Var, value ast.Expr) {
+	oc := c.pendingOpenCall
+	c.pendingOpenCall = nil
+	if oc == nil || oc.call != value {
+		return
+	}
+	if own := c.openGenericCalls[decl]; own != nil {
+		own.stores = append(own.stores, oc)
+	} else if c.holdsOpenEnum(decl.Type) {
+		oc.errUnbound(c)
+	} else {
+		oc.settle(c, decl.Type)
+	}
+}
+
+// readsLitLocal reports a value that reads a local of untyped literals. Such
+// a local does not give an open call local its type.
+func (c *checker) readsLitLocal(e ast.Expr) bool {
+	found := false
+	ast.Walk(e, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Ident:
+			if c.litIdents[x] != nil || c.litFloatIdents[x] != nil {
+				found = true
+			} else if decl := c.litCompositeReads[x]; decl != nil && (c.litCompositeOf[decl] != nil || c.litNestedOf[decl] != nil) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 // settleOpenCall gives the open call of decl the type arguments that the
 // settled type of decl implies.
 func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
@@ -211,6 +265,9 @@ func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
 // settle gives the open call the type arguments that the type filled of its
 // result implies. It is false when filled leaves one open.
 func (oc *openCall) settle(c *checker, filled ast.Type) bool {
+	for _, st := range oc.stores {
+		st.settle(c, filled)
+	}
 	tpSet := make(map[string]bool, len(oc.fn.TypeParams))
 	sub := make(map[string]ast.Type, len(oc.sub))
 	for _, tp := range oc.fn.TypeParams {
@@ -256,6 +313,9 @@ func (c *checker) finishOpenGenericCalls() {
 // errUnbound reports the open call. An open call held in an argument has
 // the report in its place: the innermost open call has the E040.
 func (oc *openCall) errUnbound(c *checker) {
+	for _, st := range oc.stores {
+		st.errUnbound(c)
+	}
 	if len(oc.held) > 0 {
 		for _, h := range oc.held {
 			h.oc.errUnbound(c)

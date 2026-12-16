@@ -362,8 +362,9 @@ func (c *checker) finishOpenEnumLocals() {
 		if bareMap(decl.Type) {
 			c.errMapNeedsType(decl)
 		}
-		// The E040 of the struct literal is the report of a store that fits.
-		lit := c.errOpenStructLit(decl)
+		// The E040 of the struct literal or of the call is the report of a
+		// store that fits.
+		lit := c.errOpenStructLit(decl) || c.openGenericCalls[decl] != nil
 		for _, st := range c.openStores[decl] {
 			if !lit || !st.fits {
 				c.errfCode(st.pos, "E003", "%s", st.msg)
