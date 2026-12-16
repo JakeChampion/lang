@@ -808,14 +808,21 @@ func (p *parser) skipParenthesized() {
 	}
 }
 
+// syncToStmt skips a braced block in the bad statement as one unit, so the
+// block's `;` and `}` do not end the statement or the block around it.
 func (p *parser) syncToStmt() {
+	depth := 0
 	for !p.match(lexer.EOF, "") {
-		if p.match(lexer.Punct, ";") {
+		switch {
+		case depth == 0 && p.match(lexer.Punct, ";"):
 			p.advance()
 			return
-		}
-		if p.match(lexer.Punct, "}") {
+		case depth == 0 && p.match(lexer.Punct, "}"):
 			return
+		case p.match(lexer.Punct, "{"):
+			depth++
+		case p.match(lexer.Punct, "}"):
+			depth--
 		}
 		p.advance()
 	}
