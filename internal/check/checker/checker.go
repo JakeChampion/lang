@@ -11636,9 +11636,9 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	}
 	if el.VariantName != "" {
 		if st, isStruct := elT.(ast.StructType); isStruct {
-			return c.checkTuplePatStructElem(pos, el, k, st, s, armScope, seen)
+			return c.checkTuplePatStructElem(pos, el, st, s, armScope, seen)
 		}
-		c.checkTuplePatVariantElem(pos, el, k, elT, s, armScope, seen)
+		c.checkTuplePatVariantElem(pos, el, elT, s, armScope, seen)
 		return true
 	}
 	if el.Literal != nil {
@@ -11688,13 +11688,15 @@ func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem
 	return refutable
 }
 
-func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem, k int, st ast.StructType, s, armScope *scope, seen map[string]bool) bool {
+func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem, st ast.StructType, s, armScope *scope, seen map[string]bool) bool {
 	if el.VariantFieldNames == nil {
-		c.errfCode(pos, "E035", "struct pattern on element %d must name its fields — `%s { … }`", k, st.Name)
+		c.errfCode(pos, "E035", "a part of type %s only accepts the struct pattern `%s { … }` or `_`", st.Name, st.Name)
+		poisonPatElem(el, armScope)
 		return true
 	}
 	if !c.patternNamesStruct(&el.VariantName, el.StructName, st) {
-		c.errfCode(pos, "E035", "struct pattern names %s, but element %d has type %s", el.VariantName, k, st.Name)
+		c.errfCode(pos, "E035", "struct pattern names %s, but the part it matches has type %s", el.VariantName, st.Name)
+		poisonPatElem(el, armScope)
 		return true
 	}
 	sd, known := c.info.Structs[st.Name]
@@ -11768,10 +11770,15 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 	return refutable
 }
 
-func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatElem, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) {
+func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatElem, elT ast.Type, s, armScope *scope, seen map[string]bool) {
 	et, isEnum := elT.(ast.EnumType)
 	if !isEnum {
-		c.errfCode(pos, "E035", "variant pattern on tuple element %d, but the element has type %s", k, elT)
+		kind := "variant"
+		if el.StructName != "" || c.info.Structs[el.VariantName] != nil {
+			kind = "struct"
+		}
+		c.errfCode(pos, "E035", "%s pattern names %s, but the part it matches has type %s", kind, el.VariantName, elT)
+		poisonPatElem(el, armScope)
 		return
 	}
 	ed, known := c.info.Enums[et.Name]
@@ -11816,6 +11823,29 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 		}
 		seen[name] = true
 		armScope.set(name, el.VariantBindingTypes[i])
+	}
+}
+
+// poisonBindings gives each name that a failed pattern binds no type, so
+// that a use of the name adds no diagnostic. A binding with a payload
+// pattern binds the names of that pattern.
+func poisonBindings(bindings []string, payloads []*ast.TuplePatElem, armScope *scope) {
+	for i, b := range bindings {
+		if i < len(payloads) && payloads[i] != nil {
+			poisonPatElem(payloads[i], armScope)
+		} else if b != "" && b != "_" {
+			armScope.poison(b)
+		}
+	}
+}
+
+func poisonPatElem(el *ast.TuplePatElem, armScope *scope) {
+	poisonBindings(el.VariantBindings, el.VariantPayloads, armScope)
+	for i := range el.Nested {
+		poisonPatElem(&el.Nested[i], armScope)
+	}
+	if el.Name != "" && !el.IsWildcard && el.VariantName == "" && el.Literal == nil {
+		armScope.poison(el.Name)
 	}
 }
 
@@ -12297,7 +12327,9 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		if arm.Literal == nil {
 			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT))
-			c.checkBlock(arm.Body, s)
+			armScope := newScope(s)
+			poisonBindings(arm.Bindings, arm.Payloads, armScope)
+			c.checkBlock(arm.Body, armScope)
 			continue
 		}
 		if arm.Guard == nil && arm.RangeHi == nil && arm.AtBinding == "" {

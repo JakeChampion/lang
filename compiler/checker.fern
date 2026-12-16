@@ -4117,11 +4117,14 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
     }
     return arm;
   }
-  // A struct refuses a pattern that does not name it. Each name of the pattern has no type.
+  // A struct refuses a pattern that does not name it, and a value that is not
+  // an enum or a struct refuses each pattern. Each name of the pattern has no type.
   if let typeinfo.TypeStruct(st) = whole {
     if (pvin0.type_name != st.name) {
       return bind_names_untyped(arm, pvin0);
     }
+  } else if (!is_unknown(whole) && !union_type(whole)) {
+    return bind_names_untyped(arm, pvin0);
   }
   let scrut_enum = "";
   if let typeinfo.TypeUnion(u) = whole {
@@ -21249,7 +21252,10 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
           out = util.append_diags(out, scalar_literal_diags(literal, mst, cur, arm.line, arm.col));
         },
         ast.PatVariant(epv) => {
-          if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0) {
+          if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 && m.origin == parser.ORIGIN_PATTERN_PROBE) {
+            let kind: string = if (cur.has_struct(epv.type_name)) { "struct" } else { "variant" };
+            out = out.append(dg_at("E035", kind + " pattern names " + util.demangle(epv.type_name) + ", but the part it matches has type " + type_label(mst), arm.line, arm.col));
+          } else if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0) {
             let expected: string = if (is_primitive_type(mst)) { "literal patterns, a binding name, or `_`" } else { "literal patterns or `_`" };
             out = out.append(dg_at("E035", "match on non-enum value `" + type_label(mst) + "` only accepts " + expected, arm.line, arm.col));
           }
@@ -21373,8 +21379,12 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
               for sarm in m.arms {
                 match (sarm.pattern) {
                   ast.PatVariant(spv) => {
+                    let nested = m.origin == parser.ORIGIN_PATTERN_PROBE;
                     if (parser.is_record_pattern(spv) && spv.type_name != msts.name) {
-                      out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but the scrutinee is " + util.demangle(msts.name), sarm.line, sarm.col));
+                      let subject: string = if (nested) { "the part it matches has type " } else { "the scrutinee is " };
+                      out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but " + subject + util.demangle(msts.name), sarm.line, sarm.col));
+                    } else if (nested && spv.type_name.len() > 0) {
+                      out = out.append(dg_at("E035", "a part of type " + util.demangle(msts.name) + " only accepts the struct pattern `" + util.demangle(msts.name) + " { … }` or `_`", sarm.line, sarm.col));
                     } else if (spv.type_name.len() > 0) {
                       out = out.append(struct_match_refusal(msts.name, sarm.line, sarm.col));
                     }
