@@ -1,0 +1,33 @@
+enum Op[T] { Nil, Has(T, i32) }
+
+function (o: Op[T]) count(): i32 {
+  match (o) {
+    Op.Has(_, k) => { return k; },
+    Op.Nil => { return 0; },
+  }
+}
+
+function take(o: Op[i64]): i64 {
+  match (o) {
+    Op.Has(v, _) => { return v; },
+    Op.Nil => { return -1; },
+  }
+}
+
+function main(): void {
+  let x: i64 = 5000000000;
+  let o = Op.Nil;
+  o = Op.Has(x, 2);
+  print(o.count());
+  print(take(o));
+  let p = Op.Nil;
+  if (x > 1) {
+    p = Op.Has(x, 3);
+  }
+  print(p.count());
+  let q = Op.Nil;
+  q = Op.Has(x, 4);
+  q = Op.Has(7, 5);
+  print(take(q));
+  print(q.count());
+}

@@ -560,13 +560,13 @@ function main(): i32 { return area(Line(7)) + area(Tri(4)); }
 			"arm64-linux":  {`(?s)ldr w\d+, \[x\d+, #-4\].*ldr w\d+, \[x\d+, #-4\]`, `adrp x\d+, \.S\d+`, `movk w\d+, #\d+, lsl #16`}}},
 	{name: "or_chain_is_one_bit_test", fn: "kinds", exit: 0, src: orChainSource,
 		want:   map[string][]string{"x86-64-linux": {`btq %r\w+, %r\w+`}, "arm64-linux": {`lsr x17, x17, x\d+`}},
-		forbid: map[string][]string{"x86-64-linux": {`cmpq \$12,`, `jmp \*%`}, "arm64-linux": {`cmp x\d+, #12\b`, `br x16`}}},
+		forbid: map[string][]string{"x86-64-linux": {`cmpq \$12,`, `jmp \*%`, bitTestOverJump["x86-64-linux"]}, "arm64-linux": {`cmp x\d+, #12\b`, `br x16`, bitTestOverJump["arm64-linux"]}}},
 	{name: "or_chain_of_64_entries_is_one_bit_test", fn: "widest", exit: 0, src: orChainSource,
 		want:   map[string][]string{"x86-64-linux": {`btq %r\w+, %r\w+`}, "arm64-linux": {`lsr x17, x17, x\d+`}},
-		forbid: map[string][]string{"x86-64-linux": {`cmpq \$62,`}, "arm64-linux": {`cmp x\d+, #62\b`}}},
+		forbid: map[string][]string{"x86-64-linux": {`cmpq \$62,`, bitTestOverJump["x86-64-linux"]}, "arm64-linux": {`cmp x\d+, #62\b`, bitTestOverJump["arm64-linux"]}}},
 	{name: "and_chain_of_inequalities_is_one_bit_test", fn: "not_any", exit: 0, src: orChainSource,
 		want:   map[string][]string{"x86-64-linux": {`btq %r\w+, %r\w+`}, "arm64-linux": {`lsr x17, x17, x\d+`}},
-		forbid: map[string][]string{"x86-64-linux": {`cmpq \$8,`}, "arm64-linux": {`cmp x\d+, #8\b`}}},
+		forbid: map[string][]string{"x86-64-linux": {`cmpq \$8,`, bitTestOverJump["x86-64-linux"]}, "arm64-linux": {`cmp x\d+, #8\b`, bitTestOverJump["arm64-linux"]}}},
 	{name: "or_chain_past_64_entries_keeps_its_tests", fn: "too_wide", exit: 0, src: orChainSource,
 		want:   map[string][]string{"x86-64-linux": {`cmpq \$63,`}, "arm64-linux": {`cmp x\d+, #63\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`btq`}, "arm64-linux": {`lsr x17`}}},
@@ -654,6 +654,12 @@ func TestSelfHostOptimisationShapes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// When the hit or the miss of a bit test comes next, one branch is enough.
+var bitTestOverJump = map[string]string{
+	"x86-64-linux": `btq %r\w+, %r\w+\n\s+jb \S+\n\s+jmp `,
+	"arm64-linux":  `tst x17, #1\n\s+b\.ne \S+\n\s+b `,
 }
 
 var oneCheck = map[string][]string{"x86-64-linux": {`__fern_(str_)?oob_abort`}, "arm64-linux": {`__fern_(str_)?oob_abort`}}

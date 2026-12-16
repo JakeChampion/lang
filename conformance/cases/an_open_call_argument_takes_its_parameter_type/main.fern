@@ -1,0 +1,32 @@
+// A typed parameter gives an argument call the type arguments that its own
+// arguments leave open.
+
+function arr[U](x: i32): U[] {
+  return [];
+}
+
+function one[U](xs: U[]): U[] {
+  return xs;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function sum(xs: i32[]): i32 {
+  return xs.len() + 1;
+}
+
+function tu8(x: u8): u8 {
+  return x;
+}
+
+function main(): i32 {
+  print(sum(arr(2)));
+  let b: i32[] = id(arr(3));
+  print(b.len());
+  print(sum(one([])));
+  print(sum(id(arr(4))));
+  print(tu8(id(250)) + 5);
+  return 0;
+}

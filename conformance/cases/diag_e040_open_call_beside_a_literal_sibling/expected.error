@@ -1,0 +1,8 @@
+main.fern:18:15: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:19:20: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:21:20: error[E040]: could not infer type parameter U for arr — supply it explicitly at the call site (e.g. arr[i32](...)) or annotate the binding
+main.fern:22:18: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:23:27: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:24:16: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:25:27: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding
+main.fern:25:42: error[E040]: could not infer type parameter U for mk0 — supply it explicitly at the call site (e.g. mk0[i32](...)) or annotate the binding

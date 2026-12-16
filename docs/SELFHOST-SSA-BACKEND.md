@@ -91,7 +91,13 @@ lowered function it:
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
    length that the loop head loads moves with a binary computation that
-   reads it, when nothing in the loop can change a length. A
+   reads it, when nothing in the loop can change a length. A load of a
+   field of a record or of a tuple can move too, when the record comes from
+   before the loop. The loop head must also load a word of that record at
+   the same offset or further in. The head runs each time the block before
+   it runs, so the moved load reads memory that the record holds. No other
+   code changes a field of such a record while the loop reads it. The load
+   stays when the loop stores to a field or to an address. A
    constant stays in the loop, where a target can use it as an immediate,
    and the moved computation reads a copy of it. The arm64 backend then
    moves a constant that costs an instruction in each trip
@@ -758,6 +764,10 @@ A block that holds only phis counts as empty, because each phi move goes on
 the edge into the block. An edge gets a stub only when one of its phis needs
 a move (`ssa_edge_moves`).
 
+On x86-64 the emitter does not lay out such a block when no jump lands on it
+(`ssa_skipped_blocks`). The entry block and a rotated latch stay. A block that
+stays between a branch and its fallthrough makes the branch jump over it.
+
 An `add`, `sub` or `mul` whose only use is the zero-extension after it is one
 32-bit instruction (`ssa.low_word_pair`). On x86-64 it is `leal`, `addl`,
 `subl` or `imull`, and on arm64 it is the `w` form. Both write the upper half
@@ -864,6 +874,14 @@ register. The emitter keeps it there. A push's slow path stores the live
 caller registers to frame words and loads them back: eight on arm64, four on
 x86-64. A cold-branch call does the same around all of its code
 (`ssa_cold_save`).
+
+On x86-64 the slow path of a push goes in the cold section of its function
+(`EmitState.cold_begin`). The emitter writes that section after the body,
+so the fast path falls through and the slow path jumps back after its call.
+The section stays closed in a function with a shrink-wrapped frame, whose
+CFI rows change from block to block, and in a build for size. On arm64 the
+slow path stays in line: a `tbz` reaches only 32KB, and an external
+assembler does not make it longer.
 
 The frame words keep sp fixed, so the spill slots inside the call keep their
 offsets. A fixed table
