@@ -5678,21 +5678,23 @@ function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 }
 
 // direct_open_call is true when e is a generic call that leaves a type
-// parameter open and no argument of e holds an open call. A typed value of a
-// join settles only such a call.
+// parameter open and no argument of e holds an open call, or a method call on
+// such a call. A typed value of a join settles only such a call.
 function direct_open_call(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if (!open_call_type(e, s).1) {
-    return false;
-  }
   for arg in c.args {
     if (open_join_value(arg, check_expr(arg, s), s)) {
       return false;
     }
   }
-  return true;
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprCall(_) = fa.obj {
+      return open_call(check_expr(fa.obj, s)) && direct_open_call(fa.obj, s);
+    }
+  }
+  return open_call_type(e, s).1;
 }
 
 // typed_join_value is true when the value e of a join has a type of its own:
@@ -44191,6 +44193,15 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return e;
     }
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprCall(_) = fa.obj {
+      let receiver = check_expr(fa.obj, s);
+      if (open_call(receiver)) {
+        let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, receiver, dest, s), s);
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
+      }
+    }
   }
   if (!open_call_type(e, s).1) {
     return e;
