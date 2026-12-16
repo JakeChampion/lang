@@ -2574,19 +2574,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
 function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
   for c in callee.calls {
     let at = ssasem.find_contract_in(f.calls, c.name);
-    if (at >= 0 && !same_contract(f.calls[at], c)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function same_contract(a: ssasem.Contract, b: ssasem.Contract): boolean {
-  if (a.modes.len() != b.modes.len() || !semtypes.equal_list(a.params, b.params) || !semtypes.equal(a.result, b.result)) {
-    return false;
-  }
-  for i in 0..a.modes.len() {
-    if (a.modes[i] != b.modes[i]) {
+    if (at >= 0 && !ssasem.same_contract(f.calls[at], c)) {
       return false;
     }
   }

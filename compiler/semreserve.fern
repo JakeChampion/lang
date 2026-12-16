@@ -35,6 +35,8 @@ const APPENDED_AFTER: i32 = 8;
 
 const CONSTANT_FILLED: i32 = 9;
 
+const REFERENCE_FILLED: i32 = 10;
+
 pub function candidate(f: ssasem.Func): boolean {
   let header = false;
   let append = false;
@@ -59,7 +61,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
         let reason = RESERVED;
         if let Some(filled) = fill {
           out = filled.f;
-          reason = if (filled.zeroed) { ZERO_FILLED } else { CONSTANT_FILLED };
+          reason = if (filled.zeroed) { ZERO_FILLED } else if (filled.counted) { REFERENCE_FILLED } else { CONSTANT_FILLED };
         } else {
           out = reserved(out, plan);
         }
@@ -79,11 +81,11 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
 }
 
 pub function render(sites: semarrayreport.Site[]): string {
-  return semarrayreport.render_kind("counted append capacity", ["reserved", "shape-unsupported", "non-scalar", "array-observed", "effect-boundary", "disabled", "budget", "zero-filled", "appended-after", "constant-filled"], sites);
+  return semarrayreport.render_kind("counted append capacity", ["reserved", "shape-unsupported", "non-scalar", "array-observed", "effect-boundary", "disabled", "budget", "zero-filled", "appended-after", "constant-filled", "reference-filled"], sites);
 }
 
 function site(name: string, p: Plan, reason: i32): semarrayreport.Site {
-  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason, storage: if (reason == ZERO_FILLED) { "zeroed" } else if (reason == CONSTANT_FILLED) { "filled" } else if (reason == RESERVED) { "reserved" } else { "append" } };
+  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason, storage: if (reason == ZERO_FILLED) { "zeroed" } else if (reason == CONSTANT_FILLED || reason == REFERENCE_FILLED) { "filled" } else if (reason == RESERVED) { "reserved" } else { "append" } };
 }
 
 function scalar_array(t: typeinfo.Type): boolean {
