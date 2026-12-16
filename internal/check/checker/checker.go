@@ -14926,6 +14926,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s) {
 							c.expectedType = pt
 						}
+						// A typed parameter settles the open locals in the array
+						// with the literals beside them, as a typed let does.
+						if openRecv == nil && !containsParamType(ft.Params[i]) {
+							c.markLetJoins(n.Args[i])
+						}
 					} else if _, isFn := pt.(*ast.FuncType); isFn {
 						if _, isName := n.Args[i].(*ast.Ident); isName {
 							// A function value binds its result. The

@@ -49499,7 +49499,7 @@ function lit_open_join_want(es: ast.Expr[], s: Scope, poly: boolean): typeinfo.T
       open = true;
     } else if (is_unknown(typed)) {
       let t = check_expr(e, s);
-      let untyped = holds_poly_literal(t) || lit_tree(e, s, []).0;
+      let untyped = holds_poly_literal(t) || untyped_value(e, s);
       if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !untyped)) {
         typed = t;
       }
@@ -49524,6 +49524,33 @@ function lit_open_join(es: ast.Expr[], s: Scope, poly: boolean, st: LitInfer): L
     }
   }
   return st;
+}
+
+// untyped_value is true when the type of e comes from an untyped literal: a
+// literal tree, an array of such values, or a tuple with such a part.
+function untyped_value(e: ast.Expr, s: Scope): boolean {
+  if (lit_tree(e, s, []).0) {
+    return true;
+  }
+  if let ast.ExprArray(a) = e {
+    if (a.elements.len() == 0) {
+      return false;
+    }
+    for x in a.elements {
+      if (!untyped_value(x, s)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    for x in t.elements {
+      if (untyped_value(x, s)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // lit_reads_open is true when e is an open local, or a tuple or an array
