@@ -16,9 +16,13 @@ import (
 // operand of the value is defined in front of it, also a constant copy that
 // merged. A length that the loop head loads moves with a division that reads
 // it through a cast. It stays when no binary computation reads it, and when
-// the loop has a store that is not a store of an element.
+// the loop has a store that is not a store of an element. A load of a field
+// of a record defined before the loop moves when the loop head loads that
+// record at the same offset or further in. It stays when the loop stores to a
+// field or to an address.
 func TestSelfHostLoopInvariantHoist(t *testing.T) {
-	const src = `import "./ssa";
+	const src = `import "./ir";
+import "./ssa";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
   return ssa.lifted_inst(kind, result, args, imm, op);
@@ -104,6 +108,24 @@ function lengths(stores: boolean): ssa.SFunc {
   return ssa.SFunc { name: "lengths", nparams: 2, nvals: 11, blocks: blocks, entry: 0, takes_env: false };
 }
 
+function field(result: i32, base: i32, at: i32): ssa.SInst {
+  return ssa.SInst { ...inst(ssa.LD_AT, result, [base], at, ""), ir_kind: ir.K_STRUCT_GET };
+}
+
+// The head loads the field at 16 of the record in 0. The body loads the
+// fields at 8 and at 24, and the word at 0 with a load that is not of a field.
+function fields(store: ssa.SInst[]): ssa.SFunc {
+  let head = [inst(ssa.PHI, 2, [1, 9], 0, ""), field(3, 0, 16), inst(ssa.BINARY, 4, [2, 3], 32, "lt_s")];
+  let body = [field(5, 0, 8), field(6, 0, 24), inst(ssa.LD_AT, 7, [0], 0, ""), inst(ssa.BINARY, 8, [5, 6], 32, "add"), inst(ssa.BINARY, 9, [8, 7], 32, "add")];
+  let blocks = [
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 2], insts: head, term: ssa.t_brif(4, 2, 3) },
+    ssa.SBlock { id: 2, preds: [1], insts: body.concat(store), term: ssa.t_br(1) },
+    ssa.SBlock { id: 3, preds: [1], insts: [], term: ssa.t_ret(2) }
+  ];
+  return ssa.SFunc { name: "fields", nparams: 2, nvals: 10, blocks: blocks, entry: 0, takes_env: false };
+}
+
 // Each operand of an instruction of the block is defined in front of it in the block.
 function ordered(b: ssa.SBlock): boolean {
   let seen: i32[] = [];
@@ -175,6 +197,21 @@ function main(): i32 {
   let kept = ssa.hoisted_invariants(lengths(true)).f;
   if (kept.blocks[0].insts.len() != 2 || kept.blocks[1].insts.len() != 8) {
     return 11;
+  }
+  let fl = ssa.hoisted_invariants(fields([])).f;
+  if (!same(results(fl.blocks[0].insts), [0, 1, 3, 5]) || !same(results(fl.blocks[1].insts), [2, 4])) {
+    return 12;
+  }
+  if (!same(results(fl.blocks[2].insts), [6, 7, 8, 9])) {
+    return 13;
+  }
+  let stored = ssa.hoisted_invariants(fields([inst(ssa.ST_AT, -1, [8, 2], 0, "")])).f;
+  if (stored.blocks[0].insts.len() != 2 || stored.blocks[2].insts.len() != 6) {
+    return 14;
+  }
+  let raw = ssa.hoisted_invariants(fields([inst(ssa.ST_IDX, -1, [8, 2, 1], 0, "")])).f;
+  if (raw.blocks[0].insts.len() != 2 || raw.blocks[1].insts.len() != 3) {
+    return 15;
   }
   return 0;
 }`
