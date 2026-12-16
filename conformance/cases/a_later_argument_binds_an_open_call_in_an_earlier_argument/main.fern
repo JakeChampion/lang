@@ -14,10 +14,18 @@ function both[T](a: Two[T], b: Two[T]): T {
   return b.v[0];
 }
 
+function pick[T](a: T, b: T): T {
+  return b;
+}
+
 function main(): i32 {
   let x: u8 = 3;
   let p = both(of2([]), of2([x]));
   let n: u8 = p;
   print(n);
+  let y: Two[u8] = of2([x, x]);
+  let q = pick(of2([]), y);
+  print(q.v.len());
+  print(pick(of2([]), y).v.len());
   return 0;
 }

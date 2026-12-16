@@ -6213,7 +6213,7 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
     if (!binds_nothing(c.args[i], s)) {
       let pref = sig_param_ref(sig, i);
       let at = open_call_at(c.args[i], sig.param_types[i], s);
-      let skip = !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
+      let skip = open_call_arg(c.args[i], at, s) || !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
       if (!skip) {
         let tier = literal_tier(c.args[i]);
         let whole = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
@@ -6743,17 +6743,23 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
 // that leaves tp open too.
 function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): boolean {
   let at = check_expr(e, s);
-  let open_call_arg = false;
-  if let ast.ExprCall(_) = e {
-    open_call_arg = !s.reporting && mentions_foreign_type_variable(at, s);
-  }
-  if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_call_arg) {
+  let open_arg = open_call_arg(e, at, s);
+  if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_arg) {
     return false;
   }
   let no_types: typeinfo.Type[] = [];
   let (bound, types) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
   let k = util.index_of_str(bound, tp);
-  return k < 0 || open_call_arg && mentions_foreign_type_variable(types[k], s);
+  return k < 0 || open_arg && mentions_foreign_type_variable(types[k], s);
+}
+
+// open_call_arg reports an argument e of type at that is an open call outside
+// the reporting walk. Its type has a type variable of its own callee.
+function open_call_arg(e: ast.Expr, at: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprCall(_) = e {
+    return !s.reporting && mentions_foreign_type_variable(at, s);
+  }
+  return false;
 }
 
 function holds_unbound_argument(t: typeinfo.Type): boolean {
