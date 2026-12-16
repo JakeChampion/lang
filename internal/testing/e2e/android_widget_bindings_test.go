@@ -29,7 +29,7 @@ static uintptr_t exception(uintptr_t e) { return pending; }
 static void clear(uintptr_t e) { pending = 0; }
 static const char *methods[] = { "<init>", "getActivity", "getBroadcast", "getInstance", "getPackageManager",
   "getPackageName", "getAction", "setAction", "setClassName", "getLaunchIntentForPackage",
-  "setOnClickPendingIntent", "setTextViewText", "updateAppWidget", "toString" };
+  "setOnClickPendingIntent", "setTextViewText", "updateAppWidget", "toString", "getCause" };
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   for (unsigned i = 0; i < sizeof(methods)/sizeof(*methods); i++)
     if (!strcmp(name, methods[i])) return (uintptr_t)methods[i];
@@ -37,6 +37,7 @@ static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char
 }
 static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uintptr_t *args) {
   assert(obj && frames && globals);
+  if (!strcmp(name, "getCause")) return 0;
   if (!strcmp(name, "getBroadcast")) assert(args[0] == 100 && args[1] == 1 && args[3] == 201326592);
   if (!strcmp(name, "getActivity")) assert(args[1] == 66 || args[1] == 131);
   if (!strcmp(name, "setOnClickPendingIntent")) { taps++; assert(args[0] == 2130968576 + taps); }

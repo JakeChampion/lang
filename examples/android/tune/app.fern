@@ -236,6 +236,22 @@ function open(rate: i32, channels: i32): tune.Sound {
   return tune.Sound { ptr: m.ptr, rate: m.rate, channels: m.channels, ring: m.ring };
 }
 
+// A headset that connects or goes away disconnects the stream. The new
+// stream keeps the ring, so it plays the samples that the old one did not.
+function rerouted(s: tune.Sound): tune.Sound {
+  let m = stream(s);
+  if (s.ring == 0 as usize || s.ptr != 0 as usize && !m.disconnected()) {
+    return s;
+  }
+  let next = m.reopen();
+  if (next.ptr != 0 as usize && next.rate != s.rate) {
+    // The engine gives samples at the rate of the file only.
+    next.close();
+    return tune.no_sound();
+  }
+  return tune.Sound { ptr: next.ptr, rate: s.rate, channels: s.channels, ring: s.ring };
+}
+
 function names(dir: string): string[] {
   return read_dir(dir).unwrap_or([]);
 }
@@ -281,6 +297,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
     read: (path: string): u8[] => read(path),
     open: (rate: i32, channels: i32): tune.Sound => open(rate, channels),
+    rerouted: (s: tune.Sound): tune.Sound => rerouted(s),
     start: (s: tune.Sound): void => { let started = stream(s).start(); },
     pause: (s: tune.Sound): void => stream(s).pause(),
     flush: (s: tune.Sound): void => stream(s).flush(),

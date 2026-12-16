@@ -1,0 +1,23 @@
+// a[at:at + n] = v for counted elements whose range holds no reference. The
+// count of v increases by n, as n calls of __fern_rc_inc increase it.
+function __fern_arr_fill_ref(own a: i32[], at: i32, n: i32, v: i64): i32[] {
+  let out = __fern_arr_fill(a, at, n, v, 3);
+  if (n <= 0) {
+    return out;
+  }
+  let p = v as usize;
+  __fern_rc_inc(p);
+  if ((p & 1) != 0 || p < 65536) {
+    return out;
+  }
+  let header = p - (p & 2) - 8;
+  let count = __load_i32(header);
+  if (count > 0) {
+    let total = count as i64 + n as i64 - 1i64;
+    if (total > 2147483647i64) {
+      total = -2147483648i64;
+    }
+    __store_i32(header, total as i32);
+  }
+  return out;
+}

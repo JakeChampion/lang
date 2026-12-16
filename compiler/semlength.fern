@@ -1,0 +1,235 @@
+import "./ast";
+import "./ssa";
+import "./ssasem";
+import "./typeinfo";
+import "./sourcepos";
+import "./util";
+
+pub struct Counted { f: ssasem.Func, changed: boolean }
+
+// A loop header phi that starts as an empty array and gets an append of
+// itself on the back edge holds one element for each trip. Its length is the
+// trip count, so a length read in the header becomes an induction variable.
+// Then `while (out.len() < n) { out = out.append(v); }` is a counted loop for
+// the passes that reserve and fill such loops.
+pub function counted(f: ssasem.Func): Counted {
+  let out = f;
+  let changed = false;
+  for _ in 0..8 {
+    let Some(site) = first_site(out) else {
+      break;
+    };
+    out = rewritten(out, site);
+    changed = true;
+  }
+  let d = ssa.def_sites_of(out.graph);
+  for hi in 0..out.graph.blocks.len() {
+    if let Some(at) = growing_entry(out, d, hi) {
+      if let Some(moved) = lifted(out, d, hi, at) {
+        out = moved;
+        changed = true;
+        d = ssa.def_sites_of(out.graph);
+      }
+    }
+  }
+  return Counted { f: out, changed: changed };
+}
+
+// The position of the block before the loop, when block `hi` is the header
+// of a loop that grows an array from empty and that block jumps to it.
+function growing_entry(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[i32] {
+  let head = f.graph.blocks[hi];
+  if (head.preds.len() != 2) {
+    return None;
+  }
+  for ins in head.insts {
+    if (ins.kind_tag != ssa.PHI) {
+      break;
+    }
+    if let Some(entry) = grows_by_one(f, d, hi, ins.result) {
+      let at = at_block(f.graph, head.preds[entry]);
+      if (at >= 0 && f.graph.blocks[at].term.kind_tag == ssa.TERM_BR) {
+        return Some(at);
+      }
+    }
+  }
+  return None;
+}
+
+// The header of a loop that grows an array can compute its bound from values
+// before the loop, as `while (out.len() < f.nvals)` does. That work moves to
+// the end of the block before the loop, so the bound is a value from before
+// the loop. The moved instructions cannot trap.
+function lifted(f: ssasem.Func, d: ssa.DefSites, hi: i32, at: i32): Option[ssasem.Func] {
+  let g = f.graph;
+  let head = g.blocks[hi];
+  let kept: ssa.SInst[] = [];
+  let moved: ssa.SInst[] = [];
+  let done: i32[] = [];
+  for ins in head.insts {
+    if (liftable(f, d, ins, at, done)) {
+      moved = moved.append(ins);
+      done = done.append(ins.result);
+    } else {
+      kept = kept.append(ins);
+    }
+  }
+  if (moved.len() == 0) {
+    return None;
+  }
+  let before = g.blocks[at];
+  let blocks = g.blocks.with(hi, ssa.SBlock { ...head, insts: kept }).with(at, ssa.SBlock { ...before, insts: before.insts.concat(moved) });
+  return Some(ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } });
+}
+
+function liftable(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst, at: i32, done: i32[]): boolean {
+  if (ins.result < 0) {
+    return false;
+  }
+  let pure = ins.kind_tag == ssa.CONST_INT && ins.str == "" || ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get() || ins.kind_tag == ssasem.length();
+  let arithmetic = ins.kind_tag == ssa.BINARY && ssasem.is_i32(f.values[ins.result]) && (ins.op >= ast.OP_ADD && ins.op <= ast.OP_MUL || ins.op >= ast.OP_AND && ins.op <= ast.OP_SHR);
+  if (!pure && !arithmetic) {
+    return false;
+  }
+  for a in ins.args {
+    if (a < 0 || a >= d.block.len() || d.block[a] != at && f.graph.blocks[d.block[a]].id != f.graph.entry && util.index_of_i32(done, a) < 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+struct Site { head: i32, entry: i32, latch: i32, length: i32 }
+
+function first_site(f: ssasem.Func): Option[Site] {
+  let d = ssa.def_sites_of(f.graph);
+  for hi in 0..f.graph.blocks.len() {
+    let head = f.graph.blocks[hi];
+    if (head.preds.len() != 2) {
+      continue;
+    }
+    for ins in head.insts {
+      if (ins.kind_tag == ssasem.length() && ins.args.len() == 1 && ssasem.is_i32(f.values[ins.result])) {
+        if let Some(entry) = grows_by_one(f, d, hi, ins.args[0]) {
+          return Some(Site { head: hi, entry: entry, latch: 1 - entry, length: ins.result });
+        }
+      }
+    }
+  }
+  return None;
+}
+
+// The index of the entry edge of the phi `array` in block `hi`: the edge
+// whose value is an empty array, when the other edge appends to the phi.
+function grows_by_one(f: ssasem.Func, d: ssa.DefSites, hi: i32, array: i32): Option[i32] {
+  let Some(phi) = definition(f, d, array) else {
+    return None;
+  };
+  if (phi.kind_tag != ssa.PHI || d.block[array] != hi || phi.args.len() != 2 || !typeinfo.is_owned_array(f.values[array])) {
+    return None;
+  }
+  for entry in 0..2 {
+    if (empty(f, d, phi.args[entry], 0)) {
+      if let Some(back) = definition(f, d, phi.args[1 - entry]) {
+        if (back.kind_tag == ssasem.append() && back.args.len() == 2 && back.args[0] == array) {
+          return Some(entry);
+        }
+      }
+    }
+  }
+  return None;
+}
+
+function definition(f: ssasem.Func, d: ssa.DefSites, value: i32): Option[ssa.SInst] {
+  if (value < 0 || value >= f.graph.nvals || d.block[value] < 0) {
+    return None;
+  }
+  return Some(f.graph.blocks[d.block[value]].insts[d.at[value]]);
+}
+
+function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): boolean {
+  if (depth > 8) {
+    return false;
+  }
+  if let Some(ins) = definition(f, d, value) {
+    if (ins.kind_tag == ssa.COPY && ins.args.len() == 1) {
+      return empty(f, d, ins.args[0], depth + 1);
+    }
+    return ins.kind_tag == ssasem.array_new() && ins.args.len() == 0 || ins.kind_tag == ssasem.bytes_new() && ins.imm == 0;
+  }
+  return false;
+}
+
+function at_block(g: ssa.SFunc, id: i32): i32 {
+  for i in 0..g.blocks.len() {
+    if (g.blocks[i].id == id) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function constant(result: i32, k: i32): ssa.SInst {
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: k, str: "", counted: false };
+}
+
+// A zero at the end of the entry block, `iv + 1` at the end of the latch
+// block, and the phi of the two after the phis of the header. Each read of
+// the length reads `iv`, and the length read goes.
+function rewritten(f: ssasem.Func, s: Site): ssasem.Func {
+  let g = f.graph;
+  let head = g.blocks[s.head];
+  let entry = at_block(g, head.preds[s.entry]);
+  let latch = at_block(g, head.preds[s.latch]);
+  let zero = g.nvals;
+  let iv = zero + 1;
+  let one = zero + 2;
+  let step = zero + 3;
+  let i32_type = typeinfo.t_i32();
+  let values = f.values.append(i32_type).append(i32_type).append(i32_type).append(i32_type);
+  let edges = [0, 0];
+  edges = edges.with(s.entry, zero).with(s.latch, step);
+  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: iv, args: edges, imm: 0, str: "", counted: false };
+  let add = ssa.SInst { op: ast.OP_ADD, ir_kind: 0, kind_tag: ssa.BINARY, result: step, args: [iv, one], imm: 0, str: "", counted: false };
+  let blocks: ssa.SBlock[] = [];
+  for i in 0..g.blocks.len() {
+    let b = g.blocks[i];
+    let insts = b.insts;
+    if (i == s.head) {
+      insts = [];
+      let placed = false;
+      for ins in b.insts {
+        if (!placed && ins.kind_tag != ssa.PHI) {
+          insts = insts.append(phi);
+          placed = true;
+        }
+        if (ins.result != s.length) {
+          insts = insts.append(ins);
+        }
+      }
+      if (!placed) {
+        insts = insts.append(phi);
+      }
+    }
+    if (i == entry) {
+      insts = insts.append(constant(zero, 0));
+    }
+    if (i == latch) {
+      insts = insts.append(constant(one, 1)).append(add);
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
+  }
+  let source = f.source_positions;
+  if (source.entry.line != 0) {
+    while (source.values.len() < values.len()) {
+      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.SourcePos { line: 0, col: "0" }) };
+    }
+  }
+  let swap = __alloc_i32(values.len());
+  for v in 0..swap.len() {
+    swap = swap.with(v, -1);
+  }
+  swap = swap.with(s.length, iv);
+  let out = ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values, source_positions: source };
+  return ssasem.renamed_values(out, swap);
+}

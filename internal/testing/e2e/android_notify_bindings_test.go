@@ -35,7 +35,7 @@ static uintptr_t find(uintptr_t e, const char *name) {
 static const char *methods[] = { "getSystemService", "getPackageManager", "getPackageName", "cancel",
   "notify", "createNotificationChannel", "areNotificationsEnabled", "setContentTitle", "setContentText",
   "setSmallIcon", "setAutoCancel", "setOngoing", "setProgress", "setContentIntent", "getLaunchIntentForPackage",
-  "getActivity", "build", "toString" };
+  "getActivity", "build", "toString", "getCause" };
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   if (!strcmp(name, "<init>")) {
     if (cls == 2) return (uintptr_t)"channel";
@@ -50,6 +50,7 @@ static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char
 }
 static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uintptr_t *args) {
   assert(frames && globals && obj);
+  if (!strcmp(name,"getCause")) return 0;
   if (!strcmp(name,"old") || !strcmp(name,"modern")) { builders++; assert(!strcmp(name,legacy ? "old" : "modern")); }
   if (!strcmp(name,"setProgress")) assert(args[0] == 100 && args[1] == 100 && !args[2]);
   if (!strcmp(name,"notify")) { posted++; assert(args[0] == 42 && args[1]); }

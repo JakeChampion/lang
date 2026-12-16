@@ -1,0 +1,13 @@
+// Each call gives f an argument with one more level of array. The parameter
+// type of the last instance is over the depth limit, and so is the array
+// literal in the instance before it.
+function f[T](x: T[], n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return f([x], n - 1);
+}
+
+function main(): i32 {
+  return f([1], 3);
+}

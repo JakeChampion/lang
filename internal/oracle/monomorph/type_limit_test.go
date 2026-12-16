@@ -124,6 +124,24 @@ function main(): i32 { return f(1, 3); }
 	}
 }
 
+// A method that gives itself a larger receiver has the E106 at the receiver
+// of the last instance. The struct instance that the receiver holds has none.
+func TestPolymorphicRecursionThroughAReceiverReportsTheReceiver(t *testing.T) {
+	err := runMonomorph(t, `struct Box[T] { v: T }
+function (b: Box[T]) f(n: i32): i32 {
+  if (n == 0) { return 0; }
+  return Box { v: b }.f(n - 1);
+}
+function main(): i32 { return Box[i32] { v: 1 }.f(3); }
+`)
+	if got := codesOf(err); len(got) != 1 || got[0] != "E106" {
+		t.Fatalf("want one E106, got %v:\n%v", got, err)
+	}
+	if !strings.Contains(err.Error(), "2:11: type nests deeper than 64 levels") {
+		t.Errorf("want the diagnostic on the receiver, got:\n%s", err)
+	}
+}
+
 // A function that calls itself two times with two larger types has too many
 // instances to make. The first refused call stops the chain.
 func TestBranchingPolymorphicRecursionStops(t *testing.T) {

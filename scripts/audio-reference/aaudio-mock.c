@@ -79,6 +79,7 @@ void AAudioStreamBuilder_delete(void) { abort(); }
 void AAudioStream_requestStart(void) { abort(); }
 void AAudioStream_requestStop(void) { abort(); }
 void AAudioStream_close(void) { abort(); }
+void AAudioStream_getState(void) { abort(); }
 void AAudioStream_read(void) { abort(); }
 void AAudioStream_write(void) { abort(); }
 void AAudioStream_getSampleRate(void) { abort(); }
