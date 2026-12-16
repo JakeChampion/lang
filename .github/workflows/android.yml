@@ -154,6 +154,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
           sha256sum bin/fern build/android-stopwatch/fern-audiotest.apk > build/android-stopwatch/audio-build.sha256
           ./bin/fern -apk build/android-stopwatch/fern-audiodevice.apk -apk-package dev.fern.audiodevice -apk-min-sdk 28 tests/android/audio/sustained_app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-soundcheck.apk -apk-package dev.fern.soundcheck -apk-label "Fern sound check" -apk-min-sdk 28 tests/android/audio/sustained_screen.fern
           ./bin/fern -apk build/android-stopwatch/fern-videotest.apk -apk-package dev.fern.videotest -apk-label "Fern Video Test" -apk-min-sdk 29 -apk-permission READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-debuggable tests/android/video/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-latencytest.apk -apk-package dev.fern.latencytest -apk-min-sdk 29 tests/android/video/latency_app.fern
           ./bin/fern -apk build/android-stopwatch/fern-latencycheck.apk -apk-package dev.fern.latencycheck -apk-min-sdk 29 tests/android/video/latency_screen.fern
@@ -237,6 +238,7 @@ jobs:
             build/android-stopwatch/dexer.dex
             build/android-stopwatch/fern-audiotest.apk
             build/android-stopwatch/fern-audiodevice.apk
+            build/android-stopwatch/fern-soundcheck.apk
             build/android-stopwatch/audio-build.sha256
             build/android-stopwatch/fern-videotest.apk
             build/android-stopwatch/fern-playertest.apk
