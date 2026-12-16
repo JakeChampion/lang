@@ -3735,7 +3735,7 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
+		if p.armSeparator() {
 			continue
 		}
 		break
@@ -3746,6 +3746,20 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 	m.Arms = flatStmtArms(raw)
 	p.accept(lexer.Punct, ";")
 	return m, nil
+}
+
+// armSeparator reads the "," after a match arm. A missing "," before
+// another arm is an error, and the arms that follow it still parse.
+func (p *parser) armSeparator() bool {
+	if _, ok := p.accept(lexer.Punct, ","); ok {
+		return true
+	}
+	if p.match(lexer.Punct, "}") || p.match(lexer.EOF, "") {
+		return false
+	}
+	t := p.peek()
+	p.errors = append(p.errors, p.errorfCode(t.Pos, "P001", "expected \",\" between match arms, got %s", tokenDesc(t)))
+	return true
 }
 
 func flatStmtArms(raw []stmtRawArm) []*ast.MatchArm {
@@ -4342,7 +4356,7 @@ func (p *parser) parseMatchExpr() (ast.Expr, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
+		if p.armSeparator() {
 			continue
 		}
 		break
