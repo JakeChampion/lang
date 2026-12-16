@@ -89,6 +89,8 @@ The trackpad mode also has a drag, a scroll and a view that follows:
   secondary button at the pointer.
 - The view moves to keep the pointer in the window.
 
+The app does not keep the view or the pointer mode for the next start.
+
 ## Hosts on the local network
 
 With no `invite` and no `host` extra, the app asks the local network for
@@ -141,11 +143,9 @@ it.
 - The host for Linux keeps the keys of its clients in memory only. After
   it starts again, the app must pair again.
 - The app has no middle button. In the touch mode, one finger that moves
-  more than 16 pixels always holds the primary button down. The pointer
-  moves with no button down in the trackpad mode only.
-- In the touch mode, only two fingers move a view with zoom. The view
-  does not follow a drag to the edge of the window.
-- The app does not keep the view or the pointer mode for the next start.
+  more than 16 pixels always holds the primary button down.
+- In the touch mode, the view does not follow a drag to the edge of the
+  window: only two fingers move a view with zoom.
 - The keyboard of the phone sends one Backspace for each Unicode scalar
   value that it removes. On the host, one Backspace can remove an emoji of
   more than one scalar value, such as a flag.
