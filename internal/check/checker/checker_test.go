@@ -1330,6 +1330,28 @@ func TestGenericCallReadsAnOpenCallLocalBeforeItsTypedUse(t *testing.T) {
 	}
 }
 
+// A type parameter of a function is a type in its body. A destination
+// that names one gives an open argument call its type (#20443).
+func TestOpenArgumentCallTakesATypeParameterOfTheEnclosingFunction(t *testing.T) {
+	for _, src := range []string{
+		"function made[V](): Two[V] { return of2(none()); }\n" +
+			"function main(): i32 { let p: Two[string] = made(); return p.v.len(); }",
+		"function kept[V](): Two[V] { let p: Two[V] = of2(none()); return p; }\n" +
+			"function main(): i32 { let p: Two[i32] = kept(); return p.v.len(); }",
+		"function deep[V](): V[][] { let a: V[][] = arr2(none()); return a; }\n" +
+			"function main(): i32 { let a: u8[][] = deep(); return a.len(); }",
+		"function made[V](): Two[V] { return of2(none()); }\n" +
+			"function outer[W](): Two[W] { return made(); }\n" +
+			"function main(): i32 { let p: Two[i64] = outer(); return p.v.len(); }",
+		"function made[T](): Two[T] { return of2(none()); }\n" +
+			"function main(): i32 { let p: Two[string] = made(); return p.v.len(); }",
+	} {
+		if err := checkTwice(t, openCallLocalDecls+src); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).
