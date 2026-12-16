@@ -44431,7 +44431,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         }
         let sibling = sibling_dest(ta, a.elements, t_unknown("no destination"), s);
         if (!is_unknown(sibling)) {
-          na = stamped_elements(na, sibling, s);
+          na = stamped_elements(na, settled_literal_parts(sibling), s);
         }
       }
       return unsettled(settle_array_literals(ast.ExprArray { ...a, elements: na }, s));
