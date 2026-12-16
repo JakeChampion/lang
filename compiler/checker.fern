@@ -5678,21 +5678,23 @@ function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 }
 
 // direct_open_call is true when e is a generic call that leaves a type
-// parameter open and no argument of e holds an open call. A typed value of a
-// join settles only such a call.
+// parameter open and no argument of e holds an open call, or a method call on
+// such a call. A typed value of a join settles only such a call.
 function direct_open_call(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if (!open_call_type(e, s).1) {
-    return false;
-  }
   for arg in c.args {
     if (open_join_value(arg, check_expr(arg, s), s)) {
       return false;
     }
   }
-  return true;
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprCall(_) = fa.obj {
+      return open_call(check_expr(fa.obj, s)) && direct_open_call(fa.obj, s);
+    }
+  }
+  return open_call_type(e, s).1;
 }
 
 // typed_join_value is true when the value e of a join has a type of its own:
@@ -9389,7 +9391,9 @@ function generic_vecs(fd: ast.FuncDecl, tps: string[], tn: TypeNames): string[] 
     spellings = spellings.append(p.type_name);
   }
   for sp in spellings {
-    out = vecs_in_ref(parser.parse_type_ref(sp), tps, tn, out);
+    if (sp.contains("Vec[")) {
+      out = vecs_in_ref(parser.parse_type_ref(sp), tps, tn, out);
+    }
   }
   return out;
 }
@@ -44206,6 +44210,15 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     }
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
   }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprCall(_) = fa.obj {
+      let receiver = check_expr(fa.obj, s);
+      if (open_call(receiver)) {
+        let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, receiver, dest, s), s);
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
+      }
+    }
+  }
   if (!open_call_type(e, s).1) {
     return e;
   }
@@ -49195,7 +49208,8 @@ function lit_open_join_want(es: ast.Expr[], s: Scope, poly: boolean): typeinfo.T
       open = true;
     } else if (is_unknown(typed)) {
       let t = check_expr(e, s);
-      if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !holds_poly_literal(t))) {
+      let untyped = holds_poly_literal(t) || lit_tree(e, s, []).0;
+      if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !untyped)) {
         typed = t;
       }
     }
@@ -53465,12 +53479,29 @@ function lit_struct_tags(st: LitInfer): (LitBindingSite[], string[]) {
 // tags of the rewrites.
 function open_rewrites(st: LitInfer, own keys: LitBindingSite[], own tags: string[]): (LitBindingSite[], string[]) {
   for oi in 0..st.okeys.len() {
-    if (!is_unknown(st.ofills[oi])) {
+    let filled = !is_unknown(st.ofills[oi]) || lit_id(st.ofills[oi]) >= 0;
+    if (filled && !lit_default_fills_call(st, oi)) {
       keys = keys.append(st.okeys[oi]);
       tags = tags.append(open_spelling(lit_typed_type(st.ofills[oi], st, false)));
     }
   }
   return (keys, tags);
+}
+
+// lit_default_fills_call is true when open local k holds a generic call and
+// a literal default gives a part of its fill. A literal default does not
+// settle a type parameter of a call, so the local keeps its E040.
+function lit_default_fills_call(st: LitInfer, k: i32): boolean {
+  return holds_default_literal(st.ofills[k], st) && open_call_type(st.oinits[k], st.oscopes[k]).1;
+}
+
+function holds_default_literal(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  if (k >= 0) {
+    let w = st.width[lit_find(st, k)];
+    return w == LIT_OPEN_WIDTH || is_poly_float(st.width_types[w]);
+  }
+  return typeinfo.any_child(t, (c: typeinfo.Type): boolean => holds_default_literal(c, st));
 }
 
 function lit_rewrites(st: LitInfer): LitRewrite {

@@ -1,1 +1,1 @@
-at most one `_` placeholder in a piped call
+main.fern:7:17: error[P004]: at most one `_` placeholder in a piped call
