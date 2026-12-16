@@ -60,3 +60,28 @@ func TestSelfHostCheckOfANestedGenericLiteralIsFast(t *testing.T) {
 		t.Errorf("want a clean check, got %v:\n%s", err, out)
 	}
 }
+
+// The literal pass walks each level of nested block values one time. A nest
+// of 14 levels, each with a local around the next level, took 35 seconds when
+// each level walked the level below it in each route that it tried.
+func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
+	const depth = 14
+	value := "[1]"
+	for i := 0; i < depth; i++ {
+		value = "if (c > 0) { let q = 1; let z = " + value + "; z } else { [5] }"
+	}
+	src := filepath.Join(t.TempDir(), "main.fern")
+	body := "function main(): void {\n  let c = 1;\n  let x = " + value + ";\n  print(x.len());\n}\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	start := time.Now()
+	out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the check took %v", took)
+	}
+	if err != nil || len(out) > 0 {
+		t.Errorf("want a clean check, got %v:\n%s", err, out)
+	}
+}
