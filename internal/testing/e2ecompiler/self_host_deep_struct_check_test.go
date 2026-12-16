@@ -62,27 +62,46 @@ func TestSelfHostCheckOfANestedGenericLiteralIsFast(t *testing.T) {
 	}
 }
 
-// The literal pass walks each level of nested block values one time. A nest
-// of 14 levels, each with a local around the next level, took 35 seconds when
-// each level walked the level below it in each route that it tried.
+// The literal pass walks each level of nested block values one time. Each
+// case took more than 20 seconds when each level walked the level below it
+// once for each route that it tried. A tail that is a local of a settled type
+// failed two routes after their walks.
 func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
-	const depth = 14
-	value := "[1]"
-	for i := 0; i < depth; i++ {
-		value = "if (c > 0) { let q = 1; let z = " + value + "; z } else { [5] }"
-	}
-	src := filepath.Join(t.TempDir(), "main.fern")
-	body := "function main(): void {\n  let c = 1;\n  let x = " + value + ";\n  print(x.len());\n}\n"
-	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name, inner, arm string
+		depth            int
+		nestInElse       bool
+	}{
+		{"literal tail", "[1]", "[5]", 14, false},
+		{"settled call", "arr[i32](1)", "[5]", 20, false},
+		{"settled call in the else arm", "arr[i32](1)", "[5]", 20, true},
+		{"settled locals", "arr[i32](1)", "let w: i32[] = [5]; w", 13, false},
 	}
 	cli := buildSelfHostCLI(t)
-	start := time.Now()
-	out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
-	if took := time.Since(start); took > 10*time.Second {
-		t.Errorf("the check took %v", took)
-	}
-	if err != nil || len(out) > 0 {
-		t.Errorf("want a clean check, got %v:\n%s", err, out)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			value := tc.inner
+			for i := 0; i < tc.depth; i++ {
+				nest := "let q = 1; let z = " + value + "; z"
+				if tc.nestInElse {
+					value = "if (c > 0) { " + tc.arm + " } else { " + nest + " }"
+				} else {
+					value = "if (c > 0) { " + nest + " } else { " + tc.arm + " }"
+				}
+			}
+			src := filepath.Join(t.TempDir(), "main.fern")
+			body := "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction main(): void {\n  let c = 1;\n  let x = " + value + ";\n  print(x.len());\n}\n"
+			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+			if took := time.Since(start); took > 10*time.Second {
+				t.Errorf("the check took %v", took)
+			}
+			if err != nil || len(out) > 0 {
+				t.Errorf("want a clean check, got %v:\n%s", err, out)
+			}
+		})
 	}
 }

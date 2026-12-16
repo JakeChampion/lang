@@ -46880,7 +46880,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -48479,7 +48479,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
       if (c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
         return (false, [], st);
       }
-      if (value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_composite_stores(lm, lit_typed_scope(s, st))) || arm_tail_never_seeds(lm.body)) {
+      if (value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_composite_stores(lm, lit_typed_scope(s, st)))) {
         return (false, [], st);
       }
       let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
@@ -48726,52 +48726,58 @@ function lit_body_yields_float(body: ast.Stmt[]): boolean {
 
 // The literal arms of a branch body: 0 when it leaves, -1 when an arm yields
 // something else.
-// arm_tail_never_seeds is true when an arm that lit_arms walks yields an
-// array, tuple or struct literal. Such an arm fails lit_arms, so the walk of
-// the arms can be skipped.
-function arm_tail_never_seeds(body: ast.Stmt[]): boolean {
-  if (!mx_branch_yields(body)) {
+// lit_walk_value walks the arms of the value block e one time, before the
+// routes of its let. It walks their statements, conditions and guards, and
+// records the scope at each tail. A route then reads only the tails, so a
+// nested value block is not walked again by each route. A body with a hidden
+// value local, or with statements before an `if` or `match` tail, is not
+// walked here.
+function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return st;
+  };
+  if (!parser.is_value_block(c) || !lit_walkable(lm.body)) {
+    return st;
+  }
+  let (out, ok) = lit_walk_arms(lm.body, lambda_body_scope(lm, s), st);
+  if (!ok) {
+    return st;
+  }
+  return LitInfer { ...out, walks: out.walks.append(lit_first_tail_at(lm.body)), walk_first: out.walk_first.append(st.parent.len()) };
+}
+
+function lit_walkable(body: ast.Stmt[]): boolean {
+  if (body.len() == 0 || value_local_body(body) || !mx_branch_yields(body)) {
     return false;
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
-    return tail_never_seeds(r.value);
+    return lit_tail_at(r) != 0;
+  }
+  if (body.len() > 1) {
+    return false;
   }
   if let ast.StmtIf(f) = last {
-    return arm_tail_never_seeds(f.then_body) || arm_tail_never_seeds(f.else_body);
+    return lit_walkable(f.then_body) && lit_walkable(f.else_body);
   }
   if let ast.StmtMatch(m) = last {
+    if (m.arms.len() == 0) {
+      return false;
+    }
     for arm in m.arms {
-      if (arm_tail_never_seeds(arm.body)) {
-        return true;
+      if (!lit_walkable(arm.body)) {
+        return false;
       }
     }
+    return true;
   }
   return false;
 }
 
-function tail_never_seeds(e: ast.Expr): boolean {
-  if let ast.ExprArray(_) = e {
-    return true;
-  }
-  if let ast.ExprTuple(_) = e {
-    return true;
-  }
-  if let ast.ExprStructLit(_) = e {
-    return true;
-  }
-  if let ast.ExprCall(c) = e {
-    if let ast.ExprLambda(lm) = c.callee {
-      return arm_tail_never_seeds(lm.body);
-    }
-  }
-  return false;
-}
-
-function lit_arms(body: ast.Stmt[], s: Scope, ids: i32[], st: LitInfer): (i32, i32[], LitInfer) {
-  if (!mx_branch_yields(body)) {
-    return (0, ids, lit_stmts(body, s, st));
-  }
+function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boolean) {
   let cur = s;
   let out = st;
   let last = body.len() - 1;
@@ -48780,16 +48786,174 @@ function lit_arms(body: ast.Stmt[], s: Scope, ids: i32[], st: LitInfer): (i32, i
     cur = ns;
     out = nst;
   }
+  if let ast.StmtReturn(r) = body[last] {
+    if (lit_tail_index(r, out) >= 0) {
+      return (st, false);
+    }
+    let recorded = LitInfer { ...out, tails: out.tails.append(lit_tail_at(r)), tail_scopes: out.tail_scopes.append(cur) };
+    return (lit_walk_value(r.value, cur, recorded), true);
+  }
+  if let ast.StmtIf(f) = body[last] {
+    let (a, aok) = lit_walk_arms(f.then_body, cur, lit_expr(f.cond, cur, out));
+    if (!aok) {
+      return (st, false);
+    }
+    let (b, bok) = lit_walk_arms(f.else_body, cur, a);
+    if (!bok) {
+      return (st, false);
+    }
+    return (b, true);
+  }
+  let ast.StmtMatch(m) = body[last] else {
+    return (st, false);
+  };
+  let (whole, mst) = lit_scrutinee(m.scrutinee, cur, out);
+  for arm in m.arms {
+    let asc = annotate_arm_scope(arm, cur, whole);
+    if (arm.has_guard) {
+      mst = lit_expr(arm.guard, asc, mst);
+    }
+    let (next, ok) = lit_walk_arms(arm.body, asc, mst);
+    if (!ok) {
+      return (st, false);
+    }
+    mst = next;
+  }
+  return (mst, true);
+}
+
+// A desugared `return` has no position, so a tail takes the position of its
+// value.
+function lit_tail_at(r: ast.StmtReturn): i64 {
+  return source_position(expr_line(r.value), expr_col(r.value));
+}
+
+function lit_first_tail_at(body: ast.Stmt[]): i64 {
+  if (body.len() == 0) {
+    return 0;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return lit_tail_at(r);
+  }
+  if let ast.StmtIf(f) = last {
+    return lit_first_tail_at(f.then_body);
+  }
+  if let ast.StmtMatch(m) = last {
+    if (m.arms.len() > 0) {
+      return lit_first_tail_at(m.arms[0].body);
+    }
+  }
+  return 0;
+}
+
+function lit_tail_index(r: ast.StmtReturn, st: LitInfer): i32 {
+  let at = lit_tail_at(r);
+  if (at == 0) {
+    return -1;
+  }
+  for i in 0..st.tails.len() {
+    if (st.tails[i] == at) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// lit_tail_scope is the scope at the tail r that lit_walk_value recorded, with
+// the block result type of s. It is s when r was not walked.
+function lit_tail_scope(r: ast.StmtReturn, s: Scope, st: LitInfer): Scope {
+  let i = lit_tail_index(r, st);
+  if (i < 0) {
+    return s;
+  }
+  return st.tail_scopes[i].with_block_ret(s.ret_type);
+}
+
+// lit_body_walked is true when lit_walk_value walked the arms of body. The
+// walk records each tail, so the first tail tells.
+function lit_body_walked(body: ast.Stmt[], st: LitInfer): boolean {
+  if (body.len() == 0) {
+    return false;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return lit_tail_index(r, st) >= 0;
+  }
+  if let ast.StmtIf(f) = last {
+    return lit_body_walked(f.then_body, st);
+  }
+  if let ast.StmtMatch(m) = last {
+    return lit_match_walked(m, st);
+  }
+  return false;
+}
+
+function lit_match_walked(m: ast.StmtMatch, st: LitInfer): boolean {
+  return m.arms.len() > 0 && lit_body_walked(m.arms[0].body, st);
+}
+
+function lit_walked_cond(cond: ast.Expr, walked: boolean, s: Scope, st: LitInfer): LitInfer {
+  if (walked) {
+    return st;
+  }
+  return lit_expr(cond, s, st);
+}
+
+function lit_walked_scrutinee(m: ast.StmtMatch, walked: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
+  if (walked) {
+    return (t_unknown("walked"), st);
+  }
+  return lit_scrutinee(m.scrutinee, s, st);
+}
+
+// A walked arm takes the scope of its tail from the walk.
+function lit_walked_arm_scope(arm: ast.MatchArm, walked: boolean, s: Scope, whole: typeinfo.Type): Scope {
+  if (walked) {
+    return s;
+  }
+  return annotate_arm_scope(arm, s, whole);
+}
+
+// lit_walk_first is the count of literal ids before the walk of the arms of
+// lm: the ids that the value does not own. A walk takes the position of its
+// first tail.
+function lit_walk_first(lm: ast.ExprLambda, st: LitInfer): i32 {
+  let at = lit_first_tail_at(lm.body);
+  for i in 0..st.walks.len() {
+    if (st.walks[i] == at) {
+      return st.walk_first[i];
+    }
+  }
+  return st.parent.len();
+}
+
+function lit_arms(body: ast.Stmt[], s: Scope, ids: i32[], st: LitInfer): (i32, i32[], LitInfer) {
+  if (!mx_branch_yields(body)) {
+    return (0, ids, lit_stmts(body, s, st));
+  }
+  let walked = lit_body_walked(body, st);
+  let cur = s;
+  let out = st;
+  let last = body.len() - 1;
+  for i in 0..last {
+    if (walked) {
+      break;
+    }
+    let (ns, nst) = lit_stmt(body[i], cur, out);
+    cur = ns;
+    out = nst;
+  }
   match (body[last]) {
     ast.StmtReturn(r) => {
-      let (seed, rids, rst) = lit_seed(r.value, cur, out);
+      let (seed, rids, rst) = lit_seed(r.value, lit_tail_scope(r, cur, out), out);
       if (seed) {
         return (1, util.append_all(ids, rids), rst);
       }
       return (-1, ids, out);
     },
     ast.StmtIf(f) => {
-      let (a, aids, tst) = lit_arms(f.then_body, cur, ids, lit_expr(f.cond, cur, out));
+      let (a, aids, tst) = lit_arms(f.then_body, cur, ids, lit_walked_cond(f.cond, walked, cur, out));
       if (a < 0) {
         return (a, aids, tst);
       }
@@ -48806,12 +48970,13 @@ function lit_arms(body: ast.Stmt[], s: Scope, ids: i32[], st: LitInfer): (i32, i
 }
 
 function lit_match_arms(m: ast.StmtMatch, s: Scope, ids: i32[], st: LitInfer): (i32, i32[], LitInfer) {
-  let (whole, out) = lit_scrutinee(m.scrutinee, s, st);
+  let walked = lit_match_walked(m, st);
+  let (whole, out) = lit_walked_scrutinee(m, walked, s, st);
   let n = 0;
   let kids = ids;
   for arm in m.arms {
-    let asc = annotate_arm_scope(arm, s, whole);
-    if (arm.has_guard) {
+    let asc = lit_walked_arm_scope(arm, walked, s, whole);
+    if (arm.has_guard && !walked) {
       out = lit_expr(arm.guard, asc, out);
     }
     let (k, nids, nst) = lit_arms(arm.body, asc, kids, out);
@@ -51148,7 +51313,11 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     want = lit_kept_float_parts(want, fwant);
   }
   let last = vb.body.len() - 1;
+  let walked = lit_body_walked(vb.body, out);
   for i in 0..last {
+    if (walked) {
+      break;
+    }
     let (ns, nst) = lit_stmt(vb.body[i], cur, out);
     cur = ns;
     out = nst;
@@ -51157,7 +51326,8 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     return out;
   }
   if let ast.StmtReturn(r) = vb.body[last] {
-    return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), cur, lit_float_demand(r.value, fwant, cur, out));
+    let tail = lit_tail_scope(r, cur, out);
+    return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), tail, lit_float_demand(r.value, fwant, tail, out));
   }
   if (lit_type_has_float(fwant)) {
     out = lit_float_leaves([vb.body[last]], fwant, cur, out);
@@ -51365,15 +51535,16 @@ function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope,
 
 function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.StmtIf(f) = stmt {
-    st = lit_expr(f.cond, s, st);
+    st = lit_walked_cond(f.cond, lit_body_walked(f.then_body, st), s, st);
     return lit_value_body(f.else_body, want, fwant, s, lit_value_body(f.then_body, want, fwant, s, st));
   }
   if let ast.StmtMatch(m) = stmt {
-    let (whole, sst) = lit_scrutinee(m.scrutinee, s, st);
+    let walked = lit_match_walked(m, st);
+    let (whole, sst) = lit_walked_scrutinee(m, walked, s, st);
     st = sst;
     for arm in m.arms {
-      let cur = annotate_arm_scope(arm, s, whole);
-      if (arm.has_guard) {
+      let cur = lit_walked_arm_scope(arm, walked, s, whole);
+      if (arm.has_guard && !walked) {
         st = lit_expr(arm.guard, cur, st);
       }
       st = lit_value_body(arm.body, want, fwant, cur, st);
@@ -51385,22 +51556,26 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.T
 }
 
 function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, fwant: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let walked = lit_body_walked(body, st);
   let cur = s;
   let i = 0;
   while (i + 1 < body.len()) {
-    let (next, out) = lit_stmt(body[i], cur, st);
-    cur = next;
-    st = out;
+    if (!walked) {
+      let (next, out) = lit_stmt(body[i], cur, st);
+      cur = next;
+      st = out;
+    }
     i += 1;
   }
   if (body.len() == 0) {
     return st;
   }
   if let ast.StmtReturn(r) = body[i] {
+    let tail = lit_tail_scope(r, cur, st);
     if let Some(inner) = nested_branch_value(r.value) {
-      return lit_value_body(inner.body, want, fwant, lambda_body_scope(inner, cur), st);
+      return lit_value_body(inner.body, want, fwant, lambda_body_scope(inner, tail), st);
     }
-    return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), cur, lit_float_demand(r.value, fwant, cur, st));
+    return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), tail, lit_float_demand(r.value, fwant, tail, st));
   }
   return lit_value_branch(body[i], want, fwant, cur, st);
 }
@@ -51511,15 +51686,19 @@ function lit_float_body(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: Lit
   if (body.len() == 0) {
     return st;
   }
+  let walked = lit_body_walked(body, st);
   let cur = s;
   for i in 0..body.len() - 1 {
+    if (walked) {
+      break;
+    }
     let (next, out) = lit_stmt(body[i], cur, st);
     cur = next;
     st = out;
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
-    return lit_float_demand(r.value, want, cur, st);
+    return lit_float_demand(r.value, want, lit_tail_scope(r, cur, st), st);
   }
   if let ast.StmtIf(f) = last {
     return lit_float_body(f.else_body, want, cur, lit_float_body(f.then_body, want, cur, st));
@@ -52129,7 +52308,7 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     out = lit_type_link(whole, types[i], out);
     whole = lit_open_settled(lit_bound_args(whole, types[i]), types[i]);
   }
-  if (lit_free(whole) || lit_local_kind_mixed(types, st.parent.len(), walked, out)) {
+  if (lit_free(whole) || lit_local_kind_mixed(types, lit_walk_first(lm, st), walked, out)) {
     return (none, st, false);
   }
   return (whole, out, true);
@@ -52465,16 +52644,20 @@ function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], 
   if (!mx_branch_yields(body)) {
     return (types, st, false);
   }
+  let walked = lit_body_walked(body, st);
   let cur = s;
   let out = st;
   let last = body.len() - 1;
   for i in 0..last {
+    if (walked) {
+      break;
+    }
     let (ns, nst) = lit_stmt(body[i], cur, out);
     cur = ns;
     out = nst;
   }
   if let ast.StmtReturn(r) = body[last] {
-    return lit_composite_value(r.value, cur, types, st, out);
+    return lit_composite_value(r.value, lit_tail_scope(r, cur, out), types, st, out);
   }
   if let ast.StmtAssign(a) = body[last] {
     if (parser.is_value_local_name(a.target)) {
@@ -52482,7 +52665,7 @@ function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], 
     }
   }
   if let ast.StmtIf(f) = body[last] {
-    let (a, ast_, aok) = lit_composite_arms(f.then_body, cur, types, lit_expr(f.cond, cur, out));
+    let (a, ast_, aok) = lit_composite_arms(f.then_body, cur, types, lit_walked_cond(f.cond, walked, cur, out));
     if (!aok) {
       return (types, st, false);
     }
@@ -52491,11 +52674,11 @@ function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], 
   let ast.StmtMatch(m) = body[last] else {
     return (types, st, false);
   };
-  let (whole, mst) = lit_scrutinee(m.scrutinee, cur, out);
+  let (whole, mst) = lit_walked_scrutinee(m, walked, cur, out);
   let acc = types;
   for arm in m.arms {
-    let asc = annotate_arm_scope(arm, cur, whole);
-    if (arm.has_guard) {
+    let asc = lit_walked_arm_scope(arm, walked, cur, whole);
+    if (arm.has_guard && !walked) {
       mst = lit_expr(arm.guard, asc, mst);
     }
     let (more, nst, ok) = lit_composite_arms(arm.body, asc, acc, mst);
@@ -53085,7 +53268,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
       }
-      let (seed, ids, sst) = lit_seed(v.init, s, st);
+      // Only the routes that walk the arms read wst. The others read st.
+      let wst = lit_walk_value(v.init, s, st);
+      let (seed, ids, sst) = lit_seed(v.init, s, wst);
       let open_composite = open_composite_init(v.init, s);
       let open_join = holds_open_element(v.init, s);
       if (!seed || open_join) {
@@ -53126,13 +53311,13 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, lit_struct_marker(ss, own_ids)), sst);
           }
         }
-        let (vt, vst, branches) = lit_value_composite(v.init, s, st);
+        let (vt, vst, branches) = lit_value_composite(v.init, s, wst);
         if (branches && !lit_args_bound(vt) && union_type(vt)) {
           let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
           return (s.bind(v.name, marked), open_state);
         }
         if (!open_composite && !open_join && (lit_composite(v.init) || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s))) {
-          let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, st);
+          let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
           }
@@ -53147,12 +53332,12 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           open_type = call_type;
         }
         if (open_call || holds_open_enum(open_type, s)) {
-          let ost = lit_expr(v.init, s, st);
+          let ost = lit_expr(v.init, s, wst);
           let k = ost.okeys.len();
           let holes = literal_holes(v.init, open_type, s);
           return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(holes), ofills: ost.ofills.append(t_unknown("open")), oparts: ost.oparts.append(holes), oinits: ost.oinits.append(v.init), oscopes: ost.oscopes.append(s) });
         }
-        let inferred = lit_init(v.init, s, st);
+        let inferred = lit_init(v.init, s, wst);
         if (ast.var_binds_itself(v)) {
           return (bind_stmt(stmt, s), inferred);
         }
@@ -54292,7 +54477,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
