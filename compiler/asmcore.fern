@@ -121,6 +121,13 @@ pub struct EmitState {
   capture: usize,
   missed: usize,
   recs: usize,
+  // The slow paths of the function in emission. They go after its body, so
+  // the fast paths fall through. cold_home is the sink of the body.
+  cold_out: usize,
+  cold_recs: usize,
+  cold_home: usize,
+  cold_in: boolean,
+  cold_dw: i64,
   nlab: i32,
   rt_lower: (parser.Module) => physicalbody.Lowered,
   runtime_units: RuntimeUnits,
@@ -696,6 +703,11 @@ pub function new_state(): EmitState {
     missed: 0 as usize,
     nlab: 0,
     recs: 0 as usize,
+    cold_out: 0 as usize,
+    cold_recs: 0 as usize,
+    cold_home: 0 as usize,
+    cold_in: false,
+    cold_dw: 0,
     rt_lower: no_rt_lower,
     runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
     runtime_target: "arm64-linux",
@@ -1056,6 +1068,66 @@ pub function (s: EmitState) out_pos(): i32 {
     return -1;
   }
   return buf_len(s.out);
+}
+
+// Opens the slow-path section of a function. The body writes to the sink
+// that is current now.
+pub function (s: EmitState) cold_open(): EmitState {
+  let recs = 0 as usize;
+  if (s.records()) {
+    recs = buf_new(256);
+  }
+  return EmitState { ...s, cold_out: buf_new(1024), cold_recs: recs, cold_home: s.capture, cold_in: false };
+}
+
+// Writes the slow paths after the body and closes the section.
+pub function (s: EmitState) cold_flush(): EmitState {
+  if (s.cold_out == 0 as usize) {
+    return s;
+  }
+  let text = buf_take(s.cold_out);
+  buf_free(s.cold_out);
+  if (s.cold_recs != 0 as usize) {
+    let recs = buf_take_bytes(s.cold_recs);
+    buf_free(s.cold_recs);
+    buf_push_bytes_range(s.recs, recs, 0, recs.len());
+  }
+  s = EmitState { ...s, cold_out: 0 as usize, cold_recs: 0 as usize, slot_load_at: -1 };
+  return s.write(text);
+}
+
+pub struct ColdStart { state: EmitState, moved: boolean }
+
+// Sends the writes to the slow-path section when the function has one and
+// the body sink is current. moved is false when the writes stay in line.
+pub function (s: EmitState) cold_begin(): ColdStart {
+  if (s.cold_out == 0 as usize || s.cold_in || s.capture != s.cold_home) {
+    return ColdStart { state: s, moved: false };
+  }
+  let main = s.dw_pos;
+  if (s.capture != 0 as usize) {
+    s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
+  } else {
+    s = EmitState { ...s, out: s.cold_out, cold_out: s.out, recs: s.cold_recs, cold_recs: s.recs };
+  }
+  s = EmitState { ...s, cold_in: true, cold_dw: main, slot_load_at: -1 };
+  if (main != 0) {
+    s = s.write(loc_row(s, (main >> 32) as i32, util.i32_to_string((main & 4294967295i64) as i32)) + "\n");
+  }
+  return ColdStart { state: s, moved: true };
+}
+
+// Ends the writes that cold_begin moved.
+pub function (s: EmitState) cold_end(moved: boolean): EmitState {
+  if (!moved) {
+    return s;
+  }
+  if (s.cold_home != 0 as usize) {
+    s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
+  } else {
+    s = EmitState { ...s, out: s.cold_out, cold_out: s.out, recs: s.cold_recs, cold_recs: s.recs };
+  }
+  return EmitState { ...s, cold_in: false, dw_pos: s.cold_dw, slot_load_at: -1 };
 }
 
 pub function (s: EmitState) take_text(): string {
