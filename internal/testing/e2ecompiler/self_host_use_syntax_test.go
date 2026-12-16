@@ -16,7 +16,7 @@ var useSyntaxCases = []struct{ name, src string }{
 	{"not-a-call", "function main(): i32 {\n  let g: i32 = 4;\n  use n <- g;\n  return n;\n}\n"},
 }
 
-var useDiagAt = regexp.MustCompile(`:(\d+):(\d+): error(?:\[P001\])?: (?:in fn '[^']*': )?(.*)`)
+var useDiagAt = regexp.MustCompile(`:(\d+):(\d+): error(?:\[P001\])?: (.*)`)
 
 func TestSelfHostUseSyntaxDiagnosticsX86_64(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)

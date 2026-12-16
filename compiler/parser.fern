@@ -814,6 +814,22 @@ function function_head(p: Par): boolean {
   return p.peek_keyword() == "function" || unsafe_function_head(p);
 }
 
+// skip_anonymous_function moves past the rest of a retired
+// `function (...) R { ... }` expression, so that recovery resumes after its body.
+function skip_anonymous_function(p: Par): Par {
+  while (!p.at_end() && p.peek_punct() != "{" && p.peek_punct() != ";" && p.peek_punct() != "}") {
+    if (p.peek_punct() == "(" && p.tables.closers[p.pos] >= 0) {
+      p = Par { ...p, pos: p.tables.closers[p.pos] + 1 };
+      continue;
+    }
+    p = p.advance();
+  }
+  if (p.peek_punct() == "{" && p.tables.closers[p.pos] >= 0) {
+    return Par { ...p, pos: p.tables.closers[p.pos] + 1 };
+  }
+  return p;
+}
+
 function skip_body_item(p: Par): Par {
   let q = p;
   let depth = 0;
@@ -857,30 +873,25 @@ pub function parse_fault(message: string): ast.Fault {
 }
 
 function coded_fault(code: string, message: string): ast.Fault {
-  return ast.Fault { mark: "", code: code, message: message, scoped: true };
-}
-
-// A fault of a function header. Its position names the function.
-function header_fault(code: string, message: string): ast.Fault {
-  return ast.Fault { mark: "", code: code, message: message, scoped: false };
+  return ast.Fault { mark: "", code: code, message: message };
 }
 
 // A declaration error. A trait body keeps these apart from its methods.
 pub const DECL_FAULT: string = "decl";
 
 function decl_fault(message: string): ast.Fault {
-  return ast.Fault { mark: DECL_FAULT, code: "P001", message: message, scoped: true };
+  return ast.Fault { mark: DECL_FAULT, code: "P001", message: message };
 }
 
 // A punctuation token where an expression must be.
 pub const PUNCT_FAULT: string = "punct";
 
 function punct_fault(text: string): ast.Fault {
-  return ast.Fault { mark: PUNCT_FAULT, code: "P001", message: "expected an expression, got \"" + text + "\"", scoped: true };
+  return ast.Fault { mark: PUNCT_FAULT, code: "P001", message: "expected an expression, got \"" + text + "\"" };
 }
 
 function lex_fault(e: lexer.TokError): ast.Fault {
-  return ast.Fault { mark: "", code: e.code, message: e.msg, scoped: false };
+  return coded_fault(e.code, e.msg);
 }
 
 function nest_fault(): ast.Fault {
@@ -2585,7 +2596,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
         return parse_postfix(p, astbuild.e_bool_at(x.name == "true", bline, bcol));
       }
       if (x.name == "function") {
-        return (astbuild.e_unknown_at(coded_fault("P006", "`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`"), p.peek_line(), p.peek_col()), p.advance());
+        return (astbuild.e_unknown_at(coded_fault("P006", "`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`"), p.peek_line(), p.peek_col()), skip_anonymous_function(p.advance()));
       }
       if (x.name == "match") {
         let mc = parse_match_expr(p);
@@ -7930,7 +7941,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
   let unbounded_tps: string[] = [];
   let all_tps: string[] = [];
   if (p.peek_punct() == "[") {
-    let refused = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, header_fault("P008", "a function's type parameters come after its name: write function name[T](...), or function (r: R) name[T](...) for a method"))) };
+    let refused = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, coded_fault("P008", "a function's type parameters come after its name: write function name[T](...), or function (r: R) name[T](...) for a method"))) };
     let (lead_tps, skipped) = parse_type_param_list(refused);
     p = skipped;
   }
@@ -7993,7 +8004,7 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
   }
   for tp in all_tps {
     if (util.has_str(recv_names, tp)) {
-      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_p, header_fault("P007", "the receiver introduces type parameter " + tp + ", so the method must not declare it again: write a bound for " + tp + " in the receiver type, as " + tp + ": Bound"))) };
+      p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_p, coded_fault("P007", "the receiver introduces type parameter " + tp + ", so the method must not declare it again: write a bound for " + tp + " in the receiver type, as " + tp + ": Bound"))) };
       break;
     }
   }

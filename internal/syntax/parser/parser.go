@@ -808,6 +808,22 @@ func (p *parser) skipParenthesized() {
 	}
 }
 
+// skipAnonymousFunction moves past a retired `function (...) R { ... }`
+// expression, so that recovery resumes after its body.
+func (p *parser) skipAnonymousFunction() {
+	p.advance()
+	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "{") && !p.match(lexer.Punct, ";") && !p.match(lexer.Punct, "}") {
+		if p.match(lexer.Punct, "(") {
+			p.skipParenthesized()
+			continue
+		}
+		p.advance()
+	}
+	if p.match(lexer.Punct, "{") {
+		p.skipBraced()
+	}
+}
+
 func (p *parser) syncToStmt() {
 	for !p.match(lexer.EOF, "") {
 		if p.match(lexer.Punct, ";") {
@@ -5760,8 +5776,10 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 		case "match":
 			return p.parseMatchExpr()
 		case "function":
-			return nil, p.errorfCode(t.Pos, "P006",
+			err := p.errorfCode(t.Pos, "P006",
 				"`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`")
+			p.skipAnonymousFunction()
+			return nil, err
 		}
 		if isTypeKeyword(t.Text) &&
 			p.i+1 < len(p.tokens) &&

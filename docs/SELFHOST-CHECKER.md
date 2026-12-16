@@ -116,8 +116,8 @@ Diagnostics carry a position where the node they are reported at has one:
 `dg_at(code, msg, line, col)` renders `line:col: error[E0XX]: …` exactly as the
 Go checker does, and `dg` is the positionless fallback for a fact derived from
 the decl tables rather than a node (7 sites against 167 positioned ones).
-Messages include the function name and both tags, e.g.
-`error[E002]: in fn 'main': returns i32 but expression has type Option[i32]`.
+Messages name both types, e.g.
+`error[E002]: return value: expected i32, got Option[i32]`.
 Tags are rendered back to friendly names for the message
 (`option:i32` → `Option[i32]`).
 

@@ -33,6 +33,9 @@ function main(): i32 { return g(function (x: i32): i32 { return x + 1; }); }`,
 		if got := firstCode(err); got != "P006" {
 			t.Errorf("want code P006, got %q: %v", got, err)
 		}
+		if es, ok := err.(diag.Errors); ok && len(es) != 1 {
+			t.Errorf("want only the P006, got %d faults: %v", len(es), err)
+		}
 		if !strings.Contains(err.Error(), "=>") {
 			t.Errorf("the diagnostic should name the arrow form that replaced it, got: %v", err)
 		}
