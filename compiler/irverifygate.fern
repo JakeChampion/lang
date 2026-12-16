@@ -13,7 +13,7 @@ import "./rcmemo";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, census: usize, memo: rcmemo.Memo, verify: boolean, certify: i32 }
+pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, stack: irverifystack.StackTable, census: usize, memo: rcmemo.Memo, verify: boolean, certify: i32 }
 
 pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, kinds, abis);
@@ -29,7 +29,7 @@ pub function gate_unreported(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable
   if (certify == 1 || certify == 3) {
     census = buf_new(256);
   }
-  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
+  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, stack: irverifystack.stack_table(kinds.pops), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
 }
 
 // External declarations keep their source arity when a unit has no lowered body.
@@ -100,7 +100,7 @@ pub function report(g: Gate): void {
 // structure pass reports also stops the stack pass, so that stop adds no problem.
 pub function verify_problems(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): irverify.Problem[] {
   let out = irverify.verify_fn(fn_name, ops, n_params, n_locals, g.sigs);
-  let sr = irverifystack.verify_stack_fn(fn_name, ops, g.kinds.pops);
+  let sr = irverifystack.verify_stack_fn(fn_name, ops, g.stack);
   if (sr.bail.len() > 0 && out.len() == 0) {
     out = out.append(irverify.Problem {
       fn_name: fn_name, op: 0, kind: "stack",
