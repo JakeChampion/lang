@@ -6923,6 +6923,26 @@ func TestUnusedCollectionResultE055(t *testing.T) {
 	}
 }
 
+// E055 is at the field access of the call, as E043 for the same call is.
+func TestUnusedCollectionResultColumn(t *testing.T) {
+	for _, src := range []string{
+		"function main(): i32 {\n  let a: i32[] = [1];\n  a.append(2);\n  return 0;\n}\n",
+		"import \"core/map\";\nfunction main(): i32 {\n  let m: Map[i32, i32] = Map { };\n  m.insert(1, 2);\n  return 0;\n}\n",
+	} {
+		err := checkSource(t, src)
+		ds := flattenErrors(err)
+		if len(ds) != 1 || firstErrCode(err) != "E055" {
+			t.Fatalf("want one E055, got: %v", err)
+		}
+		lines := strings.Split(src, "\n")
+		line := len(lines) - 3
+		pos := ds[0].(diag.Positioned).Position()
+		if pos.Line != line || pos.Col != strings.Index(lines[line-1], ".")+1 {
+			t.Errorf("E055 at %v, want the dot of line %d: %q", pos, line, lines[line-1])
+		}
+	}
+}
+
 func TestArrayElementImmutabilityE056(t *testing.T) {
 	err := checkSource(t, `function main(): i32 {
 	let a: i32[] = [1, 2, 3];

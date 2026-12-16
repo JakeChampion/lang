@@ -103,7 +103,7 @@ func TestSelfHostRequiredPunctGrammar(t *testing.T) {
 			t.Errorf("native on `%s`: want a P001, got (%v)\n%s", stmt, nerr, nout)
 			continue
 		}
-		want := regexp.MustCompile(`:` + m[1] + `: error\[P001\]: [^\n]*: ` + regexp.QuoteMeta(m[2]))
+		want := regexp.MustCompile(`:` + m[1] + `: error\[P001\]: ` + regexp.QuoteMeta(m[2]))
 		out, err := check(h.cli, src, h.stdlib)
 		if err == nil || !want.MatchString(out) {
 			t.Errorf("self-host on `%s`: want %q at %s as native reports, got (%v)\n%s", stmt, m[2], m[1], err, out)
@@ -117,7 +117,7 @@ func TestSelfHostRequiredPunctGrammar(t *testing.T) {
 	if out, err := check(h.native, src); err == nil || !strings.Contains(out, ":8:13: error: "+alwaysBinds) {
 		t.Errorf("native on a plain binding's else: got (%v)\n%s", err, out)
 	}
-	if out, err := check(h.cli, src, h.stdlib); err == nil || !strings.Contains(out, ":8:13: error[P001]: in fn 'main': "+alwaysBinds) {
+	if out, err := check(h.cli, src, h.stdlib); err == nil || !strings.Contains(out, ":8:13: error[P001]: "+alwaysBinds) {
 		t.Errorf("self-host on a plain binding's else: got (%v)\n%s", err, out)
 	}
 }
