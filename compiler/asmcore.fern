@@ -4616,17 +4616,11 @@ pub function assignable(want: Ty, got: Ty): boolean {
   return true;
 }
 
-function parse_unknown_error(where: string, f: ast.Fault, line: i32, col: i32): util.Diag {
-  let message = f.message;
-  if (f.scoped) {
-    message = where + ": " + message;
-  }
-  return util.Diag { related: [], length: 0, code: f.code, message: message, line: line, col: col, fix: None };
+function parse_unknown_error(f: ast.Fault, line: i32, col: i32): util.Diag {
+  return util.Diag { related: [], length: 0, code: f.code, message: f.message, line: line, col: col, fix: None };
 }
 
-struct UnkScan { where: string, errs: util.Diag[] }
-
-function unknown_error_stmt_at(st: ast.Stmt, own a: UnkScan): UnkScan {
+function unknown_error_stmt_at(st: ast.Stmt, own a: util.Diag[]): util.Diag[] {
   match (st) {
     ast.StmtReturn(_) => {
       return a;
@@ -4635,7 +4629,7 @@ function unknown_error_stmt_at(st: ast.Stmt, own a: UnkScan): UnkScan {
       if (u.fault.code.len() == 0) {
         return a;
       }
-      return UnkScan { ...a, errs: a.errs.append(parse_unknown_error(a.where, u.fault, u.line, u.col)) };
+      return a.append(parse_unknown_error(u.fault, u.line, u.col));
     },
     ast.StmtDefer(_) => {
       return a;
@@ -4670,7 +4664,7 @@ function unknown_error_stmt_at(st: ast.Stmt, own a: UnkScan): UnkScan {
   }
 }
 
-function unknown_error_expr_at(e: ast.Expr, own a: UnkScan): UnkScan {
+function unknown_error_expr_at(e: ast.Expr, own a: util.Diag[]): util.Diag[] {
   match (e) {
     ast.ExprBytes(_) => {
       return a;
@@ -4679,7 +4673,7 @@ function unknown_error_expr_at(e: ast.Expr, own a: UnkScan): UnkScan {
       if (u.fault.code.len() == 0) {
         return a;
       }
-      return UnkScan { ...a, errs: a.errs.append(parse_unknown_error(a.where, u.fault, u.line, u.col)) };
+      return a.append(parse_unknown_error(u.fault, u.line, u.col));
     },
     ast.ExprIdent(_) => {
       return a;
@@ -4735,37 +4729,26 @@ function unknown_error_expr_at(e: ast.Expr, own a: UnkScan): UnkScan {
   }
 }
 
-function unknown_errors_stmts(stmts: ast.Stmt[], where: string, errs: util.Diag[]): util.Diag[] {
-  let a = UnkScan { where: where, errs: errs };
+function unknown_errors_stmts(stmts: ast.Stmt[], errs: util.Diag[]): util.Diag[] {
   for st in stmts {
-    a = astwalk.fold_stmt_nodes(st, a, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
+    errs = astwalk.fold_stmt_nodes(st, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
   }
-  return a.errs;
-}
-
-function unknown_errors_expr(e: ast.Expr, where: string, errs: util.Diag[]): util.Diag[] {
-  let a = UnkScan { where: where, errs: errs };
-  a = astwalk.fold_expr_nodes(e, a, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
-  return a.errs;
+  return errs;
 }
 
 pub function parse_unknown_errors_module(mod: parser.Module): util.Diag[] {
   let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
-    let where = "in fn '" + mod.funcs[fi].name + "'";
-    if (mod.funcs[fi].name.len() == 0) {
-      where = "in malformed function declaration";
-    }
     let pi = 0;
     while (pi < mod.funcs[fi].params.len()) {
       if (mod.funcs[fi].params[pi].has_default) {
-        errs = unknown_errors_expr(mod.funcs[fi].params[pi].default_value, where, errs);
+        errs = astwalk.fold_expr_nodes(mod.funcs[fi].params[pi].default_value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
       }
       pi += 1;
     }
-    errs = unknown_errors_stmts(mod.funcs[fi].body, where, errs);
+    errs = unknown_errors_stmts(mod.funcs[fi].body, errs);
   }
-  return unknown_errors_stmts(mod.top_stmts, "at top level", errs);
+  return unknown_errors_stmts(mod.top_stmts, errs);
 }
 
 function display_is_dyn(label: string): boolean {
@@ -4784,7 +4767,7 @@ function display_named(label: string): boolean {
   return true;
 }
 
-function display_arg_errs(e: ast.Expr, fname: string, st: EmitState): util.Diag[] {
+function display_arg_errs(e: ast.Expr, st: EmitState): util.Diag[] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -4809,7 +4792,7 @@ function display_arg_errs(e: ast.Expr, fname: string, st: EmitState): util.Diag[
             return [util.Diag {
               length: 0,
               related: [],
-              code: "E038", message: "in fn '" + fname + "': argument 1 to \""
+              code: "E038", message: "argument 1 to \""
                 + id.name + "\": " + an
                 + " does not implement `Display` — "
                 + util.derive_hint(tn, "cmp.Display", "cmp.Display"),
@@ -4834,33 +4817,33 @@ pub function display_errs_module(mod: parser.Module, s: EmitState): util.Diag[] 
   let out: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
     let fd = mod.funcs[fi];
-    let ctx = DisplayCtx { st: s, fname: fd.name, diags: [] };
+    let ctx = DisplayCtx { st: s, diags: [] };
     for si in 0..fd.body.len() {
       ctx = astwalk.fold_stmt(fd.body[si], ctx, display_fold);
     }
     out = util.append_diags(out, ctx.diags);
   }
-  let tctx = DisplayCtx { st: s, fname: "main", diags: [] };
+  let tctx = DisplayCtx { st: s, diags: [] };
   for ti in 0..mod.top_stmts.len() {
     tctx = astwalk.fold_stmt(mod.top_stmts[ti], tctx, display_fold);
   }
   return util.append_diags(out, tctx.diags);
 }
 
-struct DisplayCtx { st: EmitState, fname: string, diags: util.Diag[] }
+struct DisplayCtx { st: EmitState, diags: util.Diag[] }
 
 function display_fold(e: ast.Expr, own acc: DisplayCtx): DisplayCtx {
-  let errs = display_arg_errs(e, acc.fname, acc.st);
+  let errs = display_arg_errs(e, acc.st);
   if (errs.len() == 0) {
     return acc;
   }
-  return DisplayCtx { st: acc.st, fname: acc.fname, diags: util.append_diags(acc.diags, errs) };
+  return DisplayCtx { st: acc.st, diags: util.append_diags(acc.diags, errs) };
 }
 
-pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): CheckCtx {
+pub function check_stmt(st: ast.Stmt, want: Ty, ctx: CheckCtx): CheckCtx {
   match (st) {
     ast.StmtExpr(ex) => {
-      return CheckCtx { st: ctx.st, diags: util.append_diags(ctx.diags, display_arg_errs(ex.value, fname, ctx.st)) };
+      return CheckCtx { st: ctx.st, diags: util.append_diags(ctx.diags, display_arg_errs(ex.value, ctx.st)) };
     },
     ast.StmtReturn(r) => {
       let got = infer_expr_type(r.value, ctx.st);
@@ -4870,8 +4853,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
           diags: ctx.diags.append(util.Diag {
             length: 0,
             related: [],
-            code: "E002", message: "in fn '" + fname
-              + "': return value: expected " + ty_friendly(want)
+            code: "E002", message: "return value: expected " + ty_friendly(want)
               + ", got " + ty_friendly(got),
             line: r.line, col: r.col,
             fix: None,
@@ -4895,8 +4877,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
             diags: ctx.diags.append(util.Diag {
               length: 0,
               related: [],
-              code: "E003", message: "in fn '" + fname
-                + "': variable \"" + v.name + "\": expected "
+              code: "E003", message: "variable \"" + v.name + "\": expected "
                 + ty_friendly(declared) + ", got "
                 + ty_friendly(got),
               line: v.line, col: v.col,
@@ -4916,8 +4897,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
           diags: ctx.diags.append(util.Diag {
             length: 0,
             related: [],
-            code: "E003", message: "in fn '" + fname
-              + "': variable \"" + a.target + "\": expected "
+            code: "E003", message: "variable \"" + a.target + "\": expected "
               + ty_friendly(tt) + ", got "
               + ty_friendly(got),
             line: a.line, col: a.col,
@@ -4928,11 +4908,11 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
       return ctx;
     },
     ast.StmtIf(f) => {
-      ctx = check_stmts(f.then_body, want, fname, ctx);
-      return check_stmts(f.else_body, want, fname, ctx);
+      ctx = check_stmts(f.then_body, want, ctx);
+      return check_stmts(f.else_body, want, ctx);
     },
     ast.StmtWhile(w) => {
-      return check_stmts(w.body, want, fname, ctx);
+      return check_stmts(w.body, want, ctx);
     },
     ast.StmtFor(fo) => {
       let it = infer_expr_type(fo.iter, ctx.st);
@@ -4953,7 +4933,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
         elem = ty_string();
       }
       ctx = CheckCtx { st: ctx.st.bind_local_typed(fo.var_name, elem), diags: ctx.diags };
-      return check_stmts(fo.body, want, fname, ctx);
+      return check_stmts(fo.body, want, ctx);
     },
     ast.StmtMatch(m) => {
       for ai in 0..m.arms.len() {
@@ -4986,7 +4966,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
           },
           ast.PatWildcard => {}
         }
-        actx = check_stmts(m.arms[ai].body, want, fname, actx);
+        actx = check_stmts(m.arms[ai].body, want, actx);
         ctx = CheckCtx { st: ctx.st, diags: actx.diags };
       }
       return ctx;
@@ -5048,9 +5028,9 @@ function bind_variant_payloads(pv: ast.PatVariant, st: EmitState): EmitState {
   return out;
 }
 
-pub function check_stmts(stmts: ast.Stmt[], want: Ty, fname: string, ctx: CheckCtx): CheckCtx {
+pub function check_stmts(stmts: ast.Stmt[], want: Ty, ctx: CheckCtx): CheckCtx {
   for i in 0..stmts.len() {
-    ctx = check_stmt(stmts[i], want, fname, ctx);
+    ctx = check_stmt(stmts[i], want, ctx);
   }
   return ctx;
 }
@@ -5065,7 +5045,7 @@ pub function check_func(fd: ast.FuncDecl, s: EmitState): util.Diag[] {
     s2 = s2.bind_local_typed(fd.params[pi].name, struct_local_tag(fd.params[pi].type_name, s2));
   }
   let ctx = CheckCtx { st: s2, diags: [] };
-  ctx = check_stmts(fd.body, want, fd.name, ctx);
+  ctx = check_stmts(fd.body, want, ctx);
   return ctx.diags;
 }
 
@@ -5121,7 +5101,7 @@ function map_chain_root_ctor(e: ast.Expr): string {
   }
 }
 
-function map_chain_check_expr(e: ast.Expr, fname: string, errs: util.Diag[]): util.Diag[] {
+function map_chain_check_expr(e: ast.Expr, errs: util.Diag[]): util.Diag[] {
   let out = errs;
   match (e) {
     ast.ExprCall(c) => {
@@ -5149,52 +5129,51 @@ function map_chain_check_expr(e: ast.Expr, fname: string, errs: util.Diag[]): ut
                 out = out.append(util.Diag {
                   length: 0,
                   related: [],
-                  code: "E038", message: "in fn '" + fname
-                    + "': '" + fa.field + "' key does not match the key kind of the"
+                  code: "E038", message: "'" + fa.field + "' key does not match the key kind of the"
                     + " unannotated " + mroot + "() chain it is called on — the"
                     + " ctor's key/value types are not inferable through a method"
                     + " chain; bind it first (let m: Map[K, V] = " + mroot + "(n))",
-                  line: 0, col: 0,
+                  line: fa.line, col: fa.col,
                   fix: None,
                 });
               }
             }
           }
-          out = map_chain_check_expr(fa.obj, fname, out);
+          out = map_chain_check_expr(fa.obj, out);
         },
         _ => {
-          out = map_chain_check_expr(c.callee, fname, out);
+          out = map_chain_check_expr(c.callee, out);
         }
       }
       let i = 0;
       while (i < c.args.len()) {
-        out = map_chain_check_expr(c.args[i], fname, out);
+        out = map_chain_check_expr(c.args[i], out);
         i += 1;
       }
       return out;
     },
     ast.ExprBinary(b) => {
-      return map_chain_check_expr(b.right, fname, map_chain_check_expr(b.left, fname, out));
+      return map_chain_check_expr(b.right, map_chain_check_expr(b.left, out));
     },
     ast.ExprUnary(u) => {
-      return map_chain_check_expr(u.operand, fname, out);
+      return map_chain_check_expr(u.operand, out);
     },
     ast.ExprIndex(ix) => {
-      return map_chain_check_expr(ix.index, fname, map_chain_check_expr(ix.array, fname, out));
+      return map_chain_check_expr(ix.index, map_chain_check_expr(ix.array, out));
     },
     ast.ExprSlice(sl) => {
-      return map_chain_check_expr(sl.end, fname, map_chain_check_expr(sl.start, fname, map_chain_check_expr(sl.array, fname, out)));
+      return map_chain_check_expr(sl.end, map_chain_check_expr(sl.start, map_chain_check_expr(sl.array, out)));
     },
     ast.ExprFieldAccess(fa2) => {
-      return map_chain_check_expr(fa2.obj, fname, out);
+      return map_chain_check_expr(fa2.obj, out);
     },
     ast.ExprStructLit(sl2) => {
       if (sl2.has_base) {
-        out = map_chain_check_expr(sl2.base, fname, out);
+        out = map_chain_check_expr(sl2.base, out);
       }
       let i = 0;
       while (i < sl2.field_values.len()) {
-        out = map_chain_check_expr(sl2.field_values[i], fname, out);
+        out = map_chain_check_expr(sl2.field_values[i], out);
         i += 1;
       }
       return out;
@@ -5202,14 +5181,14 @@ function map_chain_check_expr(e: ast.Expr, fname: string, errs: util.Diag[]): ut
     ast.ExprArray(a) => {
       let i = 0;
       while (i < a.elements.len()) {
-        out = map_chain_check_expr(a.elements[i], fname, out);
+        out = map_chain_check_expr(a.elements[i], out);
         i += 1;
       }
       return out;
     },
     ast.ExprTuple(t) => {
       for i in 0..t.elements.len() {
-        out = map_chain_check_expr(t.elements[i], fname, out);
+        out = map_chain_check_expr(t.elements[i], out);
       }
       return out;
     },
@@ -5219,46 +5198,46 @@ function map_chain_check_expr(e: ast.Expr, fname: string, errs: util.Diag[]): ut
   }
 }
 
-function map_chain_check_stmts(stmts: ast.Stmt[], fname: string, errs: util.Diag[]): util.Diag[] {
+function map_chain_check_stmts(stmts: ast.Stmt[], errs: util.Diag[]): util.Diag[] {
   let out = errs;
   for i in 0..stmts.len() {
     match (stmts[i]) {
       ast.StmtVar(v) => {
-        out = map_chain_check_expr(v.init, fname, out);
+        out = map_chain_check_expr(v.init, out);
       },
       ast.StmtAssign(a) => {
-        out = map_chain_check_expr(a.value, fname, out);
+        out = map_chain_check_expr(a.value, out);
       },
       ast.StmtExpr(ex) => {
-        out = map_chain_check_expr(ex.value, fname, out);
+        out = map_chain_check_expr(ex.value, out);
       },
       ast.StmtReturn(r) => {
-        out = map_chain_check_expr(r.value, fname, out);
+        out = map_chain_check_expr(r.value, out);
       },
       ast.StmtIf(iff) => {
-        out = map_chain_check_expr(iff.cond, fname, out);
-        out = map_chain_check_stmts(iff.then_body, fname, out);
-        out = map_chain_check_stmts(iff.else_body, fname, out);
+        out = map_chain_check_expr(iff.cond, out);
+        out = map_chain_check_stmts(iff.then_body, out);
+        out = map_chain_check_stmts(iff.else_body, out);
       },
       ast.StmtWhile(w) => {
-        out = map_chain_check_expr(w.cond, fname, out);
-        out = map_chain_check_stmts(w.body, fname, out);
+        out = map_chain_check_expr(w.cond, out);
+        out = map_chain_check_stmts(w.body, out);
       },
       ast.StmtFor(fo) => {
-        out = map_chain_check_expr(fo.iter, fname, out);
-        out = map_chain_check_stmts(fo.body, fname, out);
+        out = map_chain_check_expr(fo.iter, out);
+        out = map_chain_check_stmts(fo.body, out);
       },
       ast.StmtMatch(m) => {
-        out = map_chain_check_expr(m.scrutinee, fname, out);
+        out = map_chain_check_expr(m.scrutinee, out);
         for ai in 0..m.arms.len() {
           if (m.arms[ai].has_guard) {
-            out = map_chain_check_expr(m.arms[ai].guard, fname, out);
+            out = map_chain_check_expr(m.arms[ai].guard, out);
           }
-          out = map_chain_check_stmts(m.arms[ai].body, fname, out);
+          out = map_chain_check_stmts(m.arms[ai].body, out);
         }
       },
       ast.StmtDefer(d) => {
-        out = map_chain_check_stmts([d.action], fname, out);
+        out = map_chain_check_stmts([d.action], out);
       },
       _ => {}
     }
@@ -5269,7 +5248,7 @@ function map_chain_check_stmts(stmts: ast.Stmt[], fname: string, errs: util.Diag
 pub function check_map_new_chain(mod: parser.Module): util.Diag[] {
   let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
-    errs = map_chain_check_stmts(mod.funcs[fi].body, mod.funcs[fi].name, errs);
+    errs = map_chain_check_stmts(mod.funcs[fi].body, errs);
   }
   return errs;
 }
@@ -5338,8 +5317,8 @@ function callgate_ns_present(ns: string, names: string[]): boolean {
   return false;
 }
 
-function callgate_undefined_error(g: CallGate, where: string, name: string, line: i32, col: i32): util.Diag {
-  let out = where + ": cannot find \"" + name + "\" in this scope";
+function callgate_undefined_error(g: CallGate, name: string, line: i32, col: i32): util.Diag {
+  let out = "cannot find \"" + name + "\" in this scope";
   let ns = callgate_module_ns(name, g.names, g.known);
   if (ns.len() > 0) {
     out = out + " — no module '" + ns + "' was loaded (a std/ or core/ import is"
@@ -5348,7 +5327,7 @@ function callgate_undefined_error(g: CallGate, where: string, name: string, line
   return util.Diag { related: [], length: 0, code: "E001", message: out, line: line, col: col, fix: None };
 }
 
-function callgate_expr(e: ast.Expr, g: CallGate, where: string, bound: string[], errs: util.Diag[]): util.Diag[] {
+function callgate_expr(e: ast.Expr, g: CallGate, bound: string[], errs: util.Diag[]): util.Diag[] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -5366,41 +5345,41 @@ function callgate_expr(e: ast.Expr, g: CallGate, where: string, bound: string[],
               });
             }
             if (g.check_undef && !found && !callgate_known_callee(id.name, g.known)) {
-              errs = errs.append(callgate_undefined_error(g, where, id.name, id.line, id.col));
+              errs = errs.append(callgate_undefined_error(g, id.name, id.line, id.col));
             }
           }
         },
         _ => {
-          errs = callgate_expr(c.callee, g, where, bound, errs);
+          errs = callgate_expr(c.callee, g, bound, errs);
         }
       }
       let i = 0;
       while (i < c.args.len()) {
-        errs = callgate_expr(c.args[i], g, where, bound, errs);
+        errs = callgate_expr(c.args[i], g, bound, errs);
         i += 1;
       }
       return errs;
     },
     ast.ExprBinary(b) => {
-      errs = callgate_expr(b.left, g, where, bound, errs);
-      return callgate_expr(b.right, g, where, bound, errs);
+      errs = callgate_expr(b.left, g, bound, errs);
+      return callgate_expr(b.right, g, bound, errs);
     },
     ast.ExprUnary(u) => {
-      return callgate_expr(u.operand, g, where, bound, errs);
+      return callgate_expr(u.operand, g, bound, errs);
     },
     ast.ExprIndex(x) => {
-      errs = callgate_expr(x.array, g, where, bound, errs);
-      return callgate_expr(x.index, g, where, bound, errs);
+      errs = callgate_expr(x.array, g, bound, errs);
+      return callgate_expr(x.index, g, bound, errs);
     },
     ast.ExprSlice(sl) => {
-      errs = callgate_expr(sl.array, g, where, bound, errs);
-      errs = callgate_expr(sl.start, g, where, bound, errs);
-      return callgate_expr(sl.end, g, where, bound, errs);
+      errs = callgate_expr(sl.array, g, bound, errs);
+      errs = callgate_expr(sl.start, g, bound, errs);
+      return callgate_expr(sl.end, g, bound, errs);
     },
     ast.ExprArray(a) => {
       let i = 0;
       while (i < a.elements.len()) {
-        errs = callgate_expr(a.elements[i], g, where, bound, errs);
+        errs = callgate_expr(a.elements[i], g, bound, errs);
         i += 1;
       }
       return errs;
@@ -5408,22 +5387,22 @@ function callgate_expr(e: ast.Expr, g: CallGate, where: string, bound: string[],
     ast.ExprTuple(t) => {
       let i = 0;
       while (i < t.elements.len()) {
-        errs = callgate_expr(t.elements[i], g, where, bound, errs);
+        errs = callgate_expr(t.elements[i], g, bound, errs);
         i += 1;
       }
       return errs;
     },
     ast.ExprStructLit(sl) => {
       for i in 0..sl.field_values.len() {
-        errs = callgate_expr(sl.field_values[i], g, where, bound, errs);
+        errs = callgate_expr(sl.field_values[i], g, bound, errs);
       }
       if (sl.has_base) {
-        errs = callgate_expr(sl.base, g, where, bound, errs);
+        errs = callgate_expr(sl.base, g, bound, errs);
       }
       return errs;
     },
     ast.ExprFieldAccess(fa) => {
-      return callgate_expr(fa.obj, g, where, bound, errs);
+      return callgate_expr(fa.obj, g, bound, errs);
     },
     ast.ExprLambda(lm) => {
       let lb = bound;
@@ -5431,7 +5410,7 @@ function callgate_expr(e: ast.Expr, g: CallGate, where: string, bound: string[],
         lb = lb.append(lm.params[pi].name);
       }
       lb = astwalk.collect_bound_stmts(lm.body, lb);
-      return callgate_stmts(lm.body, g, where, lb, errs);
+      return callgate_stmts(lm.body, g, lb, errs);
     },
     _ => {
       return errs;
@@ -5449,45 +5428,45 @@ function callgate_known_callee(name: string, known: string[]): boolean {
   return callgate_name_in(known, name);
 }
 
-function callgate_stmts(stmts: ast.Stmt[], g: CallGate, where: string, bound: string[], errs: util.Diag[]): util.Diag[] {
+function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: string[], errs: util.Diag[]): util.Diag[] {
   for i in 0..stmts.len() {
     match (stmts[i]) {
       ast.StmtVar(v) => {
-        errs = callgate_expr(v.init, g, where, bound, errs);
+        errs = callgate_expr(v.init, g, bound, errs);
       },
       ast.StmtReturn(r) => {
-        errs = callgate_expr(r.value, g, where, bound, errs);
+        errs = callgate_expr(r.value, g, bound, errs);
       },
       ast.StmtExpr(x) => {
-        errs = callgate_expr(x.value, g, where, bound, errs);
+        errs = callgate_expr(x.value, g, bound, errs);
       },
       ast.StmtAssign(a) => {
-        errs = callgate_expr(a.value, g, where, bound, errs);
+        errs = callgate_expr(a.value, g, bound, errs);
       },
       ast.StmtIf(f) => {
-        errs = callgate_expr(f.cond, g, where, bound, errs);
-        errs = callgate_stmts(f.then_body, g, where, bound, errs);
-        errs = callgate_stmts(f.else_body, g, where, bound, errs);
+        errs = callgate_expr(f.cond, g, bound, errs);
+        errs = callgate_stmts(f.then_body, g, bound, errs);
+        errs = callgate_stmts(f.else_body, g, bound, errs);
       },
       ast.StmtWhile(w) => {
-        errs = callgate_expr(w.cond, g, where, bound, errs);
-        errs = callgate_stmts(w.body, g, where, bound, errs);
+        errs = callgate_expr(w.cond, g, bound, errs);
+        errs = callgate_stmts(w.body, g, bound, errs);
       },
       ast.StmtFor(fo) => {
-        errs = callgate_expr(fo.iter, g, where, bound, errs);
-        errs = callgate_stmts(fo.body, g, where, bound, errs);
+        errs = callgate_expr(fo.iter, g, bound, errs);
+        errs = callgate_stmts(fo.body, g, bound, errs);
       },
       ast.StmtMatch(m) => {
-        errs = callgate_expr(m.scrutinee, g, where, bound, errs);
+        errs = callgate_expr(m.scrutinee, g, bound, errs);
         for ai in 0..m.arms.len() {
           if (m.arms[ai].has_guard) {
-            errs = callgate_expr(m.arms[ai].guard, g, where, bound, errs);
+            errs = callgate_expr(m.arms[ai].guard, g, bound, errs);
           }
-          errs = callgate_stmts(m.arms[ai].body, g, where, bound, errs);
+          errs = callgate_stmts(m.arms[ai].body, g, bound, errs);
         }
       },
       ast.StmtDefer(d) => {
-        errs = callgate_stmts([d.action], g, where, bound, errs);
+        errs = callgate_stmts([d.action], g, bound, errs);
       },
       _ => {}
     }
@@ -5527,11 +5506,11 @@ function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
       bound = bound.append(fd.params[pi].name);
     }
     bound = astwalk.collect_bound_stmts(fd.body, bound);
-    errs = callgate_stmts(fd.body, g, "in fn '" + fd.name + "'", bound, errs);
+    errs = callgate_stmts(fd.body, g, bound, errs);
   }
   if (g.check_undef) {
     let tb = astwalk.collect_bound_stmts(mod.top_stmts, []);
-    errs = callgate_stmts(mod.top_stmts, g, "at top level", tb, errs);
+    errs = callgate_stmts(mod.top_stmts, g, tb, errs);
   }
   return errs;
 }

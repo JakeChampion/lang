@@ -91,7 +91,13 @@ lowered function it:
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
    length that the loop head loads moves with a binary computation that
-   reads it, when nothing in the loop can change a length. A
+   reads it, when nothing in the loop can change a length. A load of a
+   field of a record or of a tuple can move too, when the record comes from
+   before the loop. The loop head must also load a word of that record at
+   the same offset or further in. The head runs each time the block before
+   it runs, so the moved load reads memory that the record holds. No other
+   code changes a field of such a record while the loop reads it. The load
+   stays when the loop stores to a field or to an address. A
    constant stays in the loop, where a target can use it as an immediate,
    and the moved computation reads a copy of it. The arm64 backend then
    moves a constant that costs an instruction in each trip

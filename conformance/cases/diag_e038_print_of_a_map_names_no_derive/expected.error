@@ -1,0 +1,1 @@
+main.fern:6:9: error[E038]: argument 1 to "print": Map[i32, i32] does not implement `Display` — Map[i32, i32] cannot implement `Display`: convert its parts to strings first
