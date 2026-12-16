@@ -8158,6 +8158,10 @@ function parse_fn_decl(p: Par, item: boolean): (ast.FuncDecl, Par) {
         if (has_fn_param_arg_var(params, dn) || has_fn_param_ret_var(params, dn)) {
           dbind = true;
         }
+        // Only a written type argument binds a variable that the signature does not mention.
+        if (!dbind && !signature_mentions_var(params, fn_tag_spelling(ret_type, fn_ret_fn_ret, fn_ret_fn_ptys), dn)) {
+          dbind = true;
+        }
         if (!dbind) {
           all_bindable = false;
         }
@@ -15702,6 +15706,15 @@ function all_bare_scalar_bound(params: ast.ParamDecl[], tps: string[]): boolean 
     }
   }
   return tps.len() > 0;
+}
+
+function signature_mentions_var(params: ast.ParamDecl[], ret: string, v: string): boolean {
+  for p in params {
+    if (type_mentions_var(param_spelling(p), v)) {
+      return true;
+    }
+  }
+  return type_mentions_var(ret, v);
 }
 
 function ret_mentions_any(ret_type: string, tps: string[]): boolean {
