@@ -1,0 +1,97 @@
+// A NativeActivity app for the device procedure of sustained playback
+// (README.md). It plays the stereo tone from QOA frames that it decodes
+// while it plays, for the seconds of the intent extra `seconds`, or 600. It
+// logs one line for each ten seconds, a total, and finishes.
+import "std/android";
+import "std/android/launch";
+import "std/android/audio";
+import "std/clock";
+import "std/i32";
+import "std/log";
+import "./sustained";
+
+const WINDOW_NS: i64 = 10000000000i64;
+
+struct App { ctx: usize, player: Option[sustained.Player], started_ns: i64, window_ns: i64, until_ns: i64, done: boolean }
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function app_main(ctx: usize): usize {
+  let first = App { ctx: ctx, player: None, started_ns: 0i64, window_ns: 0i64, until_ns: 0i64, done: false };
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e, clock.monotonic_nanos()), (s: App): i32 => if (s.done) { -1 } else { 5 });
+  return 0 as usize;
+}
+
+function step(own s: App, e: android.Event, now: i64): App {
+  match (e) {
+    android.Resume => {
+      return if (s.done || s.player.is_some()) { s } else { started(s, now) };
+    },
+    android.Pause => {
+      // A run that leaves the screen is not a measurement.
+      return if (s.done) { s } else { ended(s, now, "paused") };
+    },
+    android.Tick => {
+      return if (s.done) { s } else { played(s, now) };
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+function reading(value: Option[i32]): string {
+  return match (value) { Some(n) => n.to_string(), None => "unavailable" };
+}
+
+function started(own s: App, now: i64): App {
+  let seconds = i32.parse_i32(android.intent_extra(s.ctx, "seconds")).unwrap_or(600).max(10);
+  android.keep_screen_on(s.ctx, true);
+  let Some(p) = sustained.start() else {
+    log.warn("audio-device: no stream");
+    log.warn("audio-device: done");
+    android.finish(s.ctx);
+    return App { ...s, done: true };
+  };
+  let format = match (p.stream.stream_format()) { Some(f) => f.sample_format.to_string(), None => "unavailable" };
+  log.warn("audio-device: start seconds=" + seconds.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string() + " rate=" + p.stream.rate.to_string() + " channels=" + p.stream.channels.to_string() + " sample_format=" + format);
+  return App { ...s, player: Some(p), started_ns: now, window_ns: now, until_ns: now + seconds as i64 * 1000000000i64 };
+}
+
+function played(own s: App, now: i64): App {
+  let App { ctx, player, started_ns, window_ns, until_ns, done } = s;
+  let Some(p) = player else {
+    return App { ctx: ctx, player: None, started_ns: started_ns, window_ns: window_ns, until_ns: until_ns, done: done };
+  };
+  let q = sustained.step(p);
+  if (q.failed) {
+    return ended(App { ctx: ctx, player: Some(q), started_ns: started_ns, window_ns: window_ns, until_ns: until_ns, done: done }, now, "decode failed");
+  }
+  if (now - window_ns >= WINDOW_NS) {
+    let (w, r) = sustained.turned(q);
+    let c = r.stream.callbacks();
+    log.warn("audio-device: window t_s=" + ((now - started_ns) / 1000000000i64).to_string() + " " + w.line() + " underruns=" + reading(r.stream.xrun_count()) + " callback_gap_ns=" + c.largest_gap_ns.to_string() + " queued=" + (r.stream.queued() - r.idle).to_string());
+    q = r;
+    window_ns = now;
+  }
+  let t = App { ctx: ctx, player: Some(q), started_ns: started_ns, window_ns: window_ns, until_ns: until_ns, done: done };
+  return if (now >= until_ns) { ended(t, now, "complete") } else { t };
+}
+
+// Logs the total with the reason `why`, closes the stream and finishes.
+function ended(own s: App, now: i64, why: string): App {
+  if let Some(p) = s.player {
+    let c = p.stream.callbacks();
+    log.warn("audio-device: total end=" + why.replace(" ", "_") + " seconds=" + ((now - s.started_ns) / 1000000000i64).to_string() + " blocks=" + p.blocks.to_string() + " wrote=" + p.wrote.to_string() + " underruns=" + reading(p.stream.xrun_count()) + " callbacks=" + c.calls.to_string() + " largest_frames=" + c.largest_frames.to_string() + " callback_gap_ns=" + c.largest_gap_ns.to_string() + " device_id=" + reading(p.stream.device_id()));
+    sustained.stop(p);
+  }
+  log.warn("audio-device: done");
+  android.keep_screen_on(s.ctx, false);
+  android.finish(s.ctx);
+  return App { ...s, player: None, done: true };
+}
