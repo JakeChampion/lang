@@ -406,14 +406,21 @@ function parse_destructure_names_nested(p: Par): (ast.Destr, i32, boolean, Par) 
     }
     binds = binds.append(bind);
     count += 1;
-    if (p.peek_punct() == ",") {
-      p = p.advance();
+    if (p.peek_punct() != ",") {
+      if (continues_pattern(p)) {
+        return (ast.no_destr(), 0, false, p);
+      }
+      break;
     }
-  }
-  if (p.peek_punct() == ")") {
     p = p.advance();
   }
-  return (ast.Destr { ...ast.no_destr(), binds: binds }, count, true, p);
+  return (ast.Destr { ...ast.no_destr(), binds: binds }, count, true, p.expect(")"));
+}
+
+// Whether the token at `p` extends the name before it into a longer pattern.
+function continues_pattern(p: Par): boolean {
+  let t = p.peek_punct();
+  return t == "(" || t == "." || t == "{" || t == "|" || t == "@" || t == ".." || t == "..=";
 }
 
 // The kind of the first element of the tuple at `p` that can fail to match.
@@ -471,28 +478,34 @@ function parse_struct_pattern_fields(p: Par): (string[], string[], boolean, bool
     if (p.peek_punct() == ":") {
       p = p.advance();
       let bn = p.peek_ident();
-      if (bn.len() > 0) {
-        bind = discard_name(bn, p.peek_line(), p.peek_col(), 0);
-        p = p.advance();
+      if (bn.len() == 0) {
+        return ([], [], false, false, p);
       }
+      bind = discard_name(bn, p.peek_line(), p.peek_col(), 0);
+      p = p.advance();
     }
     bindings = bindings.append(bind);
     fields = fields.append(fld);
-    if (p.peek_punct() == ",") {
-      p = p.advance();
+    if (p.peek_punct() != ",") {
+      if (continues_pattern(p)) {
+        return ([], [], false, false, p);
+      }
+      break;
     }
-  }
-  if (p.peek_punct() == "}") {
     p = p.advance();
   }
-  return (bindings, fields, rest_written, true, p);
+  return (bindings, fields, rest_written, true, p.expect("}"));
 }
 
 function parse_struct_destructure(p: Par, struct_name: string, at: string, line: i32, col: i32): (ast.Stmt, Par) {
+  let errs_before = p.type_errs.len();
   let (bindings, fields, fields_rest, fields_ok, fields_p) = parse_struct_pattern_fields(p);
   p = fields_p;
   if (!fields_ok) {
     return (s_unknown(p, parse_fault("a struct destructuring pattern binds field names")), p);
+  }
+  if (p.type_errs.len() > errs_before) {
+    return (s_unknown(p, ast.fault_mark(REPORTED)), p);
   }
   p = p.expect("=");
   let (init_expr, ip) = parse_expr(p);
@@ -896,6 +909,14 @@ function open_body(p: Par, bad: ast.Stmt[]): (boolean, ast.Stmt[], Par) {
 
 pub function malformed_fn_decl_message(): string {
   return "malformed function declaration: its name or signature could not be read (a keyword such as `use`, `type` or `match` cannot be a name)";
+}
+
+// unreported is the fault f at p, or a mark where p already has a fault.
+function unreported(p: Par, f: ast.Fault): ast.Stmt {
+  if (p.reported_at(p.peek_line(), p.peek_col())) {
+    return s_unknown(p, ast.fault_mark(REPORTED));
+  }
+  return s_unknown(p, f);
 }
 
 function s_unknown(p: Par, f: ast.Fault): ast.Stmt {
@@ -1348,7 +1369,7 @@ function (p: Par) expect_semi(): Par {
   if (p.peek_punct() == ";") {
     return p.advance();
   }
-  if (p.pos > 0 && tok_spelling(p.toks[p.pos - 1]) == ";" || p.peek_punct() == ")" || p.peek_punct() == "]" || p.reported_at(p.peek_line(), p.peek_col())) {
+  if (p.pos > 0 && tok_spelling(p.toks[p.pos - 1]) == ";" || p.reported_at(p.peek_line(), p.peek_col())) {
     return p;
   }
   return Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected \";\", got " + tok_desc(p.peek())))) };
@@ -2034,10 +2055,7 @@ function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
   if (p.peek_punct() != "}") {
     while (true) {
       let (mke_expr, mke_p) = parse_expr(p);
-      p = mke_p;
-      if (p.peek_punct() == ":") {
-        p = p.advance();
-      }
+      p = mke_p.expect(":");
       let (mve_expr, mve_p) = parse_expr(p);
       p = mve_p;
       mlk = mlk.append(mke_expr);
@@ -2052,9 +2070,7 @@ function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
       break;
     }
   }
-  if (p.peek_punct() == "}") {
-    p = p.advance();
-  }
+  p = p.expect("}");
   if (p.verbatim) {
     return parse_postfix(p, ast.ExprMapLit(ast.ExprMapLit { keys: mlk, vals: mlv, line: mline, col: mcol }));
   }
@@ -3345,10 +3361,7 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
     break;
   }
   if (elem_kinds.len() < 2) {
-    if (p.peek_punct() == ")") {
-      p = p.advance();
-    }
-    return (none, [], [], no_pats, p);
+    return (none, [], [], no_pats, p.expect(")"));
   }
   return (elem_kinds, binds, lits, pats, p.expect(")"));
 }
@@ -3579,7 +3592,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
         bind = "";
       } else if (p.peek_punct() == "(") {
         let (tk, tb, tl, tp, next) = parse_tuple_arm_pattern(p);
-        if (tk.len() == 0) {
+        if (tk.len() == 0 && next.type_errs.len() == p.type_errs.len()) {
           next = next.refused_at(parse_fault("expected a tuple pattern"), p.peek_line(), p.peek_col());
         }
         p = next;
@@ -3605,11 +3618,14 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
     kinds = kinds.append(fkind);
     lits = lits.append(flit);
     pats = pats.append(fpat);
-    if (p.peek_punct() == ",") {
-      p = p.advance();
+    if (p.peek_punct() != ",") {
+      break;
     }
+    p = p.advance();
   }
-  if (p.peek_punct() == "}") {
+  if (ok) {
+    p = p.expect("}");
+  } else if (p.peek_punct() == "}") {
     p = p.advance();
   }
   return (StructArmPattern { binds: binds, fields: fields, kinds: kinds, lits: lits, pats: pats, rest_written: rest_written, ok: ok }, p);
@@ -3886,8 +3902,12 @@ function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
           return (leading, true, r.value, sr_p);
         }
       }
+      let sr_fault = stmt_faulted(p, sr_stmt, sr_p);
       p = sr_p;
       leading = leading.append(sr_stmt);
+      if (sr_fault) {
+        return (leading, false, tail, p);
+      }
       continue;
     }
     let before = p;
@@ -3904,8 +3924,12 @@ function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
         p = p.advance();
         continue;
       }
+      let asr_fault = stmt_faulted(before, asr_stmt, asr_p);
       p = asr_p;
       leading = leading.append(asr_stmt);
+      if (asr_fault) {
+        return (leading, false, tail, p);
+      }
       continue;
     }
     tail = er_expr;
@@ -4138,7 +4162,7 @@ function parse_match_expr(p: Par): IfChain {
   let mkline = p.peek_line();
   let mkcol = p.peek_col();
   let (sr_expr, sr_p) = parse_head(p.advance());
-  let mc = parse_match_expr_arms(sr_p.expect("{"), sr_expr, mkline, mkcol);
+  let mc = parse_match_expr_arms(sr_p.expect("{"), arms_open_at(sr_p), sr_expr, mkline, mkcol);
   return IfChain { ...mc, stmt: with_arms_open(mc.stmt, sr_p.peek_line()) };
 }
 
@@ -4250,12 +4274,13 @@ function parse_literal_match_expr(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol:
   return IfChain { par: p, stmt: build_literal_match(sr_expr, lit_arms, mkline, mkcol), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
 }
 
-function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i32): IfChain {
+function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline: i32, mkcol: i32): IfChain {
   let rt = "i32";
   if (p.peek_punct() == "(" || p.peek_ident().len() > 0 && p.peek_ident() != "_" && p.peek_punct_at(1) == "@" && p.peek_punct_at(2) == "(") {
     let etarms: ast.TupArm[] = [];
     let etfirst = true;
     while (p.peek_punct() != "}" && !p.at_end()) {
+      let pat_errs = p.type_errs.len();
       let etline = p.peek_line();
       let etcol = p.peek_col();
       let et_wild = false;
@@ -4270,22 +4295,31 @@ function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i3
       if (p.peek_punct() == "(") {
         let (etpr_elem_kinds, etpr_binds, etpr_lits, etpr_pats, etpr_p) = parse_tuple_arm_pattern(p);
         p = etpr_p;
+        if (p.stuck_since(pat_errs)) {
+          return IfChain { par: past_arms(p, arms_open), stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
+        }
         if (etpr_elem_kinds.len() == 0) {
-          return IfChain { par: p, stmt: s_unknown(p, parse_fault("expected a tuple pattern")), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
+          return IfChain { par: p, stmt: unreported(p, parse_fault("expected a tuple pattern")), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
         }
         etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etpr_elem_kinds, binds: etpr_binds, lits: etpr_lits, elem_pats: etpr_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
         while (p.peek_punct() == "|") {
           p = p.advance();
           let (etor_kinds, etor_binds, etor_lits, etor_pats, etor_p) = parse_tuple_arm_pattern(p);
           p = etor_p;
+          if (p.stuck_since(pat_errs)) {
+            return IfChain { par: past_arms(p, arms_open), stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
+          }
           if (etor_kinds.len() == 0) {
-            return IfChain { par: p, stmt: s_unknown(p, parse_fault("expected a tuple pattern")), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
+            return IfChain { par: p, stmt: unreported(p, parse_fault("expected a tuple pattern")), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
           }
           etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etor_kinds, binds: etor_binds, lits: etor_lits, elem_pats: etor_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
         }
       } else {
         let (etwp_pattern, etwp_p) = parse_pattern(p);
         p = etwp_p;
+        if (p.stuck_since(pat_errs)) {
+          return IfChain { par: past_arms(p, arms_open), stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
+        }
         if let Some(kind) = non_tuple_arm_error(etwp_pattern, et_at) {
           p = p.refused_at(kind, etline, etcol);
         }
@@ -4354,14 +4388,18 @@ function parse_match_expr_arms(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol: i3
   while (p.peek_punct() != "}" && !p.at_end()) {
     let aline = p.peek_line();
     let acol = p.peek_col();
+    let pat_errs = p.type_errs.len();
     let (pr_pattern, pr_p) = parse_pattern(p);
     p = pr_p;
     let pats: ast.Pattern[] = [pr_pattern];
-    while (p.peek_punct() == "|") {
+    while (!p.stuck_since(pat_errs) && p.peek_punct() == "|") {
       p = p.advance();
       let (pr2_pattern, pr2_p) = parse_pattern(p);
       p = pr2_p;
       pats = pats.append(pr2_pattern);
+    }
+    if (p.stuck_since(pat_errs)) {
+      return IfChain { par: past_arms(p, arms_open), stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
     }
     let arm_guard = astbuild.e_bool(true);
     let arm_has_guard = false;
@@ -4790,14 +4828,43 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
       p = p.advance();
       continue;
     }
-    let faulted = r_p.type_errs.len() > p.type_errs.len() || stmts_have_parse_error([r_stmt]);
-    p = r_p;
-    if (faulted && !p.after_stmt_end()) {
-      p = sync_to_stmt(p);
+    if (stmt_faulted(p, r_stmt, r_p)) {
+      r_p = sync_to_stmt(r_p, p.pos);
     }
+    p = r_p;
     body = body.append(r_stmt);
   }
   return (body, p);
+}
+
+// Whether the parse stopped at a fault that it recorded after the first errs.
+function (p: Par) stuck_since(errs: i32): boolean {
+  return p.type_errs.len() > errs && p.reported_at(p.peek_line(), p.peek_col());
+}
+
+// The index of the "{" that opens the arms of a match at p, or -1.
+function arms_open_at(p: Par): i32 {
+  if (p.peek_punct() == "{") {
+    return p.pos;
+  }
+  return -1;
+}
+
+// past_arms is p moved past the "}" that closes the arms opened at open.
+function past_arms(p: Par, open: i32): Par {
+  if (open < 0) {
+    return p;
+  }
+  let close = p.tables.closers[open];
+  if (close < 0) {
+    return Par { ...p, pos: p.tables.closers.len() - 1 };
+  }
+  return Par { ...p, pos: close + 1 };
+}
+
+// Whether the statement st, parsed from p to next, recorded a fault.
+function stmt_faulted(p: Par, st: ast.Stmt, next: Par): boolean {
+  return next.type_errs.len() > p.type_errs.len() || stmts_have_parse_error([st]);
 }
 
 // after_stmt_end is true when the token before p ends a statement.
@@ -4809,10 +4876,25 @@ function (p: Par) after_stmt_end(): boolean {
   return prev == ";" || prev == "}";
 }
 
-// sync_to_stmt moves past the rest of a statement that stopped at a fault:
-// to the token after the next ";", or to the next "}". A braced block in the
-// bad statement is skipped as one unit.
-function sync_to_stmt(p: Par): Par {
+// sync_to_stmt moves past the rest of the statement at start that stopped at
+// a fault: to the token after the next ";", or to the next "}". A braced block
+// in the bad statement is skipped as one unit. A block that opens before the
+// fault counts too.
+function sync_to_stmt(p: Par, start: i32): Par {
+  let opened = false;
+  for i in start..p.pos {
+    if (tok_spelling(p.toks[i]) == "{" && (p.tables.closers[i] < 0 || p.tables.closers[i] >= p.pos)) {
+      if (p.tables.closers[i] < 0) {
+        return Par { ...p, pos: p.tables.closers.len() - 1 };
+      }
+      p = Par { ...p, pos: p.tables.closers[i] + 1 };
+      opened = true;
+      break;
+    }
+  }
+  if (!opened && p.after_stmt_end()) {
+    return p;
+  }
   while (!p.at_end()) {
     let pc = p.peek_punct();
     if (pc == ";") {
@@ -4936,7 +5018,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
         bn += 1;
       } else if (bn == 0 && p.peek_punct() == "(") {
         let (tk, tb, tl, tpp, tp) = parse_tuple_arm_pattern(p);
-        if (tk.len() == 0) {
+        if (tk.len() == 0 && tp.type_errs.len() == p.type_errs.len()) {
           let close = p.advance();
           tp = tp.refused_at(parse_fault("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(close.peek())), close.peek_line(), close.peek_col());
         }
@@ -5655,10 +5737,12 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
   let mkline = p.peek_line();
   let mkcol = p.peek_col();
   let (sr_expr, sr_p) = parse_head(p.advance());
+  let arms_open = arms_open_at(sr_p);
   p = sr_p.expect("{");
   if (p.peek_punct() == "(" || p.peek_ident().len() > 0 && p.peek_ident() != "_" && p.peek_punct_at(1) == "@" && p.peek_punct_at(2) == "(") {
     let tarms: ast.TupArm[] = [];
     while (p.peek_punct() != "}" && !p.at_end()) {
+      let pat_errs = p.type_errs.len();
       let taline = p.peek_line();
       let tacol = p.peek_col();
       let t_wild = false;
@@ -5673,22 +5757,31 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       if (p.peek_punct() == "(") {
         let (tpr_elem_kinds, tpr_binds, tpr_lits, tpr_pats, tpr_p) = parse_tuple_arm_pattern(p);
         p = tpr_p;
+        if (p.stuck_since(pat_errs)) {
+          return (s_unknown(p, ast.fault_mark(REPORTED)), past_arms(p, arms_open));
+        }
         if (tpr_elem_kinds.len() == 0) {
-          return (s_unknown(p, parse_fault("expected a tuple pattern")), p);
+          return (unreported(p, parse_fault("expected a tuple pattern")), p);
         }
         tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tpr_elem_kinds, binds: tpr_binds, lits: tpr_lits, elem_pats: tpr_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
         while (p.peek_punct() == "|") {
           p = p.advance();
           let (tor_kinds, tor_binds, tor_lits, tor_pats, tor_p) = parse_tuple_arm_pattern(p);
           p = tor_p;
+          if (p.stuck_since(pat_errs)) {
+            return (s_unknown(p, ast.fault_mark(REPORTED)), past_arms(p, arms_open));
+          }
           if (tor_kinds.len() == 0) {
-            return (s_unknown(p, parse_fault("expected a tuple pattern")), p);
+            return (unreported(p, parse_fault("expected a tuple pattern")), p);
           }
           tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tor_kinds, binds: tor_binds, lits: tor_lits, elem_pats: tor_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
         }
       } else {
         let (twp_pattern, twp_p) = parse_pattern(p);
         p = twp_p;
+        if (p.stuck_since(pat_errs)) {
+          return (s_unknown(p, ast.fault_mark(REPORTED)), past_arms(p, arms_open));
+        }
         if let Some(kind) = non_tuple_arm_error(twp_pattern, t_at) {
           p = p.refused_at(kind, taline, tacol);
         }
@@ -5735,14 +5828,18 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
   while (p.peek_punct() != "}" && !p.at_end()) {
     let aline = p.peek_line();
     let acol = p.peek_col();
+    let pat_errs = p.type_errs.len();
     let (pr_pattern, pr_p) = parse_pattern(p);
     p = pr_p;
     let pats: ast.Pattern[] = [pr_pattern];
-    while (p.peek_punct() == "|") {
+    while (!p.stuck_since(pat_errs) && p.peek_punct() == "|") {
       p = p.advance();
       let (pr2_pattern, pr2_p) = parse_pattern(p);
       p = pr2_p;
       pats = pats.append(pr2_pattern);
+    }
+    if (p.stuck_since(pat_errs)) {
+      return (s_unknown(p, ast.fault_mark(REPORTED)), past_arms(p, arms_open));
     }
     let arm_guard = astbuild.e_bool(true);
     let arm_has_guard = false;
@@ -5933,10 +6030,10 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
 function for_refused(p: Par, f: ast.Fault): (ast.Stmt, Par) {
   let open = p.skip_to_open();
   if (open.peek_punct() != "{") {
-    return (s_unknown(p, f), p);
+    return (unreported(p, f), p);
   }
   let (skipped, sp) = parse_block(open);
-  return (s_unknown(p, f), sp);
+  return (unreported(p, f), sp);
 }
 
 function with_stmt_line(st: ast.Stmt, line: i32): ast.Stmt {
@@ -6082,7 +6179,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
       return (problem, recovered.end_of(ignored));
     }
     if (tdcount < 2) {
-      return (s_unknown(p, parse_fault("a tuple destructuring pattern binds names, not literals")), p);
+      return (unreported(p, parse_fault("a tuple destructuring pattern binds names, not literals")), p);
     }
     p = p.expect("=");
     let (tdinit_expr, tdinit_p) = parse_expr(p);
@@ -6233,7 +6330,7 @@ function parse_let_tuple_else(start: Par, vline: i32, vcol: i32): (ast.Stmt, Par
   let alts = parse_tuple_alternatives(start);
   let p = alts.par;
   if (!alts.ok) {
-    return (s_unknown(p, parse_fault("expected a tuple pattern")), p);
+    return (unreported(p, parse_fault("expected a tuple pattern")), p);
   }
   let (scrut, sp) = parse_expr(p.expect("=").with_no_struct(false));
   let tail = parse_let_else_tail(sp.with_no_struct(start.no_struct), vline, vcol);
@@ -6251,7 +6348,7 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
     let ilt = parse_tuple_alternatives(p);
     p = ilt.par;
     if (!ilt.ok) {
-      return pattern_if_chain(s_unknown(p, parse_fault("expected a tuple pattern")), p, rt, "");
+      return pattern_if_chain(unreported(p, parse_fault("expected a tuple pattern")), p, rt, "");
     }
     p = p.expect("=");
     let ilt_saved = p.no_struct;
@@ -7193,10 +7290,7 @@ function parse_type_punct_led(p: Par): (string, string, Par) {
   if (p.peek_punct() == "[") {
     p = p.advance();
     let (bracketed_name, bracketed_fn_ret, bracketed_p) = parse_type_name(p);
-    p = bracketed_p;
-    if (p.peek_punct() == "]") {
-      p = p.advance();
-    }
+    p = bracketed_p.expect("]");
     let (suffixed, sp) = parse_array_suffixes(p, "[" + bracketed_name + "]");
     return (suffixed, "", sp);
   }
@@ -7226,6 +7320,8 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
   let depth = 1;
   let prev_ident = false;
   let dyn_depth: i32 = -1;
+  // The ")" that close a "(" of these type arguments.
+  let paren_ends: i32[] = [];
   while (depth > 0 && !p.at_end()) {
     let pk = p.peek_punct();
     if (pk == "[") {
@@ -7282,11 +7378,15 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
         inner += " ";
       }
       inner += "(";
+      paren_ends = paren_ends.append(p.tables.closers[p.pos]);
       p = p.advance();
       prev_ident = false;
       continue;
     }
     if (pk == ")") {
+      if (!util.has_i32(paren_ends, p.pos)) {
+        break;
+      }
       inner += ")";
       p = p.advance();
       prev_ident = false;
@@ -7346,9 +7446,7 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
     p = p.advance();
     prev_ident = true;
   }
-  if (p.peek_punct() == "]") {
-    p = p.advance();
-  }
+  p = p.expect("]");
   let nm = base + "[" + canonicalise_type_args(inner) + "]";
   if (!p.verbatim) {
     nm = canon_vec(nm);
@@ -8283,11 +8381,11 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
 function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
   let at = ast.StructFieldDecl { ...bare_field(p.peek_ident(), ""), line: p.peek_line(), col: p.peek_col() };
   if (at.name.len() == 0) {
-    return (at, p);
+    return (at, p.refused_type("expected a name, got " + tok_desc(p.peek())));
   }
   p = p.advance();
   if (p.peek_punct() != ":") {
-    return (at, p);
+    return (at, p.expect(":"));
   }
   let (field, end) = parse_field_type(p.advance(), at.name);
   return (ast.StructFieldDecl { ...field, line: at.line, col: at.col }, end);
@@ -8368,25 +8466,20 @@ function parse_struct_decl(p: Par): (ast.StructDecl, Par) {
     return (ast.StructDecl { name: name, fields: empty, type_params: tparams, const_params: cparams, derives: [], line: sline, col: scol, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" }, sync_to_top_level(p.expect("{")));
   }
   p = p.advance();
+  let errs_before = p.type_errs.len();
   let fields: ast.StructFieldDecl[] = [];
-  if (p.peek_punct() != "}") {
-    while (true) {
-      let (fr_field, fr_p) = parse_struct_field(p);
-      p = fr_p;
-      fields = fields.append(fr_field);
-      if (p.peek_punct() == ",") {
-        p = p.advance();
-        if (p.peek_punct() == "}") {
-          break;
-        }
-        continue;
-      }
-      break;
+  let more = p.peek_punct() != "}";
+  while (more) {
+    let (fr_field, fr_p) = parse_struct_field(p);
+    p = fr_p;
+    fields = fields.append(fr_field);
+    more = p.type_errs.len() == errs_before && p.peek_punct() == ",";
+    if (more) {
+      p = p.advance();
+      more = p.peek_punct() != "}";
     }
   }
-  if (p.peek_punct() == "}") {
-    p = p.advance();
-  }
+  p = close_decl(p, "}", errs_before);
   return (ast.StructDecl { name: name, fields: fields, type_params: tparams, const_params: cparams, derives: [], line: sline, col: scol, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" }, p);
 }
 
@@ -8431,11 +8524,13 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
     return (name, out, tparams, cparams, vlines, sync_to_top_level(p.expect("{")));
   }
   p = p.advance();
-  while (p.peek_punct() != "}" && !p.at_end()) {
+  let errs_before = p.type_errs.len();
+  while (p.peek_punct() != "}" && !p.at_end() && p.type_errs.len() == errs_before) {
     let vline = p.peek_line();
     let vcol = p.peek_col();
     let vname = p.peek_ident();
     if (vname.len() == 0) {
+      p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
       break;
     }
     p = p.advance();
@@ -8443,27 +8538,21 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
     let vfnames: string[] = [];
     if (p.peek_punct() == "{") {
       p = p.advance();
-      while (p.peek_punct() != "}" && !p.at_end()) {
-        let rfname = p.peek_ident();
-        if (rfname.len() == 0) {
-          break;
-        }
-        p = p.advance();
-        if (p.peek_punct() == ":") {
-          p = p.advance();
-        }
-        let (rf, rf_p) = parse_field_type(p, variant_payload_name(fields.len()));
+      let more = p.peek_punct() != "}";
+      while (more) {
+        let (rf, rf_p) = parse_struct_field(p);
         p = rf_p;
-        fields = fields.append(rf);
-        vfnames = vfnames.append(rfname);
-        if (p.peek_punct() == ",") {
+        fields = fields.append(ast.StructFieldDecl { ...rf, name: variant_payload_name(fields.len()), line: 0, col: 0 });
+        vfnames = vfnames.append(rf.name);
+        more = p.type_errs.len() == errs_before && p.peek_punct() == ",";
+        if (more) {
           p = p.advance();
-          continue;
+          more = p.peek_punct() != "}";
         }
-        break;
       }
-      if (p.peek_punct() == "}") {
-        p = p.advance();
+      p = close_decl(p, "}", errs_before);
+      if (p.type_errs.len() == errs_before && fields.len() == 0) {
+        p = p.refused_at(decl_fault("named-field variant " + vname + " must declare at least one field"), vline, vcol);
       }
     } else if (p.peek_punct() == "(") {
       p = p.advance();
@@ -8480,9 +8569,7 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
         pmore = pm2;
         p = pm2_p;
       }
-      if (p.peek_punct() == ")") {
-        p = p.advance();
-      }
+      p = close_decl(p, ")", errs_before);
     }
     out = out.append(ast.StructDecl { name: vname, fields: fields, type_params: [], const_params: [], derives: [], line: vline, col: vcol, enum_owner: name, must_consume: false, secret: false, value_type: false, variant_field_names: vfnames, is_pub: true, is_package: false, opaque: false, module: "" });
     vlines = vlines.append(vline);
@@ -8492,10 +8579,19 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
     }
     break;
   }
-  if (p.peek_punct() == "}") {
-    p = p.advance();
+  return (name, out, tparams, cparams, vlines, close_decl(p, "}", errs_before));
+}
+
+// close_decl reads the closer of a part of a declaration. After the first
+// fault in the declaration, the parse goes on at the next declaration.
+function close_decl(p: Par, closer: string, errs_before: i32): Par {
+  if (p.type_errs.len() == errs_before) {
+    p = p.expect(closer);
   }
-  return (name, out, tparams, cparams, vlines, p);
+  if (p.type_errs.len() > errs_before) {
+    return sync_to_top_level(p);
+  }
+  return p;
 }
 
 function parse_import(p: Par): (Import, ast.Stmt[], Par) {

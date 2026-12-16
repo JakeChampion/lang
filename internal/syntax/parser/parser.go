@@ -930,10 +930,18 @@ func (p *parser) skipParenthesized() {
 	}
 }
 
-// syncToStmt skips a braced block in the bad statement as one unit, so the
-// block's `;` and `}` do not end the statement or the block around it.
-func (p *parser) syncToStmt() {
+// syncToStmt skips a braced block in the bad statement that starts at start
+// as one unit, so the block's `;` and `}` do not end the statement or the
+// block around it. A block that opens before the fault counts too.
+func (p *parser) syncToStmt(start int) {
 	depth := 0
+	for i := start; i < p.i; i++ {
+		if t := p.tokens[i]; t.Kind == lexer.Punct && t.Text == "{" {
+			depth++
+		} else if t.Kind == lexer.Punct && t.Text == "}" && depth > 0 {
+			depth--
+		}
+	}
 	for !p.match(lexer.EOF, "") {
 		switch {
 		case depth == 0 && p.match(lexer.Punct, ";"):
@@ -2299,7 +2307,7 @@ func (p *parser) parseEnumDecl() (*ast.EnumDecl, error) {
 					return nil, err
 				}
 				if len(variant.FieldNames) == 0 {
-					return nil, p.errorf(vname.Pos, "named-field variant %s must declare at least one field", vname.Text)
+					return nil, p.errorfCode(vname.Pos, "P001", "named-field variant %s must declare at least one field", vname.Text)
 				}
 			}
 			variants = append(variants, variant)
@@ -2691,7 +2699,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 		if p.match(lexer.Keyword, "use") {
 			if err := p.parseUse(block); err != nil {
 				p.errors = append(p.errors, err)
-				p.syncToStmt()
+				p.syncToStmt(before)
 				if p.i == before {
 					p.advance()
 				}
@@ -2710,7 +2718,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			s, err := p.parseLet(rest)
 			if err != nil {
 				p.errors = append(p.errors, err)
-				p.syncToStmt()
+				p.syncToStmt(before)
 				if p.i == before {
 					p.advance()
 				}
@@ -2754,7 +2762,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 		s, err := p.parseStmt()
 		if err != nil {
 			p.errors = append(p.errors, err)
-			p.syncToStmt()
+			p.syncToStmt(before)
 			if p.i == before {
 				p.advance()
 			}

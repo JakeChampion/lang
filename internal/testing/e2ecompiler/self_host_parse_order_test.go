@@ -142,6 +142,73 @@ func TestSelfHostItemFaultsAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A missing closer in a declaration, a type or a pattern is a fault where it is
+// missing, and the parse goes on as the oracle's does. The last three shapes
+// were accepted with no error.
+func TestSelfHostMissingCloserAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct S { a: i32\nfunction main(): i32 { return 0; }\n}\n",
+		"enum E { A, B\nfunction main(): i32 { return 0; }\n}\n",
+		"enum E { A(i32, B }\nfunction main(): i32 { return 0; })\n",
+		"struct S { a: i32\nfunction main(): i32 { return 0; }\n",
+		"enum E { A, B\nfunction main(): i32 { return 0; }\n",
+		"enum E { A(i32, B }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A { x i32 } }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A { } }\nfunction main(): i32 { return 0; }\n",
+		"enum E { 1 }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A B }\nfunction main(): i32 { return 0; }\n",
+		"struct S { a i32 }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A(i32 B) }\nfunction main(): i32 { return 0; }\n",
+		"struct S { a: i32 b: i32 }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A { x: i32 y: i32 } }\nfunction main(): i32 { return 0; }\n",
+		"enum E { A { 1 } }\nfunction main(): i32 { return 0; }\n",
+		"function f(a: i32[): i32 { return 0; }]\nfunction main(): i32 { return 0; }\n",
+		"function f(a: i32[): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"function f(a: Option[i32): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"function main(): i32 { match ((1, 2)) { (a, b => a, }; return 0; }\n",
+		"struct P { x: i32 }\nfunction main(): i32 { match (P { x: 1 }) { P { x => x, }; return 0; }\n",
+		"struct P { x: i32 }\nfunction main(): i32 { match (P { x: 1 }) { P { x => x, }; return 0; } }\n",
+		"function main(): i32 { match ((1, 2)) { (a, b => a, }; return 0; })\n",
+		"struct P { x: i32 }\nfunction main(): i32 { let P { x = P { x: 1 }; return x; }\n",
+		"function main(): i32 { let (a, b = (1, 2); return a; }\n",
+		"function main(): i32 { let (a b) = (1, 2); return a; }\n",
+		"struct P { x: i32, y: i32 }\nfunction main(): i32 { match (P { x: 1, y: 2 }) { P { x y } => { return x; }, }; return 0; }\n",
+		"function main(): i32 { for (a b) in [(1, 2)] { return a; } return 0; }\n",
+		"function main(): i32 { let m = Map { \"a\": 1; return 0; }\n",
+		"function main(): i32 { let m = Map { \"a\": 1, \"b\" 2 }; return 0; }\n",
+		"function main(): i32 { let o = Some(1); match (o) { Some(a => { return a; }, None => {} }; return 0; }\n",
+		"function main(): i32 { let o = Some(1); return match (o) { Some(a => a, None => 0 }; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault in a statement is the one fault of that statement in both
+// parsers. A value block ends at its first fault, and the statement around
+// it moves past the block. A statement block recovers at each statement.
+func TestSelfHostStatementFaultAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 { let x = (1 + 2; return f(x)); }\n",
+		"function main(): i32 { let m = { \"a\": 1, \"b\": 2; return 0; }\n",
+		"function main(): i32 { let m = { \"a\": 1, \"b\": 2; return 0; } }\n",
+		"function main(): i32 { let m = { \"a\": 1 \"b\": 2 }; return 0; }\n",
+		"struct P { x: i32, y: i32 }\nfunction main(): i32 { let P { x y } = P { x: 1, y: 2 }; return x; }\n",
+		"function main(): i32 { match ((1, 2)) { (a b) => { return a; }, }; return 0; }\n",
+		"enum E { A(i32, i32) }\nfunction main(): i32 { match (E.A(1, 2)) { E.A(a b) => { return a; }, }; return 0; }\n",
+		"function main(): i32 { let m = { 5 6; 7 8; }; return 0; }\n",
+		"function main(): i32 { if (true) { 5 6; 7 8; } return 0; }\n",
+		"function main(): i32 { let m = { 5 6; 7 8; } } return 0; }\n",
+		"function main(): i32 { let m = { 5 6; 7 } 9; return 0; }\n",
+		"function main(): i32 { let m = { 5 6; 7 } return 0; }\n",
+		"function main(): i32 { let m = { \"a\": 1, \"b\": 2 }; return 0; }\n",
+		"function g(o: Option[i32]): i32 {\n  return match (o) { Some(1 | 2) => 10, _ => 0 };\n}\n\nfunction main(): i32 {\n  return g(Some(1));\n}\n",
+		"function f(t: (i32, i32)): i32 {\n  return match (t) { (_, 1 | 2) => 10, (_, 3) => 30, _ => 0 };\n}\n\nfunction main(): i32 {\n  return f((0, 1));\n}\n",
+		"function pick(o: Option[i32]): i32 {\n  let w = 5;\n  return match (o) {\n    Some(x) => x,\n    w @ _ => w + 1000,\n  };\n}\n\nfunction main(): i32 {\n  return pick(None);\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {

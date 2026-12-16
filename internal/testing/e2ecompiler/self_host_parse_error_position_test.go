@@ -279,8 +279,7 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 			"error[P001]: expected \",\", got \"B\" (5:5)"},
 		{"statement-fault-skips-to-its-end",
 			"function main(): i32 {\n  let t = (1, 2);\n  let y = match (t) {\n    (1, b) => b\n    (_, _) => 0,\n  };\n  return y;\n}\n",
-			"error[P001]: expected \"}\", got \"=>\" (5:12)\n" +
-				"error[P001]: expected \"function\", got \";\" (6:4)"},
+			"error[P001]: expected \"}\", got \"=>\" (5:12)"},
 		{"end-of-input-in-a-block",
 			"function main(): i32 {\n  return 1;\n",
 			"error[P001]: expected \"}\" before the end of the input, to close the \"{\" at 1:22 (3:1)"},
