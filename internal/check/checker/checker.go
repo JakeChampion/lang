@@ -11000,7 +11000,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				s.bindVar(n.Name, nil, n)
 				return
 			}
-			if holdsOpenArray(got) {
+			if holdsOpenArray(got) && openArrayLit(n.Init) {
 				c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
 				s.bindVar(n.Name, nil, n)
 				return
@@ -11096,7 +11096,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			s.poisonAll(n.Names)
 			return
 		}
-		if holdsOpenArray(tup) {
+		if holdsOpenArray(tup) && openArrayLit(n.Init) {
 			c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
 			s.poisonAll(n.Names)
 			return

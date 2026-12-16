@@ -3378,6 +3378,76 @@ func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatT
 	ll.onFix = append(ll.onFix, func(w ast.NumberType) { cast.InnerType = w })
 }
 
+// openArrayLit is true when e is, or holds in a tuple or array part, an empty
+// array literal that nothing gives an element type. It reads the literal as
+// the self-host checker does.
+func openArrayLit(e ast.Expr) bool {
+	if emptyArrayRooted(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		for _, el := range x.Elems {
+			if openArrayLit(el) {
+				return true
+			}
+		}
+	case *ast.ArrayLit:
+		return openElements(x.Elems)
+	}
+	return false
+}
+
+// openElements is true when an array literal with the elements els has an
+// open element type. Each element must leave the same part open, such as the
+// second part of each tuple in `[([1], []), ([2], [])]`.
+func openElements(els []ast.Expr) bool {
+	if len(els) == 0 {
+		return true
+	}
+	if first, ok := els[0].(*ast.TupleLit); ok {
+		for i := range first.Elems {
+			column := make([]ast.Expr, 0, len(els))
+			for _, el := range els {
+				t, ok := el.(*ast.TupleLit)
+				if !ok || len(t.Elems) != len(first.Elems) {
+					return false
+				}
+				column = append(column, t.Elems[i])
+			}
+			if openElements(column) {
+				return true
+			}
+		}
+		return false
+	}
+	var inner []ast.Expr
+	for _, el := range els {
+		if emptyArrayRooted(el) {
+			continue
+		}
+		a, ok := el.(*ast.ArrayLit)
+		if !ok {
+			return false
+		}
+		inner = append(inner, a.Elems...)
+	}
+	return openElements(inner)
+}
+
+// emptyArrayRooted is true for an empty array literal, and for an append or a
+// with call on one.
+func emptyArrayRooted(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return len(x.Elems) == 0
+	case *ast.Call:
+		fa, ok := x.Callee.(*ast.FieldAccess)
+		return ok && litArrayStepArg(x, fa) >= 0 && emptyArrayRooted(fa.Target)
+	}
+	return false
+}
+
 // holdsOpenArray is true when t is, or holds in a tuple or array part, an
 // array with no element type.
 func holdsOpenArray(t ast.Type) bool {

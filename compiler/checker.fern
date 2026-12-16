@@ -15717,8 +15717,6 @@ function array_step(c: ast.ExprCall): (ast.Expr, ast.Expr, boolean) {
   return (c.callee, c.callee, false);
 }
 
-// empty_array_rooted is true for an empty array literal, and for an append or
-// a with call on one.
 // holds_open_array is true when `e` is, or holds in a tuple or array part, an
 // empty array literal that nothing gives an element type.
 function holds_open_array(e: ast.Expr): boolean {
@@ -15734,16 +15732,52 @@ function holds_open_array(e: ast.Expr): boolean {
     return false;
   }
   if let ast.ExprArray(arr) = e {
-    for el in arr.elements {
-      if (!holds_open_array(el)) {
-        return false;
-      }
-    }
-    return true;
+    return open_elements(arr.elements);
   }
   return false;
 }
 
+// open_elements is true when an array literal with the elements els has an
+// open element type. Each element must leave the same part open, such as the
+// second part of each tuple in `[([1], []), ([2], [])]`.
+function open_elements(els: ast.Expr[]): boolean {
+  if (els.len() == 0) {
+    return true;
+  }
+  if let ast.ExprTuple(first) = els[0] {
+    for i in 0..first.elements.len() {
+      let column: ast.Expr[] = [];
+      for el in els {
+        let ast.ExprTuple(t) = el else {
+          return false;
+        };
+        if (t.elements.len() != first.elements.len()) {
+          return false;
+        }
+        column = column.append(t.elements[i]);
+      }
+      if (open_elements(column)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  let inner: ast.Expr[] = [];
+  for el in els {
+    if (!empty_array_rooted(el)) {
+      let ast.ExprArray(a) = el else {
+        return false;
+      };
+      for x in a.elements {
+        inner = inner.append(x);
+      }
+    }
+  }
+  return open_elements(inner);
+}
+
+// empty_array_rooted is true for an empty array literal, and for an append or
+// a with call on one.
 function empty_array_rooted(e: ast.Expr): boolean {
   if let ast.ExprArray(arr) = e {
     return arr.elements.len() == 0;
