@@ -6038,8 +6038,10 @@ func IsPrimitiveDisplayMethod(name string) bool { return isScalarBuiltinMethod(n
 
 type checker struct {
 	// failedExprs holds each expression that has no type because its check
-	// reported an error.
+	// reported an error, or because a part of it failed or reads a poisoned
+	// name. failures counts each time an expression fails.
 	failedExprs map[ast.Expr]bool
+	failures    int
 	entryModule string
 	// Retain source types until contextual settlement selects conversions.
 	// Apply the casts after checking so every consumer sees the same AST.
@@ -9718,6 +9720,8 @@ type scope struct {
 	// headers holds each name that a header pattern binds here and that no
 	// later declaration has replaced.
 	headers map[string]bool
+	// poisoned holds each name that has no type because of an earlier error.
+	poisoned map[string]bool
 }
 
 // declaredHere reports whether a declaration of name conflicts with one in
@@ -9758,6 +9762,7 @@ func (s *scope) set(name string, t ast.Type) {
 	delete(s.headers, name)
 	s.names[name] = t
 	delete(s.sends, name)
+	delete(s.poisoned, name)
 }
 
 // boundLocally reports whether a parameter or a local binds name, so that
@@ -9795,6 +9800,20 @@ func (s *scope) lookupVarDecl(name string) *ast.Var {
 
 func (s *scope) poison(name string) {
 	s.set(name, nil)
+	if s.poisoned == nil {
+		s.poisoned = map[string]bool{}
+	}
+	s.poisoned[name] = true
+}
+
+func (s *scope) poisonVar(name string, decl *ast.Var) {
+	s.bindVar(name, nil, decl)
+	s.poison(name)
+}
+
+func (s *scope) isPoisoned(name string) bool {
+	b := s.binder(name)
+	return b != nil && b.poisoned[name]
 }
 
 func (s *scope) poisonAll(names []string) {
@@ -10985,12 +11004,16 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if n.Type == nil {
 			if got == nil {
-				s.bindVar(n.Name, nil, n)
+				if c.failedExprs[n.Init] {
+					s.poisonVar(n.Name, n)
+				} else {
+					s.bindVar(n.Name, nil, n)
+				}
 				return
 			}
 			if holdsOpenArray(got) && openArrayLit(n.Init) {
 				c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
-				s.bindVar(n.Name, nil, n)
+				s.poisonVar(n.Name, n)
 				return
 			}
 			if widened := c.widenGenericValue(n.Init, got); widened != nil {
@@ -13645,12 +13668,14 @@ func (c *checker) checkExprAt(e ast.Expr, s *scope, want ast.Type) ast.Type {
 
 func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 	before := len(c.errors)
+	failuresBefore := c.failures
 	t := c.boundedType(e, c.checkExprInner(e, s))
-	if t == nil && len(c.errors) > before {
+	if t == nil && (len(c.errors) > before || c.failures > failuresBefore) {
 		if c.failedExprs == nil {
 			c.failedExprs = map[ast.Expr]bool{}
 		}
 		c.failedExprs[e] = true
+		c.failures++
 	}
 	switch t.(type) {
 	case ast.NumberType, ast.FloatType:
@@ -13896,6 +13921,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if t, ok := s.lookup(n.Name); ok && !n.Builtin {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
+			if t == nil && s.isPoisoned(n.Name) {
+				c.failures++
+			}
 			c.noteLitIdent(n, t, s.lookupVarDecl(n.Name))
 			c.noteLitFuncValue(n, t)
 			return t
@@ -13909,6 +13937,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if t, ok := ent.scope.lookup(n.Name); ok {
 					n.Local = true
 					n.ConstParam = ent.scope.binder(n.Name).consts[n.Name]
+					if t == nil && ent.scope.isPoisoned(n.Name) {
+						c.failures++
+					}
 					for j := i; j < len(c.captureChain); j++ {
 						if c.captureChain[j].sink != nil {
 							c.captureChain[j].sink(n.Name, t)

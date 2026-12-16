@@ -22,6 +22,10 @@ type openCall struct {
 // parameter left open: the bare enum of the unit variants that bound it in
 // opened, or else unbound. It is false when every parameter is bound.
 func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, sub, opened map[string]ast.Type) (ast.Type, bool) {
+	// A call whose argument failed has no type, so its local reads as failed.
+	if c.anyFailed(call.Args) {
+		return nil, false
+	}
 	open := map[string]ast.Type{}
 	for k, v := range sub {
 		open[k] = v
@@ -583,7 +587,7 @@ func (c *checker) errInnermostOpenCall(call *ast.Call, inScope map[string]bool) 
 		_, nested := n.(*ast.FuncDecl)
 		return !nested
 	})
-	if c.failedExprs[inner] {
+	if c.failedExprs[inner] || c.anyFailed(inner.Args) {
 		return
 	}
 	fn := c.genericCallOf(inner)

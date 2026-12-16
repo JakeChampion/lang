@@ -76,6 +76,33 @@ function main(): i32 {
 			want: "empty array literal needs a type annotation",
 		},
 		{
+			name: "un-annotated empty array, passed to a generic call",
+			src: `function first[T](xs: T[]): T { return xs[0]; }
+function id[T](x: T): T { return x; }
+function main(): i32 {
+    let xs = [];
+    let a = first(xs);
+    let b = first(id(xs));
+    let c = id(xs[0]);
+    let ys = xs;
+    let d = first(ys);
+    let f = () => id(xs);
+    return 0;
+}`,
+			want: "empty array literal needs a type annotation",
+		},
+		{
+			name: "failed generic call, its local passed to a generic call",
+			src: `function first[T](xs: T[]): T { return xs[0]; }
+function id[T](x: T): T { return x; }
+function main(): i32 {
+    let q = id(nosuch);
+    let r = first(q);
+    return 0;
+}`,
+			want: `cannot find "nosuch" in this scope`,
+		},
+		{
 			name: "array literal whose elements failed to check",
 			src: `function main(): i32 {
     let xs = [nosuch(), 1];
