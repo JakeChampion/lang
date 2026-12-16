@@ -52126,6 +52126,11 @@ function lit_composite_local_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, b
   if (holds_open_marker(t)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
+  // A local over a limit keeps the type of its value, which has the E106.
+  let bounded = bounded_type(t);
+  if (type_too_large(bounded)) {
+    return (bounded, st, false);
+  }
   return (t, next, found);
 }
 
