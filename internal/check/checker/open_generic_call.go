@@ -210,7 +210,25 @@ func (c *checker) finishOpenGenericCalls() {
 }
 
 func (oc *openCall) errUnbound(c *checker) {
+	if c.holdsOpenCall(oc.call) {
+		return
+	}
 	c.errUninferredParams(oc.call, oc.fn, oc.sub)
+}
+
+// holdsOpenCall reports a generic call in the arguments of call that leaves
+// a type parameter open. That innermost open call has the E040 (#20368).
+func (c *checker) holdsOpenCall(call *ast.Call) bool {
+	inScope := c.typeParamsInScope()
+	found := false
+	ast.Walk(call, func(n ast.Node) bool {
+		if x, ok := n.(*ast.Call); ok && x != call && c.genericCallOf(x) != nil && c.openTypeArg(x, inScope) >= 0 {
+			found = true
+		}
+		_, nested := n.(*ast.FuncDecl)
+		return !found && !nested
+	})
+	return found
 }
 
 // namesOpenCallResult reports a diagnostic argument that is a type with a
@@ -632,6 +650,52 @@ func (c *checker) argHint(pt ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type
 		return pt
 	}
 	return substituteType(pt, hint)
+}
+
+// anyUnbound reports a type parameter in params that sub does not bind.
+func anyUnbound(params map[string]bool, sub map[string]ast.Type) bool {
+	for tp := range params {
+		if _, ok := sub[tp]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// hintNames gives the name that the hint of an argument uses for each type
+// parameter of fn that hintSub leaves unbound.
+func (c *checker) hintNames(fn *ast.FuncDecl, hintSub map[string]ast.Type) map[string]string {
+	inScope := c.typeParamsInScope()
+	names := map[string]string{}
+	for _, tp := range fn.TypeParams {
+		if _, bound := hintSub[tp]; bound {
+			continue
+		}
+		names[tp] = tp
+		if inScope[tp] {
+			names[tp] = unboundHintName(tp)
+		}
+	}
+	return names
+}
+
+// dropHintBindings removes each binding of sub that names a type parameter
+// of fn through its hint. An open call in the argument gave the hint back,
+// so the binding binds nothing. Each parameter it removes goes in open.
+func dropHintBindings(fn *ast.FuncDecl, hints map[string]string, sub map[string]ast.Type, open map[string]bool) {
+	for _, tp := range fn.TypeParams {
+		bound, ok := sub[tp]
+		if !ok {
+			continue
+		}
+		for _, name := range hints {
+			if typeMentionsParam(bound, name) {
+				delete(sub, tp)
+				open[tp] = true
+				break
+			}
+		}
+	}
 }
 
 func unboundHintName(param string) string {

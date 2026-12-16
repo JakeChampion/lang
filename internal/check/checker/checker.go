@@ -6113,9 +6113,12 @@ type checker struct {
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
-	openStructLet     *ast.StructLit
-	pendingOpenCall   *openCall
-	openGenericCalls  map[*ast.Var]*openCall
+	// openArgDepth counts the arguments being checked whose generic parameter
+	// is not yet bound. A hint there can still get its type from that call.
+	openArgDepth     int
+	openStructLet    *ast.StructLit
+	pendingOpenCall  *openCall
+	openGenericCalls map[*ast.Var]*openCall
 	// joinCalls holds the calls that a value of a join can leave open, and
 	// the open call of each one that does.
 	joinCalls         map[*ast.Call]*openCall
@@ -14881,6 +14884,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// A type parameter that only a refused argument binds has its report
 		// in the error of that argument.
 		refusedParams := map[string]bool{}
+		// A type parameter that only an open call in an argument binds has its
+		// report at that call.
+		openParams := map[string]bool{}
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -14977,8 +14983,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
-					if call, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
+					call, isCall := n.Args[i].(*ast.Call)
+					_, isParam := pt.(ast.ParamType)
+					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
+						c.expectedType = pt
+					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call) {
+						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
@@ -15001,7 +15012,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
+				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
+				if openArg {
+					c.openArgDepth++
+				}
 				at = c.checkExpr(n.Args[i], s)
+				if openArg {
+					c.openArgDepth--
+				}
 				c.expectedType = nil
 			} else if genericFn != nil && receiverNestsArgs(genericFn) {
 				if hp := c.argHint(ft.Params[0], genericFn, hintSub); !containsParamType(hp) {
@@ -15052,9 +15070,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					continue
 				}
 				if sub != nil {
+					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
-					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
+					} else if c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
+						// The hint binds nothing unless the call can stay open for a use, or an outer call can still bind it.
+						if c.mayStayOpen(n) || c.openArgDepth == 0 {
+							dropHintBindings(genericFn, hints, sub, openParams)
+						}
+					} else {
 						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 						for _, tp := range genericFn.TypeParams {
 							if typeMentionsParam(expected, tp) {
@@ -15131,7 +15155,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
+			// A typed value beside it in a join settles only a direct open call.
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || !anyUnbound(openParams, sub)) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
 					return result
 				}
@@ -15172,6 +15197,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							inferred[tp] = ast.ParamType{Name: tp}
 						}
 					}
+				}
+				innerOpen := false
+				for tp := range openParams {
+					if _, ok := inferred[tp]; !ok {
+						inferred[tp] = ast.ParamType{Name: tp}
+						innerOpen = true
+					}
+				}
+				if innerOpen {
+					c.errInnermostOpenCall(n, c.typeParamsInScope())
 				}
 				c.errUninferredParams(n, genericFn, inferred)
 			}

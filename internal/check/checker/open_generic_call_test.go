@@ -127,3 +127,104 @@ func TestParameterTypeBindsTheReceiverOfAnArgument(t *testing.T) {
 		}
 	}
 }
+
+// An open call in an argument does not bind the type parameter of the call
+// around it. A later argument or the first typed use of the local binds it.
+// Otherwise the innermost open call has the E040, and the result has no type
+// (#20368).
+func TestOpenCallInAnArgumentBindsNothing(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n" +
+		"function wrap[T](t: Two[T]): Two[T] { return t; }\n" +
+		"function both[T](a: Two[T], b: Two[T]): T { return b.v[0]; }\n"
+	good := []struct{ name, body string }{
+		{"later argument", "function main(): void { let x: u8 = 3; let p = both(of2([]), of2([x])); let n: u8 = p; }"},
+		{"later argument through a call", "function main(): void { let p = both(wrap(of2([])), of2([1u8])); let n: u8 = p; }"},
+		{"later argument in a generic function", "function f[T](x: T): T { return both(of2([]), of2([x])); }\nfunction main(): void { let n: u8 = f(1u8); }"},
+		{"destination", "function main(): void { let n: u8 = get2(wrap(of2([]))); }"},
+		{"annotated use", "function main(): void { let b = get2(of2([])); let n: u8 = b; }"},
+		{"annotated use of two open arguments", "function main(): void { let d = both(of2([]), of2([])); let m: u8 = d; }"},
+		{"use in a generic function", "function f[T](x: T): void { let b = get2(of2([])); let n: u8 = b; }\nfunction main(): void { f(1); }"},
+	}
+	for _, c := range good {
+		if err := checkSource(t, decls+c.body+"\n"); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	bad := []struct{ name, body, want string }{
+		{"operator use", "function main(): void { let b = get2(of2([])); print(b + 1); }", "6:41: could not infer type parameter T for of2"},
+		{"operator use through a call", "function main(): void { let b = get2(wrap(of2([]))); print(b + 1); }", "6:46: could not infer type parameter T for of2"},
+	}
+	for _, c := range bad {
+		err := checkSource(t, decls+c.body+"\n")
+		if err == nil {
+			t.Errorf("%s: accepted", c.name)
+			continue
+		}
+		if !strings.Contains(err.Error(), c.want) || diagCount(err) != 1 {
+			t.Errorf("%s: want only %q, got:\n%v", c.name, c.want, err)
+		}
+	}
+}
+
+// A local that holds a nested open call settles at its first typed use: a
+// bare type parameter of the outer call, or an element of an array beside a
+// typed element. A typed sibling of a join settles only a direct open call,
+// so a nested open call in a join keeps its E040 (#20368).
+func TestFirstTypedUseSettlesANestedOpenCallLocal(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n" +
+		"function mk0[U](): U { return mk0(); }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"struct El[M] { kids: El[M][], tap: Option[M] }\n" +
+		"enum Msg { A, B }\n" +
+		"function leaf[M](): El[M] { return El { kids: [], tap: None }; }\n" +
+		"function row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\n"
+	for _, body := range []string{
+		"let o = id(mk0()); let n: u8 = o;",
+		"let x: u8 = 3; let o = id(mk0()); let d = [o, x];",
+		"let h = row([leaf()]); let t = row([h, El { kids: [], tap: Some(Msg.A) }]);",
+		"let t = row([El { kids: [], tap: Some(Msg.A) }, row([leaf()])]);",
+	} {
+		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"let x: u8 = 3; let d = [get2(of2([])), x];", "10:57: could not infer type parameter T for of2"},
+		{"let x: u8 = 3; let d = [id(mk0()), x];", "10:55: could not infer type parameter U for mk0"},
+	} {
+		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
+		}
+	}
+}
+
+// An open call under a method chain in an argument takes the type that the
+// outer call binds. A nested open call that no use can settle has one E040,
+// and its result has no type (#20368).
+func TestOuterCallBindsAnOpenCallInItsArgument(t *testing.T) {
+	const decls = "struct El[M] { kids: El[M][], tap: Option[M] }\n" +
+		"enum Msg { A, B }\n" +
+		"function text[M](s: string): El[M] { return El { kids: [], tap: None }; }\n" +
+		"function row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\n" +
+		"function column[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\n" +
+		"function (e: El[M]) wide(): El[M] { return e; }\n" +
+		"function (e: El[M]) sized(n: f64): El[M] { return e; }\n" +
+		"struct Two[T] { v: T[] }\n" +
+		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n"
+	const good = "function main(): void { let c: El[Msg] = El { kids: [], tap: Some(Msg.A) }; " +
+		"let card = row([c, column([text(\"a\").sized(15.0), text(\"b\")]).wide(), c]); }\n"
+	if err := checkSource(t, decls+good); err != nil {
+		t.Errorf("method chain in an argument: %v", err)
+	}
+	err := checkSource(t, decls+"function main(): void { print(get2(of2([])) + 1); }\n")
+	const want = "11:39: could not infer type parameter T for of2"
+	if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), want) {
+		t.Errorf("nested open call: want only %q, got: %v", want, err)
+	}
+}

@@ -8551,7 +8551,7 @@ function inferred_local_type(init: ast.Expr, inferred: typeinfo.Type, s: Scope):
   }
   // The call that leaves a type parameter open has the E040. A use of its
   // local adds no diagnostic.
-  if (type_contains_unknown(inferred) && open_call_type(init, s).1) {
+  if (type_contains_unknown(inferred) && held_open_call_type(init, s).1) {
     return t_unknown(OPEN_CALL);
   }
   return inferred;
@@ -44358,7 +44358,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       }
     }
   }
-  if (!open_call_type(e, s).1) {
+  if (!held_open_call_type(e, s).1) {
     return e;
   }
   let Some(sig) = free_generic_sig(c, s) else {
@@ -47127,6 +47127,17 @@ function lit_marked(t: typeinfo.Type): boolean {
 // unbound, such as `ordmap.new()`, with each unbound parameter open. It is
 // false when the call binds each parameter.
 function open_call_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
+  return open_call_type_with(e, s, true);
+}
+
+// held_open_call_type is open_call_type for the value of a local. There an
+// argument that is an open call binds nothing, so the first typed use of the
+// local settles the two calls.
+function held_open_call_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
+  return open_call_type_with(e, s, false);
+}
+
+function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (typeinfo.Type, boolean) {
   let none = t_unknown("not an open call");
   let ast.ExprCall(c) = e else {
     return (none, false);
@@ -47143,7 +47154,16 @@ function open_call_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
     return (none, false);
   }
-  let (bn, bt) = call_type_bindings(sig, c, s);
+  let (cn, ct) = call_type_bindings(sig, c, s);
+  // An argument that is an open call has a type variable of its own callee.
+  let bn: string[] = [];
+  let bt: typeinfo.Type[] = [];
+  for k in 0..cn.len() {
+    if (open_args_bind || !mentions_foreign_type_variable(ct[k], s)) {
+      bn = bn.append(cn[k]);
+      bt = bt.append(ct[k]);
+    }
+  }
   let open = false;
   for tp in sig.all_type_params {
     if (util.index_of_str(bn, tp) < 0) {
@@ -49922,7 +49942,8 @@ function lit_tuple_demand(e: ast.Expr, wt: typeinfo.TypeTuple, s: Scope, st: Lit
 
 function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprArray(arr) = e {
-    let out = st;
+    // An open element type, as a generic parameter gives, leaves the join to type an open local.
+    let out = if (settled_type(wa.elem)) { st } else { lit_open_join(arr.elements, s, false, st) };
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
@@ -53481,7 +53502,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (s.bind(v.name, placed), st);
         }
         let open_type = check_expr(v.init, s);
-        let (call_type, open_call) = open_call_type(v.init, s);
+        let (call_type, open_call) = held_open_call_type(v.init, s);
         if (open_call) {
           open_type = call_type;
         }

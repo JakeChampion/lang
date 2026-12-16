@@ -1,0 +1,23 @@
+// An open generic call in an argument takes the type parameter of the call
+// around it. A later argument of that call binds the parameter.
+
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function both[T](a: Two[T], b: Two[T]): T {
+  print(a.v.len());
+  return b.v[0];
+}
+
+function main(): i32 {
+  let x: u8 = 3;
+  let p = both(of2([]), of2([x]));
+  let n: u8 = p;
+  print(n);
+  return 0;
+}
