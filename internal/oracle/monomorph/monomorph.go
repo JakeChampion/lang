@@ -1143,6 +1143,7 @@ func instantiateFunc(info *checker.Info, gen *ast.FuncDecl, name string, sub map
 	c := cloneFuncDecl(gen)
 	c.Name = name
 	c.TypeParams = nil
+	c.Instance = true
 	for i := range c.Params {
 		c.Params[i].Type = substituteType(c.Params[i].Type, sub)
 	}

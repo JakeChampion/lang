@@ -498,6 +498,10 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
     fresh = fresh.append(split[i] && builds_split_payloads(funcs[i]));
   }
   let built = values_built(funcs, ix.vd);
+  // For each callee, whether it builds and rebuilds its result: 1 yes, 2 no,
+  // 0 not read yet. They do not change while ok and split do.
+  let rebuilds = __alloc_i32(funcs.len());
+  let builds = __alloc_i32(funcs.len());
   let changed = true;
   while (changed) {
     changed = false;
@@ -530,8 +534,12 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
             inner = payloads_whole(funcs[j], defs, ix, Pairing { ...pg0, ok: ok, split: split }, ok[j], ok[j] && !split[j]);
             computed = true;
           }
-          let rebuilt = at >= 0 && (pg0.wide[at] || area_result(funcs[at], funcs[at].result)) && built_at(funcs, ix.vd, built, at);
-          let keeps = at >= 0 && keeps_result(funcs[at], pg0.wide[at], built_at(funcs, ix.vd, built, at), ins.result, whole, scalar_whole);
+          if (at >= 0 && builds[at] == 0) {
+            builds = builds.with(at, if (built_at(funcs, ix.vd, built, at)) { 1 } else { 2 });
+            rebuilds = rebuilds.with(at, if (builds[at] == 1 && (pg0.wide[at] || area_result(funcs[at], funcs[at].result))) { 1 } else { 2 });
+          }
+          let rebuilt = at >= 0 && rebuilds[at] == 1;
+          let keeps = at >= 0 && keeps_result(funcs[at], pg0.wide[at], builds[at] == 1, ins.result, whole, scalar_whole);
           if (rebuilt) {
             held = held.with(at, held[at] || keeps);
             taken = taken.with(at, taken[at] || !keeps);

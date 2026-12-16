@@ -86,20 +86,21 @@ function test_a_drag_off_the_picture(): test.TestOutcome {
 // A second finger before a press gives no message. The scroll distance is
 // the move of the first finger in whole pixels, and a part of a pixel stays
 // for the next move. Fingers that move up give a negative distance, so the
-// content of the host moves up with them, as on a touch screen. A distance
+// content of the host moves up with them, as on a touch screen. The first
+// scroll comes when the first finger is past the slop. A distance
 // stays in the range of the protocol. After the lift a finger that goes
 // down moves the pointer again.
 function test_two_fingers_scroll(): test.TestOutcome {
   let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
   let (p2, second) = p1.touch(place(), 5, 60.0f32, 45.0f32);
-  let (p3, up) = p2.touch(place(), 2, 60.5f32, 30.5f32);
-  let (p4, more) = p3.touch(place(), 2, 62.0f32, 30.0f32);
+  let (p3, up) = p2.touch(place(), 2, 60.5f32, 20.5f32);
+  let (p4, more) = p3.touch(place(), 2, 62.0f32, 20.0f32);
   let (p5, far) = p4.touch(place(), 2, 62.0f32, 40031.0f32);
   let (p6, lifted) = p5.touch(place(), 6, 62.0f32, 40031.0f32);
   let (p7, last) = p6.touch(place(), 1, 62.0f32, 40031.0f32);
   let (_, tap) = p7.touch(place(), 0, 10.0f32, 20.0f32);
   let got = names(second) + "| " + names(up) + names(more) + names(far) + "| " + names(lifted) + names(last) + "| " + names(tap);
-  return test.assert_eq(got, "| s0,-14 s2,-1 s0,32767 | | p1@0,0 ");
+  return test.assert_eq(got, "| s0,-24 s2,-1 s0,32767 | | p1@0,0 ");
 }
 
 // A tap of two fingers clicks only the secondary button, where the first
@@ -275,6 +276,106 @@ function test_a_three_finger_tap(): test.TestOutcome {
   return test.assert_eq(tap + "/ " + names(typed) + "/ " + moved, "p1@33098,33436 | | | | ask | | | / t120 / p1@33098,33436 | | | | | | | ");
 }
 
+function two(x: f32, y: f32, x2: f32, y2: f32): input.Fingers {
+  return input.Fingers { x: x, y: y, x2: x2, y2: y2 };
+}
+
+function one(x: f32, y: f32): input.Fingers {
+  return two(x, y, x, y);
+}
+
+function pinch_name(c: input.Pinch): string {
+  return ((c.ratio * 100.0f32) as i32).to_string() + "%@" + (c.x as i32).to_string() + "," + (c.y as i32).to_string() + "+" + (c.dx as i32).to_string() + "," + (c.dy as i32).to_string();
+}
+
+// Two fingers that stay in the slop give no message and no change of the
+// view. When the distance between them changes by more than the slop, each
+// move gives a change of the view and no message. The lift of the fingers
+// does not click.
+function test_a_pinch(): test.TestOutcome {
+  let (p1, _) = input.pad().touches(place(), 0, 0i64, one(40.0f32, 40.0f32));
+  let (p2, _) = p1.touches(place(), 5, 0i64, two(40.0f32, 40.0f32, 80.0f32, 40.0f32));
+  let (p3, small) = p2.touches(place(), 2, 0i64, two(36.0f32, 40.0f32, 84.0f32, 40.0f32));
+  let (p4, wide) = p3.touches(place(), 2, 0i64, two(30.0f32, 40.0f32, 90.0f32, 40.0f32));
+  let (p5, moved) = p4.touches(place(), 2, 0i64, two(40.0f32, 50.0f32, 130.0f32, 50.0f32));
+  let (p6, lifted) = p5.touches(place(), 6, 0i64, two(40.0f32, 50.0f32, 130.0f32, 50.0f32));
+  let (p7, last) = p6.touches(place(), 1, 0i64, one(40.0f32, 50.0f32));
+  let got = names(small) + pinch_name(p3.pinch()) + " | " + names(wide) + pinch_name(p4.pinch()) + " | " + names(moved) + pinch_name(p5.pinch()) + " | " + names(lifted) + names(last) + pinch_name(p7.pinch());
+  return test.assert_eq(got, "0%@0,0+0,0 | 150%@60,40+0,0 | 150%@60,40+25,10 | 0%@0,0+0,0");
+}
+
+// A tap of four fingers changes to the trackpad mode, and one more tap
+// changes back. Four fingers that move do not change the mode.
+function test_a_four_finger_tap(): test.TestOutcome {
+  let p = input.pad();
+  let got = "";
+  for round in 0..3 {
+    let (p1, _) = p.touch(place(), 0, 60.0f32, 45.0f32);
+    let (p2, _) = p1.touch(place(), 5, 60.0f32, 45.0f32);
+    let (p3, _) = p2.touch(place(), 5, 60.0f32, 45.0f32);
+    let (p4, _) = p3.touch(place(), 5, 60.0f32, 45.0f32);
+    let (p5, _) = p4.touch(place(), 2, if (round == 2) { 90.0f32 } else { 61.0f32 }, 45.0f32);
+    let (p6, lifted) = p5.touch(place(), 6, 60.0f32, 45.0f32);
+    let (p7, _) = p6.touch(place(), 1, 60.0f32, 45.0f32);
+    got += names(lifted) + p7.is_trackpad().to_string() + " ";
+    p = p7;
+  }
+  return test.assert_eq(got, "true false false ");
+}
+
+// In the trackpad mode a finger that goes down gives no message. A move
+// past the slop starts to move the pointer from its position, with no
+// button: 10 pixels of a picture of 100 pixels. The pointer stops at the
+// edge of the picture.
+function test_the_trackpad_moves_the_pointer(): test.TestOutcome {
+  let (p1, down) = input.pad().with_trackpad(true).touches(place(), 0, 0i64, one(500.0f32, 500.0f32));
+  let (p2, small) = p1.touches(place(), 2, 0i64, one(510.0f32, 500.0f32));
+  let (p3, start) = p2.touches(place(), 2, 0i64, one(520.0f32, 500.0f32));
+  let (p4, moved) = p3.touches(place(), 2, 0i64, one(530.0f32, 500.0f32));
+  let (p5, far) = p4.touches(place(), 2, 0i64, one(530.0f32, 900.0f32));
+  let (_, up) = p5.touches(place(), 1, 0i64, one(530.0f32, 900.0f32));
+  let got = names(down) + names(small) + names(start) + "| " + names(moved) + "| " + names(far) + "| " + names(up);
+  return test.assert_eq(got, "| p1@39386,32767 | p1@39386,65535 | ");
+}
+
+// A tap clicks the primary button at the pointer. A finger that goes down
+// 300 milliseconds or less after the tap holds the button down, moves the
+// pointer with it, and releases it at the lift. A later finger does not.
+function test_the_trackpad_taps_and_drags(): test.TestOutcome {
+  let (p1, _) = input.pad().with_trackpad(true).touches(place(), 0, 1000i64, one(50.0f32, 50.0f32));
+  let (p2, tap) = p1.touches(place(), 1, 1050i64, one(50.0f32, 50.0f32));
+  let (p3, again) = p2.touches(place(), 0, 1350i64, one(50.0f32, 50.0f32));
+  let (p4, drag) = p3.touches(place(), 2, 1400i64, one(60.0f32, 50.0f32));
+  let (p5, up) = p4.touches(place(), 1, 1500i64, one(60.0f32, 50.0f32));
+  let (p6, late) = p5.touches(place(), 0, 1900i64, one(50.0f32, 50.0f32));
+  let (p7, _) = p6.touches(place(), 1, 1950i64, one(50.0f32, 50.0f32));
+  let (_, slow) = p7.touches(place(), 0, 2251i64, one(50.0f32, 50.0f32));
+  let got = names(tap) + "| " + names(again) + "| " + names(drag) + "| " + names(up) + "| " + names(late) + names(slow);
+  return test.assert_eq(got, "p2@32767,32767 p3@32767,32767 | p2@32767,32767 | p1@39386,32767 | p3@39386,32767 | ");
+}
+
+// In the trackpad mode two fingers scroll at the pointer, and a tap of two
+// fingers clicks the secondary button at the pointer.
+function test_the_trackpad_scrolls_and_clicks(): test.TestOutcome {
+  let (p1, _) = input.pad().with_trackpad(true).touch(place(), 0, 60.0f32, 45.0f32);
+  let (p2, _) = p1.touch(place(), 5, 60.0f32, 45.0f32);
+  let (p3, scroll) = p2.touch(place(), 2, 60.0f32, 25.0f32);
+  let (p4, _) = p3.touch(place(), 1, 60.0f32, 25.0f32);
+  let (p5, _) = p4.touches(place(), 0, 5000i64, one(60.0f32, 45.0f32));
+  let (p6, _) = p5.touches(place(), 5, 5000i64, one(60.0f32, 45.0f32));
+  let (_, click) = p6.touches(place(), 1, 5000i64, one(60.0f32, 45.0f32));
+  return test.assert_eq(names(scroll) + "| " + names(click), "s0,-20 | p1@32767,32767 p2b1@32767,32767 p3b1@32767,32767 ");
+}
+
+// The pointer of the trackpad mode starts where the last touch of the
+// touch mode put the pointer of the host.
+function test_the_pointer_of_the_last_touch(): test.TestOutcome {
+  let (p1, _) = input.pad().touch(place(), 0, 109.0f32, 20.0f32);
+  let (p2, _) = p1.touch(place(), 1, 109.0f32, 20.0f32);
+  let (x, y) = p2.with_trackpad(true).pointer();
+  return test.assert_eq(((x * 100.0f32) as i32).to_string() + " " + ((y * 100.0f32) as i32).to_string(), "100 0");
+}
+
 function main(): i32 {
   let r = test.new("remote android input");
   r = r.it("a tap moves the pointer and clicks the button", test_a_tap);
@@ -297,5 +398,11 @@ function main(): i32 {
   r = r.it("a long text goes in more than one message", test_a_long_text);
   r = r.it("the action key presses Enter", test_the_action_key);
   r = r.it("a tap of three fingers asks for the keyboard", test_a_three_finger_tap);
+  r = r.it("two fingers that move apart change the view", test_a_pinch);
+  r = r.it("a tap of four fingers changes the pointer mode", test_a_four_finger_tap);
+  r = r.it("the trackpad moves the pointer with no button", test_the_trackpad_moves_the_pointer);
+  r = r.it("the trackpad taps and drags", test_the_trackpad_taps_and_drags);
+  r = r.it("the trackpad scrolls and clicks at the pointer", test_the_trackpad_scrolls_and_clicks);
+  r = r.it("the trackpad starts at the pointer of the last touch", test_the_pointer_of_the_last_touch);
   return r.finish();
 }

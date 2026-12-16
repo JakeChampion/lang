@@ -1,5 +1,6 @@
 // The touches and the keys of the phone as input messages for the host.
 // This module has no Android code, so its tests run on the host.
+import "std/f32";
 import "std/utf8";
 import "../protocol";
 import "./screen";
@@ -22,7 +23,10 @@ const POINTER_UP: i32 = 6;
 // yet. With PRESS one finger holds the primary button down. With TWO two
 // fingers scroll or tap. With THREE three fingers tap. With REST the
 // fingers of a touch of more than one finger lift and the last ones have no
-// effect.
+// effect. With PINCH two fingers change the view. With FOUR four fingers
+// tap. With GLIDE one finger moves the pointer with no button, and with
+// DRAG one finger moves it with the primary button down. GLIDE and DRAG
+// are states of the trackpad mode only.
 const FREE: i32 = 0;
 
 const PENDING: i32 = 1;
@@ -34,6 +38,18 @@ const TWO: i32 = 3;
 const REST: i32 = 4;
 
 const THREE: i32 = 5;
+
+const PINCH: i32 = 6;
+
+const FOUR: i32 = 7;
+
+const GLIDE: i32 = 8;
+
+const DRAG: i32 = 9;
+
+// A finger that goes down this many milliseconds or less after a tap, in
+// the trackpad mode, drags.
+const DRAG_MS: i64 = 300i64;
 
 // A finger that moves this many window pixels or less stays a tap. It is
 // about Android's touch slop of 8 dp on a phone screen.
@@ -59,10 +75,35 @@ const TAB: i32 = 0x2B;
 // press must not go as text. `field` is the text of the field of the
 // keyboard of the phone that went to the host. `asks` tells that the last
 // touch was a tap of three fingers.
-pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean, field: string, asks: boolean }
+// `trackpad` tells that the pad is in the trackpad mode, and `px` and `py`
+// are the position of the pointer of the host. `spread` is the distance
+// between the two fingers, and `mx` and `my` are the point in the middle of
+// them, at the last change of the view. `change` is the change of the view
+// from the last touch. `tapped` is the time of the last tap in the trackpad
+// mode, or -1.
+pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean, field: string, asks: boolean, trackpad: boolean, px: u16, py: u16, spread: f32, mx: f32, my: f32, change: Pinch, tapped: i64 }
+
+// A change of the view. The zoom changes by `ratio` and the point at `x`,
+// `y` in the window stays there. Then the picture moves `dx` and `dy`
+// pixels. A `ratio` of 0 is no change.
+pub struct Pinch { ratio: f32, x: f32, y: f32, dx: f32, dy: f32 }
+
+function still(): Pinch {
+  return Pinch { ratio: 0.0f32, x: 0.0f32, y: 0.0f32, dx: 0.0f32, dy: 0.0f32 };
+}
 
 pub function pad(): Pad {
-  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false, field: "", asks: false };
+  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false, field: "", asks: false, trackpad: false, px: 32767u16, py: 32767u16, spread: 0.0f32, mx: 0.0f32, my: 0.0f32, change: still(), tapped: -1i64 };
+}
+
+// The positions of the first two fingers. With one finger, the second
+// position is the first one.
+pub struct Fingers { x: f32, y: f32, x2: f32, y2: f32 }
+
+function gap(f: Fingers): f32 {
+  let dx = f.x2 - f.x;
+  let dy = f.y2 - f.y;
+  return (dx * dx + dy * dy).sqrt();
 }
 
 function scale(at: f32, start: i32, size: i32): u16 {
@@ -100,19 +141,28 @@ function distance(change: f32): i32 {
 
 // Two fingers that move scroll the content with them, as on a touch screen.
 // The distance is in pixels of the window.
+// In the trackpad mode the scroll is at the pointer.
 function scroll(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
   let dx = distance(x - p.x);
   let dy = distance(y - p.y);
   if (dx == 0 && dy == 0) {
     return (p, []);
   }
-  let info = protocol.PointerInfo { kind: protocol.POINTER_SCROLL, button: 0, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: dx, dy: dy };
-  return (Pad { ...p, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))]);
+  let at = if (p.trackpad) { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
+  let info = protocol.PointerInfo { kind: protocol.POINTER_SCROLL, button: 0, x: at.px, y: at.py, dx: dx, dy: dy };
+  return (Pad { ...at, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))]);
 }
 
-// A tap of two fingers clicks the secondary button.
-function click(place: screen.Place, x: f32, y: f32): u8[][] {
-  return [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_DOWN, 1, place, x, y), pointer(protocol.POINTER_UP, 1, place, x, y)];
+// The message of the pointer at its position.
+function here(p: Pad, kind: u8, button: i32): u8[] {
+  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: p.px, y: p.py, dx: 0, dy: 0 }));
+}
+
+// A tap of two fingers clicks the secondary button. In the trackpad mode
+// the click is at the pointer.
+function click(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
+  let at = if (p.trackpad) { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
+  return (at, [here(at, protocol.POINTER_MOVE, 0), here(at, protocol.POINTER_DOWN, 1), here(at, protocol.POINTER_UP, 1)]);
 }
 
 // A finger that is down with no press yet. A move past the slop presses
@@ -151,8 +201,24 @@ function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, 
   return (p, []);
 }
 
-// Two fingers that scroll, or that tap to click the secondary button.
-function two(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+// Two fingers that scroll, that change the view, or that tap to click the
+// secondary button. The fingers scroll when the first finger moves past
+// the slop. They change the view when the distance between them changes by
+// more than the slop first.
+function two(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8[][]) {
+  let x = f.x;
+  let y = f.y;
+  if (action == MOVE && !p.scrolled) {
+    let change = gap(f) - p.spread;
+    if (change > SLOP || change < 0.0f32 - SLOP) {
+      return pinch(Pad { ...p, hold: PINCH }, f);
+    }
+    let dx = x - p.x;
+    let dy = y - p.y;
+    if (dx * dx + dy * dy <= SLOP * SLOP) {
+      return (p, []);
+    }
+  }
   if (action == MOVE) {
     return scroll(p, place, x, y);
   }
@@ -161,13 +227,39 @@ function two(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8
     if (p.scrolled) {
       return (next, []);
     }
-    return (next, click(place, x, y));
+    return click(next, place, p.x, p.y);
   }
   if (action == CANCEL) {
     return (Pad { ...p, hold: FREE }, []);
   }
   if (action == POINTER_DOWN) {
     return (Pad { ...p, hold: THREE }, []);
+  }
+  return (p, []);
+}
+
+// Two fingers that change the view. The change of the distance between
+// them is the change of the zoom, and the picture moves with the point in
+// the middle of them.
+function pinch(p: Pad, f: Fingers): (Pad, u8[][]) {
+  let spread = gap(f);
+  let mx = (f.x + f.x2) / 2.0f32;
+  let my = (f.y + f.y2) / 2.0f32;
+  if (spread < 1.0f32 || p.spread < 1.0f32) {
+    return (Pad { ...p, spread: spread, mx: mx, my: my }, []);
+  }
+  return (Pad { ...p, spread: spread, mx: mx, my: my, change: Pinch { ratio: spread / p.spread, x: p.mx, y: p.my, dx: mx - p.mx, dy: my - p.my } }, []);
+}
+
+function pinching(p: Pad, action: i32, f: Fingers): (Pad, u8[][]) {
+  if (action == MOVE) {
+    return pinch(p, f);
+  }
+  if (action == POINTER_UP) {
+    return (Pad { ...p, hold: REST }, []);
+  }
+  if (action == UP || action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
 }
@@ -190,6 +282,94 @@ function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if (action == CANCEL) {
     return (Pad { ...p, hold: FREE }, []);
   }
+  if (action == POINTER_DOWN) {
+    return (Pad { ...p, hold: FOUR }, []);
+  }
+  return (p, []);
+}
+
+// Four fingers that tap change the mode of the pad. A move of the first
+// finger past the slop is not a tap.
+function four(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+  let dx = x - p.x;
+  let dy = y - p.y;
+  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+    return (Pad { ...p, scrolled: true }, []);
+  }
+  if (action == POINTER_UP || action == UP) {
+    let hold = if (action == UP) { FREE } else { REST };
+    return (Pad { ...p, hold: hold, trackpad: if (p.scrolled) { p.trackpad } else { !p.trackpad } }, []);
+  }
+  if (action == CANCEL) {
+    return (Pad { ...p, hold: FREE }, []);
+  }
+  return (p, []);
+}
+
+// The pointer after a finger moves `dx` and `dy` pixels of the window in
+// the trackpad mode. The pointer moves the same distance on the picture in
+// the window, so it moves less on a picture with more zoom.
+function glided(p: Pad, place: screen.Place, dx: f32, dy: f32): Pad {
+  return Pad { ...p, px: slid(p.px, dx, place.width), py: slid(p.py, dy, place.height) };
+}
+
+function slid(at: u16, change: f32, size: i32): u16 {
+  if (size <= 1) {
+    return at;
+  }
+  let next = at as i32 + (change * 65535.0f32 / ((size - 1) as f32)) as i32;
+  if (next < 0) {
+    return 0u16;
+  }
+  if (next > 65535) {
+    return 65535u16;
+  }
+  return next as u16;
+}
+
+// One finger in the trackpad mode. A finger that moves, moves the pointer
+// with no button. A tap clicks the primary button at the pointer. A finger
+// that goes down a short time after a tap holds the primary button down
+// until it lifts.
+function track(p: Pad, place: screen.Place, action: i32, ms: i64, x: f32, y: f32): (Pad, u8[][]) {
+  if (p.hold == FREE) {
+    if (action != DOWN) {
+      return (p, []);
+    }
+    if (p.tapped >= 0i64 && ms - p.tapped <= DRAG_MS) {
+      return (Pad { ...p, hold: DRAG, x: x, y: y, tapped: -1i64 }, [here(p, protocol.POINTER_DOWN, 0)]);
+    }
+    return (Pad { ...p, hold: PENDING, x: x, y: y, tapped: -1i64 }, []);
+  }
+  let dx = x - p.x;
+  let dy = y - p.y;
+  if (p.hold == PENDING) {
+    if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+      return (Pad { ...p, hold: GLIDE, x: x, y: y }, []);
+    }
+    if (action == UP) {
+      return (Pad { ...p, hold: FREE, tapped: ms }, [here(p, protocol.POINTER_DOWN, 0), here(p, protocol.POINTER_UP, 0)]);
+    }
+    if (action == CANCEL) {
+      return (Pad { ...p, hold: FREE }, []);
+    }
+    if (action == POINTER_DOWN) {
+      return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, []);
+    }
+    return (p, []);
+  }
+  let next = Pad { ...glided(p, place, dx, dy), x: x, y: y };
+  let moved = if (next.px == p.px && next.py == p.py) { [] } else { [here(next, protocol.POINTER_MOVE, 0)] };
+  let lift = if (p.hold == DRAG) { [here(next, protocol.POINTER_UP, 0)] } else { [] };
+  if (action == MOVE) {
+    return (next, moved);
+  }
+  if (action == POINTER_DOWN) {
+    return (Pad { ...next, hold: TWO, scrolled: false }, moved.concat(lift));
+  }
+  if (action == UP || action == CANCEL) {
+    return (Pad { ...next, hold: FREE }, moved.concat(lift));
+  }
   return (p, []);
 }
 
@@ -202,7 +382,48 @@ function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
 // secondary button. A tap of three fingers gives no message, and
 // `asks_keyboard` tells about it.
 pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
-  return touched(Pad { ...p, asks: false }, place, action, x, y);
+  return p.touches(place, action, 0i64, Fingers { x: x, y: y, x2: x, y2: y });
+}
+
+// The messages for one touch of the fingers `f` at the time `ms`, in
+// milliseconds. It is `touch` with these additions. Two fingers that move
+// apart or together give no message, and `pinch` tells the change of the
+// view. A tap of four fingers changes between the touch mode and the
+// trackpad mode. In the trackpad mode, one finger that moves, moves the
+// pointer of the host the same distance with no button. A tap clicks the
+// primary button at the pointer. A finger that goes down a short time
+// after a tap drags with the primary button. Two fingers scroll and click
+// at the pointer.
+pub function (p: Pad) touches(place: screen.Place, action: i32, ms: i64, f: Fingers): (Pad, u8[][]) {
+  let (next, out) = touched(Pad { ...p, asks: false, change: still() }, place, action, ms, f);
+  if (next.hold == TWO && p.hold != TWO) {
+    return (Pad { ...next, spread: gap(f), mx: (f.x + f.x2) / 2.0f32, my: (f.y + f.y2) / 2.0f32 }, out);
+  }
+  if (!next.trackpad && (next.hold == PENDING || next.hold == PRESS)) {
+    return (Pad { ...next, px: scale(f.x, place.x, place.width), py: scale(f.y, place.y, place.height) }, out);
+  }
+  return (next, out);
+}
+
+// The change of the view from the last touch.
+pub function (p: Pad) pinch(): Pinch {
+  return p.change;
+}
+
+// It is true when the pad is in the trackpad mode.
+pub function (p: Pad) is_trackpad(): boolean {
+  return p.trackpad;
+}
+
+// The pad in the trackpad mode, or in the touch mode. No finger is down.
+pub function (p: Pad) with_trackpad(on: boolean): Pad {
+  return Pad { ...p, hold: FREE, trackpad: on, tapped: -1i64 };
+}
+
+// The position of the pointer of the host, as parts of the width and the
+// height of the picture from 0 to 1.
+pub function (p: Pad) pointer(): (f32, f32) {
+  return (p.px as f32 / 65535.0f32, p.py as f32 / 65535.0f32);
 }
 
 // It is true when the last touch was a tap of three fingers. The app then
@@ -211,7 +432,15 @@ pub function (p: Pad) asks_keyboard(): boolean {
   return p.asks;
 }
 
-function touched(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+function touched(p: Pad, place: screen.Place, action: i32, ms: i64, f: Fingers): (Pad, u8[][]) {
+  let x = f.x;
+  let y = f.y;
+  if (p.hold >= TWO && p.hold != GLIDE && p.hold != DRAG) {
+    return fingers(p, place, action, f);
+  }
+  if (p.trackpad) {
+    return track(p, place, action, ms, x, y);
+  }
   if (action == DOWN && p.hold == FREE && inside(place, x, y)) {
     return (Pad { ...p, hold: PENDING, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
@@ -221,19 +450,22 @@ function touched(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad
   if (p.hold == PRESS) {
     return press(p, place, action, x, y);
   }
-  if (p.hold == FREE) {
-    return (p, []);
-  }
-  return fingers(p, place, action, x, y);
+  return (p, []);
 }
 
-// A touch of more than one finger: TWO, THREE or REST.
-function fingers(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
+// A touch of more than one finger: TWO, PINCH, THREE, FOUR or REST.
+function fingers(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8[][]) {
   if (p.hold == TWO) {
-    return two(p, place, action, x, y);
+    return two(p, place, action, f);
+  }
+  if (p.hold == PINCH) {
+    return pinching(p, action, f);
   }
   if (p.hold == THREE) {
-    return three(p, action, x, y);
+    return three(p, action, f.x, f.y);
+  }
+  if (p.hold == FOUR) {
+    return four(p, action, f.x, f.y);
   }
   if (action == UP || action == CANCEL) {
     return (Pad { ...p, hold: FREE }, []);

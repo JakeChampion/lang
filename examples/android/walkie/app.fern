@@ -994,7 +994,7 @@ function pump(own s: App, now: i64): App {
   if (t.toggled && t.node.talk_until == 0i64) {
     t = App { ...t, pressed: false, toggled: false };
   }
-  t = speak(sync_mic(t, now));
+  t = speak(sync_mic(rerouted(t, now), now));
   return sync_notice(save_pins(rejoin(flush(route(t)), now)));
 }
 
@@ -1105,6 +1105,33 @@ function receive_all(own s: App, now: i64): App {
     }
   }
   return App { ...s, node: n };
+}
+
+// A headset that connects or goes away disconnects each stream. A new
+// stream uses the device that Android routes the sound to now.
+function rerouted(own s: App, now: i64): App {
+  let t = s;
+  if (t.spk.disconnected()) {
+    t.spk.close();
+    let spk: audio.Stream = audio.playback(voice.RATE);
+    let started: boolean = spk.start();
+    log.info("walkie: new speaker, rate " + spk.rate.to_string());
+    t = App { ...t, spk: spk, down: pcm.resampler(voice.RATE, spk.rate), queue: [] };
+  }
+  if (!t.mic.disconnected()) {
+    return t;
+  }
+  t.mic.close();
+  if (!t.capturing) {
+    return App { ...t, mic: audio.Stream { ptr: 0 as usize, rate: 0 } };
+  }
+  let mic: audio.Stream = audio.capture(voice.RATE);
+  if (!mic.start()) {
+    release_focus(t);
+    return App { ...t, mic: mic, capturing: false, node: node.mic_lost(t.node, "the microphone did not start", now) };
+  }
+  log.info("walkie: new microphone, rate " + mic.rate.to_string());
+  return App { ...t, mic: mic, up: pcm.resampler(mic.rate, voice.RATE) };
 }
 
 // Starts or stops the microphone as the node asks.

@@ -12,8 +12,12 @@
 // and pairs with another host. It shows the pictures of the host. A touch
 // on the picture moves the pointer of the host and presses its primary
 // button, and the keys of a keyboard go to the host. A tap of three fingers
-// shows the keyboard of the phone, and its text goes to the host. The back
-// key closes the app.
+// shows the keyboard of the phone, and its text goes to the host. Two
+// fingers that move apart or together change the zoom of the picture. A
+// tap of four fingers changes to the trackpad mode and back: there a finger
+// moves the pointer from its position, and the app draws a mark at the
+// pointer. The string extra `pointer` with the value `trackpad` starts the
+// app in that mode. The back key closes the app.
 // Each change of the session writes a line to logcat.
 import "std/android";
 import "std/android/draw";
@@ -52,7 +56,7 @@ const KEPT_LABEL: string = "fern-remote kept keys";
 const KEPT_FILE: string = "/remote-kept";
 
 // `why` tells why the session is over.
-struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, drawn: i64, open: boolean, streams: boolean, over: boolean, why: string }
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, drawn: i64, open: boolean, streams: boolean, over: boolean, why: string }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -188,7 +192,7 @@ function app_main(ctx: usize): usize {
   match (start(ctx)) {
     Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad(), drawn: 0i64, open: false, streams: false, over: false, why: "" };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), drawn: 0i64, open: false, streams: false, over: false, why: "" };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -284,11 +288,7 @@ function step(own s: App, e: android.Event): App {
 function input_step(own s: App, e: android.Event): App {
   match (e) {
     android.Touch(action, x, y) => {
-      let (pad, messages) = s.pad.touch(place(s), action, x, y);
-      if (pad.asks_keyboard()) {
-        keyboard.show(s.ctx, "", android.INPUT_TEXT, android.ACTION_GO);
-      }
-      return send(App { ...s, pad: pad }, messages);
+      return touch(s, action, x, y);
     },
     android.Key(code, action) => {
       back(s.ctx, code, action);
@@ -320,7 +320,64 @@ function place(s: App): screen.Place {
     return screen.fit(0, 0, 0, 0);
   }
   let w = android.Window { ptr: s.window };
-  return screen.fit(s.end.viewer.format.width, s.end.viewer.format.height, w.width(), w.height());
+  return screen.placed(s.end.viewer.format.width, s.end.viewer.format.height, w.width(), w.height(), s.view);
+}
+
+// The first two fingers of the touch of this step, and its time in
+// milliseconds.
+function fingers(ctx: usize, x: f32, y: f32): (i64, input.Fingers) {
+  let pointers = android.touch_pointers(ctx);
+  if (pointers.len() == 0) {
+    return (0i64, input.Fingers { x: x, y: y, x2: x, y2: y });
+  }
+  let first = pointers[0].samples[pointers[0].samples.len() - 1];
+  if (pointers.len() == 1) {
+    return (first.ns / 1000000i64, input.Fingers { x: x, y: y, x2: x, y2: y });
+  }
+  let second = pointers[1].samples[pointers[1].samples.len() - 1];
+  return (first.ns / 1000000i64, input.Fingers { x: x, y: y, x2: second.x, y2: second.y });
+}
+
+// The view after the touch that gave `pad`. Two fingers change it. In the
+// trackpad mode it also moves to show the pointer.
+function viewed(s: App, pad: input.Pad): screen.View {
+  if (s.window == 0 as usize) {
+    return s.view;
+  }
+  let w = android.Window { ptr: s.window };
+  let format = s.end.viewer.format;
+  let c = pad.pinch();
+  if (c.ratio > 0.0f32) {
+    return s.view.pinched(format.width, format.height, w.width(), w.height(), c.x, c.y, c.ratio, c.dx, c.dy);
+  }
+  if (!pad.is_trackpad()) {
+    return s.view;
+  }
+  let (px, py) = pad.pointer();
+  return s.view.showing(format.width, format.height, w.width(), w.height(), px, py);
+}
+
+// Gives a touch to the pad. A tap of three fingers shows the keyboard of
+// the phone. A change of the view, of the pointer mode, or of the pointer
+// of the trackpad mode draws the picture again.
+function touch(own s: App, action: i32, x: f32, y: f32): App {
+  let (ms, f) = fingers(s.ctx, x, y);
+  let (pad, messages) = s.pad.touches(place(s), action, ms, f);
+  if (pad.asks_keyboard()) {
+    keyboard.show(s.ctx, "", android.INPUT_TEXT, android.ACTION_GO);
+  }
+  if (pad.is_trackpad() != s.pad.is_trackpad()) {
+    log.info("remote: pointer mode " + (if (pad.is_trackpad()) { "trackpad" } else { "touch" }));
+  }
+  let view = viewed(s, pad);
+  let (px, py) = pad.pointer();
+  let (qx, qy) = s.pad.pointer();
+  let changed = view.zoom != s.view.zoom || view.x != s.view.x || view.y != s.view.y || pad.is_trackpad() != s.pad.is_trackpad() || pad.is_trackpad() && (px != qx || py != qy);
+  let next = send(App { ...s, pad: pad, view: view }, messages);
+  if (changed) {
+    return draw(next);
+  }
+  return next;
 }
 
 function deliver(own end: endpoint.ClientEnd, messages: [u8[]]): endpoint.ClientEnd {
@@ -337,7 +394,7 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, drawn: s.drawn, open: s.open, streams: s.streams, over: false, why: "" };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, drawn: s.drawn, open: s.open, streams: s.streams, over: false, why: "" };
 }
 
 // The record when the session opens, with the host in it, or None when
@@ -393,6 +450,7 @@ function poll(own s: App): App {
   let ctx = s.ctx;
   let window = s.window;
   let pad = s.pad;
+  let view = s.view;
   let drawn = s.drawn;
   let open = s.open;
   let streams = s.streams;
@@ -403,7 +461,7 @@ function poll(own s: App): App {
   if (!open && end.peer.open()) {
     let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
       let why = "The host does not have the key of the invite";
-      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, drawn: drawn, open: false, streams: streams, over: true, why: why });
+      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, drawn: drawn, open: false, streams: streams, over: true, why: why });
     };
     keys = checked;
     open = true;
@@ -420,11 +478,19 @@ function poll(own s: App): App {
     log.info("remote: ended with error " + end.viewer.error.to_string());
     android.keep_screen_on(ctx, false);
   }
-  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, drawn: drawn, open: open, streams: streams, over: over, why: "The session ended" };
+  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, drawn: drawn, open: open, streams: streams, over: over, why: "The session ended" };
   if (next.end.viewer.shown == drawn && !over) {
     return next;
   }
   return draw(next);
+}
+
+// A white cross with a black edge at the pointer of the trackpad mode.
+function mark(f: draw.Frame, x: i32, y: i32): void {
+  f.fill(x - 13, y - 3, 26, 6, android.rgb(0, 0, 0));
+  f.fill(x - 3, y - 13, 6, 26, android.rgb(0, 0, 0));
+  f.fill(x - 11, y - 1, 22, 2, android.rgb(255, 255, 255));
+  f.fill(x - 1, y - 11, 2, 22, android.rgb(255, 255, 255));
 }
 
 function draw(own s: App): App {
@@ -441,9 +507,14 @@ function draw(own s: App): App {
   if (f.width == 0) {
     return s;
   }
-  let place = screen.fit(v.format.width, v.format.height, f.width, f.height);
+  let place = screen.placed(v.format.width, v.format.height, f.width, f.height, s.view);
+  let part = screen.visible(place, f.width, f.height);
   f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  f.image(place.x, place.y, place.width, place.height, draw.Image { width: place.width, height: place.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, place.width, place.height) });
+  f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, place, part) });
+  if (s.pad.is_trackpad()) {
+    let (px, py) = s.pad.pointer();
+    mark(f, place.x + (px * (place.width as f32)) as i32, place.y + (py * (place.height as f32)) as i32);
+  }
   android.post(f);
   if (v.shown == 1i64 || v.shown / LOG_EACH != s.drawn / LOG_EACH) {
     log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + place.width.to_string() + "x" + place.height.to_string());

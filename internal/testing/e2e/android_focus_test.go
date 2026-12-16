@@ -22,7 +22,7 @@ typedef uintptr_t ref;
 enum { ACTIVITY=100, MANAGER, LOADER, LISTENER_CLASS, LISTENER, ATTR_BUILDER, ATTRS,
        REQ_BUILDER, REQUEST, AUDIO_NAME, LISTENER_NAME, EXCEPTION };
 enum { SERVICE=1, GET_LOADER, LOAD, INSTANCE, ATTR_INIT, REQ_INIT, USAGE, CONTENT,
-       BUILD_ATTR, BUILD_REQ, SET_ATTR, SET_LISTENER, ASK, ABANDON, TO_STRING };
+       BUILD_ATTR, BUILD_REQ, SET_ATTR, SET_LISTENER, ASK, ABANDON, TO_STRING, GET_CAUSE };
 static int frames, refs[256], music, granted, requests, releases, pending, missing, fail_ref, throw_on;
 
 static ref find(ref e, const char *name) {
@@ -36,8 +36,8 @@ static ref method(ref e, ref cls, const char *name, const char *sig) {
   if (!strcmp(name,"build")) return cls==2 ? BUILD_ATTR : BUILD_REQ;
   const char *names[] = {"", "getSystemService", "getClassLoader", "loadClass", "newInstance",
       "", "", "setUsage", "setContentType", "", "", "setAudioAttributes",
-      "setOnAudioFocusChangeListener", "requestAudioFocus", "abandonAudioFocusRequest", "toString"};
-  for (int i=1; i<=TO_STRING; ++i) if (!strcmp(name,names[i])) return i;
+      "setOnAudioFocusChangeListener", "requestAudioFocus", "abandonAudioFocusRequest", "toString", "getCause"};
+  for (int i=1; i<=GET_CAUSE; ++i) if (!strcmp(name,names[i])) return i;
   abort();
 }
 static ref object(ref e, ref obj, ref id, const ref *args) {
@@ -52,7 +52,7 @@ static ref object(ref e, ref obj, ref id, const ref *args) {
   case SET_ATTR: assert(obj==REQ_BUILDER && args[0]==ATTRS); return obj;
   case SET_LISTENER: assert(obj==REQ_BUILDER && args[0]==LISTENER); return obj;
   case BUILD_REQ: assert(obj==REQ_BUILDER); return REQUEST;
-  case TO_STRING: assert(obj==EXCEPTION); return 0;
+  case TO_STRING: case GET_CAUSE: assert(obj==EXCEPTION); return 0;
   default: abort();
   }
 }

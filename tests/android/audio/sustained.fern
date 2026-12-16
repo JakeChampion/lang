@@ -1,0 +1,107 @@
+// Sustained decoded playback for the device procedure (README.md). The
+// player decodes the QOA frames of the stereo tone again and again while a
+// Buffered stream plays them. No step waits, so the loop of the app keeps
+// its events. Each window has the time and the allocations of its decodes.
+import "std/android/audio";
+import "std/audio/pcm";
+import "std/audio/qoa";
+import "std/bench";
+import "std/clock";
+import "./decoded";
+
+// The player decodes the next block while the ring holds fewer frames than
+// this: a fifth of a second at 44100 Hz.
+const AHEAD: i32 = 8820;
+
+pub struct Window { blocks: i32, decode: decoded.Histogram, allocations: i64 }
+
+pub struct Player {
+  stream: audio.Buffered,
+  input: u8[],
+  at: i32,
+  out: i32[],
+  // The samples of `out` that the ring did not take yet, from `put`.
+  have: i32,
+  put: i32,
+  idle: i32,
+  blocks: i64,
+  wrote: i64,
+  failed: boolean,
+  window: Window,
+}
+
+function no_window(): Window {
+  return Window { blocks: 0, decode: decoded.histogram(), allocations: 0i64 };
+}
+
+// A started player, or None when the device gives no stream or the tone
+// does not encode.
+pub function start(): Option[Player] {
+  let Ok(input) = decoded.encode_tone() else {
+    return None;
+  };
+  let m = audio.buffered(44100, 2);
+  if (m.ptr == 0 as usize) {
+    return None;
+  }
+  let idle = m.queued();
+  if (!m.start()) {
+    m.close();
+    return None;
+  }
+  return Some(Player { stream: m, input: input, at: 0, out: pcm.zeros(decoded.BLOCK * 2), have: 0, put: 0, idle: idle, blocks: 0i64, wrote: 0i64, failed: false, window: no_window() });
+}
+
+// Gives the ring the samples that it takes now.
+function fed(own p: Player): Player {
+  if (p.put == p.have) {
+    return p;
+  }
+  let n = p.stream.write(p.out[p.put:p.have]);
+  return Player { ...p, put: p.put + n, wrote: p.wrote + n as i64 };
+}
+
+// Decodes the next frame into the buffer of the player. After the last
+// frame comes the first.
+function decoded_next(own p: Player): Player {
+  let Player { stream, input, at, out, have, put, idle, blocks, wrote, failed, window } = p;
+  let before = bench.alloc_count();
+  let started = clock.monotonic_nanos();
+  let got = qoa.decode_frame_into(input, at, out, pcm.default_limits());
+  let elapsed = clock.monotonic_nanos() - started;
+  let allocations = bench.allocs_after(before);
+  let Ok(frame) = got else {
+    return Player { stream: stream, input: input, at: at, out: [], have: 0, put: 0, idle: idle, blocks: blocks, wrote: wrote, failed: true, window: window };
+  };
+  let next = at + frame.bytes_read;
+  // The first decode sizes the buffer, so the windows count the later ones.
+  let most = if (blocks == 0i64) { window.allocations } else { window.allocations.max(allocations) };
+  let w = Window { blocks: window.blocks + 1, decode: window.decode.add(elapsed), allocations: most };
+  let samples = frame.frames * frame.format.channels;
+  return Player { stream: stream, input: input, at: if (next >= input.len()) { 0 } else { next }, out: frame.samples, have: samples, put: 0, idle: idle, blocks: blocks + 1i64, wrote: wrote, failed: failed, window: w };
+}
+
+// One step: decodes and writes until the ring holds AHEAD frames or is full.
+pub function step(own p: Player): Player {
+  let q = fed(p);
+  while (!q.failed && q.put == q.have && q.stream.queued() - q.idle < AHEAD) {
+    q = fed(decoded_next(q));
+  }
+  return q;
+}
+
+// The window of the player, and the player with a new window.
+pub function turned(own p: Player): (Window, Player) {
+  let w = p.window;
+  return (w, Player { ...p, window: no_window() });
+}
+
+pub function (w: Window) line(): string {
+  let h = w.decode;
+  return "blocks=" + w.blocks.to_string() + " decode_ns_p50=" + h.rank(500).to_string() + " decode_ns_p95=" + h.rank(950).to_string() + " decode_ns_max=" + h.max.to_string() + " steady_allocations=" + w.allocations.to_string();
+}
+
+pub function stop(p: Player): void {
+  p.stream.pause();
+  p.stream.close();
+}

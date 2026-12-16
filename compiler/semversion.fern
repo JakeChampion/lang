@@ -24,7 +24,9 @@ const MAX_INSTS: i32 = 160;
 const MAX_BLOCKS: i32 = 32;
 
 // The definition and the block of each value, and the position of each block.
-struct Index { defs: ssa.SInst[], homes: i32[], at: i32[] }
+// `order` is the reverse postorder number of the block at each position, or
+// -1 for a block that the entry does not reach.
+struct Index { defs: ssa.SInst[], homes: i32[], at: i32[], order: i32[] }
 
 // A loop with one way in. `blocks` holds the header and the body, `latch` is
 // the block that goes back to the header, and `exits` are the blocks outside
@@ -159,7 +161,32 @@ function index_of(f: ssasem.Func): Index {
       }
     }
   }
-  return Index { defs: ssa.inst_defs(f.graph), homes: homes, at: ssa.block_positions(f.graph) };
+  let at = ssa.block_positions(f.graph);
+  return Index { defs: ssa.inst_defs(f.graph), homes: homes, at: at, order: order_numbers(f.graph, at) };
+}
+
+function order_numbers(g: ssa.SFunc, at: i32[]): i32[] {
+  let out = util.minus_ones(g.blocks.len());
+  let order = ssa.reverse_postorder(g, at);
+  for k in 0..order.len() {
+    out = out.with(order[k], k);
+  }
+  return out;
+}
+
+// The latch of a loop comes after its header in reverse postorder, so a
+// header has a predecessor that does not come before it.
+function maybe_header(ix: Index, h: ssa.SBlock, hp: i32): boolean {
+  if (ix.order[hp] < 0) {
+    return true;
+  }
+  for p in h.preds {
+    let q = ssa.position_of(ix.at, p);
+    if (q < 0 || ix.order[q] < 0 || ix.order[q] >= ix.order[hp]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The header at position `hp` has one predecessor from before the loop and
@@ -169,7 +196,7 @@ function index_of(f: ssasem.Func): Index {
 function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   let g = f.graph;
   let h = g.blocks[hp];
-  if (h.preds.len() != 2) {
+  if (h.preds.len() != 2 || !maybe_header(ix, h, hp)) {
     return no_shape();
   }
   let at = ix.at;
@@ -1025,8 +1052,8 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
         }
       }
     }
-    uses = uses.append(b.term.cond).append(b.term.value);
-    wheres = wheres.append(below[pos]).append(below[pos]);
+    uses = uses.append(ssa.term_operand(b.term));
+    wheres = wheres.append(below[pos]);
     for u in 0..uses.len() {
       let v = uses[u];
       let k = wheres[u];
