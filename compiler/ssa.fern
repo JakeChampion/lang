@@ -10326,6 +10326,10 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
 // target can compare with the word in memory.
+//
+// A load of a field of a record defined before the loop moves when the loop
+// head loads a word of that record at the same offset or further in, and the
+// loop stores to no field and to no address.
 function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[]): boolean[] {
   let inv = __alloc_bool(f.nvals);
   // The head length that a value waits for, plus one, or 0.
@@ -10340,8 +10344,33 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       }
     }
   }
+  // The values defined before the loop that the loop head loads a word of,
+  // and how far into each it loads.
+  let based: i32[] = [];
+  let reach: i32[] = [];
+  for ins in blocks[h].insts {
+    if (ins.kind_tag == LD_AT && ins.str == "" && ins.args.len() == 1 && defined_before(f, def_pos, ins.args[0], h, last)) {
+      let k = util.index_of_i32(based, ins.args[0]);
+      if (k < 0) {
+        based = based.append(ins.args[0]);
+        reach = reach.append(ins.imm + 8);
+      } else if (ins.imm + 8 > reach[k]) {
+        reach = reach.with(k, ins.imm + 8);
+      }
+    }
+  }
+  if (based.len() > 0 && changes_fields(blocks, h, last)) {
+    based = [];
+  }
   for bi in h..=last {
     for ins in blocks[bi].insts {
+      if (based.len() > 0 && field_load(ins) && ins.result < f.nvals) {
+        let k = util.index_of_i32(based, ins.args[0]);
+        if (k >= 0 && ins.imm + 8 <= reach[k]) {
+          inv = inv.with(ins.result, true);
+          continue;
+        }
+      }
       if (!hoistable(ins, defs) || pure_lane(ins) && reads[ins.result] > 1) {
         continue;
       }
@@ -10387,6 +10416,24 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
     }
   }
   return inv;
+}
+
+// A load of a field of a record or of a tuple.
+function field_load(ins: SInst): boolean {
+  return ins.kind_tag == LD_AT && (ins.ir_kind == ir.K_STRUCT_GET || ins.ir_kind == ir.K_TUPLE_GET) && ins.args.len() == 1 && ins.args[0] >= 0 && ins.imm >= 0 && ins.str == "" && ins.result >= 0;
+}
+
+// Whether the loop from `h` to `last` stores to a field or to an address.
+function changes_fields(blocks: SBlock[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    for ins in blocks[bi].insts {
+      let k = ins.kind_tag;
+      if (k == ST_AT || k == ST_IDX || k == ST_BYTE || k == LANE_STORE || k == STORE_ELEM || k >= BUF_NEW && k <= BUF_FREE) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // An instruction that has no effect and cannot trap wherever it runs. A
