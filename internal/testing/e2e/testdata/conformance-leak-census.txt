@@ -70,6 +70,7 @@ a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_an_open_method_result_follows_its_use 0
 a_generic_call_on_a_composite_of_literals_follows_its_destination 0
+a_generic_call_reads_an_open_call_local_before_the_use_that_settles_it 0
 a_generic_call_settles_a_literal_part_of_its_argument 0
 a_generic_call_settles_a_struct_literal_that_holds_an_open_enum 0
 a_generic_call_takes_a_type_of_4095_parts            0

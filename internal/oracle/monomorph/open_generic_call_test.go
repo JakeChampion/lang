@@ -45,8 +45,9 @@ func TestSettledNestedOpenCallSurvivesRecheck(t *testing.T) {
 	}
 }
 
-// An assignment settles an open call local, and an open call that it stores
-// settles with the local (#20435).
+// An assignment or a typed use settles an open call local after other uses.
+// Each call that read the local takes the settled type arguments in the
+// instances (#20435, #20436).
 func TestOpenCallLocalSettledByALaterUseSurvivesRecheck(t *testing.T) {
 	const decls = "struct Two[T] { v: T[] }\n" +
 		"function of0[T](): Two[T] { return Two { v: [] }; }\n" +
@@ -57,6 +58,9 @@ func TestOpenCallLocalSettledByALaterUseSurvivesRecheck(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{"assignment", "function main(): i32 { let o = of0(); o = of2([1]); return o.v.len(); }\n"},
 		{"assigned open call", "function main(): i32 { let o = of0(); o = of0(); let m: Two[u8] = o; return m.v.len(); }\n"},
+		{"generic call before a typed let", "function main(): i32 { let o = of0(); let n = get2(o) + 1; let m: Two[u8] = o; return n + m.v.len(); }\n"},
+		{"generic call before an assignment", "function main(): i32 { let o = of0(); let n = get2(o); o = of2([\"z\"]); return n + o.v.len(); }\n"},
+		{"open result before a typed let", "function main(): i32 { let o = of0(); let n = first(o); let m: Two[u8] = o; let k: u8 = n; return 0; }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := decls + tc.src

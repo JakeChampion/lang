@@ -15214,7 +15214,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				resolveCallHints(n.Args, sub)
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
-				n.TypeArgs = args
+				if slices.ContainsFunc(args, holdsOpenCallResult) {
+					// An open call local gave a type argument. The use that
+					// settles the local checks the body again, and that check
+					// gives the call its type arguments.
+					c.openUsePassedOver = true
+				} else {
+					n.TypeArgs = args
+				}
 				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
 					return c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)

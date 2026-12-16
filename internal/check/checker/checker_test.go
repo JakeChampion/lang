@@ -1296,6 +1296,40 @@ func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 	}
 }
 
+// A type parameter of a callee is no type, so a generic call does not settle
+// an open call local. The call takes its type arguments from the use that
+// does settle it (#20436).
+func TestGenericCallReadsAnOpenCallLocalBeforeItsTypedUse(t *testing.T) {
+	for _, src := range []string{
+		`let o = of0(); let n = get2(o) + 1; let m: Two[u8] = o;`,
+		`let o = of0(); print(get2(o)); o = of2(["z"]);`,
+		`let o = of0(); let n = first(o); let m: Two[u8] = o; let k: u8 = n;`,
+		`let o = of0(); let n = get2(idt(o)); let m: Two[i64] = o;`,
+	} {
+		prog, err := parser.Parse(openCallLocalDecls + "function main(): i32 { " + src + " return 0; }")
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if _, err := Check(prog); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+			continue
+		}
+		ast.WalkProgram(prog, func(n ast.Node) bool {
+			if call, ok := n.(*ast.Call); ok && slices.ContainsFunc(call.TypeArgs, holdsOpenCallResult) {
+				t.Errorf("%s: call at %v keeps the open type arguments %v", src, call.P, call.TypeArgs)
+			}
+			return true
+		})
+		if _, err := Check(prog); err != nil {
+			t.Errorf("%s: second check rejected it: %v", src, err)
+		}
+	}
+	err := checkSource(t, openCallLocalDecls+"function main(): i32 { let o = of0(); let n = get2(o); return n; }")
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter T for of0") {
+		t.Errorf("want E040 at of0, got: %v", err)
+	}
+}
+
 // A typed value beside an open generic call in an array literal, an if or a
 // match settles the call. A literal beside it, or an open call in an argument,
 // does not (#20351, #20383, #20384).
