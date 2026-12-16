@@ -3,6 +3,7 @@ import "./ssa";
 import "./ssasem";
 import "./semunroll";
 import "./semzerofill";
+import "./semlength";
 import "./typeinfo";
 import "./sourcepos";
 import "./semarrayreport";
@@ -53,7 +54,11 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
   let out = f;
   let count = 0;
   let sites: semarrayreport.Site[] = [];
+  let counted = false;
   if (enabled) {
+    let c = semlength.counted(out);
+    out = c.f;
+    counted = c.changed;
     while (count < 8) {
       let next = first(out, index, bad);
       if let Some(plan) = next {
@@ -77,7 +82,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
   if (report) {
     sites = util.append_all(sites, remaining(out, index, bad, name, enabled, count == 8));
   }
-  return Reserved { f: out, changed: count > 0, sites: sites };
+  return Reserved { f: out, changed: counted || count > 0, sites: sites };
 }
 
 pub function render(sites: semarrayreport.Site[]): string {
