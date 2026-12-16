@@ -13327,7 +13327,7 @@ pub function rotr_count(ins: SInst): i32 {
 }
 
 pub function prune_dead(f: SFunc): SFunc {
-  let live = prune_mark(f, prune_roots(f));
+  let live = prune_marks(f);
   let nblocks: SBlock[] = [];
   let copying = false;
   for bi in 0..f.blocks.len() {
@@ -13336,7 +13336,7 @@ pub function prune_dead(f: SFunc): SFunc {
     let pruned = false;
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
-      let stays = inst_has_effect(ins.kind_tag) || live[ins.result] == 1;
+      let stays = ins.result >= 0 && ins.result < f.nvals && live[ins.result] || inst_has_effect(ins.kind_tag);
       if (pruned) {
         if (stays) {
           ninsts = ninsts.append(ins);
@@ -13385,50 +13385,47 @@ function inst_has_effect(k: i32): boolean {
   return k != SELECT && k != CARRY && k != LD_AT && k != FN_ADDR && k != SHAPE_ADDR && k != STR_LIT && k != LD_IDX && k != LD_SUM && k != AGG_LIT && k != SYM_ADDR && k != TERNARY && k != FRAME_CELL && k != LIT_EQ;
 }
 
-function prune_roots(f: SFunc): i32[] {
+// The values that an instruction with an effect, a return or a branch
+// reads, directly or through other values.
+function prune_marks(f: SFunc): boolean[] {
+  let live = __alloc_bool(f.nvals);
+  let def_b = __alloc_i32(f.nvals);
+  let def_k = __alloc_i32(f.nvals);
   let work: i32[] = [];
-  for blk in f.blocks {
-    for ins in blk.insts {
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      if (ins.result >= 0 && ins.result < f.nvals) {
+        def_b = def_b.with(ins.result, bi + 1);
+        def_k = def_k.with(ins.result, k);
+      }
       if (inst_has_effect(ins.kind_tag)) {
         for a in ins.args {
-          work = work.append(a);
+          if (a >= 0 && a < f.nvals && !live[a]) {
+            live = live.with(a, true);
+            work = work.append(a);
+          }
         }
       }
     }
-    if (blk.term.kind_tag == TERM_RET) {
-      work = work.append(blk.term.value);
-    }
-    if (tests(blk.term)) {
-      work = work.append(blk.term.cond);
-    }
-  }
-  return work;
-}
-
-function prune_mark(f: SFunc, work: i32[]): i32[] {
-  let live = __alloc_i32(f.nvals);
-  let def_b = __alloc_i32(f.nvals);
-  let def_k = __alloc_i32(f.nvals);
-  for bi in 0..f.blocks.len() {
-    for k in 0..f.blocks[bi].insts.len() {
-      let r = f.blocks[bi].insts[k].result;
-      def_b = def_b.with(r, bi + 1);
-      def_k = def_k.with(r, k);
+    let t = if (blk.term.kind_tag == TERM_RET) { blk.term.value } else if (tests(blk.term)) { blk.term.cond } else { -1 };
+    if (t >= 0 && t < f.nvals && !live[t]) {
+      live = live.with(t, true);
+      work = work.append(t);
     }
   }
   let at = 0;
   while (at < work.len()) {
     let v = work[at];
     at += 1;
-    if (v < 0 || v >= f.nvals || live[v] == 1) {
-      continue;
-    }
-    live = live.with(v, 1);
-    if (def_b[v] == 0) {
-      continue;
-    }
-    for a in f.blocks[def_b[v] - 1].insts[def_k[v]].args {
-      work = work.append(a);
+    if (def_b[v] > 0) {
+      for a in f.blocks[def_b[v] - 1].insts[def_k[v]].args {
+        if (a >= 0 && a < f.nvals && !live[a]) {
+          live = live.with(a, true);
+          work = work.append(a);
+        }
+      }
     }
   }
   return live;
