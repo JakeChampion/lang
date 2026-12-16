@@ -104,6 +104,31 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 	}
 }
 
+func TestParameterTypeSettlesAnOpenCallArgument(t *testing.T) {
+	const decls = "function arr[U](x: i32): U[] { return []; }\nfunction one[U](x: U[]): U[] { return x; }\nfunction id[T](x: T): T { return x; }\nfunction sum(xs: i32[]): i32 { return xs.len(); }\nfunction tu8(x: u8): u8 { return x; }\n"
+	for _, body := range []string{
+		"print(sum(arr(2)));",
+		"let b: i32[] = id(arr(3));",
+		"print(sum(one([])));",
+		"print(tu8(id(250)));",
+		"print(sum(id(arr(2))));",
+	} {
+		if err := checkSource(t, decls+"function main(): void { "+body+" }"); err != nil {
+			t.Errorf("%s: want no diagnostic, got %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"print(id(arr(2)).len());", "could not infer type parameter U for arr"},
+		{"print(tu8(id(300)));", "literal 300 does not fit in u8"},
+		{"let w: i64 = 4; print(tu8(id(w)));", "expected u8, got i64"},
+	} {
+		err := checkSource(t, decls+"function main(): void { "+c.body+" }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got %v", c.body, c.want, err)
+		}
+	}
+}
+
 func TestRecheckKeepsE040OfOpenCall(t *testing.T) {
 	err := checkSource(t, `import "core/map";
 function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }
@@ -1026,8 +1051,9 @@ func TestOpenLocalJoinedWithALiteralFollowsItsFirstUse(t *testing.T) {
 	}
 }
 
-// A store to an open local follows the type that a later use gives the
-// local. With no such use, the store gives E003 (#20327).
+// A store of a value with open literals to an open local follows the type
+// that a later use gives the local (#20327). A store of a typed value is a
+// use, so it gives the local its type (#20346).
 func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 	const decls = "enum Opt[T] { Some(T), None } struct W[T] { o: Opt[T] } " +
 		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } } " +
@@ -1037,7 +1063,7 @@ func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 		`let o = Opt.None; o = Opt.Some(3 as u8); print(count(o));`,
 		`let o = Opt.None; if (true) { o = Opt.Some(2); } print(count(o));`,
 		`let o = Opt.None; o = Opt.None; print(count(o));`,
-		`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`,
+		`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`,
 		`let o = Opt.None; o = Opt.Some(5000000000); let w: Opt[i64] = o;`,
 		`let o = Opt.None; print(count(o)); o = Opt.Some(30); print(count(o));`,
 		`let w = W { o: Opt.None }; w = W { o: Opt.Some(3) }; print(take(w));`,
@@ -1055,12 +1081,131 @@ func TestStoreToAnOpenLocalFollowsALaterUse(t *testing.T) {
 		{`let o = Opt.None; o = Opt.Some(3 as i32); print(count(o));`, "expected Opt[u8], got Opt[i32]"},
 		{`let o = Opt.None; o = Opt.Some("x"); print(count(o));`, "expected Opt[u8], got Opt[string]"},
 		{`let o = Opt.None; o = Opt.Some(3); print(0);`, "expected Opt, got Opt[i32]"},
-		{`let o = Opt.None; o = Opt.Some(3 as u8); print(0);`, "expected Opt, got Opt[u8]"},
+		{`let o = Opt.None; o = Opt.Some(200 as u8); let w: Opt[i32] = o;`, "expected Opt[i32], got Opt[u8]"},
 	}
 	for _, c := range rejected {
 		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// A store of a typed value to an open enum local gives the local its type, as
+// the first use of the local (#20346).
+func TestTypedStoreSettlesAnOpenLocal(t *testing.T) {
+	const decls = "enum Op[T] { Nil, Has(T, i32) } " +
+		"function (o: Op[T]) count(): i32 { match (o) { Op.Has(_, k) => { return k; }, Op.Nil => { return 0; } } } " +
+		"function take(o: Op[i64]): i32 { return o.count(); } "
+	accepted := []string{
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; if (x > 1) { o = Op.Has(x, 3); } print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(take(o));`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has(7, 1); print(o.count());`,
+		`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); let p: Op[i32] = o;`, "expected Op[i32], got Op[i64]"},
+		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has("s", 1);`, "expected Op[i64], got Op[string]"},
+		{`let x: i32 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(take(o));`, "expected Op[i64], got Op[i32]"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error containing %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+// The first use of an open call local at a known type gives the call its type
+// arguments: a typed operand, a typed destination of an arithmetic, a
+// destination of any type, and an append or a with call (#20317). A use beside
+// a literal alone leaves the call open.
+func TestFirstUseSettlesAnOpenCallLocal(t *testing.T) {
+	const decls = "struct P { a: i32 } function mk0[U](): U { return mk0(); } function mkp[U](ys: U[]): U { return ys[0]; } function mka[U](ys: U[]): U[] { return ys; } function mk2[U](xs: U[], y: U): U { return y; } function takeP(p: P): i32 { return p.a; } "
+	accepted := []string{
+		`let d = mk0(); let e: i32 = d + 1;`,
+		`let d = mk0(); let x: i64 = 5; let e = d + x;`,
+		`let d = mk0(); let x: i64 = 5; if (d < x) { print(1); }`,
+		`let d = mk0(); let e: i64 = d * 2 + 1;`,
+		`let d = mk0(); let e: f64 = d * 2.0;`,
+		`let d = mk0(); let e: i64 = -d;`,
+		`let d = mkp([]); let e: P = d;`,
+		`let d = mkp([]); let e: i32[] = d;`,
+		`let d = mkp([]); takeP(d);`,
+		`let d = mka([]); let e: P[] = d;`,
+		`let d = mkp([]); let x: u8 = 5; let e = x + d;`,
+		`let d = mka([]); let e = d.append(3);`,
+		`let d = mka([]); let e: u8[] = d.append(3);`,
+		`let d = mk2([], 3); let e: u8 = d;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []string{
+		`let d = mk0(); let e = d + 1;`,
+		`let d = mk0(); let e: bool = d < 3;`,
+		`let d = mkp([]); let x: i64 = 5; let e = (d + 1) * x;`,
+		`let d = mka([]); let e = d.len();`,
+	}
+	for _, src := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U") {
+			t.Errorf("%s: want E040, got: %v", src, err)
+		}
+	}
+}
+
+// A typed value beside an open generic call in an array literal, an if or a
+// match settles the call. A literal beside it, or an open call in an argument,
+// does not (#20351, #20383, #20384).
+func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
+	const decls = "struct El[M] { tap: Option[M] } enum Msg { A, B } " +
+		"function leaf[M](): El[M] { return El { tap: None }; } function tapped[M](m: M): El[M] { return El { tap: Some(m) }; } " +
+		"function arr[U](x: i32): U[] { return []; } function mk0[U](): U { return mk0(); } function id[T](x: T): T { return x; } " +
+		"function f(xs: u8[]): i32 { return xs.len(); } "
+	accepted := []string{
+		`let w: u8[] = [1]; let a = [arr(1), w];`,
+		`let w: u8[] = [1]; let a = [w, arr(1)];`,
+		`let x: u8 = 3; let a = [mk0(), x];`,
+		`let a = [mk0(), 3 as u8];`,
+		`let a = [leaf(), tapped(Msg.A)];`,
+		`let x: u8 = 3; let c = if (x > 1) { mk0() } else { x };`,
+		`let x: u8 = 3; let c = match (x) { 1 => x, _ => mk0() };`,
+		`let x: u8 = 3; let c = if (x > 1) { arr(1) } else { [x] };`,
+		`let a: u8[] = [mk0()];`,
+		`let a: u8[] = [id(mk0())];`,
+		`print(f([mk0()]));`,
+		`let x: i32 = 1; let a = [[x], arr(1)];`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []string{
+		`let a = [mk0(), 1];`,
+		`let a = [arr(1), [1]];`,
+		`let a = [[1], arr(1)];`,
+		`let x = 1; let a = [[x], arr(1)];`,
+		`let a = [id(mk0()), 3 as u8];`,
+		`let x: u8 = 3; let a = [[mk0()], [x]];`,
+		`let c = if (true) { mk0() } else { 1 };`,
+		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
+		`let a = { mk0() };`,
+		`let c = if (true) { mk0() } else { mk0() };`,
+	}
+	for _, src := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter") {
+			t.Errorf("%s: want E040, got: %v", src, err)
 		}
 	}
 }

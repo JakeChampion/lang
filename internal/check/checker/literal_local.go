@@ -2130,6 +2130,9 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 	}
 	open := true
 	for _, a := range parts {
+		if len(a.path) == 0 && c.openCallPlace(a.arg) {
+			continue
+		}
 		for _, path := range paths {
 			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 				switch {
@@ -2212,11 +2215,15 @@ func (c *checker) stampLitArrayStep(call *ast.Call, arr ast.ArrayType) {
 // at each place of the type parameter tp are open. Such a part is a literal
 // tree of a tuple, array or struct literal, or an open part of a composite
 // literal local, such as the receiver `a` of `a.append(0.2)` after
-// `let a = [x];`.
+// `let a = [x];`. A field or an element of an open generic call, such as
+// `of2([3, 1]).v`, is open too.
 func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 	paths, ok := paramPaths(t, tp, nil)
 	if !ok || len(paths) == 0 {
 		return false
+	}
+	if c.openCallPlace(arg) {
+		return true
 	}
 	open := true
 	for _, path := range paths {
