@@ -834,8 +834,12 @@ pub function (x: Object) is_null(): boolean {
 }
 
 // The exception that a Java method threw. `text` is the result of its
-// toString method.
+// toString method. Then, for each cause of the exception, it has
+// ": caused by " and the result of the toString method of the cause. It
+// has no cause that the text before it contains, and at most 4 causes.
 pub struct JavaError { text: string }
+
+const MAX_CAUSES: i32 = 4;
 
 impl error.Error for JavaError {}
 
@@ -879,14 +883,36 @@ pub function check(env: usize): Result[void, JavaError] {
     return Ok(());
   }
   exception_clear(env);
-  let text = call_object(env, thrown, "toString", "()Ljava/lang/String;", []);
-  let out = "";
-  if (!clear_if_thrown(env)) {
-    out = string_of(env, text);
-    delete_local_ref(env, text);
-  }
+  let out = described(env, thrown);
+  let cause = call_object(env, thrown, "getCause", "()Ljava/lang/Throwable;", []);
   delete_local_ref(env, thrown);
+  for depth in 0..MAX_CAUSES {
+    if (clear_if_thrown(env) || cause == 0 as usize) {
+      break;
+    }
+    let text = described(env, cause);
+    if (text != "" && !out.contains(text)) {
+      out += ": caused by " + text;
+    }
+    let next = call_object(env, cause, "getCause", "()Ljava/lang/Throwable;", []);
+    delete_local_ref(env, cause);
+    cause = next;
+  }
+  if (cause != 0 as usize) {
+    delete_local_ref(env, cause);
+  }
   return Err(JavaError { text: out });
+}
+
+// The result of the toString method of `thrown`, or "" when it throws.
+function described(env: usize, thrown: usize): string {
+  let text = call_object(env, thrown, "toString", "()Ljava/lang/String;", []);
+  if (clear_if_thrown(env)) {
+    return "";
+  }
+  let out = string_of(env, text);
+  delete_local_ref(env, text);
+  return out;
 }
 
 // Makes a Java string for a method argument. The caller owns the local reference.
