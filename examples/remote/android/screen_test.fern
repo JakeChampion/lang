@@ -10,6 +10,10 @@ function test_fit(): test.TestOutcome {
   return test.assert_eq(got, "0,862 1080x675 | 336,0 1728x1080 | 0,0 320x200 | 0,24 50x1 | 0,0 0x0");
 }
 
+function box(width: i32, height: i32): screen.Place {
+  return screen.Place { x: 0, y: 0, width: width, height: height };
+}
+
 function bytes(list: [u8]): string {
   let out = "";
   for b in list {
@@ -24,7 +28,7 @@ function test_a_picture_made_larger(): test.TestOutcome {
   let red = 0xFFFF0000 as u32;
   let blue = 0xFF0000FF as u32;
   let one = "255 0 0 255 255 0 0 255 0 0 255 255 0 0 255 255 ";
-  return test.assert_eq(bytes(screen.scaled([red, blue], 2, 1, 4, 2)), one + one);
+  return test.assert_eq(bytes(screen.scaled([red, blue], 2, 1, box(4, 2), box(4, 2))), one + one);
 }
 
 // A picture of 4 by 2 at 2 by 1 takes one pixel of each 2 by 2 block.
@@ -33,18 +37,70 @@ function test_a_picture_made_smaller(): test.TestOutcome {
   for k in 0..8 {
     pixels = pixels.append(0xFF000000 as u32 | k as u32);
   }
-  return test.assert_eq(bytes(screen.scaled(pixels, 4, 2, 2, 1)), "0 0 5 255 0 0 7 255 ");
+  return test.assert_eq(bytes(screen.scaled(pixels, 4, 2, box(2, 1), box(2, 1))), "0 0 5 255 0 0 7 255 ");
 }
 
 // The alpha of a pixel on the window is full, also for a pixel with no
 // alpha in the picture.
 function test_alpha_is_full(): test.TestOutcome {
-  return test.assert_eq(bytes(screen.scaled([0x00102030 as u32], 1, 1, 1, 1)), "16 32 48 255 ");
+  return test.assert_eq(bytes(screen.scaled([0x00102030 as u32], 1, 1, box(1, 1), box(1, 1))), "16 32 48 255 ");
 }
 
 function test_a_picture_that_is_not_full(): test.TestOutcome {
-  let got = screen.scaled([1u32, 2u32, 3u32], 2, 2, 4, 4).len() + screen.scaled([1u32], 1, 1, 0, 4).len();
+  let got = screen.scaled([1u32, 2u32, 3u32], 2, 2, box(4, 4), box(4, 4)).len() + screen.scaled([1u32], 1, 1, box(0, 4), box(0, 4)).len();
   return test.assert_eq(got, 0);
+}
+
+function view(v: screen.View): string {
+  return ((v.zoom * 100.0f32) as i32).to_string() + "% " + ((v.x * 1000.0f32) as i32).to_string() + "," + ((v.y * 1000.0f32) as i32).to_string();
+}
+
+// A picture of 200 by 100 in a window of 400 by 400 is 400 by 200 at
+// 0, 100. With a zoom of 2 it is 800 by 400 and covers the window. A zoom
+// outside the range of 1 to 8 goes to the nearest limit. A view past the
+// edge of the picture stops at the edge.
+function test_a_view_with_zoom(): test.TestOutcome {
+  let middle = screen.placed(200, 100, 400, 400, screen.View { zoom: 2.0f32, x: 0.5f32, y: 0.5f32 });
+  let corner = screen.placed(200, 100, 400, 400, screen.View { zoom: 2.0f32, x: 0.0f32, y: 1.0f32 });
+  let small = screen.placed(200, 100, 400, 400, screen.View { zoom: 0.5f32, x: 0.5f32, y: 0.5f32 });
+  let large = screen.placed(200, 100, 400, 400, screen.View { zoom: 100.0f32, x: 0.5f32, y: 0.5f32 });
+  let wide = screen.placed(200, 100, 400, 400, screen.View { zoom: 1.5f32, x: 0.25f32, y: 0.0f32 });
+  let got = place(middle) + " | " + place(corner) + " | " + place(small) + " | " + place(large) + " | " + place(wide);
+  return test.assert_eq(got, "-200,0 800x400 | 0,0 800x400 | 0,100 400x200 | -1400,-600 3200x1600 | 0,50 600x300");
+}
+
+// A pinch at the point 100, 150 of the window keeps the point of the
+// picture there: the quarter of the width of the picture. A move of the
+// fingers moves the picture. A pinch to less than the whole picture gives
+// the whole picture.
+function test_a_pinch_keeps_its_point(): test.TestOutcome {
+  let twice = screen.whole().pinched(200, 100, 400, 400, 100.0f32, 150.0f32, 2.0f32, 0.0f32, 0.0f32);
+  let moved = twice.pinched(200, 100, 400, 400, 100.0f32, 150.0f32, 1.0f32, -50.0f32, 0.0f32);
+  let back = moved.pinched(200, 100, 400, 400, 300.0f32, 300.0f32, 0.1f32, 0.0f32, 0.0f32);
+  let got = place(screen.placed(200, 100, 400, 400, twice)) + " " + view(twice) + " | " + place(screen.placed(200, 100, 400, 400, moved)) + " | " + place(screen.placed(200, 100, 400, 400, back)) + " " + view(back);
+  return test.assert_eq(got, "-100,0 800x400 200% 375,500 | -150,0 800x400 | 0,100 400x200 100% 500,500");
+}
+
+// A view that does not show the pointer moves to put it at the nearest
+// edge of the window. A view that shows the pointer stays.
+function test_a_view_shows_the_pointer(): test.TestOutcome {
+  let left = screen.View { zoom: 2.0f32, x: 0.25f32, y: 0.5f32 };
+  let same = left.showing(200, 100, 400, 400, 0.4f32, 0.5f32);
+  let right = left.showing(200, 100, 400, 400, 0.75f32, 0.5f32);
+  let got = place(screen.placed(200, 100, 400, 400, same)) + " | " + place(screen.placed(200, 100, 400, 400, right));
+  return test.assert_eq(got, "0,0 800x400 | -200,0 800x400");
+}
+
+// The window shows the part of a box that is in it. The bytes of a part
+// come from the pixels of the picture at that part.
+function test_a_part_of_a_picture(): test.TestOutcome {
+  let p = screen.Place { x: -2, y: 1, width: 8, height: 2 };
+  let part = screen.visible(p, 3, 2);
+  let pixels: u32[] = [];
+  for k in 0..4 {
+    pixels = pixels.append(0xFF000000 as u32 | k as u32);
+  }
+  return test.assert_eq(place(part) + " | " + bytes(screen.scaled(pixels, 4, 1, p, part)), "0,1 3x1 | 0 0 1 255 0 0 1 255 0 0 2 255 ");
 }
 
 function main(): i32 {
@@ -54,5 +110,9 @@ function main(): i32 {
   r = r.it("a picture made smaller", test_a_picture_made_smaller);
   r = r.it("alpha is full", test_alpha_is_full);
   r = r.it("a picture that is not full gives no bytes", test_a_picture_that_is_not_full);
+  r = r.it("a view with zoom", test_a_view_with_zoom);
+  r = r.it("a pinch keeps its point", test_a_pinch_keeps_its_point);
+  r = r.it("a view shows the pointer", test_a_view_shows_the_pointer);
+  r = r.it("a part of a picture", test_a_part_of_a_picture);
   return r.finish();
 }

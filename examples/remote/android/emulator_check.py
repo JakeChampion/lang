@@ -23,8 +23,9 @@ The check runs the app four times, and stops it after each run.
    the picture of the capture source on the screen: a column of grey
    that gets lighter from top to bottom, and the white bar. It taps the
    middle of the picture and presses the key A.
-3. It starts the app with the same invite again. The app must connect
-   to the kept host with no pairing and get the stream.
+3. It starts the app with the same invite again, in the trackpad mode.
+   The app must connect to the kept host with no pairing and get the
+   stream. The check moves a finger to the right below the picture.
 4. It starts the beacon in the emulator, because multicast does not
    cross the link to this computer. The beacon announces the first host
    at 10.0.2.2. The check starts the app with no host. The app must find
@@ -32,7 +33,8 @@ The check runs the app four times, and stops it after each run.
 
 The first host serves three sessions. The check requires that it recorded
 one pairing, three sessions, the press and the release of the primary
-button near the middle of its display, and the key, and that it stopped.
+button near the middle of its display, the key, and the move of the
+pointer of the trackpad mode, and that it stopped.
 It fails on a crash in logcat.
 OUT_DIR gets the frames, logcat and the output of the hosts.
 """
@@ -59,6 +61,9 @@ MIN_GREYS = 50
 # A position is from 0 to 65535. A tap in the middle of the screen is in
 # this range on each axis.
 MIDDLE = (20000, 45000)
+# A finger that moves half of the width of the screen moves the pointer of
+# the trackpad mode from the middle to a position past this one.
+TRACKPAD_RIGHT = 55000
 
 
 def line(host, name):
@@ -119,6 +124,16 @@ def check_input(log):
         fail("the host did not get the key A")
 
 
+def check_trackpad(log):
+    """Records a failure when the log of the host does not have a move of
+    the pointer to the right of its display, at the height of the middle.
+    In the trackpad mode the pointer starts in the middle, and a finger
+    that moves to the right below the picture moves it there."""
+    moves = re.findall(r"pointer 1 button 0 at (\d+) 32767\b", log)
+    if not any(int(x) > TRACKPAD_RIGHT for x in moves):
+        fail("the host did not get the move of the pointer of the trackpad mode")
+
+
 def check_sessions(log, pairings, sessions):
     """Records a failure when the log of a host does not have `pairings`
     pairings and `sessions` ended sessions."""
@@ -128,15 +143,18 @@ def check_sessions(log, pairings, sessions):
         fail(f"the host recorded {log.count('ended ')} sessions, not {sessions}")
 
 
-def start(invite, logs):
+def start(invite, logs, trackpad=False):
     """Clears logcat after it adds it to `logs`, and starts the app with
-    `invite`, or with no extras when `invite` is None."""
+    `invite`, or with no extras when `invite` is None. `trackpad` starts
+    the app in the trackpad mode."""
     logs.append(logcat())
     adb("logcat", "-c")
     extras = []
     if invite is not None:
         # The shell of the device reads the command, so the text has quotes.
         extras = ["-e", "invite", shlex.quote(invite)]
+    if trackpad:
+        extras += ["-e", "pointer", "trackpad"]
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity", *extras)
     if not wait_for(r"remote: window \d+x\d+"):
         fail("no window line from the app in logcat")
@@ -257,13 +275,16 @@ def main(apk, host_bin, beacon_bin, out):
         time.sleep(2)
         stop()
 
-        start(invite, logs)
+        start(invite, logs, trackpad=True)
         if not wait_for(r"remote: connecting to a kept host"):
             fail("the app did not connect to the kept host")
         if not wait_for(r"remote: session with host " + public):
             fail("the app did not open a session with the kept key")
         if not wait_for(r"remote: stream 320x200"):
             fail("the app did not get the stream of the kept host")
+        below = str(height * 17 // 20)
+        adb("shell", "input", "swipe", str(width // 4), below, str(width * 3 // 4), below, "500")
+        time.sleep(2)
         stop()
 
         discovered(beacon_bin, out, port, public, logs)
@@ -278,6 +299,7 @@ def main(apk, host_bin, beacon_bin, out):
         if host.returncode != 0:
             fail(f"the host stopped with status {host.returncode}")
         check_input(rest)
+        check_trackpad(rest)
     finally:
         if host.poll() is None:
             host.kill()
