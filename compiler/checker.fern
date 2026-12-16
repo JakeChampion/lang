@@ -2245,6 +2245,8 @@ pub struct Scope {
   lit_keys: LitBindingSite[],
   in_unsafe: boolean,
   range_indexes: i32[],
+  // The scope of an instance of a generic function.
+  instance: boolean,
 }
 
 pub struct ViewMemo { names: util.NameIndex, holds: boolean[] }
@@ -2602,7 +2604,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_keys: [], in_unsafe: false, range_indexes: [] };
+  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -7553,7 +7555,7 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return check_slice_expr(sl, s);
     },
     ast.ExprStructLit(sl) => {
-      return check_struct_lit_expr(sl, s);
+      return struct_lit_type(sl, s);
     },
     ast.ExprFieldAccess(fa) => {
       return check_field_access_expr(fa, s);
@@ -8030,6 +8032,18 @@ function slice_result_type(at: typeinfo.Type, st: typeinfo.Type, et: typeinfo.Ty
   }
 }
 
+// The type of a struct literal, with the type limits. The limits do not
+// apply to a literal whose type has a type variable, or to a literal in an
+// instance: a larger type there each time is polymorphic recursion, and has
+// the E107 of the generic function.
+function struct_lit_type(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
+  let t = check_struct_lit_expr(sl, s);
+  if (s.instance || mentions_type_variable(t)) {
+    return t;
+  }
+  return bounded_type(t);
+}
+
 function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
   if let Some(vsig) = variant_lit_sig(sl, s) {
     if (sl.enum_owner.len() == 0 && s.variant_ambiguous(sl.type_name)) {
@@ -8049,6 +8063,9 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
   }
   if (sl.has_base) {
     let bt = check_expr(sl.base, s);
+    if (type_too_large(too_large_part(bt))) {
+      return too_large_part(bt);
+    }
     if (!type_eq(bt, t_struct(sl.type_name))) {
       return t_unknown("struct " + sl.type_name + " update base type mismatch");
     }
@@ -8076,6 +8093,9 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
   let vts: typeinfo.Type[] = [];
   for sli in 0..sl.field_names.len() {
     let ft = check_expr(sl.field_values[sli], s);
+    if (type_too_large(too_large_part(ft))) {
+      return too_large_part(ft);
+    }
     vts = vts.append(ft);
     let sfi = util.index_of_str(ssig.field_names, sl.field_names[sli]);
     if (sfi >= 0
@@ -9666,7 +9686,7 @@ function const_tparams(fd: ast.FuncDecl): string[] {
 }
 
 function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
-  let s = Scope { ...new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs), fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0 };
+  let s = Scope { ...new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs), fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance };
   if (fd.impl_trait.len() > 0 && parser.is_inherited_default(impls, trait_reqs, fd)) {
     s = Scope { ...s, default_trait: fd.impl_trait, default_recv: util.base_type_name(fd.receiver_type) };
   }
@@ -17133,6 +17153,10 @@ function call_diags(e: ast.Expr, s: Scope): util.Diag[] {
       out = call_diags_field_access(fa, s, out);
     },
     ast.ExprStructLit(sl) => {
+      let (large, found) = too_large_diags(check_expr(e, s), sl.field_values, sl.line, sl.col, s, out);
+      if (found) {
+        return large;
+      }
       out = call_diags_struct_lit(sl, [], s, out);
     },
     ast.ExprLambda(lm) => {
@@ -20104,6 +20128,10 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprStructLit(sl) = e {
+    let (large, found) = too_large_diags(check_expr(e, s), sl.field_values, sl.line, sl.col, s, []);
+    if (found) {
+      return large;
+    }
     if let typeinfo.TypeStruct(ds) = dest {
       if (ds.name == sl.type_name) {
         return call_diags_struct_lit(sl, lit_dest_args(sl, ds.args, s), s, []);
@@ -38503,7 +38531,7 @@ function top_func(mod: parser.Module): ast.FuncDecl {
     params: [], ret_own: false, ret_type: "i32", body: mod.top_stmts, line: 0, col: 0,
     import_iface: "", import_wit: "", import_weak: false, all_type_params: [],
     bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
-    is_const: false, is_pub: false, is_package: false, ret_fn_ret: "", ret_fn_param_types: [], module: "", impl_trait: "", dyn_traits: [], streams: [],
+    is_const: false, is_pub: false, is_package: false, ret_fn_ret: "", ret_fn_param_types: [], module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
   };
 }
 
@@ -39275,10 +39303,18 @@ function written_depth_diags(source: parser.Module): util.Diag[] {
 }
 
 // The E106 of each type that the body of fd writes with more levels than the
-// limit, when the type parameters of fd have the types cts.
+// limit, when the type parameters of fd have the types cts. In an instance the
+// type arguments of a struct literal have no limit, as its type has none.
 function body_depth_diags(fd: ast.FuncDecl, tparams: string[], cts: string[]): util.Diag[] {
   let out: util.Diag[] = [];
-  let written = collect_annots(fd.body);
+  let written: Annot[] = [];
+  for stmt in fd.body {
+    if (tparams.len() > 0) {
+      written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_lambda, astwalk.descend_all);
+    } else {
+      written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_expr, astwalk.descend_all);
+    }
+  }
   for stmt in fd.body {
     written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
   }
@@ -39404,6 +39440,18 @@ function annot_keep_acc(st: ast.Stmt, own acc: Annot[]): Annot[] {
 }
 
 function annot_of_expr(e: ast.Expr, own acc: Annot[]): Annot[] {
+  if let ast.ExprStructLit(sl) = e {
+    if (sl.written.len() > 0) {
+      for a in parser.parse_type_ref(sl.written).args {
+        acc = acc.append(Annot { type_name: parser.render_type_ref(a), line: sl.line, col: sl.col });
+      }
+    }
+    return acc;
+  }
+  return annot_of_lambda(e, acc);
+}
+
+function annot_of_lambda(e: ast.Expr, own acc: Annot[]): Annot[] {
   match (e) {
     ast.ExprLambda(lm) => {
       if (lm.line == 0) {
@@ -39414,14 +39462,6 @@ function annot_of_expr(e: ast.Expr, own acc: Annot[]): Annot[] {
         acc = acc.append(Annot { type_name: parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types), line: pl, col: pc });
       }
       return acc.append(Annot { type_name: parser.fn_tag_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types), line: lm.line, col: lm.col });
-    },
-    ast.ExprStructLit(sl) => {
-      if (sl.written.len() > 0) {
-        for a in parser.parse_type_ref(sl.written).args {
-          acc = acc.append(Annot { type_name: parser.render_type_ref(a), line: sl.line, col: sl.col });
-        }
-      }
-      return acc;
     },
     _ => {
       return acc;
@@ -42002,7 +42042,7 @@ function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, ge
   if (!gens.methods.has(fa.field)) {
     return None;
   }
-  let recv = check_expr(fa.obj, s);
+  let recv = own_type(fa.obj, s);
   let Some(msig) = called_method(fa.field, recv, s) else {
     return None;
   };
@@ -42011,14 +42051,39 @@ function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, ge
     return None;
   }
   let mb = method_binding(c, msig, recv, s);
-  let found = inst_or_over(gens.funcs[gi], mb.names, mb.types, c.args, s);
-  if let Some(_) = found {
-    return found;
+  let values: ast.Expr[] = [fa.obj];
+  for a in c.args {
+    values = values.append(a);
   }
-  if (type_too_large(too_large_part(recv))) {
-    return Some(Inst { name: gens.funcs[gi].name, cts: [], key: "", over: true });
+  return inst_or_over(gens.funcs[gi], mb.names, mb.types, values, s);
+}
+
+// The type of e before the type limits: a call, a tuple, an array or a struct
+// literal over a limit has its own type. A value that holds an operand over a
+// limit has no type.
+function own_type(e: ast.Expr, s: Scope): typeinfo.Type {
+  let t = check_expr(e, s);
+  if (!type_too_large(t)) {
+    return t;
   }
-  return None;
+  let own = t;
+  if let ast.ExprArray(a) = e {
+    own = check_array_expr(a, s);
+  } else if let ast.ExprTuple(tl) = e {
+    let elems: typeinfo.Type[] = [];
+    for element in tl.elements {
+      elems = elems.append(check_expr(element, s));
+    }
+    own = t_tuple(elems);
+  } else if let ast.ExprCall(c) = e {
+    own = call_result_type(c, t_unknown("no destination"), s);
+  } else if let ast.ExprStructLit(sl) = e {
+    own = check_struct_lit_expr(sl, s);
+  }
+  if (type_too_large(too_large_part(own))) {
+    return t;
+  }
+  return own;
 }
 
 // The template g is the declaration of the method msig. Two modules can
@@ -42027,19 +42092,36 @@ function declares(g: ast.FuncDecl, msig: MethodSig): boolean {
   return g.module == msig.module && g.impl_trait == msig.impl_trait && g.line == msig.line && g.col == msig.col;
 }
 
-// The instance of g that the bindings give. A call that binds no instance,
-// and that has an argument with a type over a type limit, is over the limit.
-function inst_or_over(g: ast.FuncDecl, bn: string[], bt: typeinfo.Type[], args: ast.Expr[], s: Scope): Option[Inst] {
+// The instance of g that the bindings give. `values` holds the value of each
+// parameter of g. A call that has a value over a type limit binds the
+// instance from the own types of the values: the written parameter type of
+// the instance then has the E106. Such a call that binds no instance is over
+// the limit.
+function inst_or_over(g: ast.FuncDecl, bn: string[], bt: typeinfo.Type[], values: ast.Expr[], s: Scope): Option[Inst] {
   let found = bound_inst(g, bn, bt);
   if let Some(_) = found {
     return found;
   }
-  for a in args {
-    if (type_too_large(too_large_part(check_expr(a, s)))) {
-      return Some(Inst { name: g.name, cts: [], key: "", over: true });
-    }
+  let over = false;
+  for v in values {
+    over = over || type_too_large(too_large_part(check_expr(v, s)));
   }
-  return None;
+  if (!over) {
+    return None;
+  }
+  let names: string[] = [];
+  let types: typeinfo.Type[] = [];
+  for i in 0..values.len().min(g.params.len()) {
+    let p = g.params[i];
+    let (bn2, bt2) = gc_bind_param(parser.parse_type_ref(parser.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types)), own_type(values[i], s), g.all_type_params, s.type_names(), names, types);
+    names = bn2;
+    types = bt2;
+  }
+  let own = bound_inst(g, names, types);
+  if let Some(_) = own {
+    return own;
+  }
+  return Some(Inst { name: g.name, cts: [], key: "", over: true });
 }
 
 function fn_value_inst(e: ast.Expr, dest: typeinfo.Type, s: Scope, gens: Templates): Option[Inst] {

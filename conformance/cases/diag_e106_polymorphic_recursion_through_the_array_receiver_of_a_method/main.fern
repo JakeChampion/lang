@@ -1,0 +1,13 @@
+// Each call gives the method a receiver with one more level of array. The
+// receiver type of the last instance is over the depth limit, and so is the
+// array literal in the instance before it.
+function (xs: T[]) deep(n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return [xs].deep(n - 1);
+}
+
+function main(): i32 {
+  return [1].deep(3);
+}

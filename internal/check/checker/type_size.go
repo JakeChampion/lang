@@ -16,16 +16,19 @@ const maxTypeNodes = 4096
 // grows faster than its depth.
 const maxTypeDepth = 64
 
-// boundedType is t, or nil with an E106 when e is a call, a tuple or an array
-// literal and t is over a limit. A nil type stops the growth. A value that
-// holds e is over the limit too, and gets no diagnostic for it. A call of a
-// function value whose type is over a limit gets none: the type of the callee
-// has the diagnostic.
+// boundedType is t, or nil with an E106 when e is a call, a tuple, an array
+// literal or a struct literal and t is over a limit. A nil type stops the
+// growth. A value that holds e is over the limit too, and gets no diagnostic
+// for it. A call of a function value whose type is over a limit gets none:
+// the type of the callee has the diagnostic. A struct literal whose type has a
+// type parameter, or that is in an instance, has no limit: a larger type there
+// each time is polymorphic recursion, and has the E107 of the function.
 func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 	if c.overLimit[e] {
 		return nil
 	}
 	var operands []ast.Expr
+	limited := true
 	switch x := e.(type) {
 	case *ast.Call:
 		operands = x.Args
@@ -33,6 +36,14 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 		operands = x.Elems
 	case *ast.ArrayLit:
 		operands = x.Elems
+	case *ast.StructLit:
+		for _, f := range x.Fields {
+			operands = append(operands, f.Value)
+		}
+		if x.Base != nil {
+			operands = append(operands, x.Base)
+		}
+		limited = !c.inInstance() && !containsParamType(t)
 	default:
 		return t
 	}
@@ -41,6 +52,9 @@ func (c *checker) boundedType(e ast.Expr, t ast.Type) ast.Type {
 			c.markOverLimit(e)
 			return nil
 		}
+	}
+	if !limited {
+		return t
 	}
 	msg := c.typeLimitMessage(t)
 	if msg == "" {
@@ -72,6 +86,19 @@ func TypeLimitError(info *Info, pos ast.Position, t ast.Type) error {
 	}
 	c.errfCode(pos, "E106", "%s", msg)
 	return c.errors[0]
+}
+
+// inInstance reports a check in a monomorph clone of a generic function.
+func (c *checker) inInstance() bool {
+	if c.current != nil && c.current.Instance {
+		return true
+	}
+	for _, entry := range c.captureChain {
+		if entry.outer != nil && entry.outer.Instance {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *checker) markOverLimit(e ast.Expr) {

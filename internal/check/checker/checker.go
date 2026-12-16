@@ -6049,7 +6049,7 @@ type checker struct {
 	armRewrites map[ast.Expr]ast.Expr
 	// armJoins is the type that the branches of a value if or match agree on.
 	armJoins map[ast.Expr]ast.Type
-	// overLimit holds each call, tuple and array literal that has an E106, or that holds one.
+	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
 	// litTypes holds the type each struct literal checked to.
@@ -6716,7 +6716,12 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, sd := range prog.Structs {
 		params := typeParamSet(sd.TypeParams)
 		for i := range sd.Fields {
-			c.checkTypeKnown(sd.Fields[i].Type, params, paramPos(sd.Fields[i], sd.P))
+			if sd.Generic != "" {
+				// The value that gives a clone its field types has the E106.
+				c.checkTypeNames(sd.Fields[i].Type, params, paramPos(sd.Fields[i], sd.P))
+			} else {
+				c.checkTypeKnown(sd.Fields[i].Type, params, paramPos(sd.Fields[i], sd.P))
+			}
 			c.lanesHeld(sd.Fields[i].Type, paramPos(sd.Fields[i], sd.P))
 		}
 	}

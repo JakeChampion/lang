@@ -1,0 +1,82 @@
+// Each let holds the value before it in one more level of P. The literal of
+// a64 is over the depth limit, and it has the E106.
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function main(): i32 {
+  let a0 = 3;
+  let a1 = P { a: 1, b: a0 };
+  let a2 = P { a: 1, b: a1 };
+  let a3 = P { a: 1, b: a2 };
+  let a4 = P { a: 1, b: a3 };
+  let a5 = P { a: 1, b: a4 };
+  let a6 = P { a: 1, b: a5 };
+  let a7 = P { a: 1, b: a6 };
+  let a8 = P { a: 1, b: a7 };
+  let a9 = P { a: 1, b: a8 };
+  let a10 = P { a: 1, b: a9 };
+  let a11 = P { a: 1, b: a10 };
+  let a12 = P { a: 1, b: a11 };
+  let a13 = P { a: 1, b: a12 };
+  let a14 = P { a: 1, b: a13 };
+  let a15 = P { a: 1, b: a14 };
+  let a16 = P { a: 1, b: a15 };
+  let a17 = P { a: 1, b: a16 };
+  let a18 = P { a: 1, b: a17 };
+  let a19 = P { a: 1, b: a18 };
+  let a20 = P { a: 1, b: a19 };
+  let a21 = P { a: 1, b: a20 };
+  let a22 = P { a: 1, b: a21 };
+  let a23 = P { a: 1, b: a22 };
+  let a24 = P { a: 1, b: a23 };
+  let a25 = P { a: 1, b: a24 };
+  let a26 = P { a: 1, b: a25 };
+  let a27 = P { a: 1, b: a26 };
+  let a28 = P { a: 1, b: a27 };
+  let a29 = P { a: 1, b: a28 };
+  let a30 = P { a: 1, b: a29 };
+  let a31 = P { a: 1, b: a30 };
+  let a32 = P { a: 1, b: a31 };
+  let a33 = P { a: 1, b: a32 };
+  let a34 = P { a: 1, b: a33 };
+  let a35 = P { a: 1, b: a34 };
+  let a36 = P { a: 1, b: a35 };
+  let a37 = P { a: 1, b: a36 };
+  let a38 = P { a: 1, b: a37 };
+  let a39 = P { a: 1, b: a38 };
+  let a40 = P { a: 1, b: a39 };
+  let a41 = P { a: 1, b: a40 };
+  let a42 = P { a: 1, b: a41 };
+  let a43 = P { a: 1, b: a42 };
+  let a44 = P { a: 1, b: a43 };
+  let a45 = P { a: 1, b: a44 };
+  let a46 = P { a: 1, b: a45 };
+  let a47 = P { a: 1, b: a46 };
+  let a48 = P { a: 1, b: a47 };
+  let a49 = P { a: 1, b: a48 };
+  let a50 = P { a: 1, b: a49 };
+  let a51 = P { a: 1, b: a50 };
+  let a52 = P { a: 1, b: a51 };
+  let a53 = P { a: 1, b: a52 };
+  let a54 = P { a: 1, b: a53 };
+  let a55 = P { a: 1, b: a54 };
+  let a56 = P { a: 1, b: a55 };
+  let a57 = P { a: 1, b: a56 };
+  let a58 = P { a: 1, b: a57 };
+  let a59 = P { a: 1, b: a58 };
+  let a60 = P { a: 1, b: a59 };
+  let a61 = P { a: 1, b: a60 };
+  let a62 = P { a: 1, b: a61 };
+  let a63 = P { a: 1, b: a62 };
+  let a64 = P { a: 1, b: a63 };
+  let a65 = P { a: 1, b: a64 };
+  let a66 = P { a: 1, b: a65 };
+  let a67 = P { a: 1, b: a66 };
+  let a68 = P { a: 1, b: a67 };
+  let a69 = P { a: 1, b: a68 };
+  let a70 = P { a: 1, b: a69 };
+  print(a70.a);
+  return 0;
+}

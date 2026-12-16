@@ -30,7 +30,8 @@ func TestSelfHostCheckOfADeepStructTypeIsFast(t *testing.T) {
 	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("the check took %v", took)
 	}
-	want := fmt.Sprintf(":%d:13: error[E106]: type nests deeper than 64 levels", depth+5)
+	// The literal of a64 is the first one over the depth limit.
+	want := ":68:13: error[E106]: type nests deeper than 64 levels"
 	if !strings.Contains(string(out), want) {
 		t.Errorf("want %q, got:\n%s", want, out)
 	}
