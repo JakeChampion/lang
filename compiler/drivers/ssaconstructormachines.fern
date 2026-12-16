@@ -139,12 +139,13 @@ function stores(output: ssaprepare.Output, single: boolean): void {
 }
 
 function frame(output: ssaprepare.Output, single: boolean): void {
-  for from in ["pushq %rcx", "leaq 8(%rsp), %rsp"] {
-    altered(output, from, "", false);
+  let call = box_call(output);
+  altered(output, call, "pushq %rcx\n" + call, false);
+  altered(output, "ret\n", "leaq 8(%rsp), %rsp\nret\n", false);
+  for pop in ["leaq 8(%rsp), %rsp", "addq $8, %rsp", "popq %rcx"] {
+    altered(output, call, "pushq %rcx\n" + call + "\n" + pop, true);
   }
-  altered(output, "leaq 8(%rsp), %rsp", "addq $8, %rsp", true);
-  altered(output, "leaq 8(%rsp), %rsp", "popq %rcx", true);
-  altered(output, "leaq 8(%rsp), %rsp", "leaq 16(%rsp), %rsp", false);
+  altered(output, call, "pushq %rcx\n" + call + "\nleaq 16(%rsp), %rsp", false);
   for to in ["movq $0, (%rsp)\nret", "movq $0, 8(%rsp)\nret", "movq -64(%rsp), %rbx\nret", "ret $8", "unknown_instruction\nret"] {
     altered(output, "ret\n", to + "\n", false);
   }
@@ -171,7 +172,7 @@ function identities(output: ssaprepare.Output): void {
 function dependency_frame(output: ssaprepare.Output): void {
   altered(output, box_call(output), "subq $8, %rsp\n" + box_call(output) + "\naddq $8, %rsp", true);
   altered(output, box_call(output), "subq $8, %rsp\n" + box_call(output) + "\nmovq -16(%rsp), %rdi\naddq $8, %rsp", false);
-  altered(output, box_call(output), "subq $40, %rsp\n" + box_call(output) + "\naddq $40, %rsp", false);
+  altered(output, box_call(output), "subq $48, %rsp\n" + box_call(output) + "\naddq $48, %rsp", false);
   altered(output, box_call(output), "movq %rbx, -32(%rsp)\n" + box_call(output) + "\nmovq -32(%rsp), %rbx", false);
   altered(output, box_call(output), box_call(output) + "\nmovq %rbx, -32(%rsp)\nmovq -32(%rsp), %rbx", true);
   altered(output, box_call(output), box_call(output) + "\nmovq -16(%rsp), %rdi", false);

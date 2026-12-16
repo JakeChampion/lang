@@ -817,6 +817,20 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
                 cur = cur.iadd(cid.name, key);
                 return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { ...cid, name: mang }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
               }
+            } else if (env.elook(cid.name).len() == 0) {
+              let payloads = variant_payload_spellings(cid.name, expected, funcs);
+              if (payloads.len() > 0 && payloads.len() == c.args.len()) {
+                let (vargs, vcur) = mono_args_spelled(c, payloads, env, funcs, ins);
+                let rc = mono_expr(c.callee, env, funcs, vcur);
+                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: rc.rexpr, args: vargs }), rins: rc.rins };
+              }
+            }
+          },
+          ast.ExprLambda(vb) => {
+            let result = written_result(expected);
+            if (parser.is_value_block(c) && result.len() > 0) {
+              let rl = mono_lambda(vb, result, env, funcs, ins);
+              return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: rl.rexpr }), rins: rl.rins };
             }
           },
           ast.ExprFieldAccess(fac) => {

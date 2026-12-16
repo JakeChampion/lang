@@ -107,6 +107,7 @@ a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_on_a_part_of_a_literal_local_follows_its_use 0
 a_match_value_of_owned_arms_is_owned                 0
+a_method_argument_binds_an_open_receiver_call        0
 a_method_call_on_a_composite_literal_receiver_follows_its_use 0
 a_method_call_on_a_literal_enum_local_follows_its_use 0
 a_method_call_on_a_literal_expression_takes_its_type 0
@@ -238,6 +239,7 @@ an_open_call_receiver_follows_a_later_use 0
 an_open_call_result_follows_a_later_use 0
 an_open_enum_local_or_a_constructor_argument_follows_a_generic_call 0
 an_open_float_literal_leads_a_generic_type_argument  0
+an_open_generic_call_in_a_part_takes_the_destination 0
 an_open_none_in_a_composite_local_with_no_use        0
 an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
