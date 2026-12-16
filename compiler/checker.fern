@@ -6723,10 +6723,11 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
 
 // leaves_open reports an argument whose type has an open enum argument at
 // each place where the parameter type r names tp, as `Ok(2)` has for the
-// error type of a Result.
+// error type of a Result. An open enum local such as `let o = None;` has a
+// bare enum type, which leaves each argument open.
 function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): boolean {
   let at = check_expr(e, s);
-  if (!holds_unbound_argument(at)) {
+  if (!holds_unbound_argument(at) && !holds_open_enum(at, s)) {
     return false;
   }
   let no_types: typeinfo.Type[] = [];
