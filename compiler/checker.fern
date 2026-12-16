@@ -7951,6 +7951,11 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
         let differs = false;
         for k in 0..fs.args.len() {
           if (typeinfo.spelling(fs.args[k]) != typeinfo.spelling(ts.args[k])) {
+            let (filled, open) = fill_open_enum(fs.args[k], ts.args[k]);
+            if (open && holds_open_enum(fs.args[k], s) && type_eq(filled, ts.args[k])) {
+              differs = true;
+              continue;
+            }
             let es = struct_param_exprs(sig, sig.type_params[k], lit, s);
             if (es.len() == 0 || !is_integer(ts.args[k]) && !(to_float && is_float(ts.args[k]))) {
               return false;
@@ -51906,7 +51911,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
       ty = joined;
     }
     st = lit_type_link(elem, ty, st);
-    elem = lit_open_settled(elem, ty);
+    elem = lit_open_settled(lit_bound_args(elem, ty), ty);
   }
   if (!lit_args_bound(elem)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);

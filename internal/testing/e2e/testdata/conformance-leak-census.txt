@@ -62,6 +62,7 @@ a_function_body_ends_in_its_value                    0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
 a_function_type_argument_binds_through_its_array     0
+a_generic_call_binds_a_tuple_argument_with_an_open_unit_variant 0
 a_generic_call_follows_a_part_of_a_literal_local     0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
@@ -155,6 +156,7 @@ a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
 a_struct_literal_part_follows_its_use 0
 a_struct_literal_takes_its_type_argument_from_a_returned_function 0
+a_struct_literal_with_an_open_unit_variant_gives_its_other_fields_their_instance 0
 a_struct_literal_with_only_a_unit_variant_follows_a_later_use 0
 a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
@@ -253,6 +255,7 @@ an_open_generic_call_in_a_part_takes_the_destination 0
 an_open_none_in_a_composite_local_with_no_use        0
 an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
+an_open_unit_variant_in_an_array_takes_the_instance_of_another_element 0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0
