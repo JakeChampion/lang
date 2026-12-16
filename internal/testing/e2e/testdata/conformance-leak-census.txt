@@ -53,6 +53,7 @@ a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
 a_field_of_a_scalar_literal_call_follows_a_later_use 0
 a_field_of_an_open_call_follows_a_later_use 0
+a_first_typed_use_settles_a_nested_open_call 0
 a_float_array_or_a_tuple_element_takes_the_type_of_its_first_use 0
 a_float_call_tree_follows_its_use                    0
 a_float_literal_array_takes_the_width_of_its_first_use 0
@@ -70,6 +71,7 @@ a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_an_open_method_result_follows_its_use 0
 a_generic_call_on_a_composite_of_literals_follows_its_destination 0
 a_generic_call_settles_a_literal_part_of_its_argument 0
+a_generic_call_settles_a_struct_literal_that_holds_an_open_enum 0
 a_generic_call_takes_a_type_of_4095_parts            0
 a_generic_call_takes_a_whole_composite_literal       0
 a_generic_call_takes_i64_for_a_wide_literal_argument 0
@@ -95,6 +97,7 @@ a_lambda_result_follows_a_generic_call               0
 a_lambda_result_follows_a_local_of_its_body          0
 a_lambda_returns_a_wide_sum_of_literals              0
 a_lambda_value_block_follows_its_generic_call        0
+a_later_argument_binds_an_open_call_in_an_earlier_argument 0
 a_let_function_type_gives_its_result_to_a_lambda     0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_local_shares_the_width_of_a_generic_call   0
@@ -118,6 +121,7 @@ a_method_call_on_a_literal_expression_takes_its_type 0
 a_method_call_on_a_literal_receiver_keeps_its_own_type_arguments 0
 a_method_call_on_a_literal_struct_local_follows_its_use 0
 a_method_call_on_a_named_field_variant_literal       0
+a_method_call_settles_a_struct_literal_that_holds_an_open_enum 0
 a_method_chain_on_an_open_call_takes_the_type_of_a_typed_sibling 0
 a_method_receiver_names_a_caller_type_parameter      0
 a_method_receiver_nests_a_type_parameter             0
@@ -137,6 +141,7 @@ a_once_lambda_moves_a_captured_local                 0
 a_once_payload_of_an_owned_payload                   0
 a_once_lambda_may_move_its_capture_in_its_body       0
 a_once_payload_of_an_owned_generic_value_is_called   0
+a_parameter_type_binds_the_receiver_of_an_argument 0
 a_partly_open_enum_local_settles_at_its_first_use    0
 a_place_of_an_open_call_follows_its_use              0
 a_printed_literal_part_takes_its_later_width 0
@@ -215,6 +220,7 @@ alloc_flat_under_reclaim                             0
 alloc_flat_writer_accumulator                        0
 alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
+an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
 an_array_step_follows_its_literal_local              0
