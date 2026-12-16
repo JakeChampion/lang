@@ -349,6 +349,16 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: parser.MEn
       return [kv[0]];
     }
   }
+  if (parser.type_ends_arr(rty)) {
+    let elem = slice_unchecked(rty, 0, rty.len() - 2).to_owned();
+    if (fa.field == "append") {
+      return [elem];
+    }
+    if (fa.field == "with") {
+      return ["i32", elem];
+    }
+    return [];
+  }
   let Some(at) = me_method_decl(funcs, rty, fa.field) else {
     return [];
   };
@@ -4327,6 +4337,9 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       }
       return parser.me_field_type_of(structs, ot, fa.field);
     },
+    ast.ExprTuple(t) => {
+      return me_tuple_type(t, env, enums, structs, funcs, ins);
+    },
     ast.ExprArray(a) => {
       if (a.elements.len() == 0) {
         return "";
@@ -4341,6 +4354,25 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       return "";
     }
   }
+}
+
+// me_tuple_type spells a tuple from the types of its parts. A part with no
+// known type, such as a unit variant that binds no type parameter, stays empty.
+function me_tuple_type(t: ast.ExprTuple, env: parser.MEnv, enums: parser.EnumDecl[], structs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts): string {
+  let parts: string[] = [];
+  let known = false;
+  for el in t.elements {
+    let et = me_scrutinee_type(el, env, enums, structs, funcs, ins);
+    if (et.len() == 0) {
+      et = parser.mono_infer(el, env, funcs);
+    }
+    known = known || et.len() > 0;
+    parts = parts.append(et);
+  }
+  if (!known) {
+    return "";
+  }
+  return "(" + parts.join(", ") + ")";
 }
 
 function me_bind_pat_vars(pat: ast.Pattern, ed: parser.EnumDecl, cts: string[], structs: ast.StructDecl[], env: parser.MEnv): parser.MEnv {

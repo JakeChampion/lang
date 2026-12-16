@@ -1,0 +1,48 @@
+enum Opt[T] { Some(T), None }
+
+struct W[T] { o: Opt[T] }
+
+function count(o: Opt[u8]): i32 {
+  match (o) {
+    Opt.Some(v) => { return v as i32; },
+    Opt.None => { return 0; },
+  }
+}
+
+function wide(o: Opt[i64]): i64 {
+  match (o) {
+    Opt.Some(v) => { return v; },
+    Opt.None => { return -1; },
+  }
+}
+
+function take(w: W[u8]): i32 {
+  return count(w.o);
+}
+
+function main(): void {
+  let a = Opt.None;
+  a = Opt.Some(200);
+  print(count(a));
+  let b = Opt.None;
+  if (count(a) > 100) {
+    b = Opt.Some(5000000000);
+  }
+  print(wide(b));
+  let c = Opt.None;
+  print(wide(c));
+  c = Opt.Some(7);
+  print(wide(c));
+  let d = Opt.None;
+  let e: u8 = 250;
+  d = Opt.Some(e);
+  let dz: Opt[i32] = d;
+  match (dz) {
+    Opt.Some(v) => { print(v + 10); },
+    Opt.None => { print(0); },
+  }
+  let w = W { o: Opt.None };
+  print(take(w));
+  w = W { o: Opt.Some(9) };
+  print(take(w));
+}
