@@ -40,6 +40,17 @@ The method creates no intermediate PCM array. Effects and resampling remain with
 
 A stream with `ptr` 0 did not open. Close each other stream once.
 
+Android disconnects a stream when its device goes away: the person connects
+or removes a headset, or a Bluetooth device. A disconnected stream plays and
+captures no more. `disconnected` of `Stream`, `Music` and `Buffered` reads
+that state. It does not block, and a loop can call it at each step.
+For a `Stream` or a `Music` stream, close it and open a new stream. The new
+stream uses the device that Android routes the sound to now.
+`Buffered.reopen` does the two steps and keeps the ring. The frame positions
+of `timestamp` and the count of `xrun_count` start again at zero. If the
+new device gives another `rate`, the samples in the ring are at the old
+rate: flush them, and write samples at the new rate.
+
 `timestamp` returns a frame position and its `CLOCK_MONOTONIC` time in nanoseconds.
 Frame zero is the first frame played or captured by the stream.
 The stream's actual sample rate supplies the units for later frame-to-media-time conversion.
@@ -150,6 +161,9 @@ function c_request_stop(stream: usize): i32;
 
 @import("libaaudio.so", "AAudioStream_close")
 function c_close(stream: usize): i32;
+
+@import("libaaudio.so", "AAudioStream_getState")
+function c_state(stream: usize): i32;
 
 @import("libaaudio.so", "AAudioStream_read")
 function c_read(stream: usize, buffer: usize, frames: i32, timeout_ns: i64): i32;
@@ -308,6 +322,18 @@ pub function (s: Stream) close(): void {
   }
 }
 
+// AAUDIO_STREAM_STATE_DISCONNECTED.
+const DISCONNECTED: i32 = 13;
+
+function read_disconnected(ptr: usize): boolean {
+  return ptr != 0 as usize && c_state(ptr) == DISCONNECTED;
+}
+
+// True when the device of the stream went away. Close the stream then.
+pub function (s: Stream) disconnected(): boolean {
+  return read_disconnected(s.ptr);
+}
+
 // Sample AAudio's cumulative frame counters. A reader can advance between
 // the two calls. Once it has caught up, the pending count is zero.
 function read_pending_frames(ptr: usize): Option[i64] {
@@ -463,6 +489,10 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 // frame are one after the other.
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
 
+pub function (m: Music) disconnected(): boolean {
+  return read_disconnected(m.ptr);
+}
+
 pub function (m: Music) device_id(): Option[i32] {
   return read_device_id(m.ptr);
 }
@@ -558,6 +588,10 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 // from `ring`. `channels` is 1 or 2, and the samples of a frame are one
 // after the other.
 pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
+
+pub function (m: Buffered) disconnected(): boolean {
+  return read_disconnected(m.ptr);
+}
 
 pub function (m: Buffered) device_id(): Option[i32] {
   return read_device_id(m.ptr);
@@ -716,6 +750,24 @@ pub function buffered(rate: i32, channels: i32): Buffered {
     return Buffered { ptr: ptr, rate: 0, channels: count, ring: 0 as usize };
   }
   return Buffered { ptr: ptr, rate: c_sample_rate(ptr), channels: count, ring: ring };
+}
+
+// Closes the stream of the device and opens a stream on the device that
+// Android routes the sound to now. The ring stays, so the new stream plays
+// the samples that the old one did not. The new stream is not started. When
+// the device opens none, `ptr` is 0 and a later `reopen` can open one.
+pub function (m: Buffered) reopen(): Buffered {
+  if (m.ring == 0 as usize) {
+    return m;
+  }
+  if (m.ptr != 0 as usize) {
+    let closed: i32 = c_close(m.ptr);
+  }
+  let ptr = open_stream(false, m.rate, USAGE_MEDIA, m.channels, 2, 0, m.ring);
+  if (ptr == 0 as usize) {
+    return Buffered { ...m, ptr: ptr };
+  }
+  return Buffered { ...m, ptr: ptr, rate: c_sample_rate(ptr) };
 }
 
 pub function (m: Buffered) start(): boolean {

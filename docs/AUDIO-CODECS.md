@@ -1064,9 +1064,10 @@ It also checks that 478 of 500 packets are the same as the libopus packets.
 
 These modules compile for `arm64-android`, as shared libraries.
 The tests verify that build. They do not measure an Android device or its audio callback.
-The `std/android/audio` stream currently accepts mono, signed 16-bit samples stored in `i32` values.
-Stereo playback, device format negotiation, resampling, seek indexes, gapless playback, and callback scheduling need separate player work.
-A player must also handle partial device writes.
+`std/android/audio` plays mono and stereo, signed 16-bit samples stored in `i32` values.
+Its `Buffered` stream takes the samples through the data callback of the device, and `write` gives the number of samples that it took.
+`disconnected` tells that the device of a stream went away, and `Buffered.reopen` moves the sound to the new device.
+`examples/android/tune` is a player on this stream: it moves in a track and follows the change of the device.
 
 ## Verification
 

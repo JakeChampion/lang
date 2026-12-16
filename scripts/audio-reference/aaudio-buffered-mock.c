@@ -16,10 +16,11 @@ typedef struct {
 
 typedef struct {
     Builder settings;
-    int32_t started, flushes, closed, buffer_size;
+    int32_t started, flushes, closed, buffer_size, disconnected;
 } Stream;
 
 static Stream *last;
+static int32_t opened;
 static int16_t pulled[8192];
 static int32_t pulled_frames;
 
@@ -44,6 +45,7 @@ int32_t AAudioStreamBuilder_openStream(Builder *b, Stream **out) {
     Stream *s = calloc(1, sizeof(Stream));
     s->settings = *b;
     last = s;
+    opened++;
     *out = s;
     return 0;
 }
@@ -58,6 +60,8 @@ int32_t AAudioStream_waitForStateChange(Stream *s, int32_t state, int32_t *next,
     return 0;
 }
 int32_t AAudioStream_close(Stream *s) { s->closed = 1; return 0; }
+// AAUDIO_STREAM_STATE_DISCONNECTED, or AAUDIO_STREAM_STATE_OPEN.
+int32_t AAudioStream_getState(Stream *s) { return s->disconnected ? 13 : 2; }
 int32_t AAudioStream_getDeviceId(Stream *s) { return s->started ? 73 : 0; }
 int32_t AAudioStream_getSampleRate(Stream *s) { return s->settings.rate; }
 int32_t AAudioStream_getChannelCount(Stream *s) { return s->settings.channels; }
@@ -92,6 +96,9 @@ int32_t mock_pull(int32_t frames) {
 
 int32_t mock_sample(int32_t i) { return pulled[i]; }
 int32_t mock_flushes(void) { return last == NULL ? -1 : last->flushes; }
+// The device of the last stream goes away.
+void mock_disconnect(void) { if (last != NULL) last->disconnected = 1; }
+int32_t mock_opened(void) { return opened; }
 int32_t mock_closed(void) { return last == NULL ? -1 : last->closed; }
 int32_t mock_buffer_size(void) { return last == NULL ? -1 : last->buffer_size; }
 int32_t mock_format(void) { return last == NULL ? -1 : last->settings.format; }
