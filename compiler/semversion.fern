@@ -1025,8 +1025,8 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
         }
       }
     }
-    uses = uses.append(b.term.cond).append(b.term.value);
-    wheres = wheres.append(below[pos]).append(below[pos]);
+    uses = uses.append(ssa.term_operand(b.term));
+    wheres = wheres.append(below[pos]);
     for u in 0..uses.len() {
       let v = uses[u];
       let k = wheres[u];
