@@ -469,6 +469,11 @@ function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64,
   };
 }
 
+// True between two connections after a lost link.
+function waits(a: Option[again.Again]): boolean {
+  return match (a) { Some(v) => !v.live, None => false };
+}
+
 function label(a: Option[again.Again]): string {
   return match (a) { Some(v) => v.text(), None => "" };
 }
@@ -493,12 +498,14 @@ function poll(own s: App): App {
   let trying = s.again;
   let before = label(trying);
   let end = s.end.step();
+  let waited = waits(trying);
   let (dialed, state, planned) = dial(end, trying, now, wanted, keys, plan);
   end = dialed;
   trying = state;
   plan = planned;
-  if (end.viewer.shown < drawn) {
+  if (waited && !waits(trying) && trying.is_some()) {
     drawn = 0i64;
+    streams = false;
   }
   if (!open && end.peer.open()) {
     let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
@@ -512,8 +519,7 @@ function poll(own s: App): App {
       trying = None;
     }
   }
-  let waits = match (trying) { Some(a) => !a.live, None => false };
-  let (retried, tried) = retry(end, open || waits, wanted, keys, plan);
+  let (retried, tried) = retry(end, open || waits(trying), wanted, keys, plan);
   end = retried;
   plan = tried;
   if (!streams && end.viewer.greeted) {
@@ -533,7 +539,6 @@ function poll(own s: App): App {
     why = "The link to the host is lost";
     over = trying.is_none();
     open = false;
-    streams = false;
   }
   if (over) {
     log.info("remote: ended with error " + end.viewer.error.to_string());
