@@ -74,7 +74,7 @@ x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
 x86_64/map_string.ir	44653417	2
 x86_64/ordmap_insert.text	6510
-x86_64/ordmap_insert.ir	65249569
+x86_64/ordmap_insert.ir	64197660
 x86_64/pmap_insert.text	4088
 x86_64/pmap_insert.ir	47377552
 x86_64/pvec_with.text	3440
@@ -84,7 +84,7 @@ x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1758
 x86_64/sort_inplace.ir	31235857
 x86_64/sort_ints.text	2428
-x86_64/sort_ints.ir	19588155
+x86_64/sort_ints.ir	19587471
 x86_64/sort_strings.text	4004
 x86_64/sort_strings.ir	87765027
 x86_64/string_build.text	2187
@@ -225,7 +225,7 @@ x86_64/base64_decode.text	2893
 x86_64/base64_decode.ir	307913110
 aarch64/base64_decode.text	2955
 aarch64/base64_decode.ir	211041959
-x86_64/gather_many.text	6738
+x86_64/gather_many.text	6669
 x86_64/gather_many.ir	33321849
 aarch64/gather_many.text	7158
 aarch64/gather_many.ir	38117604
