@@ -1,0 +1,47 @@
+import "std/test";
+import "std/string";
+
+function test_repeated_first_byte(): test.TestOutcome {
+  return test.assert_eq("aaaab".contains("aab"), true);
+}
+
+function test_partial_matches_only(): test.TestOutcome {
+  return test.assert_eq("abababa".contains("abb"), false);
+}
+
+function test_match_at_last_start(): test.TestOutcome {
+  return test.assert_eq("xyzabcd".index_of("abcd").unwrap_or(-1), 3);
+}
+
+function test_first_byte_past_last_start(): test.TestOutcome {
+  return test.assert_eq("xxxxa".contains("ab"), false);
+}
+
+function test_first_match_wins(): test.TestOutcome {
+  return test.assert_eq("x=>y=>z".index_of("=>").unwrap_or(-1), 1);
+}
+
+function test_needle_as_long_as_text(): test.TestOutcome {
+  return test.assert_eq("abc".contains("abc"), true);
+}
+
+function test_split_two_byte_separator(): test.TestOutcome {
+  return test.assert_eq_array("a::b::::c".split("::"), ["a", "b", "", "c"]);
+}
+
+function test_split_separator_at_ends(): test.TestOutcome {
+  return test.assert_eq_array("--a--".split("--"), ["", "a", ""]);
+}
+
+function main(): i32 {
+  let r = test.new("std/string short needle search");
+  r = r.it("repeated first byte", test_repeated_first_byte);
+  r = r.it("only partial matches", test_partial_matches_only);
+  r = r.it("match at the last start", test_match_at_last_start);
+  r = r.it("first byte past the last start", test_first_byte_past_last_start);
+  r = r.it("first match wins", test_first_match_wins);
+  r = r.it("needle as long as the text", test_needle_as_long_as_text);
+  r = r.it("split on a two-byte separator", test_split_two_byte_separator);
+  r = r.it("separator at both ends", test_split_separator_at_ends);
+  return r.finish();
+}

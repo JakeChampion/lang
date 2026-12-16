@@ -44,7 +44,7 @@ const mergeChainProg = `@noinline function f(ops: i32[]): i32 {
 function main(): i32 { let xs: i32[] = [1, 2, 3, 19, 0, 7]; return f(xs); }
 `
 
-func ssaMergeChainShape(fn string) (int, int) {
+func ssaMergeChainShape(fn string) ([]string, int) {
 	lines := strings.Split(fn, "\n")
 	// A merge block's label is the function's block number. A helper's
 	// return label, such as an append's, belongs to the arm before the chain,
@@ -52,19 +52,20 @@ func ssaMergeChainShape(fn string) (int, int) {
 	// physical fallthrough is not emitted, so nothing separates them.
 	label := regexp.MustCompile(`^\.Lssa_f_[0-9]+:$`)
 	mov := regexp.MustCompile(`^\s*movq `)
-	labels, moves, bestLabels, bestMoves := 0, 0, 0, 0
+	var labels, best []string
+	moves, bestMoves := 0, 0
 	finish := func() {
-		if labels > bestLabels || labels == bestLabels && moves > bestMoves {
-			bestLabels, bestMoves = labels, moves
+		if len(labels) > len(best) || len(labels) == len(best) && moves > bestMoves {
+			best, bestMoves = labels, moves
 		}
-		labels, moves = 0, 0
+		labels, moves = nil, 0
 	}
 	for _, line := range lines {
 		switch {
 		case label.MatchString(line):
-			labels++
+			labels = append(labels, strings.TrimSuffix(line, ":"))
 		case mov.MatchString(line):
-			if labels > 0 {
+			if len(labels) > 0 {
 				moves++
 			}
 		default:
@@ -72,7 +73,25 @@ func ssaMergeChainShape(fn string) (int, int) {
 		}
 	}
 	finish()
-	return bestLabels, bestMoves
+	return best, bestMoves
+}
+
+// ssaJumpsInto counts the jumps to the labels of a chain. Join forwarding
+// can send some arms past the first blocks of the chain, so that the arms
+// land on different labels of one chain.
+func ssaJumpsInto(fn string, chain []string) int {
+	in := map[string]bool{}
+	for _, l := range chain {
+		in[l] = true
+	}
+	jump := regexp.MustCompile(`^\s*jmp (\.Lssa_f_[0-9]+)$`)
+	n := 0
+	for _, line := range strings.Split(fn, "\n") {
+		if m := jump.FindStringSubmatch(line); m != nil && in[m[1]] {
+			n++
+		}
+	}
+	return n
 }
 
 func TestSSAMergeChainShapeExcludesKernelMoves(t *testing.T) {
@@ -89,9 +108,9 @@ func TestSSAMergeChainShapeExcludesKernelMoves(t *testing.T) {
 		{"kernel separates chains", ".Lssa_f_25:\n    movq %r8, %r13\n.Lssa_f_apush12e:\n" + chain, 3, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			labels, moves := ssaMergeChainShape(tc.listing)
-			if labels != tc.labels || moves != tc.moves {
-				t.Fatalf("labels=%d moves=%d, want labels=%d moves=%d", labels, moves, tc.labels, tc.moves)
+			chain, moves := ssaMergeChainShape(tc.listing)
+			if len(chain) != tc.labels || moves != tc.moves {
+				t.Fatalf("labels=%d moves=%d, want labels=%d moves=%d", len(chain), moves, tc.labels, tc.moves)
 			}
 		})
 	}
@@ -162,13 +181,13 @@ func TestSelfHostSSAMergeChainMovesNothing(t *testing.T) {
 	if fn == "" {
 		t.Fatal("__fn_f not in the listing")
 	}
-	bestLabels, bestMoves := ssaMergeChainShape(fn)
-	if bestLabels < 15 {
+	chain, bestMoves := ssaMergeChainShape(fn)
+	// Each of the twenty arms appends once. The last arm falls through.
+	want := strings.Count(mergeChainProg, "stack = stack.append(k)") - 1
+	if len(chain) < 15 && ssaJumpsInto(fn, chain) != want {
 		preds, moves := ssaDirectMergeShape(fn)
-		// Each of the twenty arms appends once. The last arm falls through.
-		want := strings.Count(mergeChainProg, "stack = stack.append(k)") - 1
 		if preds != want {
-			t.Fatalf("the merge chain spans %d labels and the direct join has %d predecessors, want at least 15 labels or %d direct predecessors:\n%s", bestLabels, preds, want, fn)
+			t.Fatalf("the merge chain spans %d labels with %d jumps into it, and the direct join has %d predecessors; want at least 15 labels, or %d jumps into the chain or the join:\n%s", len(chain), ssaJumpsInto(fn, chain), preds, want, fn)
 		}
 		bestMoves = max(bestMoves, moves)
 	}
@@ -181,5 +200,16 @@ func TestSelfHostSSAMergeChainMovesNothing(t *testing.T) {
 		if _, code := h.runProduced(t, tg, bin); code != 76 {
 			t.Errorf("%s: exit %d, want 76", tg.target, code)
 		}
+	}
+}
+
+func TestSSAJumpsIntoCountsEachLabelOfTheChain(t *testing.T) {
+	listing := "    jmp .Lssa_f_5\n    jmp .Lssa_f_6\n    jmp .Lssa_f_9\n.Lssa_f_6:\n.Lssa_f_5:\n    movq %r8, %r13\n"
+	chain, moves := ssaMergeChainShape(listing)
+	if len(chain) != 2 || moves != 1 {
+		t.Fatalf("chain=%v moves=%d, want two labels and one move", chain, moves)
+	}
+	if n := ssaJumpsInto(listing, chain); n != 2 {
+		t.Fatalf("ssaJumpsInto=%d, want 2", n)
 	}
 }

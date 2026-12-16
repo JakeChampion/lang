@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-var firstP001 = regexp.MustCompile(`:(\d+:\d+): error\[P001\]: (?:at top level: |in fn '[^']*': )?(.*)`)
+var firstP001 = regexp.MustCompile(`:(\d+:\d+): error\[P001\]: (.*)`)
 
 func TestSelfHostAttributeGrammar(t *testing.T) {
 	h := selfHostCLIForHost(t)

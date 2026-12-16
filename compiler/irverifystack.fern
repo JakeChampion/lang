@@ -151,6 +151,34 @@ function result_class(t: i32): i32 {
   return 0;
 }
 
+// The pops, the operand classes and the result class of each kind tag
+// that the pops table holds.
+pub struct StackTable { pops: i32[], wants: i32[][], results: i32[] }
+
+pub function stack_table(pops: i32[]): StackTable {
+  let wants: i32[][] = [];
+  let results: i32[] = [];
+  for t in 0..pops.len() {
+    wants = wants.append(operand_classes(t));
+    results = results.append(result_class(t));
+  }
+  return StackTable { pops: pops, wants: wants, results: results };
+}
+
+function kind_wants(tab: StackTable, t: i32): i32[] {
+  if (t >= 0 && t < tab.wants.len()) {
+    return tab.wants[t];
+  }
+  return operand_classes(t);
+}
+
+function kind_result(tab: StackTable, t: i32): i32 {
+  if (t >= 0 && t < tab.results.len()) {
+    return tab.results[t];
+  }
+  return result_class(t);
+}
+
 function set_class(cls: i32[], at: i32, c: i32): i32[] {
   let out = cls;
   while (out.len() <= at) {
@@ -176,7 +204,7 @@ function class_problems(out: irverify.Problem[], fn_name: string, at: i32, kind:
   return res;
 }
 
-pub function verify_stack_fn(fn_name: string, ops: ir.Op[], pops: i32[]): StackResult {
+pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable): StackResult {
   let out: irverify.Problem[] = [];
   let none: irverify.Problem[] = [];
 
@@ -300,7 +328,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], pops: i32[]): StackR
         height = base;
       }
     } else {
-      let np = ir.op_pops_by(pops, o);
+      let np = ir.op_pops_by(tab.pops, o);
       if (np < 0) {
         return StackResult { problems: none, bail: "unmodelled op " + ir.kind_name(t) };
       }
@@ -315,13 +343,13 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], pops: i32[]): StackR
         }
         height = base;
       } else {
-        let want = operand_classes(t);
+        let want = kind_wants(tab, t);
         if (!unreach && want.len() == np) {
           out = class_problems(out, fn_name, i, ir.kind_name(t), want, cls, height);
         }
         height -= np;
       }
-      let rc = if (t == ir.K_TEE_LOCAL && np == 1 && height < cls.len()) { cls[height] } else { result_class(t) };
+      let rc = if (t == ir.K_TEE_LOCAL && np == 1 && height < cls.len()) { cls[height] } else { kind_result(tab, t) };
       if (ir.op_pushes(o) == 1) {
         cls = set_class(cls, height, rc);
       }

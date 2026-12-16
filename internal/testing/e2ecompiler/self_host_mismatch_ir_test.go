@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -84,6 +85,9 @@ func runMismatchIR(t *testing.T, target string) int {
 	progAsm, progDir := compileSourceModload(t, runner, driverBin, mismatchIRProg, extra...)
 	if len(progAsm) == 0 {
 		t.Fatal("self-host emitter produced 0 bytes")
+	}
+	if target != "arm64-linux" && regexp.MustCompile(`jne \S+_hit\n\s+jmp \S+_eq\n`).MatchString(progAsm) {
+		t.Errorf("the last vector compare of __mismatch jumps over a jump to its equal exit")
 	}
 	progBin := buildBin(t, linkGcc, progDir, "mismatch_ir", progAsm)
 
