@@ -4155,11 +4155,7 @@ func cmpParts(t ast.Type) ([]ast.Type, bool) {
 
 // displayHint is the advice of an E038 for a print of t.
 func displayHint(t ast.Type) string {
-	tn, _ := methodTypeName(t)
-	if _, ok := cmpParts(t); ok || tn == "" {
-		return cmpHint(t, "cmp.Display", "cmp.Display")
-	}
-	return deriveHint(tn, "cmp.Display", "cmp.Display")
+	return cmpHint(t, "cmp.Display", "cmp.Display")
 }
 
 func deriveHint(tn, derive, trait string) string {
