@@ -417,7 +417,7 @@ function holds_comment(f: Fmt, first: i32): boolean {
   return open > 0 && inner_comment_pending(f, open - 1, close - 1);
 }
 
-function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
+function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
   if (c.args.len() != 0) {
     return ("", f);
   }
@@ -436,9 +436,6 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
       }
       if (print_return_only([last], depth).len() == 0) {
         return ("", f);
-      }
-      if (lm.body.len() == 1 && !is_value_let_else(tail_expr(last))) {
-        return print_expr_c(tail_expr(last), parent_prec, depth, f);
       }
       return print_value_block(lm.body, tail_expr(last), true, depth, f);
     },
@@ -1199,7 +1196,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         }
         return (rl + dots + rr, rf2);
       }
-      let (blk, bf) = print_block_expr(c, parent_prec, depth, f);
+      let (blk, bf) = print_block_expr(c, depth, f);
       if (blk.len() > 0) {
         return (blk, bf);
       }

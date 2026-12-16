@@ -971,11 +971,7 @@ pub function x86_eh_frame_hdr(a: X86Asm, text_vaddr: i64, eh_vaddr: i64, hdr_vad
 }
 
 function x86_align8(n: i32): i32 {
-  let p = n;
-  while (p % 8 != 0) {
-    p += 1;
-  }
-  return p;
+  return n + 7 - (n + 7) % 8;
 }
 
 function x86_align16(n: i32): i32 {
@@ -983,11 +979,7 @@ function x86_align16(n: i32): i32 {
 }
 
 function x86_align4(n: i32): i32 {
-  let p = n;
-  while (p % 4 != 0) {
-    p += 1;
-  }
-  return p;
+  return n + 3 - (n + 3) % 4;
 }
 
 // The label table of `a` with eight times its buckets. Each chain keeps the
@@ -5891,12 +5883,10 @@ function x86_loc_row(own a: X86Asm, line: string): X86Asm {
     col = x86_gas_atoi(f[3]);
   }
   let flags = 0;
-  let i = 3;
-  while (i < f.len()) {
+  for i in 3..f.len() {
     if (f[i] == "prologue_end") {
       flags = 1;
     }
-    i += 1;
   }
   return X86Asm {
     ...a,
@@ -6106,9 +6096,7 @@ function x86_relax_targets(a: X86Asm, l: RelaxLayout): RelaxTargets {
   let before: i32[] = [];
   let pad: i32[] = [];
   let pad_of = x86_pad_of_label(a);
-  let k = 0;
-  let nb = a.br_offs.len();
-  while (k < nb) {
+  for k in 0..a.br_offs.len() {
     let idx = x86_br_idx(a, k);
     let name = x86_br_name(a, k);
     let off = x86_label_target(a, name, idx);
@@ -6122,7 +6110,6 @@ function x86_relax_targets(a: X86Asm, l: RelaxLayout): RelaxTargets {
     off_s = off_s.append(off);
     before = before.append(x86_events_near(l.start, off, l.br_ev[k]));
     pad = pad.append(bound);
-    k += 1;
   }
   return RelaxTargets { off: off_s, before: before, pad: pad };
 }
@@ -6142,39 +6129,29 @@ function x86_events_before(starts: i32[], off: i32): i32 {
 }
 
 function x86_relax_fresh(n: i32, short: boolean[]): RelaxPass {
-  return RelaxPass { new_start: __alloc_i32(n), new_size: __alloc_i32(n), prefix: __alloc_i32(n), before: __alloc_i32(n), short: short };
+  return RelaxPass { new_start: __alloc_i32(n), new_size: __alloc_i32(n), prefix: __alloc_i32(n), short: short };
 }
 
-struct RelaxPass { new_start: i32[], new_size: i32[], prefix: i32[], before: i32[], short: boolean[] }
+struct RelaxPass { new_start: i32[], new_size: i32[], prefix: i32[], short: boolean[] }
 
 function x86_relax_settle(a: X86Asm): RelaxPlan {
   let l = x86_relax_layout(a);
   let t = x86_relax_targets(a, l);
   let n = l.ev.len();
   let short: boolean[] = [];
-  let k = 0;
   let nb = a.br_offs.len();
-  while (k < nb) {
+  for k in 0..nb {
     short = short.append(t.off[k] >= 0);
-    k += 1;
   }
-  let st = x86_relax_fresh(n, short);
-  let laid = x86_relax_pass(a, l, t, st, false);
-  st = laid.st;
-  for iter in 0..n + 2 {
-    st = RelaxPass { ...st, before: st.prefix, prefix: st.before };
-    let r = x86_relax_pass(a, l, t, st, true);
-    st = r.st;
-    if (!r.changed) {
-      return RelaxPlan { l: l, st: st };
-    }
+  let r = x86_relax_rounds(a, l, t, x86_relax_lay(a, l, x86_relax_fresh(n, short)));
+  if (r.settled) {
+    return RelaxPlan { l: l, st: r.st };
   }
   let longs: boolean[] = [];
   for k in 0..nb {
     longs = longs.append(false);
   }
-  let all = x86_relax_fresh(n, longs);
-  return RelaxPlan { l: l, st: x86_relax_pass(a, l, t, all, false).st };
+  return RelaxPlan { l: l, st: x86_relax_lay(a, l, x86_relax_fresh(n, longs)) };
 }
 
 struct RelaxPlan { l: RelaxLayout, st: RelaxPass }
@@ -6335,65 +6312,420 @@ function x86_relax_before(l: RelaxLayout, marks: i32[], cat: i32, j: i32, x: i32
   return l.start[j] < x;
 }
 
-struct RelaxStep { st: RelaxPass, changed: boolean }
-
-function x86_relax_pass(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: RelaxPass, judge: boolean): RelaxStep {
+function x86_relax_lay(a: X86Asm, l: RelaxLayout, own st: RelaxPass): RelaxPass {
   let new_start = st.new_start;
   let new_size = st.new_size;
   let prefix = st.prefix;
-  let short = st.short;
   let cum = 0;
-  let changed = false;
   for i in 0..l.ev.len() {
     let at = l.start[i] + cum;
-    let size = 0;
-    let e = l.ev[i];
-    if (e < 0) {
-      let p = -e - 1;
-      size = x86_pad_width(at, a.pads[p * 5 + 2], a.pads[p * 5 + 3]);
-    } else {
-      size = 2;
-      if (short[e] && judge) {
-        let disp = x86_relax_seen(l, t, st.before, new_start, new_size, prefix, e, i, cum) - (at + 2);
-        if (disp < -128 || disp > 127) {
-          short = short.with(e, false);
-          changed = true;
-        }
-      }
-      if (!short[e]) {
-        size = 2 + l.grow[e];
-      }
-    }
+    let size = x86_relax_size(a, l, st.short, l.ev[i], at);
     new_start = new_start.with(i, at);
     new_size = new_size.with(i, size);
     cum = cum + size - l.size[i];
     prefix = prefix.with(i, cum);
   }
-  return RelaxStep { st: RelaxPass { new_start: new_start, new_size: new_size, prefix: prefix, before: st.before, short: short }, changed: changed };
+  return RelaxPass { new_start: new_start, new_size: new_size, prefix: prefix, short: st.short };
 }
 
-function x86_relax_seen(l: RelaxLayout, t: RelaxTargets, before: i32[], new_start: i32[], new_size: i32[], prefix: i32[], k: i32, i: i32, cum: i32): i32 {
-  let stretch = cum;
-  if (i > 0) {
-    stretch -= before[i - 1];
+function x86_relax_size(a: X86Asm, l: RelaxLayout, short: boolean[], e: i32, at: i32): i32 {
+  if (e < 0) {
+    let p = -e - 1;
+    return x86_pad_width(at, a.pads[p * 5 + 2], a.pads[p * 5 + 3]);
   }
-  let b = t.pad[k];
-  if (b >= 0) {
-    let edge = new_start[b] + new_size[b];
-    if (b >= i) {
-      edge += x86_relax_carried(l, stretch, b + 1, i);
+  if (short[e]) {
+    return 2;
+  }
+  return 2 + l.grow[e];
+}
+
+struct RelaxRounds { st: RelaxPass, settled: boolean }
+
+// The passes of relax_frag in gas, each from the start of the text to its
+// end. A pass makes a short branch long when its target is out of range. The
+// first pass judges each branch. A later pass visits only the events that can
+// change: a run of events after a growth that no pad took up, and a branch
+// that the last pass left out of range, whose target moved, or that crosses a
+// move.
+//
+// When a run moves the rest of the text by a multiple of each alignment, no
+// pad after it changes size. The pass then records the move, stops the run,
+// and marks the short branches that cross that point.
+function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: RelaxPass): RelaxRounds {
+  let n = l.ev.len();
+  let d = x86_relax_deps(l, t);
+  let users = x86_relax_users(l, d);
+  let period = x86_relax_period(a);
+  let short = st.short;
+  let size = st.new_size;
+  let stored = st.prefix;
+  let moves = RelaxMoves { at: [], sum: [] };
+  // The pass that last judged each branch, and its place then.
+  let judged = util.filled_i32(l.br_ev.len(), -1);
+  let judged_at = __alloc_i32(l.br_ev.len());
+  let now = __alloc_i64(n / 64 + 1);
+  for i in l.br_ev {
+    now = x86_bit_set(now, i);
+  }
+  for iter in 0..n + 2 {
+    let next = __alloc_i64(n / 64 + 1);
+    let changed = false;
+    let fresh = RelaxMoves { at: [], sum: [] };
+    // The total of the moves that this pass recorded. `last` is the event
+    // before the last move, `last_old` is its place after the last pass, and
+    // `last_drift` is the size of that move.
+    let shifted = 0;
+    let last = -1;
+    let last_old = 0;
+    let last_drift = 0;
+    let i = x86_bit_next(now, 0, n);
+    // The number of moves at event i or before it.
+    let c = 0;
+    while (i < n) {
+      c = x86_moves_upto(moves, c, i);
+      let cum = 0;
+      if (i > 0) {
+        cum = stored[i - 1] + x86_moves_total(moves, x86_moves_upto(moves, c, i - 1)) + shifted;
+      }
+      // `base` is the place of the last event as the last pass left it.
+      let base = cum - shifted;
+      if (i - 1 == last) {
+        cum -= last_drift;
+        base = last_old;
+      }
+      let going = true;
+      while (going) {
+        c = x86_moves_upto(moves, c, i);
+        let at = l.start[i] + cum;
+        let e = l.ev[i];
+        if (e >= 0 && short[e]) {
+          let stretch = cum - base;
+          let target = x86_relax_target(d, stored, moves, c, fresh, e, i, shifted);
+          let seen = target;
+          if (d.dep[e] >= i) {
+            seen = target - shifted + x86_relax_carried(l, stretch, d.dep[e] + 1, i);
+          }
+          if (x86_relax_far(seen - (at + 2)) && !x86_relax_held(l, d, e, i, stretch, seen, at)) {
+            short = short.with(e, false);
+            changed = true;
+          } else {
+            // A branch that stays short is judged again only when it is out
+            // of range of the place that its target has now.
+            judged = judged.with(e, iter);
+            judged_at = judged_at.with(e, at);
+            if (x86_relax_far(target - (at + 2))) {
+              next = x86_bit_set(next, i);
+            }
+          }
+        }
+        let sz = x86_relax_size(a, l, short, e, at);
+        let moved = x86_moves_total(moves, c) + shifted;
+        let was = stored[i] + moved;
+        base = was - shifted;
+        cum = cum + sz - l.size[i];
+        if (size[i] != sz) {
+          size = size.with(i, sz);
+        }
+        if (cum != was) {
+          stored = stored.with(i, cum - moved);
+          for u in users.first[i]..users.first[i + 1] {
+            let src = users.src[u];
+            let k = l.ev[src];
+            if (!short[k]) {
+              continue;
+            }
+            if (src > i) {
+              now = x86_bit_set(now, src);
+            } else if (judged[k] != iter || x86_relax_far(d.fixed[k] + cum - (judged_at[k] + 2))) {
+              next = x86_bit_set(next, src);
+            }
+          }
+        }
+        i += 1;
+        let drift = cum - was;
+        if (i >= n || drift == 0) {
+          going = false;
+        } else if (period > 0 && drift % period == 0) {
+          fresh = x86_moves_push(fresh, i, drift);
+          shifted += drift;
+          last = i - 1;
+          last_old = base;
+          last_drift = drift;
+          let cross = x86_relax_cross(l, d, short, stored, moves, c, fresh, i, drift, now, next);
+          now = cross.now;
+          next = cross.next;
+          going = false;
+        }
+      }
+      i = x86_bit_next(now, i, n);
     }
-    return edge;
+    moves = x86_moves_merge(moves, fresh);
+    if (!changed) {
+      return RelaxRounds { st: x86_relax_settled(l, short, size, stored, moves), settled: true };
+    }
+    now = next;
   }
-  let off = t.off[k];
-  let j = t.before[k];
+  return RelaxRounds { st: x86_relax_settled(l, short, size, stored, moves), settled: false };
+}
+
+function x86_relax_settled(l: RelaxLayout, short: boolean[], size: i32[], stored: i32[], moves: RelaxMoves): RelaxPass {
+  let n = l.ev.len();
+  let new_start = __alloc_i32(n);
+  let prefix = __alloc_i32(n);
+  let c = 0;
+  let cum = 0;
+  for i in 0..n {
+    new_start = new_start.with(i, l.start[i] + cum);
+    c = x86_moves_upto(moves, c, i);
+    cum = stored[i] + x86_moves_total(moves, c);
+    prefix = prefix.with(i, cum);
+  }
+  return RelaxPass { new_start: new_start, new_size: size, prefix: prefix, short: short };
+}
+
+// For each branch, the event whose place its target reads, or -1, and the
+// place of the target when that event has not moved.
+struct RelaxDeps { dep: i32[], fixed: i32[] }
+
+function x86_relax_deps(l: RelaxLayout, t: RelaxTargets): RelaxDeps {
+  let nb = l.br_ev.len();
+  let dep = __alloc_i32(nb);
+  let fixed = __alloc_i32(nb);
+  for k in 0..nb {
+    let b = t.pad[k];
+    if (b >= 0) {
+      dep = dep.with(k, b);
+      fixed = fixed.with(k, l.start[b] + l.size[b]);
+    } else {
+      dep = dep.with(k, t.before[k] - 1);
+      fixed = fixed.with(k, t.off[k]);
+    }
+  }
+  return RelaxDeps { dep: dep, fixed: fixed };
+}
+
+// For each event, the branches whose target reads its place: the event
+// index of each branch, grouped by the event its target reads.
+struct RelaxUsers { first: i32[], src: i32[] }
+
+function x86_relax_users(l: RelaxLayout, d: RelaxDeps): RelaxUsers {
+  let n = l.ev.len();
+  let nb = l.br_ev.len();
+  let first = __alloc_i32(n + 1);
+  for k in 0..nb {
+    let r = d.dep[k];
+    if (r >= 0) {
+      first = first.with(r + 1, first[r + 1] + 1);
+    }
+  }
+  for i in 0..n {
+    first = first.with(i + 1, first[i + 1] + first[i]);
+  }
+  let fill = first;
+  let src = __alloc_i32(first[n]);
+  for k in 0..nb {
+    let r = d.dep[k];
+    if (r >= 0) {
+      src = src.with(fill[r], l.br_ev[k]);
+      fill = fill.with(r, fill[r] + 1);
+    }
+  }
+  return RelaxUsers { first: first, src: src };
+}
+
+// The least common multiple of the alignments, or 0 when it is too large.
+function x86_relax_period(a: X86Asm): i32 {
+  let period = 1;
+  for p in 0..a.pads.len() / 5 {
+    let align = a.pads[p * 5 + 2];
+    if (align > 0) {
+      let x = period;
+      let y = align;
+      while (y != 0) {
+        let r = x % y;
+        x = y;
+        y = r;
+      }
+      period = period / x * align;
+      if (period > 4096) {
+        return 0;
+      }
+    }
+  }
+  return period;
+}
+
+struct RelaxCross { now: i64[], next: i64[] }
+
+// The place of event j before the move of `drift` at event x.
+function x86_relax_at(l: RelaxLayout, stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, j: i32, x: i32, drift: i32): i32 {
   if (j == 0) {
-    return off;
+    return l.start[0];
   }
-  if (j - 1 < i) {
-    return off + prefix[j - 1];
+  let at = l.start[j] + stored[j - 1] + x86_moved(moves, c, fresh, j - 1);
+  if (j > x) {
+    at -= drift;
   }
-  return off + before[j - 1] + x86_relax_carried(l, stretch, j, i);
+  return at;
+}
+
+// The short branches whose span crosses the start of event x: a branch at or
+// after x whose target is before it is judged again in this pass, and a branch
+// before x whose target is at or after it in the next pass. A short branch that
+// no mark holds is in range, so it lies within 160 bytes of x. Only the growth
+// of this pass, at most `drift`, has moved it away since it was judged.
+function x86_relax_cross(l: RelaxLayout, d: RelaxDeps, short: boolean[], stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, x: i32, drift: i32, own now: i64[], own next: i64[]): RelaxCross {
+  let n = l.ev.len();
+  let edge = x86_relax_at(l, stored, moves, c, fresh, x, x, drift);
+  let j = x - 1;
+  while (j >= 0 && edge - x86_relax_at(l, stored, moves, c, fresh, j, x, drift) <= 160 + drift) {
+    let e = l.ev[j];
+    if (e >= 0 && short[e] && d.dep[e] >= x - 1) {
+      next = x86_bit_set(next, j);
+    }
+    j -= 1;
+  }
+  for q in x..n {
+    if (x86_relax_at(l, stored, moves, c, fresh, q, x, drift) - edge > 160) {
+      break;
+    }
+    let e = l.ev[q];
+    if (e >= 0 && short[e] && d.dep[e] < x) {
+      now = x86_bit_set(now, q);
+    }
+  }
+  return RelaxCross { now: now, next: next };
+}
+
+// The moves that runs recorded, sorted by event. A move at event x moves each
+// event from x on. sum[k] is the total of the first k + 1 moves.
+struct RelaxMoves { at: i32[], sum: i32[] }
+
+// The number of moves at event i or before it. c is that number for an event
+// near i, so that few moves lie between.
+function x86_moves_upto(m: RelaxMoves, c: i32, i: i32): i32 {
+  let k = c;
+  while (k < m.at.len() && m.at[k] <= i) {
+    k += 1;
+  }
+  while (k > 0 && m.at[k - 1] > i) {
+    k -= 1;
+  }
+  return k;
+}
+
+// The total of the first k moves.
+function x86_moves_total(m: RelaxMoves, k: i32): i32 {
+  if (k == 0) {
+    return 0;
+  }
+  return m.sum[k - 1];
+}
+
+// The total of the moves at event j or before it: the moves of the passes
+// before this one, from c, and `fresh`, the moves of this pass.
+function x86_moved(m: RelaxMoves, c: i32, fresh: RelaxMoves, j: i32): i32 {
+  return x86_moves_total(m, x86_moves_upto(m, c, j)) + x86_moves_before(fresh, j);
+}
+
+// The total of the moves of this pass at event j or before it. The pass
+// records them in rising order, and j is near the last of them.
+function x86_moves_before(fresh: RelaxMoves, j: i32): i32 {
+  let k = fresh.at.len();
+  while (k > 0 && fresh.at[k - 1] > j) {
+    k -= 1;
+  }
+  return x86_moves_total(fresh, k);
+}
+
+// A pass records its moves at events in rising order.
+function x86_moves_push(own m: RelaxMoves, x: i32, v: i32): RelaxMoves {
+  let total = x86_moves_total(m, m.at.len()) + v;
+  return RelaxMoves { at: m.at.append(x), sum: m.sum.append(total) };
+}
+
+function x86_moves_merge(m: RelaxMoves, f: RelaxMoves): RelaxMoves {
+  let at: i32[] = [];
+  let sum: i32[] = [];
+  let a = 0;
+  let b = 0;
+  let total = 0;
+  while (a < m.at.len() || b < f.at.len()) {
+    let x = 0;
+    if (b >= f.at.len() || a < m.at.len() && m.at[a] <= f.at[b]) {
+      x = m.at[a];
+    } else {
+      x = f.at[b];
+    }
+    if (a < m.at.len() && m.at[a] == x) {
+      total += m.sum[a] - x86_moves_total(m, a);
+      a += 1;
+    }
+    if (b < f.at.len() && f.at[b] == x) {
+      total += f.sum[b] - x86_moves_total(f, b);
+      b += 1;
+    }
+    at = at.append(x);
+    sum = sum.append(total);
+  }
+  return RelaxMoves { at: at, sum: sum };
+}
+
+function x86_bit_set(own bits: i64[], i: i32): i64[] {
+  let w = i >> 6;
+  return bits.with(w, bits[w] | 1i64 << (i & 63) as i64);
+}
+
+// The first set bit at `from` or after it, or n.
+function x86_bit_next(bits: i64[], from: i32, n: i32): i32 {
+  let w = from >> 6;
+  if (w >= bits.len()) {
+    return n;
+  }
+  let word = bits[w] & -1i64 << (from & 63) as i64;
+  while (word == 0i64) {
+    w += 1;
+    if (w >= bits.len()) {
+      return n;
+    }
+    word = bits[w];
+  }
+  let i = (w << 6) + __ctz64(word as u64);
+  if (i > n) {
+    return n;
+  }
+  return i;
+}
+
+// The place of the target of branch k after the growth of this pass up to
+// event i. relax_frag in gas sees a target at or after event i in the place
+// that the last pass gave it, plus the growth of this pass when no pad lies
+// between.
+function x86_relax_target(d: RelaxDeps, stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, k: i32, i: i32, shifted: i32): i32 {
+  let r = d.dep[k];
+  if (r < 0) {
+    return d.fixed[k];
+  }
+  let place = d.fixed[k] + stored[r] + x86_moves_total(moves, x86_moves_upto(moves, c, r));
+  if (r < i) {
+    return place + x86_moves_before(fresh, r);
+  }
+  return place + shifted;
+}
+
+function x86_relax_far(disp: i32): boolean {
+  return disp < -128 || disp > 127;
+}
+
+// A forward branch keeps its size for this pass when the pass grew the code
+// before it, an alignment pad lies between it and its target, and the target
+// without that growth is behind it. relax_frag in gas does the same.
+function x86_relax_held(l: RelaxLayout, d: RelaxDeps, k: i32, i: i32, stretch: i32, seen: i32, at: i32): boolean {
+  let r = d.dep[k];
+  if (stretch <= 0 || seen > at || r < i) {
+    return false;
+  }
+  return l.pads_before[r + 1] != l.pads_before[i];
 }
 
 function x86_relax_carried(l: RelaxLayout, stretch: i32, j: i32, i: i32): i32 {
