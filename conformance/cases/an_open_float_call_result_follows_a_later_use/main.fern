@@ -1,0 +1,36 @@
+// A float operand that a generic call result gives follows a later use of
+// the local, as an integer operand does.
+
+struct Box[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Box[T] {
+  return Box { v: xs };
+}
+
+function (b: Box[T]) first(): T {
+  return b.v[0];
+}
+
+function two[T](x: T): (T, i32) {
+  return (x, 1);
+}
+
+function main(): i32 {
+  let a = two(2.5).0 * 2.0;
+  let f: f32 = a;
+  print(f);
+  let b = two(2.5).0 + two(1.5).0;
+  let g: f32 = b;
+  print(g);
+  let c = -two(2.5).0;
+  let h: f32 = c;
+  print(h);
+  let d = of2([1.5, 2.0]).first() + 1.0;
+  let k: f32 = d;
+  print(k);
+  let e = two(0.5).0 * 3.0;
+  print(e);
+  return 0;
+}

@@ -9,6 +9,15 @@ import (
 func TestSelfHostX86GasRelaxation(t *testing.T) {
 	nops := func(n int) string { return strings.Repeat("nop\n", n) }
 	hexNops := func(n int) string { return strings.Repeat("90", n) }
+	// far(n, tail) is n long jumps to a label tail bytes after the last one.
+	far := func(n, tail int) string {
+		var b strings.Builder
+		for k := 0; k < n; k++ {
+			d := 5*(n-k-1) + tail
+			fmt.Fprintf(&b, "e9%02x%02x%02x%02x", d&255, d>>8&255, d>>16&255, d>>24&255)
+		}
+		return b.String()
+	}
 	cases := []struct{ src, want string }{
 		{"L:\njmp L", "ebfe"},
 		{"L:\njz L", "74fe"},
@@ -29,6 +38,15 @@ func TestSelfHostX86GasRelaxation(t *testing.T) {
 		{"A:\nnop\njmp A\njs L\n" + nops(120) + ".p2align 4\nL: ret", "90ebfd787b" + hexNops(120) + "0f1f00" + "c3"},
 		{"A:\n" + nops(140) + "jle A\njno L\n" + nops(120) + ".p2align 4\nL: ret", hexNops(140) + "0f8e6effffff" + "717c" + hexNops(120) + "0f1f4000" + "c3"},
 		{"jmp L\n" + nops(8) + "jmp M\n" + nops(124) + ".p2align 3\nM:\n" + nops(200) + "L: ret", "e953010000" + hexNops(8) + "e97e000000" + hexNops(124) + "6690" + hexNops(200) + "c3"},
+		// The jumps before jb grow in the first pass, and its target is past a
+		// pad. Without that growth the target is behind jb, so jb stays short.
+		{strings.Repeat("jmp F\n", 80) + "jb L\n" + nops(10) + ".p2align 6\nL: ret\n" + nops(200) + "F: ret", far(80, 249) + "722e" + hexNops(10) + strings.Repeat("66662e0f1f840000000000", 3) + "0f1f00" + "c3" + hexNops(200) + "c3"},
+		// The jumps grow by more than the pad after them, so the code past the
+		// pad moves by 64 bytes. jz crosses that point and grows in the next pass.
+		{strings.Repeat("jmp F\n", 20) + "jz L\n" + nops(10) + ".p2align 6\njmp X\nX:\n" + nops(110) + "L: ret\n" + nops(200) + "F: ret", far(20, 341) + "0f8486000000" + hexNops(10) + "66662e0f1f84000000000090" + "eb00" + hexNops(110) + "c3" + hexNops(200) + "c3"},
+		// jz grows in the second pass and moves the code past the pad by 64
+		// bytes. jnz crosses that point backward and grows in the same pass.
+		{strings.Repeat("jmp F\n", 23) + "B:\n" + nops(2) + "jz L\n" + nops(6) + ".p2align 6\njmp X\nX:\n" + nops(82) + "jnz B\n" + nops(61) + "L: ret\n" + nops(200) + "F: ret", far(23, 429) + hexNops(2) + "0f84dc000000" + hexNops(6) + strings.Repeat("66662e0f1f840000000000", 5) + "0f1f840000000000" + "eb00" + hexNops(82) + "0f8559ffffff" + hexNops(61) + "c3" + hexNops(200) + "c3"},
 	}
 	var body strings.Builder
 	for i, c := range cases {

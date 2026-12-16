@@ -1,0 +1,31 @@
+// A typed operand, a typed destination or a method call settles an open call
+// local. A use beside a literal alone leaves the call open, with its E040.
+
+struct P {
+  a: i32,
+}
+
+function mk0[U](): U {
+  return mk0();
+}
+
+function mkp[U](ys: U[]): U {
+  return ys[0];
+}
+
+function main(): i32 {
+  let a = mk0();
+  let x: i64 = 5;
+  let b = a + x;
+  let c = mk0();
+  let d: f64 = c * 2.0;
+  let e = mk0();
+  let f: i64 = -e;
+  let g = mkp([]);
+  let h: P = g;
+  let i = mk0();
+  let j = i + 1;
+  let k = mkp([]);
+  let l = k < 3;
+  return 0;
+}
