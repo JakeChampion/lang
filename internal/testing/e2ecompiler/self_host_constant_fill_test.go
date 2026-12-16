@@ -57,6 +57,22 @@ const constantFillProgram = `
   for _ in 0..n { out = out.append(v); }
   return out;
 }
+@noinline function bytes_of(n: i32, v: u8): u8[] {
+  let out: u8[] = [];
+  for _ in 0..n { out = out.append(v); }
+  return out;
+}
+@noinline function computed(n: i32, v: i64): i64[] {
+  let w = v * 3i64 + 1i64;
+  let out: i64[] = [];
+  for _ in 0..n { out = out.append(w); }
+  return out;
+}
+@noinline function made_inside(n: i32, v: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n { out = out.append(v * 2); }
+  return out;
+}
 @noinline function read_inside(n: i32): i32[] {
   let out: i32[] = [];
   for _ in 0..n { out = out.append(out.len() + 3); }
@@ -101,7 +117,11 @@ function main(): i32 {
   for i in 0..33 { if (five[i] != 5 || nine[i] != 9u32) { return 10; } }
   let p = parameter(40, 11);
   let r = read_inside(40);
-  for i in 0..40 { if (p[i] != 11 || r[i] != i + 3) { return 11; } }
+  let u = bytes_of(41, 200u8);
+  let w = computed(42, -5i64);
+  let m = made_inside(43, 6);
+  if (u.len() != 41 || w.len() != 42 || m.len() != 43 || bytes_of(0, 1u8).len() != 0) { return 11; }
+  for i in 0..40 { if (p[i] != 11 || r[i] != i + 3 || u[i] != 200u8 || w[i] != -14i64 || m[i] != 12) { return 11; } }
   if (inlined_pair(20) != 48) { return 12; }
   print("constant fill controls passed");
   return 0;
@@ -142,15 +162,15 @@ func TestSelfHostConstantFillReport(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	report := string(out)
-	for _, fn := range []string{"minus_i32", "seven_u32", "wide_i64", "high_u64", "byte_u8", "half_u16", "letter", "both", "sevens", "letters"} {
+	for _, fn := range []string{"minus_i32", "seven_u32", "wide_i64", "high_u64", "byte_u8", "half_u16", "letter", "both", "sevens", "letters", "parameter", "bytes_of", "computed"} {
 		section := reportSection(report, fn+": counted append capacity")
-		if !strings.Contains(section, "reason=constant-filled storage=filled") {
-			t.Errorf("%s is not constant-filled:\n%s", fn, report)
+		if !strings.Contains(section, "reason=scalar-filled storage=filled") {
+			t.Errorf("%s is not scalar-filled:\n%s", fn, report)
 		}
 	}
-	for _, fn := range []string{"parameter", "read_inside"} {
-		if strings.Contains(reportSection(report, fn+": counted append capacity"), "constant-filled") {
-			t.Errorf("%s must not be constant-filled:\n%s", fn, report)
+	for _, fn := range []string{"made_inside", "read_inside"} {
+		if strings.Contains(reportSection(report, fn+": counted append capacity"), "scalar-filled") {
+			t.Errorf("%s must not be scalar-filled:\n%s", fn, report)
 		}
 	}
 }
