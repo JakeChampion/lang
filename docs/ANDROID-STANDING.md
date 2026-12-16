@@ -277,6 +277,39 @@ their heading.
 
 | Date | Phone | Android and patch level | Commit | StrongBox | Steps that pass | Steps not run |
 |---|---|---|---|---|---|---|
+| 2026-12-16 | Model not recorded | API 37, patch level not recorded | 34c25fcb | No | 1, 2 | 3 to 9 |
 
-No run is recorded yet. Until one is, the TEE and StrongBox paths of the
-Keystore module and of Walkie have run on an emulator only.
+The StrongBox path of the Keystore module and the identity of Walkie have
+run on an emulator only.
+
+### 2026-12-16
+
+A person with no computer did this run with `tests/android/keystore/screen.fern`.
+The hardware features of the phone are not in the record, because
+`pm list features` needs `adb`.
+
+Step 1, the first tap after the install:
+
+```
+api 37
+restored key false open none seal ok
+plain key true open none seal ok
+strongbox key false open none provision java: android.security.keystore.StrongBoxUnavailableException: Failed to generate key
+auth key false open none seal java: javax.crypto.IllegalBlockSizeException
+```
+
+Step 2, the second tap and the third tap:
+
+```
+api 37
+restored key true open ok
+plain key true open ok
+strongbox key false open none provision java: android.security.keystore.StrongBoxUnavailableException: Failed to generate key
+auth key true open none seal java: javax.crypto.IllegalBlockSizeException
+```
+
+- The phone has no StrongBox, so the `strongbox` line is the correct
+  result.
+- The `auth` key refuses a seal with no authentication, as step 1 requires.
+  Android gives `IllegalBlockSizeException` for it. The cause, which names
+  the authentication, is not in the message.
