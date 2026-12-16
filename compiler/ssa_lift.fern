@@ -692,7 +692,8 @@ function lift_store_keep(lv: LiftVals, kind: i32): LiftVals {
 function lift_prod_read(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   let offset = ld_off(k, op);
   if (offset >= 0) {
-    return lift_load(lift_pop_push(lv, 1, 40, offset, ""), op);
+    let field = if (k == "struct_get" || k == "tuple_get") { op.kind_tag } else { 0 };
+    return lift_load(lift_pop_push_kind(lv, 1, 40, offset, "", field), op);
   }
   if (k == "struct_get" || k == "tuple_get") {
     return LiftVals { ...lv, ok: false };

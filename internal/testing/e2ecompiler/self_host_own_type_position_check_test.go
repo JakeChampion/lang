@@ -66,7 +66,7 @@ func TestSelfHostOwnInTypePositionCheck(t *testing.T) {
 	}
 }
 
-var diagHeaderRe = regexp.MustCompile(`(?m)^\S*?:(\d+:\d+): error\[(\w+)\]: (?:at top level: |in fn '[^']*': )?(.*)$`)
+var diagHeaderRe = regexp.MustCompile(`(?m)^\S*?:(\d+:\d+): error\[(\w+)\]: (.*)$`)
 
 func diagHeaders(out string) string {
 	var lines []string
