@@ -258,3 +258,33 @@ func TestUseOfAnOpenCallLocalAddsNoE040(t *testing.T) {
 		}
 	}
 }
+
+// A method call on an open struct literal local is a use at the type that
+// its arguments give. The call then takes each literal part of the local
+// from the use that fixes it (#20424).
+func TestMethodCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let s: string = "x"; let p = Pair { a: None, b: 2 }; print(p.first(s)); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; let r = Pair { a: None, b: 3 }; print(p.first("s")); print(r.first(true)); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first(p.first("s"))); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); print(p.first("t")); let q: i64 = p.b; print(q);`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkTwice(t, openPairDecls+`function main(): i32 { let p = Pair { a: None, b: 300 }; print(p.first("s")); let q: u8 = p.b; print(q); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	const label = "function (p: Pair[A, B]) label(s: string): string { return s; } "
+	err = checkTwice(t, openPairDecls+label+`function main(): i32 { let p = Pair { a: None, b: 2 }; print(p.label("x")); let q: i64 = p.b; print(q); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter A for struct Pair") {
+		t.Errorf("want E040, got: %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "E038") {
+		t.Errorf("a use of the open local adds an E038: %v", err)
+	}
+}

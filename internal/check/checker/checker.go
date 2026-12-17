@@ -14604,6 +14604,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var recvType ast.Type
 		var recvIsArg0 bool
 		var openRecv *litLocal
+		openPartsRecv := false
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			c.settleOpenMapByCall(n, fa, s)
 			c.settleOpenArrayByCall(n, fa, callExpected, s)
@@ -14758,6 +14759,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					// The arguments of a receiver with an open part, such as
 					// `Box { v: None }`, bind its type parameters.
 					openParts := c.holdsOpenEnum(tt)
+					openPartsRecv = openParts
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
@@ -15223,10 +15225,17 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.TypeArgs = args
 				}
 				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				var result ast.Type
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
-					return c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
+					result = c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
+				} else {
+					result = c.resolveProj(substituteType(ft.Result, sub))
 				}
-				return c.resolveProj(substituteType(ft.Result, sub))
+				if openPartsRecv {
+					// The call takes each literal part of the receiver once a use fixes it.
+					c.followLitReceiver(n, n.Args[0])
+				}
+				return result
 			}
 			if !recvRefused {
 				inferred := maps.Clone(sub)
