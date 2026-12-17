@@ -331,6 +331,22 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): 
   return false;
 }
 
+// stamped_param_type is the type of parameter idx of the function name,
+// with the type arguments targs of the call in place of its type parameters.
+function stamped_param_type(funcs: parser.MFns, name: string, idx: i32, targs: string[]): string {
+  let pty = func_param_type_at(funcs, name, idx);
+  let at = funcs.free_at(name);
+  if (pty.len() == 0 || at < 0 || targs.len() == 0 || targs.len() != funcs.decls[at].all_type_params.len()) {
+    return pty;
+  }
+  for t in targs {
+    if (t.len() == 0 || parser.mono_ty_mentions_var(t)) {
+      return pty;
+    }
+  }
+  return parser.subst_ty(pty, funcs.decls[at].all_type_params, targs);
+}
+
 function func_param_type_at(funcs: parser.MFns, name: string, idx: i32): string {
   let at = funcs.free_at(name);
   if (at < 0 || idx < 0 || idx >= funcs.decls[at].params.len()) {
@@ -2685,7 +2701,7 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: parser.MEnv, gstruct
     let dest = "";
     let pty = "";
     if (fname.len() > 0) {
-      pty = func_param_type_at(funcs, fname, i);
+      pty = stamped_param_type(funcs, fname, i, c.type_args);
     } else if let Some(md) = mdecl {
       if (i < funcs.decls[md].params.len()) {
         pty = funcs.decls[md].params[i].type_name;
