@@ -545,21 +545,21 @@ pub function tid_globals_section(structs: irtables.StructTab): string {
   for i in 0..structs.decls.len() {
     let shape = irtables.decl_shape(structs.decls[i]);
     if (!seen.has(shape)) {
-      seen = seen.added(shape);
+      seen = util.grown(seen, shape);
       parts = parts.append("  (global " + tid_global(shape) + " i32 (i32.const " + util.i32_to_string(i) + "))\n");
     }
   }
   let prims = irtables.prim_type_ids();
   for p in 0..prims.len() {
     if (!seen.has(prims[p])) {
-      seen = seen.added(prims[p]);
+      seen = util.grown(seen, prims[p]);
       parts = parts.append("  (global " + tid_global(prims[p]) + " i32 (i32.const " + util.i32_to_string(irtables.prim_type_id(structs, prims[p])) + "))\n");
     }
   }
   let named = tid_named();
   for n in 0..named.len() {
     if (!seen.has(named[n])) {
-      seen = seen.added(named[n]);
+      seen = util.grown(seen, named[n]);
       parts = parts.append("  (global " + tid_global(named[n]) + " i32 (i32.const " + util.i32_to_string(struct_type_id(structs, named[n])) + "))\n");
     }
   }

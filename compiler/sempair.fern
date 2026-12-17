@@ -287,7 +287,7 @@ function valued(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: boolean[], un
         for t in operand_types(f, ins) {
           let key = ssasem.type_key(t);
           if (!seen.has(key)) {
-            seen = seen.added(key);
+            seen = util.grown(seen, key);
             dead = without_funcs(dead, vd, f, t);
           }
         }
@@ -339,7 +339,7 @@ function closure_types(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: boolea
         let k = keys.find(key);
         if (k < 0) {
           k = first.len();
-          keys = keys.added(key);
+          keys = util.grown(keys, key);
           first = first.append(-1);
           bad = bad.append(false);
         }
@@ -388,7 +388,7 @@ function without_funcs(own dead: boolean[], vd: Valued, f: ssasem.Func, t0: type
       if (seen.has(key)) {
         continue;
       }
-      seen = seen.added(key);
+      seen = util.grown(seen, key);
       if (ssasem.is_func(t)) {
         let k = vd.keys.find(key);
         if (k >= 0) {
@@ -3045,7 +3045,7 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
       if (seen.has(key)) {
         continue;
       }
-      seen = seen.added(key);
+      seen = util.grown(seen, key);
       let r = relay_of(f, rec, key);
       if (laid_candidate(f, rec) && util.any_true(r.flat)) {
         list = list.append(r);
@@ -3068,7 +3068,7 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
       for v in e.variants {
         let key = ssasem.type_key(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
         if (!out.has(key)) {
-          out = out.added(key);
+          out = util.grown(out, key);
         }
       }
     }
@@ -3119,7 +3119,7 @@ function unexposed_in(lay0: Layout, f: ssasem.Func, ix: util.NameIndex, rewrite:
       for t in operand_types(f, ins) {
         let key = ssasem.type_key(t);
         if (!seen.has(key)) {
-          seen = seen.added(key);
+          seen = util.grown(seen, key);
           lay = without_records(lay, reached_records(f, t));
         }
       }
@@ -3166,7 +3166,7 @@ function reached_records(f: ssasem.Func, t0: typeinfo.Type): string[] {
       if (seen.has(key)) {
         continue;
       }
-      seen = seen.added(key);
+      seen = util.grown(seen, key);
       if (semrecords.find(f.records, t) >= 0) {
         out = out.append(key);
       }

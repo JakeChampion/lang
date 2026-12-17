@@ -16686,7 +16686,7 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
     if (fd.is_const) {
       let seen = const_table_within(t, earlier);
       funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], seen.names, seen.values) });
-      earlier = earlier.added(fd.name);
+      earlier = util.grown(earlier, fd.name);
       continue;
     }
     let bound: string[] = [];

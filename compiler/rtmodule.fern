@@ -96,7 +96,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
     if (seen.has(name)) {
       continue;
     }
-    seen = seen.added(name);
+    seen = util.grown(seen, name);
     let at = index.find(name);
     if (at < 0 || indices[at] < 0) {
       continue;

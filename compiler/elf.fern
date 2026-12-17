@@ -1457,7 +1457,7 @@ function dw_fn_vars(d: DwVars): DwFnVars {
   for v in 0..d.fns.len() {
     let f = fns.find(d.fns[v]);
     if (f < 0) {
-      fns = fns.added(d.fns[v]);
+      fns = util.grown(fns, d.fns[v]);
       first = first.append(v);
       last = last.append(v);
     } else {
@@ -1612,7 +1612,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
       let p = dw_type_parse(tys, t, 0);
       tys = p.t;
       let id = tys.keys.find(p.key);
-      spellings = spellings.added(t);
+      spellings = util.grown(spellings, t);
       type_ids = type_ids.append(id);
       var_types = var_types.append(id);
     }

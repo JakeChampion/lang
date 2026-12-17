@@ -2311,7 +2311,7 @@ function with_spellings(tn: TypeNames, mod: parser.Module): TypeNames {
     if (sp.len() == 0 || names.has(sp)) {
       continue;
     }
-    names = names.added(sp);
+    names = util.grown(names, sp);
     types = types.append(type_from_spelling(sp, tn));
   }
   return TypeNames { ...tn, spellings: SpellMemo { names: names, types: types } };
@@ -2629,7 +2629,7 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let unsettled = is_integer(t) && unsettled_tree(v.init, s.lit_locals);
   let b = s.bind(v.name, t);
   if (unsettled) {
-    return Scope { ...b, lit_locals: b.lit_locals.added(v.name) };
+    return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
   }
   return b;
 }
@@ -10948,7 +10948,7 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
   let (holds, _) = type_holds_view(t, s, util.name_index([]));
   // The cell gives up the table, so the arrays of the table grow in place.
   s.unions.view_memo.set(ViewMemo { names: util.name_index([]), holds: [] });
-  s.unions.view_memo.set(ViewMemo { names: memo.names.added(key), holds: memo.holds.append(holds) });
+  s.unions.view_memo.set(ViewMemo { names: util.grown(memo.names, key), holds: memo.holds.append(holds) });
   return holds;
 }
 
@@ -12999,7 +12999,7 @@ function lit_locals_after(st: ast.Stmt, lits: util.NameIndex): util.NameIndex {
   if let ast.StmtVar(v) = st {
     let out = drop_lit_locals(lits, astwalk.binders_of(st, []));
     if (v.type_name.len() == 0 && v.destr.binds.len() <= 1 && unsettled_tree(v.init, lits)) {
-      return out.added(v.name);
+      return util.grown(out, v.name);
     }
     return out;
   }
@@ -15460,7 +15460,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
             if (headers.has(name)) {
               out = out.append(redeclared_diag(name, v));
             } else {
-              headers = headers.added(name);
+              headers = util.grown(headers, name);
             }
           }
         } else if (ast.destructures(v)) {
@@ -15468,7 +15468,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
             if (declared.has(name)) {
               out = out.append(redeclared_diag(name, v));
             } else {
-              declared = declared.added(name);
+              declared = util.grown(declared, name);
             }
           }
         } else if (declared.has(v.name)) {
@@ -15476,7 +15476,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
             out = out.append(duplicate_var_diag(stmts, v));
           }
         } else {
-          declared = declared.added(v.name);
+          declared = util.grown(declared, v.name);
         }
         if (v.type_name.len() == 0) {
           if (holds_open_array(v.init)) {
@@ -25529,7 +25529,7 @@ function ow_nested_ctx(ctx: OwnCtx, lm: ast.ExprLambda, repeatable: boolean): Ow
   let bound = ctx.bound;
   for p in params {
     if (!bound.has(p.name)) {
-      bound = bound.added(p.name);
+      bound = util.grown(bound, p.name);
     }
   }
   let nested = OwnCtx { factories: ctx.factories, result_body: lm.body, ret_own: lm.ret_own, value_proofs: ctx.value_proofs, owned: names, borrowed: borrowed, ofuncs: ctx.ofuncs, structs: ctx.structs, enums: ctx.enums, snames: ctx.snames, decls: ctx.decls, admit: ctx.admit, admit_fields: [], fresh: ctx.fresh, fresh_methods: ctx.fresh_methods, fresh_scrut: ctx.fresh_scrut, bound: bound, scope: lambda_body_scope(lm, ctx.scope), last_use: ctx.last_use, returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: ctx.in_loop, noret: ctx.noret, loops: [], jumps: ow_fresh_jumps(), replaced: ctx.replaced, sends: ctx.sends, lends: ctx.lends };
@@ -29804,9 +29804,9 @@ function ow_slotted_decls(dx: OwnDecls): OwnDecls {
       }
       for field in sd.fields {
         if (ow_slot_in(field.type_name, dx, slotted, sd.type_params)) {
-          slotted = slotted.added(sd.name);
+          slotted = util.grown(slotted, sd.name);
           if (sd.enum_owner.len() > 0) {
-            slotted = slotted.added(sd.enum_owner);
+            slotted = util.grown(slotted, sd.enum_owner);
           }
           grew = true;
           break;
@@ -36037,7 +36037,7 @@ function ow_copy_results(typed: ast.FuncDecl[], dx: OwnDecls, proofs: Cell[OwnDa
     if (met.has(spelling)) {
       continue;
     }
-    met = met.added(spelling);
+    met = util.grown(met, spelling);
     if (ow_cached_value_data(spelling, dx, proofs)) {
       copyable = copyable.append(spelling);
     }
@@ -36065,7 +36065,7 @@ function ow_cached_no_state(spelling: string, decls: OwnDecls, cache: Cell[OwnDa
   }
   let stateless = ow_holds_no_state(spelling, decls);
   cache.set(ow_no_data_proofs());
-  cache.set(OwnDataProofs { ...proofs, states: proofs.states.added(spelling), stateless: proofs.stateless.append(stateless) });
+  cache.set(OwnDataProofs { ...proofs, states: util.grown(proofs.states, spelling), stateless: proofs.stateless.append(stateless) });
   return stateless;
 }
 
@@ -36089,7 +36089,7 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
   cache.set(ow_no_data_proofs());
   for name in names {
     if (proofs.types.find(name) < 0) {
-      proofs = OwnDataProofs { ...proofs, types: proofs.types.added(name), copyable: proofs.copyable.append(copyable) };
+      proofs = OwnDataProofs { ...proofs, types: util.grown(proofs.types, name), copyable: proofs.copyable.append(copyable) };
     }
   }
   cache.set(proofs);
@@ -36127,7 +36127,7 @@ function ow_value_parts(tn: string, dx: OwnDecls, proofs: OwnDataProofs): Option
       }
       continue;
     }
-    met = met.added(part);
+    met = util.grown(met, part);
     if (!ow_holds_no_handle(part, dx) || part == "str" || part == "fn" || parser.top_arrow_at(part) >= 0 || part.starts_with("[")) {
       return None;
     }
@@ -37784,7 +37784,7 @@ function ow_result_borrows(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.
     for i in 0..pending.len() {
       let fn = pending[i];
       if ((first || ow_calls_any(calls[i], marked)) && ow_func_result_borrows(fn, mod, ofuncs, borrows, builtins, borrow_context(lenders))) {
-        borrows = borrows.added(fn.name);
+        borrows = util.grown(borrows, fn.name);
         now_marked = now_marked.append(fn.name);
       } else {
         unmarked = unmarked.append(fn);
@@ -38518,7 +38518,7 @@ pub function interp_last_uses(mod: parser.Module): InterpLastUses {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
   for name in ["append", "with", "truncate", "swap"] {
-    methods = methods.added(name);
+    methods = util.grown(methods, name);
   }
   return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs.append(top_func(mod)) };
 }
@@ -41741,7 +41741,7 @@ function e060_declare(own d: DynLocals, name: string, type_name: string): DynLoc
   if (at >= 0) {
     return DynLocals { ...d, sets: d.sets.with(at, "") };
   }
-  return DynLocals { names: d.names.added(name), sets: d.sets.append(e060_dyn_set_of(type_name)) };
+  return DynLocals { names: util.grown(d.names, name), sets: d.sets.append(e060_dyn_set_of(type_name)) };
 }
 
 function e060_collect_dyn_locals(stmts: ast.Stmt[], acc: DynLocals): DynLocals {
@@ -46383,9 +46383,9 @@ function shared_variant_names(mod: parser.Module): util.NameIndex {
     for vn in ed.variant_names {
       let b = variant_bare_name(vn);
       if (!seen.has(b) && parser.builtin_enum_of(b).len() == 0) {
-        seen = seen.added(b);
+        seen = util.grown(seen, b);
       } else if (!out.has(b)) {
-        out = out.added(b);
+        out = util.grown(out, b);
       }
     }
   }
@@ -51866,7 +51866,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
       let id = st.width[lit_find(st, k)];
       if (id == LIT_OPEN_WIDTH) {
         types = types.with(i, typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true }));
-        lits = lits.added(s.names[i]);
+        lits = util.grown(lits, s.names[i]);
       } else {
         types = types.with(i, st.width_types[id]);
       }
