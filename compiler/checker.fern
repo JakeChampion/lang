@@ -6638,6 +6638,15 @@ function call_literal_binding_types(sig: FuncSig, c: ast.ExprCall, s: Scope, bn:
   return bt;
 }
 
+// array_of_elemless is true for the type of an empty array literal, or of
+// an array of them.
+function array_of_elemless(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(a) = t {
+    return is_unknown(a.elem) || array_of_elemless(a.elem);
+  }
+  return false;
+}
+
 function elemless_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return is_unknown(a.elem);
@@ -10156,6 +10165,10 @@ function array_label(a: typeinfo.TypeArray): string {
     if (ef.params_known) {
       return "(" + type_label(a.elem) + ")[]";
     }
+  }
+  // The type of an empty array literal has no element type to show.
+  if (is_unknown(a.elem)) {
+    return "[]";
   }
   return part_label(a.elem) + "[]";
 }
@@ -18235,6 +18248,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
     },
+    typeinfo.TypeFunc(_) => {
+      out = out.append(dg_at("E043", "field access on non-struct value of type " + type_label(recv), mfa.line, mfa.col));
+    },
     _ => {
       // A rejected initializer does not retain an array receiver for later calls.
       if (unknown_with_reason(recv, ARRAY_TUPLE_UNRESOLVED)) {
@@ -18705,6 +18721,10 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
   if (unresolved.len() > 0) {
     return unresolved;
   }
+  // An empty array literal is an array, whatever its element type.
+  if (array_of_elemless(cot) && !type_contains_unknown(tgt) && !typeinfo.is_array(tgt)) {
+    return [e033_cast(u, cot, tgt)];
+  }
   // A type parameter of this function is a known type that `as` does not convert.
   if (type_contains_unknown(tgt) && !own_type_variable(tgt, s) || type_contains_unknown(cot) && !own_type_variable(cot, s)) {
     return none;
@@ -18933,7 +18953,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
       continue;
     }
     let lit = element_literal_kind(a.elements[k], gives);
-    if (!type_contains_unknown(etk) && !literal_gives_way(lit, anchor)) {
+    if (array_of_elemless(etk) && !type_contains_unknown(anchor) && !typeinfo.is_array(anchor)) {
+      out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
+    } else if (!type_contains_unknown(etk) && !literal_gives_way(lit, anchor)) {
       if (type_eq(etk, anchor) && (!typeinfo.is_tuple(anchor) || type_assignable(etk, anchor, s.unions.unions)) || literal_gives_way(anchor_lit, etk)) {
         anchor = etk;
         anchor_lit = lit;
@@ -19186,6 +19208,10 @@ function call_diags_index(ix: ast.ExprIndex, s: Scope, out: util.Diag[]): util.D
   let ixt = check_expr(ix.index, s);
   if (!is_unknown(ixt) && !is_integer(ixt)) {
     out = out.append(dg_at("E034", "index must be an integer, got " + type_label(ixt), expr_line(ix.index), expr_col(ix.index)));
+  }
+  // An index of literals of open width is an i32.
+  if (int_literal_tree(ix.index) || is_integer(ixt) && !settled_number(ixt)) {
+    out = util.append_diags(out, int_range_diags(ix.index, "i32", false));
   }
   let iarrt = check_expr(ix.array, s);
   let idxable = false;

@@ -1,0 +1,2 @@
+main.fern:5:22: error[E034]: array element: expected i32, got []
+main.fern:6:17: error[E034]: array element: expected f64, got [][]
