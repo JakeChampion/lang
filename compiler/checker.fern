@@ -5511,6 +5511,10 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let empty = rt;
   let has_empty = false;
   let walk = walk_call_bindings(sig, c, s);
+  let wi0 = util.index_of_str(walk.names, sig.ret_type_name);
+  if (wi0 >= 0 && walk.tiers[wi0] == 0 && first_typed_binder_nested(sig, c, walk, s)) {
+    return (walk.types[wi0], true);
+  }
   // As in bind_from_args, a numeric literal binds only where no other argument does.
   for tier in [0, 1, 2] {
     if (bound) {
@@ -5549,6 +5553,19 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     return (empty, true);
   }
   return (rt, bound);
+}
+
+// first_typed_binder_nested is true when the first typed argument that binds
+// the return type parameter holds it in a nested position, such as `xs: T[]`.
+// The arguments then bind it from left to right.
+function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk, s: Scope): boolean {
+  let tp = sig.ret_type_name;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (literal_tier(c.args[k]) == 0 && !walk.refused(k) && !binds_nothing(c.args[k], s) && type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      return sig.param_type_names[k] != tp;
+    }
+  }
+  return false;
 }
 
 function joined_return_argument(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {

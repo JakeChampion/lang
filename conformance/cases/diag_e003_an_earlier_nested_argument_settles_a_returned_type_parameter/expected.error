@@ -1,0 +1,2 @@
+main.fern:12:3: error[E003]: variable "a": expected i32, got str
+main.fern:13:3: error[E003]: variable "b": expected i32, got string

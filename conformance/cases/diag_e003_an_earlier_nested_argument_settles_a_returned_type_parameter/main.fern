@@ -1,0 +1,15 @@
+// An earlier argument holds T in a nested position, so it settles the
+// returned T before a later bare T argument does.
+function pick[T](xs: T[], b: T): T {
+  return b;
+}
+
+function main(): i32 {
+  let view: str = "v";
+  let owned = view + "w";
+  let views: str[] = [view];
+  let strings: string[] = [owned];
+  let a: i32 = pick(views, owned);
+  let b: i32 = pick(strings, view);
+  return 0;
+}
