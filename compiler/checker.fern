@@ -165,10 +165,10 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
 }
 
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
-  if (is_float(lt) && (!is_poly_float(lt) || float_place_tree(b.left)) && (unsettled_int_literal(b.right) || !is_poly_float(lt) && lit_read_number_side(b.right, s))) {
+  if (is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && int_literal_tree(b.right))) {
     return (lt, lt);
   }
-  if (is_float(rt) && (!is_poly_float(rt) || float_place_tree(b.right)) && (unsettled_int_literal(b.left) || !is_poly_float(rt) && lit_read_number_side(b.left, s))) {
+  if (is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_tree(b.right)) && int_literal_tree(b.left))) {
     return (rt, rt);
   }
   return (lt, rt);
@@ -5226,7 +5226,7 @@ function shape_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionS
     }
     return is_unknown(from);
   }
-  if (args_clash(from, to, unions, part_assignable)) {
+  if (args_clash(from, to, unions, part_assignable) || map_modes_differ(from, to)) {
     return false;
   }
   // nominal_args_clash above checks the arguments of one generic name, and
@@ -8417,7 +8417,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       }
       if (is_unknown(t)) {
         let (ret_block, is_block) = value_block_body(r.value);
-        if (is_block && vb_settles(ret_block, s.ret_type, s) || (generic_fn_value_arg(r.value, s) || dest_bound_result(r.value, s)) && settles_to(r.value, s.ret_type, s)) {
+        if (is_block && vb_settles(ret_block, s.ret_type, s) || (generic_fn_value_arg(r.value, s) || dest_bound_result(r.value, s) || is_struct_lit(r.value)) && settles_to(r.value, s.ret_type, s)) {
           return CheckResult { scope: s, ty: s.ret_type };
         }
         return CheckResult { scope: s, ty: t };
@@ -8991,9 +8991,26 @@ function args_clash(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[], 
     }
     return fa.len() > 0;
   }
+  let invariant = struct_name_of(from).len() > 0;
   for i in 0..fa.len() {
-    if (!is_unknown(fa[i]) && !is_unknown(ta[i]) && !fits(fa[i], ta[i], unions)) {
+    if (!is_unknown(fa[i]) && !is_unknown(ta[i]) && (!fits(fa[i], ta[i], unions) || invariant && modes_differ(fa[i], ta[i]))) {
       return true;
+    }
+  }
+  return false;
+}
+
+// modes_differ is true when a and b have one shape but differ in a view or an owned mode.
+// A type argument of a struct does not change its mode: B[string] does not convert to B[str].
+// An enum argument can: Option[string] converts to Option[str].
+function modes_differ(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  return same_type_any_mode(a, b) && !type_eq(a, b);
+}
+
+function map_modes_differ(from: typeinfo.Type, to: typeinfo.Type): boolean {
+  if let typeinfo.TypeMap(fm) = from {
+    if let typeinfo.TypeMap(tm) = to {
+      return modes_differ(fm.key, tm.key) || modes_differ(fm.value, tm.value);
     }
   }
   return false;
@@ -10001,6 +10018,9 @@ pub function type_label(t: typeinfo.Type): string {
 }
 
 function array_label(a: typeinfo.TypeArray): string {
+  if (is_unknown(a.elem)) {
+    return "[]";
+  }
   if (a.view) {
     return "[" + part_label(a.elem) + "]";
   }
@@ -14204,6 +14224,17 @@ function slit_descend(e: ast.Expr): boolean {
 
 // A built-in handle comes from the call that opens it. A struct the
 // program declares with the same name is its own type.
+// builtin_box_maker names the call that makes a built-in Map or Cell, and is empty for any other type.
+function builtin_box_maker(name: string): string {
+  if (name == "Map") {
+    return "map_new";
+  }
+  if (name == "Cell") {
+    return "cell_new";
+  }
+  return "";
+}
+
 function slit_forges_handle(sl: ast.ExprStructLit, structs: StructTable): boolean {
   if let Some(_) = find_struct_sig(structs, sl.type_name) {
     return false;
@@ -14237,6 +14268,10 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   }
   if (slit_forges_handle(sl, s.structs)) {
     out = out.append(dg_at("E099", "a " + sl.type_name + " cannot be built from a literal: only the call that opens it makes one", sl.line, sl.col));
+  }
+  let maker = builtin_box_maker(sl.type_name);
+  if (maker.len() > 0 && find_struct_sig(s.structs, sl.type_name).is_none()) {
+    out = out.append(dg_at("E099", "a " + sl.type_name + " cannot be built from a literal: call " + maker + " to make one", sl.line, sl.col));
   }
   if (sl.enum_owner.len() > 0) {
     return out;
@@ -18071,6 +18106,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
     },
+    typeinfo.TypeFunc(_) => {
+      out = out.append(dg_at("E043", s.unknown_method_advice("", mfa.field, recv), mfa.line, mfa.col));
+    },
     _ => {
       // A rejected initializer does not retain an array receiver for later calls.
       if (unknown_with_reason(recv, ARRAY_TUPLE_UNRESOLVED)) {
@@ -18541,6 +18579,9 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
   if (unresolved.len() > 0) {
     return unresolved;
   }
+  if (empty_array_tree(u.operand) && !type_contains_unknown(tgt) && !typeinfo.is_owned_array(tgt) && !typeinfo.is_array_view(tgt)) {
+    return [e033_cast(u, cot, tgt)];
+  }
   if (type_contains_unknown(tgt) || type_contains_unknown(cot)) {
     return none;
   }
@@ -18592,6 +18633,20 @@ function unresolved_cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typein
 
 function e069_cast(u: ast.ExprUnary, cot: typeinfo.Type, tgt: typeinfo.Type): util.Diag {
   return dg_at("E069", "reinterpreting a 32-bit " + type_label(cot) + " value as the pointer-shaped type " + type_label(tgt) + " via `as` truncates the address; carry pointer-shaped values in a usize local/param instead", u.line, u.col);
+}
+
+// empty_array_tree is true for an array literal that holds only empty array
+// literals, such as [] or [[], []]. Its element type is still open.
+function empty_array_tree(e: ast.Expr): boolean {
+  if let ast.ExprArray(a) = e {
+    for element in a.elements {
+      if (!empty_array_tree(element)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
 }
 
 function e033_cast(u: ast.ExprUnary, cot: typeinfo.Type, tgt: typeinfo.Type): util.Diag {
@@ -18742,7 +18797,15 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
       }
       return out;
     }
-    if (is_primitive_type(anchor) || is_func_type(anchor) || typeinfo.is_tuple(anchor)) {
+    let scalar = is_primitive_type(anchor) || is_func_type(anchor) || typeinfo.is_tuple(anchor);
+    if (scalar || struct_name_of(anchor).len() > 0 && !typeinfo.is_owned_array(anchor) && !typeinfo.is_array_view(anchor)) {
+      for k in 1..a.elements.len() {
+        if (empty_array_literal(a.elements[k])) {
+          out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got []", expr_line(a.elements[k]), expr_col(a.elements[k])));
+        }
+      }
+    }
+    if (scalar) {
       out = scalar_array_mix(a, anchor, s, out);
     } else if (concrete_instance(anchor)) {
       out = struct_instance_mix(a, anchor, s, out);
@@ -19035,6 +19098,9 @@ function call_diags_index(ix: ast.ExprIndex, s: Scope, out: util.Diag[]): util.D
   }
   if (!is_unknown(iarrt) && !idxable && !generic_fn_value_arg(ix.array, s)) {
     out = out.append(dg_at("E034", "indexing non-array value of type " + type_label(iarrt), ix.line, ix.col));
+  }
+  if (idxable && int_literal_tree(ix.index)) {
+    out = util.append_diags(out, int_range_diags(ix.index, "i32", false));
   }
 
   return out;
@@ -19756,6 +19822,13 @@ function cell_new_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
         return settles_to(c.args[0], cell_elem_type(want), s);
       }
     }
+  }
+  return false;
+}
+
+function is_struct_lit(e: ast.Expr): boolean {
+  if let ast.ExprStructLit(_) = e {
+    return true;
   }
   return false;
 }
@@ -41347,7 +41420,7 @@ function derive_import_unloaded(mod: parser.Module, tr: string): boolean {
 }
 
 function fromjson_field_shape(elem: string): boolean {
-  if (elem.len() == 0 || derive.fromjson_container(elem) == "array") {
+  if (elem.len() == 0 || elem == "str" || derive.fromjson_container(elem) == "array") {
     return false;
   }
   if (elem[0] == b'(') {
