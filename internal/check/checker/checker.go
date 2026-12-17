@@ -9116,8 +9116,11 @@ func (c *checker) methodsFor(typeName string, recv ast.Type) []string {
 			continue
 		}
 		sig, ok := c.info.FuncSigs[mangled]
-		if !ok || len(sig.Params) == 0 {
+		if !ok {
 			out = append(out, name)
+			continue
+		}
+		if len(sig.Params) == 0 {
 			continue
 		}
 		if containsParamType(sig.Params[0]) {
@@ -16482,6 +16485,10 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 			}
 			return f.Type
 		}
+	}
+	if handleConstructor(st.Name) != "" {
+		c.errUnknownMethod(n, st.Name, tt)
+		return nil
 	}
 	var declared []string
 	if !c.opaqueElsewhere(sd) {

@@ -4711,7 +4711,10 @@ function (s: Scope) method_fix_candidates(ns: string, recv: typeinfo.Type): stri
   let out = preregistered_methods(ns);
   for method in s.methods.methods {
     if ((method.receiver_type == ns || ns == "Map" && map_receiver_type(method.receiver_type)) && s.method_visible(method)) {
-      out = push_str_unique_sorted(out, method.name);
+      let name = if (ns == "Map" && method.name == "__iterator") { "iter" } else { method.name };
+      if (!name.starts_with("__")) {
+        out = push_str_unique_sorted(out, name);
+      }
     }
   }
   return out;
@@ -17498,8 +17501,9 @@ function call_subject(c: ast.ExprCall): string {
 }
 
 // A Map or a Cell has methods but no fields.
-function handle_member_diag(handle: string, member: string, line: i32, col: i32): util.Diag {
-  return dg_at("E043", "struct " + handle + " has no field or method \"" + member + "\"", line, col);
+// A Map or a Cell has methods and no fields.
+function (s: Scope) handle_member_diag(handle: string, member: string, recv: typeinfo.Type, line: i32, col: i32): util.Diag {
+  return dg_at("E043", s.unknown_method_message(handle, member, type_label(recv), recv), line, col);
 }
 
 function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope): util.Diag[] {
@@ -17512,7 +17516,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     want = 1;
   }
   if (want < 0) {
-    return [access_fix(handle_member_diag("Cell", mfa.field, mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
+    return [access_fix(s.handle_member_diag("Cell", mfa.field, recv, mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
   }
   if (c.args.len() != want) {
     return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];
@@ -18256,7 +18260,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = unbound_map_arg_diags(c, mfa.field, mt, s, out);
       out = util.append_diags(out, map_method_arg_diags(c, recv, mfa.field, s));
       if (s.method_missing(recv, mfa.field)) {
-        out = out.append(s.method_fix(dg_at("E043", s.unknown_method_message("Map", mfa.field, "Map", recv), mfa.line, mfa.col), mfa, recv));
+        out = out.append(s.method_fix(dg_at("E043", s.unknown_method_message("Map", mfa.field, type_label(recv), recv), mfa.line, mfa.col), mfa, recv));
       }
     },
     typeinfo.TypeDyn(d) => {
@@ -19371,7 +19375,7 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   let ot = check_expr(fa.obj, s);
   let handle = semtypes.fieldless_handle(ot);
   if (handle.len() > 0) {
-    return if (reads_match_subject(fa)) { out } else { out.append(handle_member_diag(handle, fa.field, fa.line, fa.col)) };
+    return if (reads_match_subject(fa)) { out } else { out.append(s.handle_member_diag(handle, fa.field, ot, fa.line, fa.col)) };
   }
   match (ot) {
     typeinfo.TypeStruct(sn) => {
