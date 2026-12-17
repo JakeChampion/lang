@@ -59,11 +59,19 @@ with the secret. After the pairing, the client connects with `known` and
 the public key of the host in place of `pair` and the secret. These keys
 are examples: a key or a secret must come from a random source.
 
+The host keeps the public keys of its clients in memory. With a file as
+its eighth argument, it keeps them in that file (`clients.fern`), and a
+client connects with `known` after the host starts again:
+
+```sh
+/tmp/remote_host 127.0.0.1 47611 $KEY $SECRET 0 "" 0 /tmp/remote_clients &
+```
+
 ## Discovery
 
 A host with a name announces the service `_fern-remote._tcp` with multicast
 DNS (`std/mdns`) while it waits for a client. The host for macOS uses the
-name of the computer. `remote_host.fern` takes the name as its last
+name of the computer. `remote_host.fern` takes the name as its sixth
 argument. `remote_find.fern` asks the local link one time and prints one
 line for each host that answers:
 

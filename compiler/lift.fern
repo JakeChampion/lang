@@ -4172,7 +4172,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
     sigs = view;
   }
   let mf = mfuncs_table(sigs, irtables.sig_reg_of(free_fn_names(mod.funcs)));
-  let mstab = irtables.struct_tab(mod.structs);
+  let mstab = irtables.struct_tab(mod.structs, mod.enums);
   let gfns = free_fn_names(sigs);
   let gset = irtables.sig_reg_of(gfns);
   let acc = LiftAcc { funcs: [], counter: 0 };
