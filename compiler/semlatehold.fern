@@ -19,18 +19,27 @@ pub struct Late { f: ssasem.Func, reread: i32 }
 // chain[1..] are the reads from it down to the value used past the call.
 struct Cand { block: i32, at: i32, chain: i32[] }
 
+// A read `value` off `spent`, which the call at insts[at] of blocks[block]
+// consumes, made in a block that dominates the call's block.
+struct Above { block: i32, at: i32, spent: i32, value: i32 }
+
 // joined marks a value a phi takes: a phi needs its count on every arm, so
 // the read off it holds its count from the read on in any case.
-struct Graph { defs: i32[], def_block: i32[], joined: boolean[], dom: ssadeps.Dom, live: ssalive.Flow }
+struct Graph { defs: i32[], def_block: i32[], joined: boolean[], dom: ssadeps.Dom }
 
 // facts describe the graph of f when they are checked.
 pub function reread_before_spends(f: ssasem.Func, facts: ssadeps.Facts): Late {
   let g = f.graph;
   let gr = graph_of(g, facts);
-  if (!gr.live.ok) {
+  let above = reads_above(f, gr);
+  if (above.len() == 0) {
     return Late { f: f, reread: 0 };
   }
-  let cands = candidates(f, gr);
+  let live = ssalive.compute_checked(g, no_chains(g.nvals));
+  if (!live.ok) {
+    return Late { f: f, reread: 0 };
+  }
+  let cands = candidates(f, gr, above, live);
   while (cands.len() > 0) {
     let out = applied(f, gr, cands);
     let Some(bad) = first_still_live(out, cands) else {
@@ -62,7 +71,7 @@ function graph_of(g: ssa.SFunc, facts: ssadeps.Facts): Graph {
   if (!facts.checked) {
     dom = ssadeps.dominates(g);
   }
-  return Graph { defs: defs, def_block: def_block, joined: joined, dom: dom, live: ssalive.compute_checked(g, no_chains(g.nvals)) };
+  return Graph { defs: defs, def_block: def_block, joined: joined, dom: dom };
 }
 
 function marked(own flags: boolean[], vs: i32[]): boolean[] {
@@ -74,21 +83,33 @@ function marked(own flags: boolean[], vs: i32[]): boolean[] {
   return flags;
 }
 
-function candidates(f: ssasem.Func, gr: Graph): Cand[] {
-  let out: Cand[] = [];
+function reads_above(f: ssasem.Func, gr: Graph): Above[] {
+  let out: Above[] = [];
   let below = reads_below(f, gr);
-  let taken = __alloc_bool(f.graph.nvals);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for k in 0..b.insts.len() {
       for r in spent_args(f, b.insts[k]) {
         for v in below[r] {
-          if (!taken[v] && !block_named(out, bi) && late_read(f, gr, bi, k, v)) {
-            out = out.append(Cand { block: bi, at: k, chain: chain_of(f, gr, r, v) });
-            taken = taken.with(v, true);
+          if (read_above(gr, bi, v)) {
+            out = out.append(Above { block: bi, at: k, spent: r, value: v });
           }
         }
       }
+    }
+  }
+  return out;
+}
+
+// One candidate a block at most, for a read that is live past its call.
+function candidates(f: ssasem.Func, gr: Graph, above: Above[], live: ssalive.Flow): Cand[] {
+  let out: Cand[] = [];
+  let taken = __alloc_bool(f.graph.nvals);
+  for a in above {
+    let v = a.value;
+    if (!taken[v] && !block_named(out, a.block) && (ssalive.live_out_has(live, a.block, v) || used_after(f.graph.blocks[a.block], a.at, v))) {
+      out = out.append(Cand { block: a.block, at: a.at, chain: chain_of(f, gr, a.spent, v) });
+      taken = taken.with(v, true);
     }
   }
   return out;
@@ -140,14 +161,11 @@ function spent_args(f: ssasem.Func, ins: ssa.SInst): i32[] {
   return out;
 }
 
-// Whether v, a read off a value the call at insts[k] of blocks[bi]
-// consumes, is made in a block above the call's own and is live past it.
-function late_read(f: ssasem.Func, gr: Graph, bi: i32, k: i32, v: i32): boolean {
+// Whether v, a read off a value that a call in block bi consumes, is made
+// above bi, and no phi takes it.
+function read_above(gr: Graph, bi: i32, v: i32): boolean {
   let vb = gr.def_block[v];
-  if (vb < 0 || vb == bi || !ssadeps.dom_holds(gr.dom, bi, vb) || gr.joined[v]) {
-    return false;
-  }
-  return ssalive.live_out_has(gr.live, bi, v) || used_after(f.graph.blocks[bi], k, v);
+  return vb >= 0 && vb != bi && ssadeps.dom_holds(gr.dom, bi, vb) && !gr.joined[v];
 }
 
 function counted_read(f: ssasem.Func, gr: Graph, v: i32): boolean {

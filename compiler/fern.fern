@@ -4153,6 +4153,11 @@ function load_checked(s: Sources, root: string, target: string, embed_dir: strin
   let entry_mod = emitforms.entry_module(parser.parse_module(lexer.tokenize(s.srcs[0])), target);
   let b = load_bundle(s, entry_mod, root, target);
   if (b.errs.len() > 0) {
+    // A fault in the parse of the entry comes before a fault in its imports.
+    let entry_parsed = parse_findings(entry_mod);
+    if (entry_parsed.len() > 0) {
+      return Loaded { b: b, refused: entry_parsed };
+    }
     return Loaded { b: b, refused: errors_of(b.errs) };
   }
   let imported = errors_of(asmcore.imported_parse_errors(flatten.modules(b.loaded)));
@@ -7948,10 +7953,6 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return interpret_bundle(st, b, entry_path, target, prog_args);
   }
   emit = form;
-
-  if (eprint_findings(st, parse_findings(merged), entry_path, b.files, b.maps)) {
-    return 1;
-  }
 
   if (eprint_findings(st, errors_of(flatten.handler_serve_diags(b.entry, target)), entry_path, b.files, b.maps)) {
     return 1;

@@ -1,0 +1,87 @@
+package e2ecompiler
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
+
+// Each case is a gap that the type fuzz of #20525 found. Both checkers give
+// the same findings, and want lists them.
+var typeFuzzCases = []struct {
+	name string
+	src  string
+	want []string
+}{
+	{"method-call-on-a-function", typeFuzzMethod + "function main(): i32 { return f.doubled(); }\n",
+		[]string{"4:32 E043 field access on non-struct value of type (i32) => i32"}},
+	{"method-call-on-a-function-cast", typeFuzzMethod + "function main(): i32 { let y = f.doubled() as i64; return 0; }\n",
+		[]string{"4:33 E043 field access on non-struct value of type (i32) => i32"}},
+	{"builtin-method-on-a-function", "function f(x: i32): i32 { return x; }\nfunction main(): i32 { print(f.len()); return 0; }\n",
+		[]string{"2:31 E043 field access on non-struct value of type (i32) => i32"}},
+	{"empty-array-beside-a-number", "function main(): i32 { let a = [1, []]; return a[0]; }\n",
+		[]string{"1:36 E034 array element: expected i32, got []"}},
+	{"number-beside-an-empty-array", "function main(): i32 { let a = [[], 1]; return 0; }\n",
+		[]string{"1:37 E034 array element: expected [], got i32"}},
+	{"empty-array-beside-a-struct", "struct P { v: i32 }\nfunction main(): i32 { let a = [P { v: 1 }, []]; return 0; }\n",
+		[]string{"2:45 E034 array element: expected P, got []"}},
+	{"wide-literal-index", "function main(): i32 { let xs = [1, 2]; return xs[4294967296]; }\n",
+		[]string{"1:51 E047 literal 4294967296 does not fit in i32"}},
+	{"empty-array-cast", "function main(): i32 { let n = [] as i64; return 0; }\n",
+		[]string{"1:35 E033 cannot cast [] to i64: `as` converts only between numeric types"}},
+	{"nested-empty-array-cast", "function main(): i32 { let n = [[]] as i64; return 0; }\n",
+		[]string{"1:37 E033 cannot cast [][] to i64: `as` converts only between numeric types"}},
+	{"type-argument-keeps-its-mode", "struct B[T] { v: T }\nfunction mk(b: B[string]): i32 { let m: B[str] = b; return 0; }\nfunction main(): i32 { return 0; }\n",
+		[]string{"2:34 E003 variable \"m\": expected B[str], got B[string]"}},
+	{"enum-argument-may-become-a-view", "enum E[T] { A(T), N }\nfunction mk(o: Option[string], e: E[string]): i32 { let p: Option[str] = o; let f: E[str] = e; return 0; }\nfunction main(): i32 { return 0; }\n", nil},
+	{"map-value-keeps-its-mode", "function mk(m: Map[string, string[]]): i32 { let n: Map[string, str[]] = m; return 0; }\nfunction main(): i32 { return 0; }\n",
+		[]string{"1:46 E003 variable \"n\": expected Map[string, str[]], got Map[string, string[]]"}},
+	{"wide-literal-beside-a-typed-float", "function main(): i32 { let x: f64 = 2.0; let y = x * 4294967296; return 0; }\n", nil},
+	{"wide-literal-beside-a-float-literal-local", "function main(): void { let x = 1.5; print(x / 4294967296); }\n", nil},
+	{"empty-array-in-a-number-place", "function main(): i32 { let m: u8 = [[]]; return 0; }\n",
+		[]string{"1:24 E003 variable \"m\": expected u8, got [][]"}},
+	{"wide-literal-beside-a-float-literal", "function main(): i32 { let y = 4294967296 / 2.0; return 0; }\n",
+		[]string{"1:43 E009 operator \"/\" requires float, got i64"}},
+	{"str-field-from-json", "import \"std/json\";\n@derive(json.FromJson)\nstruct U { name: str }\nfunction main(): i32 { return 0; }\n",
+		[]string{"3:1 E021 cannot @derive(json.FromJson) for U: field name has type str; FromJson decodes a field of a FromJson type, an array of one or an Option of one"}},
+	{"map-literal", "function main(): i32 { let m: Map[string, i32] = Map[string, i32] { data: 0 }; m = m.insert(\"a\", 1); return m.len(); }\n",
+		[]string{"1:50 E099 a Map cannot be built from a literal: call map_new to make one"}},
+	{"cell-literal", "function main(): i32 { let c = Cell[i32] { value: 0 }; return 0; }\n",
+		[]string{"1:32 E099 a Cell cannot be built from a literal: call cell_new to make one"}},
+	{"returned-struct-literal-with-an-empty-array", "struct B[T] { v: T }\nfunction mk(): B[string[]] { return B { v: [] }; }\nfunction main(): i32 { return mk().v.len(); }\n", nil},
+}
+
+func TestSelfHostTypeFuzzAgreesWithGo(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	root := e2eharness.SelfHostStdlibRoot(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	for _, tc := range typeFuzzCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(p, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			want := strings.Join(tc.want, "\n")
+			goDiags := strings.Join(checkDiags(t, exec.Command(oracle, "-check", p)), "\n")
+			shDiags := strings.Join(checkDiags(t, exec.Command(cli, "-check", p, root)), "\n")
+			if goDiags != want {
+				t.Errorf("Go findings:\n%s\nwant:\n%s", goDiags, want)
+			}
+			if shDiags != want {
+				t.Errorf("self-host findings:\n%s\nwant:\n%s", shDiags, want)
+			}
+			if len(tc.want) == 0 {
+				if out, err := exec.Command(cli, "-check", p, root).CombinedOutput(); err != nil {
+					t.Errorf("self-host refuses the program: %v\n%s", err, out)
+				}
+			}
+		})
+	}
+}
