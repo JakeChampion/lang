@@ -2205,14 +2205,9 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 }
 
 // settleLitStore gives the value of a store to a literal composite local the
-// type of the local once each literal part of the local is fixed. A value
-// whose store gave an E003, which sets *refused, takes no type.
-func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr, refused *bool) {
-	settle := func() {
-		if !*refused {
-			c.settleNumeric(value, decl.Type)
-		}
-	}
+// type of the local once each literal part of the local is fixed.
+func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr) {
+	settle := func() { c.settleNumeric(value, decl.Type) }
 	for _, ll := range append(slices.Clone(c.litNestedOf[decl]), c.litCompositeOf[decl]...) {
 		switch {
 		case ll == nil:

@@ -1407,6 +1407,28 @@ func TestFloatLiteralAtAnIntegerDestinationIsE038(t *testing.T) {
 	}
 }
 
+// A float literal in a generic call does not fit an integer literal part of
+// the local that the call is stored to. The store gives the E003, as the same
+// store with no call does (#20478).
+func TestStoreOfAFloatCallToAnIntegerLiteralLocalIsE003(t *testing.T) {
+	const decls = openCallLocalDecls + "struct Bx[T] { v: T } function bx[T](v: T): Bx[T] { return Bx { v: v }; } " +
+		"function pair[T](a: T, b: T): T { return b; } "
+	for _, tc := range []struct{ src, msg string }{
+		{`let x = [1]; x = idt([1.5]);`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [1]; if (true) { x = idt([1.5]); }`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [1]; x = idt([2]); x = idt([1.5]);`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [[1]]; x = idt([[1.5]]);`, `variable "x": expected i32[][], got f64[][]`},
+		{`let x = [1]; x = idt([pair(1, 1.5)]);`, `variable "x": expected i32[], got f64[]`},
+		{`let t = (1, 2); t = idt((1, 2.5));`, `variable "t": expected (i32, i32), got (i32, f64)`},
+		{`let b = Bx { v: 1 }; b = bx(1.5);`, `variable "b": expected Bx[i32], got Bx[f64]`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != "E003" || !strings.Contains(err.Error(), tc.msg) {
+			t.Errorf("%s: want only the E003 %q, got: %v", tc.src, tc.msg, err)
+		}
+	}
+}
+
 // An open call in a join that is an argument of a generic call takes the type
 // of a typed value beside it. The parameter type names a type parameter of the
 // callee, which is no type for the join.

@@ -15777,13 +15777,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		c.expectedType = nil
 		c.elemHint = nil
-		refused := new(bool)
+		var litStore *ast.Var
 		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil || c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil) {
-			decl := s.lookupVarDecl(id.Name)
-			c.linkLitNestedParts(decl, n.Value, n.P)
+			litStore = s.lookupVarDecl(id.Name)
+			c.linkLitNestedParts(litStore, n.Value, n.P)
 			// A typed part of the value is the first typed use of a literal part.
-			c.fixLitParts(decl, rt, n.P)
-			c.settleLitStore(decl, n.Value, refused)
+			c.fixLitParts(litStore, rt, n.P)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
@@ -15833,9 +15832,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			msg := fmt.Sprintf("%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
 			if !c.passOverOpenStore(n.Target, lt, rt, n.P, msg, s) {
-				*refused = true
 				c.errfCode(n.P, "E003", "%s", msg)
+				// A value that does not fit the local does not take its type.
+				litStore = nil
 			}
+		}
+		if litStore != nil {
+			c.settleLitStore(litStore, n.Value)
 		}
 		if fa, ok := n.Target.(*ast.FieldAccess); ok {
 			c.errfCode(fa.Pos(), "E048",
@@ -18220,6 +18223,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
+			// A float literal does not fit an integer literal part of the
+			// destination. The store of the call reports it.
+			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
+				continue
+			}
 			if !c.errFloatArgs(call, fn, tp, whole) {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
 			}
@@ -18270,7 +18278,19 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 // the destination of the call gives the type parameter tp of fn an integer
 // type, as want does. It is true when it reports one.
 func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
-	reported := false
+	args := c.floatArgs(call, fn, tp, want)
+	for _, j := range args {
+		p := fn.Params[j]
+		c.errArgMismatch(call, j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: integersAsF64(want)}))
+	}
+	return len(args) > 0
+}
+
+// floatArgs gives the index of each argument of call that gives a float
+// literal where want, the type of the type parameter tp of fn, has an
+// integer type.
+func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) []int {
+	var args []int
 	for j, p := range fn.Params {
 		if j >= len(call.Args) {
 			break
@@ -18286,11 +18306,10 @@ func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want
 			})
 		}
 		if float {
-			c.errArgMismatch(call, j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: integersAsF64(want)}))
-			reported = true
+			args = append(args, j)
 		}
 	}
-	return reported
+	return args
 }
 
 // floatLitInInteger reports a float literal in e at a place where want has an

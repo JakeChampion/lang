@@ -1,0 +1,2 @@
+E003
+variable "x": expected i32[], got f64[]
