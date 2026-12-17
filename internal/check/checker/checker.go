@@ -6046,6 +6046,13 @@ type checker struct {
 	// branchValue is true when settleNumeric settles a branch of a value if
 	// or match. The integer literal locals in its parts read as floats.
 	branchValue bool
+	// branchJoin is the type that the branches give the part that
+	// settleNumeric settles as a branch, or nil. A part that the branches
+	// do not make a float is not a branch.
+	branchJoin ast.Type
+	// keptInts holds each value that reads an integer literal local and that
+	// a float place did not make a float. It does not join a float branch.
+	keptInts map[ast.Expr]bool
 	// armJoins is the type that the branches of a value if or match agree on.
 	armJoins map[ast.Expr]ast.Type
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
@@ -17084,6 +17091,7 @@ func (c *checker) settleCompositeLeaf(e, arm ast.Expr, hint ast.Type) {
 		}
 		hint = kept
 	}
+	c.branchJoin = c.armJoins[e]
 	c.settleArm(arm, hint)
 }
 
@@ -17155,7 +17163,9 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	branch := c.branchValue
+	join := c.branchJoin
 	c.branchValue = false
+	c.branchJoin = nil
 	c.settleOpenLeaves(e, hint)
 	c.settleOpenBinders(e, hint)
 	c.settleLitRead(e, hint)
@@ -17172,6 +17182,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	}
 	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && !branch && c.readsIntLitLocal(e) && !c.armReadsIntLitLocal(e) {
 		// An integer local stays an integer. Only a branch reads it as a float.
+		if c.keptInts == nil {
+			c.keptInts = map[ast.Expr]bool{}
+		}
+		c.keptInts[e] = true
 		return
 	}
 	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && c.armReadsIntLitLocal(e) {
@@ -17287,8 +17301,13 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		switch tl := e.(type) {
 		case *ast.TupleLit:
 			if len(tl.Elems) == len(hn.Elems) {
+				jt, joined := join.(ast.TupleType)
 				for i, el := range tl.Elems {
-					c.settlePart(el, hn.Elems[i], branch)
+					var part ast.Type
+					if joined && len(jt.Elems) == len(hn.Elems) {
+						part = jt.Elems[i]
+					}
+					c.settleJoinedPart(el, hn.Elems[i], branch, part)
 				}
 			}
 		case *ast.Call:
@@ -17376,12 +17395,47 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.settleGenericCallByHint(call, hint)
 			return
 		}
+		joins := c.payloadJoins(construction, join)
 		for i, a := range call.Args {
 			if i < len(construction.Payloads) {
-				c.settlePart(a, construction.Payloads[i], branch)
+				c.settleJoinedPart(a, construction.Payloads[i], branch, joins[i])
 			}
 		}
 	}
+}
+
+// payloadJoins is the type that the branches give each payload of the
+// variant call construction, when they join to the enum type join. A
+// payload is nil when join gives it no type.
+func (c *checker) payloadJoins(construction EnumConstruction, join ast.Type) []ast.Type {
+	out := make([]ast.Type, len(construction.Payloads))
+	je, ok := join.(ast.EnumType)
+	ed := c.info.Enums[construction.Type.Name]
+	if !ok || ed == nil || je.Name != construction.Type.Name || len(je.Args) != len(ed.TypeParams) {
+		return out
+	}
+	sub := make(map[string]ast.Type, len(je.Args))
+	for i, param := range ed.TypeParams {
+		sub[param] = je.Args[i]
+	}
+	for i, typ := range ed.Variants[construction.VariantIndex].Payloads {
+		if i < len(out) {
+			out[i] = substituteType(typ, sub)
+		}
+	}
+	return out
+}
+
+// settleJoinedPart is settlePart for a part that the branches join to the
+// type join, or to an unknown type when join is nil.
+func (c *checker) settleJoinedPart(e ast.Expr, hint ast.Type, branch bool, join ast.Type) {
+	if branch && join != nil && !joinHoldsFloats(join, hint) {
+		branch = false
+	}
+	if branch {
+		c.branchJoin = join
+	}
+	c.settlePart(e, hint, branch)
 }
 
 // settlePart settles a part of a tuple literal or a variant call. A part of
@@ -17826,6 +17880,9 @@ func isVariantCall(c *ast.Call) bool { return c.IsVariantCall }
 func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	if cast := c.numericCasts[e]; cast != nil {
 		return cast.Target
+	}
+	if c.keptInts[e] && isPolymorphicNumeric(prior) {
+		return c.polymorphicIntDefault(e)
 	}
 	if holdsPolymorphicNumeric(prior) {
 		if t := c.settledProjectionType(e); t != nil {

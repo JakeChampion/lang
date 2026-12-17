@@ -3442,12 +3442,15 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 
 // settleArm settles a branch of a value if or match to hint.
 func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
+	join := c.branchJoin
+	c.branchJoin = nil
 	if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {
 		c.settleFloatArm(e, hf)
 		return
 	}
 	if block, ok := e.(*ast.BlockExpr); ok {
 		if block.Tail != nil {
+			c.branchJoin = join
 			c.settleArm(block.Tail, hint)
 		}
 		return
@@ -3470,6 +3473,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		}
 	}
 	c.branchValue = true
+	c.branchJoin = join
 	c.settleNumeric(e, hint)
 }
 
