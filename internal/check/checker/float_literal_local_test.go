@@ -178,6 +178,10 @@ func TestIntegerLiteralStoredToAFloatLiteralLocal(t *testing.T) {
 		{"call in a value if", "let x = if (true) { idt([2]) } else { [2.5] }; print(x[0]);", ""},
 		{"call in a value if takes a later f32", "let x = if (true) { idt([2]) } else { [2.5] }; let y: f32[] = x;", ""},
 		{"integer literal local", "let x = [1.5]; let n = 2; x = [n];", "E003"},
+		{"integer literal local in an array call", "let x = [1.5]; let n = 2; x = idt([n]);", "E003"},
+		{"integer literal local in a sum in an array call", "let x = [1.5]; let n = 2; x = idt([n + 1]);", "E003"},
+		{"integer literal local in a tuple call", "let x = (1.5, 2); let n = 2; x = idt((n, 3));", "E003"},
+		{"integer literal local at an integer part of a tuple call", "let x = (1.5, 2); let n = 2; x = idt((3, n)); let y: (f32, u8) = x;", ""},
 		{"float call to an integer local", "let x = [1]; x = idt([1.5]);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

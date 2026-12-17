@@ -2166,10 +2166,13 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 			continue
 		}
 		for _, path := range paths {
+			// An integer literal becomes a float, and an integer local does not.
+			_, ints := typeAt(have, path).(ast.NumberType)
+			toFloat := ints && isFloat(typeAt(want, path))
 			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 				switch {
 				case len(rest) == 0:
-					open = open && (unsettledNumericShape(e) || c.literalArg(e))
+					open = open && (unsettledNumericShape(e) || !toFloat && c.literalArg(e))
 				default:
 					open = open && c.litReadPart(e, rest) != nil
 				}
