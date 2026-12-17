@@ -141,6 +141,14 @@ kept hosts. The cause can be the Keystore, a damaged file, or a record
 that does not open. The app writes the cause to logcat, with no key in
 it.
 
+## The loop of the app
+
+While a session is open, the app waits for the socket: `android.watch`
+puts the socket on the looper of the app, and the loop gives `Ready` when
+the host sent bytes. The app then steps the session and draws a new
+picture. With no bytes to read or to send, the app steps the session each
+250 milliseconds.
+
 ## A lost link
 
 When the link to the host ends and the host did not end the session, the
@@ -170,8 +178,8 @@ host accepts.
   more than one scalar value, such as a flag.
 - A change in the middle of the text of the keyboard of the phone removes
   the text after the change on the host and types it again.
-- The app steps the session each 4 milliseconds. It does not wait on the
-  socket.
+- While the app connects or has bytes to send, it steps the session each
+  4 milliseconds. It does not wait until the socket takes bytes.
 - The app scales the picture on the CPU.
 
 ## Tests

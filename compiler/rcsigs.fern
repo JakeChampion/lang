@@ -80,7 +80,8 @@ function inert(result: i32): Sig {
   return sig(-1, effect_none(), result);
 }
 
-pub struct Table { names: util.NameIndex, sigs: Sig[] }
+// The four sigs that a name outside the table can have are built once.
+pub struct Table { names: util.NameIndex, sigs: Sig[], unknown: Sig, release: Sig, inspect: Sig, fresh: Sig }
 
 struct Rows { names: string[], sigs: Sig[] }
 
@@ -131,7 +132,7 @@ pub function table(): Table {
   rows = add(rows, ["__map_get_or_impl", "__map_get_or_keyed_impl", "__map_get_ref_impl", "__map_get_ref_keyed_impl"], inert(result_marked()));
   rows = add(rows, ["__map_has_impl", "__map_has_keyed_impl", "__map_len_impl", "__map_hash_seed", "__map_cell_load", "__map_delete_impl", "__map_delete_keyed_impl"], inert(result_none()));
   rows = add(rows, ["__map_lookup_val", "__map_lookup_val_keyed", "__map_key_of", "__map_key_of_keyed", "__map_get_cell_impl", "__map_get_cell_keyed_impl", "__map_get_cell_f64_impl", "__map_get_cell_f64_keyed_impl"], inert(result_unknown()));
-  return Table { names: util.name_index(rows.names), sigs: rows.sigs };
+  return Table { names: util.name_index(rows.names), sigs: rows.sigs, unknown: unknown_sig(), release: sig(0, effect_release(), result_none()), inspect: sig(0, effect_inspect(), result_none()), fresh: inert(result_fresh()) };
 }
 
 // The task runtime routines that take and return only words, and the two
@@ -227,16 +228,20 @@ pub function (t: Table) lookup(name: string): Sig {
   if (at >= 0) {
     return t.sigs[at];
   }
+  // Each generated name starts with `__`.
+  if (!name.starts_with("__")) {
+    return t.unknown;
+  }
   if (is_generated_release(name)) {
-    return sig(0, effect_release(), result_none());
+    return t.release;
   }
   if (is_children_drop(name)) {
-    return sig(0, effect_inspect(), result_none());
+    return t.inspect;
   }
   if (ssasem.is_send_helper(name) || ssasem.is_send_part(name)) {
-    return inert(result_fresh());
+    return t.fresh;
   }
-  return unknown_sig();
+  return t.unknown;
 }
 
 function fresh_ops(): string[] {

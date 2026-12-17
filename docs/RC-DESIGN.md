@@ -175,7 +175,12 @@ including edge drops. `mark_cell_writers` finds those finalizers over the
 whole module. A finalizer can write a cell when its body, a function that it
 calls, or a drop in either can write one. A read that passes both proofs owns
 no count. Other reads own a
-unit. The closure of those chains
+unit. An owned read of an array can have one use, an update (`with`,
+`append`, `truncate`, `arr_swap` or `arr_concat`) that the block stores back
+in the same cell. If no cell op and no call come between the read and the
+store, `semcell.take_cells` stores an empty array in the cell after the read.
+The read is then the one holder, so the update changes the array in place.
+The closure of those chains
 (`Closure.dependencies`) is what liveness is computed over (`ssalive`,
 validated by `ssadeps`): a container is live wherever a value anchored to it
 is. The analysis refuses a cyclic chain and a graph `ssadeps` cannot place.

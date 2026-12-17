@@ -45,6 +45,13 @@ import "./settings";
 // The milliseconds between two steps of the session.
 const STEP_MS: i32 = 4;
 
+// The time between two steps of a session that is open and has no bytes to
+// send. The loop steps the session sooner when the socket has bytes to read.
+const IDLE_MS: i32 = 250;
+
+// The ident of the socket of the session on the looper.
+const SOCKET: i32 = android.IDENT_APP;
+
 // The milliseconds that the app waits for the hosts to answer.
 const ASK_MS: i64 = 1500i64;
 
@@ -214,6 +221,9 @@ function timeout(s: App): i32 {
   if (s.over) {
     return -1;
   }
+  if (s.open && s.again.is_none() && s.end.peer.waiting() == 0) {
+    return IDLE_MS;
+  }
   return STEP_MS;
 }
 
@@ -283,6 +293,9 @@ function step(own s: App, e: android.Event): App {
       return draw(App { ...s, edges: screen.Edges { left: left, top: top, right: right, bottom: bottom } });
     },
     android.Tick => {
+      return poll(s);
+    },
+    android.Ready(_) => {
       return poll(s);
     },
     _ => {
@@ -446,6 +459,7 @@ function retry(own end: endpoint.ClientEnd, open: boolean, wanted: settings.Sett
   log.info("remote: no session with the kept key");
   return match (connect(wanted, keys, next)) {
     Ok(again) => {
+      android.unwatch(end.peer.link.fd());
       end.close();
       (again, next)
     },
@@ -469,6 +483,7 @@ function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64,
   log.info("remote: connection " + (a.tries + 1).to_string() + " after the lost link");
   return match (connect(wanted, keys, next)) {
     Ok(fresh) => {
+      android.unwatch(end.peer.link.fd());
       end.close();
       (fresh, Some(a.started()), next)
     },
@@ -525,6 +540,9 @@ function poll(own s: App): App {
     };
     keys = checked;
     open = true;
+    if (android.watch(end.peer.link.fd(), SOCKET)) {
+      log.info("remote: waits for the socket");
+    }
     if (trying.is_some()) {
       log.info("remote: connected again");
       trying = None;
@@ -538,6 +556,10 @@ function poll(own s: App): App {
     streams = true;
   }
   let over = end.over();
+  if (over) {
+    // A socket at its end is always ready to read.
+    android.unwatch(end.peer.link.fd());
+  }
   let why = "The session ended";
   if (over && again.is_lost(open || before != "", end.viewer.closed)) {
     trying = match (trying) {

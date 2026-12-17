@@ -30,6 +30,7 @@ import "./byteconst";
 import "./seminline";
 import "./semspecial";
 import "./sourcepos";
+import "./semcell";
 import "./semdead";
 import "./semhoist";
 import "./semsink";
@@ -11057,6 +11058,10 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Pr
       let pr = semdead.prune(p.func);
       if (pr.removed > 0 && optbisect.allowed_by(sw, "prune", name)) {
         p = Produced { ...p, func: pr.f, analysis: None };
+      }
+      let ct = semcell.take_cells(p.func);
+      if (ct.taken > 0 && optbisect.allowed_by(sw, "cell-take", name)) {
+        p = Produced { ...p, func: ct.f, analysis: None };
       }
     }
     out = out.append(p);
