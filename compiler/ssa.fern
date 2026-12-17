@@ -8466,7 +8466,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 }
 
 pub function form(f: SFunc): Formed {
-  let folded = prune_trivial_phis(slot_calls(without_lines(f)));
+  let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
   let merged = merge_duplicates(constant_phis(folded.f), false);
   let plain = fold_identities(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f))));
   let shared = share_shape_loads(plain.f);
@@ -9333,6 +9333,104 @@ function with_insts(own out: SInst[], more: SInst[]): SInst[] {
     out = out.append(ins);
   }
   return out;
+}
+
+// A string or an aggregate literal, or a copy or a phi of only literals: a
+// static box with an immortal count.
+function literal_values(f: SFunc): boolean[] {
+  let out = __alloc_bool(f.nvals);
+  for b in f.blocks {
+    for ins in b.insts {
+      let k = ins.kind_tag;
+      if (ins.result >= 0 && (k == STR_LIT || k == AGG_LIT || k == PHI || k == COPY)) {
+        out = out.with(ins.result, true);
+      }
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for b in f.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag != PHI && ins.kind_tag != COPY || ins.result < 0 || !out[ins.result]) {
+          continue;
+        }
+        for a in ins.args {
+          if (a < 0 || !out[a]) {
+            out = out.with(ins.result, false);
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// A retain or a release of a literal does nothing, and a uniqueness test of
+// one is false. The retain and the release go, and the test becomes 0. A
+// branch on the test goes to its false side, past the drop that it guards.
+function literal_counts(f: SFunc): SFunc {
+  if (!has_literal_counts(f)) {
+    return f;
+  }
+  let lit = literal_values(f);
+  let never = __alloc_bool(f.nvals);
+  let blocks = f.blocks;
+  let changed = false;
+  let branched = false;
+  for bi in 0..blocks.len() {
+    let b = blocks[bi];
+    let insts: SInst[] = [];
+    let here = false;
+    for ins in b.insts {
+      if (!count_call(ins) && !unique_test(ins) || ins.args[0] < 0 || !lit[ins.args[0]]) {
+        insts = insts.append(ins);
+        continue;
+      }
+      here = true;
+      if (unique_test(ins) && ins.result >= 0) {
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: ins.result, args: [], imm: 0, str: "", counted: false });
+        never = never.with(ins.result, true);
+      } else if (ins.result >= 0) {
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
+      }
+    }
+    if (here) {
+      blocks = blocks.with(bi, SBlock { ...b, insts: insts });
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return f;
+  }
+  for bi in 0..blocks.len() {
+    let t = blocks[bi].term;
+    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < never.len() && never[t.cond]) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], term: t_br(t.f) });
+      branched = true;
+    }
+  }
+  let g = SFunc { ...f, blocks: blocks };
+  if (branched) {
+    g = reachable_part(g, block_positions(g), true).f;
+  }
+  return prune_dead(g);
+}
+
+// Whether the function holds a literal and a count call or a uniqueness
+// test. The common function pays one scan and no allocation.
+function has_literal_counts(f: SFunc): boolean {
+  let lit = false;
+  let counts = false;
+  for blk in f.blocks {
+    for ins in blk.insts {
+      lit = lit || ins.kind_tag == STR_LIT || ins.kind_tag == AGG_LIT;
+      counts = counts || count_call(ins) || unique_test(ins);
+    }
+  }
+  return lit && counts;
 }
 
 // A count taken or given back on a constant null does nothing: the runtime
