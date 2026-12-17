@@ -642,3 +642,14 @@ func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least
 		}
 	}
 }
+
+// A function type takes parameter types and no names, so both parsers refuse
+// a named parameter in one, also in parentheses.
+func TestSelfHostNamedFunctionTypeParameterAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct H { cb: ((x: i64, y: str) => void) }\nfunction main(): i32 { return 0; }\n",
+		"function f(cb: (x: i64) => i64): i64 { return cb(1); }\nfunction main(): i32 { return 0; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
