@@ -1,0 +1,37 @@
+// An array literal is the argument of a generic call whose parameter is an
+// array of a bare type parameter. A typed element settles an open call
+// beside it, as it does in an array literal with no destination.
+
+struct El[M] {
+  tag: string,
+  tap: Option[M],
+}
+
+function text[M](tag: string): El[M] {
+  return El { tag: tag, tap: None };
+}
+
+function mine(tag: string): El[i32] {
+  return El { tag: tag, tap: Some(1) };
+}
+
+function first[M](kids: M[]): M {
+  return kids[0];
+}
+
+function last[M](kids: M[]): M {
+  return kids[kids.len() - 1];
+}
+
+function main(): i32 {
+  let a = first([text("a"), mine("b")]);
+  let b = last([mine("c"), text("d")]);
+  let k = [mine("e"), text("f")];
+  let c = last(k);
+  print(a.tag + b.tag + c.tag);
+  match (b.tap) {
+    Some(n) => print(n),
+    None => print(0),
+  }
+  return 0;
+}
