@@ -1398,6 +1398,7 @@ func TestFloatLiteralAtAnIntegerDestinationIsE038(t *testing.T) {
 		{`let x = 1; x = idt(1.5);`, `variable "x": expected i32, got f64`},
 		{`let x = idt(1); x = idt(1.5);`, `variable "x": expected i32, got f64`},
 		{`let w = of2([1]); w = of2([1.5]);`, `variable "w": expected Two[i32], got Two[f64]`},
+		{`let t = (1, 2); t = (idt(1.5), 2);`, `variable "t": expected (i32, i32), got (f64, i32)`},
 	} {
 		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
 		if got := errCodes(err); got != "E003" || !strings.Contains(err.Error(), tc.msg) {

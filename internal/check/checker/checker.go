@@ -15737,7 +15737,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.linkLitNestedParts(decl, n.Value, n.P)
 			// A typed part of the value is the first typed use of a literal part.
 			c.fixLitParts(decl, rt, n.P)
-			c.settleLitStore(decl, n.Value)
+			c.settleLitStore(decl, n.Value, rt)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
