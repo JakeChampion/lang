@@ -14641,7 +14641,7 @@ pub function emit_module_or_error_sub(mod: parser.Module, sub: ircore.Sub, recs:
   }
   let tm = checker.ensure_annotated(mod);
   if (!sub.checked) {
-    let check_errs = asmcore.entry_check_errors(tm);
+    let check_errs = asmcore.parsed_entry_errors(tm);
     if (check_errs.len() > 0) {
       eprint(util.format_diags(check_errs));
       exit(1);
