@@ -5097,6 +5097,21 @@ function ctor_payload_slot(s: Scope, owner: string, vname: string, k: i32): i32 
   return -1;
 }
 
+// ctor_arg_slot is the type argument of the enum owner that payload p of the
+// variant constructor call c gives, or -1. The payload spells it as a bare
+// type parameter.
+function ctor_arg_slot(c: ast.ExprCall, owner: string, p: i32, s: Scope): i32 {
+  if let ast.ExprFieldAccess(_) = c.callee {
+    if (owner != "Option" && owner != "Result") {
+      let Some(us) = s.lookup_union(owner) else {
+        return -1;
+      };
+      return payload_type_param(s, us, ctor_variant_name(c), p);
+    }
+  }
+  return ctor_payload_slot(s, owner, ctor_variant_name(c), p);
+}
+
 function payload_type_param(s: Scope, us: UnionSig, vname: string, k: i32): i32 {
   return util.index_of_str(us.type_params, payload_spelling(s, us, vname, k));
 }
@@ -41268,6 +41283,7 @@ function argument_type_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type,
   return type_label(t);
 }
 
+
 function use_callback_label(e: ast.Expr, s: Scope): string {
   let params = "";
   if let ast.ExprLambda(lm) = e {
@@ -47874,13 +47890,13 @@ function pending_reason(p: typeinfo.TypePending): string {
 }
 
 // A struct or tuple literal around an open enum settles at its first use, as
-// the enum alone does.
-function open_composite_init(e: ast.Expr, s: Scope): boolean {
+// the enum alone does. A read of a literal local is no open enum.
+function open_composite_init(e: ast.Expr, s: Scope, st: LitInfer): boolean {
   let composite = lit_composite(e);
   if let ast.ExprStructLit(_) = e {
     composite = true;
   }
-  return composite && holds_open_enum(literal_read_args(e, check_expr(e, s), s), s);
+  return composite && holds_open_enum(literal_read_args(e, check_expr(e, lit_typed_scope(s, st)), s), s);
 }
 
 // literal_read_args removes from `t` each struct type argument that only
@@ -48525,6 +48541,26 @@ function lit_ctor_literal(e: ast.Expr, s: Scope): boolean {
     return false;
   };
   return c.args.len() > 0 && lit_variant_ctor(c, s) && literal_only(e);
+}
+
+// lit_ctor_of_reads is true for a variant constructor call whose payloads
+// are each literal_only, a read of a local, or such a call, as `Some(k)`.
+function lit_ctor_of_reads(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if (c.args.len() == 0 || !lit_variant_ctor(c, s)) {
+    return false;
+  }
+  for a in c.args {
+    if let ast.ExprIdent(_) = a {
+      continue;
+    }
+    if (!literal_only(a) && !lit_ctor_of_reads(a, s)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
@@ -50806,6 +50842,32 @@ function lit_open_result_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
 // lit_open_arg_demand gives argument i of open enum local k the type want,
 // as the first typed use of a name that a match binds to that argument does.
 function lit_open_arg_demand(st: LitInfer, k: i32, i: i32, want: typeinfo.Type): LitInfer {
+  if (!given_part(want, st.oscopes[k]) || holds_lit_marker(want)) {
+    return st;
+  }
+  return lit_open_arg_fill(st, k, i, want);
+}
+
+// lit_open_arg_link links open argument i of enum local k with the part b
+// that a join puts beside the local, such as the `5` of
+// `if (c) { p } else { Two.Has(Some(5), 3) }`. A literal part fills the
+// argument with its marker, so that the argument takes the type of the
+// literal.
+function lit_open_arg_link(st: LitInfer, k: i32, i: i32, b: typeinfo.Type): LitInfer {
+  if (!is_unknown(st.ofills[k])) {
+    let filled = open_type_args(st.ofills[k]);
+    if (i < filled.len()) {
+      return lit_type_link(filled[i], b, st);
+    }
+    return st;
+  }
+  if (holds_lit_marker(b) && !holds_open_part(b)) {
+    return lit_open_arg_fill(st, k, i, b);
+  }
+  return lit_open_arg_demand(st, k, i, b);
+}
+
+function lit_open_arg_fill(st: LitInfer, k: i32, i: i32, part: typeinfo.Type): LitInfer {
   let holes = st.otypes[k];
   let have = open_type_args(holes);
   if let typeinfo.TypeUnion(hu) = holes {
@@ -50813,10 +50875,10 @@ function lit_open_arg_demand(st: LitInfer, k: i32, i: i32, want: typeinfo.Type):
       have = have.append(t_unbound(""));
     }
   }
-  if (i >= have.len() || !given_part(want, st.oscopes[k]) || holds_lit_marker(want)) {
+  if (i >= have.len()) {
     return st;
   }
-  return lit_open_part_fill(st, k, with_open_type_args(holes, have.with(i, want)));
+  return lit_open_part_fill(st, k, with_open_type_args(holes, have.with(i, part)));
 }
 
 // lit_dest_payload is the payload types that the destination type want
@@ -53228,6 +53290,16 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
   if (lit_open_id(b) >= 0) {
     return lit_open_fill(st, lit_open_id(b), a);
   }
+  if let typeinfo.TypePending(p) = a {
+    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
+      return lit_open_arg_link(st, p.id, p.ids[0], b);
+    }
+  }
+  if let typeinfo.TypePending(p) = b {
+    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
+      return lit_open_arg_link(st, p.id, p.ids[0], a);
+    }
+  }
   let left = lit_id(a);
   let right = lit_id(b);
   if (left >= 0 && right >= 0) {
@@ -53308,6 +53380,50 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return true;
 }
 
+// lit_kinds_clash is true when a and b hold at one place the group of an
+// integer literal local and a float group, as `Some(v)` beside `Some(0.5)`
+// does. lit_link does not join them, so the parts have no one type.
+function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
+  if (lit_id(a) >= 0 && lit_id(b) >= 0) {
+    let ra = lit_find(st, lit_id(a));
+    let rb = lit_find(st, lit_id(b));
+    return lit_local_beside_float(st, ra, rb) || lit_local_beside_float(st, rb, ra);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return lit_kinds_clash(aa.elem, ba.elem, st);
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      return lit_kinds_clash_all(ta.elements, tb.elements, st);
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      return ua.name == ub.name && lit_kinds_clash_all(ua.args, ub.args, st);
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && lit_kinds_clash_all(sa.args, sb.args, st);
+    }
+  }
+  return false;
+}
+
+function lit_kinds_clash_all(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (lit_kinds_clash(a[i], b[i], st)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function lit_parts_agree_all(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
   if (a.len() != b.len()) {
     return true;
@@ -53383,7 +53499,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     return (vt, vst, true);
   }
   if let ast.ExprCall(cc) = e {
-    if (!parser.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && literal_only(e)) {
+    if (!parser.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s))) {
       let (et, est) = lit_enum_local(cc, s, st);
       if let typeinfo.TypeUnion(_) = et {
         if (!lit_free(et)) {
@@ -53532,7 +53648,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
       elem = lit_bound_args(elem, ty);
       continue;
     }
-    if (!lit_parts_agree(elem, ty)) {
+    if (!lit_parts_agree(elem, ty) || lit_kinds_clash(elem, ty, st)) {
       return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
     }
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
@@ -53622,7 +53738,7 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   let whole = types[0];
   let walked = out;
   for i in 1..types.len() {
-    if (!lit_parts_agree(whole, types[i])) {
+    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out)) {
       return (none, st, false);
     }
     out = lit_type_link(whole, types[i], out);
@@ -53704,7 +53820,7 @@ function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
     return false;
   }
   for e in es {
-    if (!literal_only(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s)) {
+    if (!literal_only(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s)) {
       return true;
     }
   }
@@ -54037,7 +54153,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
       return (types.append(marked), out, true);
     }
     let local = cur.lookup(sid.name);
-    if (!is_unknown(local) && !lit_free(local) && !union_type(local) || lit_open_id(local) >= 0) {
+    if (!is_unknown(local) && !lit_free(local) && !union_type(local) || lit_open_entry(local) >= 0) {
       return (types.append(local), lit_settle_func_value(local, out), true);
     }
     let unit = check_expr(v, cur);
@@ -54052,6 +54168,14 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
     return (types.append(unit), out, true);
   }
   if (!literal_only(v)) {
+    if let ast.ExprCall(rc) = v {
+      if (lit_ctor_of_reads(v, cur)) {
+        let (rt, rst) = lit_enum_local(rc, cur, out);
+        if let typeinfo.TypeUnion(_) = rt {
+          return (types.append(rt), rst, true);
+        }
+      }
+    }
     return lit_composite_call(v, cur, types, st, out);
   }
   if let ast.ExprStructLit(bsl) = v {
@@ -54669,7 +54793,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
-      let open_composite = open_composite_init(v.init, s);
+      let open_composite = open_composite_init(v.init, s, wst);
       let open_join = holds_open_element(v.init, s);
       if (!seed || open_join) {
         if let ast.ExprCall(call) = v.init {
@@ -54815,7 +54939,7 @@ function lit_destructure_whole(v: ast.StmtVar, s: Scope, st: LitInfer): (typeinf
   if (!is_unknown(placed)) {
     return (placed, st, true);
   }
-  if (open_composite_init(v.init, s)) {
+  if (open_composite_init(v.init, s, st)) {
     return (none, st, false);
   }
   if let ast.ExprStructLit(sl) = v.init {
@@ -55210,13 +55334,11 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
 
 function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typeinfo.Type, fallback: typeinfo.Type): (typeinfo.Type, LitInfer) {
   if let typeinfo.TypeUnion(u) = whole {
-    let qualified = false;
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let ast.ExprIdent(owner) = fa.obj {
         if (owner.name != u.name || s.known(owner.name)) {
           return (fallback, st);
         }
-        qualified = true;
       } else {
         return (fallback, st);
       }
@@ -55224,13 +55346,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
     let args = u.args;
     let out = st;
     for p in 0..c.args.len() {
-      let slot = ctor_payload_slot(s, u.name, ctor_variant_name(c), p);
-      if (qualified && u.name != "Option" && u.name != "Result") {
-        slot = -1;
-        if let Some(us) = s.lookup_union(u.name) {
-          slot = payload_type_param(s, us, ctor_variant_name(c), p);
-        }
-      }
+      let slot = ctor_arg_slot(c, u.name, p, s);
       let open_call = false;
       let (seed, ids, at) = lit_tree_at(c.args[p], s, out);
       if (!seed && lit_plain_call(c.args[p])) {
@@ -55277,13 +55393,26 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
         }
         args = args.with(slot, lit_marker(k));
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
-      } else if (slot >= 0 && slot < args.len() && !lit_composite(c.args[p])) {
+      } else if (slot < args.len() && !lit_composite(c.args[p])) {
         // A nested constructor, as in `Full(Some(1))`, links its own literals.
         if let ast.ExprCall(inner) = c.args[p] {
           let (it, ist) = lit_enum_local(inner, s, out);
           if let typeinfo.TypeUnion(_) = it {
-            out = ist;
-            args = args.with(slot, it);
+            if (slot >= 0) {
+              out = ist;
+              args = args.with(slot, it);
+            } else if let Some(us) = s.lookup_union(u.name) {
+              let (bound, given) = lit_payload_args(parser.parse_type_ref(payload_spelling(s, us, ctor_variant_name(c), p)), it, us.type_params, args);
+              if (given) {
+                for ti in 0..args.len() {
+                  if (holds_lit_marker(args[ti])) {
+                    ist = lit_type_link(args[ti], bound[ti], ist);
+                  }
+                }
+                out = ist;
+                args = bound;
+              }
+            }
           }
         }
       }
@@ -55293,6 +55422,42 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
     }
   }
   return (fallback, st);
+}
+
+// lit_payload_args gives each type parameter that the payload type r spells
+// inside another type, such as the `A` of `Option[A]`, the part of the
+// payload type t at its place when that part holds a literal marker. It is
+// false when it gives no type parameter.
+function lit_payload_args(r: parser.TypeRef, t: typeinfo.Type, tparams: string[], args: typeinfo.Type[]): (typeinfo.Type[], boolean) {
+  if (r.is_fn || r.is_view) {
+    return (args, false);
+  }
+  if (r.array_depth > 0) {
+    if let typeinfo.TypeArray(a) = t {
+      return lit_payload_args(parser.elem_type_ref(r), a.elem, tparams, args);
+    }
+    return (args, false);
+  }
+  let parts = nominal_args(t);
+  if let typeinfo.TypeTuple(tt) = t {
+    parts = tt.elements;
+  }
+  if (r.args.len() > 0) {
+    let given = false;
+    if (parts.len() == r.args.len()) {
+      for i in 0..r.args.len() {
+        let (next, found) = lit_payload_args(r.args[i], parts[i], tparams, args);
+        args = next;
+        given = given || found;
+      }
+    }
+    return (args, given);
+  }
+  let ti = util.index_of_str(tparams, r.base);
+  if (ti < 0 || ti >= args.len() || !holds_lit_marker(t)) {
+    return (args, false);
+  }
+  return (args.with(ti, t), true);
 }
 
 // A constructor argument that is a tuple or array literal of unsettled
