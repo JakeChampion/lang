@@ -188,14 +188,14 @@ function set_class(cls: i32[], at: i32, c: i32): i32[] {
 }
 
 // A problem for each operand whose known class is not the class that the op reads.
-function class_problems(out: irverify.Problem[], fn_name: string, at: i32, kind: string, want: i32[], cls: i32[], top: i32): irverify.Problem[] {
+function class_problems(out: irverify.Problem[], fn_name: string, at: i32, kind: i32, want: i32[], cls: i32[], top: i32): irverify.Problem[] {
   let res = out;
   let first = top - want.len();
   for k in 0..want.len() {
     let have = if (first + k < cls.len()) { cls[first + k] } else { 0 };
     if (want[k] != 0 && have != 0 && have != want[k]) {
       res = res.append(irverify.Problem {
-        fn_name: fn_name, op: at, kind: kind,
+        fn_name: fn_name, op: at, kind: ir.kind_name(kind),
         msg: "operand " + util.i32_to_string(k + 1) + " of " + util.i32_to_string(want.len())
           + " is " + class_name(have) + ", but the op reads " + class_name(want[k]),
       });
@@ -227,7 +227,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable): St
     if (t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF) {
       if (t == ir.K_IF) {
         if (height > base) {
-          out = class_problems(out, fn_name, i, "if", [C_INT], cls, height);
+          out = class_problems(out, fn_name, i, t, [C_INT], cls, height);
           height -= 1;
         } else if (!unreach) {
           out = out.append(irverify.Problem {
@@ -284,7 +284,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable): St
       depth -= 1;
     } else if (t == ir.K_BR_TABLE) {
       if (height > base) {
-        out = class_problems(out, fn_name, i, "br_table", [C_INT], cls, height);
+        out = class_problems(out, fn_name, i, t, [C_INT], cls, height);
         height -= 1;
       } else if (!unreach) {
         out = out.append(irverify.Problem {
@@ -302,7 +302,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable): St
     } else if (t == ir.K_BR || t == ir.K_BRIF) {
       if (t == ir.K_BRIF) {
         if (height > base) {
-          out = class_problems(out, fn_name, i, "brif", [C_INT], cls, height);
+          out = class_problems(out, fn_name, i, t, [C_INT], cls, height);
           height -= 1;
         } else if (!unreach) {
           out = out.append(irverify.Problem {
@@ -345,7 +345,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable): St
       } else {
         let want = kind_wants(tab, t);
         if (!unreach && want.len() == np) {
-          out = class_problems(out, fn_name, i, ir.kind_name(t), want, cls, height);
+          out = class_problems(out, fn_name, i, t, want, cls, height);
         }
         height -= np;
       }
