@@ -1307,3 +1307,22 @@ func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegerLiteralPayloadTakesAFloatEnumArray(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"payload", "let a: Option[f64][] = [Some(1)];", ""},
+		{"error payload", "let a: Result[f32, string][] = [Ok(3), Err(\"no\"), Ok(-2)];", ""},
+		{"tuple payload", "let a: Option[(f64, i32)][] = [Some((1, 2)), None];", ""},
+		{"beside an integer local", "let z = 2; let a: Option[f64][] = [Some(z), Some(1)];", "E034"},
+		{"too wide for its integer type", "let a: Option[u8][] = [Some(300)];", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

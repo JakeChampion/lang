@@ -14207,8 +14207,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			branch := join != nil && joinHoldsFloats(join, eu)
 			for i, el := range n.Elems {
 				et := types[i]
-				if et != nil && !c.assignable(eu, et) && branch {
-					c.settlePart(el, eu, true)
+				if et != nil && !c.assignable(eu, et) {
+					c.settlePart(el, eu, branch)
 					et = c.postSettleType(el, et)
 				}
 				if et != nil && !c.assignable(eu, et) {
