@@ -1687,6 +1687,27 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 // A key column and a value column of a map literal are joins. A typed entry
 // settles an open call in its column. A column with no typed entry has one
 // E040 for each open call, and no E045 (#20576).
+func TestStrDestinationArgumentLetsAVariantPayloadLend(t *testing.T) {
+	const decls = "enum Pair[T] { Two(T, T), Zero } enum Chain[T] { Cons(T, Chain[T]), End } " +
+		"function take(p: Pair[str]): i32 { return 0; } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let w: i32 = 3; `
+	accepted := []string{
+		`let p: Pair[str] = Pair.Two(s, t);`,
+		`let n = take(Pair.Two(s, t));`,
+		`let rest: Chain[str] = Chain.End; let c: Chain[str] = Chain.Cons(s, rest);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	const noDest = `let rest: Chain[i64] = Chain.End; let c = Chain.Cons(w, rest);`
+	err := checkSource(t, decls+"function main(): i32 { "+locals+noDest+" return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "payload 1 type Chain[i64], expected Chain[i32]") {
+		t.Errorf("%s: want a payload type error, got: %v", noDest, err)
+	}
+}
+
 func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
 		"function none[T](): Option[T] { return None; } "

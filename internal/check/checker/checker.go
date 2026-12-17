@@ -14637,6 +14637,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
+							// A payload can lend to a view only when the view is known first.
+							if _, view := da[i].(ast.StrType); view {
+								sub[p] = da[i]
+							}
 						}
 					}
 				}

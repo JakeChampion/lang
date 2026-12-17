@@ -16916,6 +16916,31 @@ function bare_at_never(t: typeinfo.Type, s: Scope): typeinfo.Type {
   return t;
 }
 
+// dest_fixed_args is the type of a variant constructor whose destination is
+// an instance of its enum: each str argument of the destination replaces the
+// argument that the payloads infer. A payload can lend to a view only when
+// the view is known first.
+function dest_fixed_args(whole: typeinfo.Type, dest: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeUnion(wu) = whole else {
+    return whole;
+  };
+  let typeinfo.TypeUnion(du) = dest else {
+    return whole;
+  };
+  if (du.name != wu.name || du.args.len() != wu.args.len()) {
+    return whole;
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..wu.args.len() {
+    if (is_str_view(du.args[i])) {
+      args = args.append(du.args[i]);
+    } else {
+      args = args.append(wu.args[i]);
+    }
+  }
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: wu.name, args: args });
+}
+
 function settles_or_assignable(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   if (settles_to(e, want, s)) {
     return true;
@@ -16932,7 +16957,7 @@ function settles_or_nested(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean 
   return is_unknown(t) || element_assignable(t, want, s.unions.unions);
 }
 
-function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag[] {
+function variant_ctor_diags(qname: string, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let vname = variant_pattern_name(qname);
   let out: util.Diag[] = [];
   let owner = scope_variant_sig(vname, s);
@@ -16971,7 +16996,7 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag
     out = out.append(dg_at("E036", util.arity_message("variant " + shown_variant(s, qname), want, c.args.len(), "argument"), c.line, c.col));
   }
   let payload_owner: string = match (variant_payload_struct(s, qname)) { Some(sig) => sig.enum_owner, None => "" };
-  let whole = variant_ctor_type(s, payload_owner, qname, c);
+  let whole = dest_fixed_args(variant_ctor_type(s, payload_owner, qname, c), dest);
   let i = 0;
   while (i < c.args.len() && i < want) {
     let pt = variant_pattern_payload_type(s, qname, whole, i);
@@ -18196,7 +18221,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         if (!qual_variant_exists(cqen, mfa.field, s)) {
           out = out.append(no_variant_diag(s, cqen, mfa.field, mfa.line, mfa.col));
         } else {
-          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, s));
+          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, dest, s));
         }
         for arg in c.args {
           out = util.append_diags(out, call_diags(arg, s));
@@ -18283,7 +18308,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         if (is_display_builtin(id.name) && c.args.len() != 1) {
           out = out.append(dg_at("E004", util.arity_message(call_subject(c), 1, c.args.len(), "argument"), c.line, c.col));
         }
-        out = util.append_diags(out, variant_ctor_diags(id.name, c, s));
+        out = util.append_diags(out, variant_ctor_diags(id.name, c, dest, s));
       } else {
         out = util.append_diags(out, callable_arg_diags(c, s.lookup(id.name), s));
       }
