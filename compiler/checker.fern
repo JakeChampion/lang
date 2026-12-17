@@ -53112,9 +53112,11 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   if (is_unknown(want) || is_float(want) && !stored_float) {
     let checked = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
     // An open place gives an integer block no type, so a generic call in a
-    // branch stays open.
-    if (!is_unknown(want) || !is_integer(checked)) {
+    // branch stays open. A join of literal parts gives them no type.
+    if (!is_unknown(want)) {
       want = checked;
+    } else if (!is_integer(checked)) {
+      want = lit_open_int_parts(checked);
     }
   }
   let fresh = lit_sib_fresh(out);
@@ -53126,6 +53128,23 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
     }
   }
   return lit_sib_restore(walked_out, out);
+}
+
+// lit_open_int_parts is t with each integer literal part unknown.
+function lit_open_int_parts(t: typeinfo.Type): typeinfo.Type {
+  if (is_poly_int(t)) {
+    return t_unknown("open integer part");
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return t_tuple(tt.elements.map(lit_open_int_parts));
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return t_union_g(u.name, u.args.map(lit_open_int_parts));
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: lit_open_int_parts(a.elem) });
+  }
+  return t;
 }
 
 function lit_value_block_walk(c: ast.ExprCall, vb: ast.ExprLambda, want: typeinfo.Type, cur: Scope, s: Scope, st: LitInfer, out: LitInfer): LitInfer {
