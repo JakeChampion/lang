@@ -1,0 +1,4 @@
+main.fern:16:5: error[E003]: variable "o": expected Option[string], got Option[boolean]
+main.fern:23:10: error[E047]: literal 300 does not fit in u8
+main.fern:28:22: error[E040]: could not infer type parameter A for Two.right — supply it explicitly at the call site (e.g. .right[i32](...)) or annotate the binding
+main.fern:33:22: error[E040]: could not infer type parameter A for Two.right — supply it explicitly at the call site (e.g. .right[i32](...)) or annotate the binding

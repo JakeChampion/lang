@@ -147,10 +147,10 @@ func (c *checker) fillGivenParts(t, hint ast.Type) (ast.Type, bool) {
 			return t, false
 		}
 		if len(x.Args) == 0 {
-			if len(h.Args) == 0 || c.holdsOpenEnum(h) {
+			if len(h.Args) == 0 || !slices.ContainsFunc(h.Args, func(a ast.Type) bool { return !c.holdsOpenEnum(a) }) {
 				return t, true
 			}
-			return h, true
+			x.Args = slices.Repeat([]ast.Type{ast.UnboundType{}}, len(h.Args))
 		}
 		args, ok := c.fillGivenArgs(x.Args, h.Args)
 		return ast.EnumType{Name: x.Name, Args: args}, ok
@@ -519,6 +519,8 @@ func (c *checker) finishOpenEnumLocals() {
 	c.openJoinParts = nil
 	c.openRecvCalls = nil
 	c.openStores = nil
+	c.openBinders = nil
+	c.openBinderReads = nil
 	c.openUsePassedOver = false
 }
 
@@ -883,4 +885,156 @@ func settledLiteralType(t ast.Type) ast.Type {
 		}
 	}
 	return t
+}
+
+// An openBinder is a name that a match on the open enum local binds to a
+// payload. tmpl is the type of the payload in the type parameters of the enum.
+type openBinder struct {
+	local *ast.Var
+	enum  *ast.EnumDecl
+	tmpl  ast.Type
+}
+
+// bindOpenPayloads binds each payload name of an arm of a match on the open
+// enum local that tag reads, so that the first typed use of the name gives
+// the local the type parameters that the payload holds.
+func (c *checker) bindOpenPayloads(tag ast.Expr, ed *ast.EnumDecl, variant *ast.EnumVariant, bindings []string, patterns []*ast.TuplePatElem, armScope *scope) {
+	if !c.openEnumReceiver(tag) {
+		return
+	}
+	local := c.litCompositeReads[tag.(*ast.Ident)]
+	for p, payload := range variant.Payloads {
+		if p >= len(bindings) {
+			continue
+		}
+		if p < len(patterns) && patterns[p] != nil {
+			c.bindOpenPattern(local, ed, payload, patterns[p], armScope)
+			continue
+		}
+		c.bindOpenName(local, ed, payload, bindings[p], armScope)
+	}
+}
+
+// bindOpenPattern is bindOpenPayloads for a nested pattern el of a payload
+// whose type is tmpl.
+func (c *checker) bindOpenPattern(local *ast.Var, ed *ast.EnumDecl, tmpl ast.Type, el *ast.TuplePatElem, armScope *scope) {
+	switch {
+	case el.Nested != nil:
+		tt, ok := tmpl.(ast.TupleType)
+		if !ok || len(tt.Elems) != len(el.Nested) || len(el.NestedTypes) != len(el.Nested) {
+			return
+		}
+		for j := range el.Nested {
+			c.bindOpenPattern(local, ed, tt.Elems[j], &el.Nested[j], armScope)
+		}
+	case el.VariantName != "":
+		et, ok := tmpl.(ast.EnumType)
+		ned := c.info.Enums[et.Name]
+		if !ok || ned == nil || len(et.Args) != len(ned.TypeParams) || len(el.VariantBindingTypes) != len(el.VariantBindings) {
+			return
+		}
+		sub := make(map[string]ast.Type, len(et.Args))
+		for i, tp := range ned.TypeParams {
+			sub[tp] = et.Args[i]
+		}
+		for _, v := range ned.Variants {
+			if v.Name != el.VariantName || len(v.Payloads) != len(el.VariantBindings) {
+				continue
+			}
+			for j, payload := range v.Payloads {
+				if j < len(el.VariantPayloads) && el.VariantPayloads[j] != nil {
+					c.bindOpenPattern(local, ed, substituteType(payload, sub), el.VariantPayloads[j], armScope)
+					continue
+				}
+				c.bindOpenName(local, ed, substituteType(payload, sub), el.VariantBindings[j], armScope)
+			}
+		}
+	case el.Literal == nil && !el.IsWildcard:
+		c.bindOpenName(local, ed, tmpl, el.Name, armScope)
+	}
+}
+
+// bindOpenName binds name, a payload of type tmpl, as an openBinder of local.
+func (c *checker) bindOpenName(local *ast.Var, ed *ast.EnumDecl, tmpl ast.Type, name string, armScope *scope) {
+	t, bound := armScope.names[name]
+	if !bound || !c.namesOpenParam(local, ed, tmpl) {
+		return
+	}
+	decl := &ast.Var{Name: name, Type: t, P: local.P}
+	if armScope.poisoned[name] {
+		armScope.poisonVar(name, decl)
+	} else {
+		armScope.bindVar(name, t, decl)
+	}
+	if c.openBinders == nil {
+		c.openBinders = map[*ast.Var]openBinder{}
+		c.openBinderReads = map[*ast.Ident]*ast.Var{}
+	}
+	c.openBinders[decl] = openBinder{local: local, enum: ed, tmpl: tmpl}
+	// The arm has the types of the open local as it is now.
+	c.passOverOpenLocal(local)
+}
+
+// namesOpenParam is true when tmpl names a type parameter of ed that the
+// open enum local has no type for.
+func (c *checker) namesOpenParam(local *ast.Var, ed *ast.EnumDecl, tmpl ast.Type) bool {
+	et, ok := local.Type.(ast.EnumType)
+	if !ok || et.Name != ed.Name {
+		return false
+	}
+	others := map[string]bool{}
+	for i, tp := range ed.TypeParams {
+		others[tp] = len(et.Args) == len(ed.TypeParams) && !c.holdsOpenEnum(et.Args[i])
+	}
+	_, names := paramTypeNotIn(tmpl, others)
+	return names
+}
+
+// settleOpenBinders gives each open enum local that a value of e binds
+// through a match the type parameters that the typed destination hint gives,
+// such as `string` for the A of `o` in
+// `let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" };`.
+func (c *checker) settleOpenBinders(e ast.Expr, hint ast.Type) {
+	if hint == nil || c.litDefaulting || holdsPolymorphicNumeric(hint) || c.holdsOpenEnum(hint) {
+		return
+	}
+	for _, leaf := range valueLeaves(e) {
+		id, ok := leaf.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		ob, bound := c.openBinders[c.openBinderReads[id]]
+		if !bound || c.openEnumLocals[ob.local] == nil {
+			continue
+		}
+		sub := map[string]ast.Type{}
+		if !c.unifyType(ob.tmpl, hint, sub) {
+			continue
+		}
+		args := make([]ast.Type, len(ob.enum.TypeParams))
+		for i, tp := range ob.enum.TypeParams {
+			args[i] = ast.UnboundType{}
+			// A never part comes from the open local itself, not from a use.
+			if t, given := sub[tp]; given && !holdsNever(t) {
+				args[i] = t
+			}
+		}
+		c.settleOpenEnumLocal(ob.local, ast.EnumType{Name: ob.enum.Name, Args: args})
+	}
+}
+
+func holdsNever(t ast.Type) bool {
+	switch x := t.(type) {
+	case ast.NeverType:
+		return true
+	case ast.EnumType:
+		return slices.ContainsFunc(x.Args, holdsNever)
+	case ast.StructType:
+		return slices.ContainsFunc(x.Args, holdsNever)
+	case ast.TupleType:
+		return slices.ContainsFunc(x.Elems, holdsNever)
+	case ast.ArrayType:
+		return holdsNever(x.Elem)
+	}
+	return false
 }

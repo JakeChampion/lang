@@ -4041,7 +4041,7 @@ function variant_pattern_payload_type(s: Scope, name: string, whole: typeinfo.Ty
     }
   }
   let g = generic_variant_payload_type(s, name, whole, index);
-  if (!is_unknown(g) || lit_id(g) >= 0 || unbound_enum_argument(g)) {
+  if (!is_unknown(g) || lit_id(g) >= 0 || lit_open_arg_id(g) >= 0 || unbound_enum_argument(g)) {
     return g;
   }
   // A bare variant name can belong to more than one enum. The expected enum picks the variant.
@@ -47361,7 +47361,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -47609,8 +47609,9 @@ function lit_open_id(t: typeinfo.Type): i32 {
   return pending_id(t, PENDING_OPEN);
 }
 
-function lit_open_arg_marker(k: i32): typeinfo.Type {
-  return pending(PENDING_OPEN_ARG, k, "", []);
+// lit_open_arg_marker is the type of open argument i of enum local k.
+function lit_open_arg_marker(k: i32, i: i32): typeinfo.Type {
+  return pending(PENDING_OPEN_ARG, k, "", [i]);
 }
 
 function lit_open_arg_id(t: typeinfo.Type): i32 {
@@ -47646,7 +47647,7 @@ function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitI
   let parts: typeinfo.Type[] = [];
   for a in u.args {
     if (unbound_enum_argument(a)) {
-      args = args.append(lit_open_arg_marker(k));
+      args = args.append(lit_open_arg_marker(k, args.len()));
       holes = holes.append(a);
       parts = parts.append(a);
       open = true;
@@ -49016,7 +49017,12 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
       if (value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_composite_stores(lm, lit_typed_scope(s, st)))) {
         return (false, [], st);
       }
-      let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
+      let bs = lambda_body_scope(lm, s);
+      if (value_local_body(lm.body)) {
+        // The result type that the parser guesses is no destination for a stored branch value.
+        bs = bs.with_block_ret(t_unknown("no destination"));
+      }
+      let (n, ids, out) = lit_value_arms(lm.body, bs, st);
       if (n > 0 && !lit_float_mix(out, e, ids, s)) {
         return (true, ids, out);
       }
@@ -49545,6 +49551,11 @@ function lit_not_wide(ids: i32[]): i32[] {
 // lit_scrutinee is the type of a match scrutinee. The literal payloads of a
 // constructor scrutinee, such as `Some(5)`, stay open.
 function lit_scrutinee(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
+  let (whole, out) = lit_scrutinee_whole(e, s, st);
+  return (lit_open_args_marked(whole, out), out);
+}
+
+function lit_scrutinee_whole(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let out = lit_arg(e, s, st);
   let placed = lit_field_place(e, s, st);
   if (!is_unknown(placed)) {
@@ -49557,6 +49568,98 @@ function lit_scrutinee(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
     }
   }
   return (whole, out);
+}
+
+// lit_open_args_marked is the type t of an open enum local, such as
+// `let o = Opt.None;`, with the marker of each open argument, so that a match
+// on the local binds each payload to its argument.
+function lit_open_args_marked(t: typeinfo.Type, st: LitInfer): typeinfo.Type {
+  let k = lit_open_id(t);
+  if (k < 0) {
+    return t;
+  }
+  let typeinfo.TypeUnion(hu) = st.otypes[k] else {
+    return t;
+  };
+  let args: typeinfo.Type[] = [];
+  for i in 0..union_arity(st.oscopes[k], hu.name) {
+    if (i >= hu.args.len() || open_hole(hu.args[i])) {
+      args = args.append(lit_open_arg_marker(k, i));
+    } else {
+      args = args.append(hu.args[i]);
+    }
+  }
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { ...hu, args: args });
+}
+
+// open_hole is true for an open argument of an open local that is not a
+// literal.
+function open_hole(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnbound(b) = t {
+    return b.param != "literal";
+  }
+  return false;
+}
+
+// lit_open_arg_read is true for a name that a match binds to an open argument
+// of an enum local.
+function lit_open_arg_read(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprIdent(id) = e {
+    return lit_open_arg_id(s.lookup(id.name)) >= 0;
+  }
+  return false;
+}
+
+// lit_value_arms is lit_arms over the body of a value block. A typed branch
+// value gives its type to a value that a match binds to an open argument.
+function lit_value_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (i32, i32[], LitInfer) {
+  let fresh = lit_sib_fresh(st);
+  let (n, ids, out) = lit_arms(body, s, [], fresh);
+  if (is_unknown(s.ret_type) && out.sib_open) {
+    let sib = lit_typed_sibling(out);
+    if (!is_unknown(sib)) {
+      let (sn, sids, sout) = lit_arms(body, s.with_block_ret(sib), [], fresh);
+      return (sn, sids, lit_sib_restore(sout, st));
+    }
+  }
+  return (n, ids, lit_sib_restore(out, st));
+}
+
+// lit_sib_fresh starts the notes of the branch values of a value block.
+function lit_sib_fresh(st: LitInfer): LitInfer {
+  let none: ast.Expr[] = [];
+  let no_scopes: Scope[] = [];
+  return LitInfer { ...st, sib_open: false, sib_tails: none, sib_scopes: no_scopes };
+}
+
+// lit_sib_restore gives st the notes of the value block that holds it.
+function lit_sib_restore(st: LitInfer, outer: LitInfer): LitInfer {
+  return LitInfer { ...st, sib_open: outer.sib_open, sib_tails: outer.sib_tails, sib_scopes: outer.sib_scopes };
+}
+
+// lit_note_tail notes a value e of a branch value block: whether a match binds
+// it to an open argument, or else e as a value that can give the type.
+function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprIdent(_) = e {
+    if (lit_open_arg_id(check_expr(e, s)) >= 0) {
+      return LitInfer { ...st, sib_open: true };
+    }
+  }
+  return LitInfer { ...st, sib_tails: st.sib_tails.append(e), sib_scopes: st.sib_scopes.append(s) };
+}
+
+// lit_typed_sibling is the type of the first noted branch value that is typed
+// in full. A literal gives no type.
+function lit_typed_sibling(st: LitInfer): typeinfo.Type {
+  for i in 0..st.sib_tails.len() {
+    let e = st.sib_tails[i];
+    let s = st.sib_scopes[i];
+    let t = check_expr(e, lit_typed_scope(s, st));
+    if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && !holds_poly_literal(t) && !holds_lit_marker(t) && !holds_open_marker(t) && !untyped_value(e, s)) {
+      return t;
+    }
+  }
+  return t_unknown("no typed branch value");
 }
 
 function lit_find(st: LitInfer, k: i32): i32 {
@@ -50743,6 +50846,22 @@ function lit_open_result_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
   return lit_open_part_fill(st, k, with_open_type_args(holes, args));
 }
 
+// lit_open_arg_demand gives argument i of open enum local k the type want,
+// as the first typed use of a name that a match binds to that argument does.
+function lit_open_arg_demand(st: LitInfer, k: i32, i: i32, want: typeinfo.Type): LitInfer {
+  let holes = st.otypes[k];
+  let have = open_type_args(holes);
+  if let typeinfo.TypeUnion(hu) = holes {
+    for _ in have.len()..union_arity(st.oscopes[k], hu.name) {
+      have = have.append(t_unbound(""));
+    }
+  }
+  if (i >= have.len() || !given_part(want, st.oscopes[k]) || holds_lit_marker(want)) {
+    return st;
+  }
+  return lit_open_part_fill(st, k, with_open_type_args(holes, have.with(i, want)));
+}
+
 // lit_dest_payload is the payload types that the destination type want
 // gives the variant constructor call c, or none when want does not give all
 // of them.
@@ -51890,7 +52009,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s);
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -52499,6 +52618,18 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
       want = checked;
     }
   }
+  let fresh = lit_sib_fresh(out);
+  let walked_out = lit_value_block_walk(c, vb, want, cur, s, st, fresh);
+  if (is_unknown(want) && walked_out.sib_open) {
+    let sib = lit_typed_sibling(walked_out);
+    if (!is_unknown(sib)) {
+      walked_out = lit_value_block_walk(c, vb, sib, cur, s, st, fresh);
+    }
+  }
+  return lit_sib_restore(walked_out, out);
+}
+
+function lit_value_block_walk(c: ast.ExprCall, vb: ast.ExprLambda, want: typeinfo.Type, cur: Scope, s: Scope, st: LitInfer, out: LitInfer): LitInfer {
   cur = cur.with_block_ret(want);
   let fwant = lit_branch_float_want(c, vb, want, s, st);
   if (is_composite_type(want)) {
@@ -52519,6 +52650,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   }
   if let ast.StmtReturn(r) = vb.body[last] {
     let tail = lit_tail_scope(r, cur, out);
+    out = lit_note_tail(r.value, tail, out);
     return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), tail, lit_float_demand(r.value, fwant, tail, out));
   }
   if (lit_type_has_float(fwant)) {
@@ -52767,6 +52899,7 @@ function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, fwant: typeinfo.T
     if let Some(inner) = nested_branch_value(r.value) {
       return lit_value_body(inner.body, want, fwant, lambda_body_scope(inner, tail), st);
     }
+    st = lit_note_tail(r.value, tail, st);
     return lit_demand(r.value, lit_leaf_want(r.value, want, fwant), tail, lit_float_demand(r.value, fwant, tail, st));
   }
   return lit_value_branch(body[i], want, fwant, cur, st);
@@ -53081,6 +53214,11 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
   let o = lit_open_id(have);
   if (o >= 0) {
     return lit_open_fill(st, o, want);
+  }
+  if let typeinfo.TypePending(p) = have {
+    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
+      return lit_open_arg_demand(st, p.id, p.ids[0], want);
+    }
   }
   let k = lit_id(have);
   if (k >= 0) {
@@ -54510,6 +54648,14 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
       }
+      // A copy of an open local, such as the hidden scrutinee of a nested
+      // pattern, holds the open local itself.
+      if let ast.ExprIdent(src) = v.init {
+        let held = s.lookup(src.name);
+        if (lit_open_entry(held) >= 0) {
+          return (s.bind(v.name, held), st);
+        }
+      }
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -54802,7 +54948,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   }
   let walked = lit_expr(a.value, s, st);
   if (parser.is_value_local_name(a.target)) {
-    if (is_composite_type(s.ret_type)) {
+    walked = lit_note_tail(a.value, s, walked);
+    // A branch value that a match binds to an open argument takes the type of the value.
+    if (is_composite_type(s.ret_type) || lit_open_arg_id(check_expr(a.value, s)) >= 0) {
       walked = lit_demand(a.value, s.ret_type, s, walked);
     }
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
@@ -55955,7 +56103,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

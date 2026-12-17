@@ -360,3 +360,42 @@ func TestStoredStructLiteralWaitsForAUseOfTheOpenLocal(t *testing.T) {
 		}
 	}
 }
+
+// A name that a match on an open enum local binds to an open type parameter
+// gives the local that parameter at its first typed use (#20491).
+func TestMatchBinderGivesAnOpenPartOfTheLocal(t *testing.T) {
+	const decls = "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } " +
+		"function takes(s: string): string { return s; } "
+	for _, src := range []string{
+		`let o = Two.Has(None, 2); let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; let q: u8 = o.right(0); print(s); print(q);`,
+		`let o = Two.Has(None, 2); let q: u8 = o.right(0); let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; print(s); print(q);`,
+		`let o = Two.Has(None, 2); match (o) { Two.Has(Some(x), _) => { let s: string = x; print(s); }, _ => {} } let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Has(None, 2); match (o) { Two.Has(Some(x), _) => { print(takes(x)); }, _ => {} } let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Nil; let s: Option[string] = match (o) { Two.Has(x, _) => x, _ => None }; let q: u8 = o.right(0); print(match (s) { Some(v) => v, None => "n" }); print(q);`,
+		`let r = Err("e"); let t: u8 = match (r) { Ok(v) => v, Err(_) => 1 }; print(t); r = Ok(7);`,
+		`let o = Two.Has(None, 2); let s = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; let q: u8 = o.right(0); print(s); print(q);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = None; let s: string = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(300);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Has(None, 2); let s = match (o) { Two.Has(Some(x), _) => x, _ => 5 }; let q: u8 = o.right(0); print(s); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let o = None; let s = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},
+		{`let r = Err("e"); let s = match (r) { Ok(x) => x, Err(_) => 7u8 }; print(s); r = Ok(300);`, "E047", "literal 300 does not fit in u8"},
+		// The method of a literal receiver is no typed use.
+		{`let o = Two.Has(None, 2); print(match (o) { Two.Has(Some(x), _) => x, _ => 5 }); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		// The second check gives no type to a literal that the first check
+		// gave its default type.
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(7); let o = Two.Has(None, 2); let k = match (o) { Two.Has(Some(x), _) => x, _ => 5 }; print(k); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(7); let o = Two.Has(None, 2); print(match (o) { Two.Has(Some(x), _) => x, _ => 5 }); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}

@@ -96,6 +96,9 @@ type Info struct {
 	// recheckOpenLocals: a map local settled after a use that the check
 	// passed over, so checkTarget checks the program again.
 	recheckOpenLocals bool
+	// litDefaults undoes each type that the default of a literal gave to a
+	// local or a literal. A recheck infers these types again.
+	litDefaults []func()
 }
 
 func (c *checker) tryEnumWithOk(t ast.EnumType, ok ast.Type) (ast.EnumType, bool) {
@@ -477,6 +480,9 @@ func checkTarget(ctx context.Context, prog *ast.Program, target string) (*Info, 
 	expandVecImpls(prog)
 	info, err := checkImpl(ctx, prog, target)
 	if info != nil && info.recheckOpenLocals {
+		for _, undo := range info.litDefaults {
+			undo()
+		}
 		info, err = checkImpl(ctx, prog, target)
 	}
 	if info != nil {
@@ -6141,6 +6147,8 @@ type checker struct {
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openRecvCalls     map[*ast.Var][]*ast.Call
 	openStores        map[*ast.Var][]openStore
+	openBinders       map[*ast.Var]openBinder
+	openBinderReads   map[*ast.Ident]*ast.Var
 	letJoins          map[*ast.Ident]bool
 	openUsePassedOver bool
 	litDefaulting     bool
@@ -12156,6 +12164,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
 		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
+		c.bindOpenPayloads(n.Tag, ed, variant, arm.Bindings, arm.Payloads, armScope)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}
@@ -13142,6 +13151,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		}
 		c.bindArmPayloads(arm.P, arm.Bindings, arm.BindingTypes, arm.Payloads, s, armScope)
 		c.bindEnumLiteralPayloads(n.Tag, ed, variant, arm.Bindings, arm.BindingTypes, arm.Payloads, armScope, literalLocals)
+		c.bindOpenPayloads(n.Tag, ed, variant, arm.Bindings, arm.Payloads, armScope)
 		if arm.Guard == nil && !armPayloadsRefutable(arm.Payloads) {
 			covered[arm.VariantName] = true
 		}
@@ -15141,8 +15151,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if recvWidth && i > 0 {
 					c.litRecvCalls[n] = append(c.litRecvCalls[n], i)
 				}
+				// The method of a literal receiver is the method of the
+				// default type.
+				litRecv := (recvIsArg0 || n.Method != nil) && i == 0 && holdsPolymorphicNumeric(at)
 				if !(sub != nil && containsParamType(expected)) && !recvWidth {
+					c.litDefaulting = litRecv
 					c.settleNumeric(n.Args[i], expected)
+					c.litDefaulting = false
 					at = c.postSettleType(n.Args[i], at)
 				}
 				at = c.maybeCoerceToDyn(expected, &n.Args[i], at, s)
@@ -15176,8 +15191,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				} else if recvWidth {
-				} else if !c.argOK(&n.Args[i], expected, at, own) {
-					c.errArgMismatch(n, i, recvIsArg0, expected, at)
+				} else {
+					c.litDefaulting = litRecv
+					ok := c.argOK(&n.Args[i], expected, at, own)
+					c.litDefaulting = false
+					if !ok {
+						c.errArgMismatch(n, i, recvIsArg0, expected, at)
+					}
 				}
 			}
 		}
@@ -17042,6 +17062,7 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	c.settleOpenLeaves(e, hint)
+	c.settleOpenBinders(e, hint)
 	c.settleLitRead(e, hint)
 	from := c.numericTypes[e]
 	if isPolymorphicNumeric(from) {
@@ -17274,6 +17295,7 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 	switch x := e.(type) {
 	case *ast.NumberLit:
 		if x.Width == 0 {
+			c.noteLitDefault(x)
 			x.Width = width
 			x.IsUnsigned = isUnsigned
 			c.checkLiteralFits(x, hn, negated)
@@ -17496,10 +17518,12 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		}
 	case *ast.FloatLit:
 		if x.Width == 0 {
+			c.noteLitDefault(x)
 			x.Width = width
 		}
 	case *ast.NumberLit:
 		if x.Width == 0 && x.FloatWidth == 0 {
+			c.noteLitDefault(x)
 			if !x.IsFloat && x.ExceedsU64 {
 				c.errfCode(x.P, "E047", "literal %s does not fit in any integer type; write it as a float for %s", x.Raw, hf)
 			}

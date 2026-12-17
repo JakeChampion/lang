@@ -1331,6 +1331,10 @@ func (c *checker) litCompositeType(id *ast.Ident) ast.Type {
 }
 
 func (c *checker) noteLitIdent(id *ast.Ident, t ast.Type, decl *ast.Var) {
+	if _, open := c.openBinders[decl]; open {
+		c.openBinderReads[id] = decl
+		return
+	}
 	if decl == nil || c.litLocalOf == nil && c.litCompositeOf == nil && c.litNestedOf == nil && c.openEnumLocals == nil {
 		return
 	}
@@ -1431,6 +1435,24 @@ func (c *checker) lookupLitDecl(name string, s *scope) *ast.Var {
 	return decl
 }
 
+// noteLitDefault notes that the default of a literal types the local or the
+// literal n, so that a recheck can give n no type again.
+func (c *checker) noteLitDefault(n ast.Node) {
+	if !c.litDefaulting {
+		return
+	}
+	switch x := n.(type) {
+	case *ast.Var:
+		c.info.litDefaults = append(c.info.litDefaults, func() { x.Type = nil })
+	case *ast.NumberLit:
+		was := *x
+		c.info.litDefaults = append(c.info.litDefaults, func() { *x = was })
+	case *ast.FloatLit:
+		was := *x
+		c.info.litDefaults = append(c.info.litDefaults, func() { *x = was })
+	}
+}
+
 func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) {
 	w = ast.NumberType{Width: w.Width, Signed: w.Signed}
 	if ll.fixed {
@@ -1459,6 +1481,7 @@ func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) 
 			c.fixLitStructArg(ll, w)
 		}
 	} else {
+		c.noteLitDefault(ll.decl)
 		ll.decl.Type = w
 		c.info.VarTypes[ll.decl] = w
 		if ll.scope.vars[ll.decl.Name] == ll.decl {
