@@ -1535,14 +1535,13 @@ function (p: Par) skip_to_close(closer: string): Par {
 }
 
 function (p: Par) end_of(e: ast.Expr): Par {
-  let faulted = p.stopped_in(e);
-  if let ast.ExprUnknown(_) = e {
-    faulted = true;
+  if (p.peek_punct() == ";") {
+    return p.advance();
   }
-  if (faulted) {
-    if (p.peek_punct() == ";") {
-      return p.advance();
-    }
+  if let ast.ExprUnknown(_) = e {
+    return p;
+  }
+  if (p.stopped_in(e)) {
     return p;
   }
   return p.expect_semi();
@@ -3000,11 +2999,11 @@ function parse_binary(p: Par, min_prec: i32): (ast.Expr, Par) {
 function parse_binary_nested(p: Par, min_prec: i32): (ast.Expr, Par) {
   let (lhs_expr, lhs_p) = parse_primary(p);
   p = lhs_p;
-  let stopped = p.stopped_in(lhs_expr);
+  let last = lhs_expr;
   for links in 1..MAX_NEST_DEPTH + 2 {
     let op = p.peek_punct();
     let prec = precedence(op);
-    if (prec < min_prec || stopped) {
+    if (prec < min_prec || p.stopped_in(last)) {
       return (lhs_expr, p);
     }
     if (p.too_deep_by(links)) {
@@ -3015,7 +3014,7 @@ function parse_binary_nested(p: Par, min_prec: i32): (ast.Expr, Par) {
     p = p.advance();
     let (rhs_expr, rhs_p) = parse_binary(p, prec + 1);
     p = rhs_p;
-    stopped = p.stopped_in(rhs_expr);
+    last = rhs_expr;
     lhs_expr = astbuild.e_binary_at(op, lhs_expr, rhs_expr, opline, opcol);
   }
   return (astbuild.e_unknown_at(nest_fault(), p.peek_line(), p.peek_col()), p.bail());
