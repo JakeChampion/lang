@@ -182,15 +182,23 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
       ops = joined(ops, decode(i, slots[i]));
     }
   }
-  for op in r.ops {
+  // A call_word reads a result register of the last call, and a decode uses
+  // registers. Thus a decode waits until each call_word of the call is stored.
+  let waiting: ir.Op[] = [];
+  for at in 0..r.ops.len() {
+    let op = r.ops[at];
     let value = read_value(op, call_direct);
     if (value >= 0) {
       ops = joined(ops, decoded_read(op, slots[value], next));
     } else {
       ops = ops.append(op);
       if ((op.kind_tag == store_local || op.kind_tag == tee_local) && slots[op.i32_imm] >= 0) {
-        ops = joined(ops, decode(op.i32_imm, slots[op.i32_imm]));
+        waiting = joined(waiting, decode(op.i32_imm, slots[op.i32_imm]));
       }
+    }
+    if (waiting.len() > 0 && op.kind_tag != ir.K_CALL_WORD && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.K_CALL_WORD)) {
+      ops = joined(ops, waiting);
+      waiting = [];
     }
   }
   return irtables.LowerState { ...r, ops: ops, n_locals: next + 1 };
