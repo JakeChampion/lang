@@ -1738,6 +1738,33 @@ func TestStringAndStrPayloadsJoinToStr(t *testing.T) {
 	}
 }
 
+func TestStringAndStrFieldsJoinToStr(t *testing.T) {
+	const decls = "struct P[T] { a: T, b: T } struct Q[T] { x: T, xs: T[] } struct R[T] { xs: T[], x: T } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let vs: str[] = [t]; let vg: string[] = [s]; `
+	accepted := []string{
+		`let p = P { a: s, b: t }; let q: P[str] = p;`,
+		`let p = P { a: t, b: s }; let q: P[str] = p;`,
+		`let p = Q { x: s, xs: vs }; let q: Q[str] = p;`,
+		`let p = R { xs: vs, x: s }; let q: R[str] = p;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let p = R { xs: vg, x: t };`, `field "x": expected string, got str`},
+		{`let p = P[string] { a: s, b: t };`, `field "b": expected string, got str`},
+		{`let p = P { a: s, b: 5 };`, `field "b": expected string, got i32`},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
 		"function none[T](): Option[T] { return None; } "
