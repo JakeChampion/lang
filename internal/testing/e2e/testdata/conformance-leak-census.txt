@@ -244,6 +244,7 @@ a_wide_literal_branch_takes_a_float_place            0
 a_wide_literal_tree_takes_the_type_of_its_destination 0
 a_written_tuple_type_argument_names_a_type_parameter 0
 a_written_type_argument_makes_an_instance_for_a_type_parameter_only_the_body_names 0
+a_written_type_argument_settles_a_number_literal_field 0
 ackermann                                            0
 add_sub_pair                                         0
 aead_in_place_refuses_overlapping_additional_data    0
