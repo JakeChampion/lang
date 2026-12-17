@@ -181,7 +181,7 @@ func window {
     brif v23 b13 b1
   b13:
     v24 = slice v0 v1 v2
-    v25 = variant_new Some v24
+    v25 = variant_up Some v24
     br b2
   b1:
     v26 = variant_new None
@@ -1821,7 +1821,7 @@ func option_of_either {
     brif v25 b16 b4
   b16:
     v26 = slice v0 v4 v5
-    v27 = variant_new Some v26
+    v27 = variant_up Some v26
     br b5
   b4:
     v28 = variant_new None
@@ -1866,7 +1866,7 @@ func option_of_either {
     brif v52 b29 b17
   b29:
     v53 = slice v1 v31 v32
-    v54 = variant_new Some v53
+    v54 = variant_up Some v53
     br b18
   b17:
     v55 = variant_new None
