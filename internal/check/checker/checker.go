@@ -14266,6 +14266,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				continue
 			}
 			if ast.Equal(t, elemT) {
+				// A typed value settles the literal parts before it.
+				if holdsPolymorphicNumeric(elemT) {
+					elemT = unifyIfArms(elemT, t)
+				}
 				continue
 			}
 			if unified := nestedArrayLiteralJoin(n.Elems, elemTypes, elemT); unified != nil {

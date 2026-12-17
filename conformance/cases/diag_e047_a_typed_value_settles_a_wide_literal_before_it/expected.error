@@ -1,0 +1,4 @@
+main.fern:6:24: error[E047]: literal 3000000000 does not fit in u16
+main.fern:7:16: error[E047]: literal 3000000000 does not fit in i32
+main.fern:8:18: error[E047]: literal 3000000000 does not fit in i32
+main.fern:9:17: error[E047]: literal 3000000000 does not fit in i32

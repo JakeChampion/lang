@@ -8389,6 +8389,12 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       }
     }
     let scalar = scalar_numeric_join(first, et);
+    // Two literals join as a literal, so a later typed value settles both.
+    if (!is_unknown(scalar) && first_lit == 1 && wide_literal_widens(a.elements[i], et, first)) {
+      first = scalar;
+      first_expr = a.elements[i];
+      continue;
+    }
     if (!is_unknown(scalar) && (element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1 || wide_literal_widens(a.elements[i], et, first))) {
       first = scalar;
       first_lit = 0;
@@ -45034,6 +45040,15 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   return parser.settle_to_name(ast.ExprArray(ast.ExprArray { ...a, elements: els }), tag + "[]");
 }
 
+function all_int_literal_trees(es: ast.Expr[]): boolean {
+  for e in es {
+    if (!int_literal_tree(e)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
     let els: ast.Expr[] = [];
@@ -45042,7 +45057,8 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       if (typeinfo.is_tuple(at.elem)) {
         settled = settle_float_literals(settled, at.elem);
       }
-      if (reads_i64(at.elem) || reads_scalar(at.elem, true)) {
+      // An array of integer literals keeps them open for an outer join.
+      if (reads_i64(at.elem) && !all_int_literal_trees(a.elements) || reads_scalar(at.elem, true)) {
         settled = settle_struct_lit_wide(settle_wide_literals(settled, at.elem), at.elem, s);
       }
       els = els.append(settled);
@@ -50231,6 +50247,17 @@ function lit_wide_parts(st: LitInfer): LitInfer {
   return lit_fix(st, st.wides, typeinfo.t_i64());
 }
 
+// lit_link_tree links the ids of a literal tree to its new group k. In a
+// join or a generic call argument, a wide literal leaves k open for the
+// join or the call to settle, with i64 as its default.
+function lit_link_tree(st: LitInfer, ids: i32[], k: i32): LitInfer {
+  let narrow = lit_not_wide(ids);
+  if (st.open_wide && narrow.len() < ids.len()) {
+    return lit_link(LitInfer { ...st, wide_seen: true, wides: st.wides.append(k) }, narrow.append(k));
+  }
+  return lit_link(st, ids.append(k));
+}
+
 // An assignment does not widen its target: a wide literal in the value
 // must fit the type that the local has.
 function lit_not_wide(ids: i32[]): i32[] {
@@ -54419,10 +54446,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     st = lit_call_literals(e, s, st, k);
-    if (st.open_wide && lit_not_wide(ids).len() < ids.len()) {
-      return (lit_marker(k), lit_link(LitInfer { ...st, wide_seen: true }, lit_not_wide(ids).append(k)), true);
-    }
-    return (lit_marker(k), lit_link(st, ids.append(k)), true);
+    return (lit_marker(k), lit_link_tree(st, ids, k), true);
   }
   if let ast.ExprIdent(id) = e {
     let marked = lit_marked_local_type(s.lookup(id.name), s, st);
@@ -54597,12 +54621,12 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 // that is not a number.
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type, float_reads: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
   let st0 = st;
-  let (lead, next, any) = lit_join_part(es[0], s, st);
+  let (lead, next, any) = lit_join_value(es[0], joined, s, st);
   let (elem, linked) = lit_float_parts(lead, floats, next);
   st = linked;
   let open_lead = direct_open_call(es[0], s);
   for i in 1..es.len() {
-    let (part, more, found) = lit_join_part(es[i], s, st);
+    let (part, more, found) = lit_join_value(es[i], joined, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
     if (open_lead) {
@@ -54796,6 +54820,30 @@ function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
     return (open_call_type(e, s).0, st, false);
   }
   return lit_composite_part(e, s, st);
+}
+
+// lit_join_value is lit_join_part for a value of a join whose values share
+// the type joined. A wide literal part takes its type from joined, so a
+// typed value beside it settles it. In an outer join or a generic call
+// argument, the part stays open for the outer value to settle.
+function lit_join_value(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (st.open_wide) {
+    return lit_join_part(e, s, st);
+  }
+  let first = st.wides.len();
+  let (ty, opened, found) = lit_join_part(e, s, LitInfer { ...st, open_wide: true });
+  let next = LitInfer { ...opened, open_wide: false, wide_seen: st.wide_seen };
+  if (opened.wides.len() == first) {
+    return (ty, next, found);
+  }
+  let settled = lit_type_link(ty, joined, next);
+  for i in first..opened.wides.len() {
+    let r = lit_find(settled, opened.wides[i]);
+    if (settled.width[r] != LIT_OPEN_WIDTH) {
+      next = lit_fix(next, [opened.wides[i]], settled.width_types[settled.width[r]]);
+    }
+  }
+  return (ty, next, found);
 }
 
 // lit_open_settled is a, where each part that is an open local takes the
@@ -56558,7 +56606,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
       if (slot >= 0 && slot < args.len() && seed) {
         let k = out.parent.len();
-        out = lit_link(lit_new(out, lit_no_binding()), ids.append(k));
+        out = lit_link_tree(lit_new(out, lit_no_binding()), ids, k);
         if (open_call) {
           out = lit_call_literals(c.args[p], s, out, k);
         }
