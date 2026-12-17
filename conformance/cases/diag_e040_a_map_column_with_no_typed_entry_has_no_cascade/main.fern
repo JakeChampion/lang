@@ -1,0 +1,15 @@
+// A map literal column with no typed entry leaves each open call in it
+// open. Each call has one E040 and the entries have no E045.
+import "core/map";
+
+function empty[T](): T[] {
+  let a: T[] = [];
+  return a;
+}
+
+function main(): i32 {
+  let m = Map { "a": empty(), "b": empty() };
+  let q = Map { empty(): 1 };
+  print(m.len() + q.len());
+  return 0;
+}

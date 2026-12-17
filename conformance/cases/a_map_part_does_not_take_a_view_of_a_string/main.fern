@@ -1,0 +1,15 @@
+// A map keeps its keys and its values. A map of strings is not a map of
+// string views. An array or an option of strings lends its parts.
+
+import "core/map";
+
+function main(): i32 {
+  let o: string[] = ["a"];
+  let a: str[] = o;
+  let p: Option[string] = Some("a");
+  let q: Option[str] = p;
+  let m0: Map[string, string[]] = map_new(1);
+  let m: Map[string, str[]] = m0;
+  let k: Map[str, string[]] = m0;
+  return 0;
+}

@@ -1,0 +1,44 @@
+struct B[T] { v: T }
+
+struct P[T] { a: T, b: T }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function wrap[T](x: T): B[T] {
+  return B { v: x };
+}
+
+function made(): B[string[]] {
+  return B { v: [] };
+}
+
+function pair(): P[i32[]] {
+  return P { a: [], b: [] };
+}
+
+function held(): B[i64[]] {
+  return id(B { v: [] });
+}
+
+function some(): Option[B[f64[]]] {
+  return Some(B { v: [] });
+}
+
+function main(): i32 {
+  let m = made();
+  let n = m.v.append("x");
+  print(n.len());
+  print(pair().a.len() + pair().b.len());
+  let h = held();
+  print(h.v.append(4294967296)[0]);
+  if let Some(b) = some() {
+    print(b.v.append(0.5)[0]);
+  }
+  let c: B[i32[]] = id(B { v: [] });
+  print(c.v.len());
+  let w: B[B[u8[]]] = wrap(B { v: [] });
+  print(w.v.v.append(255)[0]);
+  return 0;
+}

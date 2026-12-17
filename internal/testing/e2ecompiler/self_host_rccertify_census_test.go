@@ -63,10 +63,9 @@ func TestSelfHostRcCertifyMutants(t *testing.T) {
 	}
 }
 
-// A release of a literal does nothing, so no mutant deletes or doubles one. An
-// instance of walk holds its function arguments as aggregate literals, and
-// each of its releases is a release of one of them.
-func TestSelfHostRcCertifyMutantSkipsALiteral(t *testing.T) {
+// An instance of walk holds its function arguments as aggregate literals. The
+// IR drops each count of a literal, so no mutant of walk changes nothing.
+func TestSelfHostRcCertifyNoMutantOfALiteral(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
 	prog := `enum Node { Leaf(string), Pair(Node[]), One(Node[]) }

@@ -1,0 +1,2 @@
+main.fern:4:14: error[E033]: cannot cast [] to i64: `as` converts only between numeric types
+main.fern:5:16: error[E033]: cannot cast [][] to string: `as` converts only between numeric types

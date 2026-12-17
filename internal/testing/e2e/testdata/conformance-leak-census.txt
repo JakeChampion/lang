@@ -24,6 +24,8 @@ a_block_that_holds_only_a_value_is_that_value 0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
 a_bounded_type_parameter_compares_through_its_trait  0
+a_branch_generic_call_of_a_literal_composite_keeps_its_parts_open 0
+a_branch_generic_call_of_a_struct_or_payload_literal_keeps_its_parts_open 0
 a_branch_that_returns_gives_its_if_expression_no_type 0
 a_builtin_method_does_not_see_the_programs_variants  0
 a_call_argument_of_a_composite_call_follows_the_local 0
@@ -68,6 +70,7 @@ a_function_type_argument_binds_through_its_array     0
 a_function_type_names_its_parameters 0
 a_generic_call_binds_a_tuple_argument_with_an_open_unit_variant 0
 a_generic_call_follows_a_part_of_a_literal_local     0
+a_generic_call_follows_the_literal_part_of_an_argument_local 0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_an_open_method_result_follows_its_use 0
@@ -89,6 +92,11 @@ a_generic_struct_literal_reads_an_open_literal_local 0
 a_generic_struct_literal_takes_the_float_field_of_its_declared_type 0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_handler_fans_out_on_its_scheduler                  2
+a_join_gives_the_open_part_of_an_enum_local_the_literal_beside_it 0
+a_lambda_argument_returns_a_lambda_bound_in_its_block_body 0
+a_lambda_argument_returns_a_lambda_that_is_called_more_than_once 0
+a_lambda_argument_returns_a_lambda_that_reads_its_parameter 0
+a_lambda_argument_returns_a_lambda_that_reads_its_parameter_and_a_local 0
 a_lambda_float_call_result_follows_the_call          0
 a_lambda_follows_the_literal_local_it_reads          0
 a_lambda_keeps_a_written_result_that_its_body_widens_to 0
@@ -107,6 +115,8 @@ a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_in_a_closed_part_of_a_generic_field_takes_that_part_type 0
 a_literal_local_shares_the_width_of_a_generic_call   0
 a_literal_local_shares_the_width_of_a_generic_call_part 0
+a_literal_local_stored_in_a_literal_part_takes_its_type 0
+a_literal_local_takes_the_type_of_a_typed_branch     0
 a_literal_local_takes_the_type_of_an_index_read      0
 a_literal_names_a_variant_by_its_module_and_enum     0
 a_literal_pattern_leaves_the_scrutinee_local_open 0
@@ -120,6 +130,7 @@ a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_on_a_part_of_a_literal_local_follows_its_use 0
+a_match_on_the_open_payload_of_none_binds_names_with_no_type 0
 a_match_value_of_owned_arms_is_owned                 0
 a_method_argument_binds_an_open_receiver_call        0
 a_method_call_on_a_composite_literal_receiver_follows_its_use 0
@@ -130,6 +141,7 @@ a_method_call_on_a_literal_struct_local_follows_its_use 0
 a_method_call_on_a_named_field_variant_literal       0
 a_method_call_settles_a_struct_literal_that_holds_an_open_enum 0
 a_method_call_settles_an_open_struct_local_with_a_literal_part 0
+a_method_call_that_leaves_an_open_local_open_takes_its_later_type 0
 a_method_chain_on_an_open_call_takes_the_type_of_a_typed_sibling 0
 a_method_chain_on_an_open_call_takes_the_type_of_the_join 0
 a_method_receiver_names_a_caller_type_parameter      0
@@ -139,6 +151,7 @@ a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
 a_module_names_variants_its_imports_reach            0
 a_named_open_call_joins_as_the_call_in_place 0
+a_nested_constructor_argument_reads_an_integer_local_as_a_float 0
 a_nested_part_follows_the_composite_it_reads         0
 a_nested_struct_literal_follows_its_local            0
 a_nested_value_is_a_branch_of_its_value              0
@@ -154,8 +167,10 @@ a_once_payload_of_an_owned_generic_value_is_called   0
 a_parameter_type_binds_the_receiver_of_an_argument 0
 a_partly_open_enum_local_settles_at_its_first_use    0
 a_place_of_an_open_call_follows_its_use              0
+a_print_of_a_match_value_keeps_its_literal_local_open 0
 a_printed_literal_part_takes_its_later_width 0
 a_projection_in_a_generic_body_takes_the_binding_of_the_instance 0
+a_qualified_pattern_of_a_cloned_enum_from_a_module 0
 a_qualified_variant_literal_beside_a_struct_of_the_name 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
@@ -165,10 +180,15 @@ a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
+a_recursive_function_returns_an_enum_of_views 0
+a_rest_pattern_matches_a_map_or_a_cell 0
+a_return_or_a_call_destination_binds_the_type_argument_of_a_struct_literal 0
 a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
+a_store_gives_an_open_local_its_typed_parts          0
 a_store_gives_the_literal_part_of_a_local_its_type 0
+a_store_to_an_integer_literal_local_takes_its_first_typed_use 0
 a_store_to_an_open_local_follows_a_later_use 0
 a_str_argument_lends_to_a_borrowed_string_parameter_of_any_callee 0
 a_store_with_a_literal_part_settles_an_open_struct_local 0
@@ -201,7 +221,16 @@ a_typed_argument_decides_a_generic_type_argument     0
 a_typed_argument_decides_an_open_literal_receiver    0
 a_typed_argument_of_a_caller_type_parameter_beside_a_struct_literal 0
 a_typed_composite_argument_decides_beside_a_literal  0
+a_typed_map_entry_settles_an_open_call_in_its_column 0
+a_typed_match_value_gives_an_open_part_its_type      0
+a_typed_method_result_gives_a_literal_part_its_type 0
 a_typed_store_settles_an_open_local                  0
+a_typed_use_of_one_part_waits_for_the_open_part 0
+a_use_after_a_none_argument_gives_the_type_parameter_its_type 0
+a_use_gives_an_open_part_of_an_enum_or_tuple_local_its_type 0
+a_use_gives_one_open_part_while_another_stays_open 0
+a_use_of_the_open_error_of_a_result_has_no_type      0
+a_use_of_the_open_payload_of_none_has_no_type        0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
@@ -239,7 +268,9 @@ alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
+an_array_of_enum_values_joins_an_open_argument_in_any_order 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
+an_array_or_a_recursive_enum_of_strings_lends_to_str_parts 0
 an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
@@ -255,6 +286,7 @@ an_if_let_after_a_plain_if_is_a_value_branch         0
 an_if_let_binding_takes_the_payload_type_of_a_constructor_local 0
 an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
+an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
@@ -267,6 +299,9 @@ an_integer_literal_array_takes_the_element_type_of_append 0
 an_integer_literal_assigned_to_an_open_float_local   0
 an_integer_literal_binds_a_type_parameter_last       0
 an_integer_literal_local_reads_as_a_float_in_a_float_branch 0
+an_integer_literal_of_any_width_beside_a_float_takes_the_float_type 0
+an_integer_literal_local_reads_as_a_float_in_an_array_join 0
+an_integer_literal_stored_to_a_float_literal_local_is_a_float 0
 an_integer_literal_takes_a_float_literal_local       0
 an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
@@ -289,13 +324,16 @@ an_open_none_in_a_composite_local_with_no_use        0
 an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
 an_open_none_in_a_composite_lowers_as_an_open_unit_variant 0
+an_open_payload_call_takes_the_type_of_a_typed_sibling 0
 an_open_unit_variant_in_an_array_takes_the_instance_of_another_element 0
+an_operator_on_the_open_error_of_a_result_has_no_type 0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0
 an_unannotated_unit_variant_takes_the_type_of_its_use 0
 an_unannotated_variant_takes_an_array_of_its_enum    0
 an_unannotated_variant_takes_an_enum_instance_payload 0
+an_unused_branch_local_of_an_integer_literal_call_is_a_float 0
 append_on_a_literal_array_local_takes_the_width_of_its_destination 0
 append_on_an_array_literal_takes_the_width_of_its_use 0
 args                                                 0
@@ -892,6 +930,7 @@ map_bool_column                                      0
 map_bool_key                                         0
 map_cleared_alias                                    0
 map_column_snapshot_outlives_the_map                 0
+map_columns_of_every_scalar_width                    0
 map_delete_and_clear_rebuild_the_map                 0
 map_f32_column                                       0
 map_f32_derived_key                                  0

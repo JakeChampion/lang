@@ -1,0 +1,7 @@
+// An empty array literal is an array, and `as` converts only numbers.
+
+function main(): i32 {
+  let x = [] as i64;
+  let y = [[]] as string;
+  return 0;
+}

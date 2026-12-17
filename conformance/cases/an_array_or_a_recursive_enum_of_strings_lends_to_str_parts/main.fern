@@ -1,0 +1,145 @@
+import "std/string";
+
+enum Tag[T] { Named(T), Pair(T, i32), Blank }
+
+enum Chain[T] { Cons(T, Chain[T]), Nil }
+
+enum Tree[T] { Node(Tree[T], T, Tree[T]), Leaf }
+
+enum Ay[T] { MkA(T, Be[T]), NoA }
+
+enum Be[T] { MkB(Ay[T], T), NoB }
+
+function tags(xs: Tag[str][]): i32 {
+  let t = 0;
+  for x in xs {
+    match (x) {
+      Tag.Named(v) => {
+        t += v.len();
+      },
+      Tag.Pair(v, k) => {
+        t += v.len() * k;
+      },
+      Tag.Blank => {
+        t -= 1;
+      }
+    }
+  }
+  return t;
+}
+
+function nested(xss: Tag[str][][]): i32 {
+  let t = 0;
+  for xs in xss {
+    t += tags(xs);
+  }
+  return t;
+}
+
+function pairs(ps: (Tag[str], i32)[]): i32 {
+  let t = 0;
+  for p in ps {
+    t += tags([p.0]) + p.1;
+  }
+  return t;
+}
+
+function total(l: Chain[str]): i32 {
+  match (l) {
+    Chain.Cons(v, rest) => {
+      return v.len() + total(rest);
+    },
+    Chain.Nil => {
+      return 0;
+    }
+  }
+}
+
+function count(l: Chain[str]): i32 {
+  let n = 0;
+  let cur = l;
+  while (true) {
+    match (cur) {
+      Chain.Cons(_, rest) => {
+        n += 1;
+        cur = rest;
+      },
+      Chain.Nil => {
+        return n;
+      }
+    }
+  }
+  return n;
+}
+
+function weight(t: Tree[str]): i32 {
+  match (t) {
+    Tree.Node(a, v, b) => {
+      return weight(a) + v.len() + weight(b);
+    },
+    Tree.Leaf => {
+      return 0;
+    }
+  }
+}
+
+function chains(ls: Chain[str][]): i32 {
+  let t = 0;
+  for l in ls {
+    t += total(l);
+  }
+  return t;
+}
+
+function sa(a: Ay[str]): i32 {
+  match (a) {
+    Ay.MkA(v, b) => {
+      return v.len() + sb(b);
+    },
+    Ay.NoA => {
+      return 0;
+    }
+  }
+}
+
+function sb(b: Be[str]): i32 {
+  match (b) {
+    Be.MkB(a, v) => {
+      return v.len() * 10 + sa(a);
+    },
+    Be.NoB => {
+      return 0;
+    }
+  }
+}
+
+function main(): i32 {
+  let a: Tag[string][] = [Tag.Named("ab".to_owned() + "c"), Tag.Blank, Tag.Pair("xy".to_owned(), 10)];
+  print(tags(a));
+  let e: Tag[string][] = [];
+  print(tags(e));
+  let b: Tag[string][][] = [a, e, [Tag.Named("q".to_owned())]];
+  print(nested(b));
+  let ps: (Tag[string], i32)[] = [(Tag.Named("hello".to_owned()), 1), (Tag.Blank, 2)];
+  print(pairs(ps));
+  let lent: Tag[str][] = a;
+  print(tags(lent));
+
+  let l: Chain[string] = Chain.Cons("ab".to_owned() + "c", Chain.Cons("de".to_owned() + "f!", Chain.Nil));
+  print(total(l));
+  let long: Chain[string] = Chain.Nil;
+  for i in 0..100000 {
+    long = Chain.Cons("x".to_owned(), long);
+  }
+  print(count(long));
+  let t: Tree[string] = Tree.Node(Tree.Node(Tree.Leaf, "ab".to_owned(), Tree.Leaf), "cde".to_owned(), Tree.Node(Tree.Leaf, "f".to_owned(), Tree.Leaf));
+  print(weight(t));
+  let ls: Chain[string][] = [l, Chain.Nil, Chain.Cons("q".to_owned(), Chain.Nil)];
+  print(chains(ls));
+  let held: Chain[str] = l;
+  print(total(held));
+
+  let m: Ay[string] = Ay.MkA("ab".to_owned(), Be.MkB(Ay.MkA("c".to_owned(), Be.NoB), "de".to_owned()));
+  print(sa(m));
+  return 0;
+}

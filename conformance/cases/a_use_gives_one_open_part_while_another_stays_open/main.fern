@@ -1,0 +1,36 @@
+// A use gives an open part of a struct local its type while another open
+// part stays open. The `Option` of `b: None` is such a part.
+
+import "std/option";
+
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function (p: Pair[A, B]) second(): B {
+  return p.b;
+}
+
+function main(): void {
+  let p = Pair { a: None, b: None };
+  print(p.first("s"));
+  let q: Option[i64] = p.b;
+  print(q.is_none());
+  let r = Pair { a: None, b: None };
+  let w: Option[u8] = r.b;
+  print(r.first(true));
+  print(w.is_none());
+  let n: i64 = 5;
+  let t = Pair { a: None, b: None };
+  print(t.first("t"));
+  t = Pair { a: Some("u"), b: Some(n) };
+  print(t.first("v"));
+  print(t.second().unwrap_or(0));
+  let o = Pair { a: None, b: None };
+  print(o.first(2.5));
+}

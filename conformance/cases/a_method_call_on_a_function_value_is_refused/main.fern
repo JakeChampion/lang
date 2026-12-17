@@ -1,0 +1,17 @@
+// A function value has no fields and no methods.
+
+struct O { v: i32 }
+
+function (o: O) doubled(): i32 {
+  return o.v * 2;
+}
+
+function f(x: i32): i32 {
+  return x;
+}
+
+function main(): i32 {
+  print(f.len());
+  let y = f.doubled() as i64;
+  return 0;
+}

@@ -1,0 +1,1 @@
+main.fern:5:15: error[E009]: operator "/" requires float, got i64

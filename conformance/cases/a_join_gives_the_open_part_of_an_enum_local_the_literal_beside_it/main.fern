@@ -1,0 +1,72 @@
+// A join links the open part of an enum local with the part beside it. A
+// constructor that reads a local keeps the literals of its other payloads
+// open, also in a nested payload such as `Option[A]`.
+
+enum Two[A, B] {
+  Nil,
+  Has(Option[A], B),
+}
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) {
+    Two.Has(_, y) => y,
+    Two.Nil => d,
+  };
+}
+
+function (o: Two[A, B]) left(): Option[A] {
+  return match (o) {
+    Two.Has(x, _) => x,
+    Two.Nil => None,
+  };
+}
+
+function main(): void {
+  let p = Two.Has(None, 2);
+  let k = 5;
+  let r = if (k == 0) { p } else { Two.Has(Some(k), 3) };
+  let q: u8 = p.right(0);
+  print(q + 250);
+  print(r.right(1));
+  let s = Two.Has(None, 2);
+  let t = if (true) { Two.Has(Some(5), 3) } else { s };
+  let u: u8 = s.right(0);
+  print(u + 250);
+  print(t.right(1));
+  let v = Two.Has(None, 2);
+  let w = match (k) {
+    0 => v,
+    _ => Two.Has(Some(7), 3),
+  };
+  let x: Option[u16] = w.left();
+  match (x) {
+    Some(y) => {
+      print(y + 65000);
+    },
+    None => {
+      print(0);
+    }
+  }
+  print(v.right(1));
+  let n: i64 = 9;
+  let a = Two.Has(None, 2);
+  let b = if (true) { a } else { Two.Has(Some(n), 3) };
+  let c: u8 = a.right(0);
+  print(c + 250);
+  print(b.right(1));
+  let m = 4;
+  let d = [Two.Has(None, 2), Two.Has(Some(m), 3)];
+  let e: u8 = d[0].right(0);
+  print(e + 250);
+  let g = 6;
+  let h = if (g == 0) { Some(g) } else { None };
+  let i: Option[u8] = h;
+  match (i) {
+    Some(j) => {
+      print(j);
+    },
+    None => {
+      print(g + 250);
+    }
+  }
+}

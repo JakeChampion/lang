@@ -1,0 +1,46 @@
+// `None` gives no type parameter its type. A type parameter that stays open
+// has one E040, and its use adds no diagnostic. A use at a known type gives
+// the type parameter that type, and then a `None` argument does not fit it.
+
+struct Pair[A, B] { a: Option[A], b: B }
+struct Box[A] { a: Option[A] }
+enum Op[T] { Nil, Has(T) }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (p: Box[A]) take(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (o: Op[T]) or(d: T): T {
+  return match (o) { Op.Has(x) => x, Op.Nil => d };
+}
+
+function keep[A, B](p: Pair[A, B], d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let p = Pair { a: None, b: 2 };
+  let r = p.first(None);
+  let q = Pair { a: None, b: 2 };
+  print(q.first(None));
+  let k = Pair { a: None, b: 2 };
+  let m = keep(k, None);
+  let x = Box { a: None };
+  print(x.take(None));
+  let o = Op.Nil;
+  print(o.or(None));
+  print(id(None));
+  let z: string = id(None);
+  let t = Pair { a: None, b: 2 };
+  let u = t.first(None);
+  print(t.first("s"));
+  return 0;
+}

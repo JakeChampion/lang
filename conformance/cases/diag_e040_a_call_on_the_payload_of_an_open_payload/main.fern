@@ -1,0 +1,22 @@
+// A payload of the open payload of None also has no type. A generic call that
+// takes it gives E040 in a statement and in a match value.
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let o = None;
+  match (o) {
+    Some(x) => {
+      match (x) {
+        Some(y) => {
+          print(id(y));
+        },
+        _ => {}
+      }
+    },
+    _ => {}
+  }
+  let r = match (o) { Some(x) => match (x) { Some(y) => id(y), _ => 0 }, _ => 1 };
+  return 0;
+}

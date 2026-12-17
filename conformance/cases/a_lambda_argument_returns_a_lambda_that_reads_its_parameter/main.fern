@@ -1,0 +1,13 @@
+function call(g: (i64) => (i64) => i64): i64 {
+  return g(2)(3);
+}
+
+function scale(g: (f64) => (f64) => f64): f64 {
+  return g(2.5)(3.0);
+}
+
+function main(): i32 {
+  print(call((n: i64) => (m: i64) => n + m));
+  print(scale((x: f64) => (y: f64) => x * y));
+  return 0;
+}

@@ -66,7 +66,8 @@ const BACKSPACE: i32 = 0x2A;
 const TAB: i32 = 0x2B;
 
 // `hold` is FREE, PENDING, PRESS, TWO, THREE or REST. With PENDING, `x`
-// and `y` are the position where the finger went down. With TWO, they are
+// and `y` are the position where the finger went down. With PRESS, they
+// are the last position of the finger. With TWO, they are
 // the position of the first finger at the last scroll, and `scrolled`
 // tells that the fingers scrolled. With THREE, `scrolled` tells that the
 // fingers moved, so the touch is not a tap. `modifiers` has the bits of the HID
@@ -172,7 +173,7 @@ function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad
   let dx = x - p.x;
   let dy = y - p.y;
   if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
-    return (Pad { ...p, hold: PRESS }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
+    return (Pad { ...p, hold: PRESS, x: x, y: y }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
   if (action == UP) {
     return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_UP, 0, place, p.x, p.y)]);
@@ -190,7 +191,7 @@ function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad
 // the button and starts a two-finger touch.
 function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if (action == MOVE) {
-    return (p, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
+    return (Pad { ...p, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
   if (action == POINTER_DOWN) {
     return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
@@ -403,6 +404,28 @@ pub function (p: Pad) touches(place: screen.Place, action: i32, ms: i64, f: Fing
     return (Pad { ...next, px: scale(f.x, place.x, place.width), py: scale(f.y, place.y, place.height) }, out);
   }
   return (next, out);
+}
+
+// The position of the finger that drags with the primary button in the
+// touch mode.
+pub function (p: Pad) drag(): Option[(f32, f32)] {
+  if (p.trackpad || p.hold != PRESS) {
+    return None;
+  }
+  return Some((p.x, p.y));
+}
+
+// The message that moves the pointer of the host to the finger that drags,
+// after the box of the picture changed to `place`.
+pub function (p: Pad) held(place: screen.Place): (Pad, u8[][]) {
+  match (p.drag()) {
+    Some((x, y)) => {
+      return p.touches(place, MOVE, 0i64, Fingers { x: x, y: y, x2: x, y2: y });
+    },
+    None => {
+      return (p, []);
+    }
+  }
 }
 
 // The change of the view from the last touch.

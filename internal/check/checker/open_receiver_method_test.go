@@ -288,3 +288,175 @@ func TestMethodCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
 		t.Errorf("a use of the open local adds an E038: %v", err)
 	}
 }
+
+// An open call on an open struct literal local, as `idp(p)`, follows the
+// literal part of the local. A use of the call does not give the local its
+// open part, so the local has its E040 and nothing else (#20483).
+func TestOpenCallOnAnOpenStructLocalFollowsItsLiteralPart(t *testing.T) {
+	const idp = "function idp[A, B](p: Pair[A, B]): Pair[A, B] { return p; } "
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; let r = idp(p); print(r.first("s")); let q: u8 = p.b; print(q);`,
+		`let n: i64 = 3; let p = Pair { a: None, b: 2 }; let r = idp(p); print(r.first("s")); let q: i64 = p.b + n; print(q);`,
+	} {
+		err := checkTwice(t, openPairDecls+idp+"function main(): i32 { "+src+" return 0; }")
+		if got := errCodes(err); got != "E040" || !strings.Contains(err.Error(), "could not infer type parameter A for struct Pair") {
+			t.Errorf("%s: want only the E040 of the local, got: %v", src, err)
+		}
+	}
+}
+
+// A method call on an open local can leave a type parameter of the local
+// open. A later use can still give it, and the call gives each literal part
+// of the local its type. When no use gives it, the E040 stays (#20481).
+func TestMethodCallThatLeavesAnOpenLocalOpenWaitsForAUse(t *testing.T) {
+	const decls = openPairDecls + "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) left(d: A): A { return match (o) { Has(Some(x), _) => x, _ => d }; } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } " +
+		"function (p: Pair[A, B]) second(d: B): B { return p.b; } "
+	for _, src := range []string{
+		`let o = Two.Has(None, 2); let q: u8 = o.right(0); print(o.left("s")); print(q);`,
+		`let o = Two.Has(None, 2); print(o.right(0)); print(o.left("s"));`,
+		`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(p.first("s")); print(q);`,
+		`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(p.first("s")); let r: i64 = p.b; print(q); print(r);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = Two.Has(None, 2); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let o = Two.Nil; print(o.right(3));`, "E040", "could not infer type parameter A for Two.right"},
+		{`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(q);`, "E040", "could not infer type parameter A for struct Pair"},
+		{`let p = Pair { a: None, b: 300 }; let q: u8 = p.second(0); print(p.first("s")); print(q);`, "E047", "literal 300 does not fit in u8"},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}
+
+// A struct literal stored to an open local can leave the open part open. A
+// later use gives it to the local and to the literal. When no use gives it,
+// each literal has its E040 (#20482).
+func TestStoredStructLiteralWaitsForAUseOfTheOpenLocal(t *testing.T) {
+	for _, src := range []string{
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; print(p.first("s")); print(p.b);`,
+		`let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: 3 }; print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; if (m > 0) { p = Pair { a: None, b: m }; } print(p.first("s")); print(p.b);`,
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; let q: i64 = p.b; print(p.first("s")); print(q);`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; print(p.b);`, "E040,E040", "could not infer type parameter A for struct Pair"},
+		{`let m: u8 = 1; let k: u16 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; p = Pair { a: None, b: k }; print(p.first("s"));`, "E043", `field "b": expected u8, got u16`},
+	} {
+		err := checkSource(t, openPairDecls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}
+
+// A name that a match on an open enum local binds to an open type parameter
+// gives the local that parameter at its first typed use (#20491).
+func TestMatchBinderGivesAnOpenPartOfTheLocal(t *testing.T) {
+	const decls = "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } " +
+		"function takes(s: string): string { return s; } "
+	for _, src := range []string{
+		`let o = Two.Has(None, 2); let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; let q: u8 = o.right(0); print(s); print(q);`,
+		`let o = Two.Has(None, 2); let q: u8 = o.right(0); let s: string = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; print(s); print(q);`,
+		`let o = Two.Has(None, 2); match (o) { Two.Has(Some(x), _) => { let s: string = x; print(s); }, _ => {} } let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Has(None, 2); match (o) { Two.Has(Some(x), _) => { print(takes(x)); }, _ => {} } let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Nil; let s: Option[string] = match (o) { Two.Has(x, _) => x, _ => None }; let q: u8 = o.right(0); print(match (s) { Some(v) => v, None => "n" }); print(q);`,
+		`let r = Err("e"); let t: u8 = match (r) { Ok(v) => v, Err(_) => 1 }; print(t); r = Ok(7);`,
+		`let o = Two.Has(None, 2); let s = match (o) { Two.Has(Some(x), _) => x, _ => "d" }; let q: u8 = o.right(0); print(s); print(q);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = None; let s: string = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},
+		// An argument gives the open part its type before a later store does.
+		{`let o = None; match (o) { Some(x) => { print(takes(x)); }, _ => {} } let z: Option[u8] = o;`, "E003", `variable "z": expected Option[u8], got Option[string]`},
+		{`let o = Two.Nil; match (o) { Two.Has(Some(x), _) => { print(takes(x)); }, _ => {} } let z: Two[u8, u8] = o;`, "E003", `variable "z": expected Two[u8, u8], got Two[string, u8]`},
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(300);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Has(None, 2); let s = match (o) { Two.Has(Some(x), _) => x, _ => 5 }; let q: u8 = o.right(0); print(s); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let o = None; let s = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},
+		{`let r = Err("e"); let s = match (r) { Ok(x) => x, Err(_) => 7u8 }; print(s); r = Ok(300);`, "E047", "literal 300 does not fit in u8"},
+		// The method of a literal receiver is no typed use.
+		{`let o = Two.Has(None, 2); print(match (o) { Two.Has(Some(x), _) => x, _ => 5 }); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		// The second check gives no type to a literal that the first check
+		// gave its default type.
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(7); let o = Two.Has(None, 2); let k = match (o) { Two.Has(Some(x), _) => x, _ => 5 }; print(k); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(7); let o = Two.Has(None, 2); print(match (o) { Two.Has(Some(x), _) => x, _ => 5 }); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}
+
+// A store to an enum local that holds a variant with no payload gives each
+// open part the typed part of the value. A literal part waits for a later use
+// (#20493).
+func TestStoreGivesABareOpenLocalItsTypedParts(t *testing.T) {
+	const decls = "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } "
+	const locals = "let n: i64 = 5; let x: u8 = 9; "
+	for _, src := range []string{
+		`let o = Two.Nil; o = Two.Has(Some(n), 3); let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Nil; let q: u8 = o.right(0); o = Two.Has(Some(n), 3); print(q);`,
+		`let o = Two.Nil; o = Two.Has(None, x); let s: Option[string] = match (o) { Two.Has(v, _) => v, _ => None }; print(o.right(1));`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = Two.Nil; o = Two.Has(Some(n), 300); let q: u8 = o.right(0); print(q);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Nil; let q: u8 = o.right(0); o = Two.Has(Some(n), 300); print(q);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Nil; o = Two.Has(Some(n), 3); print(0);`, "E003", `variable "o": expected Two, got Two[i64, i32]`},
+		{`let o = Two.Nil; o = Two.Has(Some(n), 3); let b: Two[i32, u8] = o;`, "E003", `variable "b": expected Two[i32, u8], got Two[i64, u8]`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}
+
+// An empty array literal gives no element type, so it binds no type
+// parameter of a struct literal. A destination gives the type (#20530).
+func TestEmptyArrayFieldBindsNoStructTypeParameter(t *testing.T) {
+	const decls = "struct B[T] { v: T }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function wrap[T](x: T): B[T] { return B { v: x }; }\n"
+	for _, fn := range []string{
+		"function mk(): B[string[]] { return B { v: [] }; }",
+		"function mk(): B[string[]] { let b: B[string[]] = B { v: [] }; return b; }",
+		"function mk(): B[string[]] { return id(B { v: [] }); }",
+		"function mk(): B[B[u8[]]] { return wrap(B { v: [] }); }",
+	} {
+		if err := checkSource(t, decls+fn+"\nfunction main(): i32 { return 0; }\n"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", fn, err)
+		}
+	}
+	for _, body := range []string{
+		"let b = B { v: [] }; let c: B[string[]] = b;",
+		"let b = B { v: [] }; print(b.v.len());",
+		"let q = id(B { v: [] });",
+		"print(B { v: [] }.v.len());",
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), "could not infer type parameter T for struct B") {
+			t.Errorf("%s: got %v, want one E040 for struct B", body, err)
+		}
+	}
+}

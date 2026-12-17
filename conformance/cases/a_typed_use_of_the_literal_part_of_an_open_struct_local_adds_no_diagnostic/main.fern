@@ -1,0 +1,27 @@
+// A struct local whose type parameter stays open has one E040. A use of its
+// literal part at a known type adds no other diagnostic, and a literal or a
+// literal local of that part takes the type.
+
+struct Pair[A, B] { a: Option[A], b: B }
+
+function takes_u8(x: u8): u8 {
+  return x;
+}
+
+function main(): i32 {
+  let p = Pair { a: None, b: 2 };
+  p = Pair { a: Some(4), b: 3 };
+  let q: u8 = p.b;
+  let r = Pair { a: None, b: 2 };
+  let s: u8 = r.b;
+  let t = Pair { a: None, b: 2 };
+  print(takes_u8(t.b));
+  let x = 3;
+  let u = Pair { a: None, b: 2 };
+  u = Pair { a: None, b: x };
+  let v: u8 = u.b;
+  let y = 3;
+  let w = Pair { a: None, b: y };
+  let z: u8 = w.b;
+  return 0;
+}

@@ -1,0 +1,1 @@
+main.fern:7:1: error[E021]: cannot @derive(json.FromJson) for Person: field name has type str; FromJson decodes a field of a FromJson type, an array of one or an Option of one
