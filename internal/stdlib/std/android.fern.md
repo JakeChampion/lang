@@ -262,6 +262,8 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 `Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`.
 
+An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
+
 `Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`. The kinds from 100 are free for the app.
 
 ```fern
@@ -1033,6 +1035,35 @@ const IDENT_READY: i32 = 3;
 pub const IDENT_SENSORS: i32 = 3;
 
 pub const IDENT_CAMERA: i32 = 4;
+
+// The first ident that an app can give to `watch`.
+pub const IDENT_APP: i32 = 16;
+
+// Adds the descriptor `fd` to the looper of the loop thread. While `fd` has
+// bytes to read, the loop gives `Ready(ident)`. A call for a descriptor that
+// the looper has changes its ident. It is false when `ident` is less than
+// `IDENT_APP` or the looper refuses the descriptor. Call it on the loop
+// thread, in a step.
+pub function watch(fd: i32, ident: i32): boolean {
+  if (ident < IDENT_APP || fd < 0) {
+    return false;
+  }
+  unsafe {
+    let added: i32 = c_looper_add_fd(c_looper_for_thread(), fd, ident, 1, 0 as usize, 0 as usize);
+    return added == 1;
+  }
+}
+
+// Takes the descriptor `fd` from the looper of the loop thread. Call it on
+// the loop thread before the descriptor closes.
+pub function unwatch(fd: i32): void {
+  if (fd < 0) {
+    return;
+  }
+  unsafe {
+    let removed: i32 = c_looper_remove_fd(c_looper_for_thread(), fd);
+  }
+}
 
 const POLL_TIMEOUT: i32 = 0 - 3;
 
