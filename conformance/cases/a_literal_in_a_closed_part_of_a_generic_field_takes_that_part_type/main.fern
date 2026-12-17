@@ -1,0 +1,29 @@
+import "core/map";
+import "std/option";
+
+struct P[T] { p: (T, u8) }
+
+struct M[T] { m: Map[T, u8] }
+
+enum E[T] { V((T, u8)) }
+
+function main(): i32 {
+  let p = P { p: (230, 250) };
+  let (a, b) = p.p;
+  let c: u8 = a;
+  print(c);
+  print(b);
+  let q = P { p: (4000000000u32, 5) };
+  print(q.p.0);
+  print(q.p.1);
+  let m = M { m: Map { 7: 255 } };
+  print(m.m.get(7).unwrap_or(0));
+  let e = E.V((65000u16, 251));
+  match (e) {
+    E.V(t) => {
+      print(t.0);
+      print(t.1);
+    },
+  }
+  return 0;
+}

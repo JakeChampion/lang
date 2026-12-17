@@ -918,12 +918,17 @@ pointer that flows through the program points past the header.
   shape of a token (`ssatokenkeep.proves_shape`). wasm32 loads the shape.
 - A value of an **`Option[T]` whose `T` is a box** that is never null is the
   box of its payload, and null is `None` (`ssasem.niche_option`: a record, an
-  owned array, a string or an enum of boxes). `semoption.niche`
+  owned array, a `string`, a `str` or an enum of boxes). `semoption.niche`
   changes `Some(x)` and the read of its payload to identity ops before the
   unit plan, so the plan sees one unit. The release and the drop of the value
   are those of `T`, and they skip null. A map read of such a value gives the
   value or null (`__map_get_ref_impl`). Each other `Option` and each `Result`
   is a box of two words: the tag and the payload.
+- A **lend of a `string` part to a `str` part** is a retag (`str_as`) when
+  the two types have one layout: a tuple, an array, an `Option` or a
+  `Result`. Each instance of a generic enum has its own shape tags, so the
+  lend of an instance builds a value of the other instance
+  (`semsource.rebuilt`).
 - An **insert into a map of boxes** gets the old box from the put, with the
   unit of the map, when the map holds the key. For a new key the put gives
   null. The lowering marks the call (`result_marked`) and releases a result

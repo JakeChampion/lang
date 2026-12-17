@@ -55,6 +55,8 @@ function main(): i32 { let m: Map[string, u8] = Map { "a": 1, "b": 300 }; return
 		`import "core/map";
 function main(): i32 { let m = Map { 1: "a", 2: "b" }; return m.len(); }`,
 		`import "core/map";
+function main(): i32 { let m = Map { 1: 2.5, 3: 4 }; return m.len(); }`,
+		`import "core/map";
 function main(): i32 { let m: Map[i64, i32] = Map { 1 as i64: 10, 2 as i64: 20 }; return m.len(); }`,
 		`import "core/map";
 function main(): i32 { let m = Map { "a": 1, "b": 2 }; return m.len(); }`,

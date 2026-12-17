@@ -221,10 +221,10 @@ pub function enum_tag_gap(decls: ast.StructDecl[]): string {
     if (owner.len() > 0) {
       let shape = decl_shape(decls[i]);
       if (!shapes.has(shape)) {
-        shapes = shapes.added(shape);
+        shapes = util.grown(shapes, shape);
         let g = owners.find(owner);
         if (g < 0) {
-          owners = owners.added(owner);
+          owners = util.grown(owners, owner);
           last = last.append(i);
         } else if (last[g] != i - 1) {
           return owner;
@@ -313,7 +313,7 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
     if (owner.len() > 0) {
       let g = owners.find(owner);
       if (g < 0) {
-        owners = owners.added(owner);
+        owners = util.grown(owners, owner);
         firsts = firsts.append([]);
         seconds = seconds.append([]);
         g = firsts.len() - 1;
@@ -322,7 +322,7 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
       if (shapes.has(shape)) {
         seconds = seconds.with(g, seconds[g].append(i));
       } else {
-        shapes = shapes.added(shape);
+        shapes = util.grown(shapes, shape);
         firsts = firsts.with(g, firsts[g].append(i));
       }
     }

@@ -265,26 +265,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if already {
 					continue
 				}
-				args := structInsts[k]
-				sub := make(map[string]ast.Type, len(ged.TypeParams))
-				for i, tp := range ged.TypeParams {
-					sub[tp] = args[i]
-				}
-				c := *ged
-				c.Name = k.mang
-				c.TypeParams = nil
-				c.Monomorphized = true
-				c.GenericArgs = args
-				c.Variants = make([]ast.EnumVariant, len(ged.Variants))
-				for i, v := range ged.Variants {
-					nv := v
-					nv.Payloads = make([]ast.Type, len(v.Payloads))
-					for j, p := range v.Payloads {
-						nv.Payloads[j] = substituteType(p, sub)
-					}
-					c.Variants[i] = nv
-				}
-				prog.Enums = append(prog.Enums, &c)
+				prog.Enums = append(prog.Enums, cloneEnum(ged, k.mang, structInsts[k]))
 				continue
 			}
 			already := false
@@ -534,26 +515,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if already {
 					continue
 				}
-				args := structInsts[k]
-				sub := make(map[string]ast.Type, len(ged.TypeParams))
-				for i, tp := range ged.TypeParams {
-					sub[tp] = args[i]
-				}
-				c := *ged
-				c.Name = k.mang
-				c.TypeParams = nil
-				c.Monomorphized = true
-				c.GenericArgs = args
-				c.Variants = make([]ast.EnumVariant, len(ged.Variants))
-				for i, v := range ged.Variants {
-					nv := v
-					nv.Payloads = make([]ast.Type, len(v.Payloads))
-					for j, p := range v.Payloads {
-						nv.Payloads[j] = substituteType(p, sub)
-					}
-					c.Variants[i] = nv
-				}
-				prog.Enums = append(prog.Enums, &c)
+				prog.Enums = append(prog.Enums, cloneEnum(ged, k.mang, structInsts[k]))
 				progressed = true
 				continue
 			}
@@ -1415,6 +1377,31 @@ func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {
 		}
 		return true
 	})
+	return &c
+}
+
+// cloneEnum instantiates gen as the enum `name`, its type parameters
+// replaced by args.
+func cloneEnum(gen *ast.EnumDecl, name string, args []ast.Type) *ast.EnumDecl {
+	sub := make(map[string]ast.Type, len(gen.TypeParams))
+	for i, tp := range gen.TypeParams {
+		sub[tp] = args[i]
+	}
+	c := *gen
+	c.Name = name
+	c.Generic = gen.Name
+	c.TypeParams = nil
+	c.Monomorphized = true
+	c.GenericArgs = args
+	c.Variants = make([]ast.EnumVariant, len(gen.Variants))
+	for i, v := range gen.Variants {
+		nv := v
+		nv.Payloads = make([]ast.Type, len(v.Payloads))
+		for j, p := range v.Payloads {
+			nv.Payloads[j] = substituteType(p, sub)
+		}
+		c.Variants[i] = nv
+	}
 	return &c
 }
 

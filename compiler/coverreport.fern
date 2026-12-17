@@ -127,7 +127,7 @@ pub function fold(text: string): Folded {
     if (fi < 0) {
       fi = files.len();
       files = files.append(new_file(name));
-      names = names.added(name);
+      names = util.grown(names, name);
     }
     let f = files[fi];
     if (is_branch) {
@@ -138,7 +138,7 @@ pub function fold(text: string): Folded {
         slot = branch_slots[at];
       } else {
         slot = f.bline.len();
-        branch_keys = branch_keys.added(key);
+        branch_keys = util.grown(branch_keys, key);
         branch_slots = branch_slots.append(slot);
         f = File { ...f, bline: f.bline.append(src_line), bcol: f.bcol.append(col), beval: f.beval.append(0 as i64), btaken: f.btaken.append(0 as i64) };
       }
@@ -154,7 +154,7 @@ pub function fold(text: string): Folded {
         let s = line_slots[at];
         f = File { ...f, hits: f.hits.with(s, f.hits[s] + count) };
       } else {
-        line_keys = line_keys.added(key);
+        line_keys = util.grown(line_keys, key);
         line_slots = line_slots.append(f.lines.len());
         f = File { ...f, lines: f.lines.append(src_line), hits: f.hits.append(count) };
       }

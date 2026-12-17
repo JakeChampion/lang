@@ -439,7 +439,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
     for finalizer in f.finalizers {
       // A `@secret` row runs no code: its wipe only touches the record and the arrays that the drop frees.
       if (finalizer.symbol.len() > 0 && !owners.names.has(finalizer.receiver)) {
-        owners = ResourceOwners { ...owners, names: owners.names.added(finalizer.receiver) };
+        owners = ResourceOwners { ...owners, names: util.grown(owners.names, finalizer.receiver) };
       }
     }
   }
@@ -452,7 +452,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
     for r in f.records.list {
       let key = ssasem.type_key(r.ty);
       if (!seen.has(key)) {
-        seen = seen.added(key);
+        seen = util.grown(seen, key);
         let fields: typeinfo.Type[] = [];
         let declared: semrecords.Field[] = if (r.declared.len() > 0) { r.declared } else { r.fields };
         for field in declared {
@@ -464,7 +464,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
     for e in f.enums {
       let key = ssasem.type_key(e.ty);
       if (!seen.has(key)) {
-        seen = seen.added(key);
+        seen = util.grown(seen, key);
         let fields: typeinfo.Type[] = [];
         for variant in e.variants {
           for field in variant.fields {
@@ -482,7 +482,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         let key = ssasem.type_key(row.fn_ty);
         let edge = key + "=" + ssasem.type_key(row.env_ty);
         if (!environments.has(edge)) {
-          environments = environments.added(edge);
+          environments = util.grown(environments, edge);
           shapes = shapes.append(OwnerShape { key: key, fields: [row.env_ty] });
         }
       }
@@ -495,7 +495,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
       if (!owners.types.has(shape.key)) {
         for field in shape.fields {
           if (owns_resource(field, owners)) {
-            owners = ResourceOwners { ...owners, types: owners.types.added(shape.key) };
+            owners = ResourceOwners { ...owners, types: util.grown(owners.types, shape.key) };
             more = true;
             break;
           }

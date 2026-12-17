@@ -121,14 +121,6 @@ function pred_index(b: ssa.SBlock, id: i32): i32 {
   return -1;
 }
 
-pub function input_error(f: ssa.SFunc, dependencies: i32[][]): string {
-  let why = dependency_error(f, dependencies);
-  if (why != "") {
-    return why;
-  }
-  return graph_error(f);
-}
-
 pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
   if (f.nvals < 0 || dependencies.len() != f.nvals) {
     return "dependency dimensions";
@@ -150,7 +142,7 @@ pub function graph_error(f: ssa.SFunc): string {
   return graph_error_at(f, ssa.block_positions(f));
 }
 
-function graph_error_at(f: ssa.SFunc, at: i32[]): string {
+pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
   if (f.nvals < 0) {
     return "dependency dimensions";
   }
@@ -366,11 +358,10 @@ pub function compute(f: ssa.SFunc, dependencies: i32[][]): Flow {
 }
 
 pub function compute_kept(f: ssa.SFunc, dependencies: i32[][], keep: boolean[]): Flow {
-  let why = input_error(f, dependencies);
-  if (why != "") {
-    return failed(why);
+  if (f.nvals < 0) {
+    return failed("dependency dimensions");
   }
-  return compute_checked_kept(f, dependencies, keep);
+  return compute_kept_with_sites(f, dependencies, keep, ssa.block_positions(f), ssa.def_sites_of(f));
 }
 
 pub function compute_checked(f: ssa.SFunc, dependencies: i32[][]): Flow {
@@ -397,24 +388,8 @@ pub function compute_kept_with_sites(f: ssa.SFunc, dependencies: i32[][], keep: 
 }
 
 pub function compute_checked_kept(f: ssa.SFunc, dependencies: i32[][], keep: boolean[]): Flow {
-  let nb = f.blocks.len();
-  let at = ssa.block_positions(f);
-  let def_b = __alloc_i32(f.nvals);
-  let def_k = __alloc_i32(f.nvals);
-  for v in 0..f.nvals {
-    def_b = def_b.with(v, -1);
-  }
-  for bi in 0..nb {
-    let k = 0;
-    for ins in f.blocks[bi].insts {
-      if (ins.result >= 0) {
-        def_b = def_b.with(ins.result, bi);
-        def_k = def_k.with(ins.result, k);
-      }
-      k += 1;
-    }
-  }
-  return compute_prepared(f, dependencies, keep, at, def_b, def_k);
+  let sites = ssa.def_sites_of(f);
+  return compute_prepared(f, dependencies, keep, ssa.block_positions(f), sites.block, sites.at);
 }
 
 function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], at: i32[], def_b: i32[], def_k: i32[]): Flow {

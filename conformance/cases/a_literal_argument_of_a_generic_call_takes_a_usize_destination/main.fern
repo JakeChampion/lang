@@ -1,0 +1,26 @@
+struct Box[T] { v: T }
+
+function id[T](x: T): T { return x; }
+
+function idv[T](a: T[]): T[] { return a; }
+
+function f(a: usize): usize { return a; }
+
+function main(): i32 {
+  let a: usize = id(250);
+  let b: usize = idv([252, 1])[0];
+  let c: Box[usize] = Box { v: id(4000000000) };
+  let d = f(id(253));
+  let e: usize = 0;
+  e = id(254);
+  let g: usize = id(id(255));
+  let h: usize = if (a > 1) { id(3000000000) } else { 1 };
+  print(a);
+  print(b);
+  print(c.v);
+  print(d);
+  print(e);
+  print(g);
+  print(h);
+  return 0;
+}

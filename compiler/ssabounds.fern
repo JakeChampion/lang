@@ -220,7 +220,7 @@ function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
     if (at >= 0) {
       return Keys { ...k, key: k.key.with(v, k.first[at]) };
     }
-    return Keys { ...k, key: k.key.with(v, v), consts: k.consts.added(name), first: k.first.append(v) };
+    return Keys { ...k, key: k.key.with(v, v), consts: util.grown(k.consts, name), first: k.first.append(v) };
   }
   if (depth > 32 || d.result != v || d.kind_tag != ssa.BINARY || d.args.len() != 2 || d.args[0] < 0 || d.args[0] >= k.key.len() || d.args[1] < 0 || d.args[1] >= k.key.len()) {
     return Keys { ...k, key: k.key.with(v, v) };

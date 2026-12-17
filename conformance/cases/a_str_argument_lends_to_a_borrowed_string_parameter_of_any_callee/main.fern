@@ -1,0 +1,45 @@
+import "std/json";
+import "std/string";
+
+@derive(json.Json, json.FromJson)
+struct User { id: i32, name: string }
+
+trait Make { function make(s: string): Self; }
+
+trait Size { function (self: Self) size(s: string): i32; }
+
+struct U { id: i32 }
+
+impl Make for U {
+  function make(s: string): Self { return U { id: s.len() }; }
+}
+
+impl Size for U {
+  function (self: U) size(s: string): i32 { return self.id + s.len(); }
+}
+
+function build[T: Make](s: str): T { return T.make(s); }
+
+function main(): i32 {
+  let text = "{\"id\":7,\"name\":\"Gloin\"}".to_owned();
+  let view: str = text;
+  match (User.from_json(view)) {
+    Ok(u) => {
+      print(u.id);
+      print(u.name);
+    },
+    Err(_) => {
+      print("refused");
+    },
+  }
+  let word = "abcd".to_owned();
+  let w: str = word;
+  let a = U.make(w);
+  print(a.id);
+  let b: U = build[U](w);
+  print(b.id);
+  let d: dyn Size = U { id: 10 };
+  print(d.size(w));
+  print(word);
+  return 0;
+}

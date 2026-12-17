@@ -3173,7 +3173,7 @@ function view_of(f: ssasem.Func, own seen: SchemaSeen): ViewStep {
     let k = semrecords.find_named(seen.recs, seen.rec_names, name, r.ty);
     if (k < 0) {
       k = seen.recs.len();
-      seen = SchemaSeen { ...seen, recs: seen.recs.append(r), rec_names: seen.rec_names.added(name), rec_unit: seen.rec_unit.append(ssaunits.record_unit(r, f)), rec_walk: seen.rec_walk.append(record_walk(r, f)) };
+      seen = SchemaSeen { ...seen, recs: seen.recs.append(r), rec_names: util.grown(seen.rec_names, name), rec_unit: seen.rec_unit.append(ssaunits.record_unit(r, f)), rec_walk: seen.rec_walk.append(record_walk(r, f)) };
     }
     view = ssaunits.SchemaView { ...view, rec_unit: view.rec_unit.append(seen.rec_unit[k]), rec_walk: view.rec_walk.append(seen.rec_walk[k]) };
   }
@@ -3182,7 +3182,7 @@ function view_of(f: ssasem.Func, own seen: SchemaSeen): ViewStep {
     let k = enum_seen(seen, name, e.ty);
     if (k < 0) {
       k = seen.enums.len();
-      seen = SchemaSeen { ...seen, enums: seen.enums.append(e), enum_names: seen.enum_names.added(name), enum_unit: seen.enum_unit.append(ssaunits.enum_unit(e, f)), enum_walk: seen.enum_walk.append(enum_walk(e, f)) };
+      seen = SchemaSeen { ...seen, enums: seen.enums.append(e), enum_names: util.grown(seen.enum_names, name), enum_unit: seen.enum_unit.append(ssaunits.enum_unit(e, f)), enum_walk: seen.enum_walk.append(enum_walk(e, f)) };
     }
     view = ssaunits.SchemaView { ...view, enum_unit: view.enum_unit.append(seen.enum_unit[k]), enum_walk: view.enum_walk.append(seen.enum_walk[k]) };
   }
@@ -3546,7 +3546,7 @@ pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
   let fresh = helpers_not_in(f, h.done, h.seen, h.contracts, h.structs);
   let out = Helpers { ...h, seen: fresh.seen };
   for row in fresh.rows {
-    out = Helpers { ...out, rows: out.rows.append(irtables.helper_outcome(row)), done: out.done.added(row.name) };
+    out = Helpers { ...out, rows: out.rows.append(irtables.helper_outcome(row)), done: util.grown(out.done, row.name) };
   }
   for entry in fresh.types {
     out = Helpers { ...out, types: out.types.append(HelperType { ...entry, row: h.rows.len() + entry.row }) };
@@ -3619,14 +3619,14 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     let k = ssasem.type_key(rec.ty);
     if (!seen.has(k)) {
       out = append_helpers(out, rec.ty, f, done, structs);
-      grown = grown.added(k);
+      grown = util.grown(grown, k);
     }
   }
   for e in f.enums {
     let k = ssasem.type_key(e.ty);
     if (!seen.has(k)) {
       out = append_helpers(out, e.ty, f, done, structs);
-      grown = grown.added(k);
+      grown = util.grown(grown, k);
     }
   }
   for v in boxed_columns(sc.maps) {

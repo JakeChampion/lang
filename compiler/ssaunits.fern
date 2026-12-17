@@ -302,7 +302,7 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
         for row in call_rows(keys[i], funcs[i], plans[i], at[i], written[i], table, tix) {
           if (!has_row_at(table, tix, row.callee, row.param, row.field)) {
             table = table.append(row);
-            tix = tix.added(row.callee);
+            tix = util.grown(tix, row.callee);
             changed = true;
             let at = kix.find(row.callee);
             if (at >= 0) {
@@ -318,7 +318,7 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
   for row in dispatched_rows(funcs, plans, table, tix) {
     if (!has_row_at(table, tix, row.callee, row.param, row.field)) {
       table = table.append(row);
-      tix = tix.added(row.callee);
+      tix = util.grown(tix, row.callee);
     }
   }
   return GrowTable { rows: table, by_callee: tix };
@@ -1505,7 +1505,7 @@ struct CellDemands { writes: WriteRows, pending: WriteQueue }
 function demanded_cells(cells: string[], stores: CellWriters, own out: WriteRows, own pending: WriteQueue): CellDemands {
   for cell in cells {
     if (!out.cells.has(cell)) {
-      out = WriteRows { ...out, cells: out.cells.added(cell) };
+      out = WriteRows { ...out, cells: util.grown(out.cells, cell) };
       let row = stores.types.chain(cell);
       while (row >= 0) {
         if (stores.types.names[row] == cell) {
@@ -1559,7 +1559,7 @@ pub function write_rows(keys: string[], funcs: ssasem.Func[]): WriteRows {
     let changed = row < 0 && count_true(flags) > 0 || row >= 0 && count_true(flags) > count_true(out.params[row]);
     if (changed) {
       if (row < 0) {
-        out = WriteRows { ...out, rows: out.rows.added(keys[i]), params: out.params.append(flags) };
+        out = WriteRows { ...out, rows: util.grown(out.rows, keys[i]), params: out.params.append(flags) };
       } else {
         out = WriteRows { ...out, params: out.params.with(row, flags) };
       }
@@ -1570,7 +1570,7 @@ pub function write_rows(keys: string[], funcs: ssasem.Func[]): WriteRows {
     for name in written_returns(reach, return_types, keys) {
       let callee = index.find(name);
       if (callee >= 0 && !out.results.has(name)) {
-        out = WriteRows { ...out, results: out.results.added(name) };
+        out = WriteRows { ...out, results: util.grown(out.results, name) };
         pending = queue_write(pending, callee);
       }
     }
@@ -3274,7 +3274,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   }
   let defs = ssa.inst_defs(f.graph);
   let owned = owned_values(f, modes, defs, analysis);
-  let reachable = ssadeps.reachable_blocks(f.graph);
+  let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced);
   owned = units.owned;
@@ -4644,7 +4644,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   } else {
     analysis = p.unit_analysis;
   }
-  let reachable = ssadeps.reachable_blocks(f.graph);
+  let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let idx = replay_index(f, p, analysis.flow);
   let ids = identity_roots(defs);
   let count = 0;

@@ -199,7 +199,7 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
     if (semrecords.find_named_enum(s.seen_enums, s.seen_enum_names, name, e.ty) >= 0) {
       continue;
     }
-    s = Scan { ...s, seen_enums: s.seen_enums.append(e), seen_enum_names: s.seen_enum_names.added(name) };
+    s = Scan { ...s, seen_enums: s.seen_enums.append(e), seen_enum_names: util.grown(s.seen_enum_names, name) };
     for v in e.variants {
       for fl in v.fields {
         s = nested(s, fl.ty, false, why);
@@ -267,7 +267,7 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
       }
       let key = ssasem.type_key(r.ty);
       if (s.index.find(key) < 0) {
-        s = Scan { ...s, keys: s.keys.append(key), recs: s.recs.append(r), bad: s.bad.append(false), why: s.why.append(""), index: s.index.added(key) };
+        s = Scan { ...s, keys: s.keys.append(key), recs: s.recs.append(r), bad: s.bad.append(false), why: s.why.append(""), index: util.grown(s.index, key) };
       }
     }
     if (live[i]) {

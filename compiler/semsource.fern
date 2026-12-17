@@ -820,7 +820,7 @@ function carried(s: State, owner: string): CarriedStructs {
     return memo.rows[at];
   }
   let c = carried_structs(s, owner);
-  s.carried.set(CarriedMemo { owners: memo.owners.added(owner), rows: memo.rows.append(c) });
+  s.carried.set(CarriedMemo { owners: util.grown(memo.owners, owner), rows: memo.rows.append(c) });
   return c;
 }
 
@@ -4512,14 +4512,14 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   if (semtypes.lends_array(s.values[v.id], expected)) {
     return define(s, ssasem.array_lend(), [v.id], 0, "", expected);
   }
-  if (ssasem.is_view(expected) && ssasem.is_string(s.values[v.id])) {
-    return define(s, ssasem.str_as(), [v.id], 0, "", expected);
-  }
   if (ssasem.lends_handle(s.values[v.id], expected)) {
     return define(s, ssasem.cast(), [v.id], 0, "", expected);
   }
-  if (ssasem.is_view(typeinfo.array_elem(expected)) && ssasem.is_string_array(s.values[v.id])) {
+  if (semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => option_variants(s, t))) {
     return define(s, ssasem.str_as(), [v.id], 0, "", expected);
+  }
+  if (semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => lent_variants(s, t))) {
+    return rebuilt(v, expected, []);
   }
   if (typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "")) {
     return define(s, ssasem.dyn_up(), [v.id], 0, "", expected);
@@ -6994,6 +6994,132 @@ function declared_variants(s: State, whole: typeinfo.Type): semrecords.Variant[]
   return declared_layout(s, whole, union_layout(s, typeinfo.union_name(whole)));
 }
 
+// The variants of an Option or a Result, whose value a retag lends.
+function option_variants(s: State, t: typeinfo.Type): semrecords.Variant[] {
+  if (union_layout(s, typeinfo.union_name(t)) != semrecords.layout_option()) {
+    return [];
+  }
+  return builtin_variants(t);
+}
+
+// The variants of an Option, a Result or an instance of a generic enum, by
+// the names of the generic enum. Each instance has its own shape tags, so a
+// lend of an instance builds a value of the other instance.
+function lent_variants(s: State, t: typeinfo.Type): semrecords.Variant[] {
+  if (union_layout(s, typeinfo.union_name(t)) == semrecords.layout_option()) {
+    return builtin_variants(t);
+  }
+  let origin = typeinfo.union_name(enum_origin(t, s));
+  let none: semrecords.Variant[] = [];
+  if (origin == typeinfo.union_name(t) || union_layout(s, typeinfo.union_name(t)) != semrecords.layout_variant()) {
+    return none;
+  }
+  let Some(sig) = checker.union_sig(s.scope, origin) else {
+    return none;
+  };
+  let variants = declared_variants(s, t);
+  if (sig.variants.len() != variants.len()) {
+    return none;
+  }
+  let out: semrecords.Variant[] = [];
+  for i in 0..variants.len() {
+    out = out.append(semrecords.Variant { ...variants[i], name: origin + "." + sig.variants[i] });
+  }
+  return out;
+}
+
+// rebuilt lends v as a value of type expected that a retag cannot give: a
+// tuple or an enum instance that holds a lent instance of a generic enum.
+// seen holds the lends that enclose this one. A lend that encloses itself, of
+// a recursive enum, is refused.
+function rebuilt(v: Value, expected: typeinfo.Type, seen: string[]): Value {
+  let s = v.s;
+  let from = s.values[v.id];
+  let pair = typeinfo.spelling(from) + " " + typeinfo.spelling(expected);
+  if (util.index_of_str(seen, pair) >= 0) {
+    return refused(s, "lent type of a recursive enum: " + typeinfo.spelling(from) + " to " + typeinfo.spelling(expected));
+  }
+  if let typeinfo.TypeTuple(a) = from {
+    if let typeinfo.TypeTuple(b) = expected {
+      return rebuilt_tuple(v, a.elements, b.elements, expected, seen.append(pair));
+    }
+  }
+  let layout = union_layout(s, typeinfo.union_name(from));
+  if (layout != union_layout(s, typeinfo.union_name(expected)) || layout != semrecords.layout_variant() && layout != semrecords.layout_option()) {
+    return refused(s, "lent type: " + typeinfo.spelling(from) + " to " + typeinfo.spelling(expected));
+  }
+  return rebuilt_variants(v, expected, layout, seen.append(pair));
+}
+
+// lent_part lends a part of a rebuilt value.
+function lent_part(v: Value, expected: typeinfo.Type, seen: string[]): Value {
+  let from = v.s.values[v.id];
+  if (!semrecords.lends_text(from, expected, (t: typeinfo.Type) => option_variants(v.s, t)) && semrecords.lends_text(from, expected, (t: typeinfo.Type) => lent_variants(v.s, t))) {
+    return rebuilt(v, expected, seen);
+  }
+  return widen(v, expected);
+}
+
+function rebuilt_tuple(v: Value, from: typeinfo.Type[], to: typeinfo.Type[], expected: typeinfo.Type, seen: string[]): Value {
+  let s = v.s;
+  let ids: i32[] = [];
+  for i in 0..from.len() {
+    let part = lent_part(kept_view(unaliased_view(define(s, ssasem.tuple_get(), [v.id], i, "", from[i]))), to[i], seen);
+    s = part.s;
+    if (!s.ok) {
+      return part;
+    }
+    ids = ids.append(part.id);
+  }
+  return define(s, ssasem.tuple_new(), ids, 0, "", expected);
+}
+
+// Each variant but the last has a test. The values of the arms meet at a phi.
+function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: i32, seen: string[]): Value {
+  let s = v.s;
+  let source = declared_variants(s, s.values[v.id]);
+  let dest = declared_variants(s, expected);
+  let join = s.next_block;
+  s = State { ...s, next_block: join + 1 };
+  let ends: i32[] = [];
+  let values: i32[] = [];
+  for i in 0..source.len() {
+    let last = i + 1 == source.len();
+    let pred = s.cur.id;
+    let next = s.next_block;
+    if (!last) {
+      s = State { ...s, next_block: next + 2 };
+      let test = define(s, ssasem.variant_is(), [v.id], 0, source[i].name, typeinfo.t_bool());
+      s = open(terminate(test.s, ssa.t_brif(test.id, next, next + 1)), next, [pred]);
+    }
+    let arm = rebuilt_arm(s, v.id, source[i], dest[i], expected, layout, seen);
+    if (!arm.s.ok) {
+      return arm;
+    }
+    ends = ends.append(arm.s.cur.id);
+    values = values.append(arm.id);
+    s = terminate(arm.s, ssa.t_br(join));
+    if (!last) {
+      s = open(s, next + 1, [pred]);
+    }
+  }
+  return define(open(s, join, ends), ssa.PHI, values, 0, "", expected);
+}
+
+function rebuilt_arm(s: State, base: i32, from: semrecords.Variant, to: semrecords.Variant, expected: typeinfo.Type, layout: i32, seen: string[]): Value {
+  let types = field_types(from.fields);
+  let ids: i32[] = [];
+  for k in 0..types.len() {
+    let part = lent_part(kept_view(unaliased_view(payload_read(s, base, types, k, from.name, layout))), to.fields[k].ty, seen);
+    s = part.s;
+    if (!s.ok) {
+      return part;
+    }
+    ids = ids.append(part.id);
+  }
+  return variant_built(s, ids, field_types(to.fields), to.name, expected, layout);
+}
+
 function field_types(fields: semrecords.Field[]): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   for fl in fields {
@@ -7965,7 +8091,7 @@ struct Kept { handed: i64, stored: i64 }
 function handers_with(own h: Handers, key: string, k: Kept): Handers {
   let at = h.keys.find(key);
   if (at < 0) {
-    h = Handers { ...h, keys: h.keys.added(key), masks: h.masks.append(k.handed), stores: h.stores.append(k.stored) };
+    h = Handers { ...h, keys: util.grown(h.keys, key), masks: h.masks.append(k.handed), stores: h.stores.append(k.stored) };
   } else {
     h = Handers { ...h, masks: h.masks.with(at, h.masks[at] | k.handed), stores: h.stores.with(at, h.stores[at] | k.stored) };
   }
@@ -7978,7 +8104,7 @@ function handers_with(own h: Handers, key: string, k: Kept): Handers {
   }
   let mat = h.methods.find(m);
   if (mat < 0) {
-    return Handers { ...h, methods: h.methods.added(m), method_masks: h.method_masks.append(k.handed), method_stores: h.method_stores.append(k.stored) };
+    return Handers { ...h, methods: util.grown(h.methods, m), method_masks: h.method_masks.append(k.handed), method_stores: h.method_stores.append(k.stored) };
   }
   h = Handers { ...h, method_masks: h.method_masks.with(mat, h.method_masks[mat] | k.handed) };
   return Handers { ...h, method_stores: h.method_stores.with(mat, h.method_stores[mat] | k.stored) };
@@ -7987,7 +8113,7 @@ function handers_with(own h: Handers, key: string, k: Kept): Handers {
 function statics_with(own h: Handers, name: string, k: Kept): Handers {
   let at = h.static_names.find(name);
   if (at < 0) {
-    return Handers { ...h, static_names: h.static_names.added(name), static_masks: h.static_masks.append(k.handed), static_stores: h.static_stores.append(k.stored) };
+    return Handers { ...h, static_names: util.grown(h.static_names, name), static_masks: h.static_masks.append(k.handed), static_stores: h.static_stores.append(k.stored) };
   }
   h = Handers { ...h, static_masks: h.static_masks.with(at, h.static_masks[at] | k.handed) };
   return Handers { ...h, static_stores: h.static_stores.with(at, h.static_stores[at] | k.stored) };
@@ -8280,7 +8406,7 @@ function hands_back(body: FlowBody, known: Handers): Kept {
       let held = reach(b.value, c, known);
       let at = c.find(b.name);
       if (at < 0 && held != 0) {
-        c = Carried { ...c, locals: c.locals.added(b.name), sets: c.sets.append(held) };
+        c = Carried { ...c, locals: util.grown(c.locals, b.name), sets: c.sets.append(held) };
         grew = true;
       } else if (at >= 0 && (c.sets[at] | held) != c.sets[at]) {
         c = Carried { ...c, sets: c.sets.with(at, c.sets[at] | held) };
