@@ -1,0 +1,11 @@
+// A literal local must fit the integer type that a typed branch beside it
+// gives, in a value `if` or `match`.
+function main(): void {
+  let c = true;
+  let x = 300;
+  let y: u8 = 2;
+  let r = if (c) { x } else { y };
+  let k = 70000;
+  let w: u16 = 2;
+  let m = match (c) { true => w, false => k };
+}

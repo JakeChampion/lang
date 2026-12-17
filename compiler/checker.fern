@@ -49992,7 +49992,7 @@ function lit_open_arg_read(e: ast.Expr, s: Scope): boolean {
 }
 
 // lit_value_arms is lit_arms over the body of a value block. A typed branch
-// value gives its type to a value that a match binds to an open argument.
+// value gives its type to an open branch value.
 function lit_value_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (i32, i32[], LitInfer) {
   let fresh = lit_sib_fresh(st);
   let (n, ids, out) = lit_arms(body, s, [], fresh);
@@ -50018,11 +50018,14 @@ function lit_sib_restore(st: LitInfer, outer: LitInfer): LitInfer {
   return LitInfer { ...st, sib_open: outer.sib_open, sib_tails: outer.sib_tails, sib_scopes: outer.sib_scopes };
 }
 
-// lit_note_tail notes a value e of a branch value block: whether a match binds
-// it to an open argument, or else e as a value that can give the type.
+// lit_note_tail notes a value e of a branch value block: whether it is open,
+// as a local of open literals or a value that a match binds to an open
+// argument, or else e as a value that can give the type.
 function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprIdent(_) = e {
-    if (lit_open_arg_id(check_expr(e, s)) >= 0) {
+    let t = check_expr(e, s);
+    let k = lit_id(t);
+    if (lit_open_arg_id(t) >= 0 || k >= 0 && st.width[lit_find(st, k)] == LIT_OPEN_WIDTH) {
       return LitInfer { ...st, sib_open: true };
     }
   }
