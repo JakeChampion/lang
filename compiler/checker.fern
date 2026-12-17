@@ -49705,13 +49705,37 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
 
 // lit_open_part_fill fills open struct local k with part. When a type
 // argument that only a literal gives stays open, the fill waits for a later
-// use, and the end of the body gives that argument its default type.
+// use, and the end of the body gives that argument its default type. A type
+// argument that an earlier use gave keeps its type.
 function lit_open_part_fill(st: LitInfer, k: i32, part: typeinfo.Type): LitInfer {
   let filled = lit_open_fill(st, k, part);
   if (is_unknown(filled.ofills[k])) {
-    return LitInfer { ...filled, oparts: filled.oparts.with(k, part) };
+    return LitInfer { ...filled, oparts: filled.oparts.with(k, open_parts_with(filled.oparts[k], part)) };
   }
   return filled;
+}
+
+// open_parts_with is the struct type have with each open type argument that
+// part gives.
+function open_parts_with(have: typeinfo.Type, part: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeStruct(h) = have else {
+    return part;
+  };
+  let typeinfo.TypeStruct(p) = part else {
+    return have;
+  };
+  if (h.name != p.name || h.args.len() != p.args.len()) {
+    return have;
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..h.args.len() {
+    if (unbound_enum_argument(h.args[i]) && !holds_open_part(p.args[i])) {
+      args = args.append(p.args[i]);
+    } else {
+      args = args.append(h.args[i]);
+    }
+  }
+  return t_struct_g(h.name, args);
 }
 
 // lit_open_part is the open entry and the type, with its open arguments, of an
