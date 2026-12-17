@@ -7949,10 +7949,6 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
   emit = form;
 
-  if (eprint_findings(st, parse_findings(merged), entry_path, b.files, b.maps)) {
-    return 1;
-  }
-
   if (eprint_findings(st, errors_of(flatten.handler_serve_diags(b.entry, target)), entry_path, b.files, b.maps)) {
     return 1;
   }
