@@ -536,6 +536,43 @@ func TestSelfHostArgumentStopAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A body with no "{" stops its statement, and a nested function syncs to the
+// end of its statement, not to the next top-level declaration.
+func TestSelfHostMissingBodyOpenAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function each(n: i32, f: (i32) => i32): i32 { return f(n); }\nfunction outer(): i32 {\n    let seen: i32 = 0;\n    function visit(x: i32): i32\n        seen = seen * 10 + x;\n        return seen;\n    }\n    each(3, visit);\n    return seen;\n}\nfunction main(): void { }\n",
+		"enum E { Aa(i32), Bb(i32), Cc }\nfunction f(e: E): i32 {\n    let Aa(x) | Bb(x) = e else return 15; };\n    return x;\n}\nfunction main(): void { }\n",
+		"function f(d: boolean): i32 {\n  let n: i32[] = if (d) { [3] } else [1] };\n  return n[0];\n}\nfunction main(): void { }\n",
+		"function main(): void {\n  function inner(x: i32): ) { return x; }\n  let y = 1;\n  let z = ;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault in a receiver clause or in the type of an impl stops the
+// declaration with no second fault at the same token.
+func TestSelfHostDeclarationHeadStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct Opt[T] { v: T }\nfunction (o: Opt[T]]) get(): T { return o.v; }\nfunction main(): void { }\n",
+		"import \"core/convert\";\nenum A { Wrapped(i32) }\nstruct B { }\nimpl convert.FromB] for A { function from(b: B): A { return A.Wrapped(7); } }\nfunction main(): void { }\n",
+		"function (xs: T[) has(v: T): boolean { return true; }\nfunction main(): void { }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault in an unsafe value block or in the iterable of a for loop stops the
+// statement, and a struct literal fault in parentheses gives one finding.
+func TestSelfHostExpressionStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function f(bs: u8[]): i32 {\n    return (unsafe { string_from_bytes_uncheckedbs) }).len();\n}\nfunction main(): void { }\n",
+		"function main(): void {\n  for (c, d) in [(250, 0.1) {\n    let z: i32 = c;\n  }\n}\n",
+		"struct Point { x: i32, y: i32 }\nfunction main(): void {\n  let a = (Point { x, y });\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {
