@@ -330,6 +330,43 @@ func TestSelfHostPayloadPatternAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+func TestSelfHostTupleElementAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let (i32, b) = (1, 2);\n  return b;\n}\n",
+		"function main(): i32 {\n  let (a, +) = (1, 2);\n  return a;\n}\n",
+		"function main(): i32 {\n  let (a, (b, +)) = (1, (2, 3));\n  return a;\n}\n",
+		"function main(): i32 {\n  let (a, i32) = (1, 2) else { return 0; };\n  return a;\n}\n",
+		"function f(t: (i32, i32)): i32 {\n  return match (t) { (i32, b) => b, _ => 0 };\n}\nfunction main(): i32 { return f((1, 2)); }\n",
+		"function main(): i32 {\n  let t = (1, 2);\n  if let (i32, b) = t { return b; }\n  return 0;\n}\n",
+		"function main(): i32 {\n  let t = (1, 2);\n  return match (t) { (a, (i32)) => a, _ => 0 };\n}\n",
+		"function f((i32, b): (i32, i32)): i32 { return b; }\nfunction main(): i32 { return f((1, 2)); }\n",
+		"function main(): i32 {\n  let (1, b) = (1, 2);\n  return b;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+func TestSelfHostLetPatternStartAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let i32 = 3;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let = 3;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let + = 3;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let match = 3;\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+func TestSelfHostLambdaArrowAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let lam = (x: i32): i32 > { return x; };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let lam = (x: i32): i32 { return x; };\n  return lam(1);\n}\n",
+		"function main(): i32 {\n  let lam = (): i32 7;\n  return lam();\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {

@@ -967,7 +967,6 @@ function missing_fault(what: string): ast.Fault {
     "= in let" => "expected \"=\" after the name in this declaration",
     "`in` in for" => "expected \"in\" after the `for` pattern",
     "for name" => "expected a name or a pattern after \"for\"",
-    "binding name" => "expected a name to bind",
     "{ in lambda body" => "expected \"{\" to open the lambda body",
     "{ in branch body" => "expected \"{\" to open the branch body",
     "field name in struct lit" => "expected a field name in this struct literal",
@@ -2004,8 +2003,10 @@ function parse_arrow_lambda(p: Par, once: boolean): (ast.Expr, Par) {
       lam_fn_ptys = r_ptys;
     }
   }
-  if (p.peek_punct() == "=>") {
-    p = p.advance();
+  let arrow_errs = p.type_errs.len();
+  p = p.expect("=>");
+  if (p.type_errs.len() > arrow_errs) {
+    return (astbuild.e_unknown_at(ast.fault_mark(REPORTED), p.peek_line(), p.peek_col()), p);
   }
   let body: ast.Stmt[] = [];
   if (p.peek_punct() == "{") {
@@ -3362,7 +3363,7 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
       lits = lits.append(le_expr);
       pats = pats.append(astbuild.p_wildcard());
     } else {
-      return (none, [], [], no_pats, p);
+      return (none, [], [], no_pats, p.refused_type("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(p.peek())));
     }
     if (p.peek_punct() == ",") {
       p = p.advance();
@@ -3374,6 +3375,13 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
     return (none, [], [], no_pats, p.expect(")"));
   }
   return (elem_kinds, binds, lits, pats, p.expect(")"));
+}
+
+// Whether the tuple pattern at p holds a token that cannot start an
+// element. The returned parser holds the fault, at that token.
+function bad_tuple_element(p: Par): (boolean, Par) {
+  let (_, _, _, _, after) = parse_tuple_arm_pattern(p);
+  return (after.stuck_since(p.type_errs.len()), after);
 }
 
 function tuple_elem_pattern(prefix: string, n: i32): ast.Destr {
@@ -6227,6 +6235,10 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     let (tddestr, tdcount, tdok, tdp) = parse_destructure_names(p);
     p = tdp;
     if (!tdok) {
+      let (bad, bad_p) = bad_tuple_element(tuple_start);
+      if (bad) {
+        return (s_unknown(bad_p, ast.fault_mark(REPORTED)), sync_to_stmt(bad_p, tuple_start.pos));
+      }
       if (let_else_ahead(pattern_start)) {
         return parse_let_tuple_else(pattern_start, vline, vcol);
       }
@@ -6262,7 +6274,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
   }
   let name = p.peek_ident();
   if (name.len() == 0) {
-    return (s_unknown(p, missing_fault("binding name")), p);
+    return (unreported(p, parse_fault("expected a match arm pattern (a variant, a literal, or `_`), got " + tok_desc(p.peek()))), p);
   }
   let le_pat_start = p;
   p = p.advance();
@@ -7736,7 +7748,10 @@ function parse_pattern_param(p: Par): (ast.ParamDecl, ParamDestr, Par) {
     let (tdestr, names_count, names_ok, names_p) = parse_destructure_names(p);
     p = names_p;
     if (!names_ok) {
-      let refused = tuple_start.refused_type(refutable_tuple_message(tuple_start, "parameter"));
+      let (bad, refused) = bad_tuple_element(tuple_start);
+      if (!bad) {
+        refused = tuple_start.refused_type(refutable_tuple_message(tuple_start, "parameter"));
+      }
       let recovered = tuple_start.advance().skip_to_close(")");
       p = Par { ...recovered, type_errs: refused.type_errs };
       pattern = ast.tuple_destr(["__invalid_pattern"]);
