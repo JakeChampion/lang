@@ -19,16 +19,16 @@ func TestUnsafeIntrinsicsMatchSelfHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading %s: %v", path, err)
 	}
-	m := regexp.MustCompile(`(?s)function unsafe_intrinsics\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(string(b))
+	m := regexp.MustCompile(`(?s)\nconst UNSAFE_INTRINSICS: string\[\] = \[(.*?)\n\];`).FindStringSubmatch(string(b))
 	if m == nil {
-		t.Fatalf("%s no longer defines unsafe_intrinsics() as one array literal", path)
+		t.Fatalf("%s no longer defines UNSAFE_INTRINSICS as one array literal", path)
 	}
 	selfHost := map[string]bool{}
 	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
 		selfHost[q[1]] = true
 	}
 	if len(selfHost) == 0 {
-		t.Fatalf("the unsafe_intrinsics() literal in %s holds no names", path)
+		t.Fatalf("the UNSAFE_INTRINSICS literal in %s holds no names", path)
 	}
 	var onlyGo, onlySelfHost []string
 	for name := range UnsafeIntrinsics {

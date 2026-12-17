@@ -150,10 +150,15 @@ connections that do not open a session, the app shows
 or reports an error, the app does not connect again.
 `again.fern` has this policy, and `again_test.fern` checks it.
 
+The app connects again with its kept key. A host that started again must
+know that key: the host for macOS keeps it in the Keychain, and the host
+for Linux keeps it in the file of its last argument (`CLIENTS`). A host
+for Linux with no file knows no client after it starts. The app must
+then pair again, and it does that when its invite has a secret that the
+host accepts.
+
 ## Limits
 
-- The host for Linux keeps the keys of its clients in memory only. After
-  it starts again, the app must pair again.
 - The app has no middle button. In the touch mode, one finger that moves
   more than 16 pixels always holds the primary button down.
 - In the touch mode, the view does not follow a drag to the edge of the
@@ -179,7 +184,8 @@ the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
 starts the app five times. The first four starts are with the wrong key
 of a host, with a pairing, with the kept key, and with no host. In the
 fifth start, the host stops and starts again in the middle of the
-session. For the fourth start, the check runs
+session. That host keeps the keys of its clients in a file. The check
+makes sure that the app connects again with no pairing. For the fourth start, the check runs
 `beacon.fern` in the emulator, because multicast does not cross the link
 from the emulator to the runner. The beacon announces the host of the
 runner at 10.0.2.2. The third start is in the trackpad mode, and the check
