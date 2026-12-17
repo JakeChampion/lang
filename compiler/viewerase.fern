@@ -180,5 +180,5 @@ pub function erase_view_module(mod: parser.Module): parser.Module {
   for td in mod.trait_decls {
     tdecls = tdecls.append(parser.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
   }
-  return parser.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, top_stmts: erase_view_body(mod.top_stmts), impls: impls, trait_reqs: reqs, trait_decls: tdecls };
+  return parser.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls };
 }

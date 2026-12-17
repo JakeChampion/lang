@@ -730,7 +730,7 @@ representative subset splits it three ways:
 
 | Reason | Count | What it is | Status |
 |---|---|---|---|
-| `no-funcs` | 39 | SCRIPT-shaped source — top-level statements, no `main`, so nothing for `_start` to `call`. The gate's `funcs.len() == 0` arm fires before the `has_main` one. | **CLOSED** — `asmcore.synth_script_main` desugars it to `function main(): i32 { … }` (guarded by `TestSelfHostScriptMainIRX86_64`) |
+| `no-funcs` | 39 | SCRIPT-shaped source — top-level statements, no `main`, so nothing for `_start` to `call`. The gate's `funcs.len() == 0` arm fires before the `has_main` one. | **CLOSED** — #20401 retired the script shape. A statement outside a function is a P001. |
 | `ineligible-fn` | 105 | Builtin METHODS the AST emitter intercepts and the IR path did not lower. | **CLOSED.** Landed: `is_zero`/`is_positive`/`is_negative`/`is_even`/`is_odd` (#5659), `abs`/`sign` (#5661), `xs.sum`/`product` (#5664), `n.pow` (#5666), `xs.index_of`/`contains` (#5667), `is_empty` (#5669), `s.first_byte`/`last_byte` (#5671), `args_count` (desugared to `args().len()`), `arg_at` (a real op, kind 210 — the `args()[i]` desugar was rejected because it would allocate all of argv per loop iteration, O(1)→O(n); the register backends call a new rc-headered `__fern_arg_at_rc`, wasm a new `$__fern_arg_at` sharing the wasi args imports), `xs.min`/`max` (the `len==0` branch + the Option box moved INTO Fern-source helpers — `asmcore.rt_src_arr_i32_min_max_opt` — so the call site is a plain `call_direct` like `sum`; the helper's composite return type is registered for the scrutinee resolvers via `irlower.builtin_arr_opt_ret_type`, since `opt_ret_fns_of` cannot see a runtime helper). **No `ineligible-fn` items remain** *of the builtin-method kind listed here* — every builtin the AST emitter intercepts now lowers on the IR path. This does NOT mean the category is empty: 17 subtests still decline on non-builtin grounds — see "`ineligible-fn` is NOT closed" below. |
 | `over-budget` | 4 | `import "std/array"` and friends push the merged module past the 512-function budget. Same gate as the whole-compiler bundle, reached by ordinary programs. | **IN PROGRESS.** `asm_load_run`'s default merged path now routes an over-budget-but-eligible program (`512 < merged funcs < 1500`) through a per-module IR concat instead of the AST emitter (`emit_per_module_concat` + `prune_to_reachable`, #5676; guarded by `TestSelfHostOverBudgetPerModuleIR`). The `< 1500` bound keeps the whole-compiler self-compile out (single-process concat of ~2040 funcs OOMs the arena). Remaining: `asm_ir_run`'s AST fallback (single-module — the concat's per-module split does not map) and lifting the budget for the whole-compiler bundle itself (needs the batched file-based per-module emit — slice 2). **`asm_modload_run` now has the concat too** (#5699 / #5704), with both predicted hazards resolved and three more that only showed up once a real program went through it. What landed:
 
@@ -1447,14 +1447,11 @@ test data hides that; the cases are asymmetric on purpose. The wasm AST path is
 left as it was — silently wrong — since #3457 deletes it; the IR path is the one
 that has to be right.
 
-Also worth recording, because it bears on whether script support should survive
-at all: **the native compiler rejects script-shaped source** (`fern -interp` on
-`return 42;` gives `P001: expected "function"`). Top-level statements parse only
-in the self-host parser, so this is an existing native/self-host divergence
-(#4451). The desugar preserves the self-host behaviour rather than regressing it
-while the emitter is retired; whether to instead retire the script shape and
-converge on the native surface is a separate roadmap call, deliberately not made
-here.
+The native compiler refused script-shaped source (`fern -interp` on
+`return 42;` gave `P001: expected "function"`), and the self-host parser
+accepted it. #20401 retired the script shape. The two front ends now give the
+same P001 for a statement outside a function, and `synth_script_main` is
+deleted.
 
 ## The AST-emitter call graph (what must go, and what blocks each)
 

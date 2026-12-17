@@ -1,0 +1,2 @@
+main.fern:2:20: error[P001]:
+expected ";", got "."

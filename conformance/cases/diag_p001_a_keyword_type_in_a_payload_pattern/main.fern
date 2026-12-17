@@ -1,0 +1,10 @@
+function f(o: Option[i32]): i32 {
+  return match (o) {
+    Some(i32) => 1,
+    _ => 0,
+  };
+}
+
+function main(): i32 {
+  return f(None);
+}

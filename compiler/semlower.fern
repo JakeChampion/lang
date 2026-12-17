@@ -943,7 +943,7 @@ function first_name(mod: parser.Module): string {
 }
 
 pub function gated_module(mod: parser.Module): parser.Module {
-  return returninfer.infer_ret_types_module(ircore.script_normalized(mod));
+  return returninfer.infer_ret_types_module(mod);
 }
 
 // `annotated` is the typed module of the checker.
@@ -970,7 +970,7 @@ function is_wasm(target: string): boolean {
 }
 
 function wasm_gated(typed: parser.Module): parser.Module {
-  return lift.lift_lambdas_typed(ircore.script_normalized(ircore.scale_f64_maps_module(typed)));
+  return lift.lift_lambdas_typed(ircore.scale_f64_maps_module(typed));
 }
 
 function substitution_of(im: parser.Module, opts: semsource.BuildOpts): ircore.Sub {
