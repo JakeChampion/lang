@@ -28,14 +28,7 @@ pub function desugar_prepass_module(raw: parser.Module): parser.Module {
     body = rangeloops.desugar_ranges_body(body);
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  let tops = parser.resolve_labels_block(mod.top_stmts, none);
-  if (need_fda) {
-    let no_params: ast.ParamDecl[] = [];
-    let (filled, diags) = defaultargs.fill_stmts(tops, no_params, free);
-    tops = filled;
-  }
-  tops = rangeloops.desugar_ranges_block(tops);
-  return parser.Module { ...mod, funcs: funcs, top_stmts: tops };
+  return parser.Module { ...mod, funcs: funcs };
 }
 
 pub function module_with_builtins(mod: parser.Module): parser.Module {

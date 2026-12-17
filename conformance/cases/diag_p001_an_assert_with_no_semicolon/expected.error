@@ -1,0 +1,2 @@
+main.fern:3:3: error[P001]:
+expected ";", got "assert"

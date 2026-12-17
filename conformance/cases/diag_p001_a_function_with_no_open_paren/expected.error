@@ -1,0 +1,2 @@
+main.fern:1:14: error[P001]:
+expected "(", got ")"

@@ -12467,24 +12467,11 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
   let funcs = funcs_of(mod.funcs, uses, all_variants.decls, mod.impls);
-  if (funcs.first_named("main") >= 0) {
-    let empty_args: Value[] = [];
-    return call_func(heap, "main", empty_args, funcs, all_owners, all_variants);
+  if (funcs.first_named("main") < 0) {
+    return v_err("module has no `main`");
   }
-  let top = interpheap.no_moves();
-  if let Some(u) = uses {
-    top = move_keys(mod.top_stmts, u.keys_of(mod.funcs.len()));
-  }
-  let env = Env { ...new_module_env(heap, funcs, all_owners, all_variants), cells: body_needs_cells(mod.top_stmts), moves: top };
-  for j in 0..mod.top_stmts.len() {
-    env = cellify_captures(env, mod.top_stmts[j], mod.top_stmts);
-    let r = eval_stmt(mod.top_stmts[j], unsafe { share_unchecked(env) });
-    env = r.env;
-    if (r.sig != 0) {
-      return r.ret;
-    }
-  }
-  return v_err("module has no `main` and no top-level `return`");
+  let empty_args: Value[] = [];
+  return call_func(heap, "main", empty_args, funcs, all_owners, all_variants);
 }
 
 pub struct Session { decls: parser.Module, env: Env }
@@ -12496,7 +12483,7 @@ pub function new_session(): Session {
 }
 
 // The module that the interpreter runs, and the facts for the last-use keys
-// of each of its functions and then of its top-level statements.
+// of each of its functions.
 function lowered(raw: parser.Module): (parser.Module, Option[checker.InterpLastUses]) {
   let typed = checker.annotate_module(raw);
   let funcs: ast.FuncDecl[] = [];

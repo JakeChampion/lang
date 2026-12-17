@@ -1,0 +1,9 @@
+// The parse error comes first. The missing member `hex.nope` gives no
+// finding while the program does not parse.
+import "std/hex";
+
+function main(): i32 {
+  let y = hex.nope(1);
+  let x = (1));
+  return x;
+}
