@@ -799,11 +799,11 @@ func mapped {
     v1 = param 1
     v2 = array_new
     v3 = const_int 0
+    v6 = length v0
     br b1
   b1:
     v4 = phi v2 v10
     v5 = phi v3 v12
-    v6 = length v0
     v7 = binary < v5 v6
     brif v7 b2 b4
   b2:
@@ -3836,11 +3836,11 @@ func map_to$i32$string {
     v1 = param 1
     v2 = array_new
     v3 = const_int 0
+    v6 = length v0
     br b1
   b1:
     v4 = phi v2 v10
     v5 = phi v3 v12
-    v6 = length v0
     v7 = binary < v5 v6
     brif v7 b2 b4
   b2:
