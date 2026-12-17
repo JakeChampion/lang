@@ -1430,6 +1430,44 @@ func TestOpenCallJoinInAGenericArgumentTakesItsSiblingType(t *testing.T) {
 	}
 }
 
+// A store is a use of each literal part of a composite local at the type
+// that the value gives that part. A literal part of the value leaves the part
+// a literal (#20472).
+func TestStoreFixesTheLiteralPartOfALocal(t *testing.T) {
+	const decls = openPairDecls + "struct Box[B] { b: B } enum Op[T] { Nil, Has(T) } " +
+		"function (o: Op[T]) or(d: T): T { return match (o) { Op.Has(x) => x, Op.Nil => d }; } "
+	for _, src := range []string{
+		`let n: i64 = 5; let m: u8 = 1; let p = Pair { a: Some(n), b: 2 }; p = Pair { a: Some(n), b: m }; print(p.b);`,
+		`let n: i64 = 5; let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: Some(n), b: m }; print(p.b);`,
+		`let n: i64 = 5; let m: u8 = 1; let p = Pair { a: Some(n), b: 2 }; p = Pair { a: Some(n), b: m }; let q: u8 = p.b; print(q);`,
+		`let m: i64 = 5000000000; let p = Box { b: 2 }; if (m > 2) { p = Box { b: m }; } print(p.b);`,
+		`let m: i64 = 5000000000; let p = Box { b: Box { b: 2 } }; p = Box { b: Box { b: m } }; print(p.b.b);`,
+		`let m: i64 = 5000000000; let t = (true, (2, 3)); t = (false, (m, 4)); print(t.1.0);`,
+		`let m: i64 = 5000000000; let o = Op.Has(2); o = Op.Has(m); print(o.or(0));`,
+		`let m: i64 = 5000000000; let a = [1, 2]; a = [m]; print(a[0]);`,
+		`let f: f32 = 1.5; let p = Box { b: 2.5 }; p = Box { b: f }; print(p.b);`,
+		`let p = Box { b: 2.5 }; p = Box { b: 3.5 }; let q: f32 = p.b; print(q);`,
+		`let n: i64 = 5; let p = Pair { a: Some(n), b: 2 }; p = Pair { a: Some(n), b: 3 }; let q: u8 = p.b; print(q);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, want string }{
+		{`let n: i64 = 5; let p = Pair { a: Some(n), b: 2 }; p = Pair { a: Some(n), b: 300 }; let q: u8 = p.b; print(q);`, "literal 300 does not fit in u8"},
+		{`let m: i64 = 5; let p = Box { b: 2 }; let q: u8 = p.b; p = Box { b: m }; print(q);`, `field "b": expected u8, got i64`},
+		{`let m: u8 = 1; let k: u16 = 2; let p = Box { b: 2 }; p = Box { b: m }; p = Box { b: k }; print(p.b);`, `field "b": expected u8, got u16`},
+	} {
+		err := checkTwice(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got: %v", tc.src, tc.want, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "E003") {
+			t.Errorf("%s: the store adds an E003: %v", tc.src, err)
+		}
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

@@ -1,0 +1,42 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+struct Box[B] { b: B }
+
+enum Op[T] { Nil, Has(T) }
+
+function (o: Op[T]) or(d: T): T {
+  return match (o) {
+    Op.Has(x) => x,
+    Op.Nil => d,
+  };
+}
+
+function main(): void {
+  let n: i64 = 5000000000;
+  let m: u8 = 200;
+  let p = Pair { a: Some(n), b: 2 };
+  p = Pair { a: Some(n), b: m };
+  print(p.b);
+  let r = Pair { a: None, b: 3 };
+  r = Pair { a: Some(n), b: m };
+  print(r.b);
+  let x = Box { b: 4 };
+  if (n > 1) {
+    x = Box { b: n };
+  }
+  print(x.b);
+  let t = (true, 5);
+  t = (false, n);
+  print(t.1);
+  let o = Op.Has(6);
+  o = Op.Has(n);
+  print(o.or(0));
+  let f: f32 = 1.5;
+  let y = Box { b: 2.5 };
+  y = Box { b: f };
+  print(y.b);
+  let w = Pair { a: Some(n), b: 7 };
+  w = Pair { a: Some(n), b: 8 };
+  let q: u8 = w.b;
+  print(q);
+}

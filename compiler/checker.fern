@@ -54174,7 +54174,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
         return lit_demand(a.value, st.ofills[o], s, st);
       }
     }
-    return lit_demand(a.value, target_type, s, st);
+    return lit_demand(a.value, target_type, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
   }
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if (seed) {
@@ -54192,6 +54192,63 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
+}
+
+// lit_store_fix gives each literal part of the store target have the type that
+// the stored type want gives that part. A store is the first typed use of a part
+// only where want has a settled type.
+function lit_store_fix(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer): LitInfer {
+  let k = lit_id(have);
+  if (k >= 0) {
+    if (settled_type(want)) {
+      return lit_fix(st, [k], want);
+    }
+    return st;
+  }
+  let (name, ids) = lit_struct_of(have);
+  if let typeinfo.TypeStruct(ws) = want {
+    if (name == ws.name && ids.len() == ws.args.len()) {
+      for j in 0..ids.len() {
+        if (ids[j] >= 0) {
+          st = lit_store_fix(lit_marker(ids[j]), ws.args[j], st);
+        }
+      }
+      return st;
+    }
+  }
+  if let typeinfo.TypeTuple(h) = have {
+    if let typeinfo.TypeTuple(w) = want {
+      if (h.elements.len() == w.elements.len()) {
+        for i in 0..h.elements.len() {
+          st = lit_store_fix(h.elements[i], w.elements[i], st);
+        }
+      }
+    }
+  }
+  if let typeinfo.TypeArray(h) = have {
+    if let typeinfo.TypeArray(w) = want {
+      st = lit_store_fix(h.elem, w.elem, st);
+    }
+  }
+  if let typeinfo.TypeUnion(h) = have {
+    if let typeinfo.TypeUnion(w) = want {
+      if (h.name == w.name && h.args.len() == w.args.len()) {
+        for i in 0..h.args.len() {
+          st = lit_store_fix(h.args[i], w.args[i], st);
+        }
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(h) = have {
+    if let typeinfo.TypeStruct(w) = want {
+      if (h.name == w.name && h.args.len() == w.args.len()) {
+        for i in 0..h.args.len() {
+          st = lit_store_fix(h.args[i], w.args[i], st);
+        }
+      }
+    }
+  }
+  return st;
 }
 
 // lit_stored_type is the type that a store of e gives the open local o. A

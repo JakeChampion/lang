@@ -15732,9 +15732,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		c.expectedType = nil
 		c.elemHint = nil
-		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil) {
-			c.linkLitNestedParts(s.lookupVarDecl(id.Name), n.Value, n.P)
-			c.settleLitStore(s.lookupVarDecl(id.Name), n.Value)
+		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil || c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil) {
+			decl := s.lookupVarDecl(id.Name)
+			c.linkLitNestedParts(decl, n.Value, n.P)
+			// A typed part of the value is the first typed use of a literal part.
+			c.fixLitParts(decl, rt, n.P)
+			c.settleLitStore(decl, n.Value)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
@@ -16094,7 +16097,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
-					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
+					// The untyped literal part of a literal local is no type yet.
+					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped || holdsPolymorphicNumeric(et.Args[i]) {
 						continue
 					}
 					sub[tp] = et.Args[i]
