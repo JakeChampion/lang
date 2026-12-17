@@ -306,6 +306,7 @@ an_unannotated_enum_local_with_an_enum_payload       0
 an_unannotated_unit_variant_takes_the_type_of_its_use 0
 an_unannotated_variant_takes_an_array_of_its_enum    0
 an_unannotated_variant_takes_an_enum_instance_payload 0
+an_unused_branch_local_of_an_integer_literal_call_is_a_float 0
 append_on_a_literal_array_local_takes_the_width_of_its_destination 0
 append_on_an_array_literal_takes_the_width_of_its_use 0
 args                                                 0

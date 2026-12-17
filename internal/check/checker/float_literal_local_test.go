@@ -193,6 +193,29 @@ func TestIntegerLiteralStoredToAFloatLiteralLocal(t *testing.T) {
 	}
 }
 
+// A float part of a local that no use settles takes its default when an
+// integer literal gives it, so a generic call of that literal binds a float.
+func TestUnusedFloatPartOfAnIntegerLiteralCall(t *testing.T) {
+	const decls = "function idt[T](t: T): T { return t; }\nstruct Box[T] { v: T }\n"
+	for _, test := range []struct {
+		name, body string
+	}{
+		{"array", "let x = if (true) { idt([2]) } else { [2.5] };"},
+		{"nested array", "let x = if (true) { idt([[2]]) } else { [[2.5]] };"},
+		{"tuple", "let x = if (true) { idt((2, 3)) } else { (2.5, 3) };"},
+		{"payload", "let x = if (true) { idt(Some(2)) } else { Some(2.5) };"},
+		{"struct", "let x = if (true) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };"},
+		{"match", "let x = match (true) { true => idt([2]), _ => [2.5] };"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, decls+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != "" {
+				t.Fatalf("want no codes, got %q: %v", got, err)
+			}
+		})
+	}
+}
+
 func TestLiteralPatternOnAnOpenFloatLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, body, codes string

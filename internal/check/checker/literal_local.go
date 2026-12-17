@@ -1631,7 +1631,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		c.propagateLitLocals(body)
 		var open *litLocal
 		for _, ll := range c.litLocals {
-			if !ll.fixed && (!ll.float || len(ll.onFloatFix) > 0) {
+			if !ll.fixed && (!ll.float || len(ll.onFloatFix) > 0 || c.floatPartHoldsInteger(ll)) {
 				open = ll
 				break
 			}
@@ -1666,6 +1666,25 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litRecvCalls = nil
 	c.litFollowCalls = nil
 	c.litArraySteps = nil
+}
+
+// floatPartHoldsInteger is true when an integer literal gives the float part
+// ll of a composite local, such as the 2 of `idt([2])` beside `[2.5]`. The
+// default of the part makes that literal a float.
+func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
+	path := ll.path
+	if path == nil && ll.arg >= 0 {
+		path = []int{ll.arg}
+	}
+	if ll.decl == nil || ll.decl.Init == nil || path == nil {
+		return false
+	}
+	for _, part := range c.litInitParts(ll.decl.Init, path) {
+		if c.intLiteralTree(part) {
+			return true
+		}
+	}
+	return false
 }
 
 // stampLitArraySteps gives each append or with call on a literal array
