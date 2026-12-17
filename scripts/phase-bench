@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Print the -phase-report table of each fixed compiler workload.
+
+    scripts/phase-bench [--compiler bin/fern] [WORKLOAD...]
+
+The workloads, all of them when none is named:
+
+    hello      a program of 4 lines: the fixed cost of one compile
+    generated  a generated program of 2,000 units, about 50,000 lines
+    self       compiler/fern.fern, the compiler that bootstrap.sh builds
+
+Each compile is to the host target with an output file, so the table
+has every phase from load to write. The first lines give the commit,
+the compiler and the host, which docs/COMPILER-PERFORMANCE.md records
+beside the table. A compile that fails stops the script.
+"""
+
+import argparse
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UNITS = 2000
+
+HELLO = 'function main(): i32 {\n  print("hello");\n  return 0;\n}\n'
+
+UNIT = """struct Point{i} {{ x: i64, y: i64 }}
+
+function point{i}(n: i64): Point{i} {{
+  return Point{i} {{ x: n + {i}, y: n * 2 }};
+}}
+
+function work{i}(n: i64): i64 {{
+  let p = point{i}(n);
+  let total: i64 = 0;
+  for k in 0..8 {{
+    total += p.x * (k as i64) + p.y;
+    if (total > 1000000) {{
+      total = total % 997;
+    }}
+  }}
+  let words: string[] = [];
+  for k in 0..3 {{
+    words = words.append("w{i}-" + k.to_string());
+  }}
+  let text = "";
+  for w in words {{
+    text += w;
+  }}
+  return total + (text.len() as i64);
+}}
+
+"""
+
+
+def generated():
+    parts = [UNIT.format(i=i) for i in range(UNITS)]
+    parts.append("function main(): i32 {\n  let acc: i64 = 0;\n")
+    parts.extend("  acc += work%d(%d);\n" % (i, i % 7) for i in range(UNITS))
+    parts.append("  return (acc % 2) as i32;\n}\n")
+    return "".join(parts)
+
+
+def host_target():
+    system, machine = platform.system(), platform.machine()
+    if system == "Darwin":
+        return "arm64-darwin"
+    if machine in ("aarch64", "arm64"):
+        return "arm64-linux"
+    return "x86-64-linux"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--compiler", default=os.path.join(ROOT, "bin", "fern"))
+    ap.add_argument("workloads", nargs="*", metavar="WORKLOAD")
+    args = ap.parse_args()
+    known = ["hello", "generated", "self"]
+    for name in args.workloads:
+        if name not in known:
+            ap.error("no workload %r: name hello, generated or self" % name)
+    names = args.workloads or known
+    commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=9", "HEAD"], capture_output=True, text=True).stdout.strip()
+    print("commit %s, compiler %s, %s %s with %d CPUs" % (commit, args.compiler, platform.system(), platform.machine(), os.cpu_count()))
+    stdlib = os.path.join(ROOT, "internal", "stdlib")
+    with tempfile.TemporaryDirectory() as tmp:
+        sources = {"self": os.path.join(ROOT, "compiler", "fern.fern")}
+        for name, text in (("hello", HELLO), ("generated", generated())):
+            sources[name] = os.path.join(tmp, name + ".fern")
+            with open(sources[name], "w") as f:
+                f.write(text)
+        for name in names:
+            cmd = [args.compiler, "-phase-report", "-target", host_target(), "-o", os.path.join(tmp, name), sources[name], stdlib]
+            run = subprocess.run(cmd, capture_output=True, text=True)
+            if run.returncode != 0:
+                sys.stderr.write(run.stderr)
+                sys.exit("phase-bench: the %s compile exits %d" % (name, run.returncode))
+            print("\n%s\n%s" % (name, run.stderr.rstrip("\n")))
+
+
+if __name__ == "__main__":
+    main()
