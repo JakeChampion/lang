@@ -1,0 +1,7 @@
+main.fern:12:3: error[E003]: variable "z": expected Option[i32], got Option[u8]
+main.fern:19:3: error[E003]: variable "z": expected Option[i32], got Option[u8]
+main.fern:26:3: error[E003]: variable "z": expected P[i32], got P[u8]
+main.fern:33:3: error[E003]: variable "z": expected (i32, i32), got (u8, i32)
+main.fern:40:3: error[E003]: variable "z": expected (i32, i32), got (u8, i32)
+main.fern:47:3: error[E003]: variable "z": expected i32[], got u8[]
+main.fern:54:3: error[E003]: variable "z": expected i32[], got u8[]

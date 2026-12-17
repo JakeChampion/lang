@@ -1,0 +1,2 @@
+main.fern:4:1: error[P001]:
+expected "}" before the end of the input, to close the "{" at 1:22

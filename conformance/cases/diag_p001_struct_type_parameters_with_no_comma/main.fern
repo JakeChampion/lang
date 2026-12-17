@@ -1,0 +1,8 @@
+struct Pair[T U] {
+  a: T,
+  b: U,
+}
+
+function main(): i32 {
+  return 0;
+}

@@ -1,0 +1,54 @@
+import "../ir";
+import "../irtables";
+import "../irverify";
+import "../ssabytes";
+import "../util";
+
+function render(ops: ir.Op[]): string {
+  let s = "";
+  for i in 0..ops.len() {
+    if (i > 0) {
+      s += " ; ";
+    }
+    s += ir.render_op(ops[i]);
+  }
+  return s;
+}
+
+function problems(ops: ir.Op[], n_locals: i32): string {
+  let ps = irverify.verify_fn("f", ops, 0, n_locals, irverify.sig_index([]));
+  if (ps.len() == 0) {
+    return "verified";
+  }
+  return irverify.problem_str(ps[0]);
+}
+
+function lowered(name: string, ops: ir.Op[], n_locals: i32): void {
+  let r = ssabytes.lower_state_reads(irtables.LowerState { ...irtables.empty_state(name), ops: ops, n_locals: n_locals });
+  print(name + ": " + render(r.ops));
+  print(name + ": " + problems(r.ops, r.n_locals));
+}
+
+function main(): i32 {
+  // The view in word 0 of a call's result, and an i32 in word 1.
+  lowered(
+    "view_first", [
+      ir.op_call_direct("g", 0), ir.op_store_local(0), ir.op_call_pair_word(0), ir.op_store_local(1),
+      ir.op_load_local(0), ssabytes.read(0, false, false), ir.op_load_local(1), ir.op_bin("add", 0, false), ir.op_return(),
+    ],
+    2,
+  );
+  // Three words. The view is the first of the two captured words.
+  lowered(
+    "view_captured", [
+      ir.op_call_direct("g", 0), ir.op_store_local(0), ir.op_call_pair_word(1), ir.op_store_local(2), ir.op_call_pair_word(0), ir.op_store_local(1),
+      ir.op_load_local(2), ssabytes.read(2, false, false), ir.op_load_local(1), ir.op_bin("add", 0, false), ir.op_return(),
+    ],
+    3,
+  );
+  let split: ir.Op[] = [ir.op_call_direct("g", 0), ir.op_store_local(0), ir.op_const_i32(1), ir.op_if(0), ir.op_end(), ir.op_call_pair_word(0), ir.op_store_local(1)];
+  print("split: " + problems(split, 2));
+  let alone: ir.Op[] = [ir.op_const_i32(1), ir.op_store_local(0), ir.op_call_pair_word(0), ir.op_store_local(1)];
+  print("alone: " + problems(alone, 2));
+  return 0;
+}

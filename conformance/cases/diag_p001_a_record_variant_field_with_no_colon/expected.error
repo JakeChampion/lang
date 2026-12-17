@@ -1,0 +1,2 @@
+main.fern:2:19: error[P001]:
+expected ":", got "i32"
