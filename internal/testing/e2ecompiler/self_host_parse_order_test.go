@@ -661,3 +661,44 @@ func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least
 		}
 	}
 }
+
+// Each construct stops at its first fault, so neither parser reports a second
+// fault that the first one caused.
+func TestSelfHostConstructStopsAtItsFirstFault(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"import \"std/string\" , ;\nfunction main(): i32 { return 0; }\n",
+		"import \"std/string\" [ ;\nfunction main(): i32 { return 0; }\n",
+		"import \"std/string\" as ;\nfunction main(): i32 { return 0; }\n",
+		"function main(): i32 {\n  return 0;\n .. }\n",
+		"function main(): i32 {\n  print(len( .. ));\n  return 0;\n}\n",
+		"struct P { k: i32 }\nfunction main(): i32 {\n  let p = P { k .. : 1 };\n  return 0;\n}\n",
+		"struct B { v: i32 }\nfunction main(): i32 {\n  let f = (): B => B { v ? : 2 };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let d: i32[][][ = ] = [];\n  return 0;\n}\n",
+		"function main(): i32 {\n  let c = (a: i32) => { return a; } { ;\n  return 0;\n}\n}\n",
+		"function cat(a: string : , b: string): string { return a + b; }\nfunction main(): i32 { return 0; }\n",
+		"function main(): i32 {\n  let m = Map { \"a\": 1, \"b\" let : 2 };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let m = Map { \"a\" ; 1 };\n  return 0;\n}\n",
+		"import \"std/string\" as type;\nfunction main(): i32 { return 0; }\n",
+		"function f(m: Option[i32]): i32 {\n  match (m) {\n    Some(v . ) => { return v; },\n    None => { return 0; }\n  }\n}\nfunction main(): i32 { return f(None); }\n",
+		"function main(): i32 {\n  let run: (own string . ) => i32 = (own text: string): i32 => text.len();\n  return run(\"a\");\n}\n",
+		"function main(): i32 {\n  let r: (i32, string . ) = (1, \"a\");\n  return 0;\n}\n",
+		"struct H { xs: i32[] }\nfunction main(): i32 {\n  let h: H = H { xs: [4, 5]  ; };\n  return 0;\n}\n",
+		"struct H { xs: i32[] }\nfunction main(): i32 {\n  h = H { xs: [4, 5]  ; };\n  return 0;\n}\n",
+		"struct H { xs: i32 }\nfunction foo(h: H): i32 { return h.xs; }\nfunction main(): i32 {\n  foo(H { xs: 1 ; });\n  return 0;\n}\n",
+		"function main(): i32 {\n  let t = 1;\n  t = = t + 1;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let t = 1;\n  t = t + 1 = ;\n  return 0;\n}\n",
+		"function g(a: i32): i32 { return a; }\nfunction main(): i32 {\n  let n = 1;\n  n += g( = );\n  return 0;\n}\n",
+		"function main(): i32 {\n  let a = true;\n  if (a) .. { return 1; }\n  return 0;\n}\n",
+		"function main(): i32 {\n  let a = true;\n  while (a) . { }\n  return 0;\n}\n",
+		"function main(): i32 {\n  match ((1, 2)) { (Some(y => ), q) => {}, _ => {} }\n  return 0;\n}\n",
+		"struct P { x: i32 }\nfunction f(P { x: }: P): i32 { return 0; }\nfunction main(): i32 {\n  let p = P { x: 1 };\n  let P { : i32 } = p;\n  for P { x: } in [p] { }\n  return 0;\n}\n",
+		"enum N { L(i32), B(i32, N[ let ]) }\nfunction main(): i32 { return 0; }\n",
+		"function g(x: Option[ if ]): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"struct S { f: type }\nfunction main(): i32 { return 0; }\n",
+		"function g(x: (i32, if)): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"function g(x: (string let , i32)): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"import \"./nowhere\";\nfunction main(): i32 {\n  let x = ;\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
