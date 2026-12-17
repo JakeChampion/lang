@@ -89,8 +89,9 @@ func (c *checker) holdsArgs(call *ast.Call) bool {
 // variants of a generic enum bind, such as the T of `id(No)`, and gives the
 // bare enum each one had. The variant names no type arguments, so only the
 // expected type of the call, or a use of the local it initialises, can give
-// them (#14410).
-func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *ast.FuncDecl, sub map[string]ast.Type) map[string]ast.Type {
+// them (#14410). An open local receiver binds nothing, so openRecv leaves
+// the receiver out (#20475).
+func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *ast.FuncDecl, sub map[string]ast.Type, openRecv bool) map[string]ast.Type {
 	var opened map[string]ast.Type
 	for _, tp := range fn.TypeParams {
 		et, ok := sub[tp].(ast.EnumType)
@@ -99,6 +100,9 @@ func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *
 		}
 		open := false
 		for i, p := range ft.Params {
+			if openRecv && i == 0 {
+				continue
+			}
 			if pt, ok := p.(ast.ParamType); ok && pt.Name == tp && i < len(call.Args) {
 				if !c.openVariant(call.Args[i]) {
 					open = false
@@ -129,6 +133,24 @@ func (c *checker) openVariant(e ast.Expr) bool {
 	}
 	ed := c.info.Enums[id.EnumName]
 	return ed != nil && len(ed.TypeParams) > 0
+}
+
+// checkOpenedArgs checks each unit variant argument that unbindOpenVariantParams
+// left open at the type that the expected type of the call then gave its
+// parameter, such as `string` for `let z: string = id(None);`.
+func (c *checker) checkOpenedArgs(call *ast.Call, ft *ast.FuncType, fn *ast.FuncDecl, sub, opened map[string]ast.Type, recvIsArg0 bool) {
+	for _, tp := range fn.TypeParams {
+		bare, isOpened := opened[tp]
+		want, bound := sub[tp]
+		if !isOpened || !bound {
+			continue
+		}
+		for i, p := range ft.Params {
+			if pt, ok := p.(ast.ParamType); ok && pt.Name == tp && i < len(call.Args) && !c.argOK(&call.Args[i], want, bare, false) {
+				c.errArgMismatch(call, i, recvIsArg0, want, bare)
+			}
+		}
+	}
 }
 
 // unifyOutsideHints binds sub from the expected type of a held call, less

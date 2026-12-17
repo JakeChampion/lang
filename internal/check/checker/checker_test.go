@@ -1528,6 +1528,34 @@ func TestUseGivesOneOpenPartWhileAnotherStaysOpen(t *testing.T) {
 	}
 }
 
+// `None` has no payload type, so it gives no type parameter its type. A type
+// parameter that stays open has one E040 and no other diagnostic (#20475).
+func TestNoneArgumentGivesNoTypeParameterItsType(t *testing.T) {
+	decls := openPairDecls + "enum Op[T] { Nil, Has(T) } " +
+		"function (o: Op[T]) or(d: T): T { return match (o) { Op.Has(x) => x, Op.Nil => d }; } " +
+		"function id[T](x: T): T { return x; } "
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; let r = p.first(None); let s: Option[i64] = p.first(Some(7));`,
+		`let o = Op.Nil; let u = o.or(None); let v: Option[u8] = o.or(Some(3));`,
+		`let w: Option[i64] = id(None);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, want string }{
+		{`let p = Pair { a: None, b: 2 }; print(p.first(None));`, "could not infer type parameter A for struct Pair"},
+		{`let o = Op.Nil; print(o.or(None));`, "could not infer type parameter T for Op.or"},
+		{`let q = Pair { a: None, b: 2 }; print(q.first(None)); let t = Pair { a: None, b: 2 }; print(t.first("s"));`, "could not infer type parameter A for struct Pair"},
+		{`let z: string = id(None);`, `argument 1 to "id": expected string, got Option`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want only %q, got: %v", tc.src, tc.want, err)
+		}
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

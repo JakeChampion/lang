@@ -556,10 +556,7 @@ func (c *checker) passOverOpenStore(target ast.Expr, lt, rt ast.Type, pos ast.Po
 	}
 	_, fits := c.fillOpenEnums(lt, rt)
 	c.openStores[decl] = append(c.openStores[decl], openStore{pos: pos, msg: msg, fits: fits})
-	if c.openPassedOver == nil {
-		c.openPassedOver = map[*ast.Var]bool{}
-	}
-	c.openPassedOver[decl] = true
+	c.passOverOpenLocal(decl)
 	return true
 }
 
@@ -660,11 +657,17 @@ func (c *checker) quietOpenReceiver(e ast.Expr) bool {
 	if c.openEnumLocals[decl] == nil || !bareMap(decl.Type) && c.openGenericCalls[decl] == nil {
 		return false
 	}
+	c.passOverOpenLocal(decl)
+	return true
+}
+
+// passOverOpenLocal marks a use of the open local decl that its type can
+// still change. The use that settles decl checks the program again.
+func (c *checker) passOverOpenLocal(decl *ast.Var) {
 	if c.openPassedOver == nil {
 		c.openPassedOver = map[*ast.Var]bool{}
 	}
 	c.openPassedOver[decl] = true
-	return true
 }
 
 // openEnumReceiver is true when recv reads an open enum local.
@@ -774,6 +777,17 @@ func (c *checker) passOverOpenReceiverCall(n *ast.Call, callee string, fn *ast.F
 		c.openReceiverCalls = map[*ast.Var][]func(){}
 	}
 	c.openReceiverCalls[decl] = append(c.openReceiverCalls[decl], func() { c.errUninferredParams(n, fn, report) })
+}
+
+// openStructLitLocal is true when e reads an open local whose value is a
+// struct literal. The literal has the E040 of each type parameter that no
+// use gives, so a call that e is an argument of has none.
+func (c *checker) openStructLitLocal(e ast.Expr) bool {
+	if !c.openEnumReceiver(e) {
+		return false
+	}
+	_, lit := c.litCompositeReads[e.(*ast.Ident)].Init.(*ast.StructLit)
+	return lit
 }
 
 // settleOpenEnumReceiver gives an open enum local the type arguments that

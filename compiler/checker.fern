@@ -5393,7 +5393,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
       }
     }
     for k in 0..sig.param_type_names.len() {
-      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier && !walk.refused(k)) {
+      if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier && !walk.refused(k) && !binds_nothing(c.args[k], s)) {
         let kt = check_expr(c.args[k], s);
         if (elemless_array(kt)) {
           if (!has_empty) {
@@ -6847,19 +6847,29 @@ function map_method_arg_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, method: s
   return [];
 }
 
-function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, msig: MethodSig, args: typeinfo.Type[], s: Scope): util.Diag[] {
+function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, msig: MethodSig, args: typeinfo.Type[], s: Scope, dest: typeinfo.Type): util.Diag[] {
   let out: util.Diag[] = [];
   if (c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len()) {
     return out;
   }
   let rref = parser.parse_type_ref(msig.receiver_type);
   let ret = parser.parse_type_ref(msig.ret_type_name);
+  let tps: string[] = [];
+  for ar in rref.args {
+    tps = tps.append(ar.base);
+  }
+  let from_dest: string[] = [];
+  if (!is_unknown(dest)) {
+    let no_types: typeinfo.Type[] = [];
+    let (dn, dt) = gc_bind_param(ret, dest, tps, s.type_names(), [], no_types);
+    from_dest = closed_bindings(dn, dt, s);
+  }
   for k in 0..rref.args.len() {
     let ar = rref.args[k];
     let tp = ar.base;
     let bare = ar.args.len() == 0 && ar.array_depth == 0 && !ar.is_tuple && !ar.is_fn;
     let bound = k < args.len();
-    if (bare && !bound && !type_ref_names_any(ret, [tp]) && !bound_names_tp(msig.type_bounds, tp)) {
+    if (bare && !bound && util.index_of_str(from_dest, tp) < 0 && !bound_names_tp(msig.type_bounds, tp)) {
       let (_, all_empty) = empty_array_positions(msig.param_type_names, c.args, tp, s);
       if (all_empty) {
         out = out.append(dg_at("E040", "could not infer type parameter " + tp + " for " + recv + "." + method + " — supply it explicitly at the call site (e.g. ." + method + "[i32](...)) or annotate the binding", c.line, c.col));
@@ -6920,9 +6930,17 @@ function binds_nothing(e: ast.Expr, s: Scope): boolean {
 // error type of a Result. An open enum local such as `let o = None;` has a
 // bare enum type, which leaves each argument open. Outside the reporting
 // walk, an open call argument gives a type parameter of its own callee, and
-// that leaves tp open too.
+// that leaves tp open too. A local of an open struct literal has the E040
+// itself, so it leaves nothing open.
 function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): boolean {
   let at = check_expr(e, s);
+  if let ast.ExprIdent(_) = e {
+    if let typeinfo.TypeStruct(_) = at {
+      if (holds_unbound_argument(at)) {
+        return false;
+      }
+    }
+  }
   let open_arg = open_call_arg(e, at, s);
   if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_arg) {
     return false;
@@ -8901,12 +8919,14 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
   let t2 = rb.types;
   let mi = 0;
   while (mi < c.args.len() && mi < msig.param_type_names.len()) {
-    let ref = parser.parse_type_ref(msig.param_type_names[mi]);
-    let dest = type_from_ref_subst(ref, n2, t2, s.type_names());
-    let actual = type_at(c.args[mi], dest, s);
-    let (n3, t3) = gc_bind_param(ref, actual, full, s.type_names(), n2, t2);
-    n2 = n3;
-    t2 = t3;
+    if (!binds_nothing(c.args[mi], s)) {
+      let ref = parser.parse_type_ref(msig.param_type_names[mi]);
+      let dest = type_from_ref_subst(ref, n2, t2, s.type_names());
+      let actual = type_at(c.args[mi], dest, s);
+      let (n3, t3) = gc_bind_param(ref, actual, full, s.type_names(), n2, t2);
+      n2 = n3;
+      t2 = t3;
+    }
     mi += 1;
   }
   return MethodBinding { names: n2, types: t2, full: full };
@@ -18085,6 +18105,9 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
         }
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
+      if (open_param && binds_nothing(c.args[ai], s)) {
+        out = util.append_diags(out, dest_param_diags(sig, c, ai, dest, s, cbn, cbt));
+      }
       if (!bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai]) && !coercible(at, sig.param_types[ai], s)) {
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
@@ -18270,7 +18293,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
             out = util.append_diags(out, method_arg_diags(c, mfa.field, msig, recv, s));
             out = util.append_diags(out, method_type_arg_diags(c, mfa.field, msig, recv, s));
             out = util.append_diags(out, uninferred_method_diags(c, recv, sn.name, mfa.field, msig, s, dest));
-            out = util.append_diags(out, uninferred_recv_diags(c, sn.name, mfa.field, msig, sn.args, s));
+            out = util.append_diags(out, uninferred_recv_diags(c, sn.name, mfa.field, msig, sn.args, s, dest));
           }
         } else {
           let bms = builtin_method_sig(sn.name, mfa.field);
@@ -18313,7 +18336,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, uninferred_method_diags(c, recv, un.name, mfa.field, umsig, s, dest));
-          out = util.append_diags(out, uninferred_recv_diags(c, un.name, mfa.field, umsig, un.args, s));
+          out = util.append_diags(out, uninferred_recv_diags(c, un.name, mfa.field, umsig, un.args, s, dest));
         }
       }
       if (s.method_missing(recv, mfa.field)) {
@@ -19832,6 +19855,21 @@ function bound_argument_dests(c: ast.ExprCall, outer: typeinfo.Type, s: Scope, d
 function argument_dests_from_bindings(sig: FuncSig, c: ast.ExprCall, outer: typeinfo.Type, s: Scope, dests: typeinfo.Type[], bn: string[], bt: typeinfo.Type[]): typeinfo.Type[] {
   let (names, types) = bindings_from_result(sig, outer, s, bn, bt);
   return bound_param_types(sig, c, s, dests, names, types);
+}
+
+// dest_param_diags checks argument ai of c, which binds nothing, such as
+// `None`, at the type that the destination dest gives its parameter.
+function dest_param_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, dest: typeinfo.Type, s: Scope, bn: string[], bt: typeinfo.Type[]): util.Diag[] {
+  let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
+  let want = type_from_ref_subst(sig_param_ref(sig, ai), names, types, s.type_names());
+  if (type_contains_unknown(want) || settles_to_dest(c.args[ai], want, s)) {
+    return [];
+  }
+  let at = type_at(c.args[ai], want, s);
+  if (is_unknown(at) || coercible(at, want, s)) {
+    return [];
+  }
+  return [dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(want) + ", got " + argument_type_label(c.args[ai], at, want, s), expr_line(c.args[ai]), expr_col(c.args[ai]))];
 }
 
 function bindings_from_result(sig: FuncSig, outer: typeinfo.Type, s: Scope, bn: string[], bt: typeinfo.Type[]): (string[], typeinfo.Type[]) {
@@ -51757,6 +51795,9 @@ function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for i in 0..c.args.len() {
+    if (binds_nothing(c.args[i], s)) {
+      continue;
+    }
     let (n2, t2) = gc_bind_param(parser.parse_type_ref(msig.param_type_names[i]), settled_literal(check_expr(c.args[i], s)), tps, s.type_names(), bn, bt);
     bn = n2;
     bt = t2;

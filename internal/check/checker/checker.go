@@ -9440,6 +9440,8 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	if mentionsUnresolvedQualifier(expected) {
 		return false
 	}
+	// A method call that a first check lowered has its receiver as argument 0.
+	recvIsArg0 = recvIsArg0 || n.Method != nil
 	if recvIsArg0 && i == 0 && n.Method != nil {
 		c.errfCode(n.Method.FieldPos, "E043", "no method %q on %s — %q is declared for %s",
 			n.Method.Field, at, n.Method.Field, expected)
@@ -15180,15 +15182,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if genericFn != nil {
+			// A method call that a first check lowered has its receiver as argument 0.
+			methodRecv := recvIsArg0 || n.Method != nil
 			var opened map[string]ast.Type
-			if sub != nil && !recvIsArg0 {
-				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub)
+			if sub != nil && (!methodRecv || c.openEnumReceiver(n.Args[0])) {
+				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub, methodRecv)
+				if methodRecv && len(opened) > 0 {
+					// The use that gives the local its type checks this call again.
+					c.passOverOpenLocal(c.litCompositeReads[n.Args[0].(*ast.Ident)])
+				}
 			}
 			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
 				c.unifyOutsideHints(ft.Result, callExpected, sub)
 			} else if callExpected != nil && sub != nil {
 				c.unifyType(ft.Result, callExpected, sub)
 			}
+			c.checkOpenedArgs(n, ft, genericFn, sub, opened, recvIsArg0)
 			tpSet := make(map[string]bool, len(genericFn.TypeParams))
 			for _, tp := range genericFn.TypeParams {
 				tpSet[tp] = true
@@ -15246,7 +15255,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// An open enum receiver settles at the call, so the result is not open.
 			// A typed value beside it in a join settles only a direct open call.
 			_, isArgCall := c.argCalls[n]
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(methodRecv && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened, heldArgs); open {
 					return result
 				}
@@ -15304,6 +15313,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openEnumReceiver(n.Args[0]) {
 					c.passOverOpenReceiverCall(n, id.Name, genericFn, ft, sub, inferred)
+				}
+				for i, arg := range n.Args {
+					if i >= len(genericFn.Params) || !c.openStructLitLocal(arg) {
+						continue
+					}
+					for _, tp := range genericFn.TypeParams {
+						if _, bound := inferred[tp]; !bound && typeMentionsParam(genericFn.Params[i].Type, tp) {
+							inferred[tp] = ast.ParamType{Name: tp}
+						}
+					}
 				}
 				for _, h := range heldArgs {
 					h.oc.errUnbound(c)
