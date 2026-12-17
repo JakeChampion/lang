@@ -1,0 +1,43 @@
+import "std/string";
+
+enum Chain[T] { Cons(T, Chain[T]), Nil }
+
+function pass(l: Chain[str]): Chain[str] {
+  match (l) {
+    Chain.Cons(v, rest) => {
+      return Chain.Cons(v, pass(rest));
+    },
+    Chain.Nil => {
+      return Chain.Nil;
+    }
+  }
+}
+
+function lend(l: Chain[string]): Chain[str] {
+  match (l) {
+    Chain.Cons(v, rest) => {
+      let w: str = v;
+      return Chain.Cons(w, lend(rest));
+    },
+    Chain.Nil => {
+      return Chain.Nil;
+    }
+  }
+}
+
+function total(l: Chain[str]): i32 {
+  match (l) {
+    Chain.Cons(v, rest) => {
+      return v.len() + total(rest);
+    },
+    Chain.Nil => {
+      return 0;
+    }
+  }
+}
+
+function main(): i32 {
+  let l: Chain[string] = Chain.Cons("ab".to_owned() + "c", Chain.Cons("de".to_owned() + "f!", Chain.Nil));
+  print(total(pass(lend(l))));
+  return 0;
+}

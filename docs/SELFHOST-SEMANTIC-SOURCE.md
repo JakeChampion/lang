@@ -484,7 +484,10 @@ Unsupported constructs refuse the whole function with a reason.
   result holds views is anchored to every parameter those views read
   (`semsource.anchor_module`, `ssasem.Anchor`), and its caller anchors the
   call's result to each of those arguments, which is what keeps a temporary
-  receiver alive past the call. A plain `str` result whose view reads storage
+  receiver alive past the call. Functions that wait only on the anchors of
+  each other, such as a function that calls itself, get their anchors
+  together (`semsource.recursive_anchors`). Each starts with no parameters,
+  and the parameters grow until each result holds them. A plain `str` result whose view reads storage
   that is not a parameter's returns a copy of each view instead
   (`copy_returned_views`): a counted string retagged, which anchors nothing.
   Any other result holding such a view is refused ("view result escapes its
@@ -496,7 +499,12 @@ Unsupported constructs refuse the whole function with a reason.
   join is copied (`ssasem.merge_copies`, `ssasem.with_merge_copies`): a local
   assigned, in a branch or a loop body, a view of a string declared there, a
   container built there around one, or a call's result anchored to one. The
-  join cannot keep alive a source that only one incoming path defines. A
+  join cannot keep alive a source that only one incoming path defines. A phi
+  that walks down a borrowed parameter, as a loop over a list does, has the
+  parameter as its root (`ssasem.walk_roots`). A tail call modulo a
+  constructor fills the hole of each box of one chain (`hole_fill`), so a
+  copy never takes the chain or a box with an open hole. The copy goes to
+  the parts of the box. A
   `str` operand is copied at the end of its incoming block. A container's
   views are copied where its construction (a phi, a tuple, record, variant or
   array built, an append, a `.with`, a map built or inserted into) takes them,

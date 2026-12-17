@@ -1,0 +1,3 @@
+main.fern:11:27: error[E040]: could not infer type parameter T for empty — supply it explicitly at the call site (e.g. empty[i32](...)) or annotate the binding
+main.fern:11:41: error[E040]: could not infer type parameter T for empty — supply it explicitly at the call site (e.g. empty[i32](...)) or annotate the binding
+main.fern:12:22: error[E040]: could not infer type parameter T for empty — supply it explicitly at the call site (e.g. empty[i32](...)) or annotate the binding

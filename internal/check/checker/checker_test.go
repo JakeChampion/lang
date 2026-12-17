@@ -1684,6 +1684,41 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 	}
 }
 
+// A key column and a value column of a map literal are joins. A typed entry
+// settles an open call in its column. A column with no typed entry has one
+// E040 for each open call, and no E045 (#20576).
+func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
+	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
+		"function none[T](): Option[T] { return None; } "
+	accepted := []string{
+		`let x: i64 = 5; let m = Map { "a": empty(), "b": [x] };`,
+		`let x: i64 = 5; let m = Map { "a": [x], "b": empty() };`,
+		`let x: i64 = 5; let m = Map { "a": none(), "b": Some(x) };`,
+		`let x: i64 = 5; let m = Map { empty(): 1, [x]: 2 };`,
+		`let x: i64 = 5; let m = Map { "a": empty(), "b": [x], "c": empty() };`,
+		`let m = Map { "a": none(), "b": Some(3) };`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return m.len(); }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct {
+		src   string
+		count int
+	}{
+		{`let m = Map { "a": empty() };`, 1},
+		{`let m = Map { "a": empty(), "b": empty() };`, 2},
+		{`let m = Map { empty(): 1, empty(): 2 };`, 2},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return m.len(); }")
+		if err == nil || diagCount(err) != c.count || strings.Contains(err.Error(), "E045") || !strings.Contains(err.Error(), "could not infer type parameter") {
+			t.Errorf("%s: want only %d E040, got: %v", c.src, c.count, err)
+		}
+	}
+}
+
 // The part that an append or a with call adds to a local of literals, or to
 // an array literal, follows the use of the result (#20328).
 func TestCompositeStepPartFollowsTheUse(t *testing.T) {

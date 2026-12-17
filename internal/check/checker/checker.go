@@ -10899,6 +10899,17 @@ func (c *checker) wideLiteralDefault(e ast.Expr, t ast.Type) ast.Type {
 	return t
 }
 
+// mapLitColumns gives the keys and the values of the map literal n.
+func mapLitColumns(n *ast.MapLit) ([]ast.Expr, []ast.Expr) {
+	keys := make([]ast.Expr, len(n.Entries))
+	values := make([]ast.Expr, len(n.Entries))
+	for i, ent := range n.Entries {
+		keys[i] = ent.Key
+		values[i] = ent.Value
+	}
+	return keys, values
+}
+
 // checkMapEntry checks a map literal entry with the key and value types that
 // its map takes, and gives the types that the entry settles to.
 func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope) (ast.Type, ast.Type) {
@@ -16474,6 +16485,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		hint, _ := c.expectedType.(ast.StructType)
 		c.expectedType = nil
 		annotated := hint.Name == "Map" && len(hint.Args) == 2 && !containsParamType(hint)
+		keys, values := mapLitColumns(n)
+		var keyJoin, valueJoin openValues
+		if !annotated {
+			keyJoin = c.openJoin(keys, s)
+			valueJoin = c.openJoin(values, s)
+		}
 		if len(n.Entries) > 0 {
 			var kt, vt ast.Type
 			if annotated {
@@ -16489,10 +16506,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if vt != nil {
 				valueType = vt
 			}
-			if msg := c.mapKeyTypeError(keyType); msg != "" {
+			if msg := c.mapKeyTypeError(keyType); msg != "" && !holdsOpenCallResult(keyType) {
 				c.errfCode(n.Entries[0].Key.Pos(), "E045", "%s", msg)
 			}
 		}
+		openKey := holdsOpenCallResult(keyType)
 		for i, ent := range n.Entries {
 			kt, vt := keyType, valueType
 			if i > 0 && annotated {
@@ -16501,16 +16519,32 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				kt = c.checkExpr(ent.Key, s)
 				vt = c.checkExpr(ent.Value, s)
 			}
+			// A typed entry gives the type of a column that an open call began.
+			if kt != nil && holdsOpenCallResult(keyType) && !holdsOpenCallResult(kt) {
+				keyType = kt
+			}
+			if vt != nil && holdsOpenCallResult(valueType) && !holdsOpenCallResult(vt) {
+				valueType = vt
+			}
 			c.settleNumeric(ent.Key, keyType)
 			c.settleNumeric(ent.Value, valueType)
 			kt = c.mapColumnType(ent.Key, c.postSettleType(ent.Key, kt), keyType)
 			vt = c.mapColumnType(ent.Value, c.postSettleType(ent.Value, vt), valueType)
-			if kt != nil && !ast.Equal(kt, keyType) {
+			if kt != nil && !holdsOpenCallResult(kt) && !ast.Equal(kt, keyType) {
 				c.errfCode(ent.Key.Pos(), "E045", "map key type %s, expected %s", kt, keyType)
 			}
-			if vt != nil && !ast.Equal(vt, valueType) {
+			if vt != nil && !holdsOpenCallResult(vt) && !ast.Equal(vt, valueType) {
 				c.errfCode(ent.Value.Pos(), "E045", "map value type %s, expected %s", vt, valueType)
 			}
+		}
+		if openKey && !holdsOpenCallResult(keyType) {
+			if msg := c.mapKeyTypeError(keyType); msg != "" {
+				c.errfCode(n.Entries[0].Key.Pos(), "E045", "%s", msg)
+			}
+		}
+		keySettled := c.settleJoin(keyJoin, keys, keyType)
+		if !c.settleJoin(valueJoin, values, valueType) || !keySettled {
+			return nil
 		}
 		if len(n.Entries) == 0 {
 			return ast.StructType{Name: "Map"}

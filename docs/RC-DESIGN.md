@@ -928,7 +928,9 @@ pointer that flows through the program points past the header.
   the two types have one layout: a tuple, an array, an `Option` or a
   `Result`. Each instance of a generic enum has its own shape tags, so the
   lend of an instance builds a value of the other instance
-  (`semsource.rebuilt`).
+  (`semsource.rebuilt`). An array of instances lends in a loop, one element
+  at a time. A recursive enum lends through a helper function
+  (`__sem_lend_`) that calls itself for each part of its own type.
 - An **insert into a map of boxes** gets the old box from the put, with the
   unit of the map, when the map holds the key. For a new key the put gives
   null. The lowering marks the call (`result_marked`) and releases a result
