@@ -5778,6 +5778,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   let name = "";
   let is_method = false;
   let ident_callee = false;
+  let builtin_callee = false;
   let recv_type_name = "";
   let recv_ty = t_unknown("");
   match (c.callee) {
@@ -5787,6 +5788,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       }
       name = id.name;
       ident_callee = true;
+      builtin_callee = id.builtin;
     },
     ast.ExprFieldAccess(fa) => {
       let qhandled = false;
@@ -6002,7 +6004,9 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       return tf.ret_type;
     }
   }
-  let ctor_shadowed = ctor_name_taken(c, s);
+  let at = s.sig_at(name);
+  // A binding of an identifier callee that is not a builtin returned above.
+  let ctor_shadowed = ident_callee && (at >= 0 || builtin_callee && s.known(name));
   if (!ctor_shadowed && s.variant_ambiguous(name)) {
     return t_unknown("ambiguous variant `" + name + "`");
   }
@@ -6020,7 +6024,6 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   if (ctor_enum.len() > 0) {
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
-  let at = s.sig_at(name);
   if (at < 0) {
     return undeclared_call_type(name, s, c.args);
   }
