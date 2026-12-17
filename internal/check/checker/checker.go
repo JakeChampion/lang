@@ -4213,7 +4213,7 @@ func fromJsonFieldTypes(types []ast.Type) ([]ast.Type, int, bool) {
 			return nil, i, false
 		}
 		switch e.(type) {
-		case ast.SliceType, ast.TupleType, *ast.FuncType:
+		case ast.SliceType, ast.TupleType, *ast.FuncType, ast.StrType:
 			return nil, i, false
 		}
 		out[i] = e
@@ -9854,7 +9854,7 @@ var UnsafeBuiltinMethods = []string{
 // reference count or a length, call foreign code, or call the firmware, so a
 // call to one is only accepted inside an unsafe block.
 // docs/security/UNSAFE-INVENTORY.md lists each one with its obligation.
-// compiler/checker.fern's unsafe_intrinsics holds the same set.
+// compiler/checker.fern's UNSAFE_INTRINSICS holds the same set.
 var UnsafeIntrinsics = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__free": true,
 	"__load_u8": true, "__load_i32": true, "__load_i64": true, "__load_ptr": true,
@@ -10799,6 +10799,31 @@ func walkExprForNames(e ast.Expr, selfName string, siblings map[string]*ast.Func
 	case *ast.Lambda:
 		walkBodyForNames(n.Body, selfName, siblings, seen)
 	}
+}
+
+// wideLiteralDefault gives i64 to an open integer literal e that does not
+// fit in i32, as a let does. Any other type t stays as it is.
+func (c *checker) wideLiteralDefault(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		if def := c.polymorphicIntDefault(e); def.Width == 64 {
+			c.settleInt(e, def)
+			return def
+		}
+	}
+	return t
+}
+
+// checkMapEntry checks a map literal entry with the key and value types that
+// its map takes, and gives the types that the entry settles to.
+func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope) (ast.Type, ast.Type) {
+	c.expectedType = key
+	kt := c.checkExpr(ent.Key, s)
+	c.expectedType = value
+	vt := c.checkExpr(ent.Value, s)
+	c.expectedType = nil
+	c.settleNumeric(ent.Key, key)
+	c.settleNumeric(ent.Value, value)
+	return c.postSettleType(ent.Key, kt), c.postSettleType(ent.Value, vt)
 }
 
 func (c *checker) labelInScope(label string) bool {
@@ -14468,7 +14493,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK {
+					want := substituteType(vr.payloads[i], sub)
+					_, wantsView := want.(ast.StrType)
+					_, ownsString := at.(ast.StringType)
+					// A payload lends a view of a string, as a struct field does.
+					lent := wantsView && ownsString
+					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -15164,11 +15194,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
-		if c.readsFloatLitLocal(n.Left, lt) && c.i32LiteralOperand(n.Right, rt) {
+		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
 			c.settleFloat(n.Right, lt.(ast.FloatType))
 			rt = lt
 		}
-		if c.readsFloatLitLocal(n.Right, rt) && c.i32LiteralOperand(n.Left, lt) {
+		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
 			c.settleFloat(n.Left, rt.(ast.FloatType))
 			lt = rt
 		}
@@ -15192,12 +15222,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return rtt
 			}
 			if n.Op == "+" && lt != nil && rt != nil && (isStringLike(lt) || isStringLike(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return nil
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, lt, n.Op)
-				c.requireFloat(n.P, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok {
@@ -15367,12 +15397,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return ast.BoolType{}
 			}
 			if !(isInteger(lt) && isInteger(rt) || isFloat(lt) && isFloat(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return ast.BoolType{}
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, lt, n.Op)
-				c.requireFloat(n.P, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok && isFloat(lt) && isFloat(rt) {
@@ -15834,11 +15864,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved {
-			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
-			return nil
-		}
-		if unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -15890,6 +15916,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if builtinHandle(n.TypeName) {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)
 			return ast.StructType{Name: sd.Name}
+		}
+		if maker := builtinBoxMaker(n.TypeName); maker != "" {
+			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: call %s to make one", n.TypeName, maker)
+			c.checkLitValues(n, s)
+			return nil
 		}
 		seen := map[string]bool{}
 		fieldT := map[string]ast.Type{}
@@ -16093,11 +16124,20 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.needCoreMap(n.P)
 		var keyType ast.Type = ast.NumberType{}
 		var valueType ast.Type = ast.NumberType{}
+		// An annotation that the first entry fits gives the entry types.
+		// Otherwise the first entry gives them.
+		hint, _ := c.expectedType.(ast.StructType)
+		c.expectedType = nil
+		annotated := hint.Name == "Map" && len(hint.Args) == 2 && !containsParamType(hint)
 		if len(n.Entries) > 0 {
-			kt := c.checkExpr(n.Entries[0].Key, s)
-			vt := c.checkExpr(n.Entries[0].Value, s)
-			kt = c.postSettleType(n.Entries[0].Key, kt)
-			vt = c.postSettleType(n.Entries[0].Value, vt)
+			var kt, vt ast.Type
+			if annotated {
+				kt, vt = c.checkMapEntry(n.Entries[0], hint.Args[0], hint.Args[1], s)
+				annotated = kt != nil && vt != nil && ast.Equal(kt, hint.Args[0]) && ast.Equal(vt, hint.Args[1])
+			} else {
+				kt = c.wideLiteralDefault(n.Entries[0].Key, c.postSettleType(n.Entries[0].Key, c.checkExpr(n.Entries[0].Key, s)))
+				vt = c.wideLiteralDefault(n.Entries[0].Value, c.postSettleType(n.Entries[0].Value, c.checkExpr(n.Entries[0].Value, s)))
+			}
 			if kt != nil {
 				keyType = kt
 			}
@@ -16110,7 +16150,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		for i, ent := range n.Entries {
 			kt, vt := keyType, valueType
-			if i > 0 {
+			if i > 0 && annotated {
+				kt, vt = c.checkMapEntry(ent, keyType, valueType, s)
+			} else if i > 0 {
 				kt = c.checkExpr(ent.Key, s)
 				vt = c.checkExpr(ent.Value, s)
 			}
@@ -18407,11 +18449,19 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 	return open && len(locals) > 0
 }
 
-// i32LiteralOperand reports whether e, of type t, is an integer literal tree
-// that fits i32 and reads no literal local.
-func (c *checker) i32LiteralOperand(e ast.Expr, t ast.Type) bool {
+// intLiteralOperand reports whether e, of type t, is an integer literal tree
+// that reads no literal local.
+func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
-	return ok && n.Polymorphic && c.intLiteralTree(e) && c.polymorphicIntDefault(e).Width == 32
+	return ok && n.Polymorphic && c.intLiteralTree(e)
+}
+
+// operandLabel names the type an open integer operand takes by default.
+func (c *checker) operandLabel(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		return c.polymorphicIntDefault(e)
+	}
+	return t
 }
 
 func (c *checker) requireFloat(p ast.Position, t ast.Type, op string) {

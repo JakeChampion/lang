@@ -176,7 +176,7 @@ language does not have. It is deleted.
 | `E096` | a `Vec[N, T]` that names no lane type | `diag_e096` |
 | `E097` | a builtin reserved for the standard library | `diag_e097` |
 | `E098` | a builtin named as a value | `diag_e098` |
-| `E099` | a built-in handle built from a literal | `diag_e099` |
+| `E099` | a built-in handle, Map or Cell built from a literal | `diag_e099` |
 | `E100` | a value that cannot cross a worker boundary passed to a `send` parameter | `diag_e100` |
 | `E101` | an incorrect capability provider | `diag_e101` |
 | `E102` | a `@norc` function that can allocate or change a reference count | `diag_e102` |

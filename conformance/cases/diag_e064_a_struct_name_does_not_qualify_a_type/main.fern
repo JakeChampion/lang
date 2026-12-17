@@ -1,0 +1,11 @@
+struct Foo {
+  x: i32,
+}
+
+function first(v: Foo.Item): i32 {
+  return 0;
+}
+
+function main(): i32 {
+  return 0;
+}

@@ -31,3 +31,15 @@ func TestQuestionMarkOnABareConstructorHasNoSuccessType(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionMarkOnABareVariantPathHasNoSuccessType(t *testing.T) {
+	src := "function h(): Option[i32] {\nlet n = Option.None?;\nreturn Option.Some(1);\n}\nfunction main(): i32 { return 0; }\n"
+	prog, err := parser.Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	const want = "`?` on Option has no success type: its operand does not give one, so return the operand instead"
+	if _, err := Check(prog); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("want %q, got %v", want, err)
+	}
+}
