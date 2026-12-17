@@ -19,6 +19,14 @@ function check(s: string): CheckResult {
   return CheckResult { bad: 1, line: "BAD  " + s + " -> " + r + "\n" };
 }
 
+// 1 when spelling_is_fn_value disagrees with the parse of `s`.
+function fn_value_mismatch(s: string): i32 {
+  if (parser.spelling_is_fn_value(s) != parser.ref_is_fn_value(parser.parse_type_ref(s))) {
+    return 1;
+  }
+  return 0;
+}
+
 function main(): i32 {
   let corpus: string[] = [
     "i32", "u32", "string", "bool", "f64",
@@ -63,6 +71,18 @@ function main(): i32 {
   out = out + "struct arr3 base=" + ar.base
     + " args=" + util.i32_to_string(ar.args.len())
     + " depth=" + util.i32_to_string(ar.array_depth) + "\n";
+
+  let fn_spellings: string[] = [
+    "fn", "once (T) => U", "once () => U[]", "once ((T) => U)", "once i32",
+    "(T)  => U", "((T) => U, )", "( (T) => U)", "Map[(T) => U, V]",
+    "(T) => U)", "((T) => U)", "(((T) => U))[]",
+  ];
+  for s in corpus {
+    bad += fn_value_mismatch(s);
+  }
+  for s in fn_spellings {
+    bad += fn_value_mismatch(s);
+  }
 
   for view in ["[u8]", "[[i32]]", "[u8[]]", "[(T) => U]"] {
     if (!parser.spelling_is_view(view)) {
