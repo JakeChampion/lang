@@ -1022,6 +1022,14 @@ function pick(name: string): Case {
     if (name == "unknown-callee-refused") {
         return Case { f: one_block(0, 3, [fresh_box(0), call(1, "mystery", [0]), const_int(2, 0)], ret(2)), modes: [], returns_unit: false };
     }
+    if (name == "unknown-generated-callee-refused") {
+        // A name that starts with "__" and matches no generated prefix has no signature either.
+        return Case { f: one_block(0, 3, [fresh_box(0), call(1, "__sem_mystery", [0]), const_int(2, 0)], ret(2)), modes: [], returns_unit: false };
+    }
+    if (name == "send-helper-result-leaked") {
+        // A send helper returns a fresh copy, so the caller owns its result.
+        return Case { f: one_block(0, 2, [call(0, "__sem_send_T", []), const_int(1, 0)], ret(1)), modes: [], returns_unit: false };
+    }
     if (name == "null-tested-against-an-i64-zero") {
         // A 64-bit zero is a constant whose text is its value.
         let b0: ssa.SBlock = block(0, [], [call(0, "__fern_str_own", []), inst(3, 1, [], 64, "0"), inst(9, 2, [0, 1], 64, "ne")], brif(2, 1, 2));
@@ -1199,6 +1207,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"slot-call-takes-its-operand", nil, 0},
 		{"indirect-call-rewritten-by-a-pass", nil, 2},
 		{"unknown-callee-refused", []string{"cannot be certified: calls mystery, which has no rc signature and no ABI"}, 0},
+		{"unknown-generated-callee-refused", []string{"cannot be certified: calls __sem_mystery, which has no rc signature and no ABI"}, 0},
+		{"send-helper-result-leaked", []string{"leaked at return of v0"}, 0},
 		{"unknown-contract-returns-a-phi-of-a-fresh-box", nil, 1},
 		{"loop-phi-borrows-a-held-box", nil, 0},
 		{"loop-phi-borrows-a-box-never-released", []string{"of v1"}, 0},
