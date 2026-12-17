@@ -1,0 +1,34 @@
+import "core/map";
+import "std/option";
+
+function f(m: Map[i64, i64]): i64 {
+  return m.get(1).unwrap_or(0);
+}
+
+function main(): i32 {
+  let a = Map { "a": 1, "b": 255 };
+  let k: Map[string, u8] = a;
+  print(k.get("b").unwrap_or(0));
+  let b = Map { 1: 4294967296 };
+  print(f(b));
+  let c = Map { 1: 250 };
+  let x: u8 = c.get(1).unwrap_or(0);
+  print(x);
+  let d = Map { 1: 2 };
+  let y: u8 = d.get_or(1, 0);
+  print(y);
+  let e = Map { "a": 1 };
+  let z: u8 = 255;
+  e = e.insert("b", z);
+  print(e.get("b").unwrap_or(0));
+  let g = Map { 1: 2.5 };
+  let h: Map[i64, f32] = g;
+  print(h.get(1).unwrap_or(0.0));
+  let p = Map { 1: 2.5, 3: 4 };
+  let q: Map[i64, f32] = p;
+  print(q.get_or(3, 0.0) + q.get_or(1, 0.0));
+  let r = Map { 1: 2, 3: 4294967296 };
+  let v: i64 = r.get_or(3, 0);
+  print(v);
+  return 0;
+}

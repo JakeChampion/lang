@@ -47266,6 +47266,9 @@ function lit_marked(t: typeinfo.Type): boolean {
     typeinfo.TypeArray(a) => {
       return lit_marked(a.elem);
     },
+    typeinfo.TypeMap(m) => {
+      return lit_marked(m.key) || lit_marked(m.value);
+    },
     typeinfo.TypeTuple(tt) => {
       for el in tt.elements {
         if (lit_marked(el)) {
@@ -49421,7 +49424,7 @@ function lit_is_cmp(op: string): boolean {
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (is_integer(want) || is_float(want)) {
-    st = lit_open_leaves(e, want, s, st);
+    st = lit_open_leaves(e, want, s, lit_method_read_demand(e, want, s, st));
   }
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
@@ -49479,6 +49482,21 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     _ => {}
   }
   return lit_other_demand(e, want, s, st);
+}
+
+// lit_method_read_demand gives a number type to the literal marker that a
+// method call reads, such as the value type of `m` in `m.get(1).unwrap_or(0)`.
+function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  if let ast.ExprFieldAccess(_) = c.callee {
+    let k = lit_id(check_expr(e, s));
+    if (k >= 0) {
+      return lit_fix(st, [k], want);
+    }
+  }
+  return st;
 }
 
 // lit_place_type is the type, with its literal markers, of a local or of an element or a tuple part of one.
@@ -50542,7 +50560,25 @@ function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope):
 // part of one or a call that lit_marked_call accepts, and the parameter names
 // tp in a part.
 function lit_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
-  return lit_part_param(sig, k, tp) && (lit_local_place(e) || lit_marked_call(e, s));
+  return lit_part_param(sig, k, tp) && (lit_local_place(e) || lit_marked_call(e, s) || lit_map_read(e, s));
+}
+
+// lit_map_read is true for a method call on a map local of literals, such as
+// `m.get(1)` after `let m = Map { 1: 2 };`.
+function lit_map_read(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return false;
+  };
+  let ast.ExprIdent(id) = fa.obj else {
+    return false;
+  };
+  if let typeinfo.TypeMap(_) = s.lookup(id.name) {
+    return lit_marked(s.lookup(id.name));
+  }
+  return false;
 }
 
 function lit_local_place(e: ast.Expr): boolean {
@@ -52128,6 +52164,9 @@ function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: lit_typed_type(a.elem, st, poly) });
   }
+  if let typeinfo.TypeMap(m) = t {
+    return t_map(lit_typed_type(m.key, st, poly), lit_typed_type(m.value, st, poly));
+  }
   if let typeinfo.TypeUnion(u) = t {
     let args: typeinfo.Type[] = [];
     for arg in u.args {
@@ -52166,6 +52205,11 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
   if let typeinfo.TypeArray(h) = have {
     if let typeinfo.TypeArray(w) = want {
       st = lit_type_demand(h.elem, w.elem, st);
+    }
+  }
+  if let typeinfo.TypeMap(h) = have {
+    if let typeinfo.TypeMap(w) = want {
+      st = lit_type_demand(h.value, w.value, lit_type_demand(h.key, w.key, st));
     }
   }
   if let typeinfo.TypeUnion(h) = have {
@@ -52226,6 +52270,11 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
       st = lit_type_link(at.elem, bt.elem, st);
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      st = lit_type_link(am.value, bm.value, lit_type_link(am.key, bm.key, st));
+    }
+  }
   if let typeinfo.TypeUnion(au) = a {
     if let typeinfo.TypeUnion(bu) = b {
       if (au.name == bu.name && au.args.len() == bu.args.len()) {
@@ -52278,6 +52327,11 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
       return lit_parts_agree(aa.elem, ab.elem);
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return lit_parts_agree(am.key, bm.key) && lit_parts_agree(am.value, bm.value);
+    }
+  }
   return true;
 }
 
@@ -52306,6 +52360,9 @@ function lit_free_all(ts: typeinfo.Type[]): boolean {
 function lit_free(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(at) = t {
     return lit_free(at.elem);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_free(m.key) && lit_free(m.value);
   }
   if let typeinfo.TypeTuple(tt) = t {
     for element in tt.elements {
@@ -52365,6 +52422,9 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     if (parts) {
       return (pt, pst, true);
     }
+  }
+  if (mlit_is_desugared(e)) {
+    return lit_composite_map(e, s, st);
   }
   let (seed, ids, at) = lit_part_at(e, s, st);
   if (seed || float_literal_tree(e)) {
@@ -52479,12 +52539,57 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   st = lit_open_join(a.elements, s, false, lit_settle_func_parts(a.elements, s, st));
   let e: ast.Expr = ast.ExprArray(a);
-  let joined = array_elem_type_of(check_expr(e, s));
-  let st0 = st;
-  let (elem, next, any) = lit_composite_part(a.elements[0], s, st);
+  let (elem, next, any, agree) = lit_column(a.elements, array_elem_type_of(check_expr(e, s)), s, st);
+  if (!agree) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  }
+  if (!lit_args_bound(elem)) {
+    return (check_expr(e, lit_typed_scope(s, next)), next, false);
+  }
+  return (t_array(elem), next, any);
+}
+
+// lit_composite_map gives each column of a map literal the shared type of
+// its entries, with a marker where they are literals.
+function lit_composite_map(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let typeinfo.TypeMap(joined) = check_expr(e, s) else {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  };
+  let keys = mlit_column(e, 0);
+  let values = mlit_column(e, 1);
+  let kst = lit_open_join(keys, s, false, lit_settle_func_parts(keys, s, st));
+  let (kt, knext, kany, kagree) = lit_column(mlit_linked(keys), joined.key, s, kst);
+  let vst = lit_open_join(values, s, false, lit_settle_func_parts(values, s, knext));
+  let (vt, vnext, vany, vagree) = lit_column(mlit_linked(values), joined.value, s, vst);
+  if (!kagree || !vagree || !lit_args_bound(kt) || !lit_args_bound(vt)) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  }
+  return (t_map(kt, vt), vnext, kany || vany);
+}
+
+// mlit_linked is the first entry of a map literal column, and each later
+// entry that is not a number literal. The first entry decides the kind and
+// the default width of the column, so a later number literal only takes
+// the type that the column settles to.
+function mlit_linked(es: ast.Expr[]): ast.Expr[] {
+  let out = [es[0]];
+  for i in 1..es.len() {
+    if (!int_literal_tree(es[i]) && !float_literal_tree(es[i])) {
+      out = out.append(es[i]);
+    }
+  }
+  return out;
+}
+
+// lit_column links the elements es of an array literal or of a map literal
+// column, and gives their shared type. joined is the type that the checker
+// gives the elements. It is false when a marker stands where another
+// element has a type that is not a number.
+function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
+  let (elem, next, any) = lit_composite_part(es[0], s, st);
   st = next;
-  for i in 1..a.elements.len() {
-    let (ty, more, found) = lit_composite_part(a.elements[i], s, st);
+  for i in 1..es.len() {
+    let (ty, more, found) = lit_composite_part(es[i], s, st);
     st = more;
     if (unit_union(ty) || unit_union(elem)) {
       any = any || found;
@@ -52493,7 +52598,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
       continue;
     }
     if (!lit_parts_agree(elem, ty)) {
-      return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
+      return (elem, st, any, false);
     }
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
       ty = joined;
@@ -52501,10 +52606,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
     st = lit_type_link(elem, ty, st);
     elem = lit_open_settled(lit_bound_args(elem, ty), ty);
   }
-  if (!lit_args_bound(elem)) {
-    return (check_expr(e, lit_typed_scope(s, st)), st, false);
-  }
-  return (t_array(elem), st, any);
+  return (elem, st, any, true);
 }
 
 // lit_open_settled is a, where each part that is an open local takes the
@@ -52527,6 +52629,11 @@ function lit_open_settled(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
       return t_array(lit_open_settled(aa.elem, ba.elem));
+    }
+  }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return t_map(lit_open_settled(am.key, bm.key), lit_open_settled(am.value, bm.value));
     }
   }
   return a;
@@ -52620,6 +52727,9 @@ function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
   }
   if let typeinfo.TypeArray(a) = t {
     return lit_type_ids(a.elem, ids);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_type_ids(m.value, lit_type_ids(m.key, ids));
   }
   if let typeinfo.TypeTuple(tt) = t {
     for el in tt.elements {
@@ -52831,6 +52941,11 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
       return t_array(lit_bound_args(aa.elem, ba.elem));
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return t_map(lit_bound_args(am.key, bm.key), lit_bound_args(am.value, bm.value));
+    }
+  }
   if let typeinfo.TypeTuple(at) = a {
     if let typeinfo.TypeTuple(bt) = b {
       if (at.elements.len() == bt.elements.len()) {
@@ -52882,6 +52997,9 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
 function lit_args_bound(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return lit_args_bound(a.elem);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_args_bound(m.key) && lit_args_bound(m.value);
   }
   if let typeinfo.TypeTuple(tt) = t {
     for el in tt.elements {
@@ -53035,7 +53153,7 @@ function lit_composite(e: ast.Expr): boolean {
     return true;
   }
   if let ast.ExprCall(c) = e {
-    return parser.is_value_block(c) || lit_array_rooted(e);
+    return parser.is_value_block(c) || lit_array_rooted(e) || mlit_is_desugared(e);
   }
   return false;
 }

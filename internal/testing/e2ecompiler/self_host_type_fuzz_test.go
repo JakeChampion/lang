@@ -12,7 +12,7 @@ import (
 
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
-// Each case is a gap that #20525, #20529 or #20531 found. Both checkers give
+// Each case is a gap that #20525, #20529, #20531 or #20532 found. Both checkers give
 // the same findings, and want lists them.
 var typeFuzzCases = []struct {
 	name string
@@ -85,6 +85,42 @@ var typeFuzzCases = []struct {
 		nil},
 	{"map-first-entry-past-its-place", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = Map { \"a\": \"x\", \"b\": 1 }; return m.len(); }\n",
 		[]string{"2:24 E003 variable \"m\": expected Map[string, i32], got Map[string, string]", "2:71 E045 map value type i32, expected string"}},
+	{"map-local-takes-a-whole-typed-use", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { \"a\": 1, \"b\": 2 }; let k: Map[string, u8] = m; return 0; }\n",
+		nil},
+	{"map-local-second-use", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { \"a\": 1 }; let k: Map[string, u8] = m; let j: Map[string, i64] = m; return 0; }\n",
+		[]string{"3:76 E003 variable \"j\": expected Map[string, i64], got Map[string, u8]"}},
+	{"map-local-literal-past-its-use", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { \"a\": 300 }; let k: Map[string, u8] = m; return 0; }\n",
+		[]string{"3:43 E047 literal 300 does not fit in u8"}},
+	{"map-local-argument", "import \"core/map\";\nimport \"std/option\";\nfunction f(m: Map[i64, i64]): i64 { return m.get(1).unwrap_or(0); }\nfunction main(): i32 { let m = Map { 1: 2 }; let v = f(m); return 0; }\n",
+		nil},
+	{"map-local-return-value", "import \"core/map\";\nimport \"std/option\";\nfunction f(): Map[string, u8] { let m = Map { \"a\": 1 }; return m; }\nfunction main(): i32 { return 0; }\n",
+		nil},
+	{"map-local-float-column", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2.5 }; let k: Map[i64, f32] = m; return 0; }\n",
+		nil},
+	{"map-local-get", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2 }; let o: Option[u8] = m.get(1); return 0; }\n",
+		nil},
+	{"map-local-get-then-unwrap-or", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2 }; let x: u8 = m.get(1).unwrap_or(0); return 0; }\n",
+		nil},
+	{"map-local-get-or", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2 }; let x: u8 = m.get_or(1, 0); return 0; }\n",
+		nil},
+	{"map-local-typed-insert-value", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { \"a\": 1 }; let x: u8 = 5; m = m.insert(\"b\", x); return 0; }\n",
+		nil},
+	{"map-local-typed-insert-value-new-local", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { \"a\": 1 }; let x: u8 = 5; let n = m.insert(\"b\", x); return 0; }\n",
+		nil},
+	{"map-local-values-do-not-settle", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2 }; let v: u8[] = m.values(); return 0; }\n",
+		[]string{"3:46 E003 variable \"v\": expected u8[], got i32[]"}},
+	{"map-local-wide-later-value", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; return 0; }\n",
+		[]string{"3:47 E047 literal 4294967296 does not fit in i32"}},
+	{"map-local-wide-later-value-settled", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; let k: Map[i64, i64] = m; return 0; }\n",
+		nil},
+	{"map-local-wide-later-value-past-its-use", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; let k: Map[i64, u8] = m; return 0; }\n",
+		[]string{"3:47 E047 literal 4294967296 does not fit in u8"}},
+	{"map-local-later-float-in-an-int-column", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4.5 }; let k: Map[i64, f64] = m; return 0; }\n",
+		[]string{"3:47 E045 map value type f64, expected i32", "3:54 E003 variable \"k\": expected Map[i64, f64], got Map[i64, i32]"}},
+	{"map-float-column-takes-a-later-int-literal", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2.5, 3: 4 }; return 0; }\n",
+		nil},
+	{"map-local-float-column-takes-a-later-int-literal", "import \"core/map\";\nimport \"std/option\";\nfunction main(): i32 { let m = Map { 1: 2.5, 3: 4 }; let k: Map[i64, f32] = m; return 0; }\n",
+		nil},
 	{"import-of-the-empty-path", "import \"\";\nfunction main(): i32 { return 0; }\n",
 		[]string{"1:1 E086 cannot resolve import \"\": not found"}},
 	{"string-for-a-str-payload", "enum M { T(str), U }\nfunction main(): i32 { let t: string = \"a\" + \"b\"; let m = M.T(t); return 0; }\n",

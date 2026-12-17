@@ -10826,6 +10826,15 @@ func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope)
 	return c.postSettleType(ent.Key, kt), c.postSettleType(ent.Value, vt)
 }
 
+// mapColumnType is the type that the entry part e of type t takes in a map
+// literal column of type column. A float column takes an integer literal.
+func (c *checker) mapColumnType(e ast.Expr, t, column ast.Type) ast.Type {
+	if isFloat(column) && c.intLiteralTree(e) {
+		return column
+	}
+	return t
+}
+
 func (c *checker) labelInScope(label string) bool {
 	for _, l := range c.loopLabels {
 		if l == label {
@@ -14572,6 +14581,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.settleOpenMapByCall(n, fa, s)
 			c.settleOpenArrayByCall(n, fa, callExpected, s)
 			c.settleOpenCallByMethod(n, fa, s)
+			c.settleLitMapByCall(n, fa, callExpected, s)
 			recvHint := c.settleLitArrayByCall(n, fa, callExpected, s)
 			if recvHint != nil {
 				c.setElemHintFor(fa.Target, recvHint)
@@ -15594,6 +15604,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.settleLitStore(s.lookupVarDecl(id.Name), n.Value)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
+		} else if id, ok := n.Target.(*ast.Ident); ok && c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil {
+			lt, _ = s.lookup(id.Name)
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && openTarget && rt != nil && !c.holdsOpenEnum(rt) && !holdsPolymorphicNumeric(rt) {
 			// A store of a typed value gives the open local its type.
@@ -16158,8 +16170,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.settleNumeric(ent.Key, keyType)
 			c.settleNumeric(ent.Value, valueType)
-			kt = c.postSettleType(ent.Key, kt)
-			vt = c.postSettleType(ent.Value, vt)
+			kt = c.mapColumnType(ent.Key, c.postSettleType(ent.Key, kt), keyType)
+			vt = c.mapColumnType(ent.Value, c.postSettleType(ent.Value, vt), valueType)
 			if kt != nil && !ast.Equal(kt, keyType) {
 				c.errfCode(ent.Key.Pos(), "E045", "map key type %s, expected %s", kt, keyType)
 			}
