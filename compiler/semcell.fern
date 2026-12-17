@@ -1,0 +1,119 @@
+import "./ssa";
+import "./ssasem";
+import "./typeinfo";
+
+pub struct Taken { f: ssasem.Func, taken: i32 }
+
+// A local that a closure captures and that the function assigns lives in a
+// cell. So `x = x.with(i, v)` reads the cell, updates the value it read, and
+// stores the result. The cell holds the array during the update, so the
+// update copies it. Where nothing between the read and the store can read
+// the cell, the cell holds an empty array during the update instead. An
+// update can drop an element and run its finalizer. E049 keeps a closure out
+// of a captured value, so that finalizer cannot reach the cell.
+pub function take_cells(f: ssasem.Func): Taken {
+  if (!reads_cells(f)) {
+    return Taken { f: f, taken: 0 };
+  }
+  let uses = ssa.use_counts(f.graph);
+  let values = f.values;
+  let blocks = f.graph.blocks;
+  for i in 0..blocks.len() {
+    let b = blocks[i];
+    if (!takes_any(f, b.insts, uses)) {
+      continue;
+    }
+    let insts: ssa.SInst[] = [];
+    for p in 0..b.insts.len() {
+      let ins = b.insts[p];
+      insts = insts.append(ins);
+      if (taken_read(f, b.insts, p, uses)) {
+        let empty = values.len();
+        values = values.append(f.values[ins.result]).append(typeinfo.t_void());
+        insts = insts.append(sem_inst(ssasem.array_new(), empty, [])).append(sem_inst(ssasem.cell_set(), empty + 1, [ins.args[0], empty]));
+      }
+    }
+    blocks = blocks.with(i, ssa.SBlock { ...b, insts: insts });
+  }
+  // Each take adds two values: the empty array and the result of its store.
+  let taken = (values.len() - f.values.len()) / 2;
+  if (taken == 0) {
+    return Taken { f: f, taken: 0 };
+  }
+  return Taken { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, taken: taken };
+}
+
+function reads_cells(f: ssasem.Func): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssasem.cell_get()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function takes_any(f: ssasem.Func, insts: ssa.SInst[], uses: i32[]): boolean {
+  for p in 0..insts.len() {
+    if (taken_read(f, insts, p, uses)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sem_inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false };
+}
+
+// Whether the one use of the cell read at `p` is an update, and the block
+// stores its result in the same cell. No cell op and no call can
+// come between the read and the store.
+function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): boolean {
+  let ins = insts[p];
+  if (ins.kind_tag != ssasem.cell_get() || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result])) {
+    return false;
+  }
+  for q in p + 1..insts.len() {
+    let next = insts[q];
+    if (reaches_cells(next.kind_tag)) {
+      return false;
+    }
+    if (updates(next.kind_tag) && next.args.len() > 0 && next.args[0] == ins.result) {
+      return stored_back(insts, q, ins.args[0], next.result);
+    }
+  }
+  return false;
+}
+
+function stored_back(insts: ssa.SInst[], q: i32, cell: i32, v: i32): boolean {
+  for k in q + 1..insts.len() {
+    let ins = insts[k];
+    if (ins.kind_tag == ssasem.cell_set()) {
+      return ins.args.len() == 2 && ins.args[0] == cell && ins.args[1] == v;
+    }
+    if (reaches_cells(ins.kind_tag)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function owned_array(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeArray(a) = t {
+    return !a.view;
+  }
+  return false;
+}
+
+// The kinds that change an array in place when they hold its one reference.
+function updates(kind: i32): boolean {
+  return kind == ssasem.with() || kind == ssasem.append() || kind == ssasem.truncate() || kind == ssasem.arr_swap() || kind == ssasem.arr_concat();
+}
+
+// The kinds that can read or write a cell: a cell op, or a call, which can
+// run a closure that holds the cell.
+function reaches_cells(kind: i32): boolean {
+  return kind == ssasem.cell_get() || kind == ssasem.cell_set() || kind == ssasem.call() || kind == ssasem.call_value();
+}
