@@ -14038,7 +14038,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return ast.ArrayType{Elem: elemExpected}
 		}
 		var joined []*ast.Call
-		if elemExpected == nil {
+		if elemExpected == nil || c.openTypeParam(elemExpected) {
 			joined = c.openJoin(n.Elems)
 		}
 		elemT := checkElem(n.Elems[0])

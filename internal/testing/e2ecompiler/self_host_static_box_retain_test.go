@@ -9,7 +9,8 @@ import (
 
 // Each loop appends a static box. A static box has an immortal count, so the
 // loop needs no retain for it. filled appends the result of a call, which can
-// be any box, so it keeps its retain.
+// be any box, so it keeps a retain: its own, or the retain of the reference
+// fill kernel.
 const staticBoxRetainSrc = `struct Rec { name: string, n: i32, tags: i32[] }
 enum Shape { Dot, Box(i32, i32) }
 @noinline function blank(): Rec { return Rec { name: "none", n: -1, tags: [] }; }
@@ -118,7 +119,9 @@ func TestSelfHostStaticBoxRetain(t *testing.T) {
 				t.Errorf("%s: %s retains a static box at %d sites", target, name, n)
 			}
 		}
-		if rcIncSites(fnText(t, asm, "filled")) == 0 {
+		filled := fnText(t, asm, "filled")
+		kernel := strings.Contains(filled, "__fn___fern_arr_fill_ref") && rcIncSites(fnText(t, asm, "__fern_arr_fill_ref")) != 0
+		if rcIncSites(filled) == 0 && !kernel {
 			t.Errorf("%s: filled does not retain the box that a call returns", target)
 		}
 	}
