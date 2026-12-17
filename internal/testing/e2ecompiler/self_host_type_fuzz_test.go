@@ -13,8 +13,8 @@ import (
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
 // Each case is a gap that #20525, #20529, #20531, #20532, #20551, #20552,
-// #20564, #20565 or #20566 found. Both checkers give the same findings, and want
-// lists them.
+// #20564, #20565, #20566 or #20570 found. Both checkers give the same findings,
+// and want lists them.
 var typeFuzzCases = []struct {
 	name string
 	src  string
@@ -182,6 +182,10 @@ var typeFuzzCases = []struct {
 		[]string{"4:39 E038 argument 1 to \"make\": expected string, got i32"}},
 	{"associated-function-arity-names-the-function", "trait Make { function make(s: string): Self; }\nstruct U { id: i32 }\nimpl Make for U { function make(s: string): Self { return U { id: s.len() }; } }\nfunction main(): i32 { let r = U.make(\"a\", 2); return r.id; }\n",
 		[]string{"4:38 E004 associated function \"make\" takes 1 argument but was given 2"}},
+	{"recursive-generic-enum-qualified-pattern", "import \"std/string\";\nenum Chain[T] { Cons(T, Chain[T]), Nil }\nfunction count(l: Chain[i32]): i32 { match (l) { Chain.Cons(v, rest) => { return v + count(rest); }, Chain.Nil => { return 0; } } }\nfunction main(): i32 { return count(Chain.Cons(3, Chain.Nil)); }\n", nil},
+	{"recursive-generic-enum-string-lends-to-str", "import \"std/string\";\nenum Chain[T] { Cons(T, Chain[T]), Nil }\nfunction count(l: Chain[str]): i32 { match (l) { Chain.Cons(v, rest) => { return v.len() + count(rest); }, Chain.Nil => { return 0; } } }\nfunction main(): i32 { let l: Chain[string] = Chain.Cons(\"ab\".to_owned(), Chain.Nil); return count(l); }\n", nil},
+	{"recursive-generic-enum-argument-does-not-widen", "import \"std/string\";\nenum Chain[T] { Cons(T, Chain[T]), Nil }\nfunction count(l: Chain[i64]): i32 { match (l) { Chain.Cons(v, rest) => { return 1 + count(rest); }, Chain.Nil => { return 0; } } }\nfunction main(): i32 { let l: Chain[i32] = Chain.Cons(3, Chain.Nil); return count(l); }\n",
+		[]string{"4:83 E038 argument 1 to \"count\": expected Chain[i64], got Chain[i32]"}},
 }
 
 func TestSelfHostTypeFuzzAgreesWithGo(t *testing.T) {
