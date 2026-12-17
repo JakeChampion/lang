@@ -91,6 +91,10 @@ a_generic_struct_literal_reads_an_open_literal_local 0
 a_generic_struct_literal_takes_the_float_field_of_its_declared_type 0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_handler_fans_out_on_its_scheduler                  2
+a_lambda_argument_returns_a_lambda_bound_in_its_block_body 0
+a_lambda_argument_returns_a_lambda_that_is_called_more_than_once 0
+a_lambda_argument_returns_a_lambda_that_reads_its_parameter 0
+a_lambda_argument_returns_a_lambda_that_reads_its_parameter_and_a_local 0
 a_lambda_float_call_result_follows_the_call          0
 a_lambda_follows_the_literal_local_it_reads          0
 a_lambda_keeps_a_written_result_that_its_body_widens_to 0
@@ -264,6 +268,7 @@ an_if_let_after_a_plain_if_is_a_value_branch         0
 an_if_let_binding_takes_the_payload_type_of_a_constructor_local 0
 an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
+an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
