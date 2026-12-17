@@ -5149,6 +5149,17 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
   return shape_assignable(from, to, unions);
 }
 
+// map_part_takes_view is true when a key or a value of the map type to is a
+// view of a string that the map type from owns. A map keeps its parts.
+function map_part_takes_view(from: typeinfo.Type, to: typeinfo.Type): boolean {
+  if let typeinfo.TypeMap(fm) = from {
+    if let typeinfo.TypeMap(tm) = to {
+      return shifts_view(tm.key, fm.key, true) || shifts_view(tm.value, fm.value, true);
+    }
+  }
+  return false;
+}
+
 function shape_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
   if let typeinfo.TypeNever(_) = from {
     return true;
@@ -5163,6 +5174,9 @@ function shape_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionS
     return is_unknown(from);
   }
   if (args_clash(from, to, unions, part_assignable)) {
+    return false;
+  }
+  if (map_part_takes_view(from, to)) {
     return false;
   }
   // nominal_args_clash above checks the arguments of one generic name, and
