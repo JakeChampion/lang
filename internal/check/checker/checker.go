@@ -9816,6 +9816,15 @@ func (s *scope) lookupVarDecl(name string) *ast.Var {
 	return nil
 }
 
+// bindPayload binds a name of a pattern. The never part of an open value,
+// such as the payload of None, gives the name no type.
+func (s *scope) bindPayload(name string, t ast.Type) {
+	if _, open := t.(ast.NeverType); open {
+		t = nil
+	}
+	s.set(name, t)
+}
+
 func (s *scope) poison(name string) {
 	s.set(name, nil)
 	if s.poisoned == nil {
@@ -11517,11 +11526,7 @@ func (c *checker) bindArmPayloads(pos ast.Position, bindings []string, types []a
 			continue
 		}
 		seen[name] = true
-		if _, unreachable := bt.(ast.NeverType); unreachable {
-			armScope.poison(name)
-			continue
-		}
-		armScope.set(name, bt)
+		armScope.bindPayload(name, bt)
 	}
 }
 
@@ -11681,7 +11686,7 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	if en, clash := c.payloadlessVariantNamed(el.Name, elT); clash {
 		c.errPayloadlessVariantBinder(pos, el.Name, en, "a tuple element")
 	}
-	armScope.set(el.Name, elT)
+	armScope.bindPayload(el.Name, elT)
 	return false
 }
 
@@ -11839,7 +11844,7 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 			continue
 		}
 		seen[name] = true
-		armScope.set(name, el.VariantBindingTypes[i])
+		armScope.bindPayload(name, el.VariantBindingTypes[i])
 	}
 }
 
@@ -11984,10 +11989,14 @@ func stampRemainderExprArms(arms []*ast.MatchExprArm, ed *ast.EnumDecl) {
 	stampRemainderArm(wrapped, ed)
 }
 
-func (c *checker) poisonedMatchScope(s *scope, binders []string, guard ast.Expr) *scope {
+func (c *checker) poisonedMatchScope(s *scope, binders []string, guard, tag ast.Expr) *scope {
 	armScope := newScope(s)
 	for _, name := range binders {
-		armScope.poison(name)
+		if c.failedExprs[tag] {
+			armScope.poison(name)
+		} else {
+			armScope.set(name, nil)
+		}
 	}
 	if guard != nil {
 		gt := c.checkExpr(guard, armScope)
@@ -12013,7 +12022,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 		}
 		return
 	}
@@ -12535,13 +12544,13 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		armScope := newScope(s)
@@ -12888,13 +12897,13 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		armScope := newScope(s)
@@ -12989,7 +12998,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want)
+			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want)
 		}
 		return nil
 	}
