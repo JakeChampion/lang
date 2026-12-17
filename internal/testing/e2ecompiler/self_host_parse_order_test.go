@@ -367,6 +367,122 @@ func TestSelfHostLambdaArrowAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A type argument list or a parenthesized type with a fault.
+func TestSelfHostTypeArgumentFaultAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let m: Map[i32, i32 = Map { 10: 1 };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let r: Option[ = None;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let t: (i32, (i32, i32) = (1, (2, 3));\n  return 0;\n}\n",
+		"function done(): Result[() string] {\n  return Ok(());\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function call(mk: (i32) => ((i32) > i32)): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function none[T](xs: T[, pred: (T) => boolean): boolean {\n  return true;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function sum(key: (i32 => i32): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"enum Step { Done(i32), Wait(i32, once (i32 => Step) }\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function of2[T](xs: T[): T {\n  return xs[0];\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function none(): Option[ {\n  return None;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"enum Step { Done(i32), Wait(i32, once (i32) > Step) }\nfunction main(): i32 {\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// Written type arguments of a call, and the spelling of a token in a message.
+func TestSelfHostTokenSpellingAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct B { n: i32 }\nfunction (b: B) pair[T, U](x: T): T {\n  return x;\n}\nfunction main(): i32 {\n  let b = B { n: 1 };\n  return b.pair[i32, string i32](1);\n}\n",
+		"function identity[T](x: T): T {\n  return x;\n}\nfunction main(): i32 {\n  let c: char = identity[char]'é');\n  return 0;\n}\n",
+		"function main(): i32 {\n  let n = 2 1_000;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let s = 2 \"a\\tb\\\"c\\u{1}\";\n  return 0;\n}\n",
+		"function main(): i32 {\n  let b = 2 b'x';\n  return 0;\n}\n",
+		"function main(): i32 {\n  let b = 2 '\\n';\n  return 0;\n}\n",
+		"function main(): i32 {\n  let n = 2 7u8;\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A branch of an if expression with no "{".
+func TestSelfHostBranchBodyOpenAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let c = true;\n  let r = if (c) 2.5 } else { 3.0 };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let i: i32 = (if (false) { 5 } else 6 });\n  return i;\n}\n",
+		"function main(): i32 {\n  let n: i32 = (if false) { 1 } else { 2 });\n  return n;\n}\n",
+		"function main(): i32 {\n  let o: Option[i32] = None;\n  let u = if let None = o t } else { 2 };\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A parameter list of a function or a lambda with a fault.
+func TestSelfHostParamListAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function apply(f (i32) => i32, x: i32): i32 {\n  return x;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"struct Hold { xs: i32[] }\nfunction main(): i32 {\n  let wrap = (xs: i32]) => Hold { xs: xs };\n  return 0;\n}\n",
+		"function main(): i32 {\n  let f = ((x, y): (i32 i32)): i32 => { return x * y; };\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault stops its statement, so the rest of the statement gives no second fault.
+func TestSelfHostFaultStopsTheStatementAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): void {\n  let xs = [1, 2];\n  match (xs[1] {\n    _ => {}\n  }\n  match (xs[0]) {\n    _ => {}\n  }\n}\n",
+		"struct P { tap: i32 }\nfunction main(): void {\n  let x = P { tap: 1 };\n  match (x.tap {\n    1 => {},\n    _ => {}\n  }\n}\n",
+		"function main(): void {\n  let n = 1;\n  let h = ( => [n, 3];\n}\n",
+		"function main(): void {\n  let h = (] .x;\n}\n",
+		"function main(): void {\n  let h = ( => 1);\n}\n",
+		"function mks(x: i32): i32[] {\n  return [x];\n}\nfunction main(): void {\n  for sd in mks( 1 { }\n}\n",
+		"function mks(): i32[] {\n  return [1];\n}\nfunction pick(): i32 {\n  for sd in mks( {\n    if (sd == 1) { return sd; }\n  }\n  return 0;\n}\n",
+		"trait Make { function make(n: i32): Self; }\nstruct A { n: i32 }\nimpl Make for A {\n  function make: i32): Self {\n    return A { n: 1 };\n  }\n}\nfunction main(): void {}\n",
+		"function main(): i32 {\n  let x = Some(1);\n  let y = Some(2);\n  let (Some(a), Some(b)) = (x y) else {\n    return 1;\n  };\n  return a + b;\n}\n",
+		"function main(): i32 {\n  let n = Some(5);\n  match n) {\n    Some(v) => { return v; },\n    None => { return 1; }\n  }\n}\n",
+		"function main(): i32 {\n  let f = (x: i32): i32 => { return x; ; return 0; } }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A token that cannot start a pattern.
+func TestSelfHostPatternStartAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"enum T2 { Pr((i32, i32)), No }\nfunction g(t: T2): i32 {\n  match (t) {\n    Pr((a, b)) => { return a + b; },\n    _ => { return 9; },\n\n  return 0 - 2;\n}\n",
+		"function main(): void {\n  let t = 1;\n  if let return = t { }\n}\n",
+		"function main(): void {\n  let t = 1;\n  if let + = t { }\n}\n",
+		"enum E { A, B }\nfunction main(): void {\n  let t = E.A;\n  match (t) { A | + => {}, _ => {} }\n}\n",
+		"function main(): void {\n  let t = 1;\n  match (t) { i32 => {}, _ => {} }\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A tuple pattern with fewer than 2 elements.
+func TestSelfHostTuplePatternCountAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): void {\n  let t = (1, 2);\n  match (t) { (x) => {}, _ => {} }\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  match (t) { () => {}, _ => {} }\n}\n",
+		"enum R { Full((i32, i32)), Empty }\nfunction main(): void {\n  let r = R.Empty;\n  match (r) { Full(((x), 1)) => {}, _ => {} }\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  let (x) = t;\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  let v = match (t) { (x) => 1, _ => 2 };\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  for (x) in [t] { }\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  for (x, 1) in [t] { }\n}\n",
+		"function main(): void {\n  let t = (1, 2);\n  for p @ (x) in [t] { }\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A const declaration with a fault.
+func TestSelfHostConstDeclAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"const YES boolean = true;\nfunction main(): i32 {\n  return 0;\n}\n",
+		"const OTHER: i32 = 1 ! 2;\nfunction main(): i32 {\n  return 0;\n}\n",
+		"const A: i32 = 1 2;\nconst B: i32 = 3;\nfunction main(): i32 {\n  return B;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {
