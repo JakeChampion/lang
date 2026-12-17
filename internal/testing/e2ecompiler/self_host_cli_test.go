@@ -808,8 +808,10 @@ function main(): i32 {
 		if err := os.WriteFile(scriptPath, []byte("let x = 1 + 2 * 3;\nreturn x;\n"), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
 		}
-		if out, code := runDriver(t, "-interp", scriptPath); code != 7 {
-			t.Errorf("-interp on a no-main script exited %d, want 7 (the top-level return):\n%s", code, out)
+		cmd := exec.Command(fernBin, "-interp", scriptPath)
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code == 0 || !strings.Contains(string(out), `script.fern:1:1: error[P001]: expected "function", got "let"`) {
+			t.Errorf("-interp on statements with no function exited %d, want the P001 of the Go parser:\n%s", code, out)
 		}
 	})
 

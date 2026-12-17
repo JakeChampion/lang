@@ -4001,6 +4001,13 @@ func TestNestedFunctionDeclaresNoTypeParameters(t *testing.T) {
 	}
 }
 
+func TestNestedFunctionTakesNoDefaultValue(t *testing.T) {
+	_, err := Parse(`function outer(): i32 { function inner(x: i32, y: i32 = 5): i32 { return y; } return inner(1, 2); }`)
+	if err == nil || !strings.Contains(err.Error(), `nested function "inner" gives parameter "y" a default value`) {
+		t.Errorf("nested function with a default value: got %v", err)
+	}
+}
+
 func TestLaneTypeKeywords(t *testing.T) {
 	prog, err := Parse(`function f(a: f64x2, c: u8x16, d: i8x16, e: u16x8, g: i16x8, h: u32x4, k: i32x4, m: u64x2, n: i64x2): f32x4 { let b: f32x4 = __f32x4_splat(1.0); return b; }`)
 	if err != nil {

@@ -6422,6 +6422,12 @@ func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 	case *ast.Block:
 		return c.blockLeaves(x, noReturn)
 	case *ast.If:
+		if lit, ok := x.Cond.(*ast.BoolLit); ok {
+			if lit.Value {
+				return c.stmtLeaves(x.Then, noReturn)
+			}
+			return x.Else != nil && c.stmtLeaves(x.Else, noReturn)
+		}
 		if x.Else == nil {
 			return false
 		}

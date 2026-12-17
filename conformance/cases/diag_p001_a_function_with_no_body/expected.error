@@ -1,0 +1,2 @@
+main.fern:1:1: error[P001]:
+function "log" has no body (only @import functions may omit a body)

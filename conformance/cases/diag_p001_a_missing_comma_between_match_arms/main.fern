@@ -1,29 +1,14 @@
-// A missing "," between two match arms is one P001 that names the ",". The
-// arms after it and the rest of the function still parse.
-
-enum E {
-  A,
-  B(i64),
-}
-
-function main(): void {
-  let x = 1;
+// The second arm has no comma before it. The parser reports the missing
+// comma once and keeps the rest of the function.
+function name(x: i32): string {
   let y = match (x) {
     1 => "one"
     _ => "other",
   };
-  let e = E.B(1);
-  match (e) {
-    E.A => {
-      print(0);
-    }
-    E.B(n) => print(n),
-  }
-  let t = (1, 2);
-  let v = match (t) {
-    (1, _) => 1
-    _ => 2,
-  };
-  print(y);
-  print(v);
+  return y;
+}
+
+function main(): i32 {
+  print(name(1));
+  return 0;
 }

@@ -69,11 +69,6 @@ pub function needs_primitive_display(mod: parser.Module): boolean {
       }
     }
   }
-  for st in mod.top_stmts {
-    if (astwalk.fold_stmt(st, false, display_visit)) {
-      return true;
-    }
-  }
   return false;
 }
 
@@ -767,7 +762,7 @@ pub function merge_builtins(dir: string, merged: parser.Module): parser.Module {
         funcs: merged.funcs,
         structs: util.append_all(merged.structs, bmod.structs),
         imports: merged.imports,
-        top_stmts: merged.top_stmts,
+        faults: merged.faults,
         enums: util.append_all(merged.enums, bmod.enums),
         resources: merged.resources,
         exports: merged.exports,

@@ -1,0 +1,56 @@
+// The times at which the client connects again after it loses the link to
+// the host. This module has no Android code, so its tests run on the host.
+import "std/i64";
+import "std/option";
+
+// The number of connections that the client starts for one lost link.
+pub const TRIES: i32 = 6;
+
+const FIRST_MS: i64 = 1000i64;
+
+const LONGEST_MS: i64 = 8000i64;
+
+// `tries` is the number of connections that failed. `at_ms` is the time
+// of the next connection. `live` tells that a connection is in progress.
+pub struct Again { tries: i32, at_ms: i64, live: boolean }
+
+// True when the end of a session is a lost link. `opened` tells that the
+// session was open, or that it replaces a lost one. `closed` tells that the
+// host ended the session with a message.
+pub function is_lost(opened: boolean, closed: boolean): boolean {
+  return opened && !closed;
+}
+
+// The state when the client loses the link at the time `now_ms`.
+pub function lost(now_ms: i64): Again {
+  return Again { tries: 0, at_ms: now_ms + FIRST_MS, live: false };
+}
+
+// True when the client must start the next connection.
+pub function (a: Again) due(now_ms: i64): boolean {
+  return !a.live && now_ms >= a.at_ms;
+}
+
+// The state after the client started a connection.
+pub function (a: Again) started(): Again {
+  return Again { ...a, live: true };
+}
+
+// The state after a connection failed at the time `now_ms`, or None after
+// the last one. The time between two connections doubles to 8 seconds.
+pub function (a: Again) failed(now_ms: i64): Option[Again] {
+  let tries = a.tries + 1;
+  if (tries >= TRIES) {
+    return None;
+  }
+  let wait = FIRST_MS;
+  for n in 0..tries {
+    wait = (wait * 2i64).min(LONGEST_MS);
+  }
+  return Some(Again { tries: tries, at_ms: now_ms + wait, live: false });
+}
+
+// The text for the screen.
+pub function (a: Again) text(): string {
+  return "The link is lost. Connection " + (a.tries + 1).to_string() + " of " + TRIES.to_string();
+}

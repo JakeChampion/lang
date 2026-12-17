@@ -1,0 +1,7 @@
+enum Shape {
+  Circle { radius i32 },
+}
+
+function main(): i32 {
+  return 0;
+}

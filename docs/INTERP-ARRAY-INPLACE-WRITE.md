@@ -258,7 +258,7 @@ the array has one holder.
 A read at the last use of a local moves the value out of its slot. The
 slot then holds a marker, and the reader is the one holder. The checker
 finds the last uses: `InterpLastUses.keys_of` in the checker gives the keys of
-each function and of the top-level statements (#16387). The interpreter
+each function (#16387). The interpreter
 computes the keys of a declaration at its first call and keeps them in
 `Funcs.moves`. It keeps the keys of the function that runs in `Env.moves`. A closure keeps the keys of the frame that made it.
 

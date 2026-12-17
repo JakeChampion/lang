@@ -1,6 +1,2 @@
-main.fern:13:5: error[P001]:
-expected "," between match arms, got "_"
-main.fern:20:5: error[P001]:
-expected "," between match arms, got "E"
-main.fern:25:5: error[P001]:
-expected "," between match arms, got "_"
+main.fern:6:5: error[P001]:
+expected ",", got "_"

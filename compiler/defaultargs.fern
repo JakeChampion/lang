@@ -102,7 +102,7 @@ function module_has_named_args(mod: parser.Module): boolean {
       return true;
     }
   }
-  return stmts_have_named(mod.top_stmts);
+  return false;
 }
 
 pub function needed(mod: parser.Module): boolean {
@@ -419,9 +419,7 @@ function fda_fill(mod: parser.Module): (parser.Module, util.Diag[]) {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
     diags = util.append_diags(diags, fdiags);
   }
-  let no_params: ast.ParamDecl[] = [];
-  let (tops, tdiags) = fill_stmts(mod.top_stmts, no_params, free);
-  return (parser.Module { ...mod, funcs: funcs, top_stmts: tops }, util.append_diags(diags, tdiags));
+  return (parser.Module { ...mod, funcs: funcs }, diags);
 }
 
 pub function fill_module(mod: parser.Module): parser.Module {

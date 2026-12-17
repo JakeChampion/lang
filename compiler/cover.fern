@@ -3,15 +3,13 @@ import "./astwalk";
 import "./parser";
 import "./astbuild";
 import "./util";
-import "./asmcore";
 import "./checker";
 import "./rtmodule";
 
 // exits: the calls of the function being covered that end the process.
 struct Ctx { files: string[], entry: string, exits: checker.ExitCalls }
 
-pub function instrument(mod: parser.Module, files: string[], entry: string): parser.Module {
-  let m = asmcore.synth_script_main(mod);
+pub function instrument(m: parser.Module, files: string[], entry: string): parser.Module {
   let ret = main_ret(m);
   let wrap = ret == "i32" || ret == "" || ret == "void";
   let marked: ast.FuncDecl[] = [];
