@@ -1554,9 +1554,6 @@ function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Foun
   if (simple >= 0) {
     return plain(simple);
   }
-  if (is_load(ins) && literal(w, ins.result)) {
-    return plain(org_none());
-  }
   if (is_load(ins)) {
     return load_origin(w, c, bi, pos, ins);
   }
@@ -4410,8 +4407,7 @@ function excluded_on(w: Walk, bi: i32, d: i32, sid: i32, word: i32): i32 {
 
 struct Fed { p: Progress, input: i32 }
 
-// A string or an aggregate literal, a phi of them, or a word loaded from
-// one: an immortal box.
+// A string or an aggregate literal, or a phi of them: an immortal box.
 function literal(w: Walk, v: i32): boolean {
   return literal_within(w, v, 4);
 }
@@ -4421,13 +4417,7 @@ function literal_within(w: Walk, v: i32, depth: i32): boolean {
   if (ins.kind_tag == ssa.STR_LIT || ins.kind_tag == ssa.AGG_LIT) {
     return true;
   }
-  if (depth == 0) {
-    return false;
-  }
-  if (ins.kind_tag == ssa.LD_AT && ins.args.len() == 1) {
-    return ins.args[0] >= 0 && literal_within(w, ins.args[0], depth - 1);
-  }
-  if (ins.kind_tag != ssa.PHI) {
+  if (ins.kind_tag != ssa.PHI || depth == 0) {
     return false;
   }
   for a in ins.args {

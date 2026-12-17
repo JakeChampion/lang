@@ -9342,7 +9342,7 @@ function literal_values(f: SFunc): boolean[] {
   for b in f.blocks {
     for ins in b.insts {
       let k = ins.kind_tag;
-      if (ins.result >= 0 && (k == STR_LIT || k == AGG_LIT || literal_carrier(ins))) {
+      if (ins.result >= 0 && (k == STR_LIT || k == AGG_LIT || k == PHI || k == COPY)) {
         out = out.with(ins.result, true);
       }
     }
@@ -9352,7 +9352,7 @@ function literal_values(f: SFunc): boolean[] {
     changed = false;
     for b in f.blocks {
       for ins in b.insts {
-        if (!literal_carrier(ins) || ins.result < 0 || !out[ins.result]) {
+        if (ins.kind_tag != PHI && ins.kind_tag != COPY || ins.result < 0 || !out[ins.result]) {
           continue;
         }
         for a in ins.args {
@@ -9366,12 +9366,6 @@ function literal_values(f: SFunc): boolean[] {
     }
   }
   return out;
-}
-
-// A copy or a phi of literals is a literal. So is a word that a load reads
-// from a literal, because each part of a static aggregate is static.
-function literal_carrier(ins: SInst): boolean {
-  return ins.kind_tag == PHI || ins.kind_tag == COPY || ins.kind_tag == LD_AT && ins.args.len() == 1;
 }
 
 // A retain or a release of a literal does nothing, and a uniqueness test of
@@ -9391,7 +9385,7 @@ function literal_counts(f: SFunc): SFunc {
     let insts: SInst[] = [];
     let here = false;
     for ins in b.insts {
-      if (!count_call(ins) && !view_release(ins) && !unique_test(ins) || ins.args[0] < 0 || !lit[ins.args[0]]) {
+      if (!count_call(ins) && !unique_test(ins) || ins.args[0] < 0 || !lit[ins.args[0]]) {
         insts = insts.append(ins);
         continue;
       }
@@ -9425,15 +9419,15 @@ function literal_counts(f: SFunc): SFunc {
   return prune_dead(g);
 }
 
-// Whether the function holds a literal and a count call, a view release or a
-// uniqueness test. The common function pays one scan and no allocation.
+// Whether the function holds a literal and a count call or a uniqueness
+// test. The common function pays one scan and no allocation.
 function has_literal_counts(f: SFunc): boolean {
   let lit = false;
   let counts = false;
   for blk in f.blocks {
     for ins in blk.insts {
       lit = lit || ins.kind_tag == STR_LIT || ins.kind_tag == AGG_LIT;
-      counts = counts || count_call(ins) || view_release(ins) || unique_test(ins);
+      counts = counts || count_call(ins) || unique_test(ins);
     }
   }
   return lit && counts;
