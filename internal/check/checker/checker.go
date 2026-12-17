@@ -4207,7 +4207,7 @@ func fromJsonFieldTypes(types []ast.Type) ([]ast.Type, int, bool) {
 			return nil, i, false
 		}
 		switch e.(type) {
-		case ast.SliceType, ast.StrType, ast.TupleType, *ast.FuncType:
+		case ast.SliceType, ast.TupleType, *ast.FuncType, ast.StrType:
 			return nil, i, false
 		}
 		out[i] = e
@@ -6428,6 +6428,12 @@ func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 	case *ast.Block:
 		return c.blockLeaves(x, noReturn)
 	case *ast.If:
+		if lit, ok := x.Cond.(*ast.BoolLit); ok {
+			if lit.Value {
+				return c.stmtLeaves(x.Then, noReturn)
+			}
+			return x.Else != nil && c.stmtLeaves(x.Else, noReturn)
+		}
 		if x.Else == nil {
 			return false
 		}
@@ -9821,6 +9827,15 @@ func (s *scope) lookupVarDecl(name string) *ast.Var {
 	return nil
 }
 
+// bindPayload binds a name of a pattern. The never part of an open value,
+// such as the payload of None, gives the name no type.
+func (s *scope) bindPayload(name string, t ast.Type) {
+	if _, open := t.(ast.NeverType); open {
+		t = nil
+	}
+	s.set(name, t)
+}
+
 func (s *scope) poison(name string) {
 	s.set(name, nil)
 	if s.poisoned == nil {
@@ -9890,7 +9905,7 @@ var UnsafeBuiltinMethods = []string{
 // reference count or a length, call foreign code, or call the firmware, so a
 // call to one is only accepted inside an unsafe block.
 // docs/security/UNSAFE-INVENTORY.md lists each one with its obligation.
-// compiler/checker.fern's unsafe_intrinsics holds the same set.
+// compiler/checker.fern's UNSAFE_INTRINSICS holds the same set.
 var UnsafeIntrinsics = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__free": true,
 	"__load_u8": true, "__load_i32": true, "__load_i64": true, "__load_ptr": true,
@@ -10837,6 +10852,31 @@ func walkExprForNames(e ast.Expr, selfName string, siblings map[string]*ast.Func
 	}
 }
 
+// wideLiteralDefault gives i64 to an open integer literal e that does not
+// fit in i32, as a let does. Any other type t stays as it is.
+func (c *checker) wideLiteralDefault(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		if def := c.polymorphicIntDefault(e); def.Width == 64 {
+			c.settleInt(e, def)
+			return def
+		}
+	}
+	return t
+}
+
+// checkMapEntry checks a map literal entry with the key and value types that
+// its map takes, and gives the types that the entry settles to.
+func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope) (ast.Type, ast.Type) {
+	c.expectedType = key
+	kt := c.checkExpr(ent.Key, s)
+	c.expectedType = value
+	vt := c.checkExpr(ent.Value, s)
+	c.expectedType = nil
+	c.settleNumeric(ent.Key, key)
+	c.settleNumeric(ent.Value, value)
+	return c.postSettleType(ent.Key, kt), c.postSettleType(ent.Value, vt)
+}
+
 func (c *checker) labelInScope(label string) bool {
 	for _, l := range c.loopLabels {
 		if l == label {
@@ -11522,11 +11562,7 @@ func (c *checker) bindArmPayloads(pos ast.Position, bindings []string, types []a
 			continue
 		}
 		seen[name] = true
-		if _, unreachable := bt.(ast.NeverType); unreachable {
-			armScope.poison(name)
-			continue
-		}
-		armScope.set(name, bt)
+		armScope.bindPayload(name, bt)
 	}
 }
 
@@ -11686,7 +11722,7 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	if en, clash := c.payloadlessVariantNamed(el.Name, elT); clash {
 		c.errPayloadlessVariantBinder(pos, el.Name, en, "a tuple element")
 	}
-	armScope.set(el.Name, elT)
+	armScope.bindPayload(el.Name, elT)
 	return false
 }
 
@@ -11844,7 +11880,7 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 			continue
 		}
 		seen[name] = true
-		armScope.set(name, el.VariantBindingTypes[i])
+		armScope.bindPayload(name, el.VariantBindingTypes[i])
 	}
 }
 
@@ -11989,10 +12025,14 @@ func stampRemainderExprArms(arms []*ast.MatchExprArm, ed *ast.EnumDecl) {
 	stampRemainderArm(wrapped, ed)
 }
 
-func (c *checker) poisonedMatchScope(s *scope, binders []string, guard ast.Expr) *scope {
+func (c *checker) poisonedMatchScope(s *scope, binders []string, guard, tag ast.Expr) *scope {
 	armScope := newScope(s)
 	for _, name := range binders {
-		armScope.poison(name)
+		if c.failedExprs[tag] {
+			armScope.poison(name)
+		} else {
+			armScope.set(name, nil)
+		}
 	}
 	if guard != nil {
 		gt := c.checkExpr(guard, armScope)
@@ -12018,7 +12058,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 		}
 		return
 	}
@@ -12541,13 +12581,13 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		armScope := newScope(s)
@@ -12894,13 +12934,13 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		armScope := newScope(s)
@@ -12995,7 +13035,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want)
+			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want)
 		}
 		return nil
 	}
@@ -14551,7 +14591,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK {
+					want := substituteType(vr.payloads[i], sub)
+					_, wantsView := want.(ast.StrType)
+					_, ownsString := at.(ast.StringType)
+					// A payload lends a view of a string, as a struct field does.
+					lent := wantsView && ownsString
+					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -15400,12 +15445,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return rtt
 			}
 			if n.Op == "+" && lt != nil && rt != nil && (isStringLike(lt) || isStringLike(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return nil
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, n.Left, lt, n.Op)
-				c.requireFloat(n.P, n.Right, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok {
@@ -15575,12 +15620,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return ast.BoolType{}
 			}
 			if !(isInteger(lt) && isInteger(rt) || isFloat(lt) && isFloat(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return ast.BoolType{}
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, n.Left, lt, n.Op)
-				c.requireFloat(n.P, n.Right, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok && isFloat(lt) && isFloat(rt) {
@@ -16086,11 +16131,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved {
-			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
-			return nil
-		}
-		if unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -16143,8 +16184,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)
 			return ast.StructType{Name: sd.Name}
 		}
-		if ctor := handleConstructor(n.TypeName); ctor != "" {
-			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: call %s to make one", n.TypeName, ctor)
+		if maker := builtinBoxMaker(n.TypeName); maker != "" {
+			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: call %s to make one", n.TypeName, maker)
 			c.checkLitValues(n, s)
 			return nil
 		}
@@ -16160,13 +16201,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		seeded := map[string]bool{}
+		// litArgs holds each untyped literal type of the destination. It is
+		// no type yet, so it gives a type argument only that no field gives.
+		litArgs := map[string]ast.Type{}
 		if len(sd.TypeParams) > 0 {
 			sub = make(map[string]ast.Type, len(sd.TypeParams))
 			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
-					// The untyped literal part of a literal local is no type yet.
-					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped || holdsPolymorphicNumeric(et.Args[i]) {
+					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
+						continue
+					}
+					if holdsPolymorphicNumeric(et.Args[i]) {
+						litArgs[tp] = et.Args[i]
 						continue
 					}
 					sub[tp] = et.Args[i]
@@ -16317,6 +16364,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					args[i] = v
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
+				} else if v, ok := litArgs[tp]; ok {
+					args[i] = v
 				} else if openLet && n.Base == nil && onlyOpenFieldsName(sd, tp, n.Fields, openField) {
 					// A later use of the local gives the type argument.
 					args[i] = ast.UnboundType{}
@@ -16367,11 +16416,20 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.needCoreMap(n.P)
 		var keyType ast.Type = ast.NumberType{}
 		var valueType ast.Type = ast.NumberType{}
+		// An annotation that the first entry fits gives the entry types.
+		// Otherwise the first entry gives them.
+		hint, _ := c.expectedType.(ast.StructType)
+		c.expectedType = nil
+		annotated := hint.Name == "Map" && len(hint.Args) == 2 && !containsParamType(hint)
 		if len(n.Entries) > 0 {
-			kt := c.checkExpr(n.Entries[0].Key, s)
-			vt := c.checkExpr(n.Entries[0].Value, s)
-			kt = c.postSettleType(n.Entries[0].Key, kt)
-			vt = c.postSettleType(n.Entries[0].Value, vt)
+			var kt, vt ast.Type
+			if annotated {
+				kt, vt = c.checkMapEntry(n.Entries[0], hint.Args[0], hint.Args[1], s)
+				annotated = kt != nil && vt != nil && ast.Equal(kt, hint.Args[0]) && ast.Equal(vt, hint.Args[1])
+			} else {
+				kt = c.wideLiteralDefault(n.Entries[0].Key, c.postSettleType(n.Entries[0].Key, c.checkExpr(n.Entries[0].Key, s)))
+				vt = c.wideLiteralDefault(n.Entries[0].Value, c.postSettleType(n.Entries[0].Value, c.checkExpr(n.Entries[0].Value, s)))
+			}
 			if kt != nil {
 				keyType = kt
 			}
@@ -16384,7 +16442,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		for i, ent := range n.Entries {
 			kt, vt := keyType, valueType
-			if i > 0 {
+			if i > 0 && annotated {
+				kt, vt = c.checkMapEntry(ent, keyType, valueType, s)
+			} else if i > 0 {
 				kt = c.checkExpr(ent.Key, s)
 				vt = c.checkExpr(ent.Value, s)
 			}
@@ -16486,7 +16546,7 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 			return f.Type
 		}
 	}
-	if handleConstructor(st.Name) != "" {
+	if builtinBoxMaker(st.Name) != "" {
 		c.errUnknownMethod(n, st.Name, tt)
 		return nil
 	}
@@ -18831,12 +18891,17 @@ func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	return ok && n.Polymorphic && c.intLiteralTree(e)
 }
 
-func (c *checker) requireFloat(p ast.Position, e ast.Expr, t ast.Type, op string) {
+// operandLabel names the type an open integer operand takes by default.
+func (c *checker) operandLabel(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		return c.polymorphicIntDefault(e)
+	}
+	return t
+}
+
+func (c *checker) requireFloat(p ast.Position, t ast.Type, op string) {
 	if t == nil {
 		return
-	}
-	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
-		t = c.polymorphicIntDefault(e)
 	}
 	if _, ok := t.(ast.FloatType); !ok {
 		c.errfCode(p, "E009", "operator %q requires float, got %s", op, t)

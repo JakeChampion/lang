@@ -127,18 +127,6 @@ func (c *checker) allNoHandleIn(ts []ast.Type, free map[string]bool, seen map[st
 // call that opens one makes it, and its close consumes it.
 var fdHandleNames = []string{"Reader", "Writer", "Dir", "Socket"}
 
-// handleConstructor is the builtin that makes a Map or a Cell, the two
-// generic handles that have no fields. It is "" for each other name.
-func handleConstructor(name string) string {
-	switch name {
-	case "Map":
-		return "map_new"
-	case "Cell":
-		return "cell_new"
-	}
-	return ""
-}
-
 func builtinHandle(name string) bool {
 	return slices.Contains(fdHandleNames, name)
 }
