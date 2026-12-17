@@ -382,6 +382,9 @@ func TestMatchBinderGivesAnOpenPartOfTheLocal(t *testing.T) {
 	}
 	for _, tc := range []struct{ src, codes, want string }{
 		{`let o = None; let s: string = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},
+		// An argument gives the open part its type before a later store does.
+		{`let o = None; match (o) { Some(x) => { print(takes(x)); }, _ => {} } let z: Option[u8] = o;`, "E003", `variable "z": expected Option[u8], got Option[string]`},
+		{`let o = Two.Nil; match (o) { Two.Has(Some(x), _) => { print(takes(x)); }, _ => {} } let z: Two[u8, u8] = o;`, "E003", `variable "z": expected Two[u8, u8], got Two[string, u8]`},
 		{`let r = Err("e"); match (r) { Ok(v) => { let t: u8 = v; print(t); }, Err(e) => { print(e); } } r = Ok(300);`, "E047", "literal 300 does not fit in u8"},
 		{`let o = Two.Has(None, 2); let s = match (o) { Two.Has(Some(x), _) => x, _ => 5 }; let q: u8 = o.right(0); print(s); print(q);`, "E040", "could not infer type parameter A for Two.right"},
 		{`let o = None; let s = match (o) { Some(x) => x, None => "d" }; print(s); o = Some(true);`, "E003", `variable "o": expected Option[string], got Option[boolean]`},

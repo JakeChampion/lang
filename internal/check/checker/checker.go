@@ -15091,6 +15091,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			argTypes[i] = at
+			if i < len(ft.Params) && at == nil && !containsParamType(ft.Params[i]) {
+				// An open part that a match binds has no type. The parameter gives it one.
+				c.settleOpenBinders(n.Args[i], ft.Params[i])
+			}
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
 				if sub != nil {
