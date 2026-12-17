@@ -67,7 +67,7 @@ function main(): i32 {
   let mod_a = with_funcs(im, slice_funcs(im.funcs, 0, half));
   let mod_b = with_funcs(im, slice_funcs(im.funcs, half, n));
 
-  let stab = irtables.struct_tab(im.structs);
+  let stab = irtables.struct_tab(im.structs, im.enums);
   let g = match (ircore.gate(im, d.sub)) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); return 1; } };
   let whole = g.cache;
   let cache_a = slice_cache(whole, 0, half);

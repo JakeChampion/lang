@@ -161,9 +161,10 @@ function stab_buckets(): i32 {
 }
 
 // The tag of a shape is the index of its first declaration, so the variants
-// of an enum must have consecutive first declarations for a dense index.
-pub function struct_tab(given: ast.StructDecl[]): StructTab {
-  let decls = enum_grouped(given);
+// of an enum, and the members of a union, must have consecutive first
+// declarations for a dense index.
+pub function struct_tab(given: ast.StructDecl[], enums: parser.EnumDecl[]): StructTab {
+  let decls = enum_grouped(union_grouped(given, enums));
   let nb = stab_buckets();
   let head = util.minus_ones(nb);
   let ehead = util.minus_ones(nb);
@@ -234,6 +235,67 @@ pub function enum_tag_gap(decls: ast.StructDecl[]): string {
     }
   }
   return "";
+}
+
+// The first declarations of the members of `e`, in order. It is empty when
+// `e` is generic, or when `shapes` has no plain struct for a variant of `e`.
+function union_members(e: parser.EnumDecl, shapes: util.NameIndex): i32[] {
+  let out: i32[] = [];
+  if (e.type_params.len() > 0) {
+    return out;
+  }
+  for v in e.variant_names {
+    let at = shapes.find(v);
+    if (at < 0) {
+      return [];
+    }
+    out = out.append(at);
+  }
+  return util.sorted_by(out, index_after);
+}
+
+function index_after(a: i32, b: i32): boolean {
+  return a > b;
+}
+
+// `decls` with the member structs of each union moved to the place of its
+// first member. A struct that an earlier union holds stays with that union.
+pub function union_grouped(decls: ast.StructDecl[], enums: parser.EnumDecl[]): ast.StructDecl[] {
+  let names: string[] = [];
+  for d in decls {
+    names = names.append(decl_shape(d));
+  }
+  let shapes = util.name_index(names);
+  let group = util.minus_ones(decls.len());
+  let members: i32[][] = [];
+  for e in enums {
+    let at = union_members(e, shapes);
+    let free = at.len() > 1;
+    for k in 0..at.len() {
+      free = free && group[at[k]] < 0 && (k == 0 || at[k] != at[k - 1]);
+    }
+    if (free && at[at.len() - 1] - at[0] >= at.len()) {
+      for k in at {
+        group = group.with(k, members.len());
+      }
+      members = members.append(at);
+    }
+  }
+  if (members.len() == 0) {
+    return decls;
+  }
+  let out: ast.StructDecl[] = [];
+  for i in 0..decls.len() {
+    let g = group[i];
+    if (g < 0) {
+      out = out.append(decls[i]);
+    } else if (members[g][0] == i) {
+      for k in members[g] {
+        out = out.append(decls[k]);
+      }
+    }
+  }
+  return out;
 }
 
 // `decls` with the variants of each enum moved to the place of its first

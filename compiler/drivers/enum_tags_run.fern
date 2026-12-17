@@ -8,6 +8,10 @@ function decl(name: string, owner: string): ast.StructDecl {
   return ast.StructDecl { name: name, fields: [], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: owner, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" };
 }
 
+function union(name: string, members: string[], type_params: string[]): parser.EnumDecl {
+  return parser.EnumDecl { name: name, variant_names: members, type_params: type_params, const_params: [], line: 0, col: 0, must_consume: false, try_marker: false, is_pub: true, is_package: false, module: "", instance: "", visible_from: [] };
+}
+
 function order(decls: ast.StructDecl[]): string {
   let out = "";
   for i in 0..decls.len() {
@@ -42,7 +46,7 @@ function main(): i32 {
   out = out + "grouped: " + order(grouped) + "\n";
   out = out + "gap after: " + gap(grouped) + "\n";
   out = out + "again: " + order(irtables.enum_grouped(grouped)) + "\n";
-  let tab = irtables.struct_tab(split);
+  let tab = irtables.struct_tab(split, []);
   let shapes = ["E$A", "E$B", "E$C", "X", "F$P", "F$Q"];
   for s in shapes {
     out = out + s + " -> " + util.i32_to_string(irtables.shape_index(tab, s)) + "\n";
@@ -51,7 +55,7 @@ function main(): i32 {
   out = out + "order moved: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 4), ir.op_variant_below("E$C", 2)], tab) + "]\n";
   out = out + "order joined: [" + irtables.variant_order_fault([ir.op_variant_below("E$B", 2), ir.op_variant_below("E$C", 2)], tab) + "]\n";
   out = out + "order lost: [" + irtables.variant_order_fault([ir.op_variant_below("E$Z", 2)], tab) + "]\n";
-  let moved = irtables.struct_tab([decl("X", ""), decl("A", "E"), decl("B", "E"), decl("C", "E")]);
+  let moved = irtables.struct_tab([decl("X", ""), decl("A", "E"), decl("B", "E"), decl("C", "E")], []);
   let table = ir.op_variant_index(["E$A", "E$B", "E$C"], 0);
   let rebased = irtables.with_variant_places([table, ir.op_variant_below("E$B", 1), ir.op_variant_index(["E$Z"], 7)], moved);
   out = out + "places:" + places(rebased) + "\n";
@@ -59,6 +63,18 @@ function main(): i32 {
   out = out + "unrebased order: [" + irtables.variant_order_fault([table], moved) + "]\n";
   let plain = [decl("X", ""), decl("A", "E"), decl("B", "E")];
   out = out + "kept: " + order(irtables.enum_grouped(plain)) + "\n";
+  let spread = [decl("M1", ""), decl("Y", ""), decl("M2", ""), decl("Z", ""), decl("M3", "")];
+  let u = union("U", ["M1", "M2", "M3"], []);
+  out = out + "union: " + order(irtables.union_grouped(spread, [u])) + "\n";
+  out = out + "union kept: " + order(irtables.union_grouped([decl("Y", ""), decl("M1", ""), decl("M2", "")], [union("U", ["M1", "M2"], [])])) + "\n";
+  out = out + "union missing: " + order(irtables.union_grouped(spread, [union("U", ["M1", "M2", "Gone"], [])])) + "\n";
+  out = out + "union shared: " + order(irtables.union_grouped(spread, [union("U", ["M1", "M2"], []), union("V", ["M2", "M3"], [])])) + "\n";
+  out = out + "union owned name: " + order(irtables.union_grouped([decl("M1", "E"), decl("X", ""), decl("M1", ""), decl("Y", ""), decl("M2", "")], [union("U", ["M1", "M2"], [])])) + "\n";
+  out = out + "union generic: " + order(irtables.union_grouped(spread, [union("U", ["M1", "M2"], ["T"])])) + "\n";
+  let utab = irtables.struct_tab(spread, [u]);
+  for s in ["M1", "M2", "M3", "Y", "Z"] {
+    out = out + s + " -> " + util.i32_to_string(irtables.shape_index(utab, s)) + "\n";
+  }
   out = out + "builtin gap: " + gap(parser.inject_builtin_enums([])) + "\n";
   write(out);
   return 0;
