@@ -22,8 +22,8 @@ func TestSelfHostCallWordFollowsItsCall(t *testing.T) {
 		"view_first: verified\n" +
 		"view_captured: call_direct g/0 ; store_local 0 ; call_word ; store_local 2 ; call_word ; store_local 1 ; load_local 2 ; const_i32 2 ; and ; if ; load_local 2 ; const_i32 -2 ; raw_addr ; str_data ; store_local 3 ; load_local 2 ; const_i32 -2 ; raw_addr ; str_len ; store_local 4 ; else ; load_local 2 ; const_i32 8 ; raw_addr ; store_local 3 ; const_i32 0 ; store_local 4 ; load_local 2 ; const_i32 0 ; ne ; if ; load_local 2 ; arr_len ; store_local 4 ; end ; end ; load_local 2 ; drop ; load_local 4 ; load_local 1 ; add ; return\n" +
 		"view_captured: verified\n" +
-		"split: f: op 5 (call_word): the op before the stores of the result words is not a call\n" +
-		"alone: f: op 2 (call_word): the op before the stores of the result words is not a call\n"
+		"split: f: op 5 (call_word): the op before the stores of the result words is end, not a call\n" +
+		"alone: f: op 2 (call_word): the op before the stores of the result words is const_i32, not a call\n"
 
 	cmd := exec.Command(bin)
 	out, _ := cmd.Output()

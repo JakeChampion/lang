@@ -953,10 +953,10 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
   let changed = false;
   let words: i32[] = [-1, -1];
   let scalar_words: i32[] = [-1, -1, -1];
+  let after_leaf = false;
   for o in r.ops {
-    let captured = captured_leaf_word(o, words, scalar_words);
-    if (captured >= 0) {
-      out = out.append(ir.op_load_local(captured));
+    if (after_leaf && o.kind_tag == ir.K_CALL_WORD) {
+      out = out.append(leaf_word(o, captured_leaf_word(o, words, scalar_words)));
       if (o.width == 64) {
         scalar_words = scalar_words.with(o.i32_imm, -1);
       } else {
@@ -965,6 +965,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
       continue;
     }
     if (o.kind_tag != k_calld || o.str == self || !irtables.sig_reg_has_exact(reg, o.str)) {
+      after_leaf = after_leaf && !word_call(o.kind_tag);
       out = out.append(o);
       continue;
     }
@@ -1000,8 +1001,24 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     }
     budget -= leaf.ops.len();
     changed = true;
+    after_leaf = true;
   }
   return Spliced { r: irtables.LowerResult { ...r, ops: out, n_locals: n_locals }, changed: changed, budget: budget };
+}
+
+// A call_word after a spliced leaf reads the local that the leaf's ret_word
+// wrote. A leaf with no ret_word for the word never returns, so the read is
+// never reached and gives zero.
+function leaf_word(o: ir.Op, captured: i32): ir.Op {
+  if (captured >= 0) {
+    return ir.op_load_local(captured);
+  }
+  return if (o.width == 64) { ir.op_const_i64(0i64) } else { ir.op_const_i32(0) };
+}
+
+// A call whose result words the call_word ops after it read.
+function word_call(k: i32): boolean {
+  return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT || k == ir.K_DYN_DISPATCH;
 }
 
 function captured_leaf_word(o: ir.Op, words: i32[], scalar_words: i32[]): i32 {
