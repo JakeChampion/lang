@@ -78,5 +78,23 @@ function main(): i32 {
       print(a.len());
     }
   }
+  let named = side(1, s);
+  match (named) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(_) => {
+      print(2);
+    }
+  }
+  let both = Side.Right(s);
+  match (both) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(a) => {
+      print(a.len());
+    }
+  }
   return 0;
 }
