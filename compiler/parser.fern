@@ -1246,36 +1246,6 @@ struct ParseTables { constnames: util.NameIndex, closers: i32[] }
 
 struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: boolean, map_kind: i32, tables: ParseTables, verbatim: boolean, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: boolean[], strict_semi: boolean, tail_close: i32, tail_kind: i32 }
 
-// The change of nesting depth at a bracket. A `const` inside brackets is a
-// const type parameter, not a top-level const.
-function scan_nesting(text: string): i32 {
-  if (text == "{" || text == "(" || text == "[") {
-    return 1;
-  }
-  if (text == "}" || text == ")" || text == "]") {
-    return -1;
-  }
-  return 0;
-}
-
-// The names of the consts declared at the top level of the module.
-function scan_const_names(toks: lexer.Token[]): string[] {
-  let out: string[] = [];
-  let depth = 0;
-  for i in 0..toks.len() {
-    if let lexer.TokPunct(x) = toks[i] {
-      depth += scan_nesting(x.text);
-    } else if let lexer.TokKeyword(k) = toks[i] {
-      if (depth == 0 && k.name == "const" && i + 1 < toks.len()) {
-        if let lexer.TokIdent(id) = toks[i + 1] {
-          out = out.append(id.name);
-        }
-      }
-    }
-  }
-  return out;
-}
-
 function (p: Par) at_end(): boolean {
   if (p.pos >= p.toks.len()) {
     return true;
@@ -1535,14 +1505,13 @@ function (p: Par) skip_to_close(closer: string): Par {
 }
 
 function (p: Par) end_of(e: ast.Expr): Par {
-  let faulted = p.stopped_in(e);
-  if let ast.ExprUnknown(_) = e {
-    faulted = true;
+  if (p.peek_punct() == ";") {
+    return p.advance();
   }
-  if (faulted) {
-    if (p.peek_punct() == ";") {
-      return p.advance();
-    }
+  if let ast.ExprUnknown(_) = e {
+    return p;
+  }
+  if (p.stopped_in(e)) {
     return p;
   }
   return p.expect_semi();
@@ -1923,36 +1892,59 @@ function (p: Par) closer_followed_by(idx: i32, open: string, close: string, want
   return aft == want_a || want_b.len() > 0 && aft == want_b;
 }
 
-// The index of the close of each open bracket of `toks`, or -1. Each kind
-// of bracket has its own stack, so a bracket of another kind does not end
-// a nest.
-function closers(toks: lexer.Token[]): i32[] {
+// The tables of `toks`. `closers` has the index of the close of each open
+// bracket, or -1. Each kind of bracket has its own stack, so a bracket of
+// another kind does not end a nest. `constnames` has the consts declared
+// outside all brackets. A `const` inside brackets is a const type parameter.
+function scan_tables(toks: lexer.Token[]): ParseTables {
   let out = util.minus_ones(toks.len());
   let parens: i32[] = [];
   let squares: i32[] = [];
   let braces: i32[] = [];
+  let depth = 0;
+  let consts: string[] = [];
   for i in 0..toks.len() {
     if let lexer.TokPunct(x) = toks[i] {
       let text = x.text;
+      let step = 0;
       if (text == "(") {
         parens = parens.append(i);
+        step = 1;
       } else if (text == "[") {
         squares = squares.append(i);
+        step = 1;
       } else if (text == "{") {
         braces = braces.append(i);
-      } else if (text == ")" && parens.len() > 0) {
-        out = out.with(parens[parens.len() - 1], i);
-        parens = parens.truncate(parens.len() - 1);
-      } else if (text == "]" && squares.len() > 0) {
-        out = out.with(squares[squares.len() - 1], i);
-        squares = squares.truncate(squares.len() - 1);
-      } else if (text == "}" && braces.len() > 0) {
-        out = out.with(braces[braces.len() - 1], i);
-        braces = braces.truncate(braces.len() - 1);
+        step = 1;
+      } else if (text == ")") {
+        step = -1;
+        if (parens.len() > 0) {
+          out = out.with(parens[parens.len() - 1], i);
+          parens = parens.truncate(parens.len() - 1);
+        }
+      } else if (text == "]") {
+        step = -1;
+        if (squares.len() > 0) {
+          out = out.with(squares[squares.len() - 1], i);
+          squares = squares.truncate(squares.len() - 1);
+        }
+      } else if (text == "}") {
+        step = -1;
+        if (braces.len() > 0) {
+          out = out.with(braces[braces.len() - 1], i);
+          braces = braces.truncate(braces.len() - 1);
+        }
+      }
+      depth += step;
+    } else if let lexer.TokKeyword(k) = toks[i] {
+      if (depth == 0 && k.name == "const" && i + 1 < toks.len()) {
+        if let lexer.TokIdent(id) = toks[i + 1] {
+          consts = consts.append(id.name);
+        }
       }
     }
   }
-  return out;
+  return ParseTables { constnames: util.name_index(consts), closers: out };
 }
 
 function (p: Par) first_param_looks_typed(idx0: i32): boolean {
@@ -2666,7 +2658,7 @@ function parse_expr_from_text(p: Par, text: string, base_line: i32, base_col: i3
   if let Some(le) = stream_lex_error(toks) {
     return (astbuild.e_unknown_at(lex_fault(le), le.line, le.col), p, true);
   }
-  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: p.tables.constnames, closers: closers(toks) }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { ...scan_tables(toks), constnames: p.tables.constnames }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
   let (r_expr, r_p) = parse_expr(sub);
   let outer = Par { ...p, decl_count: r_p.decl_count, type_errs: r_p.type_errs, todos: r_p.todos };
   let faulted = r_p.type_errs.len() > p.type_errs.len() || holds_sentinel(r_expr);
@@ -3000,11 +2992,11 @@ function parse_binary(p: Par, min_prec: i32): (ast.Expr, Par) {
 function parse_binary_nested(p: Par, min_prec: i32): (ast.Expr, Par) {
   let (lhs_expr, lhs_p) = parse_primary(p);
   p = lhs_p;
-  let stopped = p.stopped_in(lhs_expr);
+  let last = lhs_expr;
   for links in 1..MAX_NEST_DEPTH + 2 {
     let op = p.peek_punct();
     let prec = precedence(op);
-    if (prec < min_prec || stopped) {
+    if (prec < min_prec || p.stopped_in(last)) {
       return (lhs_expr, p);
     }
     if (p.too_deep_by(links)) {
@@ -3015,7 +3007,7 @@ function parse_binary_nested(p: Par, min_prec: i32): (ast.Expr, Par) {
     p = p.advance();
     let (rhs_expr, rhs_p) = parse_binary(p, prec + 1);
     p = rhs_p;
-    stopped = p.stopped_in(rhs_expr);
+    last = rhs_expr;
     lhs_expr = astbuild.e_binary_at(op, lhs_expr, rhs_expr, opline, opcol);
   }
   return (astbuild.e_unknown_at(nest_fault(), p.peek_line(), p.peek_col()), p.bail());
@@ -7260,7 +7252,7 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   if let Some(le) = stream_lex_error(toks) {
     return [s_unknown_at(lex_fault(le), le.line, le.col)];
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: util.name_index(scan_const_names(toks)), closers: closers(toks) }, verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
   let out: ast.Stmt[] = [];
   while (!p.at_end()) {
     let (r_stmt, r_p) = parse_stmt(p);
@@ -17696,7 +17688,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { constnames: util.name_index(scan_const_names(toks)), closers: closers(toks) }, verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
   let trait_reqs: TraitReq[] = [];
