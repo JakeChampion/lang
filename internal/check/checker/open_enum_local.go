@@ -371,10 +371,16 @@ func (c *checker) finishOpenEnumLocals() {
 				c.errfCode(st.pos, "E003", "%s", st.msg)
 			}
 		}
+		if !lit {
+			for _, errCall := range c.openReceiverCalls[decl] {
+				errCall()
+			}
+		}
 	}
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
+	c.openReceiverCalls = nil
 	c.openJoinParts = nil
 	c.openStores = nil
 	c.openUsePassedOver = false
@@ -600,15 +606,38 @@ func (c *checker) unifyOpenParts(expected, actual ast.Type, sub map[string]ast.T
 	return true
 }
 
-// openStructLitReceiver is true when recv reads an open local whose value is
-// a struct literal. The literal has the E040 of each type parameter that no
-// use gives, so a method call on it has none.
-func (c *checker) openStructLitReceiver(recv ast.Expr) bool {
-	if !c.openEnumReceiver(recv) {
-		return false
+// passOverOpenReceiverCall passes over a method call on an open local that
+// leaves a type parameter of the receiver open, so that a later use can give
+// the local its type. The program is then checked again with that type. Each
+// such parameter leaves inferred, and its E040 waits for the end of the body.
+// The call gives each literal part of the local the type that its arguments
+// or its destination give.
+func (c *checker) passOverOpenReceiverCall(n *ast.Call, callee string, fn *ast.FuncDecl, ft *ast.FuncType, sub, inferred map[string]ast.Type) {
+	report := map[string]ast.Type{}
+	passed := false
+	for _, tp := range fn.TypeParams {
+		if _, bound := inferred[tp]; !bound && c.receiverDeclares(callee, tp) {
+			inferred[tp] = ast.ParamType{Name: tp}
+			passed = true
+		} else {
+			report[tp] = ast.ParamType{Name: tp}
+		}
 	}
-	_, lit := c.litCompositeReads[recv.(*ast.Ident)].Init.(*ast.StructLit)
-	return lit
+	if !passed {
+		return
+	}
+	decl := c.litCompositeReads[n.Args[0].(*ast.Ident)]
+	if len(ft.Params) > 0 {
+		c.fixLitParts(decl, substituteType(ft.Params[0], sub), n.P)
+	}
+	if c.openPassedOver == nil {
+		c.openPassedOver = map[*ast.Var]bool{}
+	}
+	c.openPassedOver[decl] = true
+	if c.openReceiverCalls == nil {
+		c.openReceiverCalls = map[*ast.Var][]func(){}
+	}
+	c.openReceiverCalls[decl] = append(c.openReceiverCalls[decl], func() { c.errUninferredParams(n, fn, report) })
 }
 
 // settleOpenEnumReceiver gives an open enum local the type arguments that

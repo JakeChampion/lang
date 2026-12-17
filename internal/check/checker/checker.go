@@ -6130,8 +6130,11 @@ type checker struct {
 	typedJoinLocals map[*ast.Var]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
-	argCalls          map[*ast.Call]*openCall
-	openPassedOver    map[*ast.Var]bool
+	argCalls       map[*ast.Call]*openCall
+	openPassedOver map[*ast.Var]bool
+	// openReceiverCalls holds, for each open local, the E040 of each method
+	// call that left a type parameter of the local open.
+	openReceiverCalls map[*ast.Var][]func()
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
 	letJoins          map[*ast.Ident]bool
@@ -15294,12 +15297,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						inferred[tp] = ast.ParamType{Name: tp}
 					}
 				}
-				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openStructLitReceiver(n.Args[0]) {
-					for _, tp := range genericFn.TypeParams {
-						if _, bound := inferred[tp]; !bound && c.receiverDeclares(id.Name, tp) {
-							inferred[tp] = ast.ParamType{Name: tp}
-						}
-					}
+				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openEnumReceiver(n.Args[0]) {
+					c.passOverOpenReceiverCall(n, id.Name, genericFn, ft, sub, inferred)
 				}
 				for _, h := range heldArgs {
 					h.oc.errUnbound(c)

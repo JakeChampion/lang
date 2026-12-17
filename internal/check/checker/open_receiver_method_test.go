@@ -304,3 +304,34 @@ func TestOpenCallOnAnOpenStructLocalFollowsItsLiteralPart(t *testing.T) {
 		}
 	}
 }
+
+// A method call on an open local can leave a type parameter of the local
+// open. A later use can still give it, and the call gives each literal part
+// of the local its type. When no use gives it, the E040 stays (#20481).
+func TestMethodCallThatLeavesAnOpenLocalOpenWaitsForAUse(t *testing.T) {
+	const decls = openPairDecls + "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) left(d: A): A { return match (o) { Has(Some(x), _) => x, _ => d }; } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } " +
+		"function (p: Pair[A, B]) second(d: B): B { return p.b; } "
+	for _, src := range []string{
+		`let o = Two.Has(None, 2); let q: u8 = o.right(0); print(o.left("s")); print(q);`,
+		`let o = Two.Has(None, 2); print(o.right(0)); print(o.left("s"));`,
+		`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(p.first("s")); print(q);`,
+		`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(p.first("s")); let r: i64 = p.b; print(q); print(r);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = Two.Has(None, 2); let q: u8 = o.right(0); print(q);`, "E040", "could not infer type parameter A for Two.right"},
+		{`let o = Two.Nil; print(o.right(3));`, "E040", "could not infer type parameter A for Two.right"},
+		{`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(q);`, "E040", "could not infer type parameter A for struct Pair"},
+		{`let p = Pair { a: None, b: 300 }; let q: u8 = p.second(0); print(p.first("s")); print(q);`, "E047", "literal 300 does not fit in u8"},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}

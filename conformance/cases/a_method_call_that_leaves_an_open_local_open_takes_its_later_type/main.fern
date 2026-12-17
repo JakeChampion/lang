@@ -1,0 +1,41 @@
+struct Pair[A, B] { a: Option[A], b: B }
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function (o: Two[A, B]) left(d: A): A {
+  return match (o) { Two.Has(Some(x), _) => x, _ => d };
+}
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) { Two.Has(_, y) => y, Two.Nil => d };
+}
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (p: Pair[A, B]) second(d: B): B {
+  return p.b;
+}
+
+function (p: Pair[A, B]) label(s: string): string {
+  return s;
+}
+
+function main(): void {
+  let m: u8 = 55;
+  let p = Pair { a: None, b: 200 };
+  print(p.second(m));
+  print(p.first("s"));
+  print(p.b + 55);
+
+  let k = Pair { a: None, b: 3 };
+  print(k.label("x"));
+  print(k.first("t"));
+  let j: u8 = k.b;
+  print(j + 252);
+
+  let n: u16 = 7;
+  let w: Two[string, u16] = Two.Has(Some("w"), n);
+  print(w.left("x"));
+  print(w.right(0));
+}
