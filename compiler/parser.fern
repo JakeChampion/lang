@@ -7504,7 +7504,11 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
   let tprev_prefix = false;
   let telem_empty = true;
   let telem_after_comma = false;
+  // The element so far is one word, which can name a parameter.
+  let telem_name = false;
   let topen = "";
+  // The ")" of each open "(".
+  let tparen_ends: i32[] = [];
   while (!p.at_end()) {
     let tpk = p.peek_punct();
     if (tprev_prefix) {
@@ -7521,6 +7525,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tpk == "(") {
       td += 1;
       topen += "(";
+      tparen_ends = tparen_ends.append(p.tables.closers[p.pos]);
       telem_empty = true;
       telem_after_comma = false;
       tbuf += "(";
@@ -7538,6 +7543,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
         break;
       }
       topen = slice_unchecked(topen, 0, topen.len() - 1).to_owned();
+      tparen_ends = tparen_ends.truncate(tparen_ends.len() - 1);
       telem_empty = false;
       td -= 1;
       tbuf += ")";
@@ -7595,6 +7601,17 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tpk == "]") {
       topen = slice_unchecked(topen, 0, topen.len() - 1).to_owned();
     }
+    // Only a parameter of a function type, whose ")" is followed by "=>", has a name.
+    if (tpk == ":" && telem_name && topen.ends_with("(") && p.punct_at(tparen_ends[tparen_ends.len() - 1] + 1) == "=>") {
+      tbuf += ":";
+      p = p.advance();
+      tprev_word = false;
+      tprev_prefix = false;
+      telem_empty = true;
+      telem_name = false;
+      continue;
+    }
+    telem_name = false;
     if (tpk.len() > 0 && tpk != "[" && tpk != "]" && tpk != "." && tpk != "::") {
       p = if (telem_empty) { p.expected_type() } else { p.expect(if (topen.ends_with("[")) { "]" } else { ")" }) };
       break;
@@ -7633,6 +7650,8 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tprev_word) {
       tbuf += " ";
     }
+    let tname_at = if (p.ident_at(p.pos - 1) == "own") { p.pos - 2 } else { p.pos - 1 };
+    telem_name = p.punct_at(tname_at) == "(" || p.punct_at(tname_at) == ",";
     tbuf += tseg;
     tprev_word = true;
     tprev_prefix = tseg == "dyn" || tseg == "own" || tseg == "borrow" || tseg == "once" && p.peek_punct_at(1) == "(";
@@ -10270,7 +10289,11 @@ function fn_parameter_type(spelling: string): string {
       depth -= 1;
     }
     if (c == b':' && depth == 0) {
-      return slice_unchecked(spelling, i + 1, spelling.len()).to_owned().trim();
+      let ty = slice_unchecked(spelling, i + 1, spelling.len()).to_owned().trim();
+      if (spelling.starts_with("own ")) {
+        return "own " + ty;
+      }
+      return ty;
     }
   }
   return spelling;

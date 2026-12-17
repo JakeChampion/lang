@@ -2514,6 +2514,11 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 					isOwn = true
 					p.advance()
 				}
+				if ownMarkers && p.recvParams == nil && p.peek().Kind == lexer.Ident && p.peekAt(1).Kind == lexer.Punct && p.peekAt(1).Text == ":" {
+					// A parameter of a function type can have a name.
+					p.advance()
+					p.advance()
+				}
 				pt, err := p.parseType()
 				if err != nil {
 					return nil, err
