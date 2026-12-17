@@ -171,6 +171,7 @@ a_struct_literal_with_only_a_unit_variant_follows_a_later_use 0
 a_struct_local_takes_the_width_of_a_wider_branch 0
 a_struct_or_tuple_around_none_settles_at_its_first_use 0
 a_struct_part_follows_its_literal_local              0
+a_struct_pattern_is_a_tuple_element 0
 a_struct_pattern_matches_an_instance_of_a_generic_struct 0
 a_struct_payload_follows_its_enum_local              0
 a_struct_update_follows_its_base                     0

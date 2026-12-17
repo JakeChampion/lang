@@ -3252,7 +3252,7 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
       binds = binds.append("");
       lits = lits.append(astbuild.e_bool(true));
       pats = pats.append(p_tuple_carrier(ne_kinds, ne_binds, ne_lits, ne_pats));
-    } else if (n.len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == ".")) {
+    } else if (n.len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == "." || p.peek_punct_at(1) == "{")) {
       let (ve_pat, ve_p) = parse_pattern(p);
       p = ve_p;
       elem_kinds = elem_kinds.append(3);

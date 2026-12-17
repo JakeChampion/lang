@@ -4076,58 +4076,9 @@ func (p *parser) isNestedPatternStart() bool {
 	return false
 }
 
-func (p *parser) tupleElemVariantStart() bool {
+func (p *parser) tupleElemPatternStart() bool {
 	n := p.peekAt(1)
-	return n.Kind == lexer.Punct && (n.Text == "(" || n.Text == ".")
-}
-
-func (p *parser) parseTupleElemVariant(elem *ast.TuplePatElem) error {
-	nameTok := p.peek()
-	p.advance()
-	elem.VariantName = nameTok.Text
-	for p.match(lexer.Punct, ".") {
-		p.advance()
-		vt, err := p.expect(lexer.Ident, "")
-		if err != nil {
-			return err
-		}
-		if elem.VariantModule != "" {
-			elem.VariantModule += "."
-		}
-		elem.VariantModule += elem.VariantName
-		elem.VariantName = vt.Text
-	}
-	if elem.VariantModule != "" && !p.match(lexer.Punct, "(") {
-		return nil
-	}
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return err
-	}
-	if !p.match(lexer.Punct, ")") {
-		for {
-			if p.isNestedPatternStart() {
-				sub, err := p.parseTuplePatElem()
-				if err != nil {
-					return err
-				}
-				elem.VariantBindings = append(elem.VariantBindings, "")
-				elem.VariantPayloads = append(elem.VariantPayloads, &sub)
-			} else {
-				bt, err := p.expect(lexer.Ident, "")
-				if err != nil {
-					return err
-				}
-				elem.VariantBindings = append(elem.VariantBindings, bt.Text)
-				elem.VariantPayloads = append(elem.VariantPayloads, nil)
-			}
-			if _, ok := p.accept(lexer.Punct, ","); ok {
-				continue
-			}
-			break
-		}
-	}
-	_, err := p.expect(lexer.Punct, ")")
-	return err
+	return n.Kind == lexer.Punct && (n.Text == "(" || n.Text == "." || n.Text == "{")
 }
 
 func (p *parser) parseTuplePatElem() (ast.TuplePatElem, error) {
@@ -4153,10 +4104,12 @@ func (p *parser) parseTuplePatElem() (ast.TuplePatElem, error) {
 			return elem, err
 		}
 		elem.Literal = lit
-	case et.Kind == lexer.Ident && p.tupleElemVariantStart():
-		if err := p.parseTupleElemVariant(&elem); err != nil {
+	case et.Kind == lexer.Ident && p.tupleElemPatternStart():
+		pat, err := p.parseMatchPattern()
+		if err != nil {
 			return elem, err
 		}
+		elem = patElem(pat)
 	case et.Kind == lexer.Ident:
 		p.advance()
 		elem.Name = et.Text

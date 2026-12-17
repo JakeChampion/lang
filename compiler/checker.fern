@@ -20631,7 +20631,7 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
   }
   for arm in sg.tup {
     if (!arm.is_wild) {
-      out = util.append_diags(out, cover_shape_diags(tuple_cover(arm.elem_kinds, arm.lits, arm.elem_pats), t, s, arm.line, arm.col));
+      out = util.append_diags(out, cover_shape_diags(typed_tuple_cover(arm.elem_kinds, arm.lits, arm.elem_pats, t, s), t, s, arm.line, arm.col));
       out = util.append_diags(out, tuple_binder_diags(arm.elem_kinds, arm.binds, arm.elem_pats, s, t, arm.line, arm.col));
     }
   }
@@ -20734,7 +20734,7 @@ function sugar_rows(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): CoverPat[][
     if (!a.has_guard) {
       let p = cover_any();
       if (!a.is_wild) {
-        p = tuple_cover(a.elem_kinds, a.lits, a.elem_pats);
+        p = typed_tuple_cover(a.elem_kinds, a.lits, a.elem_pats, t, s);
       }
       rows = rows.append([p]);
     }
@@ -20782,6 +20782,27 @@ function tuple_cover(kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[]): Cover
     args = args.append(a);
   }
   return CoverPat { ctor: "()", opaque: false, args: args };
+}
+
+// The cover of a tuple pattern at the tuple type t. A struct pattern in an
+// element needs the element type to cover its fields.
+function typed_tuple_cover(kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], t: typeinfo.Type, s: Scope): CoverPat {
+  let base = tuple_cover(kinds, lits, pats);
+  let types = cover_arg_types(t, base.ctor, kinds.len(), s);
+  let args = base.args;
+  for k in 0..kinds.len() {
+    if (k >= types.len() || k >= pats.len()) {
+      break;
+    }
+    if let ast.PatVariant(np) = pats[k] {
+      if (kinds[k] == 3) {
+        args = args.with(k, typed_pattern_cover(pats[k], types[k], s));
+      } else if (kinds[k] == 4) {
+        args = args.with(k, typed_tuple_cover(np.tup_kinds, np.tup_lits, np.tup_pats, types[k], s));
+      }
+    }
+  }
+  return CoverPat { ...base, args: args };
 }
 
 function struct_cover(a: ast.StructArm, t: typeinfo.Type, s: Scope): CoverPat {

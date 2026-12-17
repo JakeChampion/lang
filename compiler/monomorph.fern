@@ -2954,6 +2954,21 @@ function mg_clone_of(ins: parser.Insts, base: string, ty: string): boolean {
   return false;
 }
 
+// A tuple destructure binds each name to the type of its element.
+function ms_bind_var(env: parser.MEnv, v: ast.StmtVar, vty: string): parser.MEnv {
+  let names = v.destr.binds;
+  if (ast.record_destr(v.destr) || names.len() < 2) {
+    return env.ebind(v.name, vty);
+  }
+  let out = env;
+  for i in 0..names.len() {
+    if (names[i].name.len() > 0) {
+      out = out.ebind(names[i].name, parser.me_tuple_elem_type(vty, util.i32_to_string(i)));
+    }
+  }
+  return out;
+}
+
 function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts, ret_ty: string): RStmtOne {
   match (st) {
     ast.StmtVar(v) => {
@@ -2969,7 +2984,7 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = parser.mg_ty(v.fn_ret, gstructs, iv.rins);
       let vl = mg_ty_list(v.fn_param_types, gstructs, vr.mins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }), renv: env.ebind(v.name, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
