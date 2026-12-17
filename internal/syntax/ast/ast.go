@@ -2205,6 +2205,8 @@ type EnumDecl struct {
 	ConstParams   []string
 	Variants      []EnumVariant
 	Monomorphized bool
+	// Generic names the generic enum that a monomorph clone instantiates.
+	Generic string
 	// GenericArgs holds the type arguments of a monomorph clone.
 	GenericArgs   []Type
 	Derives       []string

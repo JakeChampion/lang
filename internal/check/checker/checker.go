@@ -8839,6 +8839,26 @@ func containerNoun(t ast.Type) string {
 	return "enum"
 }
 
+// cloneArgsAssignable reports whether dst and src are two monomorph clones
+// of one generic enum, and each type argument of src goes to that of dst.
+func (c *checker) cloneArgsAssignable(dst, src ast.Type) bool {
+	de, dok := dst.(ast.EnumType)
+	se, sok := src.(ast.EnumType)
+	if !dok || !sok {
+		return false
+	}
+	dd, sd := c.info.Enums[de.Name], c.info.Enums[se.Name]
+	if dd == nil || sd == nil || dd.Generic == "" || dd.Generic != sd.Generic || len(dd.GenericArgs) != len(sd.GenericArgs) {
+		return false
+	}
+	for i := range dd.GenericArgs {
+		if !c.assignableWith(dd.GenericArgs[i], sd.GenericArgs[i], false) {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *checker) assignable(dst, src ast.Type) bool {
 	return c.assignableWith(dst, src, true)
 }
@@ -8932,6 +8952,9 @@ func (c *checker) assignableWith(dst, src ast.Type, dynBox bool) bool {
 				return true
 			}
 		}
+	}
+	if c.cloneArgsAssignable(dst, src) {
+		return true
 	}
 	if da, dok := dst.(ast.ArrayType); dok {
 		if sa, sok := src.(ast.ArrayType); sok && da.Elem != nil {
@@ -19452,7 +19475,7 @@ func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *as
 		c.errfCode(p, "E087", "enum %s is not visible from this package", c.enumHintName(ed.Name))
 		return false
 	}
-	if qualifier == "" {
+	if qualifier == "" || qualifier == ed.Generic {
 		return false
 	}
 	if _, qualIsEnum := c.info.Enums[qualifier]; qualIsEnum {

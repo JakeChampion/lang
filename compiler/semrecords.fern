@@ -28,6 +28,80 @@ pub function no_records(): Records {
 
 pub struct Variant { name: string, fields: Field[] }
 
+// lends_text holds when a value of type from can stand as type to: the two
+// types differ only where a part of from is a `string` and the same part of
+// to is a `str`. variants gives the variants of each enum that can lend, with
+// one name for a variant in each instance, and no variants for another enum.
+pub function lends_text(from: typeinfo.Type, to: typeinfo.Type, variants: (typeinfo.Type) => Variant[]): boolean {
+  return !semtypes.equal(from, to) && parts_lend(from, to, variants, []);
+}
+
+// seen holds the pairs of enums that the walk compares, so a recursive enum
+// ends the walk.
+function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+  if (semtypes.equal(a, b)) {
+    return true;
+  }
+  if let typeinfo.TypeString(x) = a {
+    if let typeinfo.TypeString(y) = b {
+      return x.tag == 0 && y.tag == 1;
+    }
+    return false;
+  }
+  if let typeinfo.TypeArray(x) = a {
+    if let typeinfo.TypeArray(y) = b {
+      return x.view == y.view && parts_lend(x.elem, y.elem, variants, seen);
+    }
+    return false;
+  }
+  if let typeinfo.TypeTuple(x) = a {
+    if let typeinfo.TypeTuple(y) = b {
+      return all_parts_lend(x.elements, y.elements, variants, seen);
+    }
+    return false;
+  }
+  if (typeinfo.union_name(a) == "" || typeinfo.union_name(b) == "") {
+    return false;
+  }
+  let pair = typeinfo.spelling(a) + " " + typeinfo.spelling(b);
+  if (util.index_of_str(seen, pair) >= 0) {
+    return true;
+  }
+  return variants_lend(variants(a), variants(b), variants, seen.append(pair));
+}
+
+function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (!parts_lend(a[i], b[i], variants, seen)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+  if (a.len() == 0 || a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (a[i].name != b[i].name || !all_parts_lend(field_types_of(a[i]), field_types_of(b[i]), variants, seen)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function field_types_of(v: Variant): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for f in v.fields {
+    out = out.append(f.ty);
+  }
+  return out;
+}
+
 // `checked` marks an enum that passed own_enum_error. A change to its type or variants must clear it.
 pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: i32, views: boolean, nests_func: boolean, checked: boolean }
 

@@ -205,8 +205,9 @@ function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): boolean {
     return !typeinfo.is_record(result) && !is_variant_enum(result, u);
   }
   // A cast to an enum takes the index of a variant from a word, so it can
-  // give each variant.
-  return k == ssasem.dyn_as() || k == ssasem.variant_up() && !is_member_enum(result, u) || k == ssasem.cast() && (is_variant_enum(result, u) || is_member_enum(result, u));
+  // give each variant. A retag gives a value of a type that holds str parts,
+  // and the variants in it were made as parts of the type that holds strings.
+  return k == ssasem.dyn_as() || k == ssasem.str_as() || k == ssasem.variant_up() && !is_member_enum(result, u) || k == ssasem.cast() && (is_variant_enum(result, u) || is_member_enum(result, u));
 }
 
 function is_option_enum(t: typeinfo.Type, u: Universe): boolean {

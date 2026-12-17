@@ -1,0 +1,90 @@
+import "std/string";
+
+struct S { v: (str, i32) }
+
+enum E { Pair((str, i32)), Empty }
+
+enum Tag[T] { Named(T), Pair(T, i32), Blank }
+
+function first(a: (string, i32)): (str, i32) { return a; }
+
+function size(b: (str, i32)): i32 { return b.0.len() + b.1; }
+
+function name(o: Option[str]): str {
+  match (o) {
+    Some(v) => { return v; },
+    None => { return "none"; },
+  }
+}
+
+function pass(o: Option[string]): Option[str] { return o; }
+
+function count(r: Result[Option[str], i32]): i32 {
+  match (r) {
+    Ok(Some(s)) => { return s.len(); },
+    Ok(None()) => { return 0; },
+    Err(e) => { return e; },
+  }
+}
+
+function at(xs: Option[str][], i: i32): str { return name(xs[i]); }
+
+function tag_len(t: Tag[str]): i32 {
+  match (t) {
+    Tag.Named(v) => { return v.len(); },
+    Tag.Pair(v, n) => { return v.len() * 100 + n; },
+    Tag.Blank => { return -1; },
+  }
+}
+
+function maybe_tag(t: Option[Tag[str]]): i32 {
+  match (t) {
+    Some(x) => { return tag_len(x); },
+    None => { return 0; },
+  }
+}
+
+function tag_pair(p: (Tag[str], i32)): i32 { return tag_len(p.0) + p.1 * 1000; }
+
+function keep(t: Tag[string]): Tag[str] { return t; }
+
+function main(): i32 {
+  let word = "abc".to_owned() + "def";
+  let a: (string, i32) = (word, 4);
+  let b: (str, i32) = a;
+  print(b.0);
+  print(size(a));
+  let s = S { v: a };
+  print(s.v.0);
+  let f = first(a);
+  print(f.0);
+  print(f.1);
+  let e = E.Pair(a);
+  match (e) {
+    E.Pair(p) => { print(p.0); },
+    E.Empty => { print("empty"); },
+  }
+  let o: Option[string] = Some("xyz".to_owned() + "!");
+  print(name(o));
+  print(name(pass(o)));
+  let gone: Option[string] = None;
+  print(name(gone));
+  let r: Result[Option[string], i32] = Ok(Some("pq".to_owned() + "r"));
+  print(count(r));
+  let os: Option[string][] = [None, Some("uv".to_owned() + "w")];
+  print(at(os, 0));
+  print(at(os, 1));
+  let named: Tag[string] = Tag.Named(word);
+  let paired: Tag[string] = Tag.Pair("mn".to_owned() + "o", 7);
+  let blank: Tag[string] = Tag.Blank;
+  print(tag_len(named));
+  print(tag_len(paired));
+  print(tag_len(blank));
+  print(maybe_tag(Some(paired)));
+  print(tag_pair((named, 3)));
+  print(tag_len(keep(paired)));
+  let lent: Tag[str] = named;
+  print(tag_len(lent));
+  print(a.0);
+  return 0;
+}
