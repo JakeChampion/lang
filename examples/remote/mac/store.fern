@@ -4,6 +4,7 @@
 import "std/crypto/secret";
 import "std/keychain";
 import "std/rand";
+import "../clients";
 import "../session";
 
 const HOST_KEY: string = "host-key";
@@ -56,18 +57,7 @@ pub function host_key(service: string): Result[u8[], keychain.KeychainError] {
 
 // The public keys of the clients that the host keeps.
 pub function clients(service: string): Result[u8[][], keychain.KeychainError] {
-  let all = get(service, CLIENT_KEYS)?;
-  let out: u8[][] = [];
-  let at = 0;
-  while (at + session.KEY_LEN <= all.len()) {
-    let key: u8[] = [];
-    for n in 0..session.KEY_LEN {
-      key = key.append(all[at + n]);
-    }
-    out = out.append(key);
-    at += session.KEY_LEN;
-  }
-  return Ok(out);
+  return Ok(clients.split(get(service, CLIENT_KEYS)?));
 }
 
 // Keeps the public key `client` with the keys that are there.

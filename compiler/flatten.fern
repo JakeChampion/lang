@@ -1311,6 +1311,8 @@ function mangle_impls(impls: parser.ImplInfo[], ctx: RewriteCtx): parser.ImplInf
       module: ctx.prefix,
       line: im.line,
       col: im.col,
+      trait_line: im.trait_line,
+      trait_col: im.trait_col,
     });
   }
   return out;

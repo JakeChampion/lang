@@ -80,6 +80,20 @@ func TestTraitAndImplItemRecovery(t *testing.T) {
 			[]string{`3:16: impl method "f" has no body (only @import functions may omit a body)`}},
 		{"inherent-impl-skips-body", "struct S { a: i32 }\nimpl S {\n  function get(self): i32 return self.a;\n}\n" + main,
 			[]string{"2:6: `impl S` needs a trait, as in `impl cmp.Eq for S`; declare a method as `function (self: S) name(…)` and a constructor as a plain function"}},
+		{"trait-type-parameter-skips-body", "trait U[X Y] { function f(self: Self): i32; }\n" + main,
+			[]string{`1:11: expected "]", got "Y"`}},
+		{"trait-const-parameter-skips-body", "trait U[const N: usize] { function f(self: Self): i32; }\n" + main,
+			[]string{`1:18: const parameter N has type i32, got "usize"`}},
+		{"trait-supertrait-skips-body", "trait U: { function f(self: Self): i32; }\n" + main,
+			[]string{`1:10: expected a name, got "{"`}},
+		{"trait-name-skips-body", "trait { function f(self: Self): i32; }\n" + main,
+			[]string{`1:7: expected a name, got "{"`}},
+		{"impl-type-skips-body", traitT + "impl T for { function f(self: A): i32 { return 1; } }\n" + main,
+			[]string{`3:12: expected a type, got "{"`}},
+		{"impl-type-parameter-skips-body", traitT + "impl[X Y] T for A { function f(self: A): i32 { return 1; } }\n" + main,
+			[]string{`3:8: expected "]", got "Y"`}},
+		{"fault-after-a-skipped-body", traitT + "impl T for { function f(self: A): i32 { return 1; } }\n" + "function g(): i32 { return @; }\n",
+			[]string{`3:12: expected a type, got "{"`, `4:28: expected an expression, got "@"`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { wantFaults(t, tc.src, tc.want) })

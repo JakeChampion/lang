@@ -430,7 +430,7 @@ function main(): i32 {
   let g = if (av[1] == "wasm32-wasi") {
     let wm = ircore.with_records(wasm_ir.route_normalized(d.full), d.sub);
     let l = match (ircore.gate(wm, d.sub)) { Some(g) => g, None => { return 3; } };
-    ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs), cache: l.cache, physical: l.physical }
+    ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs, wm.enums), cache: l.cache, physical: l.physical }
   } else { semlower.program(d) };
   let cache: irtables.LowerResult[] = [];
   let i: i32 = 0;
