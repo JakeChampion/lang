@@ -8694,6 +8694,18 @@ func storesArgument(name string, i int) bool {
 	return false
 }
 
+// valueTakesBoundType settles the value e of a generic field or payload of type
+// want once the other parts of the value bind each type parameter of want.
+func (c *checker) valueTakesBoundType(e ast.Expr, want ast.Type, got *ast.Type, sub map[string]ast.Type) bool {
+	resolved := substituteType(want, sub)
+	if containsParamType(resolved) {
+		return false
+	}
+	c.settleNumeric(e, resolved)
+	*got = c.postSettleType(e, *got)
+	return c.assignable(resolved, *got)
+}
+
 func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
@@ -14404,6 +14416,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 									return nil
 								}
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
+								if n.SourceCallee == "" {
+									n.SourceCallee = fa.Field
+								}
 							} else {
 								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
 									demangle(tid.Name), fa.Field, fa.Field, demangle(tid.Name), fa.Field)
@@ -14507,7 +14522,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, ownsString := at.(ast.StringType)
 					// A payload lends a view of a string, as a struct field does.
 					lent := wantsView && ownsString
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent {
+					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent && !c.valueTakesBoundType(a, vr.payloads[i], &at, sub) {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -14845,6 +14860,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			subject, want, got := "this function", len(ft.Params), len(n.Args)
 			if recvIsArg0 && n.Method != nil {
 				subject, want, got = fmt.Sprintf("method %q", n.Method.Field), want-1, got-1
+			} else if id, ok := n.Callee.(*ast.Ident); ok && strings.HasPrefix(id.Name, "__assoc_") && n.SourceCallee != "" {
+				subject = fmt.Sprintf("associated function %q", n.SourceCallee)
 			} else if n.SourceCallee != "" {
 				subject = fmt.Sprintf("function %q", n.SourceCallee)
 			} else if id, ok := n.Callee.(*ast.Ident); ok {
@@ -16048,6 +16065,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if _, isLit := f.Value.(*ast.ArrayLit); isLit && !unified && !dynFieldOK {
 					lends = append(lends, lentField{i, expected, vt})
 					continue
+				}
+				if !unified && !dynFieldOK {
+					unified = c.valueTakesBoundType(f.Value, expected, &vt, sub)
 				}
 				if !unified && !dynFieldOK {
 					c.bindViewElem(expected, vt, sub)

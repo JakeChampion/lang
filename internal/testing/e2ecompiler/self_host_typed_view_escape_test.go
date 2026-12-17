@@ -60,6 +60,9 @@ function main(): i32 {
 		{"field-parameter-view-record", `struct T { text: string } struct Holder { text: str } function f(t: T): Holder { return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:0\n"},
 		{"nested-field-parameter-view-record", `struct T { text: string } struct O { t: T } struct Holder { text: str } function f(o: O): Holder { let u = o; return Holder { text: slice_unchecked(u.t.text, 0, 1) }; }`, "f:0\n"},
 		{"field-local-view-record", `struct T { text: string } struct Holder { text: str } function f(): Holder { let t = T { text: "a" + args()[0] }; return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:2\n"},
+		{"string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a: string[] = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
+		{"literal-string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
+		{"string-array-parameter", `function f(a: string[]): str[] { return a; }`, "f:0\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := runX86_64Bin(runner, bin, tc.source).CombinedOutput()
@@ -72,6 +75,7 @@ function main(): i32 {
 		{"direct-diagnostic", "\nfunction f(): [u8] { let s: string = \"a\" + args()[0]; return s.as_bytes(); }", "E063:2:1"},
 		{"generic-diagnostic", "\nfunction local[T](x: T): [u8] { let s: string = \"a\" + args()[0]; return s.as_bytes(); }\nfunction main(): i32 { return local(1).len() + local(true).len(); }", "E063:2:1"},
 		{"string-diagnostic", "\nstruct Holder { text: str }\nfunction f(): Holder { let s: string = \"a\" + args()[0]; return Holder { text: slice_unchecked(s, 0, 1) }; }", "E065:3:1"},
+		{"string-array-diagnostic", "\nfunction f(): str[] { let a: string[] = [\"a\" + args()[0]]; return a; }", "E065:2:1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := runX86_64Bin(runner, bin, tc.source, "diagnostics").CombinedOutput()

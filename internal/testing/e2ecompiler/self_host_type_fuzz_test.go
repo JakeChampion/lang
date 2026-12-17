@@ -12,8 +12,9 @@ import (
 
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
-// Each case is a gap that #20525, #20529, #20531, #20532, #20551 or #20552
-// found. Both checkers give the same findings, and want lists them.
+// Each case is a gap that #20525, #20529, #20531, #20532, #20551, #20552,
+// #20564, #20565 or #20566 found. Both checkers give the same findings, and want
+// lists them.
 var typeFuzzCases = []struct {
 	name string
 	src  string
@@ -143,6 +144,44 @@ var typeFuzzCases = []struct {
 		[]string{"1:70 E033 cannot cast str to usize: `as` converts only between numeric types"}},
 	{"address-cast-to-string-in-unsafe", "function main(): i32 { let p: usize = 5; let s: string = unsafe { p as string }; return 0; }\n",
 		nil},
+	{"literal-argument-at-a-usize-local", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y: usize = id(250); return 0; }\n",
+		nil},
+	{"literal-array-argument-at-a-usize-local", "function idv[T](a: T[]): T[] { return a; }\nfunction main(): i32 { let y: usize = idv([252, 1])[0]; return 0; }\n",
+		nil},
+	{"literal-argument-at-a-usize-field", "struct Box[T] { v: T }\nfunction id[T](x: T): T { return x; }\nfunction main(): i32 { let b: Box[usize] = Box { v: id(250) }; return 0; }\n",
+		nil},
+	{"literal-argument-at-a-usize-parameter", "function id[T](x: T): T { return x; }\nfunction f(a: usize): usize { return a; }\nfunction main(): i32 { let z = f(id(250)); return 0; }\n",
+		nil},
+	{"literal-argument-at-a-usize-store", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y: usize = 0; y = id(250); return 0; }\n",
+		nil},
+	{"nested-literal-argument-at-a-usize-local", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y: usize = id(id(250)); return 0; }\n",
+		nil},
+	{"literal-argument-in-an-if-at-a-usize-local", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y: usize = if (true) { id(250) } else { 1 }; return 0; }\n",
+		nil},
+	{"literal-in-a-closed-part-of-a-generic-tuple-field", "struct P[T] { p: (T, u8) }\nfunction main(): i32 { let p = P { p: (230, 1) }; return 0; }\n",
+		nil},
+	{"literal-in-a-closed-part-of-a-generic-tuple-payload", "enum E[T] { V((T, u8)) }\nfunction main(): i32 { let e = E.V((230, 1)); return 0; }\n",
+		nil},
+	{"typed-value-in-a-closed-part-of-a-generic-tuple-field", "struct P[T] { p: (T, u8) }\nfunction main(): i32 { let x: i32 = 1; let p = P { p: (230, x) }; return 0; }\n",
+		[]string{"2:55 E043 field \"p\": expected (i32, u8), got (i32, i32)"}},
+	{"str-to-a-string-parameter-of-an-associated-function", "trait Make { function make(s: string): Self; }\nstruct U { id: i32 }\nimpl Make for U { function make(s: string): Self { return U { id: s.len() }; } }\nfunction main(): i32 { let s: str = \"{}\"; let r = U.make(s); return r.id; }\n",
+		nil},
+	{"str-to-a-string-parameter-of-a-dyn-method", "trait T { function (self: Self) f(s: string): i32; }\nstruct U { id: i32 }\nimpl T for U { function (self: U) f(s: string): i32 { return s.len(); } }\nfunction main(): i32 { let s: str = \"{}\"; let u: dyn T = U { id: 1 }; return u.f(s); }\n",
+		nil},
+	{"str-to-a-derived-from-json", "import \"std/json\";\n@derive(json.FromJson)\nstruct U { id: i32 }\nfunction main(): i32 { let s: str = \"{}\"; let r = U.from_json(s); return 0; }\n",
+		nil},
+	{"str-to-an-own-string-parameter", "function g(own s: string): i32 { return s.len(); }\nfunction main(): i32 { let s: str = \"{}\"; return g(s); }\n",
+		[]string{"2:52 E038 argument 1 to \"g\": expected string, got str — `str` is a borrowed view of a string; add `.to_owned()` to copy it into an owned string"}},
+	{"str-to-an-own-string-method-parameter", "struct U { id: i32 }\nfunction (u: U) f(own s: string): i32 { return s.len(); }\nfunction main(): i32 { let s: str = \"{}\"; let u = U { id: 1 }; return u.f(s); }\n",
+		[]string{"3:75 E038 argument 1 to \"f\": expected string, got str — `str` is a borrowed view of a string; add `.to_owned()` to copy it into an owned string"}},
+	{"str-to-an-own-string-lambda-parameter", "function main(): i32 { let f = (own s: string): i32 => s.len(); let v: str = \"ab\"; return f(v); }\n",
+		[]string{"1:93 E038 argument 1 to \"f\": expected string, got str — `str` is a borrowed view of a string; add `.to_owned()` to copy it into an owned string"}},
+	{"str-to-an-own-string-receiver", "function (own s: string) eat(): i32 { return s.len(); }\nfunction main(): i32 { let v: str = \"ab\"; return v.eat(); }\n",
+		[]string{"2:52 E043 no method \"eat\" on str — \"eat\" is declared for string"}},
+	{"associated-function-argument-names-the-function", "trait Make { function make(s: string): Self; }\nstruct U { id: i32 }\nimpl Make for U { function make(s: string): Self { return U { id: s.len() }; } }\nfunction main(): i32 { let r = U.make(5); return r.id; }\n",
+		[]string{"4:39 E038 argument 1 to \"make\": expected string, got i32"}},
+	{"associated-function-arity-names-the-function", "trait Make { function make(s: string): Self; }\nstruct U { id: i32 }\nimpl Make for U { function make(s: string): Self { return U { id: s.len() }; } }\nfunction main(): i32 { let r = U.make(\"a\", 2); return r.id; }\n",
+		[]string{"4:38 E004 associated function \"make\" takes 1 argument but was given 2"}},
 }
 
 func TestSelfHostTypeFuzzAgreesWithGo(t *testing.T) {

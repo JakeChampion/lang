@@ -3757,6 +3757,23 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
 
 struct ViewSources { params: i32[], escapes: boolean, pending: boolean, seen: boolean[], escape_kind: i32 }
 
+// owned_escape_kind is the escape kind of a value of type t that reaches a
+// view result, where no view on the path set the kind: an owned value that
+// holds text is E065 (2), and any other owned value is E063 (1).
+function owned_escape_kind(kind: i32, t: typeinfo.Type): i32 {
+  if (kind != 0) {
+    return kind;
+  }
+  if (holds_text(t)) {
+    return 2;
+  }
+  return 1;
+}
+
+function holds_text(t: typeinfo.Type): boolean {
+  return is_text(t) || typeinfo.any_child(t, holds_text);
+}
+
 function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: string[], v: i32, kind: i32, acc: ViewSources): ViewSources {
   if (v < 0 || v >= defs.len() || acc.escapes || acc.seen[v]) {
     return acc;
@@ -3793,7 +3810,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
   }
   if (d.kind_tag != ssa.PHI && gathers_views(d.kind_tag)) {
     if (!holds_view(f, f.values[v])) {
-      return ViewSources { ...out, escapes: true, escape_kind: kind };
+      return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
     }
     for a in d.args {
       if (a >= 0 && holds_view(f, f.values[a])) {
@@ -3817,7 +3834,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
       if (holds_view(f, f.values[v]) && util.index_of_str(names, d.str) >= 0) {
         return ViewSources { ...out, pending: true };
       }
-      return ViewSources { ...out, escapes: true, escape_kind: kind };
+      return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
     }
     for k in anchor_params(anchors, d.str) {
       if (k < d.args.len()) {
@@ -3826,7 +3843,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
     }
     return out;
   }
-  return ViewSources { ...out, escapes: true, escape_kind: kind };
+  return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
 }
 
 pub struct ResultAnchor { escapes: boolean, pending: boolean, params: i32[], escape_kind: i32 }
