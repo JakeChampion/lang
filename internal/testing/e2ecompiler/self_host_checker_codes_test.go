@@ -3823,6 +3823,8 @@ function main(): i32 { return 0; }
 		{"e109-cell-of-a-parameter-as-an-argument", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { let c = cell_new(w); return peek(c); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
 		{"e109-cell-of-a-parameter-in-a-lambda", "function f(w: Writer): i32 { let c = cell_new(w); let g = (): i32 => c.get().fd; return g(); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
 		{"e109-new-cell-of-a-parameter-as-an-argument", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { return peek(cell_new(w)); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
+		{"e109-new-cell-of-a-parameter-in-a-lambda", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { let g = (): i32 => peek(cell_new(w)); return g(); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
+		{"e109-cell-local-of-a-lambda", "function peek(c: Cell[Writer]): i32 { return c.get().fd; }\nfunction f(w: Writer): i32 { let g = (): i32 => { let c = cell_new(w); return peek(c); }; return g(); }\nfunction main(): i32 { return 0; }\n", []string{"E109"}},
 		{"e109-new-cell-of-a-parameter-as-a-result-ok", "function f(w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-new-cell-of-an-own-parameter-ok", "function f(own w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-cell-that-stays-in-the-function-ok", "function f(w: Writer): i32 { let c = cell_new(w); return c.get().fd; }\nfunction main(): i32 { return 0; }\n", nil},

@@ -115,6 +115,27 @@ function test_the_room_of_a_window(): test.TestOutcome {
   return test.assert_eq(got, "0,100 1080x1400 | 0,462 1080x675 | -1620,-550 4320x2700 | 0,100 1080x1400 | 80,0 0x0");
 }
 
+function zoomed(v: screen.View): string {
+  return place(screen.placed(320, 200, 1000, 1000, v));
+}
+
+// A picture of 320 by 200 in a window of 1000 by 1000 with a zoom of 4 is
+// a box of 4000 by 2500. A finger at the left edge moves the picture to
+// the right until its left edge is in the window. A finger in the middle
+// does not move it.
+function test_a_push_at_the_edge(): test.TestOutcome {
+  let v = screen.View { zoom: 4.0f32, x: 0.5f32, y: 0.5f32 };
+  let left = v.pushed(320, 200, 1000, 1000, 0.0f32, 500.0f32);
+  let corner = v.pushed(320, 200, 1000, 1000, 1000.0f32, 968.0f32);
+  let end = v;
+  for k in 0..200 {
+    end = end.pushed(320, 200, 1000, 1000, -5.0f32, 500.0f32);
+  }
+  let stays = if (end.pushed(320, 200, 1000, 1000, 0.0f32, 500.0f32).same(end) && v.pushed(320, 200, 1000, 1000, 500.0f32, 500.0f32).same(v)) { "same" } else { "moved" };
+  let got = zoomed(v) + " | " + zoomed(left) + " | " + zoomed(corner) + " | " + zoomed(end) + " | " + stays;
+  return test.assert_eq(got, "-1500,-750 4000x2500 | -1476,-750 4000x2500 | -1523,-762 4000x2500 | 0,-750 4000x2500 | same");
+}
+
 function main(): i32 {
   let r = test.new("remote android screen");
   r = r.it("the picture keeps its shape in the window", test_fit);
@@ -127,5 +148,6 @@ function main(): i32 {
   r = r.it("a view shows the pointer", test_a_view_shows_the_pointer);
   r = r.it("a part of a picture", test_a_part_of_a_picture);
   r = r.it("the room of a window", test_the_room_of_a_window);
+  r = r.it("a drag at the edge pushes the view", test_a_push_at_the_edge);
   return r.finish();
 }

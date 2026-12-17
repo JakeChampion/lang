@@ -1,11 +1,56 @@
 # Compiler performance
 
-Status: [plan] measurement process and priorities, updated 2026-11-10.
+Status: [plan] measurement process and priorities, updated 2026-12-17.
 
 Fern aims to have one of the fastest parsers and self-hosted compilers in the world.
 Correct diagnostics, ownership proofs, and generated code remain requirements.
 The [parser record](PARSER-PERFORMANCE.md) describes the first article-based changes.
 The [profiling reference](PROFILING.md) describes the native CPU and allocation profilers.
+
+## Phase table
+
+`fern -phase-report` prints one row on stderr for each phase of a compile.
+`scripts/phase-bench` compiles three fixed workloads with it and prints each table.
+
+| Phase | Work |
+| --- | --- |
+| `load` | Read and parse the entry and each module that it imports. |
+| `check` | Type-check the program, with the tree shake and the native bindings before the checker. |
+| `prepare` | Fold the constants, shake the tree again, and check the target and the capabilities. |
+| `plan` | Plan the semantics and the ownership, and lower each body to IR. |
+| `emit` | Make the assembly text from the IR: SSA, register allocation and code generation. On wasm, also make the module or the component. |
+| `link` | Assemble and link the image. |
+| `write` | Write the output file. |
+
+Each row gives the wall time, the processor time, the peak RSS, and the arena growth of its phase.
+The arena column does not count a block that the allocator uses again.
+The report does not count allocations.
+A program that reads `__heap_alloc_count()` adds a counter to each of its allocations.
+In the compiler, that counter adds cost to each compile, also when the report is off.
+
+Measured at main `8d5bb0750` on a 4-core x86-64 Linux container, with `bin/fern` built from that commit.
+Each workload compiles to `x86-64-linux` with `-o`.
+
+| Phase | `self` ms | `self` peak RSS MB | `generated` ms | `generated` peak RSS MB | `hello` ms |
+| --- | --: | --: | --: | --: | --: |
+| `load` | 2,811 | 401 | 99 | 79 | 0.3 |
+| `check` | 12,753 | 589 | 462 | 91 | 0.5 |
+| `prepare` | 4,759 | 623 | 82 | 91 | 0.1 |
+| `plan` | 32,942 | 2,385 | 1,286 | 263 | 1.3 |
+| `emit` | 18,501 | 2,635 | 836 | 277 | 32.4 |
+| `link` | 1,366 | 2,871 | 83 | 303 | 0.9 |
+| `write` | 7 | 2,871 | 1 | 303 | 0.1 |
+| total | 73,139 | 2,871 | 2,848 | 303 | 36.0 |
+
+| Workload | Lines | Lines/s | Peak RSS MB per 1000 lines |
+| --- | --: | --: | --: |
+| `self`: `compiler/fern.fern` and the stdlib that it imports | 386,750 | 5,287 | 7.4 |
+| `generated`: 2,000 units of structs, loops and strings | 55,791 | 19,590 | 5.4 |
+| `hello`: a program of 4 lines | 4 | 111 | n/a |
+
+Each compile runs on one core, so the processor time is almost equal to the wall time.
+`plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
+In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
 
 ## Measurements
 

@@ -4325,14 +4325,14 @@ function (s: Scope) lookup_method(name: string, recv_type: string): Option[Metho
 // 0 for an array and 1 for a view.
 function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32): MethodSig[] {
   let none: MethodSig[] = [];
-  if (util.index_of_sub(field, ".") >= 0) {
+  if (__memchr(field, 46, 0) >= 0) {
     return none;
   }
   let cands: MethodSig[] = [];
   let i = s.methods.simple.chain(field);
   while (i >= 0) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() == 0 && last_name_segment(m.name) == field && s.inherent_receives(i, recv_type, view)) {
+    if (m.impl_trait.len() == 0 && last_segment_is(m.name, field) && s.inherent_receives(i, recv_type, view)) {
       cands = cands.append(m);
     }
     i = s.methods.simple.next[i];
@@ -13656,6 +13656,51 @@ function mx_map_value_store(e: ast.Expr, value: typeinfo.Type): VbStore {
   return VbStore { t: value, e: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }) };
 }
 
+// literal_insert_params gives the entry of a map literal the key and value
+// types of the literal, in place of the params of an insert call.
+function literal_insert_params(c: ast.ExprCall, receiver: typeinfo.Type, dest: typeinfo.Type, params: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  let typeinfo.TypeMap(mt) = receiver else {
+    return params;
+  };
+  if (!literal_insert(c)) {
+    return params;
+  }
+  return map_arg_slots("insert", literal_entry_map(c, mt, dest, s));
+}
+
+// mlit_joined_dest is the destination that the typed entries of the map
+// literal e give to an open call in the same column. It is unknown when no
+// column has both.
+function mlit_joined_dest(e: ast.Expr, s: Scope): typeinfo.Type {
+  let keys = mlit_column(e, 0);
+  let values = mlit_column(e, 1);
+  if (keys.len() == 0) {
+    return t_unknown("no destination");
+  }
+  let key_types = mlit_column_types(keys, s);
+  let value_types = mlit_column_types(values, s);
+  let key = sibling_dest(key_types, keys, t_unknown("no destination"), s);
+  let value = sibling_dest(value_types, values, t_unknown("no destination"), s);
+  if (is_unknown(key) && is_unknown(value)) {
+    return key;
+  }
+  if (is_unknown(key)) {
+    key = key_types[0];
+  }
+  if (is_unknown(value)) {
+    value = value_types[0];
+  }
+  return t_map(key, value);
+}
+
+function mlit_column_types(es: ast.Expr[], s: Scope): typeinfo.Type[] {
+  let types: typeinfo.Type[] = [];
+  for e in es {
+    types = types.append(check_expr(e, s));
+  }
+  return types;
+}
+
 // The keys (k 0) or the values (k 1) of a map literal, in order.
 function mlit_column(e: ast.Expr, k: i32): ast.Expr[] {
   if let ast.ExprCall(c) = e {
@@ -18170,6 +18215,9 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
           return out;
         }
       }
+      if (literal_insert(c) && is_unknown(dest)) {
+        dest = mlit_joined_dest(ast.ExprCall(c), s);
+      }
       let receiver_want = receiver_dest(c, mfa, check_expr(mfa.obj, s), dest, s);
       let receiver = type_at(mfa.obj, receiver_want, s);
       let receiver_walk = if (literal_insert(c) && mlit_is_desugared(mfa.obj)) { dest } else { receiver_want };
@@ -18194,7 +18242,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         }
       }
       if (c.args.len() > 0 && !s.method_missing(receiver, mfa.field)) {
-        out = call_argument_diags(c, dest, s.field_call_param_types(c, mfa.field, receiver), s, out);
+        out = call_argument_diags(c, dest, literal_insert_params(c, receiver, dest, s.field_call_param_types(c, mfa.field, receiver), s), s, out);
       }
       return field_call_diags(c, mfa, receiver, s, dest, out);
     },
@@ -23296,6 +23344,16 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
     }
   }
   return out;
+}
+
+// Whether `field`, which holds no ".", is the segment of `name` after its last ".".
+function last_segment_is(name: string, field: string): boolean {
+  let n = name.len();
+  let k = field.len();
+  if (n == k) {
+    return name == field;
+  }
+  return n > k && name[n - k - 1] == b'.' && name.ends_with(field);
 }
 
 function last_name_segment(name: string): string {
@@ -39332,7 +39390,10 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
-    let diags = util.append_diags(util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags), ow_cell_escape_diags(lu_keys(ctx), r.diags));
+    let diags = util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags);
+    if (ow_holds_cells(lu_fn.body)) {
+      diags = util.append_diags(diags, ow_cell_escape_diags(lu_keys(ctx), r.diags));
+    }
     out = util.append_diags(out, ow_source_diags(diags, resolved.bindings));
   }
   return out;
@@ -39360,6 +39421,27 @@ function ow_cell_escape_diags(keys: util.NameIndex, walked: util.Diag[]): util.D
     out = out.append(dg_at("E109", message, line, col));
   }
   return out;
+}
+
+// Whether a body, its lambdas included, names `cell_new` or has a value of a
+// `Cell` type. Only such a body gives lu_cell_escapes a key.
+function ow_holds_cells(body: ast.Stmt[]): boolean {
+  for st in body {
+    if (astwalk.fold_stmt(st, false, ow_cell_node)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ow_cell_node(e: ast.Expr, own found: boolean): boolean {
+  if (found || ow_is_cell(e)) {
+    return true;
+  }
+  if let ast.ExprIdent(id) = e {
+    return id.name == "cell_new";
+  }
+  return false;
 }
 
 function ow_diag_at(diags: util.Diag[], line: i32, col: i32): boolean {
@@ -44994,9 +45076,16 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       nargs = display_rewrite(c, nargs, s);
       nargs = settle_shared_literal_typevars(c, nargs, s);
       let ct = check_expr(e, s);
+      let joined = if (mlit_generic_entry(e, s)) { mlit_joined_dest(e, s) } else { t_unknown("no destination") };
+      if (is_unknown(ct) && !is_unknown(joined)) {
+        ct = joined;
+      }
       let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
       if (parser.is_value_block(c) && generic_call_value(e, s)) {
         call = stamped_at_dest(call, ct, s);
+      }
+      if let typeinfo.TypeMap(wm) = joined {
+        call = stamped_map_literal(call, wm, s);
       }
       return Typed { e: call, ty: ct, known: true };
     },
@@ -45194,6 +45283,39 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
     return false;
   };
   return sig.all_type_params.len() > 0;
+}
+
+// mlit_generic_entry is true when e is a map literal with an entry that is a
+// call of a generic function with no type arguments.
+function mlit_generic_entry(e: ast.Expr, s: Scope): boolean {
+  if (!mlit_is_desugared(e)) {
+    return false;
+  }
+  for k in 0..2 {
+    for entry in mlit_column(e, k) {
+      if (generic_call_value(entry, s)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// stamped_map_literal is the map literal e with each entry stamped at the
+// key or value type of wm, as in stamped_at_dest.
+function stamped_map_literal(e: ast.Expr, wm: typeinfo.TypeMap, s: Scope): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return e;
+  };
+  if (fa.field != "insert" || c.args.len() != 2) {
+    return e;
+  }
+  let obj = stamped_map_literal(fa.obj, wm, s);
+  let args = [stamped_at_dest(c.args[0], wm.key, s), stamped_at_dest(c.args[1], wm.value, s)];
+  return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: args });
 }
 
 // stamped_elements are the elements of an array literal, each stamped at

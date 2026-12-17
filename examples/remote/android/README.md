@@ -73,6 +73,12 @@ moves with the fingers. The fingers scroll when the first finger moves
 more than 16 pixels before the distance between them changes by 16
 pixels.
 
+In the touch mode, a finger that drags near an edge of the window moves
+the view to that side. The band at each edge is 64 pixels wide, and the
+view moves faster when the finger is nearer to the edge. The pointer of
+the host stays below the finger, so a drag can go across the whole
+picture with any zoom.
+
 A tap of four fingers changes from the touch mode to the trackpad mode,
 and one more tap changes back. The Intent extra `pointer` with the value
 `trackpad` starts the app in the trackpad mode. In the trackpad mode:
@@ -171,8 +177,6 @@ host accepts.
 
 - The app has no middle button. In the touch mode, one finger that moves
   more than 16 pixels always holds the primary button down.
-- In the touch mode, the view does not follow a drag to the edge of the
-  window: only two fingers move a view with zoom.
 - The keyboard of the phone sends one Backspace for each Unicode scalar
   value that it removes. On the host, one Backspace can remove an emoji of
   more than one scalar value, such as a flag.
