@@ -14107,15 +14107,15 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
             let (line, col) = arm_position(m.arms, expr_line(bad), expr_col(bad));
             out = util.append_diags(out, mx_named_fold_diags(fold, line, col, "match arms have incompatible types: "));
           }
-          return util.append_diags(out, vb_pinned_ranges(mts, arms));
+          return util.append_diags(out, vb_pinned_ranges(mts, arms, s));
         }
         out = util.append_diags(out, mx_e031(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, !enum_match));
-        out = util.append_diags(out, vb_pinned_ranges(mts, arms));
+        out = util.append_diags(out, vb_pinned_ranges(mts, arms, s));
       },
       ast.StmtIf(f) => {
         let fts = mx_if_branch_types(f, want, s);
         out = util.append_diags(out, mx_if_diags(f, mx_arm_types(fts, arms, want, s), arms, unions, enums, lm.origin, c.line, c.col));
-        out = util.append_diags(out, vb_pinned_ranges(fts, arms));
+        out = util.append_diags(out, vb_pinned_ranges(fts, arms, s));
       },
       _ => {}
     }
@@ -18988,7 +18988,7 @@ function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Di
   let before = out.len();
   out = array_mix_diags(a, s, out);
   if (out.len() == before && holds_typed_value(ast.ExprArray(a))) {
-    out = util.append_diags(out, int_dest_range_diags(ast.ExprArray(a), check_expr(ast.ExprArray(a), s), s));
+    out = util.append_diags(out, dest_value_diags(ast.ExprArray(a), check_expr(ast.ExprArray(a), s), s));
   }
   return out;
 }
@@ -45711,9 +45711,35 @@ function vb_untyped_fits(e: ast.Expr, t: typeinfo.Type): boolean {
   return is_float(t) || is_integer(t) && int_range_diags(e, type_to_irtag(t), false).len() == 0;
 }
 
-function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[]): util.Diag[] {
+function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[], s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   if (ts.len() != es.len() || ts.len() == 0) {
+    return out;
+  }
+  if let typeinfo.TypeUnion(u0) = ts[0] {
+    let n = u0.args.len();
+    let cols: typeinfo.Type[][] = [];
+    let ecols: ast.Expr[][] = [];
+    for k in 0..n {
+      cols = cols.append([]);
+      ecols = ecols.append([]);
+    }
+    for i in 0..ts.len() {
+      let typeinfo.TypeUnion(ui) = ts[i] else {
+        return out;
+      };
+      if (ui.name != u0.name || ui.args.len() != n) {
+        return out;
+      }
+      let ei = vb_payload_elems(es[i], u0.name, n, s);
+      for k in 0..n {
+        cols = cols.with(k, cols[k].append(ui.args[k]));
+        ecols = ecols.with(k, ecols[k].append(ei[k]));
+      }
+    }
+    for k in 0..n {
+      out = util.append_diags(out, vb_pinned_ranges(cols[k], ecols[k], s));
+    }
     return out;
   }
   if let typeinfo.TypeTuple(t0) = ts[0] {
@@ -45745,7 +45771,7 @@ function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[]): util.Diag[] {
       i += 1;
     }
     for k in 0..n {
-      out = util.append_diags(out, vb_pinned_ranges(cols[k], ecols[k]));
+      out = util.append_diags(out, vb_pinned_ranges(cols[k], ecols[k], s));
     }
     return out;
   }
@@ -45868,6 +45894,29 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
 
 // vb_tuple_elems is the parts of a tuple value e: the elements of a tuple
 // literal, or the fields of a local that e reads.
+// vb_payload_elems is the payload of e at each of the n type arguments of
+// the enum owner, when e is a constructor call. A part with no payload is an
+// unknown expression.
+function vb_payload_elems(e: ast.Expr, owner: string, n: i32, s: Scope): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  for k in 0..n {
+    out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
+  }
+  let ast.ExprCall(c) = e else {
+    return out;
+  };
+  if (parser.is_value_block(c)) {
+    return out;
+  }
+  for p in 0..c.args.len() {
+    let slot = ctor_arg_slot(c, owner, p, s);
+    if (slot >= 0 && slot < n) {
+      out = out.with(slot, c.args[p]);
+    }
+  }
+  return out;
+}
+
 function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   if let ast.ExprTuple(t) = e {
     if (t.elements.len() == n) {

@@ -1,0 +1,13 @@
+// A literal payload must fit the integer type that a typed payload beside it
+// gives, in the branches of a value `if` or `match` and in an array literal.
+enum Pair[A, B] { Both(A, B), Neither }
+
+function main(): void {
+  let n: u8 = 7;
+  let r = if (n > 3) { Some(n) } else { Some(300) };
+  let m = match (n) { 7 => Some(n), _ => Some(256) };
+  let t = if (n > 3) { Some((n, 1)) } else { Some((999, 2)) };
+  let k = if (n > 3) { Ok(n) } else { Ok(400) };
+  let p = if (n > 3) { Pair.Both(1, n) } else { Pair.Both(2, 500) };
+  let a = [Some(n), None, Some(600)];
+}
