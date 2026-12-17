@@ -1296,6 +1296,36 @@ func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 	}
 }
 
+const openPairDecls = "struct Pair[A, B] { a: Option[A], b: B } " +
+	"function (p: Pair[A, B]) first(d: A): A { return match (p.a) { Some(x) => x, None => d }; } "
+
+// A store whose value types the open part of an open struct literal local
+// settles the local. A literal part of the value does not stop it (#20423).
+func TestStoreSettlesAnOpenStructLiteralLocal(t *testing.T) {
+	for _, src := range []string{
+		`let n: i64 = 5; let p = Pair { a: None, b: 2 }; p = Pair { a: Some(n), b: 3 }; print(p.b);`,
+		`let n: i64 = 5; let p = Pair { a: None, b: 2 }; if (n > 2) { p = Pair { a: Some(n), b: 3 }; } print(p.b);`,
+		`let n: i64 = 5; let p = Pair { a: None, b: 2 }; if (n > 2) { p = Pair { a: Some(n), b: 3 }; } print(p.first(7));`,
+		`let n: i64 = 5; let p = Pair { a: None, b: 2 }; p = Pair { a: Some(n), b: 3 }; print(p.first(n));`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, want string }{
+		{`let n: i64 = 5; let p = Pair { a: None, b: 2 }; p = Pair { a: Some(n), b: 3 }; print(p.first("s"));`, `argument 1 to "first": expected i64, got string`},
+		{`let p = Pair { a: None, b: 2 }; p = Pair { a: Some(4), b: 3 }; print(p.b);`, "could not infer type parameter A for struct Pair"},
+	} {
+		err := checkTwice(t, openPairDecls+"function main(): i32 { "+tc.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got: %v", tc.src, tc.want, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "E003") {
+			t.Errorf("%s: the store adds an E003: %v", tc.src, err)
+		}
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

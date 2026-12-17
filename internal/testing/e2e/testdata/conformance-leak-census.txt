@@ -159,6 +159,7 @@ a_record_destructuring_gives_each_binding_the_type_of_its_field 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_to_an_open_local_follows_a_later_use 0
+a_store_with_a_literal_part_settles_an_open_struct_local 0
 a_struct_destructured_literal_field_follows_its_use  0
 a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0

@@ -420,6 +420,46 @@ func (c *checker) passOverOpenStore(target ast.Expr, lt, rt ast.Type, pos ast.Po
 	return true
 }
 
+// typesOpenParts reports a stored value of type rt with no open part that
+// gives each open part of the open local type lt a type with no untyped
+// literal. A literal part of the local, such as the 2 of
+// `Pair { a: None, b: 2 }`, stays a literal.
+func (c *checker) typesOpenParts(lt, rt ast.Type) bool {
+	return rt != nil && !c.holdsOpenEnum(rt) && !c.literalAtOpenPart(lt, rt)
+}
+
+func (c *checker) literalAtOpenPart(lt, rt ast.Type) bool {
+	if !c.holdsOpenEnum(lt) {
+		return false
+	}
+	switch x := lt.(type) {
+	case ast.ArrayType:
+		if r, ok := rt.(ast.ArrayType); ok {
+			return c.literalAtOpenPart(x.Elem, r.Elem)
+		}
+	case ast.TupleType:
+		if r, ok := rt.(ast.TupleType); ok && len(r.Elems) == len(x.Elems) {
+			for i := range x.Elems {
+				if c.literalAtOpenPart(x.Elems[i], r.Elems[i]) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	name, args, _ := nominalParts(lt)
+	rname, rargs, _ := nominalParts(rt)
+	if len(args) > 0 && rname == name && len(rargs) == len(args) {
+		for i := range args {
+			if c.literalAtOpenPart(args[i], rargs[i]) {
+				return true
+			}
+		}
+		return false
+	}
+	return holdsPolymorphicNumeric(rt)
+}
+
 // namesForeignParam is true when t names a type parameter that the function
 // being checked does not declare, such as the K of a Map method.
 func (c *checker) namesForeignParam(t ast.Type) bool {
