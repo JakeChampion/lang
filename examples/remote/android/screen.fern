@@ -21,6 +21,27 @@ pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
   return Place { x: (w - width) / 2, y: (h - height) / 2, width: width, height: height };
 }
 
+// The widths, in pixels, of the parts at the edges of a window that the
+// system bars, the cutout of the display and the keyboard cover.
+pub struct Edges { left: i32, top: i32, right: i32, bottom: i32 }
+
+pub function no_edges(): Edges {
+  return Edges { left: 0, top: 0, right: 0, bottom: 0 };
+}
+
+// The room of a window of `w` by `h` pixels: the part that the edges `e` do
+// not cover.
+pub function room(w: i32, h: i32, e: Edges): Place {
+  let x = e.left.max(0).min(w.max(0));
+  let y = e.top.max(0).min(h.max(0));
+  return Place { x: x, y: y, width: (w - x - e.right.max(0)).max(0), height: (h - y - e.bottom.max(0)).max(0) };
+}
+
+// The box `p` of the room `r`, as a box of the window of the room.
+pub function (p: Place) in_window(r: Place): Place {
+  return Place { x: p.x + r.x, y: p.y + r.y, width: p.width, height: p.height };
+}
+
 // The part of the picture that the window shows. `zoom` is 1 for the whole
 // picture. `x` and `y` give the point of the picture at the middle of the
 // window, as parts of its width and its height from 0 to 1.
@@ -101,11 +122,12 @@ pub function (v: View) showing(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32)
   return viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y);
 }
 
-// The part of the box `p` that a window of `w` by `h` pixels shows.
-pub function visible(p: Place, w: i32, h: i32): Place {
-  let x = p.x.max(0);
-  let y = p.y.max(0);
-  return Place { x: x, y: y, width: ((p.x + p.width).min(w) - x).max(0), height: ((p.y + p.height).min(h) - y).max(0) };
+// The part of the box `p` that the room `r` shows. The two boxes are boxes of
+// one window.
+pub function visible(p: Place, r: Place): Place {
+  let x = p.x.max(r.x);
+  let y = p.y.max(r.y);
+  return Place { x: x, y: y, width: ((p.x + p.width).min(r.x + r.width) - x).max(0), height: ((p.y + p.height).min(r.y + r.height) - y).max(0) };
 }
 
 // The pixels of the box `part` of the window, as red, green, blue and alpha

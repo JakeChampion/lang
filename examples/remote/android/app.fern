@@ -61,7 +61,7 @@ const KEPT_FILE: string = "/remote-kept";
 
 // `why` tells why the session is over. `again` is the state of the
 // connections after a lost link, or None when the link is not lost.
-struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, drawn: i64, open: boolean, streams: boolean, again: Option[again.Again], over: boolean, why: string }
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, edges: screen.Edges, drawn: i64, open: boolean, streams: boolean, again: Option[again.Again], over: boolean, why: string }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -197,7 +197,7 @@ function app_main(ctx: usize): usize {
   match (start(ctx)) {
     Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), drawn: 0i64, open: false, streams: false, again: None, over: false, why: "" };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), edges: screen.no_edges(), drawn: 0i64, open: false, streams: false, again: None, over: false, why: "" };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -279,6 +279,9 @@ function step(own s: App, e: android.Event): App {
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
     },
+    android.Insets(left, top, right, bottom) => {
+      return draw(App { ...s, edges: screen.Edges { left: left, top: top, right: right, bottom: bottom } });
+    },
     android.Tick => {
       return poll(s);
     },
@@ -319,13 +322,20 @@ function input_step(own s: App, e: android.Event): App {
   }
 }
 
-// The box of the picture in the window.
-function place(s: App): screen.Place {
+// The part of the window that the system bars and the keyboard do not
+// cover.
+function room(s: App): screen.Place {
   if (s.window == 0 as usize) {
     return screen.fit(0, 0, 0, 0);
   }
   let w = android.Window { ptr: s.window };
-  return screen.placed(s.end.viewer.format.width, s.end.viewer.format.height, w.width(), w.height(), s.view);
+  return screen.room(w.width(), w.height(), s.edges);
+}
+
+// The box of the picture in the window. The picture stays in the room.
+function place(s: App): screen.Place {
+  let r = room(s);
+  return screen.placed(s.end.viewer.format.width, s.end.viewer.format.height, r.width, r.height, s.view).in_window(r);
 }
 
 // The first two fingers of the touch of this step, and its time in
@@ -349,17 +359,17 @@ function viewed(s: App, pad: input.Pad): screen.View {
   if (s.window == 0 as usize) {
     return s.view;
   }
-  let w = android.Window { ptr: s.window };
+  let r = room(s);
   let format = s.end.viewer.format;
   let c = pad.pinch();
   if (c.ratio > 0.0f32) {
-    return s.view.pinched(format.width, format.height, w.width(), w.height(), c.x, c.y, c.ratio, c.dx, c.dy);
+    return s.view.pinched(format.width, format.height, r.width, r.height, c.x - r.x as f32, c.y - r.y as f32, c.ratio, c.dx, c.dy);
   }
   if (!pad.is_trackpad()) {
     return s.view;
   }
   let (px, py) = pad.pointer();
-  return s.view.showing(format.width, format.height, w.width(), w.height(), px, py);
+  return s.view.showing(format.width, format.height, r.width, r.height, px, py);
 }
 
 // Gives a touch to the pad. A tap of three fingers shows the keyboard of
@@ -399,7 +409,7 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, drawn: s.drawn, open: s.open, streams: s.streams, again: s.again, over: false, why: "" };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, edges: s.edges, drawn: s.drawn, open: s.open, streams: s.streams, again: s.again, over: false, why: "" };
 }
 
 // The record when the session opens, with the host in it, or None when
@@ -489,6 +499,7 @@ function poll(own s: App): App {
   let window = s.window;
   let pad = s.pad;
   let view = s.view;
+  let edges = s.edges;
   let drawn = s.drawn;
   let open = s.open;
   let streams = s.streams;
@@ -510,7 +521,7 @@ function poll(own s: App): App {
   if (!open && end.peer.open()) {
     let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
       let why = "The host does not have the key of the invite";
-      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, drawn: drawn, open: false, streams: streams, again: None, over: true, why: why });
+      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, edges: edges, drawn: drawn, open: false, streams: streams, again: None, over: true, why: why });
     };
     keys = checked;
     open = true;
@@ -545,7 +556,7 @@ function poll(own s: App): App {
     android.keep_screen_on(ctx, false);
   }
   let changed = label(trying) != before;
-  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, drawn: drawn, open: open, streams: streams, again: trying, over: over, why: why };
+  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, edges: edges, drawn: drawn, open: open, streams: streams, again: trying, over: over, why: why };
   if (next.end.viewer.shown == drawn && !over && !changed) {
     return next;
   }
@@ -582,17 +593,17 @@ function draw(own s: App): App {
   if (f.width == 0) {
     return s;
   }
-  let place = screen.placed(v.format.width, v.format.height, f.width, f.height, s.view);
-  let part = screen.visible(place, f.width, f.height);
+  let box = place(s);
+  let part = screen.visible(box, room(s));
   f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, place, part) });
+  f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, box, part) });
   if (s.pad.is_trackpad()) {
     let (px, py) = s.pad.pointer();
-    mark(f, place.x + (px * (place.width as f32)) as i32, place.y + (py * (place.height as f32)) as i32);
+    mark(f, box.x + (px * (box.width as f32)) as i32, box.y + (py * (box.height as f32)) as i32);
   }
   android.post(f);
   if (v.shown == 1i64 || v.shown / LOG_EACH != s.drawn / LOG_EACH) {
-    log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + place.width.to_string() + "x" + place.height.to_string());
+    log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + box.width.to_string() + "x" + box.height.to_string());
   }
   return App { ...s, drawn: v.shown };
 }
