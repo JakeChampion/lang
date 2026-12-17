@@ -16140,13 +16140,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		seeded := map[string]bool{}
+		// litArgs holds each untyped literal type of the destination. It is
+		// no type yet, so it gives a type argument only that no field gives.
+		litArgs := map[string]ast.Type{}
 		if len(sd.TypeParams) > 0 {
 			sub = make(map[string]ast.Type, len(sd.TypeParams))
 			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
-					// The untyped literal part of a literal local is no type yet.
-					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped || holdsPolymorphicNumeric(et.Args[i]) {
+					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
+						continue
+					}
+					if holdsPolymorphicNumeric(et.Args[i]) {
+						litArgs[tp] = et.Args[i]
 						continue
 					}
 					sub[tp] = et.Args[i]
@@ -16290,6 +16296,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					args[i] = v
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
+				} else if v, ok := litArgs[tp]; ok {
+					args[i] = v
 				} else if openLet && n.Base == nil && onlyOpenFieldsName(sd, tp, n.Fields, openField) {
 					// A later use of the local gives the type argument.
 					args[i] = ast.UnboundType{}

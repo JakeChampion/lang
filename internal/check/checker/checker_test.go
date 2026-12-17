@@ -1431,6 +1431,23 @@ func TestOpenCallJoinInAGenericArgumentTakesItsSiblingType(t *testing.T) {
 	}
 }
 
+// A literal argument gives a type parameter that no field of a struct literal
+// gives, as in `two(1, W { k: 1 })`.
+func TestLiteralArgumentGivesTheTypeArgumentOfAStructLiteral(t *testing.T) {
+	const decls = "struct W[T] { k: i32 } struct V[T] { v: T } " +
+		"function two[T](a: T, w: W[T]): i32 { return w.k; } " +
+		"function both[T](a: T, w: V[T]): i32 { return 1; } "
+	for _, src := range []string{
+		`let n = two(1, W { k: 1 }); print(n);`,
+		`let n = two(2.5, W { k: 1 }); print(n);`,
+		`let n = both(1, V { v: 2 }); print(n);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+}
+
 // A store is a use of each literal part of a composite local at the type
 // that the value gives that part. A literal part of the value leaves the part
 // a literal (#20472).
