@@ -1,0 +1,8 @@
+// An empty array literal is an array. It is not an element of an array of
+// numbers.
+
+function main(): i32 {
+  let a: i32[] = [1, []];
+  let b = [1.5, [[]]];
+  return 0;
+}

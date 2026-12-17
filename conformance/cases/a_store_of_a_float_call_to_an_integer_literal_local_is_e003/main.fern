@@ -1,0 +1,9 @@
+function idt[T](t: T): T {
+  return t;
+}
+
+function main(): void {
+  let x = [1];
+  x = idt([1.5]);
+  print(x.len());
+}

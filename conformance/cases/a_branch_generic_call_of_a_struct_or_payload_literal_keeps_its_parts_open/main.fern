@@ -1,0 +1,39 @@
+function idt[T](t: T): T {
+  return t;
+}
+
+struct Box[T] {
+  v: T,
+}
+
+function main(): void {
+  let c = true;
+  let b = if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };
+  print(b.v / 4.0);
+  let f = if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };
+  let g: Box[f32] = f;
+  print(g.v / 4.0);
+  let n = if (c) { idt(Box { v: 2 }) } else { Box { v: 3 } };
+  let m: Box[u8] = n;
+  print(m.v + 250);
+  let o = if (c) { idt(Some(3)) } else { Some(2.5) };
+  let p: Option[f32] = o;
+  match (p) {
+    Some(v) => {
+      print(v / 2.0);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let q = if (c) { idt(Some(2)) } else { Some(3) };
+  let r: Option[u8] = q;
+  match (r) {
+    Some(v) => {
+      print(v + 250);
+    },
+    None => {
+      print(0);
+    }
+  }
+}

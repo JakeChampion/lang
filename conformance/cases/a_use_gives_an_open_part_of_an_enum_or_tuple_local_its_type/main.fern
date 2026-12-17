@@ -1,0 +1,40 @@
+// The first use of an open part of an enum, tuple or struct local at a known
+// type gives that part its type. A literal part takes the type of its own
+// first typed use, and the result of a method call is such a use.
+
+import "std/option";
+
+struct Pair[A, B] { a: Option[A], b: B }
+enum Op2[A, B] { Only(B), Both(A, B) }
+
+function (o: Op2[A, B]) oleft(d: A): A {
+  return match (o) { Op2.Both(x, _) => x, _ => d };
+}
+
+function (o: Op2[A, B]) oright(d: B): B {
+  return match (o) { Op2.Both(_, y) => y, Op2.Only(y) => y };
+}
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function main(): i32 {
+  let n: i64 = 5;
+  let o = Op2.Only(2);
+  o = Op2.Both(n, 3);
+  let q: u8 = o.oright(0);
+  print(q + 250);
+  let w = Op2.Only(2);
+  print(w.oleft("s"));
+  print(w.oright(0));
+  let t = (None, 2);
+  t = (Some(n), 3);
+  let u: u8 = t.1;
+  print(u + 250);
+  print(t.0.unwrap_or(0));
+  let v = Pair { a: None, b: 2 };
+  let x: u8 = v.first(6);
+  print(v.first(5) + x);
+  return 0;
+}

@@ -1,0 +1,9 @@
+function call(g: (i64) => (i64) => i64): i64 {
+  return g(2)(3);
+}
+
+function main(): i32 {
+  let k: i64 = 10;
+  print(call((n: i64) => (m: i64) => n + m + k));
+  return 0;
+}

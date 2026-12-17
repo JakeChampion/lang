@@ -1,0 +1,14 @@
+// An integer local does not become a float, also through a generic call.
+function idt[T](t: T): T {
+  return t;
+}
+
+function main(): i32 {
+  let x = [1.5];
+  let z = 2;
+  x = idt([z]);
+  let t = (1.5, 2);
+  t = idt((z + 1, 3));
+  print(x[0]);
+  return 0;
+}

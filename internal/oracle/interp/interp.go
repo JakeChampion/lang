@@ -2009,13 +2009,18 @@ func tcpSendData(i *Interp, id Number, data []byte) (Value, error) {
 }
 
 // structScrutinee gives the struct that a struct pattern reads. A Socket
-// runs as its descriptor number, which is its field `fd`.
+// runs as its descriptor number, which is its field `fd`. A Map or a Cell
+// has no fields.
 func structScrutinee(v Value) (*Struct, bool) {
 	switch x := v.(type) {
 	case *Struct:
 		return x, true
 	case Number:
 		return &Struct{TypeName: "Socket", Fields: map[string]Value{"fd": x}}, true
+	case *Map:
+		return &Struct{TypeName: "Map"}, true
+	case *Cell:
+		return &Struct{TypeName: "Cell"}, true
 	}
 	return nil, false
 }

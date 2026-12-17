@@ -1,0 +1,9 @@
+function main(): i32 {
+  let g = (() => {
+    let x: i64 = 5;
+    return (m: i64) => x + m;
+  })();
+  print(g(3));
+  print(g(4));
+  return 0;
+}

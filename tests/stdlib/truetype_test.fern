@@ -358,6 +358,36 @@ function test_composite_point_limit(): test.TestOutcome {
   return test.assert_eq(size_of(hostile_font(1000, 2, loca, glyf, [])), "3x3");
 }
 
+// One contour of `points` points. Each flag asks for two bytes of each
+// coordinate, but the glyph ends after its flags.
+function no_coordinates(points: i32): u8[] {
+  let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
+  let left = points;
+  while (left > 0) {
+    let repeats = (left - 1).min(255);
+    g = g.append(0x09u8).append(repeats as u8);
+    left -= repeats + 1;
+  }
+  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+}
+
+// Glyph 0 has three parts: glyph 1 two times, then glyph 2. Glyph 1 says
+// that it has 40000 points, but it has no coordinates. Glyph 2 is a
+// triangle. Glyph 1 takes its 40000 points each time, although it does not
+// draw. Thus the outline has no room for the triangle.
+function test_incorrect_part_takes_its_points(): test.TestOutcome {
+  let glyf = zeros(be16([], 65535), 8);
+  glyf = be16(be16(be16(be16(glyf, 35), 1), 0), 0);
+  glyf = be16(be16(be16(be16(glyf, 35), 1), 0), 0);
+  glyf = be16(be16(be16(be16(glyf, 3), 2), 0), 0);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  glyf = cat(glyf, no_coordinates(40000));
+  loca = be16(loca, glyf.len() / 2);
+  glyf = cat(glyf, triangle(100));
+  loca = be16(loca, glyf.len() / 2);
+  return test.assert_eq(size_of(hostile_font(1000, 3, loca, glyf, [])), "0x0");
+}
+
 // A GPOS table whose kern feature names lookup 0 `first` times and then
 // lookup 1 `second` times. Each is a pair adjustment lookup. Lookup 0 says
 // that it has `subtables` subtables, and lookup 1 has one.
@@ -499,6 +529,7 @@ function main(): i32 {
   r = r.it("a count of groups past the end of the font", test_group_count_past_the_font);
   r = r.it("lines that cross the bitmap many times", test_lines_cross_the_bitmap);
   r = r.it("a composite glyph with more points than a glyph can have", test_composite_point_limit);
+  r = r.it("an incorrect part takes the points that it says it has", test_incorrect_part_takes_its_points);
   r = r.it("kern features with many lookups and subtables", test_kern_lookup_limits);
   r = r.it("more tuples than one outline can apply", test_tuple_limit);
   r = r.it("a color bitmap and a nesting of paints above their limits", test_color_memory_limits);

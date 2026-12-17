@@ -1,0 +1,8 @@
+main.fern:30:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:32:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:34:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:36:11: error[E040]: could not infer type parameter A for struct Box — supply it explicitly at the construction site (e.g. Box[i32] { ... }) or annotate the binding (e.g. let x: Box[i32] = ...)
+main.fern:39:13: error[E040]: could not infer type parameter T for Op.or — supply it explicitly at the call site (e.g. .or[i32](...)) or annotate the binding
+main.fern:40:11: error[E040]: could not infer type parameter T for id — supply it explicitly at the call site (e.g. id[i32](...)) or annotate the binding
+main.fern:41:22: error[E038]: argument 1 to "id": expected string, got Option
+main.fern:43:19: error[E038]: argument 1 to "first": expected string, got Option

@@ -1,0 +1,5 @@
+main.fern:6:29: error[E099]: a Map cannot be built from a literal: call map_new to make one
+main.fern:7:22: error[E099]: a Cell cannot be built from a literal: call cell_new to make one
+main.fern:9:12: error[E043]: no method "value" on Cell[i32] (it has: get, replace, set)
+main.fern:10:3: error[E043]: struct Cell has no field "value"
+main.fern:12:5: error[E043]: struct Map has no field "data"

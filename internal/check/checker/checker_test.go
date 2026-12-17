@@ -1407,6 +1407,28 @@ func TestFloatLiteralAtAnIntegerDestinationIsE038(t *testing.T) {
 	}
 }
 
+// A float literal in a generic call does not fit an integer literal part of
+// the local that the call is stored to. The store gives the E003, as the same
+// store with no call does (#20478).
+func TestStoreOfAFloatCallToAnIntegerLiteralLocalIsE003(t *testing.T) {
+	const decls = openCallLocalDecls + "struct Bx[T] { v: T } function bx[T](v: T): Bx[T] { return Bx { v: v }; } " +
+		"function pair[T](a: T, b: T): T { return b; } "
+	for _, tc := range []struct{ src, msg string }{
+		{`let x = [1]; x = idt([1.5]);`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [1]; if (true) { x = idt([1.5]); }`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [1]; x = idt([2]); x = idt([1.5]);`, `variable "x": expected i32[], got f64[]`},
+		{`let x = [[1]]; x = idt([[1.5]]);`, `variable "x": expected i32[][], got f64[][]`},
+		{`let x = [1]; x = idt([pair(1, 1.5)]);`, `variable "x": expected i32[], got f64[]`},
+		{`let t = (1, 2); t = idt((1, 2.5));`, `variable "t": expected (i32, i32), got (i32, f64)`},
+		{`let b = Bx { v: 1 }; b = bx(1.5);`, `variable "b": expected Bx[i32], got Bx[f64]`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != "E003" || !strings.Contains(err.Error(), tc.msg) {
+			t.Errorf("%s: want only the E003 %q, got: %v", tc.src, tc.msg, err)
+		}
+	}
+}
+
 // An open call in a join that is an argument of a generic call takes the type
 // of a typed value beside it. The parameter type names a type parameter of the
 // callee, which is no type for the join.
@@ -1482,6 +1504,79 @@ func TestStoreFixesTheLiteralPartOfALocal(t *testing.T) {
 		}
 		if err != nil && strings.Contains(err.Error(), "E003") {
 			t.Errorf("%s: the store adds an E003: %v", tc.src, err)
+		}
+	}
+}
+
+// A use gives an open part of a struct local its type while another open
+// part, such as the `Option` of `b: None`, stays open (#20476).
+func TestUseGivesOneOpenPartWhileAnotherStaysOpen(t *testing.T) {
+	for _, src := range []string{
+		`let p = Pair { a: None, b: None }; print(p.first("s")); let q: Option[i64] = p.b;`,
+		`let p = Pair { a: None, b: None }; let q: Option[i64] = p.b; print(p.first("s"));`,
+		`let p = Pair { a: None, b: None }; print(p.first("s"));`,
+		`let n: i64 = 5; let p = Pair { a: None, b: None }; print(p.first("s")); p = Pair { a: Some("t"), b: Some(n) };`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	src := `let p = Pair { a: None, b: None }; print(p.first("s")); print(p.first(5)); let q: Option[i64] = p.b;`
+	err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }")
+	if want := `argument 1 to "first": expected string, got i32`; err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "E040") {
+		t.Errorf("%s: want only %q, got: %v", src, want, err)
+	}
+}
+
+// `None` has no payload type, so it gives no type parameter its type. A type
+// parameter that stays open has one E040 and no other diagnostic (#20475).
+func TestNoneArgumentGivesNoTypeParameterItsType(t *testing.T) {
+	decls := openPairDecls + "enum Op[T] { Nil, Has(T) } " +
+		"function (o: Op[T]) or(d: T): T { return match (o) { Op.Has(x) => x, Op.Nil => d }; } " +
+		"function id[T](x: T): T { return x; } "
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; let r = p.first(None); let s: Option[i64] = p.first(Some(7));`,
+		`let o = Op.Nil; let u = o.or(None); let v: Option[u8] = o.or(Some(3));`,
+		`let w: Option[i64] = id(None);`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, want string }{
+		{`let p = Pair { a: None, b: 2 }; print(p.first(None));`, "could not infer type parameter A for struct Pair"},
+		{`let o = Op.Nil; print(o.or(None));`, "could not infer type parameter T for Op.or"},
+		{`let q = Pair { a: None, b: 2 }; print(q.first(None)); let t = Pair { a: None, b: 2 }; print(t.first("s"));`, "could not infer type parameter A for struct Pair"},
+		{`let z: string = id(None);`, `argument 1 to "id": expected string, got Option`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+tc.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want only %q, got: %v", tc.src, tc.want, err)
+		}
+	}
+}
+
+// A typed parameter gives a generic call of `None` its type, as a typed `let`
+// does. Then `None` does not fit a parameter that is not an Option (#20494).
+func TestNoneCallTakesTheTypeOfItsParameter(t *testing.T) {
+	decls := "function id[T](x: T): T { return x; } function show(x: string): void { print(x); } " +
+		"function takes(o: Option[i64]): bool { return true; } function pick(x: string, y: Option[u8]): void { print(x); } "
+	for _, src := range []string{
+		`print(takes(id(None)));`,
+		`pick("a", id(None));`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, src := range []string{
+		`show(id(None));`,
+		`pick(id(None), None);`,
+		`show(id(id(None)));`,
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), `argument 1 to "id": expected string, got Option`) || strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want only the E038 at None, got: %v", src, err)
 		}
 	}
 }
@@ -7299,6 +7394,35 @@ func TestUnusedCollectionResultE055(t *testing.T) {
 	return a.append(2)[0];
 }`); err != nil {
 		t.Errorf("used append result must not trip E055, got %v", err)
+	}
+}
+
+// Only map_new and cell_new make a Map or a Cell, and neither type has a field.
+func TestMapAndCellHaveNoLiteralAndNoFields(t *testing.T) {
+	const mapLit = "a Map cannot be built from a literal: call map_new to make one"
+	const cellLit = "a Cell cannot be built from a literal: call cell_new to make one"
+	for _, tc := range []struct{ body, at, code, msg string }{
+		{`let m: Map[string, i32] = Map[string, i32] { data: 0 };`, "Map[string, i32] {", "E099", mapLit},
+		{`let m: Map[string, i32] = Map[string, i32] {};`, "Map[string, i32] {", "E099", mapLit},
+		{`let c = Cell[i32] { value: 0 };`, "Cell", "E099", cellLit},
+		{`let c: Cell[i32] = cell_new(1); let d = Cell { ...c };`, "Cell {", "E099", cellLit},
+		{`let c = cell_new(1); let v: i32 = c.value;`, ".value", "E043", `no method "value" on Cell`},
+		{`let m: Map[string, i32] = map_new(4); let d = m.data;`, ".data", "E043", `no method "data" on Map[string, i32]`},
+		{`let c: Cell[i32] = cell_new(1); let Cell { value } = c;`, "let Cell", "E043", `struct Cell has no field "value"`},
+		{`let m: Map[string, i32] = map_new(4); let Map { data } = m;`, "let Map", "E043", `struct Map has no field "data"`},
+		{`let c: Cell[i32] = cell_new(1); match (c) { Cell { value } => print(value), };`, "Cell {", "E043", `struct Cell has no field "value"`},
+	} {
+		src := "import \"core/map\";\nfunction main(): i32 {\n  " + tc.body + "\n  return 0;\n}\n"
+		err := checkSource(t, src)
+		ds := flattenErrors(err)
+		if len(ds) != 1 || firstErrCode(err) != tc.code || !strings.Contains(err.Error(), tc.msg) {
+			t.Errorf("%s: want one %s %q, got: %v", tc.body, tc.code, tc.msg, err)
+			continue
+		}
+		col := strings.Index("  "+tc.body, tc.at) + 1
+		if pos := ds[0].(diag.Positioned).Position(); pos.Line != 3 || pos.Col != col {
+			t.Errorf("%s: %s at %v, want 3:%d", tc.body, tc.code, pos, col)
+		}
 	}
 }
 

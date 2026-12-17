@@ -46,3 +46,36 @@ func TestOpenEnumLocalTakesTheTypeOfItsUse(t *testing.T) {
 		})
 	}
 }
+
+// A method call on an open local that leaves a type parameter of the local
+// open takes its type arguments from the use that gives the local its type
+// (#20481).
+func TestMethodCallThatLeavesAnOpenLocalOpenTakesItsLaterType(t *testing.T) {
+	const decls = "struct Pair[A, B] { a: Option[A], b: B }\n" +
+		"enum Two[A, B] { Only(B), Both(A, B) }\n" +
+		"function (p: Pair[A, B]) first(d: A): A { return match (p.a) { Some(x) => x, None => d }; }\n" +
+		"function (p: Pair[A, B]) second(d: B): B { return p.b; }\n" +
+		"function (p: Pair[A, B]) label(s: string): string { return s; }\n" +
+		"function (o: Two[A, B]) left(d: A): A { return match (o) { Both(x, _) => x, _ => d }; }\n" +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Both(_, y) => y, Only(y) => y }; }\n"
+	for _, body := range []string{
+		`let p = Pair { a: None, b: 2 }; let q: u8 = p.second(0); print(p.first("s")); print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.second(0)); print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.label("x")); print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; print(p.second(m)); print(p.first("s"));`,
+		`let o = Two.Only(2); let q: u8 = o.right(0); print(o.left("s")); print(q);`,
+		`let o = Two.Only(2); print(o.right(0)); print(o.left("s")); let q: u8 = o.right(1); print(q);`,
+	} {
+		prog, err := parser.Parse(decls + "function main(): void { " + body + " }\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := checker.Check(prog)
+		if err != nil {
+			t.Fatalf("%s: check: %v", body, err)
+		}
+		if err := monomorph.Run(prog, info); err != nil {
+			t.Errorf("%s: monomorph: %v", body, err)
+		}
+	}
+}

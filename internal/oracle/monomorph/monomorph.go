@@ -569,6 +569,16 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if clonedEnumNames[x.EnumName] {
 					x.EnumName = ""
 				}
+			case *ast.Match:
+				for _, arm := range x.Arms {
+					arm.VariantModule = unqualifiedClonedPattern(arm.VariantModule, clonedEnumNames)
+					unqualifyClonedPatterns(arm.Payloads, arm.TupleElems, clonedEnumNames)
+				}
+			case *ast.MatchExpr:
+				for _, arm := range x.Arms {
+					arm.VariantModule = unqualifiedClonedPattern(arm.VariantModule, clonedEnumNames)
+					unqualifyClonedPatterns(arm.Payloads, arm.TupleElems, clonedEnumNames)
+				}
 			}
 			return true
 		})
@@ -899,6 +909,30 @@ func unqualifiedClonedVariant(e ast.Expr, cloned map[string]bool, info *checker.
 		}
 	}
 	return e
+}
+
+// unqualifiedClonedPattern drops the qualifier of a variant pattern that names
+// a cloned enum. The clone has another name, and the scrutinee gives it.
+func unqualifiedClonedPattern(qualifier string, cloned map[string]bool) string {
+	if cloned[qualifier] {
+		return ""
+	}
+	return qualifier
+}
+
+func unqualifyClonedPatterns(payloads []*ast.TuplePatElem, elems []ast.TuplePatElem, cloned map[string]bool) {
+	visit := func(el *ast.TuplePatElem) {
+		el.VariantModule = unqualifiedClonedPattern(el.VariantModule, cloned)
+		unqualifyClonedPatterns(el.VariantPayloads, el.Nested, cloned)
+	}
+	for _, el := range payloads {
+		if el != nil {
+			visit(el)
+		}
+	}
+	for i := range elems {
+		visit(&elems[i])
+	}
 }
 
 func enumNeedsClone(ed *ast.EnumDecl, info *checker.Info) bool {

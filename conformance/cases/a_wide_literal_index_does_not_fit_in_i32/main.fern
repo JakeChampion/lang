@@ -1,0 +1,8 @@
+// An index of literals is an i32.
+
+function main(): i32 {
+  let xs = [1, 2];
+  let a = xs[4294967296];
+  let b = xs[-2147483649];
+  return 0;
+}

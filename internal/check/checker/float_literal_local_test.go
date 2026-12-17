@@ -158,6 +158,64 @@ func TestIntegerLiteralAssignedToAnOpenFloatLocal(t *testing.T) {
 	}
 }
 
+// An integer literal stored to a float literal part of a composite local is a
+// float, as it is for a scalar local. A generic call that only literals bind
+// takes the width of the first use of the local (#20490). The oracle checks a
+// generic program twice, so each program is checked twice.
+func TestIntegerLiteralStoredToAFloatLiteralLocal(t *testing.T) {
+	const idt = "function idt[T](t: T): T { return t; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array literal", "let x = [1.5]; x = [2]; print(x[0]);", ""},
+		{"array literal takes a later f32", "let x = [1.5]; x = [2]; let y: f32[] = x;", ""},
+		{"tuple literal", "let x = (1.5, 2); x = (2, 3); let y: (f32, u8) = x;", ""},
+		{"payload", "let o = Some(1.5); o = Some(2); let p: Option[f32] = o;", ""},
+		{"scalar call", "let x = 1.5; x = idt(2); print(x);", ""},
+		{"array call", "let x = [1.5]; x = idt([2]); print(x[0]);", ""},
+		{"array call takes a later f32", "let x = [1.5]; x = idt([2]); let y: f32[] = x;", ""},
+		{"payload call takes a later f32", "let o = Some(1.5); o = idt(Some(2)); let p: Option[f32] = o;", ""},
+		{"call in a value if", "let x = if (true) { idt([2]) } else { [2.5] }; print(x[0]);", ""},
+		{"call in a value if takes a later f32", "let x = if (true) { idt([2]) } else { [2.5] }; let y: f32[] = x;", ""},
+		{"integer literal local", "let x = [1.5]; let n = 2; x = [n];", "E003"},
+		{"integer literal local in an array call", "let x = [1.5]; let n = 2; x = idt([n]);", "E003"},
+		{"integer literal local in a sum in an array call", "let x = [1.5]; let n = 2; x = idt([n + 1]);", "E003"},
+		{"integer literal local in a tuple call", "let x = (1.5, 2); let n = 2; x = idt((n, 3));", "E003"},
+		{"integer literal local at an integer part of a tuple call", "let x = (1.5, 2); let n = 2; x = idt((3, n)); let y: (f32, u8) = x;", ""},
+		{"float call to an integer local", "let x = [1]; x = idt([1.5]);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, idt+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// A float part of a local that no use settles takes its default when an
+// integer literal gives it, so a generic call of that literal binds a float.
+func TestUnusedFloatPartOfAnIntegerLiteralCall(t *testing.T) {
+	const decls = "function idt[T](t: T): T { return t; }\nstruct Box[T] { v: T }\n"
+	for _, test := range []struct {
+		name, body string
+	}{
+		{"array", "let x = if (true) { idt([2]) } else { [2.5] };"},
+		{"nested array", "let x = if (true) { idt([[2]]) } else { [[2.5]] };"},
+		{"tuple", "let x = if (true) { idt((2, 3)) } else { (2.5, 3) };"},
+		{"payload", "let x = if (true) { idt(Some(2)) } else { Some(2.5) };"},
+		{"struct", "let x = if (true) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };"},
+		{"match", "let x = match (true) { true => idt([2]), _ => [2.5] };"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, decls+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != "" {
+				t.Fatalf("want no codes, got %q: %v", got, err)
+			}
+		})
+	}
+}
+
 func TestLiteralPatternOnAnOpenFloatLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, body, codes string
@@ -1202,6 +1260,40 @@ func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// An integer local at a float place outside a branch stays an integer, so
+// the place gives E003 or E038. A value branch reads it as a float (#20061).
+func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
+	const pre = "function idt[T](t: T): T { return t; }\nfunction take(o: Option[f64]): void { }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"payload", "let z = 2; let o: Option[f64] = Some(z);", "E003"},
+		{"payload argument", "let z = 2; take(Some(z));", "E038"},
+		{"error payload", "let z = 2; let r: Result[f64, string] = Ok(z);", "E003"},
+		{"tuple element", "let z = 2; let t: (f64, i32) = (z, 1);", "E003"},
+		{"sum in a tuple element", "let z = 2; let t: (f64, i32) = (z + 1, 1);", "E003"},
+		{"sum", "let z = 2; let a: f64 = z + 1;", "E003"},
+		{"negated payload", "let z = 2; let o: Option[f64] = Some(-z);", "E003"},
+		{"payload through a generic call", "let z = 2; let o: Option[f64] = idt(Some(z));", "E003"},
+		{"payload argument through a generic call", "let z = 2; take(idt(Some(z)));", "E038"},
+		{"store of a payload through a generic call", "let o = Some(1.5); let z = 2; o = idt(Some(z));", "E003"},
+		{"later typed use is not refused", "let z = 2; let o: Option[f64] = Some(z); let w: u8 = z;", "E003"},
+		{"literal payload through a generic call", "let o: Option[f64] = idt(Some(2)); let t: (f64, i32) = idt((2, 3));", ""},
+		{"tuple branch", "let n = 2; let p = if (true) { (n, 1) } else { (2.5, 2) }; print(p.0);", ""},
+		{"payload branch", "let v = 2; let o = if (true) { Some(v) } else { Some(2.5) };", ""},
+		{"array element", "let z = 2; let a: (f64, i32)[] = [(z, 1)];", "E003"},
+		{"array element beside an integer", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2, 2)];", "E003"},
+		{"array element beside a float", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2.5, 2)];", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, pre+"function main(): void { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

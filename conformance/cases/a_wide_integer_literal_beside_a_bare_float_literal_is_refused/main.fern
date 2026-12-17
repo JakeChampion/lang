@@ -1,0 +1,8 @@
+// A bare float literal does not give its type to an integer literal beside
+// it. The diagnostic names the type that the integer literal has alone.
+
+function main(): i32 {
+  let z = 1.5 / 4294967296;
+  print(z);
+  return 0;
+}

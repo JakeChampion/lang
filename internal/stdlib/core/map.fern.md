@@ -861,6 +861,25 @@ pub(package) function __map_u8_column(m: usize, kvOffset: i32): u8[] {
   }
 }
 
+// The column of a u16 or an i16, which an array holds in 2 bytes.
+pub(package) function __map_u16_column(m: usize, kvOffset: i32): u16[] {
+  unsafe {
+    let buf = __load_ptr(m);
+    let cap = __load_i32(buf);
+    let len_ = __load_i32(buf + 4);
+    let entryStride = 2 * __ptr_width();
+    let entriesBase = buf + __map_hdr(buf) as usize + (cap * 4) as usize;
+    let out = __alloc_u16(len_);
+    let i = 0;
+    while (i < len_) {
+      let v32 = __load_i32(entriesBase + (i * entryStride) as usize + kvOffset as usize);
+      out = out.with(i, v32 as u16);
+      i += 1;
+    }
+    return out;
+  }
+}
+
 pub(package) function __map_keys_impl(m: usize): usize {
   unsafe {
     let buf = __load_ptr(m);
