@@ -54774,6 +54774,24 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
         return lit_demand(a.value, st.ofills[o], s, st);
       }
     }
+    if (lit_widths_settled(target_type, st)) {
+      // A local whose literal parts have their types is a typed destination.
+      target_type = lit_typed_type(target_type, st, false);
+    } else if (lit_type_ids(target_type, []).len() > 0) {
+      // The literals of the value take the type of the local, unless an
+      // integer local would become a float.
+      let (vt, vst, found) = lit_stored_value(a.value, s, st);
+      if (found) {
+        let linked = lit_type_link(target_type, vt, vst);
+        let read = t_unknown("not a read");
+        if let ast.ExprIdent(_) = a.value {
+          read = vt;
+        }
+        if (!lit_turns_float(target_type, st, linked) && !lit_turns_float(read, st, linked)) {
+          return linked;
+        }
+      }
+    }
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
@@ -54793,6 +54811,52 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
+}
+
+// lit_stored_value is the marked type of a stored tuple or array literal, of
+// a stored generic call whose literals bind its result, or of a stored read
+// of a local of literals.
+function lit_stored_value(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if let ast.ExprIdent(id) = e {
+    let t = s.lookup(id.name);
+    return (t, st, lit_type_ids(t, []).len() > 0);
+  }
+  if let ast.ExprCall(c) = e {
+    if (!lit_variant_ctor(c, s) && !parser.is_value_block(c)) {
+      return lit_call_local(c, s, st);
+    }
+  }
+  if let ast.ExprArray(_) = e {
+    return lit_composite_local(e, s, st);
+  }
+  if let ast.ExprTuple(_) = e {
+    return lit_composite_local(e, s, st);
+  }
+  return (t_unknown("not a stored literal value"), st, false);
+}
+
+// lit_widths_settled is true when t holds a literal part and each one has a
+// settled width.
+function lit_widths_settled(t: typeinfo.Type, st: LitInfer): boolean {
+  let ids = lit_type_ids(t, []);
+  for k in ids {
+    let w = st.width[lit_find(st, k)];
+    if (w == LIT_OPEN_WIDTH || is_poly_float(st.width_types[w])) {
+      return false;
+    }
+  }
+  return ids.len() > 0;
+}
+
+// lit_turns_float is true when a literal part of t that is not a float group
+// in before is one in after.
+function lit_turns_float(t: typeinfo.Type, before: LitInfer, after: LitInfer): boolean {
+  for k in lit_type_ids(t, []) {
+    if (!lit_float_group(before, [k]) && lit_float_group(after, [k])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_store_links links each literal part of the struct store target have

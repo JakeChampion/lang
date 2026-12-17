@@ -1,0 +1,2 @@
+main.fern:11:11: error[E038]: argument 1 to "idt": expected i32[], got f64[]
+main.fern:13:11: error[E038]: argument 1 to "idt": expected i32[], got f64[]
