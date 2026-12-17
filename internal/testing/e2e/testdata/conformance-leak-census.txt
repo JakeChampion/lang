@@ -165,6 +165,7 @@ a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
+a_recursive_function_returns_an_enum_of_views 0
 a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
@@ -240,6 +241,7 @@ alloc_size_wrapped_product_stops                     0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
+an_array_or_a_recursive_enum_of_strings_lends_to_str_parts 0
 an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
