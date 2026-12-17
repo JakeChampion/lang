@@ -10,7 +10,9 @@ its handshake and its video decoder are Fern code.
   keyboard of the phone, and the back key hides it. When the keyboard does
   not show, the back key closes the app.
 - `screen.fern` puts the picture in the window, with the zoom and the
-  position of the view.
+  position of the view. The picture stays in the part of the window that
+  the system bars, the cutout of the display and the keyboard of the phone
+  do not cover.
 - `input.fern` makes input messages. A finger on the picture moves the
   pointer of the host there. A tap clicks the primary button, and a move of
   more than 16 pixels holds it down. Two fingers that move scroll, and a tap
@@ -168,7 +170,6 @@ host accepts.
   more than one scalar value, such as a flag.
 - A change in the middle of the text of the keyboard of the phone removes
   the text after the change on the host and types it again.
-- The keyboard of the phone can cover a part of the picture.
 - The app steps the session each 4 milliseconds. It does not wait on the
   socket.
 - The app scales the picture on the CPU.
