@@ -194,12 +194,12 @@ pub struct Slot { row: i32, at: i32 }
 
 // The eager slots that a call or a loop of `f` gives a value that lives on,
 // or a value that `f` does not own.
-pub function kept_alive(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index): Slot[] {
+pub function kept_alive(f: ssasem.Func, name: string, a: ssasem.Analysis, defs: ssa.SInst[], rows: Escapes[], ix: Index): Slot[] {
   let sites = eager_sites(f, rows, ix);
   if (sites.len() == 0) {
     return [];
   }
-  let sc = Scope { rows: rows, ix: ix, me: find(rows, ix, name), defs: ssa.inst_defs(f.graph) };
+  let sc = Scope { rows: rows, ix: ix, me: find(rows, ix, name), defs: defs };
   let out: Slot[] = [];
   for site in sites {
     if (!slot_phi(site.ins)) {
@@ -583,10 +583,9 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
   return false;
 }
 
-function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, settled: boolean): boolean[] {
+function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, defs: ssa.SInst[], rows: Escapes[], ix: Index, settled: boolean): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let me = find(rows, ix, name);
-  let defs = ssa.inst_defs(f.graph);
   let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f, defs), eager: eager_params(rows, me, f.params.len()), settled: settled };
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
@@ -762,11 +761,12 @@ pub struct Transfers { escapes: boolean[], lends: boolean }
 
 // Both summaries use the same lending facts from the current rows. settled
 // marks the pass after the rows of the module stop changing.
-pub function transfers(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index, escapes: boolean, settled: boolean): Transfers {
+// defs is `ssa.inst_defs(f.graph)`.
+pub function transfers(f: ssasem.Func, name: string, a: ssasem.Analysis, defs: ssa.SInst[], rows: Escapes[], ix: Index, escapes: boolean, settled: boolean): Transfers {
   if (!a.ok) {
     return Transfers { escapes: all_true(f.params.len()), lends: true };
   }
   let lent = lent_out(f, a, rows, ix);
-  let bits: boolean[] = if (escapes) { escaping_from(f, carried_values(f, name, a, rows, ix, settled), lent) } else { [] };
+  let bits: boolean[] = if (escapes) { escaping_from(f, carried_values(f, name, a, defs, rows, ix, settled), lent) } else { [] };
   return Transfers { escapes: bits, lends: lends_from(f, lent) };
 }
