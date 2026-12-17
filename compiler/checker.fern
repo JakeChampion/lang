@@ -54135,7 +54135,56 @@ function lit_composite_call(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st:
   if (direct_open_call(v, cur)) {
     return (types.append(open_call_type(v, cur).0), out, true);
   }
+  let (ct, cst, found) = lit_call_of_composite(v, cur, out);
+  if (found) {
+    return (types.append(ct), cst, true);
+  }
   return (types, st, false);
+}
+
+// lit_call_of_composite gives the type of a generic function call whose composite
+// literal arguments bind each type parameter of its result, such as
+// `idt([2])`. The result has the literal parts of those arguments, and the
+// rewrite gives each such argument the settled type of its parts.
+function lit_call_of_composite(v: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a call of composite literals");
+  let ast.ExprCall(c) = v else {
+    return (none, st, false);
+  };
+  let ast.ExprIdent(_) = c.callee else {
+    return (none, st, false);
+  };
+  let Some(sig) = gcall_sig(c, s) else {
+    return (none, st, false);
+  };
+  let ret = sig_ret_ref(sig);
+  let tps: string[] = [];
+  let parts: typeinfo.Type[] = [];
+  let out = st;
+  for tp in sig_type_params(sig) {
+    if (!type_ref_names_any(ret, [tp])) {
+      continue;
+    }
+    let bound = false;
+    for k in 0..c.args.len() {
+      if (!bound && k < sig.param_type_names.len() && sig.param_type_names[k] == tp && lit_composite(c.args[k])) {
+        let (pt, pst, found) = lit_composite_part(c.args[k], s, out);
+        if (found) {
+          tps = tps.append(tp);
+          parts = parts.append(pt);
+          out = LitInfer { ...pst, pargs: pst.pargs.append(lit_arg_site(c, k)), ptypes: pst.ptypes.append(pt) };
+          bound = true;
+        }
+      }
+    }
+    if (!bound) {
+      return (none, st, false);
+    }
+  }
+  if (tps.len() == 0) {
+    return (none, st, false);
+  }
+  return (type_from_ref_subst(ret, tps, parts, s.type_names()), out, true);
 }
 
 // lit_float_in_int is true when arg is a float literal and elem is an
