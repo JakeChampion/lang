@@ -161,3 +161,8 @@ x86_64/utf8_validate.dr	30723316
 x86_64/video_qtrle.text	5036
 x86_64/video_qtrle.ir	1271042787
 x86_64/video_qtrle.dr	241207254
+
+# lane: net-h2spec
+h2spec/passed	146
+h2spec/failed	0
+h2spec/skipped	0
