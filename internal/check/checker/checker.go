@@ -18182,8 +18182,40 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 			out = append(out, c.paramExprs(tt.Args[i], tp, c.structParamExprs(sd, inner, es))...)
 		}
 		return out
+	case ast.EnumType:
+		ed, ok := c.info.Enums[tt.Name]
+		if !ok || len(ed.TypeParams) != len(tt.Args) {
+			return nil
+		}
+		var out []ast.Expr
+		for i, inner := range ed.TypeParams {
+			out = append(out, c.paramExprs(tt.Args[i], tp, c.enumParamExprs(ed, inner, es))...)
+		}
+		return out
 	}
 	return nil
+}
+
+// enumParamExprs is the payloads of the variant calls of es that give the
+// type parameter tp of the enum ed.
+func (c *checker) enumParamExprs(ed *ast.EnumDecl, tp string, es []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for _, e := range valueExprs(es) {
+		call, ok := e.(*ast.Call)
+		if !ok {
+			continue
+		}
+		construction, ok := c.info.EnumConstructions[call]
+		if !ok || construction.Type.Name != ed.Name {
+			continue
+		}
+		for p, pt := range ed.Variants[construction.VariantIndex].Payloads {
+			if p < len(call.Args) {
+				out = append(out, c.paramExprs(pt, tp, []ast.Expr{call.Args[p]})...)
+			}
+		}
+	}
+	return out
 }
 
 func valueExprs(es []ast.Expr) []ast.Expr {
