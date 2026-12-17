@@ -962,7 +962,7 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
   if (!arg_wants_expected(fac.obj, env, funcs)) {
     return None;
   }
-  let wanted = receiver_spelling(fac.field, c.args.len(), expected, funcs);
+  let wanted = receiver_spelling(fac.field, c.args.len(), expected, receiver_base(fac.obj, expected, funcs), funcs);
   if (wanted.len() == 0) {
     return None;
   }
@@ -971,11 +971,35 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
   return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, obj: recv.rexpr }), args: nargs }), rins: cur });
 }
 
+// receiver_base is the struct or enum that the receiver e gives: the
+// declared result of the generic function that it calls, or of each method of
+// a chain on such a call. Otherwise it is the base of `expected`.
+function receiver_base(e: ast.Expr, expected: string, funcs: parser.MFns): string {
+  let fallback = parser.strip_struct_base(expected);
+  let ast.ExprCall(c) = e else {
+    return fallback;
+  };
+  if let ast.ExprIdent(cid) = c.callee {
+    let bi = parser.bg_find(funcs, cid.name);
+    if (bi >= 0) {
+      return parser.strip_struct_base(funcs.decls[bi].ret_type);
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let inner = receiver_base(fa.obj, "", funcs);
+    for fd in funcs.decls {
+      if (inner.len() > 0 && fd.name == fa.field && fd.receiver_name.len() > 0 && parser.strip_struct_base(fd.receiver_type) == inner) {
+        return parser.strip_struct_base(fd.ret_type);
+      }
+    }
+  }
+  return fallback;
+}
+
 // The receiver type with which the method `field` of `argc` arguments gives
 // `expected`, or "" when the result type does not bind each type variable of
-// the receiver.
-function receiver_spelling(field: string, argc: i32, expected: string, funcs: parser.MFns): string {
-  let base = parser.strip_struct_base(expected);
+// the receiver. base is the struct or enum of the receiver.
+function receiver_spelling(field: string, argc: i32, expected: string, base: string, funcs: parser.MFns): string {
   for fd in funcs.decls {
     if (fd.name == field && fd.receiver_name.len() > 0 && fd.params.len() == argc && parser.strip_struct_base(fd.receiver_type) == base) {
       let vars = parser.type_str_vars(fd.receiver_type, []);
@@ -2924,6 +2948,21 @@ function mg_clone_of(ins: parser.Insts, base: string, ty: string): boolean {
   return false;
 }
 
+// A tuple destructure binds each name to the type of its element.
+function ms_bind_var(env: parser.MEnv, v: ast.StmtVar, vty: string): parser.MEnv {
+  let names = v.destr.binds;
+  if (ast.record_destr(v.destr) || names.len() < 2) {
+    return env.ebind(v.name, vty);
+  }
+  let out = env;
+  for i in 0..names.len() {
+    if (names[i].name.len() > 0) {
+      out = out.ebind(names[i].name, parser.me_tuple_elem_type(vty, util.i32_to_string(i)));
+    }
+  }
+  return out;
+}
+
 function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts, ret_ty: string): RStmtOne {
   match (st) {
     ast.StmtVar(v) => {
@@ -2939,7 +2978,7 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = parser.mg_ty(v.fn_ret, gstructs, iv.rins);
       let vl = mg_ty_list(v.fn_param_types, gstructs, vr.mins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }), renv: env.ebind(v.name, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -3076,6 +3115,18 @@ function nested_receiver_fits(recv: string, base: string, type_params: string[],
   return vars.len() > 0;
 }
 
+// The type parameters of method m that neither its receiver nor its instance
+// binds: the typed lowering binds each one at a call.
+function own_erased_params(m: ast.FuncDecl, receiver_params: string[]): string[] {
+  let out: string[] = [];
+  for v in m.all_type_params {
+    if (!util.has_str(receiver_params, v) && !util.has_str(m.type_params, v)) {
+      out = out.append(v);
+    }
+  }
+  return out;
+}
+
 function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstructs: ast.StructDecl[], mod: parser.Module, funcs: parser.MFns, ins: parser.Insts): FRes {
   let gsi = parser.gstruct_index(gstructs, base);
   let tparams = m.type_params;
@@ -3112,7 +3163,7 @@ function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstruct
   let rl = to_concrete_struct_ty_list(parser.subst_ty_each(m.ret_fn_param_types, tparams, cts), base, mang, gstructs, rr.mins);
   let notp: string[] = [];
   return FRes {
-    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: [], params: nparams, ret_type: rt.ty, ret_fn_ret: rr.ty, ret_fn_param_types: rl.tys, body: parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
+    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: own_erased_params(m, tparams), params: nparams, ret_type: rt.ty, ret_fn_ret: rr.ty, ret_fn_param_types: rl.tys, body: parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
     fins: rl.mins,
   };
 }
@@ -4676,7 +4727,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], 
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, efns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
-    ...m, receiver_type: mname, type_params: notp, all_type_params: [], bound_traits: [],
+    ...m, receiver_type: mname, type_params: notp, all_type_params: own_erased_params(m, tps), bound_traits: [],
     params: me_rewrite_params(nparams, mod.enums),
     ret_type: me_rewrite_ty(rt, mod.enums),
     ret_fn_ret: me_rewrite_ty(rfr, mod.enums),
@@ -4830,14 +4881,14 @@ function enum_method_template(m: ast.FuncDecl, ed: parser.EnumDecl): ast.FuncDec
     if (names.len() == 0) {
       names = ed.type_params;
     }
-    return ast.FuncDecl { ...m, all_type_params: names };
+    return ast.FuncDecl { ...m, all_type_params: util.append_all(names, own_erased_params(m, names)) };
   }
   let recv = ed.name + "[" + parser.subst_ty_join(ed.type_params, ",", [], []) + "]";
   let params: ast.ParamDecl[] = [];
   for p in m.params {
     params = params.append(ast.ParamDecl { ...p, type_name: enum_self_ty(p.type_name, ed.name, recv) });
   }
-  return ast.FuncDecl { ...m, receiver_type: recv, params: params, ret_type: enum_self_ty(m.ret_type, ed.name, recv), all_type_params: ed.type_params };
+  return ast.FuncDecl { ...m, receiver_type: recv, params: params, ret_type: enum_self_ty(m.ret_type, ed.name, recv), all_type_params: util.append_all(ed.type_params, own_erased_params(m, ed.type_params)) };
 }
 
 struct MeUses { enums: parser.EnumDecl[], bases: string[] }

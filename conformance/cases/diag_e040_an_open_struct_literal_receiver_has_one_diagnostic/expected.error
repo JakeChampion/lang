@@ -1,0 +1,2 @@
+main.fern:14:11: error[E040]: could not infer type parameter T for struct Box — supply it explicitly at the construction site (e.g. Box[i32] { ... }) or annotate the binding (e.g. let x: Box[i32] = ...)
+main.fern:16:11: error[E040]: could not infer type parameter T for struct Box — supply it explicitly at the construction site (e.g. Box[i32] { ... }) or annotate the binding (e.g. let x: Box[i32] = ...)

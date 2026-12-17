@@ -1,0 +1,19 @@
+// A struct literal that holds an open enum has the E040 when no use gives
+// its type argument. A method call or a store of a value that fits adds no
+// diagnostic.
+
+struct Box[T] {
+  v: Option[T],
+}
+
+function (b: Box[T]) size(): i32 {
+  return 0;
+}
+
+function main(): i32 {
+  let e = Box { v: None };
+  print(e.size());
+  let g = Box { v: None };
+  g = Box { v: Some(1) };
+  return 0;
+}

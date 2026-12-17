@@ -1,0 +1,20 @@
+// An open enum local gives a type parameter no type. A generic call that
+// only such a local binds has the E040.
+
+function sz[T](o: Option[T]): i64 {
+  return 0;
+}
+
+function two[T](a: Option[T], b: Option[T]): i64 {
+  return 0;
+}
+
+function main(): void {
+  let o = None;
+  print(sz(o));
+  let p = None;
+  let q = None;
+  print(two(p, q));
+  let r = None;
+  print(two(r, Some("s")));
+}

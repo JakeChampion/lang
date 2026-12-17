@@ -1,0 +1,26 @@
+// An empty array literal with no type is an E020, and the local has no type.
+// A generic call that takes the local, or a value made from it, adds no E040.
+// The same holds for a local whose value has an error of its own.
+
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let xs = [];
+  let a = first(xs);
+  let b = first(id(xs));
+  let c = id(xs[0]);
+  let ys = xs;
+  let d = first(ys);
+  let f = () => id(xs);
+  let (e, g) = ([], 1);
+  let h = id(e);
+  let q = id(nope);
+  let r = first(q);
+  return 0;
+}

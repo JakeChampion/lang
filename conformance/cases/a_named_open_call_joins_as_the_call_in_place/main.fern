@@ -1,0 +1,42 @@
+// A named open call local joins as the same call in place does. A typed
+// value beside it settles it, and so does the default of a literal part of
+// that value. The literal part stays open until a use settles it.
+struct Two[T] {
+  v: T[],
+}
+
+function of0[T](): Two[T] {
+  return Two { v: [] };
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function get2[T](t: Two[T]): i32 {
+  return t.v.len();
+}
+
+function main(): i32 {
+  let o = of0();
+  let a = [o, of2([1, 2])];
+  print(a[1].v[1] + o.v.len());
+  let p = of0();
+  let b = [p, of2([2.5])];
+  print(b[1].v[0]);
+  let c = [of0(), of2([200])];
+  let cu: Two[u8][] = c;
+  print(cu[1].v[0]);
+  let q = of0();
+  let d = if (a.len() == 2) { q } else { of2([3]) };
+  let du: Two[u8] = d;
+  print(du.v.len() + get2(q));
+  let e = match (a.len()) { 2 => of2([255]), _ => of0() };
+  let eu: Two[u8] = e;
+  print(eu.v[0]);
+  let r = of0();
+  let f = [r, Two { v: [7] }];
+  let fu: Two[u8][] = f;
+  print(fu[1].v[0]);
+  return 0;
+}

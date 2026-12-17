@@ -1,0 +1,65 @@
+// The destination of a generic call binds its type parameter. Through the
+// parameter type, that gives an open argument call its type argument. The
+// destination can be a written type, a typed parameter or a return type.
+struct Two[T] {
+  v: T[],
+}
+
+struct One[T] {
+  v: T,
+}
+
+enum Box[T] {
+  Full(T),
+  Empty,
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function of1[T](x: T): One[T] {
+  return One { v: x };
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box.Full(x);
+}
+
+function none[U](): U[] {
+  return [];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function take(t: Two[string]): i32 {
+  return t.v.len() + 10;
+}
+
+function made(): Two[string] {
+  return of2(none());
+}
+
+function count(b: Box[string[]]): i32 {
+  return match (b) {
+    Box.Full(v) => v.len() + 20,
+    Box.Empty => -1,
+  };
+}
+
+function main(): i32 {
+  let a: Two[string] = of2(none());
+  print(a.v.len());
+  let b: One[string[]] = of1(none());
+  print(b.v.len());
+  let c: Two[string] = of2(id(none()));
+  print(c.v.len());
+  print(take(of2(none())));
+  print(made().v.append("x").len());
+  print(count(wrap(none())));
+  let e: string[][] = [none()];
+  print(e.len());
+  return 0;
+}

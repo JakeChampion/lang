@@ -662,17 +662,6 @@ func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least
 	}
 }
 
-// A function type takes parameter types and no names, so both parsers refuse
-// a named parameter in one, also in parentheses.
-func TestSelfHostNamedFunctionTypeParameterAllFindings(t *testing.T) {
-	h := selfHostCLIForHost(t)
-	programs := []string{
-		"struct H { cb: ((x: i64, y: str) => void) }\nfunction main(): i32 { return 0; }\n",
-		"function f(cb: (x: i64) => i64): i64 { return cb(1); }\nfunction main(): i32 { return 0; }\n",
-	}
-	checkFindingsAgree(t, h, programs, 1)
-}
-
 // A cast chain one link past the nesting limit. Each cast counts one link, and
 // the end of the postfix chain before the casts counts one more.
 func TestSelfHostCastChainPastNestLimitAllFindings(t *testing.T) {

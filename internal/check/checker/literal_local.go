@@ -292,9 +292,18 @@ func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 	case decl == nil:
 	case !holdsPolymorphicNumeric(hint):
 		c.settleOpenEnumLocal(decl, hint)
-	case !c.letJoins[id]:
+	case c.letJoins[id]:
+	case c.openGenericCalls[decl] != nil && !c.typedJoinLocals[decl]:
+		c.endOpenCallLocal(decl)
+	default:
 		c.settleOpenEnumLocal(decl, settledLiteralParts(hint))
 	}
+	c.fixLitParts(decl, hint, id.P)
+}
+
+// fixLitParts gives each literal part of the composite local decl that is
+// not fixed the type that hint has at its place, when that type is known.
+func (c *checker) fixLitParts(decl *ast.Var, hint ast.Type, pos ast.Position) {
 	for _, ll := range c.litNestedOf[decl] {
 		if ll.fixed {
 			continue
@@ -302,7 +311,7 @@ func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 		switch nt := typeAt(hint, ll.path).(type) {
 		case ast.NumberType:
 			if !ll.float && !nt.Polymorphic {
-				c.fixLitLocal(ll, nt, id.P)
+				c.fixLitLocal(ll, nt, pos)
 			}
 		case ast.FloatType:
 			if ll.float && !nt.Polymorphic {
@@ -323,7 +332,7 @@ func (c *checker) settleLitCompositeLocal(id *ast.Ident, hint ast.Type) {
 			continue
 		}
 		if nt, ok := args[i].(ast.NumberType); ok && !nt.Polymorphic && !ll.float {
-			c.fixLitLocal(ll, nt, id.P)
+			c.fixLitLocal(ll, nt, pos)
 		}
 		if ft, ok := args[i].(ast.FloatType); ok && !ft.Polymorphic && ll.float {
 			c.fixLitFloat(ll, ft)
@@ -2196,10 +2205,22 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 }
 
 // settleLitStore gives the value of a store to a literal composite local the
-// type of the local once each literal part of the local is fixed.
-func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr) {
-	for _, ll := range c.litNestedOf[decl] {
-		c.afterLitFix(ll, func() { c.settleNumeric(value, decl.Type) })
+// type of the local once each literal part of the local is fixed. A value
+// whose store gave an E003, which sets *refused, takes no type.
+func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr, refused *bool) {
+	settle := func() {
+		if !*refused {
+			c.settleNumeric(value, decl.Type)
+		}
+	}
+	for _, ll := range append(slices.Clone(c.litNestedOf[decl]), c.litCompositeOf[decl]...) {
+		switch {
+		case ll == nil:
+		case ll.float && !ll.fixed:
+			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { settle() })
+		default:
+			c.afterLitFix(ll, settle)
+		}
 	}
 }
 

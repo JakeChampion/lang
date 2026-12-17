@@ -1,0 +1,23 @@
+// An array literal that is the receiver of a method holds an open call beside
+// a value with a float literal part. The float literal takes its default type,
+// and the open call takes the type of that value.
+struct Two[T] {
+  v: T[],
+}
+
+function of0[T](): Two[T] {
+  return Two { v: [] };
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function main(): i32 {
+  print([of0(), of2([1.5])].len());
+  print([of2([2.5]), of0()].len());
+  let n = [of0(), of2([1.5]), of2([2.25])].len();
+  print(n);
+  print([of0(), of2([3.5])][1].v[0]);
+  return 0;
+}

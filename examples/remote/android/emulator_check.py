@@ -304,6 +304,8 @@ def main(apk, host_bin, beacon_bin, out):
             fail("the app has a different host key from the key of the host")
         if not wait_for(r"remote: kept 1 hosts"):
             fail("the app did not keep the host")
+        if not wait_for(r"remote: waits for the socket"):
+            fail("the app did not put the socket of the session on its looper")
         if not wait_for(r"remote: stream 320x200"):
             fail("the app did not get the stream of the host")
         if not wait_for(r"remote: picture \d+ shown (3\d|[4-9]\d|\d{3,}) at", timeout=60):

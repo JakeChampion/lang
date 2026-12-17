@@ -54,6 +54,12 @@ pub function dial(address: net.IpAddr, port: i32): Option[Link] {
   return ready(s, false);
 }
 
+// The descriptor of the socket, for a loop that waits until it has bytes
+// to read.
+pub function (l: Link) fd(): i32 {
+  return l.sock.fd;
+}
+
 // The bytes that wait for the socket.
 pub function (l: Link) waiting(): i32 {
   return l.pending.len();

@@ -51,8 +51,58 @@ func TestTypeSizeLimitOnTupleLets(t *testing.T) {
 		t.Fatalf("10 steps: %s", msg)
 	}
 	msg := checkSrc(t, tupleLets(40))
-	if !strings.Contains(msg, "type has more than 4096 parts") {
-		t.Errorf("want E106, got:\n%s", msg)
+	if n := strings.Count(msg, "type has more than 4096 parts"); n != 1 {
+		t.Errorf("want one E106, got %d:\n%s", n, msg)
+	}
+}
+
+// An empty array literal whose type comes from a written type over the depth
+// limit adds no E106 of its own (#20372).
+func TestTypeDepthLimitOnAnEmptyArrayOfAWrittenType(t *testing.T) {
+	deep := "i32" + strings.Repeat("[]", 66)
+	for _, body := range []string{
+		"let b = Box[" + deep + "] { v: [] };",
+		"let c: " + deep + " = [];",
+		"let d: Box[" + deep + "] = Box { v: [] };",
+		"let e = Box[" + deep + "] { v: [[]] };",
+	} {
+		msg := checkSrc(t, "struct Box[T] { v: T }\nfunction main(): i32 {\n\t"+body+"\n\treturn 0;\n}\n")
+		if n := strings.Count(msg, "type nests deeper than 64 levels"); n != 1 {
+			t.Errorf("%s: want one E106, got %d:\n%s", body, n, msg)
+		}
+	}
+}
+
+// A struct literal has an E106 only when its own type is over the depth limit:
+// a written type argument or a destination over the limit has the E106.
+func TestTypeDepthLimitOnAStructLiteral(t *testing.T) {
+	deep := "i32" + strings.Repeat("[]", 66)
+	t63 := "i32" + strings.Repeat("[]", 63)
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{"let b = Box[" + deep + "] { v: [] };", 1},
+		{"let d: Box[" + deep + "] = Box { v: [] };", 1},
+		{"let d: Box[Box[" + deep + "]] = Box { v: Box { v: [] } };", 1},
+		{"let b = Box[" + t63 + "] { v: x };", 1},
+		{"let b = Box { v: x };", 1},
+		{"let b: Box[" + t63 + "] = Box { v: x };", 2},
+	} {
+		msg := checkSrc(t, "struct Box[T] { v: T }\nfunction f(x: "+t63+"): i32 {\n\t"+tc.body+"\n\treturn 0;\n}\nfunction main(): i32 {\n\treturn 0;\n}\n")
+		if n := strings.Count(msg, "type nests deeper than 64 levels"); n != tc.want {
+			t.Errorf("%s: want %d E106, got %d:\n%s", tc.body, tc.want, n, msg)
+		}
+	}
+}
+
+// A generic call that takes a local over the limit adds no E040 (#20370).
+func TestTypeSizeLimitOnTupleLetPassedToAGenericCall(t *testing.T) {
+	src := "function id[T](x: T): T { return x; }\n" +
+		strings.Replace(tupleLets(12), "\treturn 0;", "\tlet t = id(a11);\n\tlet u = id(a12);\n\treturn 0;", 1)
+	msg := checkSrc(t, src)
+	if n := strings.Count(msg, "type has more than 4096 parts"); n != 1 || strings.Contains(msg, "could not infer") {
+		t.Errorf("want one E106 and no E040, got:\n%s", msg)
 	}
 }
 
@@ -170,20 +220,5 @@ func TestCallOfOverLimitFunctionValueHasNoSecondE106(t *testing.T) {
 	}
 	if !strings.Contains(msg, "2:") || strings.Contains(msg, "3:") {
 		t.Errorf("want the E106 on line 2 only, got:\n%s", msg)
-	}
-}
-
-// An empty array literal has the type of its destination, so it has an E106
-// when the written type of the destination is over the depth limit.
-func TestEmptyArrayLiteralHasTheE106OfItsDestination(t *testing.T) {
-	src := func(levels int) string {
-		return "function main(): i32 {\n\tlet x: i32" + strings.Repeat("[]", levels) + " = [];\n\treturn 0;\n}\n"
-	}
-	if msg := checkSrc(t, src(63)); msg != "" {
-		t.Fatalf("63 levels: %s", msg)
-	}
-	msg := checkSrc(t, src(64))
-	if n := strings.Count(msg, "type nests deeper than 64 levels"); n != 2 {
-		t.Errorf("want an E106 on the written type and on the literal, got %d:\n%s", n, msg)
 	}
 }
