@@ -704,10 +704,16 @@ struct Flow { next: i32[], other: i32[], table: i32[][] }
 // The ops that can come after op i: none is `n` or more.
 function successors(flow: Flow, i: i32, n: i32): i32[] {
   let out: i32[] = [];
-  for t in flow.table[i].append(flow.next[i]).append(flow.other[i]) {
-    if (t < n && util.index_of_i32(out, t) < 0) {
-      out = out.append(t);
-    }
+  for t in flow.table[i] {
+    out = with_successor(out, t, n);
+  }
+  out = with_successor(out, flow.next[i], n);
+  return with_successor(out, flow.other[i], n);
+}
+
+function with_successor(own out: i32[], t: i32, n: i32): i32[] {
+  if (t < n && util.index_of_i32(out, t) < 0) {
+    return out.append(t);
   }
   return out;
 }

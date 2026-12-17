@@ -106,6 +106,7 @@ a_literal_receiver_of_a_nested_receiver_follows_the_call 0
 a_local_holds_a_void_value                           0
 a_map_holds_named_functions                          0
 a_map_key_eq_may_take_its_keys_owned                 0
+a_map_literal_takes_the_entry_types_of_its_destination 0
 a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
@@ -119,6 +120,7 @@ a_method_call_on_a_literal_receiver_keeps_its_own_type_arguments 0
 a_method_call_on_a_literal_struct_local_follows_its_use 0
 a_method_call_on_a_named_field_variant_literal       0
 a_method_chain_on_an_open_call_takes_the_type_of_a_typed_sibling 0
+a_method_chain_on_an_open_call_takes_the_type_of_the_join 0
 a_method_receiver_names_a_caller_type_parameter      0
 a_method_receiver_nests_a_type_parameter             0
 a_method_result_takes_no_loan_of_its_owned_argument  0
@@ -150,6 +152,7 @@ a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
+a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
 a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_to_an_open_local_follows_a_later_use 0
