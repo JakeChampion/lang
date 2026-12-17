@@ -121,8 +121,8 @@ func TestSelfHostWordsMatchText(t *testing.T) {
 		target string
 		share  int
 	}{
-		{"arm64-linux", 70},
-		{"x86-64-linux", 70},
+		{"arm64-linux", 78},
+		{"x86-64-linux", 78},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, driver, tc.target, program)

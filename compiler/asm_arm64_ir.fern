@@ -15319,15 +15319,12 @@ function emit_ir_runtime_settled(s0: asmcore.EmitState, darwin: boolean): asmcor
   let settled = false;
   let out = s0;
   while (!settled) {
-    let h = buf_new(65536);
     let m = buf_new(256);
-    let t = emit_ir_runtime(asmcore.EmitState { ...s, capture: h, missed: m }, darwin);
-    let text = buf_take(h);
-    buf_free(h);
-    if (asmcore.settles(t, s.needed.len(), m)) {
-      settled = true;
-      let back = asmcore.EmitState { ...t, capture: s0.capture, missed: s0.missed };
-      out = back.write(text);
+    let t = emit_ir_runtime(s.runtime_pass(m), darwin);
+    settled = asmcore.settles(t, s.needed.len(), m);
+    let back = asmcore.runtime_kept(t, s0, settled);
+    if (settled) {
+      out = back;
     } else {
       s = asmcore.EmitState { ...s0, needed: t.needed, runtime_units: t.runtime_units };
     }
