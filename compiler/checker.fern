@@ -43469,11 +43469,12 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       e065_sums = e065_sums.with(si, ViewSum { key: cur_sum.key, flags: next_flags, fresh: e065_fresh });
     }
   }
-  for xfn in mod.funcs {
+  for xi in 0..mod.funcs.len() {
+    let xfn = mod.funcs[xi];
     if (!in_focus(focus, xfn)) {
       continue;
     }
-    let xsc = build_func_scope(xfn, st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
+    let xsc = slc_functions[xi].scope;
     for param in xfn.params {
       let (pl, pc) = param_pos(param, xfn.line, xfn.col);
       body_diags = util.append_diags(body_diags, e045_annot_diags(param.type_name, pl, pc, xsc));
