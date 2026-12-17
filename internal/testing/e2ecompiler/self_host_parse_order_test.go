@@ -573,6 +573,48 @@ func TestSelfHostExpressionStopAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A fault deep in an expression stops every expression that holds it, and
+// the statement around it resyncs as Go does.
+func TestSelfHostFaultStopPropagatesAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct Pair { a: i32, b: i32 }\nstruct Wrap { p: Pair }\nfunction main(): void {\n  let w = Wrap { p: Pair { a 200, b: 1 } };\n  let z = ;\n}\n",
+		"struct Mag { mag: u64[] }\nfunction first(m: Mag): u64 { return m.mag[0]; }\nfunction main(): void {\n  print(first(Mag { mag: [1 as u64, 2 as u64 }).to_string());\n  let z = ;\n}\n",
+		"function main(): i32 {\n  let b: i32[] = [1, 2];\n  let bad = 0;\n  if (b.len() != 2 || (b[1 as i32) != 108) { bad = bad + 1; }\n  let z = ;\n  return bad;\n}\n",
+		"struct Holder { id: i32, items: i32[] }\nfunction main(): void {\n  let i = 1;\n  let b: Holder = Holder { id: 1, items: i + 2, i + 3] };\n  let z = ;\n}\n",
+		"struct Point { x: i32, y: i32 }\nfunction main(): void {\n  let arrow = (Point { x, y }: Point => x + y;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault in the value of a const or in a parameter default ends the
+// declaration, which resyncs as Go does. An arrow lambda takes no default.
+func TestSelfHostItemValueStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"const N: i32 = @;\nconst M: i32 = );\nfunction main(): i32 { return 0; }\n",
+		"const A: i32[] = [1, @, 3];\nfunction main(): i32 { return 0; }\n",
+		"trait T { const N: i32 = @; }\nstruct A { }\nimpl T for A { const N: i32 = @; }\nfunction main(): i32 { return 0; }\n",
+		"function f(a: i32 = @, b: i32): i32 { return a; }\nfunction g(): i32 { return 1 + ; }\nfunction main(): i32 { return 0; }\n",
+		"function main(): i32 { function g(a: i32 = @): i32 { return a; } return 0; }\n",
+		"function main(): i32 { let f = (a: i32 = 5) => a; return f(1); }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A call cannot use a default value of a nested function, so both parsers
+// refuse one.
+func TestSelfHostNestedFunctionDefaultAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  function g(a: i32, b: i32 = 5): i32 { return a + b; }\n  return g(1, 2);\n}\n",
+		"function main(): i32 {\n  function g(a: i32 = 5): i32 { return a; }\n  let z = ;\n  return g(1);\n}\n",
+		"function main(): i32 {\n  function g[T](a: T = 5): T { return a; }\n  return g(1);\n}\n",
+		"function main(): i32 {\n  function g[T](a: T): T;\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {

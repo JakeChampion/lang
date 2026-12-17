@@ -2135,18 +2135,32 @@ func (p *parser) looksLikeReceiverClause() bool {
 	return ok
 }
 
+// nestedDefaultMessage refuses a default value on a parameter of a nested
+// function, which a call cannot use.
+func nestedDefaultMessage(fn, param string) string {
+	return fmt.Sprintf("nested function %q gives parameter %q a default value: declare a function with default values at the top level", fn, param)
+}
+
 func (p *parser) parseLocalFunction() (ast.Stmt, error) {
 	fn, err := p.parseFunction()
 	if err != nil {
 		return nil, err
 	}
-	if fn.Body == nil {
+	// A nested function reports one fault, the first that applies.
+	switch {
+	case fn.Body == nil:
 		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 			"function %q has no body (only @import functions may omit a body)", fn.Name))
-	}
-	if len(fn.TypeParams) > 0 {
+	case len(fn.TypeParams) > 0:
 		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 			"nested function %q declares type parameters: declare a generic function at the top level", fn.Name))
+	default:
+		for _, prm := range fn.Params {
+			if prm.Default != nil {
+				p.errors = append(p.errors, p.errorfCode(fn.P, "P001", "%s", nestedDefaultMessage(fn.Name, prm.Name)))
+				break
+			}
+		}
 	}
 	fn.IsLocal = true
 	return fn, nil

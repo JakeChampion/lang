@@ -366,10 +366,12 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 			"error[P001]: `impl B[T]` needs a trait, as in `impl cmp.Eq for B[T]`; declare a method as `function (self: B[T]) name(…)` and a constructor as a plain function (2:9)"},
 		{"defer-action-sentinel",
 			"function main(): i32 {\n  defer print(;);\n  return 0;\n}\n",
-			"error[P001]: expected an expression, got \";\" (2:15)"},
+			"error[P001]: expected an expression, got \";\" (2:15)\n" +
+				"error[P001]: expected an expression, got \")\" (2:16)"},
 		{"lambda-body-sentinel",
 			"function main(): i32 {\n  let f = (): i32 => { let z: i32 = ;; return 0; };\n  return f();\n}\n",
-			"error[P001]: expected an expression, got \";\" (2:37)"},
+			"error[P001]: expected an expression, got \";\" (2:37)\n" +
+				"error[P001]: expected an expression, got \";\" (2:38)"},
 		{"param-default-sentinel",
 			"function f(x: i32 = ;): i32 {\n  return x;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
 			"error[P001]: expected an expression, got \";\" (1:21)"},
