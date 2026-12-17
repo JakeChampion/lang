@@ -68,6 +68,7 @@ a_function_type_argument_binds_through_its_array     0
 a_function_type_names_its_parameters 0
 a_generic_call_binds_a_tuple_argument_with_an_open_unit_variant 0
 a_generic_call_follows_a_part_of_a_literal_local     0
+a_generic_call_follows_the_literal_part_of_an_argument_local 0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_an_open_method_result_follows_its_use 0

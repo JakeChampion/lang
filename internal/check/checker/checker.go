@@ -15284,6 +15284,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					// The call takes each literal part of the receiver once a use fixes it.
 					c.followLitReceiver(n, n.Args[0])
 				}
+				c.followLitArgs(n, genericFn, recvIsArg0, sub)
 				return result
 			}
 			if !recvRefused {

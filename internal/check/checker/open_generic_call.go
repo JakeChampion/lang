@@ -294,6 +294,7 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	}
 	c.checkTypeArgBounds(oc.fn, args, sub, tpSet, oc.call.P)
 	oc.call.TypeArgs = args
+	c.followLitArgs(oc.call, oc.fn, false, sub)
 	for _, h := range oc.held {
 		h.oc.settle(c, substituteType(oc.ft.Params[h.i], sub))
 	}

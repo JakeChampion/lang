@@ -288,3 +288,19 @@ func TestMethodCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
 		t.Errorf("a use of the open local adds an E038: %v", err)
 	}
 }
+
+// An open call on an open struct literal local, as `idp(p)`, follows the
+// literal part of the local. A use of the call does not give the local its
+// open part, so the local has its E040 and nothing else (#20483).
+func TestOpenCallOnAnOpenStructLocalFollowsItsLiteralPart(t *testing.T) {
+	const idp = "function idp[A, B](p: Pair[A, B]): Pair[A, B] { return p; } "
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; let r = idp(p); print(r.first("s")); let q: u8 = p.b; print(q);`,
+		`let n: i64 = 3; let p = Pair { a: None, b: 2 }; let r = idp(p); print(r.first("s")); let q: i64 = p.b + n; print(q);`,
+	} {
+		err := checkTwice(t, openPairDecls+idp+"function main(): i32 { "+src+" return 0; }")
+		if got := errCodes(err); got != "E040" || !strings.Contains(err.Error(), "could not infer type parameter A for struct Pair") {
+			t.Errorf("%s: want only the E040 of the local, got: %v", src, err)
+		}
+	}
+}

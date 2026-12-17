@@ -2834,27 +2834,7 @@ func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
 // struct or enum receiver, a literal local, once a use settles a part of
 // that receiver. An append or a with step follows its result instead.
 func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
-	id, base, tmpl, owner := c.litPlace(recv)
-	if id == nil {
-		return
-	}
-	decl := c.litCompositeReads[id]
-	if decl == nil {
-		return
-	}
-	retarget := func() {
-		t := typeAt(decl.Type, base)
-		if tmpl != nil {
-			_, args := literalNominalArgs(t)
-			if len(args) != len(owner) {
-				return
-			}
-			sub := map[string]ast.Type{}
-			for k, tp := range owner {
-				sub[tp] = args[k]
-			}
-			t = substituteType(tmpl, sub)
-		}
+	c.followLitPlace(recv, func(t ast.Type) {
 		switch t := t.(type) {
 		case ast.ArrayType:
 			c.retargetReceiver(call, t, []ast.Type{t.Elem})
@@ -2863,11 +2843,88 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 		case ast.EnumType:
 			c.retargetReceiver(call, t, t.Args)
 		}
+	})
+}
+
+// followLitArgs gives the generic call n each type argument that the literal
+// part of an argument binds, once a use fixes that part. The argument reads a
+// literal composite local, as `p` in `keep(p, "s")`. The receiver of a method
+// call follows with followLitReceiver.
+func (c *checker) followLitArgs(n *ast.Call, fn *ast.FuncDecl, recvIsArg0 bool, sub map[string]ast.Type) {
+	if len(n.TypeArgs) != len(fn.TypeParams) {
+		return
 	}
+	open := make([]bool, len(fn.TypeParams))
+	for k, tp := range fn.TypeParams {
+		open[k] = holdsPolymorphicNumeric(sub[tp])
+	}
+	for i, arg := range n.Args {
+		if recvIsArg0 && i == 0 || i >= len(fn.Params) || !containsParamType(fn.Params[i].Type) {
+			continue
+		}
+		param := fn.Params[i].Type
+		now := c.followLitPlace(arg, func(t ast.Type) {
+			got := map[string]ast.Type{}
+			if !c.unifyType(param, t, got) {
+				return
+			}
+			for k, tp := range fn.TypeParams {
+				if a, ok := got[tp]; ok && open[k] && !holdsPolymorphicNumeric(a) {
+					n.TypeArgs[k] = a
+					open[k] = false
+				}
+			}
+		})
+		// A float type argument stays open while a literal part gives it.
+		got := map[string]ast.Type{}
+		if now != nil && c.unifyType(param, now, got) {
+			for k, tp := range fn.TypeParams {
+				if a, ok := got[tp].(ast.FloatType); ok && a.Polymorphic && open[k] {
+					n.TypeArgs[k] = a
+				}
+			}
+		}
+	}
+}
+
+// followLitPlace runs retargetTo with the type of the place that e reads in a
+// literal composite local, each time a use fixes a literal part of it. It
+// returns the type of the place now, or nil when no literal part is open.
+func (c *checker) followLitPlace(e ast.Expr, retargetTo func(ast.Type)) ast.Type {
+	id, base, tmpl, owner := c.litPlace(e)
+	if id == nil {
+		return nil
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil {
+		return nil
+	}
+	place := func() ast.Type {
+		t := typeAt(decl.Type, base)
+		if tmpl != nil {
+			_, args := literalNominalArgs(t)
+			if len(args) != len(owner) {
+				return nil
+			}
+			sub := map[string]ast.Type{}
+			for k, tp := range owner {
+				sub[tp] = args[k]
+			}
+			t = substituteType(tmpl, sub)
+		}
+		return t
+	}
+	retarget := func() {
+		if t := place(); t != nil {
+			retargetTo(t)
+		}
+	}
+	followed := false
 	follow := func(ll *litLocal, path []int) {
 		if ll == nil || ll.fixed || len(path) <= len(base) || !slices.Equal(path[:len(base)], base) {
 			return
 		}
+		followed = true
 		if ll.float {
 			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { retarget() })
 		} else {
@@ -2880,6 +2937,10 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 	for _, ll := range c.litNestedOf[decl] {
 		follow(ll, ll.path)
 	}
+	if !followed {
+		return nil
+	}
+	return place()
 }
 
 // retargetReceiver gives the method call recv as its receiver. Each argument
