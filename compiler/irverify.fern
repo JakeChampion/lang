@@ -264,6 +264,17 @@ function width_refusal(kt: i32, w: i32): string {
   return "";
 }
 
+// A call_word reads the register that the call before it wrote. Only the
+// stores of the result words can come between the call and the call_word.
+function captured_word(ops: ir.Op[], at: i32): boolean {
+  let j = at - 1;
+  while (j >= 0 && (ops[j].kind_tag == ir.K_CALL_WORD || ops[j].kind_tag == ir.K_STORE_LOCAL || ops[j].kind_tag == ir.K_TEE_LOCAL || ops[j].kind_tag == ir.K_DROP)) {
+    j -= 1;
+  }
+  let k = if (j >= 0) { ops[j].kind_tag } else { -1 };
+  return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT;
+}
+
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
   let out: Problem[] = [];
   if (n_params < 0 || n_params > n_locals) {
@@ -393,6 +404,10 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
             });
           }
         }
+      }
+    } else if (kt == ir.K_CALL_WORD) {
+      if (!captured_word(ops, i)) {
+        out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_word", msg: "the op before the stores of the result words is not a call" });
       }
     } else if (kt == k_calli || kt == k_callc) {
       if (op.i32_imm < 0) {
