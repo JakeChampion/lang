@@ -9854,7 +9854,7 @@ var UnsafeBuiltinMethods = []string{
 // reference count or a length, call foreign code, or call the firmware, so a
 // call to one is only accepted inside an unsafe block.
 // docs/security/UNSAFE-INVENTORY.md lists each one with its obligation.
-// compiler/checker.fern's unsafe_intrinsics holds the same set.
+// compiler/checker.fern's UNSAFE_INTRINSICS holds the same set.
 var UnsafeIntrinsics = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__free": true,
 	"__load_u8": true, "__load_i32": true, "__load_i64": true, "__load_ptr": true,
