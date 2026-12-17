@@ -83,7 +83,7 @@ func TestSelfHostExecutableNeedsMain(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = cli.compileCmd("x86-64-linux", filepath.Join(t.TempDir(), "script"), src).CombinedOutput()
-	if err != nil {
-		t.Fatalf("script entry: %v\n%s", err, out)
+	if err == nil || !strings.Contains(string(out), `library.fern:1:1: error[P001]: expected "function", got "print"`) {
+		t.Fatalf("a statement outside a function was not refused: %v\n%s", err, out)
 	}
 }

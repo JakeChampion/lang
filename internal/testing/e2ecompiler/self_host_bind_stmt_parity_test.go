@@ -89,15 +89,6 @@ function main(): i32 {
 		minCompared: 6,
 	},
 	{
-		name: "top-level statements",
-		src: `struct P { x: i32 }
-let top: i32 = 7;
-let topInferred = top + 1;
-let (ta, tb) = (1, 2);
-function main(): i32 { return top + topInferred + ta + tb; }`,
-		minCompared: 4,
-	},
-	{
 		name: "unparseable statement",
 		src: `function main(): i32 {
   let arr: i32[] = [1];

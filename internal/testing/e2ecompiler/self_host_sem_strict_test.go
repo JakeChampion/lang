@@ -149,12 +149,6 @@ pub function wrap[U](g: () => U): i32 { return hold(g); }
 function main(): i32 { return wrap((): i32 => 7) + wrap((): string => "x"); }
 `, 2)
 
-	run(`struct Slot[T] { v: T }
-pub function hold[T](f: () => T): i32 { let c: Slot[T] = Slot[T] { v: f() }; return 1; }
-let fs: (() => i32)[] = [(): i32 => 7];
-return hold(fs[0]) + hold((): string => "x");
-`, 2)
-
 	genericPick := `struct Slot[T] { v: T }
 
 pub function pick[K](x: K): () => K { return (): K => x; }

@@ -1,0 +1,2 @@
+main.fern:3:10: error[P001]:
+expected a name, got "i32"

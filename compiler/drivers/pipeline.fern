@@ -84,18 +84,5 @@ function main(): i32 {
     }
   }
 
-  let top_src = "let x = 7; let y = 11; return x + y;";
-  let r5 = run_pipeline(top_src);
-  match (r5) {
-    interp.VInt(i) => {
-      if (i.v != 18) {
-        return 50;
-      }
-    },
-    _ => {
-      return 51;
-    }
-  }
-
   return 0;
 }
