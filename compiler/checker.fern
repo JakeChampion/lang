@@ -53164,7 +53164,10 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
     if (parser.is_value_block(c)) {
       return lit_float_body(parser.vb_body(c), want, s, st);
     }
-    st = lit_float_constructor(c, want, s, st);
+    let (cst, built) = lit_float_constructor(c, want, s, st);
+    if (built) {
+      return cst;
+    }
   }
   let have = mx_arm_result_type(e, t_unknown("no destination"), lit_typed_scope(s, st));
   if (lit_float_needed(have, want) && !int_literal_tree(e)) {
@@ -53279,15 +53282,26 @@ function lit_enum_variants(s: Scope, owner: string): (string[], i32[]) {
   return (names, counts);
 }
 
-function lit_float_constructor(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if (constructor_destination(c, want, s)) {
-    let index = builtin_payload_index(ctor_variant_name(c), want);
-    let args = nominal_args(want);
-    if (index >= 0 && index < args.len() && c.args.len() == 1) {
-      return lit_float_demand(c.args[0], args[index], s, st);
-    }
+// lit_float_constructor gives each argument of the constructor call c the
+// float parts of its payload type in want. It is false when c is not a
+// constructor of want.
+function lit_float_constructor(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): (LitInfer, boolean) {
+  if (!constructor_destination(c, want, s)) {
+    return (st, false);
   }
-  return st;
+  let vname = ctor_variant_name(c);
+  let wants: typeinfo.Type[] = [];
+  for p in 0..c.args.len() {
+    let pt = variant_pattern_payload_type(s, vname, want, p);
+    if (is_unknown(pt)) {
+      return (st, false);
+    }
+    wants = wants.append(pt);
+  }
+  for p in 0..c.args.len() {
+    st = lit_float_demand(c.args[p], wants[p], s, st);
+  }
+  return (st, true);
 }
 
 function lit_typed_scope(s: Scope, st: LitInfer): Scope {
