@@ -900,6 +900,18 @@ function skip_braced(p: Par): Par {
   return Par { ...p, pos: p.tables.closers[p.pos] + 1 };
 }
 
+// skip_faulted_head skips the body of a trait or an impl whose head has a
+// fault, so that no fault in the body is reported.
+function skip_faulted_head(p: Par): Par {
+  while (!p.at_end() && p.peek_punct() != "{" && !at_top_level_decl(p)) {
+    p = p.advance();
+  }
+  if (p.peek_punct() == "{") {
+    return skip_braced(p);
+  }
+  return p;
+}
+
 // open_body reads the "{" of a trait or impl body. When it is missing, it
 // records the fault and skips to a "{" or to the next declaration.
 function open_body(p: Par, bad: ast.Stmt[]): (boolean, ast.Stmt[], Par) {
@@ -8380,6 +8392,9 @@ function parse_type_param_list(p: Par): (TpList, Par) {
     return (TpList { tnames: names, tbounds: bounds }, p);
   }
   p = p.advance();
+  if (p.peek_punct() == "]") {
+    p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
+  }
   while (!p.at_end()) {
     if (p.peek_punct() == "]") {
       break;
@@ -16302,8 +16317,9 @@ function parse_resource_decl_name(p: Par): (string, Par) {
   return (name, p);
 }
 
-// The name after `impl`: a trait name, its qualifier and its type arguments.
-function parse_impl_trait(p: Par): (string, Par) {
+// A trait name with its qualifier and type arguments, as after `impl` or in
+// the supertraits of a trait.
+function parse_trait_ref(p: Par): (string, Par) {
   if (p.peek_ident().len() == 0) {
     return ("", p.refused_type("expected a name, got " + tok_desc(p.peek())));
   }
@@ -16338,7 +16354,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     first_spelling = p.peek_ident() + p.peek_punct_at(1) + p.peek_ident_at(2);
   }
   let first_at = p;
-  let (tnr_name, tnr_p) = if (p.type_errs.len() > head_errs) { ("", p) } else { parse_impl_trait(p) };
+  let (tnr_name, tnr_p) = if (p.type_errs.len() > head_errs) { ("", p) } else { parse_trait_ref(p) };
   p = tnr_p;
   let first_name = tnr_name;
   let trait_spelling = "";
@@ -16360,14 +16376,8 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     impl_type = first_name;
   }
   let open = false;
-  if (head_fault) {
-    p = sync_to_top_level(p);
-  } else if (trait_name.len() == 0) {
-    if (p.peek_punct() == "{") {
-      p = skip_braced(p);
-    } else {
-      p = sync_to_top_level(p);
-    }
+  if (head_fault || trait_name.len() == 0) {
+    p = sync_to_top_level(skip_faulted_head(p));
   } else {
     let (ob_open, ob_bad, ob_p) = open_body(p, impl_bad);
     open = ob_open;
@@ -17128,6 +17138,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
   let assoc_types: string[] = [];
   let tline = p.peek_line();
   let tcol = p.peek_col();
+  let head_errs = p.type_errs.len();
   p = p.advance();
   let tname = p.peek_ident();
   if (tname.len() > 0) {
@@ -17144,24 +17155,16 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
     let go_sup = true;
     while (go_sup && !p.at_end()) {
       let parent_at = p;
-      let parent_ident = p.peek_ident().len() > 0;
       let parent_path = trait_parent_path_end(p);
       if (parent_path.peek_punct() == "::") {
         p = parent_path;
         break;
       }
-      let (sup_name, sup_ret, sup_end) = parse_type_name(p);
-      let parent_ref = parse_type_ref(sup_name);
-      if (!parent_ident || parent_ref.array_depth > 0 || parent_ref.is_tuple || parent_ref.is_fn || parent_ref.is_view) {
-        trait_bad = trait_bad.append(decl_sentinel(parent_at, "expected a trait name with optional type arguments"));
-        p = sup_end;
-        break;
-      }
-      if (sup_end.pos == p.pos) {
-        p = p.expected_type();
-        break;
-      }
+      let (sup_name, sup_end) = parse_trait_ref(p);
       p = sup_end;
+      if (p.type_errs.len() > parent_at.type_errs.len()) {
+        break;
+      }
       supertraits = supertraits.append(sup_name);
       decl_supers = decl_supers.append(sup_name);
       if (p.peek_punct() == "+") {
@@ -17171,7 +17174,8 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
       }
     }
   }
-  let (open, open_bad, open_p) = open_body(p, trait_bad);
+  let head_fault = p.type_errs.len() > head_errs || trait_bad.len() > 0;
+  let (open, open_bad, open_p) = if (head_fault) { (false, trait_bad, sync_to_top_level(skip_faulted_head(p))) } else { open_body(p, trait_bad) };
   trait_bad = open_bad;
   p = open_p;
   if (open) {
@@ -17897,7 +17901,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       for bad in expected_here(p.advance(), "a name") {
         faults = faults.append(bad);
       }
-      p = skip_failed_decl(p.advance(), decl_start);
+      p = skip_failed_decl(if (kw == "trait") { skip_faulted_head(p.advance()) } else { p.advance() }, decl_start);
       continue;
     }
     if (kw == "function") {

@@ -22,6 +22,34 @@ func TestSelfHostImplHeadAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A type-parameter list names at least one parameter, and a fault in the head
+// of a trait or an impl skips its body, so no fault in the body is reported.
+func TestSelfHostTraitHeadAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	var programs []string
+	for _, decl := range []string{
+		"trait T[] { function (self: Self) g(): i32; }",
+		"function f[](): i32 { return 0; }",
+		"function (self: A) m[](): i32 { return 0; }",
+		"impl[] U for A { function (self: A) f(): i32 { return 0; } }",
+		"trait T[X Y] { function (self: Self) f(): i32; }",
+		"trait T[const N: usize] { function (self: Self) f(): i32; }",
+		"trait T: { function (self: Self) f(): i32; }",
+		"trait { function (self: Self) f(): i32; }",
+		"impl U for { function (self: A) f(): i32 { return 0; } }",
+		"impl[X Y] U for A { function (self: A) f(): i32 { return 0; } }",
+		"impl U] for A { function (self: A) f(): i32 { return 0; } }",
+		"trait T: U[] { }",
+		"trait T: U[i32][] { }",
+		"trait T: (U) { }",
+		"trait T: U + { }",
+		"trait T: U. { }",
+	} {
+		programs = append(programs, "struct A { x: i32 }\ntrait U { function (self: Self) f(): i32; }\n"+decl+"\nfunction main(): i32 { return 0; }\nfunction g(): i32 { return @; }\n")
+	}
+	checkFindingsAgree(t, h, programs, 2)
+}
+
 const implHeadTraits = "struct A { x: i32 }\ntrait T[X, const N: i32] { function (self: Self) f(): i32; }\ntrait U { function (self: Self) f(): i32; }\n"
 
 var implHeadCases = []struct {

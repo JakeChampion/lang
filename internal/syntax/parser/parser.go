@@ -649,6 +649,7 @@ func (p *parser) parseProgram() *ast.Program {
 			td, err := p.parseTraitDecl()
 			if err != nil {
 				p.errors = append(p.errors, err)
+				p.skipFaultedHead()
 				p.syncToTopLevel()
 				if p.i == before {
 					p.advance()
@@ -666,6 +667,7 @@ func (p *parser) parseProgram() *ast.Program {
 			id, methods, err := p.parseImplDecl()
 			if err != nil {
 				p.errors = append(p.errors, err)
+				p.skipFaultedHead()
 				p.syncToTopLevel()
 				if p.i == before {
 					p.advance()
@@ -836,6 +838,17 @@ func (p *parser) atTopLevelDecl() bool {
 		}
 	}
 	return false
+}
+
+// skipFaultedHead skips the body of a trait or an impl whose head has a
+// fault, so that no fault in the body is reported.
+func (p *parser) skipFaultedHead() {
+	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "{") && !p.atTopLevelDecl() {
+		p.advance()
+	}
+	if p.match(lexer.Punct, "{") {
+		p.skipBraced()
+	}
 }
 
 // bodyOpen reads the "{" of a trait or impl body. When it is missing, it
