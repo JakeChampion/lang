@@ -6854,6 +6854,8 @@ function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, ms
   }
   let rref = parser.parse_type_ref(msig.receiver_type);
   let ret = parser.parse_type_ref(msig.ret_type_name);
+  // An open struct local has the E040 itself. An open enum local does not.
+  let open_enum = s.lookup_union(recv).is_some();
   let tps: string[] = [];
   for ar in rref.args {
     tps = tps.append(ar.base);
@@ -6868,7 +6870,7 @@ function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, ms
     let ar = rref.args[k];
     let tp = ar.base;
     let bare = ar.args.len() == 0 && ar.array_depth == 0 && !ar.is_tuple && !ar.is_fn;
-    let bound = k < args.len();
+    let bound = k < args.len() && !(open_enum && unbound_enum_argument(args[k]));
     if (bare && !bound && util.index_of_str(from_dest, tp) < 0 && !bound_names_tp(msig.type_bounds, tp)) {
       let (_, all_empty) = empty_array_positions(msig.param_type_names, c.args, tp, s);
       if (all_empty) {
@@ -47618,9 +47620,24 @@ function lit_open_arg_id(t: typeinfo.Type): i32 {
   return pending_id(t, PENDING_OPEN_ARG);
 }
 
+// lit_open_entry is the open entry of a local of type t: an open local, or an
+// enum local with an open argument. It is -1 for any other local.
+function lit_open_entry(t: typeinfo.Type): i32 {
+  let k = lit_open_id(t);
+  if let typeinfo.TypeUnion(u) = t {
+    for a in u.args {
+      if (k < 0) {
+        k = lit_open_arg_id(a);
+      }
+    }
+  }
+  return k;
+}
+
 // lit_open_enum_args gives a literal enum local whose constructor leaves an
 // argument open, such as `let r = Ok(1);`, an open entry. Each open argument
-// holds the entry, so the first use at a known type settles the whole local.
+// holds the entry. A use at a known type gives the open arguments their
+// types. A literal argument keeps its marker in the parts of the entry.
 function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let typeinfo.TypeUnion(u) = t else {
     return (t, st);
@@ -47629,17 +47646,21 @@ function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitI
   let args: typeinfo.Type[] = [];
   let holes: typeinfo.Type[] = [];
   let open = false;
+  let parts: typeinfo.Type[] = [];
   for a in u.args {
     if (unbound_enum_argument(a)) {
       args = args.append(lit_open_arg_marker(k));
       holes = holes.append(a);
+      parts = parts.append(a);
       open = true;
     } else if (lit_free(a)) {
       args = args.append(a);
       holes = holes.append(a);
+      parts = parts.append(a);
     } else {
       args = args.append(a);
       holes = holes.append(t_unbound("literal"));
+      parts = parts.append(a);
     }
   }
   if (!open) {
@@ -47647,7 +47668,8 @@ function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitI
   }
   let marked = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
   let hole = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: holes });
-  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")), oparts: st.oparts.append(hole), oinits: st.oinits.append(v.init), oscopes: st.oscopes.append(s) });
+  let given = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: parts });
+  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")), oparts: st.oparts.append(given), oinits: st.oinits.append(v.init), oscopes: st.oscopes.append(s) });
 }
 
 function holds_open_enum(t: typeinfo.Type, s: Scope): boolean {
@@ -49930,8 +49952,8 @@ function lit_place_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   return lit_open_field_demand(e, want, s, lit_type_demand(lit_marked_place_type(e, s, st), want, st));
 }
 
-// lit_open_field_demand gives an open struct local, such as the `w` of
-// `let w = W { o: Opt.None };`, the type arguments that a typed destination
+// lit_open_field_demand gives an open struct or tuple local, such as the `w`
+// of `let w = W { o: Opt.None };`, the type arguments that a typed destination
 // of one of its fields gives, as in `let v: Opt[u8] = w.o;`.
 function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprFieldAccess(fa) = e else {
@@ -49940,6 +49962,17 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   let (k, obj) = lit_open_part(fa.obj, s, st);
   if (k < 0) {
     return st;
+  }
+  if let typeinfo.TypeTuple(tt) = obj {
+    let ti = digit_string_to_i32(fa.field);
+    if (ti < 0 || ti >= tt.elements.len() || !open_part(tt.elements[ti], s) || holds_any_unknown(want)) {
+      return st;
+    }
+    let tpart = t_tuple(tt.elements.with(ti, want));
+    if let ast.ExprFieldAccess(_) = fa.obj {
+      return lit_open_field_demand(fa.obj, tpart, s, st);
+    }
+    return lit_open_part_fill(st, k, tpart);
   }
   let typeinfo.TypeStruct(have) = obj else {
     return st;
@@ -49980,29 +50013,117 @@ function lit_open_part_fill(st: LitInfer, k: i32, part: typeinfo.Type): LitInfer
   return filled;
 }
 
-// open_parts_with is the struct type have with each open part that part
-// gives, such as the `T` of an `Option[T]` argument. A part of part that is
-// open itself, such as the `Option` of `None`, gives no type.
+// open_parts_with is the type have with each open part that part gives, such
+// as the `T` of an `Option[T]` argument. A part of part that is open itself,
+// such as the `Option` of `None`, gives no type.
 function open_parts_with(have: typeinfo.Type, part: typeinfo.Type, s: Scope): typeinfo.Type {
-  let typeinfo.TypeStruct(h) = have else {
+  if (!open_shaped(have)) {
     return part;
-  };
-  let typeinfo.TypeStruct(p) = part else {
-    return have;
-  };
-  if (h.name != p.name || h.args.len() != p.args.len()) {
+  }
+  if (!same_open_shape(have, part)) {
     return have;
   }
+  let h = open_type_args(have);
+  let p = open_type_args(part);
   let args: typeinfo.Type[] = [];
-  for i in 0..h.args.len() {
-    let (filled, ok) = fill_open_enum(h.args[i], p.args[i]);
-    if (ok && !open_part(p.args[i], s)) {
+  for i in 0..h.len() {
+    let (filled, ok) = fill_open_enum(h[i], p[i]);
+    if (ok && !open_part(p[i], s)) {
       args = args.append(filled);
     } else {
-      args = args.append(h.args[i]);
+      args = args.append(h[i]);
     }
   }
-  return t_struct_g(h.name, args);
+  return with_open_type_args(have, args);
+}
+
+// open_shaped is true for a struct, a tuple or an enum with type arguments.
+// The parts of an open local of such a type can take types one at a time.
+function open_shaped(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnion(u) = t {
+    return u.args.len() > 0;
+  }
+  if let typeinfo.TypeTuple(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeStruct(_) = t {
+    return true;
+  }
+  return false;
+}
+
+// same_open_shape is true when a and b are structs or enums of one name, or
+// tuples, with the same number of parts.
+function same_open_shape(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if let typeinfo.TypeStruct(x) = a {
+    if let typeinfo.TypeStruct(y) = b {
+      return x.name == y.name && x.args.len() == y.args.len();
+    }
+  }
+  if let typeinfo.TypeUnion(x) = a {
+    if let typeinfo.TypeUnion(y) = b {
+      return x.name == y.name && x.args.len() == y.args.len();
+    }
+  }
+  if let typeinfo.TypeTuple(x) = a {
+    if let typeinfo.TypeTuple(y) = b {
+      return x.elements.len() == y.elements.len();
+    }
+  }
+  return false;
+}
+
+// open_type_args are the type arguments of a struct or an enum, or the
+// elements of a tuple.
+function open_type_args(t: typeinfo.Type): typeinfo.Type[] {
+  if let typeinfo.TypeStruct(x) = t {
+    return x.args;
+  }
+  if let typeinfo.TypeUnion(x) = t {
+    return x.args;
+  }
+  if let typeinfo.TypeTuple(x) = t {
+    return x.elements;
+  }
+  let none: typeinfo.Type[] = [];
+  return none;
+}
+
+// with_open_type_args is t with args in place of its own open_type_args.
+function with_open_type_args(t: typeinfo.Type, args: typeinfo.Type[]): typeinfo.Type {
+  if let typeinfo.TypeStruct(x) = t {
+    return t_struct_g(x.name, args);
+  }
+  if let typeinfo.TypeUnion(x) = t {
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...x, args: args });
+  }
+  if let typeinfo.TypeTuple(_) = t {
+    return t_tuple(args);
+  }
+  return t;
+}
+
+// open_part_exprs are the expressions of the value e of an open local of type
+// t that give its part i.
+function open_part_exprs(e: ast.Expr, t: typeinfo.Type, i: i32, s: Scope): ast.Expr[] {
+  let none: ast.Expr[] = [];
+  if let typeinfo.TypeStruct(ts) = t {
+    let Some(sig) = s.lookup_struct(ts.name) else {
+      return none;
+    };
+    if (sig.type_params.len() != ts.args.len()) {
+      return none;
+    }
+    return struct_param_exprs(sig, sig.type_params[i], [e], s);
+  }
+  if let typeinfo.TypeTuple(_) = t {
+    if let ast.ExprTuple(te) = e {
+      if (i < te.elements.len()) {
+        return [te.elements[i]];
+      }
+    }
+  }
+  return none;
 }
 
 // open_part is true for a part of an open local that no use gave a type, such
@@ -50017,7 +50138,7 @@ function given_part(t: typeinfo.Type, s: Scope): boolean {
 }
 
 // lit_open_part is the open entry and the type, with its open arguments, of an
-// open struct local or of a field of one, such as `n` or `n.w`.
+// open struct or tuple local or of a field of one, such as `n` or `n.w`.
 function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type) {
   let none = t_unknown("not an open place");
   if let ast.ExprIdent(id) = e {
@@ -50031,6 +50152,13 @@ function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type
     return (-1, none);
   };
   let (k, obj) = lit_open_part(fa.obj, s, st);
+  if let typeinfo.TypeTuple(tt) = obj {
+    let ti = digit_string_to_i32(fa.field);
+    if (k < 0 || ti < 0 || ti >= tt.elements.len()) {
+      return (-1, none);
+    }
+    return (k, tt.elements[ti]);
+  }
   let typeinfo.TypeStruct(ts) = obj else {
     return (-1, none);
   };
@@ -50372,14 +50500,13 @@ function lit_open_defaults(st: LitInfer): LitInfer {
 // partly_filled is true when a field read gave part an argument that the open
 // struct type hole leaves open.
 function partly_filled(part: typeinfo.Type, hole: typeinfo.Type, s: Scope): boolean {
-  let typeinfo.TypeStruct(p) = part else {
+  if (!same_open_shape(part, hole)) {
     return false;
-  };
-  let typeinfo.TypeStruct(h) = hole else {
-    return false;
-  };
-  for i in 0..p.args.len().min(h.args.len()) {
-    if (open_part(h.args[i], s) && !open_part(p.args[i], s)) {
+  }
+  let p = open_type_args(part);
+  let h = open_type_args(hole);
+  for i in 0..p.len() {
+    if (open_part(h[i], s) && !open_part(p[i], s)) {
       return true;
     }
   }
@@ -50387,59 +50514,56 @@ function partly_filled(part: typeinfo.Type, hole: typeinfo.Type, s: Scope): bool
 }
 
 function lit_open_default(st: LitInfer, k: i32): LitInfer {
-  let typeinfo.TypeStruct(have) = st.oparts[k] else {
-    return st;
-  };
-  let s = st.oscopes[k];
-  let Some(sig) = s.lookup_struct(have.name) else {
-    return st;
-  };
-  if (sig.type_params.len() != have.args.len()) {
+  let have = st.oparts[k];
+  if (!open_shaped(have)) {
     return st;
   }
+  let s = st.oscopes[k];
   let args: typeinfo.Type[] = [];
-  for i in 0..have.args.len() {
-    let arg = have.args[i];
+  let parts = open_type_args(have);
+  for i in 0..parts.len() {
+    let arg = parts[i];
     if (unbound_enum_argument(arg)) {
-      arg = literal_part_default(struct_param_exprs(sig, sig.type_params[i], [st.oinits[k]], s), s);
+      arg = literal_part_default(open_part_exprs(st.oinits[k], have, i, s), s);
     }
     args = args.append(arg);
   }
-  let want = t_struct_g(have.name, args);
+  let want = with_open_type_args(have, args);
   if (!holds_open_part(want) && holds_open_enum(want, s)) {
     // A bare part, such as the `Option` of `b: None`, stays bare in the fill.
     return lit_demand(st.oinits[k], want, s, LitInfer { ...st, ofills: st.ofills.with(k, want) });
   }
   let filled = lit_open_fill(st, k, want);
   if (is_unknown(filled.ofills[k])) {
-    return lit_open_given_literals(filled, k, sig, have);
+    return lit_open_given_literals(filled, k, have);
   }
   return filled;
 }
 
-// lit_open_given_literals settles each literal of the open struct local k at
-// the type that a use gave its part, such as the `2` of
+// lit_open_given_literals settles each literal of the open local k at the
+// type that a use gave its part, such as the `2` of
 // `let p = Pair { a: None, b: 2 };` before `let q: u8 = p.b;`. The local
 // keeps its E040.
-function lit_open_given_literals(st: LitInfer, k: i32, sig: StructSig, have: typeinfo.TypeStruct): LitInfer {
-  st = lit_given_literals(st, sig, have, st.oinits[k], st.oscopes[k]);
+function lit_open_given_literals(st: LitInfer, k: i32, have: typeinfo.Type): LitInfer {
+  st = lit_given_literals(st, have, st.oinits[k], st.oscopes[k]);
   for i in 0..st.ostores.len() {
     if (st.ostore_of[i] == k) {
-      st = lit_given_literals(st, sig, have, st.ostores[i], st.ostore_scopes[i]);
+      st = lit_given_literals(st, have, st.ostores[i], st.ostore_scopes[i]);
     }
   }
   return st;
 }
 
 // lit_given_literals settles each literal and literal local of the value e
-// of an open struct local where have gives its part a number type.
-function lit_given_literals(st: LitInfer, sig: StructSig, have: typeinfo.TypeStruct, e: ast.Expr, s: Scope): LitInfer {
-  for i in 0..have.args.len() {
-    let t = have.args[i];
+// of an open local where have gives its part a number type.
+function lit_given_literals(st: LitInfer, have: typeinfo.Type, e: ast.Expr, s: Scope): LitInfer {
+  let parts = open_type_args(have);
+  for i in 0..parts.len() {
+    let t = parts[i];
     if (!settled_number(t)) {
       continue;
     }
-    for x in struct_param_exprs(sig, sig.type_params[i], [e], s) {
+    for x in open_part_exprs(e, have, i, s) {
       if (int_literal_tree(x) || float_literal_tree(x)) {
         st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(x)), xexprs: st.xexprs.append(literals.settle_int_tree(x, typeinfo.spelling(t))) };
       } else {
@@ -50540,7 +50664,86 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
       }
     }
   }
-  return lit_expr(e, s, gcall_demand(e, want, s, st));
+  return lit_expr(e, s, gcall_demand(e, want, s, lit_open_result_demand(e, want, s, st)));
+}
+
+// lit_open_result_demand gives an open local the type arguments that the
+// destination want of a method call on it gives through the result type, such
+// as `u8` for the B of `p` in `let q: u8 = p.second(0);`. An argument at such
+// a type parameter, such as the `0`, takes that type too.
+function lit_open_result_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return st;
+  };
+  let ast.ExprIdent(id) = fa.obj else {
+    return st;
+  };
+  let bound = s.lookup(id.name);
+  let k = lit_open_entry(bound);
+  if (k < 0 || c.type_args.len() > 0 || is_unknown(want)) {
+    return st;
+  }
+  let holes = st.otypes[k];
+  let name = "";
+  let holes_bare = false;
+  if let typeinfo.TypeStruct(hs) = holes {
+    name = hs.name;
+  } else if let typeinfo.TypeUnion(hu) = holes {
+    name = hu.name;
+    holes_bare = hu.args.len() == 0;
+  }
+  let Some(msig) = s.lookup_method(fa.field, name) else {
+    return st;
+  };
+  let rref = parser.parse_type_ref(msig.receiver_type);
+  let have = open_type_args(holes);
+  let tps: string[] = [];
+  for ar in rref.args {
+    tps = tps.append(ar.base);
+    if (holes_bare) {
+      have = have.append(t_unbound(ar.base));
+    }
+  }
+  if (rref.args.len() != have.len()) {
+    return st;
+  }
+  let no_types: typeinfo.Type[] = [];
+  let (bn, bt) = gc_bind_param(parser.parse_type_ref(msig.ret_type_name), want, tps, s.type_names(), [], no_types);
+  let marks = open_type_args(bound);
+  let args: typeinfo.Type[] = [];
+  let gave = false;
+  for i in 0..have.len() {
+    let bi = util.index_of_str(bn, tps[i]);
+    let given = bi >= 0 && given_part(bt[bi], s) && !mentions_foreign_type_variable(bt[bi], s);
+    if (given && i < marks.len() && lit_id(marks[i]) >= 0) {
+      st = lit_type_demand(marks[i], bt[bi], st);
+    }
+    if (given) {
+      for j in 0..c.args.len().min(msig.param_type_names.len()) {
+        if (msig.param_type_names[j] != tps[i]) {
+          continue;
+        }
+        if (settled_number(bt[bi]) && (int_literal_tree(c.args[j]) || float_literal_tree(c.args[j]))) {
+          st = LitInfer { ...st, cargs: st.cargs.append(lit_arg_site(c, j)), ctags: st.ctags.append(typeinfo.spelling(bt[bi])) };
+        } else {
+          st = lit_demand(c.args[j], bt[bi], s, st);
+        }
+      }
+    }
+    if (given && open_part(have[i], s)) {
+      args = args.append(bt[bi]);
+      gave = true;
+    } else {
+      args = args.append(have[i]);
+    }
+  }
+  if (!gave) {
+    return st;
+  }
+  return lit_open_part_fill(st, k, with_open_type_args(holes, args));
 }
 
 // lit_dest_payload is the payload types that the destination type want
@@ -51755,7 +51958,7 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprIdent(id) = fa.obj else {
     return st;
   };
-  let k = lit_open_id(s.lookup(id.name));
+  let k = lit_open_entry(s.lookup(id.name));
   if (k < 0) {
     return st;
   }
@@ -51782,11 +51985,6 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   return lit_open_fill(st, k, t_map(settled_literal(check_expr(c.args[0], ts)), settled_literal(check_expr(c.args[1], ts))));
 }
 
-// lit_method_receiver is the receiver type arguments that the arguments of a
-// method call bind, such as `[i32, string]` for `m.insert(1, "one")` with
-// `insert(k: K, v: V)` on `OrdMap[K, V]`. An argument that the call does not
-// bind stays as it is in `have`. An empty `have`, as `None` gives, holds an
-// open argument in each place.
 // lit_open_call_args fills each open struct local that is an argument of a
 // generic function call. The type parameters that the other arguments bind
 // give the open type arguments of the local.
@@ -51840,6 +52038,12 @@ function lit_open_call_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   return st;
 }
 
+// lit_method_receiver is the receiver type arguments that the arguments of a
+// method call bind, such as `[i32, string]` for `m.insert(1, "one")` with
+// `insert(k: K, v: V)` on `OrdMap[K, V]`. An argument that the call does not
+// bind stays as it is in `have`. An empty `have`, as `None` gives, holds an
+// open argument in each place. A literal argument gives no literal part its
+// type.
 function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have: typeinfo.Type[], s: Scope): typeinfo.Type[] {
   let Some(msig) = s.lookup_method(method, name) else {
     return have;
@@ -51859,18 +52063,35 @@ function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have
   }
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
+  let typed_n: string[] = [];
+  let typed_t: typeinfo.Type[] = [];
   for i in 0..c.args.len() {
     if (binds_nothing(c.args[i], s)) {
       continue;
     }
-    let (n2, t2) = gc_bind_param(parser.parse_type_ref(msig.param_type_names[i]), settled_literal(check_expr(c.args[i], s)), tps, s.type_names(), bn, bt);
+    let pref = parser.parse_type_ref(msig.param_type_names[i]);
+    let at = check_expr(c.args[i], s);
+    let (n2, t2) = gc_bind_param(pref, settled_literal(at), tps, s.type_names(), bn, bt);
     bn = n2;
     bt = t2;
+    if (!int_literal_tree(c.args[i]) && !float_literal_tree(c.args[i])) {
+      let (n3, t3) = gc_bind_param(pref, at, tps, s.type_names(), typed_n, typed_t);
+      typed_n = n3;
+      typed_t = t3;
+    }
   }
   let args: typeinfo.Type[] = [];
   for i in 0..have.len() {
     let at = util.index_of_str(bn, tps[i]);
-    if (at >= 0 && open_part(have[i], s)) {
+    if (literal_hole(have[i])) {
+      // A literal argument does not give a literal part its type.
+      at = util.index_of_str(typed_n, tps[i]);
+      if (at >= 0 && settled_type(typed_t[at])) {
+        args = args.append(typed_t[at]);
+      } else {
+        args = args.append(have[i]);
+      }
+    } else if (at >= 0 && open_part(have[i], s)) {
       args = args.append(bt[at]);
     } else {
       args = args.append(have[i]);
@@ -54535,10 +54756,10 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   let target_type = s.lookup(a.target);
   let tk = lit_id(target_type);
   if (tk < 0) {
-    let o = lit_open_id(target_type);
+    let o = lit_open_entry(target_type);
     if (o >= 0) {
       let stored = lit_stored_type(a.value, o, s, st);
-      if let typeinfo.TypeStruct(_) = st.otypes[o] {
+      if (open_shaped(st.otypes[o])) {
         if (!open_call_type(st.oinits[o], st.oscopes[o]).1) {
           stored = literal_holes(a.value, stored, s);
         }
@@ -54676,42 +54897,36 @@ function lit_stored_type(e: ast.Expr, o: i32, s: Scope, st: LitInfer): typeinfo.
   return t;
 }
 
-// lit_store_part is the part of open struct local k that a store of a value
+// lit_store_part is the part of open local k that a store of a value
 // of type t gives. Each literal part takes a type that t gives it. The open
 // parts take their types only when t gives each of them a type and has no
 // other open part.
 function lit_store_part(st: LitInfer, k: i32, t: typeinfo.Type): typeinfo.Type {
   let have = st.oparts[k];
-  let typeinfo.TypeStruct(h) = have else {
-    return have;
-  };
-  let typeinfo.TypeStruct(holes) = st.otypes[k] else {
-    return have;
-  };
-  let typeinfo.TypeStruct(w) = t else {
-    return have;
-  };
-  if (w.name != h.name || w.args.len() != h.args.len() || holes.args.len() != h.args.len()) {
+  if (!same_open_shape(have, st.otypes[k]) || !same_open_shape(have, t)) {
     return have;
   }
+  let h = open_type_args(have);
+  let holes = open_type_args(st.otypes[k]);
+  let w = open_type_args(t);
   let s = st.oscopes[k];
   let opens = true;
-  for i in 0..w.args.len() {
-    if (!literal_hole(holes.args[i]) && open_part(holes.args[i], s)) {
-      opens = opens && given_part(w.args[i], s);
+  for i in 0..w.len() {
+    if (!literal_hole(holes[i]) && open_part(holes[i], s)) {
+      opens = opens && given_part(w[i], s);
     } else {
-      opens = opens && (literal_hole(w.args[i]) || !open_part(w.args[i], s));
+      opens = opens && (literal_hole(w[i]) || !open_part(w[i], s));
     }
   }
   let args: typeinfo.Type[] = [];
-  for i in 0..h.args.len() {
-    if (open_part(h.args[i], s) && given_part(w.args[i], s) && (opens || literal_hole(holes.args[i]))) {
-      args = args.append(w.args[i]);
+  for i in 0..h.len() {
+    if (open_part(h[i], s) && given_part(w[i], s) && (opens || literal_hole(holes[i]))) {
+      args = args.append(w[i]);
     } else {
-      args = args.append(h.args[i]);
+      args = args.append(h[i]);
     }
   }
-  return t_struct_g(h.name, args);
+  return with_open_type_args(have, args);
 }
 
 // literal_hole is true for a part that only literals give, as literal_holes
