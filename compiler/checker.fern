@@ -49910,7 +49910,7 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   let args: typeinfo.Type[] = [];
   for i in 0..have.args.len() {
     let bi = util.index_of_str(bn, sig.type_params[i]);
-    if (bi >= 0 && unbound_enum_argument(have.args[i]) && !holds_any_unknown(bt[bi])) {
+    if (bi >= 0 && open_part(have.args[i], s) && !holds_any_unknown(bt[bi])) {
       args = args.append(bt[bi]);
     } else {
       args = args.append(have.args[i]);
@@ -49930,14 +49930,15 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
 function lit_open_part_fill(st: LitInfer, k: i32, part: typeinfo.Type): LitInfer {
   let filled = lit_open_fill(st, k, part);
   if (is_unknown(filled.ofills[k])) {
-    return LitInfer { ...filled, oparts: filled.oparts.with(k, open_parts_with(filled.oparts[k], part)) };
+    return LitInfer { ...filled, oparts: filled.oparts.with(k, open_parts_with(filled.oparts[k], part, filled.oscopes[k])) };
   }
   return filled;
 }
 
-// open_parts_with is the struct type have with each open type argument that
-// part gives.
-function open_parts_with(have: typeinfo.Type, part: typeinfo.Type): typeinfo.Type {
+// open_parts_with is the struct type have with each open part that part
+// gives, such as the `T` of an `Option[T]` argument. A part of part that is
+// open itself, such as the `Option` of `None`, gives no type.
+function open_parts_with(have: typeinfo.Type, part: typeinfo.Type, s: Scope): typeinfo.Type {
   let typeinfo.TypeStruct(h) = have else {
     return part;
   };
@@ -49949,13 +49950,25 @@ function open_parts_with(have: typeinfo.Type, part: typeinfo.Type): typeinfo.Typ
   }
   let args: typeinfo.Type[] = [];
   for i in 0..h.args.len() {
-    if (unbound_enum_argument(h.args[i]) && !holds_open_part(p.args[i])) {
-      args = args.append(p.args[i]);
+    let (filled, ok) = fill_open_enum(h.args[i], p.args[i]);
+    if (ok && !open_part(p.args[i], s)) {
+      args = args.append(filled);
     } else {
       args = args.append(h.args[i]);
     }
   }
   return t_struct_g(h.name, args);
+}
+
+// open_part is true for a part of an open local that no use gave a type, such
+// as the `Option` of `b: None`.
+function open_part(t: typeinfo.Type, s: Scope): boolean {
+  return holds_open_part(t) || holds_open_enum(t, s);
+}
+
+// given_part is true for a type that gives an open part its type.
+function given_part(t: typeinfo.Type, s: Scope): boolean {
+  return settled_type(t) && !open_part(t, s);
 }
 
 // lit_open_part is the open entry and the type, with its open arguments, of an
@@ -50304,7 +50317,7 @@ function value_tail(v: ast.Expr): ast.Expr[] {
 function lit_open_defaults(st: LitInfer): LitInfer {
   let out = st;
   for k in 0..st.okeys.len() {
-    if (is_unknown(out.ofills[k]) && partly_filled(out.oparts[k], out.otypes[k])) {
+    if (is_unknown(out.ofills[k]) && partly_filled(out.oparts[k], out.otypes[k], out.oscopes[k])) {
       out = lit_open_default(out, k);
     }
   }
@@ -50313,7 +50326,7 @@ function lit_open_defaults(st: LitInfer): LitInfer {
 
 // partly_filled is true when a field read gave part an argument that the open
 // struct type hole leaves open.
-function partly_filled(part: typeinfo.Type, hole: typeinfo.Type): boolean {
+function partly_filled(part: typeinfo.Type, hole: typeinfo.Type, s: Scope): boolean {
   let typeinfo.TypeStruct(p) = part else {
     return false;
   };
@@ -50321,7 +50334,7 @@ function partly_filled(part: typeinfo.Type, hole: typeinfo.Type): boolean {
     return false;
   };
   for i in 0..p.args.len().min(h.args.len()) {
-    if (unbound_enum_argument(h.args[i]) && !unbound_enum_argument(p.args[i])) {
+    if (open_part(h.args[i], s) && !open_part(p.args[i], s)) {
       return true;
     }
   }
@@ -50347,7 +50360,12 @@ function lit_open_default(st: LitInfer, k: i32): LitInfer {
     }
     args = args.append(arg);
   }
-  return lit_open_fill(st, k, t_struct_g(have.name, args));
+  let want = t_struct_g(have.name, args);
+  if (!holds_open_part(want) && holds_open_enum(want, s)) {
+    // A bare part, such as the `Option` of `b: None`, stays bare in the fill.
+    return lit_demand(st.oinits[k], want, s, LitInfer { ...st, ofills: st.ofills.with(k, want) });
+  }
+  return lit_open_fill(st, k, want);
 }
 
 // literal_default is the type that the literals es take when nothing else
@@ -51708,7 +51726,7 @@ function lit_open_call_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     let args: typeinfo.Type[] = [];
     for j in 0..h.args.len() {
       let at = util.index_of_str(bn, pref.args[j].base);
-      if (unbound_enum_argument(h.args[j]) && at >= 0 && pref.args[j].args.len() == 0 && !holds_open_part(bt[at])) {
+      if (open_part(h.args[j], s) && at >= 0 && pref.args[j].args.len() == 0 && !holds_open_part(bt[at])) {
         args = args.append(bt[at]);
       } else {
         args = args.append(h.args[j]);
@@ -51746,7 +51764,7 @@ function lit_method_receiver(c: ast.ExprCall, method: string, name: string, have
   let args: typeinfo.Type[] = [];
   for i in 0..have.len() {
     let at = util.index_of_str(bn, tps[i]);
-    if (unbound_enum_argument(have[i]) && at >= 0) {
+    if (at >= 0 && open_part(have[i], s)) {
       args = args.append(bt[at]);
     } else {
       args = args.append(have[i]);
@@ -54536,17 +54554,18 @@ function lit_store_part(st: LitInfer, k: i32, t: typeinfo.Type): typeinfo.Type {
   if (w.name != h.name || w.args.len() != h.args.len() || holes.args.len() != h.args.len()) {
     return have;
   }
+  let s = st.oscopes[k];
   let opens = true;
   for i in 0..w.args.len() {
-    if (unbound_enum_argument(holes.args[i]) && !literal_hole(holes.args[i])) {
-      opens = opens && settled_type(w.args[i]);
+    if (!literal_hole(holes.args[i]) && open_part(holes.args[i], s)) {
+      opens = opens && given_part(w.args[i], s);
     } else {
-      opens = opens && (literal_hole(w.args[i]) || !holds_open_part(w.args[i]));
+      opens = opens && (literal_hole(w.args[i]) || !open_part(w.args[i], s));
     }
   }
   let args: typeinfo.Type[] = [];
   for i in 0..h.args.len() {
-    if (unbound_enum_argument(h.args[i]) && settled_type(w.args[i]) && (opens || literal_hole(holes.args[i]))) {
+    if (open_part(h.args[i], s) && given_part(w.args[i], s) && (opens || literal_hole(holes.args[i]))) {
       args = args.append(w.args[i]);
     } else {
       args = args.append(h.args[i]);

@@ -1508,6 +1508,26 @@ func TestStoreFixesTheLiteralPartOfALocal(t *testing.T) {
 	}
 }
 
+// A use gives an open part of a struct local its type while another open
+// part, such as the `Option` of `b: None`, stays open (#20476).
+func TestUseGivesOneOpenPartWhileAnotherStaysOpen(t *testing.T) {
+	for _, src := range []string{
+		`let p = Pair { a: None, b: None }; print(p.first("s")); let q: Option[i64] = p.b;`,
+		`let p = Pair { a: None, b: None }; let q: Option[i64] = p.b; print(p.first("s"));`,
+		`let p = Pair { a: None, b: None }; print(p.first("s"));`,
+		`let n: i64 = 5; let p = Pair { a: None, b: None }; print(p.first("s")); p = Pair { a: Some("t"), b: Some(n) };`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	src := `let p = Pair { a: None, b: None }; print(p.first("s")); print(p.first(5)); let q: Option[i64] = p.b;`
+	err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }")
+	if want := `argument 1 to "first": expected string, got i32`; err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "E040") {
+		t.Errorf("%s: want only %q, got: %v", src, want, err)
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

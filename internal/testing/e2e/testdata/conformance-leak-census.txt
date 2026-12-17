@@ -201,6 +201,7 @@ a_typed_argument_of_a_caller_type_parameter_beside_a_struct_literal 0
 a_typed_composite_argument_decides_beside_a_literal  0
 a_typed_store_settles_an_open_local                  0
 a_typed_use_of_one_part_waits_for_the_open_part 0
+a_use_gives_one_open_part_while_another_stays_open 0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0

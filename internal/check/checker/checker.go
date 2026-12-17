@@ -6139,6 +6139,7 @@ type checker struct {
 	// that leave a type argument open.
 	openStoredLits    map[*ast.Var][]openLit
 	openJoinParts     map[*ast.Var][]openJoinPart
+	openRecvCalls     map[*ast.Var][]*ast.Call
 	openStores        map[*ast.Var][]openStore
 	letJoins          map[*ast.Ident]bool
 	openUsePassedOver bool
@@ -15289,6 +15290,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if openPartsRecv {
 					// The call takes each literal part of the receiver once a use fixes it.
 					c.followLitReceiver(n, n.Args[0])
+					c.followOpenReceiver(n, n.Args[0])
 				}
 				c.followLitArgs(n, genericFn, recvIsArg0, sub)
 				return result

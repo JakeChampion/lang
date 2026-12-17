@@ -126,6 +126,77 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 	return t, true
 }
 
+// fillGivenParts is fillOpenEnums, where an open part of t that hint gives
+// no type, such as the bare `Option` of `None`, stays open.
+func (c *checker) fillGivenParts(t, hint ast.Type) (ast.Type, bool) {
+	if !c.holdsOpenEnum(t) {
+		return c.fillOpenEnums(t, hint)
+	}
+	if hint == nil {
+		return t, true
+	}
+	switch x := t.(type) {
+	case ast.UnboundType:
+		if c.holdsOpenEnum(hint) {
+			return t, true
+		}
+		return hint, true
+	case ast.EnumType:
+		h, ok := hint.(ast.EnumType)
+		if !ok || h.Name != x.Name {
+			return t, false
+		}
+		if len(x.Args) == 0 {
+			if len(h.Args) == 0 || c.holdsOpenEnum(h) {
+				return t, true
+			}
+			return h, true
+		}
+		args, ok := c.fillGivenArgs(x.Args, h.Args)
+		return ast.EnumType{Name: x.Name, Args: args}, ok
+	case ast.StructType:
+		h, ok := hint.(ast.StructType)
+		if !ok || h.Name != x.Name {
+			return t, false
+		}
+		if len(x.Args) == 0 {
+			return c.fillOpenEnums(t, hint)
+		}
+		args, ok := c.fillGivenArgs(x.Args, h.Args)
+		return ast.StructType{Name: x.Name, Args: args}, ok
+	case ast.ArrayType:
+		h, ok := hint.(ast.ArrayType)
+		if !ok {
+			return t, false
+		}
+		elem, ok := c.fillGivenParts(x.Elem, h.Elem)
+		return ast.ArrayType{Elem: elem}, ok
+	case ast.TupleType:
+		h, ok := hint.(ast.TupleType)
+		if !ok {
+			return t, false
+		}
+		elems, ok := c.fillGivenArgs(x.Elems, h.Elems)
+		return ast.TupleType{Elems: elems}, ok
+	}
+	return c.fillOpenEnums(t, hint)
+}
+
+func (c *checker) fillGivenArgs(ts, hints []ast.Type) ([]ast.Type, bool) {
+	if len(ts) != len(hints) {
+		return ts, false
+	}
+	out := make([]ast.Type, len(ts))
+	for i := range ts {
+		filled, ok := c.fillGivenParts(ts[i], hints[i])
+		if !ok {
+			return ts, false
+		}
+		out[i] = filled
+	}
+	return out, true
+}
+
 func (c *checker) beginOpenEnumLocal(decl *ast.Var, s *scope) {
 	if !c.holdsOpenEnum(decl.Type) {
 		return
@@ -150,8 +221,17 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	if c.litDefaulting && c.openGenericCalls[decl] != nil && !c.typedJoinLocals[decl] {
 		return
 	}
-	filled, ok := c.fillOpenEnums(decl.Type, hint)
-	if !ok || c.holdsOpenEnum(filled) || c.namesForeignParam(filled) {
+	filled, ok := c.fillGivenParts(decl.Type, hint)
+	if !ok || c.namesForeignParam(filled) {
+		return
+	}
+	if c.holdsOpenEnum(filled) {
+		// The parts that hint gives keep their types. The other parts stay open.
+		decl.Type = filled
+		c.info.VarTypes[decl] = filled
+		s.set(decl.Name, filled)
+		c.settleNumeric(decl.Init, filled)
+		c.retargetOpenReceivers(decl)
 		return
 	}
 	delete(c.openEnumLocals, decl)
@@ -168,6 +248,36 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 		c.fixJoinedPart(jp, typeAt(filled, jp.rest))
 	}
 	delete(c.openJoinParts, decl)
+	c.retargetOpenReceivers(decl)
+	delete(c.openRecvCalls, decl)
+}
+
+// followOpenReceiver keeps the method call on the open local that recv
+// reads, so that the call takes the parts that a later use gives the local.
+func (c *checker) followOpenReceiver(call *ast.Call, recv ast.Expr) {
+	id, ok := recv.(*ast.Ident)
+	if !ok {
+		return
+	}
+	decl := c.litCompositeReads[id]
+	if c.openEnumLocals[decl] == nil {
+		return
+	}
+	if c.openRecvCalls == nil {
+		c.openRecvCalls = map[*ast.Var][]*ast.Call{}
+	}
+	c.openRecvCalls[decl] = append(c.openRecvCalls[decl], call)
+}
+
+func (c *checker) retargetOpenReceivers(decl *ast.Var) {
+	for _, call := range c.openRecvCalls[decl] {
+		switch t := decl.Type.(type) {
+		case ast.StructType:
+			c.retargetReceiver(call, t, t.Args)
+		case ast.EnumType:
+			c.retargetReceiver(call, t, t.Args)
+		}
+	}
 }
 
 // markLetJoins marks each local that the value of a `let` places in a join:
@@ -407,6 +517,7 @@ func (c *checker) finishOpenEnumLocals() {
 	c.openReceiverCalls = nil
 	c.openStoredLits = nil
 	c.openJoinParts = nil
+	c.openRecvCalls = nil
 	c.openStores = nil
 	c.openUsePassedOver = false
 }
