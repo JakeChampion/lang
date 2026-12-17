@@ -6055,6 +6055,9 @@ type checker struct {
 	numericCasts map[ast.Expr]*ast.CastExpr
 	// armRewrites replaces a branch of a value if or match.
 	armRewrites map[ast.Expr]ast.Expr
+	// branchValue is true when settleNumeric settles a branch of a value if
+	// or match. The integer literal locals in its parts read as floats.
+	branchValue bool
 	// armJoins is the type that the branches of a value if or match agree on.
 	armJoins map[ast.Expr]ast.Type
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
@@ -15215,7 +15218,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
 				c.unifyOutsideHints(ft.Result, callExpected, sub)
 			} else if callExpected != nil && sub != nil {
+				before := maps.Clone(sub)
 				c.unifyType(ft.Result, callExpected, sub)
+				c.keepIntegerLocalParts(genericFn, n, before, sub)
 			}
 			c.checkOpenedArgs(n, ft, genericFn, sub, opened, recvIsArg0)
 			tpSet := make(map[string]bool, len(genericFn.TypeParams))
@@ -16668,12 +16673,38 @@ func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	for i, tp := range fn.TypeParams {
 		sub[tp] = call.TypeArgs[i]
 	}
+	before := maps.Clone(sub)
 	refineParamSubFromDest(fn.ReturnType, dst, sub)
+	c.keepIntegerLocalParts(fn, call, before, sub)
 	for i, tp := range fn.TypeParams {
 		if v, ok := sub[tp]; ok {
 			call.TypeArgs[i] = v
 		}
 	}
+}
+
+// keepIntegerLocalParts undoes each binding that the destination of call
+// made a float where an integer local in an argument gives an integer.
+func (c *checker) keepIntegerLocalParts(fn *ast.FuncDecl, call *ast.Call, before, sub map[string]ast.Type) {
+	for tp, was := range before {
+		if now := sub[tp]; intPartToFloat(was, now) && !c.openCompositeTypeArg(fn, call, tp, was, now) {
+			sub[tp] = was
+		}
+	}
+}
+
+// intPartToFloat is true when want has a float where have has an integer.
+func intPartToFloat(have, want ast.Type) bool {
+	paths, ok := numberPartPaths(have, want, nil)
+	if !ok {
+		return false
+	}
+	for _, path := range paths {
+		if _, ints := typeAt(have, path).(ast.NumberType); ints && isFloat(typeAt(want, path)) {
+			return true
+		}
+	}
+	return false
 }
 
 func refineParamSubFromDest(src, dst ast.Type, sub map[string]ast.Type) {
@@ -17064,6 +17095,8 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
+	branch := c.branchValue
+	c.branchValue = false
 	c.settleOpenLeaves(e, hint)
 	c.settleOpenBinders(e, hint)
 	c.settleLitRead(e, hint)
@@ -17076,6 +17109,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 		}
 		c.numericCasts[e] = &ast.CastExpr{P: e.Pos(), Inner: e, Target: hint, InnerType: from}
+		return
+	}
+	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && !branch && c.readsIntLitLocal(e) && !c.armReadsIntLitLocal(e) {
+		// An integer local stays an integer. Only a branch reads it as a float.
 		return
 	}
 	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && c.armReadsIntLitLocal(e) {
@@ -17192,7 +17229,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		case *ast.TupleLit:
 			if len(tl.Elems) == len(hn.Elems) {
 				for i, el := range tl.Elems {
-					c.settleArm(el, hn.Elems[i])
+					c.settlePart(el, hn.Elems[i], branch)
 				}
 			}
 		case *ast.Call:
@@ -17282,10 +17319,20 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		for i, a := range call.Args {
 			if i < len(construction.Payloads) {
-				c.settleArm(a, construction.Payloads[i])
+				c.settlePart(a, construction.Payloads[i], branch)
 			}
 		}
 	}
+}
+
+// settlePart settles a part of a tuple literal or a variant call. A part of
+// a branch is a branch too.
+func (c *checker) settlePart(e ast.Expr, hint ast.Type, branch bool) {
+	if branch {
+		c.settleArm(e, hint)
+		return
+	}
+	c.settleNumeric(e, hint)
 }
 
 func (c *checker) settleInt(e ast.Expr, hn ast.NumberType) {

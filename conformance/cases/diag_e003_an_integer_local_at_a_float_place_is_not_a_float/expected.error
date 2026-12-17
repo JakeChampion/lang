@@ -1,0 +1,5 @@
+main.fern:11:3: error[E003]: variable "o": expected Option[f64], got Option[i32]
+main.fern:12:12: error[E038]: argument 1 to "take": expected Option[f64], got Option[i32]
+main.fern:13:3: error[E003]: variable "s": expected Option[f64], got Option[i32]
+main.fern:14:3: error[E003]: variable "t": expected (f64, i32), got (i32, i32)
+main.fern:15:3: error[E003]: variable "q": expected Option[f64], got Option[i32]

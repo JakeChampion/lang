@@ -3416,6 +3416,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 			return
 		}
 	}
+	c.branchValue = true
 	c.settleNumeric(e, hint)
 }
 

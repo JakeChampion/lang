@@ -1,0 +1,19 @@
+// An integer local does not become a float at a typed place. Only a value
+// branch reads it as a float.
+function idt[T](t: T): T {
+  return t;
+}
+
+function take(o: Option[f64]): void {}
+
+function main(): i32 {
+  let z = 2;
+  let o: Option[f64] = Some(z);
+  take(Some(z));
+  let s: Option[f64] = Some(z + 1);
+  let t: (f64, i32) = (z, 1);
+  let q: Option[f64] = idt(Some(z));
+  let p = if (true) { (z, 1) } else { (2.5, 2) };
+  print(p.0);
+  return 0;
+}

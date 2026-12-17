@@ -1243,3 +1243,34 @@ func TestMatchOnAPartOfALiteralLocalFollowsItsUse(t *testing.T) {
 		})
 	}
 }
+
+// An integer local at a float place outside a branch stays an integer, so
+// the place gives E003 or E038. A value branch reads it as a float (#20061).
+func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
+	const pre = "function idt[T](t: T): T { return t; }\nfunction take(o: Option[f64]): void { }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"payload", "let z = 2; let o: Option[f64] = Some(z);", "E003"},
+		{"payload argument", "let z = 2; take(Some(z));", "E038"},
+		{"error payload", "let z = 2; let r: Result[f64, string] = Ok(z);", "E003"},
+		{"tuple element", "let z = 2; let t: (f64, i32) = (z, 1);", "E003"},
+		{"sum in a tuple element", "let z = 2; let t: (f64, i32) = (z + 1, 1);", "E003"},
+		{"sum", "let z = 2; let a: f64 = z + 1;", "E003"},
+		{"negated payload", "let z = 2; let o: Option[f64] = Some(-z);", "E003"},
+		{"payload through a generic call", "let z = 2; let o: Option[f64] = idt(Some(z));", "E003"},
+		{"payload argument through a generic call", "let z = 2; take(idt(Some(z)));", "E038"},
+		{"store of a payload through a generic call", "let o = Some(1.5); let z = 2; o = idt(Some(z));", "E003"},
+		{"later typed use is not refused", "let z = 2; let o: Option[f64] = Some(z); let w: u8 = z;", "E003"},
+		{"literal payload through a generic call", "let o: Option[f64] = idt(Some(2)); let t: (f64, i32) = idt((2, 3));", ""},
+		{"tuple branch", "let n = 2; let p = if (true) { (n, 1) } else { (2.5, 2) }; print(p.0);", ""},
+		{"payload branch", "let v = 2; let o = if (true) { Some(v) } else { Some(2.5) };", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
