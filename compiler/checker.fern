@@ -4298,14 +4298,14 @@ function (s: Scope) lookup_method(name: string, recv_type: string): Option[Metho
 // 0 for an array and 1 for a view.
 function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32): MethodSig[] {
   let none: MethodSig[] = [];
-  if (util.index_of_sub(field, ".") >= 0) {
+  if (__memchr(field, 46, 0) >= 0) {
     return none;
   }
   let cands: MethodSig[] = [];
   let i = s.methods.simple.chain(field);
   while (i >= 0) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() == 0 && last_name_segment(m.name) == field && s.inherent_receives(i, recv_type, view)) {
+    if (m.impl_trait.len() == 0 && last_segment_is(m.name, field) && s.inherent_receives(i, recv_type, view)) {
       cands = cands.append(m);
     }
     i = s.methods.simple.next[i];
@@ -23244,6 +23244,16 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
     }
   }
   return out;
+}
+
+// Whether `field`, which holds no ".", is the segment of `name` after its last ".".
+function last_segment_is(name: string, field: string): boolean {
+  let n = name.len();
+  let k = field.len();
+  if (n == k) {
+    return name == field;
+  }
+  return n > k && name[n - k - 1] == b'.' && name.ends_with(field);
 }
 
 function last_name_segment(name: string): string {
