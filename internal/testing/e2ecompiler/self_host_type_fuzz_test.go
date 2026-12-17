@@ -12,7 +12,7 @@ import (
 
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
-// Each case is a gap that the type fuzz of #20525 or #20529 found. Both checkers give
+// Each case is a gap that #20525, #20529 or #20531 found. Both checkers give
 // the same findings, and want lists them.
 var typeFuzzCases = []struct {
 	name string
@@ -69,6 +69,22 @@ var typeFuzzCases = []struct {
 		nil},
 	{"map-annotation-wider-than-the-first-entry", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, i64] = Map { 1: 2, 3: 4294967296 }; return m.len(); }\n",
 		nil},
+	{"map-int-literal-first-in-a-float-column", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, f64] = Map { 1: 2, 3: 4.5 }; return m.len(); }\n",
+		nil},
+	{"map-later-entry-past-its-place", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, i64] = Map { 1: 2, 3: 4.5 }; return m.len(); }\n",
+		[]string{"2:62 E045 map value type f64, expected i64"}},
+	{"map-later-entry-past-a-parameter", "import \"core/map\";\nfunction t(m: Map[i64, i64]): i32 { return m.len(); }\nfunction main(): i32 { return t(Map { 1: 2, 3: 4.5 }); }\n",
+		[]string{"3:48 E045 map value type f64, expected i64"}},
+	{"map-later-entry-past-a-field", "import \"core/map\";\nstruct S { m: Map[i64, i64] }\nfunction main(): i32 { let s = S { m: Map { 1: 2, 3: 4.5 } }; return s.m.len(); }\n",
+		[]string{"3:54 E045 map value type f64, expected i64"}},
+	{"map-later-entry-past-an-assignment", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, i64] = Map { 1: 2 }; m = Map { 1: 2, 3: 4.5 }; return m.len(); }\n",
+		[]string{"2:80 E045 map value type f64, expected i64"}},
+	{"map-later-entry-past-the-return-type", "import \"core/map\";\nfunction f(): Map[i64, i64] { return Map { 1: 2, 3: 4.5 }; }\nfunction main(): i32 { return f().len(); }\n",
+		[]string{"2:53 E045 map value type f64, expected i64"}},
+	{"map-wide-entry-of-a-field", "import \"core/map\";\nstruct S { m: Map[i64, i64] }\nfunction main(): i32 { let s = S { m: Map { 1: 2, 3: 4294967296 } }; return s.m.len(); }\n",
+		nil},
+	{"map-first-entry-past-its-place", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = Map { \"a\": \"x\", \"b\": 1 }; return m.len(); }\n",
+		[]string{"2:24 E003 variable \"m\": expected Map[string, i32], got Map[string, string]", "2:71 E045 map value type i32, expected string"}},
 	{"import-of-the-empty-path", "import \"\";\nfunction main(): i32 { return 0; }\n",
 		[]string{"1:1 E086 cannot resolve import \"\": not found"}},
 	{"string-for-a-str-payload", "enum M { T(str), U }\nfunction main(): i32 { let t: string = \"a\" + \"b\"; let m = M.T(t); return 0; }\n",
