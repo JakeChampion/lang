@@ -653,3 +653,14 @@ func TestSelfHostNamedFunctionTypeParameterAllFindings(t *testing.T) {
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
+
+// A cast chain one link past the nesting limit. Each cast counts one link, and
+// the end of the postfix chain before the casts counts one more.
+func TestSelfHostCastChainPastNestLimitAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 { return 0" + strings.Repeat(" as i32", 4989) + "; }\n",
+		"function f(): i32 { return 0; }\nfunction main(): i32 { return f()" + strings.Repeat(" as i32", 4988) + "; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}

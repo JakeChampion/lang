@@ -2404,7 +2404,9 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
   let path_sep_line = 0;
   let path_sep_col = 0;
   for links in 1..MAX_NEST_DEPTH + 2 {
-    if (p.too_deep_by(links)) {
+    // A cast also counts the end of the postfix chain before it, as in Go.
+    let units = if (p.peek_keyword() == "as") { links + 1 } else { links };
+    if (p.too_deep_by(units)) {
       return (fault_expr(p.tables, nest_fault(), p.peek_line(), p.peek_col()), p.bail());
     }
     let pk = p.peek_punct();
