@@ -499,10 +499,19 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
   let seen = util.name_index([]);
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
+      if (e.layout != semrecords.layout_variant()) {
+        continue;
+      }
       for v in e.variants {
+        if (!semsource.shares_word(v)) {
+          continue;
+        }
         let shape = irtables.variant_shape(ssasem.type_key(e.ty), v.name);
+        if (seen.has(shape)) {
+          continue;
+        }
         let at = irtables.shape_index(structs, shape);
-        if (e.layout != semrecords.layout_variant() || !semsource.shares_word(v) || seen.has(shape) || at < 0) {
+        if (at < 0) {
           continue;
         }
         seen = seen.added(shape);
