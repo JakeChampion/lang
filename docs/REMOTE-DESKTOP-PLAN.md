@@ -279,8 +279,10 @@ Mac comes first, because CI can test it today.
    host with no secret. When the host refuses the kept key, the app pairs
    again if it has a secret. When the host does not have the key of the
    invite, the app ends the connection before the pairing is complete.
-   The emulator lane checks the three starts. No run on a phone is on
-   record.
+   When the link to the host ends in the middle of a session, the app
+   connects again, six times at most (`examples/remote/android/again.fern`).
+   The emulator lane checks the three starts and a host that stops and
+   starts again. No run on a phone is on record.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
    maps a touch to the pointer and the primary button, and a key to its
    USB HID usage. Two fingers scroll or click the secondary button, and

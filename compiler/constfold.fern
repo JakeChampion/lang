@@ -219,7 +219,7 @@ pub function fold_module(mod: parser.Module): parser.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: fold_block(mod.funcs[i].body) });
   }
-  return parser.Module { ...mod, funcs: funcs, top_stmts: fold_block(mod.top_stmts) };
+  return parser.Module { ...mod, funcs: funcs };
 }
 
 pub function prune_literal_branches(mod: parser.Module): parser.Module {
@@ -227,7 +227,7 @@ pub function prune_literal_branches(mod: parser.Module): parser.Module {
   for fd in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body) });
   }
-  return parser.Module { ...mod, funcs: funcs, top_stmts: prune_block(mod.top_stmts) };
+  return parser.Module { ...mod, funcs: funcs };
 }
 
 function prune_block(body: ast.Stmt[]): ast.Stmt[] {
@@ -327,11 +327,7 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  if (!astwalk.names_any(mod.top_stmts, named)) {
-    return parser.Module { ...mod, funcs: funcs };
-  }
-  let (tops, a3) = astwalk.map_stmts_where(mod.top_stmts, acc, to_keep_stmt, to_expr, to_applies);
-  return parser.Module { ...mod, funcs: funcs, top_stmts: tops };
+  return parser.Module { ...mod, funcs: funcs };
 }
 
 // The bytes of a word on the ISA `arch`.
@@ -387,7 +383,7 @@ pub function elide_asserts(mod: parser.Module): parser.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: astwalk.splice_stmts_with_lambda(mod.funcs[i].body, drop_assert, elided_lambda_captures) });
   }
-  return parser.Module { ...mod, funcs: funcs, top_stmts: astwalk.splice_stmts_with_lambda(mod.top_stmts, drop_assert, elided_lambda_captures) };
+  return parser.Module { ...mod, funcs: funcs };
 }
 
 function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {

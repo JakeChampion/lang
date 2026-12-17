@@ -15,6 +15,11 @@ function roundtrip_verbatim(src: string): parser.Module {
   return parser.parse_module_verbatim(lexer.tokenize(printer.print_module(mod))).pmod;
 }
 
+// The source of a module whose main has the body stmts.
+function in_main(stmts: string): string {
+  return "function main(): i32 { " + stmts + " }";
+}
+
 function roundtrip_module(src: string): parser.Module {
   let toks = lexer.tokenize(src);
   let mod = parser.parse_module(toks);
@@ -46,14 +51,14 @@ function main(): i32 {
 }
 
 function check_expressions_and_control_flow(): test.TestOutcome {
-  let toks1 = lexer.tokenize("let a = 1 + 2 * 3; return a;");
+  let toks1 = lexer.tokenize(in_main("let a = 1 + 2 * 3; return a;"));
   let mod1 = parser.parse_module(toks1);
   let s1 = printer.print_module(mod1);
   let rt1 = parser.parse_module(lexer.tokenize(s1));
-  if (rt1.top_stmts.len() != 2) {
-    return test.fail("rt1.top_stmts.len() != 2");
+  if (rt1.funcs[0].body.len() != 2) {
+    return test.fail("rt1.funcs[0].body.len() != 2");
   }
-  match (rt1.top_stmts[0]) {
+  match (rt1.funcs[0].body[0]) {
     ast.StmtVar(v) => {
       if (v.name != "a") {
         return test.fail("v.name != \"a\"");
@@ -70,7 +75,7 @@ function check_expressions_and_control_flow(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt1.top_stmts[0]");
+      return test.fail("unexpected variant of rt1.funcs[0].body[0]");
     }
   }
 
@@ -93,11 +98,11 @@ function check_expressions_and_control_flow(): test.TestOutcome {
   }
 
   let src3 = "let x = 5; if (x < 10) { x = x + 1; } else { x = 0; } return x;";
-  let rt3 = roundtrip_module(src3);
-  if (rt3.top_stmts.len() != 3) {
-    return test.fail("rt3.top_stmts.len() != 3");
+  let rt3 = roundtrip_module(in_main(src3));
+  if (rt3.funcs[0].body.len() != 3) {
+    return test.fail("rt3.funcs[0].body.len() != 3");
   }
-  match (rt3.top_stmts[1]) {
+  match (rt3.funcs[0].body[1]) {
     ast.StmtIf(ifs) => {
       if (ifs.then_body.len() != 1) {
         return test.fail("ifs.then_body.len() != 1");
@@ -107,16 +112,16 @@ function check_expressions_and_control_flow(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt3.top_stmts[1]");
+      return test.fail("unexpected variant of rt3.funcs[0].body[1]");
     }
   }
 
   let src4 = "let a = [3, 5, 7]; let i = 0; let s = 0; while (i < a.len()) { s = s + a[i]; i = i + 1; } return s;";
-  let rt4 = roundtrip_module(src4);
-  if (rt4.top_stmts.len() != 5) {
-    return test.fail("rt4.top_stmts.len() != 5");
+  let rt4 = roundtrip_module(in_main(src4));
+  if (rt4.funcs[0].body.len() != 5) {
+    return test.fail("rt4.funcs[0].body.len() != 5");
   }
-  match (rt4.top_stmts[0]) {
+  match (rt4.funcs[0].body[0]) {
     ast.StmtVar(v) => {
       match (v.init) {
         ast.ExprArray(a) => {
@@ -130,17 +135,17 @@ function check_expressions_and_control_flow(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt4.top_stmts[0]");
+      return test.fail("unexpected variant of rt4.funcs[0].body[0]");
     }
   }
-  match (rt4.top_stmts[3]) {
+  match (rt4.funcs[0].body[3]) {
     ast.StmtWhile(w) => {
       if (w.body.len() != 2) {
         return test.fail("w.body.len() != 2");
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt4.top_stmts[3]");
+      return test.fail("unexpected variant of rt4.funcs[0].body[3]");
     }
   }
 
@@ -149,8 +154,8 @@ function check_expressions_and_control_flow(): test.TestOutcome {
 
 function check_string_and_slice_literals(): test.TestOutcome {
   let src5 = "let s = \"hello\\nworld\"; return 0;";
-  let rt5 = roundtrip_module(src5);
-  match (rt5.top_stmts[0]) {
+  let rt5 = roundtrip_module(in_main(src5));
+  match (rt5.funcs[0].body[0]) {
     ast.StmtVar(v) => {
       match (v.init) {
         ast.ExprString(_) => {},
@@ -160,13 +165,13 @@ function check_string_and_slice_literals(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt5.top_stmts[0]");
+      return test.fail("unexpected variant of rt5.funcs[0].body[0]");
     }
   }
 
   let src6 = "let s = \"hello\"; let t = s[1:4]; return 0;";
-  let rt6 = roundtrip_module(src6);
-  match (rt6.top_stmts[1]) {
+  let rt6 = roundtrip_module(in_main(src6));
+  match (rt6.funcs[0].body[1]) {
     ast.StmtVar(v) => {
       match (v.init) {
         ast.ExprSlice(_) => {},
@@ -176,7 +181,7 @@ function check_string_and_slice_literals(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt6.top_stmts[1]");
+      return test.fail("unexpected variant of rt6.funcs[0].body[1]");
     }
   }
 
@@ -225,11 +230,11 @@ function check_structs(): test.TestOutcome {
 
 function check_match_statements(): test.TestOutcome {
   let src9 = "let x = 0; match (x) { Foo(f) => { return 1; }, _ => { return 0; } }";
-  let rt9 = roundtrip_module(src9);
-  if (rt9.top_stmts.len() != 2) {
-    return test.fail("rt9.top_stmts.len() != 2");
+  let rt9 = roundtrip_module(in_main(src9));
+  if (rt9.funcs[0].body.len() != 2) {
+    return test.fail("rt9.funcs[0].body.len() != 2");
   }
-  match (rt9.top_stmts[1]) {
+  match (rt9.funcs[0].body[1]) {
     ast.StmtMatch(m) => {
       if (m.arms.len() != 2) {
         return test.fail("m.arms.len() != 2");
@@ -249,7 +254,7 @@ function check_match_statements(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rt9.top_stmts[1]");
+      return test.fail("unexpected variant of rt9.funcs[0].body[1]");
     }
   }
 
@@ -258,25 +263,25 @@ function check_match_statements(): test.TestOutcome {
 
 function check_annotations_and_receivers(): test.TestOutcome {
   let srcA = "let n: i32 = 7; let sh: Shape = c; return n;";
-  let rtA = roundtrip_module(srcA);
-  match (rtA.top_stmts[0]) {
+  let rtA = roundtrip_module(in_main(srcA));
+  match (rtA.funcs[0].body[0]) {
     ast.StmtVar(v) => {
       if (v.type_name != "i32") {
         return test.fail("v.type_name != \"i32\"");
       }
     },
     _ => {
-      return test.fail("unexpected variant of rtA.top_stmts[0]");
+      return test.fail("unexpected variant of rtA.funcs[0].body[0]");
     }
   }
-  match (rtA.top_stmts[1]) {
+  match (rtA.funcs[0].body[1]) {
     ast.StmtVar(v) => {
       if (v.type_name != "Shape") {
         return test.fail("v.type_name != \"Shape\"");
       }
     },
     _ => {
-      return test.fail("unexpected variant of rtA.top_stmts[1]");
+      return test.fail("unexpected variant of rtA.funcs[0].body[1]");
     }
   }
 
@@ -322,11 +327,11 @@ function check_imports(): test.TestOutcome {
 
 function check_loops_and_tuples(): test.TestOutcome {
   let srcD = "for n in [1, 2, 3] { if (n == 2) { break; } if (n == 1) { continue; } }";
-  let rtD = roundtrip_module(srcD);
-  if (rtD.top_stmts.len() != 1) {
-    return test.fail("rtD.top_stmts.len() != 1");
+  let rtD = roundtrip_module(in_main(srcD));
+  if (rtD.funcs[0].body.len() != 1) {
+    return test.fail("rtD.funcs[0].body.len() != 1");
   }
-  match (rtD.top_stmts[0]) {
+  match (rtD.funcs[0].body[0]) {
     ast.StmtFor(f) => {
       if (f.var_name != "n") {
         return test.fail("f.var_name != \"n\"");
@@ -362,16 +367,16 @@ function check_loops_and_tuples(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rtD.top_stmts[0]");
+      return test.fail("unexpected variant of rtD.funcs[0].body[0]");
     }
   }
 
   let srcE = "let t = (10, 20, 30); let x = t.0; return x;";
-  let rtE = roundtrip_module(srcE);
-  if (rtE.top_stmts.len() != 3) {
-    return test.fail("rtE.top_stmts.len() != 3");
+  let rtE = roundtrip_module(in_main(srcE));
+  if (rtE.funcs[0].body.len() != 3) {
+    return test.fail("rtE.funcs[0].body.len() != 3");
   }
-  match (rtE.top_stmts[0]) {
+  match (rtE.funcs[0].body[0]) {
     ast.StmtVar(v) => {
       match (v.init) {
         ast.ExprTuple(t) => {
@@ -385,10 +390,10 @@ function check_loops_and_tuples(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rtE.top_stmts[0]");
+      return test.fail("unexpected variant of rtE.funcs[0].body[0]");
     }
   }
-  match (rtE.top_stmts[1]) {
+  match (rtE.funcs[0].body[1]) {
     ast.StmtVar(v) => {
       match (v.init) {
         ast.ExprFieldAccess(fa) => {
@@ -402,7 +407,7 @@ function check_loops_and_tuples(): test.TestOutcome {
       }
     },
     _ => {
-      return test.fail("unexpected variant of rtE.top_stmts[1]");
+      return test.fail("unexpected variant of rtE.funcs[0].body[1]");
     }
   }
 
@@ -1318,14 +1323,14 @@ function diff_selftest(): test.TestOutcome {
 
 function check_checked_casts(): test.TestOutcome {
   for src in ["let x = value as? u8;", "let x = (value + 1) as? u8;", "let x = (value as i64) as? u32;", "let x = (value as? ByteStream)?;"] {
-    let m = parser.parse_module(lexer.tokenize(src));
+    let m = parser.parse_module(lexer.tokenize(in_main(src)));
     let printed = printer.print_module(m);
     if (!util.contains(printed, " as? ")) {
       return test.fail("!util.contains(printed, \" as? \")");
     }
     let again = parser.parse_module(lexer.tokenize(printed));
-    if (again.top_stmts.len() != 1 || printer.print_module(again) != printed) {
-      return test.fail("again.top_stmts.len() != 1 || printer.print_module(again) != printed");
+    if (again.funcs[0].body.len() != 1 || printer.print_module(again) != printed) {
+      return test.fail("again.funcs[0].body.len() != 1 || printer.print_module(again) != printed");
     }
   }
   return test.pass();

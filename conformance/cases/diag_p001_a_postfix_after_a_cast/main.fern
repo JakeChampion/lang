@@ -1,0 +1,4 @@
+function main(): i32 {
+  let s = 99 as i64.to_string();
+  return 0;
+}

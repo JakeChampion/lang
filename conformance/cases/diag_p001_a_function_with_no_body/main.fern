@@ -1,0 +1,6 @@
+function log(): void;
+
+function main(): i32 {
+  log();
+  return 0;
+}

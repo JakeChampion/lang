@@ -32,7 +32,7 @@ function with_funcs(m: parser.Module, fs: ast.FuncDecl[]): parser.Module {
     funcs: fs,
     structs: m.structs,
     imports: m.imports,
-    top_stmts: m.top_stmts,
+    faults: m.faults,
     enums: m.enums,
     resources: m.resources,
     exports: m.exports,
