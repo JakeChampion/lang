@@ -47771,7 +47771,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -49001,6 +49001,26 @@ function lit_ctor_of_reads(e: ast.Expr, s: Scope): boolean {
     }
   }
   return true;
+}
+
+// lit_tuple_of_reads is true for a tuple literal that reads a local, either
+// as an element or in a nested such tuple. Each other element is a literal
+// or a constructor call that lit_ctor_of_reads takes.
+function lit_tuple_of_reads(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprTuple(t) = e else {
+    return false;
+  };
+  let reads = false;
+  for el in t.elements {
+    if let ast.ExprIdent(_) = el {
+      reads = true;
+    } else if (lit_tuple_of_reads(el, s)) {
+      reads = true;
+    } else if (!literal_only(el) && !lit_ctor_of_reads(el, s)) {
+      return false;
+    }
+  }
+  return reads;
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
@@ -51441,8 +51461,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   if let ast.ExprArray(arr) = e {
     // An open element type, as a generic parameter gives, leaves the join to type an open local.
     let out = if (settled_type(wa.elem)) { st } else { lit_open_join(arr.elements, s, false, st) };
-    // An enum element type checks each element alone, with no join.
-    if (arr.elements.len() > 1 && !union_type(wa.elem) && lit_join_holds_floats(lit_float_join(arr.elements, lit_typed_scope(s, out)), wa.elem)) {
+    if (arr.elements.len() > 1 && lit_join_holds_floats(lit_float_join(arr.elements, lit_typed_scope(s, out)), wa.elem)) {
       out = lit_float_reads(arr.elements, wa.elem, s, out);
     }
     for el in arr.elements {
@@ -53341,7 +53360,41 @@ function lit_branch_float_want(c: ast.ExprCall, vb: ast.ExprLambda, want: typein
   if (is_integer(want) && !is_float(given)) {
     return want;
   }
-  return given;
+  return lit_place_float_parts(given, want);
+}
+
+// lit_place_float_parts is join, the type the branches give, with each float
+// part at the width of the float part of the place type want there.
+function lit_place_float_parts(join: typeinfo.Type, want: typeinfo.Type): typeinfo.Type {
+  if (is_float(join)) {
+    if (is_float(want) && settled_number(want)) {
+      return want;
+    }
+    return join;
+  }
+  if let typeinfo.TypeTuple(j) = join {
+    if let typeinfo.TypeTuple(w) = want {
+      if (j.elements.len() == w.elements.len()) {
+        let out: typeinfo.Type[] = [];
+        for i in 0..j.elements.len() {
+          out = out.append(lit_place_float_parts(j.elements[i], w.elements[i]));
+        }
+        return t_tuple(out);
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(j) = join {
+    if let typeinfo.TypeUnion(w) = want {
+      if (j.name == w.name && j.args.len() == w.args.len()) {
+        let out: typeinfo.Type[] = [];
+        for i in 0..j.args.len() {
+          out = out.append(lit_place_float_parts(j.args[i], w.args[i]));
+        }
+        return t_union_g(j.name, out);
+      }
+    }
+  }
+  return join;
 }
 
 // lit_stored_float_tails gives the float want to each `if let` value that
@@ -53424,7 +53477,7 @@ function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, fwant: typeinfo.T
 }
 
 function lit_float_needed(have: typeinfo.Type, want: typeinfo.Type): boolean {
-  if (is_poly_int(have) && is_float(want)) {
+  if (is_poly_int(have) && (is_float(want) || lit_id(want) >= 0)) {
     return true;
   }
   if let typeinfo.TypeTuple(h) = have {
@@ -53523,12 +53576,42 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   let have = mx_arm_result_type(e, t_unknown("no destination"), lit_typed_scope(s, st));
   if (lit_float_needed(have, want) && !int_literal_tree(e)) {
-    if let Some(rebuilt) = lit_float_enum(e, have, want, s) {
-      return LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(e)), xexprs: st.xexprs.append(rebuilt) };
+    if (lit_float_enum(e, have, lit_float_want(want, st), s).is_some()) {
+      return LitInfer { ...st, rkeys: st.rkeys.append(lit_float_site(e)), rexprs: st.rexprs.append(e), rhaves: st.rhaves.append(have), rwants: st.rwants.append(want), rscopes: st.rscopes.append(s) };
     }
-    return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_site(e)), ftags: st.ftags.append(typeinfo.spelling(want)) };
+    return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_site(e)), fwants: st.fwants.append(want) };
   }
   return st;
+}
+
+// lit_float_want is t with each float group at the width that the group
+// settles to. A group that stays open is an f64.
+function lit_float_want(t: typeinfo.Type, st: LitInfer): typeinfo.Type {
+  let k = lit_id(t);
+  if (k >= 0) {
+    let w = st.width_types[st.width[lit_find(st, k)]];
+    return if (is_float(w) && settled_number(w)) { w } else { typeinfo.t_f64() };
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    let elems: typeinfo.Type[] = [];
+    for el in tt.elements {
+      elems = elems.append(lit_float_want(el, st));
+    }
+    return t_tuple(elems);
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    let args: typeinfo.Type[] = [];
+    for arg in u.args {
+      args = args.append(lit_float_want(arg, st));
+    }
+    return t_union_g(u.name, args);
+  }
+  return t;
+}
+
+// lit_float_read_count is the number of float reads that st holds.
+function lit_float_read_count(st: LitInfer): i32 {
+  return st.fkeys.len() + st.xkeys.len() + st.rkeys.len();
 }
 
 // lit_float_body gives the float want to each value that body yields. It
@@ -53645,7 +53728,7 @@ function lit_float_constructor(c: ast.ExprCall, want: typeinfo.Type, s: Scope, s
   let wants: typeinfo.Type[] = [];
   for p in 0..c.args.len() {
     let pt = variant_pattern_payload_type(s, vname, want, p);
-    if (is_unknown(pt)) {
+    if (is_unknown(pt) && lit_id(pt) < 0) {
       return (st, false);
     }
     wants = wants.append(pt);
@@ -54273,13 +54356,13 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type, float_reads: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
   let st0 = st;
   let (lead, next, any) = lit_join_part(es[0], s, st);
-  let elem = lit_float_parts(lead, floats);
-  st = next;
+  let (elem, linked) = lit_float_parts(lead, floats, next);
+  st = linked;
   let open_lead = direct_open_call(es[0], s);
   for i in 1..es.len() {
     let (part, more, found) = lit_join_part(es[i], s, st);
-    let ty = lit_float_parts(part, floats);
-    st = more;
+    let (ty, linked_part) = lit_float_parts(part, floats, more);
+    st = linked_part;
     if (open_lead) {
       any = any || found;
       open_lead = direct_open_call(es[i], s);
@@ -54316,8 +54399,39 @@ function lit_column_float_reads(es: ast.Expr[], s: Scope, st: LitInfer): (typein
   if (is_unknown(join)) {
     return (join, st, false);
   }
-  let read = lit_float_reads(es, join, s, st);
-  return (join, read, read.fkeys.len() + read.xkeys.len() > st.fkeys.len() + st.xkeys.len());
+  let (groups, grouped) = lit_float_groups(join, st);
+  let read = lit_float_reads(es, groups, s, grouped);
+  return (groups, read, lit_float_read_count(read) > lit_float_read_count(st));
+}
+
+// lit_float_groups is t with each float part a new float group of open
+// width. A float part that a join makes from literals only takes its width
+// from its first typed use, as a float literal local does.
+function lit_float_groups(t: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitInfer) {
+  if (is_float(t)) {
+    let k = st.parent.len();
+    let made = lit_new(st, lit_no_binding());
+    return (lit_marker(k), LitInfer { ...made, width: made.width.with(k, LIT_FLOAT_LITERAL_WIDTH) });
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    let out: typeinfo.Type[] = [];
+    for el in tt.elements {
+      let (g, next) = lit_float_groups(el, st);
+      out = out.append(g);
+      st = next;
+    }
+    return (t_tuple(out), st);
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    let out: typeinfo.Type[] = [];
+    for arg in u.args {
+      let (g, next) = lit_float_groups(arg, st);
+      out = out.append(g);
+      st = next;
+    }
+    return (t_union_g(u.name, out), st);
+  }
+  return (t, st);
 }
 
 // holds_float_part is true when e is a float literal tree, or a tuple or a
@@ -54388,20 +54502,31 @@ function lit_float_reads(elements: ast.Expr[], want: typeinfo.Type, s: Scope, st
   return st;
 }
 
-// lit_float_parts is t with each part that is a float in floats replaced by
-// that float.
-function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type): typeinfo.Type {
+// lit_float_parts is t with each part that is a float group in floats
+// replaced by that group. A float literal part joins the group. An integer
+// local part does not: it reads as a float of the width of the group.
+function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitInfer) {
+  let g = lit_id(floats);
+  if (g >= 0) {
+    let k = lit_id(t);
+    if (k >= 0 && lit_float_group(st, [k])) {
+      st = lit_link(st, [g, k]);
+    }
+    return (floats, st);
+  }
   if (is_float(floats)) {
-    return floats;
+    return (floats, st);
   }
   if let typeinfo.TypeTuple(ft) = floats {
     if let typeinfo.TypeTuple(tt) = t {
       if (tt.elements.len() == ft.elements.len()) {
         let out: typeinfo.Type[] = [];
         for i in 0..tt.elements.len() {
-          out = out.append(lit_float_parts(tt.elements[i], ft.elements[i]));
+          let (part, next) = lit_float_parts(tt.elements[i], ft.elements[i], st);
+          out = out.append(part);
+          st = next;
         }
-        return t_tuple(out);
+        return (t_tuple(out), st);
       }
     }
   }
@@ -54410,13 +54535,15 @@ function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type): typeinfo.Type
       if (tu.name == fu.name && tu.args.len() == fu.args.len()) {
         let out: typeinfo.Type[] = [];
         for i in 0..tu.args.len() {
-          out = out.append(lit_float_parts(tu.args[i], fu.args[i]));
+          let (part, next) = lit_float_parts(tu.args[i], fu.args[i], st);
+          out = out.append(part);
+          st = next;
         }
-        return t_union_g(tu.name, out);
+        return (t_union_g(tu.name, out), st);
       }
     }
   }
-  return t;
+  return (t, st);
 }
 
 // lit_join_part is lit_composite_part for a value of a join. A direct open
@@ -54496,19 +54623,57 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   if (!ok || types.len() == 0) {
     return (none, st, false);
   }
+  let (whole, linked, joined) = lit_link_arms(types, lit_walk_first(lm, st), out);
+  if (!joined) {
+    let (floats, grouped, reads) = lit_branch_float_reads(e, lm.body, bs, s, out);
+    if (!reads) {
+      return (none, st, false);
+    }
+    let read: typeinfo.Type[] = [];
+    for t in types {
+      let (part, next) = lit_float_parts(t, floats, grouped);
+      read = read.append(part);
+      grouped = next;
+    }
+    let (fwhole, flinked, fjoined) = lit_link_arms(read, lit_walk_first(lm, st), grouped);
+    if (!fjoined) {
+      return (none, st, false);
+    }
+    whole = fwhole;
+    linked = flinked;
+  }
+  return (whole, lit_mark_typed_joins(tails, bs, linked), true);
+}
+
+// lit_link_arms links the literal parts of types, the types of the branches
+// of a value form. It is false when two branches do not agree.
+function lit_link_arms(types: typeinfo.Type[], first: i32, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let whole = types[0];
-  let walked = out;
+  let out = st;
   for i in 1..types.len() {
     if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out)) {
-      return (none, st, false);
+      return (whole, st, false);
     }
     out = lit_type_link(whole, types[i], out);
     whole = lit_open_settled(lit_bound_args(whole, types[i]), types[i]);
   }
-  if (lit_free(whole) || lit_local_kind_mixed(types, lit_walk_first(lm, st), walked, out)) {
-    return (none, st, false);
+  if (lit_free(whole) || lit_local_kind_mixed(types, first, st, out)) {
+    return (whole, st, false);
   }
-  return (whole, lit_mark_typed_joins(tails, bs, out), true);
+  return (whole, out, true);
+}
+
+// lit_branch_float_reads gives each branch of the value form e, with the
+// body body, the float groups of the join of its branches to read. It is
+// false when no branch reads one.
+function lit_branch_float_reads(e: ast.Expr, body: ast.Stmt[], bs: Scope, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let join = check_expr(e, lit_typed_scope(s, st));
+  if (type_contains_unknown(join) || !lit_type_has_float(join) || !typeinfo.is_tuple(join) && !union_type(join)) {
+    return (join, st, false);
+  }
+  let (groups, grouped) = lit_float_groups(join, st);
+  let read = lit_float_body(body, groups, bs, grouped);
+  return (groups, read, lit_float_read_count(read) > lit_float_read_count(st));
 }
 
 // lit_local_kind_mixed is true when the link of the branches puts a float
@@ -54930,7 +55095,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
       return (types.append(marked), out, true);
     }
     let local = cur.lookup(sid.name);
-    if (!is_unknown(local) && !lit_free(local) && !union_type(local) || lit_open_entry(local) >= 0) {
+    if (!is_unknown(local) && !lit_free(local) || lit_open_entry(local) >= 0) {
       return (types.append(local), lit_settle_func_value(local, out), true);
     }
     let unit = check_expr(v, cur);
@@ -54951,6 +55116,12 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         if let typeinfo.TypeUnion(_) = rt {
           return (types.append(rt), rst, true);
         }
+      }
+    }
+    if (lit_tuple_of_reads(v, cur)) {
+      let (tt, tst, found) = lit_composite_part(v, cur, out);
+      if (found && !lit_free(tt)) {
+        return (types.append(tt), tst, true);
       }
     }
     return lit_composite_call(v, cur, types, st, out);
@@ -56496,9 +56667,9 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   for site in ok {
     lambdas = lambdas || site.kind == LIT_LAMBDA_RESULT;
   }
-  if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0) {
+  if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0 && st.rkeys.len() == 0) {
     let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
-    return LitRewrite { has_exprs: lambdas, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: st.ftags, pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
+    return LitRewrite { has_exprs: lambdas, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: [], pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
   }
   let call_keys = st.cargs;
   let call_tags = st.ctags;
@@ -56510,12 +56681,24 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     }
   }
   let (ck, ct) = agreed_tags(call_keys, call_tags);
-  let (fk, ft) = agreed_tags(st.fkeys, st.ftags);
+  let ftags: string[] = [];
+  for want in st.fwants {
+    ftags = ftags.append(typeinfo.spelling(lit_float_want(want, st)));
+  }
+  let (fk, ft) = agreed_tags(st.fkeys, ftags);
+  let xkeys = st.xkeys;
+  let xexprs = st.xexprs;
+  for ri in 0..st.rkeys.len() {
+    if let Some(rebuilt) = lit_float_enum(st.rexprs[ri], st.rhaves[ri], lit_float_want(st.rwants[ri], st), st.rscopes[ri]) {
+      xkeys = xkeys.append(st.rkeys[ri]);
+      xexprs = xexprs.append(rebuilt);
+    }
+  }
   let ptypes: typeinfo.Type[] = [];
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || st.xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(st.xkeys), xexprs: st.xexprs };
+  return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(xkeys), xexprs: xexprs };
 }
 
 // The tag of an argument in a float group of open width. Its integer
@@ -57089,7 +57272,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

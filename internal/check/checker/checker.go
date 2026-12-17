@@ -14192,11 +14192,27 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {
+			types := make([]ast.Type, len(n.Elems))
+			var join ast.Type
 			for i := range n.Elems {
-				et := checkElem(n.Elems[i])
-				et = c.maybeCoerceToDyn(eu, &n.Elems[i], et, s)
+				types[i] = c.maybeCoerceToDyn(eu, &n.Elems[i], checkElem(n.Elems[i]), s)
+				if i == 0 {
+					join = types[i]
+				} else if join != nil && types[i] != nil {
+					join = unifyIfArms(join, types[i])
+				}
+			}
+			// The elements join as branches do. Where they agree on a float,
+			// an integer literal local reads as a float.
+			branch := join != nil && joinHoldsFloats(join, eu)
+			for i, el := range n.Elems {
+				et := types[i]
+				if et != nil && !c.assignable(eu, et) && branch {
+					c.settlePart(el, eu, true)
+					et = c.postSettleType(el, et)
+				}
 				if et != nil && !c.assignable(eu, et) {
-					c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, et)
+					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", eu, et)
 				}
 			}
 			n.ElemType = eu
