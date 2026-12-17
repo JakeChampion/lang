@@ -50,7 +50,7 @@ var constAggCases = []struct {
 		198, 1, 1},
 	{"constant-into-container",
 		`struct P { a: i32, b: i32 } function mk(): P { return P { a: 5, b: 9 }; } function main(): i32 { let ps: P[] = []; let i: i32 = 0; while (i < 4) { ps = ps.append(mk()); i = i + 1; } let s: i32 = 0; let j: i32 = 0; while (j < ps.len()) { s = s + ps[j].a + ps[j].b; j = j + 1; } return s % 200; }`,
-		56, 1, 2},
+		56, 1, 1},
 	{"reuse-shape-all-constant",
 		constAggReuseSrc,
 		37, 0, 2},
