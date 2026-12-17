@@ -1,0 +1,51 @@
+import "std/test";
+import "./again";
+
+// A link is lost when a session that was open ends with no message of the
+// host.
+function test_a_lost_link(): test.TestOutcome {
+  let got = again.is_lost(true, false).to_string() + " " + again.is_lost(true, true).to_string() + " " + again.is_lost(false, false).to_string();
+  return test.assert_eq(got, "true false false");
+}
+
+// The first connection starts one second after the loss. No connection
+// starts while one is in progress.
+function test_the_first_connection(): test.TestOutcome {
+  let a = again.lost(5000i64);
+  let got = a.due(5999i64).to_string() + " " + a.due(6000i64).to_string() + " " + a.started().due(60000i64).to_string() + " | " + a.text();
+  return test.assert_eq(got, "false true false | The link is lost. Connection 1 of 6");
+}
+
+// The start of each connection when each one fails, in seconds after the
+// loss. The time between two connections doubles to 8 seconds, and the
+// sixth connection is the last.
+function test_the_time_of_each_connection(): test.TestOutcome {
+  let got = "";
+  let now = 0i64;
+  let state = Some(again.lost(now));
+  while (true) {
+    let Some(a) = state else {
+      break;
+    };
+    now = a.at_ms;
+    got += (now / 1000i64).to_string() + " ";
+    state = a.started().failed(now);
+  }
+  return test.assert_eq(got, "1 3 7 15 23 31 ");
+}
+
+function test_a_failed_connection(): test.TestOutcome {
+  let Some(a) = again.lost(0i64).started().failed(1000i64) else {
+    return test.fail("no second connection");
+  };
+  return test.assert_eq(a.live.to_string() + " " + a.text(), "false The link is lost. Connection 2 of 6");
+}
+
+function main(): i32 {
+  let r = test.new("remote android connects again");
+  r = r.it("a lost link", test_a_lost_link);
+  r = r.it("the first connection", test_the_first_connection);
+  r = r.it("the time of each connection", test_the_time_of_each_connection);
+  r = r.it("a failed connection", test_a_failed_connection);
+  return r.finish();
+}
