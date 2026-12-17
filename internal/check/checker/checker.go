@@ -4219,7 +4219,7 @@ func fromJsonFieldTypes(types []ast.Type) ([]ast.Type, int, bool) {
 			return nil, i, false
 		}
 		switch e.(type) {
-		case ast.SliceType, ast.TupleType, *ast.FuncType:
+		case ast.SliceType, ast.StrType, ast.TupleType, *ast.FuncType:
 			return nil, i, false
 		}
 		out[i] = e

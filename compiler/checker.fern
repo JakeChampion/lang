@@ -41604,7 +41604,7 @@ function derive_import_unloaded(mod: parser.Module, tr: string): boolean {
 }
 
 function fromjson_field_shape(elem: string): boolean {
-  if (elem.len() == 0 || derive.fromjson_container(elem) == "array") {
+  if (elem.len() == 0 || elem == "str" || derive.fromjson_container(elem) == "array") {
     return false;
   }
   if (elem[0] == b'(') {

@@ -1,0 +1,14 @@
+// An Option of a str is not a FromJson field. FromJson decodes an Option of
+// a FromJson type only.
+
+import "std/json";
+
+@derive(json.FromJson)
+struct Person {
+  age: i32,
+  nick: Option[str],
+}
+
+function main(): i32 {
+  return 0;
+}
