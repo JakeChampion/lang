@@ -13268,18 +13268,19 @@ function mx_elem_store(e: ast.Expr, elem: typeinfo.Type): VbStore {
 }
 
 function mx_map_value_store(e: ast.Expr, value: typeinfo.Type): VbStore {
-  let vs = mlit_values(e);
+  let vs = mlit_column(e, 1);
   if (vs.len() > 0 && mlit_is_desugared(e) && mx_unsettled_elements(vs)) {
     return VbStore { t: value, e: vs[0] };
   }
   return VbStore { t: value, e: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }) };
 }
 
-function mlit_values(e: ast.Expr): ast.Expr[] {
+// The keys (k 0) or the values (k 1) of a map literal, in order.
+function mlit_column(e: ast.Expr, k: i32): ast.Expr[] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprFieldAccess(fa) = c.callee {
       if (fa.field == "insert" && c.args.len() == 2) {
-        return mlit_values(fa.obj).append(c.args[1]);
+        return mlit_column(fa.obj, k).append(c.args[k]);
       }
     }
   }
@@ -16010,6 +16011,18 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
         }
       }
     },
+    typeinfo.TypeMap(wm) => {
+      if (!mlit_is_desugared(e)) {
+        return out;
+      }
+      let keys = mlit_column(e, 0);
+      let values = mlit_column(e, 1);
+      for i in 0..keys.len() {
+        out = util.append_diags(out, int_dest_range_diags(keys[i], wm.key, s));
+        out = util.append_diags(out, int_dest_range_diags(values[i], wm.value, s));
+      }
+      return out;
+    },
     _ => {
       return out;
     }
@@ -16342,6 +16355,9 @@ function vb_numeric_recovery(body: ast.Stmt[], want: typeinfo.Type, s: Scope): b
 function vb_settles(body: ast.Stmt[], want: typeinfo.Type, s: Scope): boolean {
   if (body.len() == 0) {
     return false;
+  }
+  if (!mx_branch_yields(body)) {
+    return !parser.is_missing_tail(body[body.len() - 1]);
   }
   let cur = s;
   let i = 0;
@@ -17554,7 +17570,7 @@ function map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.TypeMap, s:
     return out;
   }
   for ii in 0..slots.len() {
-    out = map_arg_diag(c, ii, method, slots[ii], s, out);
+    out = map_arg_diag(c, ii, method, slots[ii], s, dest, out);
   }
   return out;
 }
@@ -17582,7 +17598,9 @@ function map_builtin_arity(method: string): Option[i32] {
   return None;
 }
 
-function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+// A map literal with a Map destination checks its entries there. One with
+// none checks them at the types of its first entry.
+function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.Type, s: Scope, dest: typeinfo.Type, out: util.Diag[]): util.Diag[] {
   let arg = c.args[ii];
   let it = type_at(arg, slot, s);
   let stores = method == "insert";
@@ -17591,6 +17609,15 @@ function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.T
   if (!literal_insert(c) && !is_unknown(slot) && !is_unknown(it)) {
     out = util.append_diags(out, dest_value_diags(arg, slot, s));
     mismatch = !lent && !settles_to(arg, slot, s) && !coercible(it, slot, s);
+  }
+  if (literal_insert(c) && !is_unknown(slot) && !is_unknown(it) && !settles_to(arg, slot, s) && !coercible(it, slot, s)) {
+    let part = if (ii == 0) { "key" } else { "value" };
+    return out.append(dg_at("E045", "map " + part + " type " + type_label(it) + ", expected " + type_label(slot), expr_line(arg), expr_col(arg)));
+  }
+  if (literal_insert(c)) {
+    if let typeinfo.TypeMap(_) = dest {} else {
+      out = util.append_diags(out, int_dest_range_diags(arg, slot, s));
+    }
   }
   if (mismatch) {
     out = out.append(dg_at("E038", "argument " + util.i32_to_string(ii + 1) + " to \"" + method + "\": expected " + type_label(slot) + ", got " + type_label(it) + str_copy_hint(it, slot), expr_line(arg), expr_col(arg)));
@@ -17727,7 +17754,8 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       }
       let receiver_want = receiver_dest(c, mfa, check_expr(mfa.obj, s), dest, s);
       let receiver = type_at(mfa.obj, receiver_want, s);
-      out = util.append_diags(out, dest_call_diags(mfa.obj, receiver_want, s));
+      let receiver_walk = if (literal_insert(c) && mlit_is_desugared(mfa.obj)) { dest } else { receiver_want };
+      out = util.append_diags(out, dest_call_diags(mfa.obj, receiver_walk, s));
       match (receiver) {
         typeinfo.TypeTuple(mtt) => {
           let tdg = tuple_field_diags(mfa.field, mtt, mfa.line, mfa.col);

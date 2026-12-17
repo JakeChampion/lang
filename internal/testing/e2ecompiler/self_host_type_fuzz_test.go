@@ -12,7 +12,7 @@ import (
 
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
-// Each case is a gap that the type fuzz of #20525 found. Both checkers give
+// Each case is a gap that the type fuzz of #20525 or #20529 found. Both checkers give
 // the same findings, and want lists them.
 var typeFuzzCases = []struct {
 	name string
@@ -55,6 +55,28 @@ var typeFuzzCases = []struct {
 	{"cell-literal", "function main(): i32 { let c = Cell[i32] { value: 0 }; return 0; }\n",
 		[]string{"1:32 E099 a Cell cannot be built from a literal: call cell_new to make one"}},
 	{"returned-struct-literal-with-an-empty-array", "struct B[T] { v: T }\nfunction mk(): B[string[]] { return B { v: [] }; }\nfunction main(): i32 { return mk().v.len(); }\n", nil},
+	{"map-key-type", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = Map { \"a\": 1, 3: 2 }; return m.len(); }\n",
+		[]string{"2:64 E045 map key type i32, expected string"}},
+	{"map-value-type", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = Map { \"a\": 1, \"b\": \"x\" }; return m.len(); }\n",
+		[]string{"2:69 E045 map value type string, expected i32"}},
+	{"map-wide-later-value", "import \"core/map\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; return m.len(); }\n",
+		[]string{"2:47 E047 literal 4294967296 does not fit in i32"}},
+	{"map-value-past-its-annotation", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, u8] = Map { \"a\": 1, \"b\": 300 }; return m.len(); }\n",
+		[]string{"2:68 E047 literal 300 does not fit in u8"}},
+	{"map-wide-first-key", "import \"core/map\";\nfunction main(): i32 { let m = Map { 4294967296: 2, 3: 4 }; return m.len(); }\n",
+		nil},
+	{"map-int-literal-in-a-float-column", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, f64] = Map { 1: 2.0, 3: 4 }; return m.len(); }\n",
+		nil},
+	{"map-annotation-wider-than-the-first-entry", "import \"core/map\";\nfunction main(): i32 { let m: Map[i64, i64] = Map { 1: 2, 3: 4294967296 }; return m.len(); }\n",
+		nil},
+	{"import-of-the-empty-path", "import \"\";\nfunction main(): i32 { return 0; }\n",
+		[]string{"1:1 E086 cannot resolve import \"\": not found"}},
+	{"string-for-a-str-payload", "enum M { T(str), U }\nfunction main(): i32 { let t: string = \"a\" + \"b\"; let m = M.T(t); return 0; }\n",
+		nil},
+	{"match-arm-that-returns", "function make(i: i32): Result[u8, string] { return Ok(1); }\nfunction f(i: i32): i32 { let r: u8 = match (make(i)) { Ok(v) => { return (v as i32) + 1; }, Err(_) => 0 }; return r as i32; }\nfunction main(): i32 { return f(1); }\n",
+		nil},
+	{"if-branch-that-returns", "function f(i: i32): i32 { let r: u8 = if (i > 0) { return i; } else { 0 }; return r as i32; }\nfunction main(): i32 { return f(1); }\n",
+		nil},
 }
 
 func TestSelfHostTypeFuzzAgreesWithGo(t *testing.T) {
