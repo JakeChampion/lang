@@ -356,10 +356,9 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
 
 // FERN_RC_CERTIFY=mutate: three mutants of a function the certifier passes.
 // The first loses its middle release, the second its middle retain, and the
-// third does its middle release twice. A retain or a release of a literal is
-// not a candidate. A mutant is refuted when the certifier has a finding on it,
-// weakened when it leaves more values unproved or cannot decide it, and missed
-// when it passes as the function did.
+// third does its middle release twice. A mutant is refuted when the certifier
+// has a finding on it, weakened when it leaves more values unproved or cannot
+// decide it, and missed when it passes as the function did.
 function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccertify.Report): void {
   let outcomes: string[] = [];
   for kind in 0..3 {
@@ -388,13 +387,12 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
   if (kind == 1) {
     want = rcsigs.effect_retain();
   }
-  let lits = literal_values(f);
   let at_block: i32[] = [];
   let at_inst: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for ii in 0..insts.len() {
-      if (counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0])) {
+      if (counting(insts[ii], g, want)) {
         at_block = at_block.append(bi);
         at_inst = at_inst.append(ii);
       }
@@ -420,41 +418,6 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
     }
   }
   return ssa.SFunc { ...f, blocks: f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) };
-}
-
-// The string and aggregate literals of f, and the phis of only them. A retain
-// or a release of a literal does nothing, so a mutant of one changes no run.
-function literal_values(f: ssa.SFunc): i32[] {
-  let lits: i32[] = [];
-  for b in f.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == ssa.STR_LIT || ins.kind_tag == ssa.AGG_LIT) {
-        lits = lits.append(ins.result);
-      }
-    }
-  }
-  let grew = lits.len() > 0;
-  while (grew) {
-    grew = false;
-    for b in f.blocks {
-      for ins in b.insts {
-        if (ins.kind_tag == ssa.PHI && !lits.contains(ins.result) && phi_of_literals(ins, lits)) {
-          lits = lits.append(ins.result);
-          grew = true;
-        }
-      }
-    }
-  }
-  return lits;
-}
-
-function phi_of_literals(ins: ssa.SInst, lits: i32[]): boolean {
-  for a in ins.args {
-    if (a != ins.result && !lits.contains(a)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function counting(ins: ssa.SInst, g: Gate, effect: i32): boolean {
