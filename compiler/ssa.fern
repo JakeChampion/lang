@@ -2635,18 +2635,24 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
-  reg_of = fill_register_gaps(f, reg_of, shape, lo, hi, weight, fl, nregs, nsaved, fixed, sites);
+  let gaps = fill_register_gaps(f, reg_of, shape, lo, hi, weight, fl, nregs, nsaved, fixed, sites);
+  reg_of = gaps.reg_of;
+  sites = gaps.sites;
   if (sites.start.len() == 0 && spilled_mates(reg_of, def_pos, mates.hint)) {
     sites = read_sites(f, at, blk_start);
   }
-  return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, def_blk, def_pos, reg_of, mates), sites, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
+  return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, def_blk, def_pos, reg_of, mates), sites, gaps.live, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
 }
+
+// The liveness that fill_register_gaps finds covers each value still in
+// memory after it, so assign_spill_slots uses it again.
+struct GapFill { reg_of: i32[], sites: ReadSites, live: SpillLive }
 
 // Look for a saved register whose values are dead where the spill is live.
 // Use registers already in the frame so this adds no save or restore.
-function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: boolean[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): i32[] {
+function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: boolean[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): GapFill {
   if (count == 0 || f.blocks.len() < 2) {
-    return reg_of;
+    return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
   let holders: i32[][] = [];
   for _ in 0..count {
@@ -2662,7 +2668,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i
     }
   }
   if (spills.len() == 0) {
-    return reg_of;
+    return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
   let phi = phi_values(f);
   let live = no_spill_live();
@@ -2674,7 +2680,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i
       if (sites.start.len() == 0) {
         sites = read_sites(f, shape.at, shape.blk_start);
       }
-      let values = spills;
+      let values = spilled_values(reg_of, hi);
       for row in holders {
         for h in row {
           values = values.append(h);
@@ -2690,7 +2696,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i
       }
     }
   }
-  return reg_of;
+  return GapFill { reg_of: reg_of, sites: sites, live: live };
 }
 
 function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: boolean[]): boolean {
@@ -4297,7 +4303,7 @@ function take_pair(t: PairSlots, p: i32, end: i32, v: i32): PairSlots {
   return t;
 }
 
-function assign_spill_slots(f: SFunc, shape: SlotShape, lo: i32[], hi: i32[], reg_of: i32[], hints: SlotHints, given: ReadSites, costs: SpillCosts): i32[] {
+function assign_spill_slots(f: SFunc, shape: SlotShape, lo: i32[], hi: i32[], reg_of: i32[], hints: SlotHints, given: ReadSites, known: SpillLive, costs: SpillCosts): i32[] {
   let def_pos = shape.def_pos;
   let from = spill_starts(lo, def_pos);
   let wanted_by = mates_wanted(hi, reg_of, hints.hint);
@@ -4307,7 +4313,7 @@ function assign_spill_slots(f: SFunc, shape: SlotShape, lo: i32[], hi: i32[], re
   let occupants: i32[][] = [];
   let sites = given;
   let built = given.start.len() > 0;
-  let live = no_spill_live();
+  let live = known;
   let pairs: i32[] = [];
   let deferred: i32[] = [];
   for v in order_by_lo(reg_of.len(), from) {
