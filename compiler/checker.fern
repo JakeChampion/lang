@@ -933,7 +933,7 @@ function builtin_result_type(recv: typeinfo.Type, name: string, is_method: boole
     return cell_method_type(recv, name, argc);
   }
   if ((name.starts_with("__raw_") || name.starts_with("__syscall"))
-    && (s.defines(name) || s.has_sig(name))) {
+    && (s.is_bound(name) || s.has_sig(name))) {
     return t_unknown("a declared callable shadows the raw floor");
   }
   return intrinsic_result(name, argc, s.sigs);
@@ -2661,10 +2661,6 @@ pub function (s: Scope) resolve_type(name: string): typeinfo.Type {
   return type_from_name_subst(name, s.tparams, rigid_tparams(s.tparams), s.type_names());
 }
 
-function (s: Scope) defines(name: string): boolean {
-  return s.binding_index(name) >= 0;
-}
-
 // Bind the pattern from the raw initializer type in its declaration scope.
 // destructure_whole is the type of the value that the destructure v takes
 // apart: the type that the literal pass gives it, or else t, the type of its
@@ -2928,7 +2924,7 @@ function unknown_variant_diag(s: Scope, name: string, u: UnionSig, line: i32, co
 }
 
 function is_resolvable_value(name: string, s: Scope): boolean {
-  if (s.defines(name)) {
+  if (s.is_bound(name)) {
     return true;
   }
   if (s.has_sig(name)) {
@@ -5718,7 +5714,7 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // E106 of its own.
 function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
   if let ast.ExprIdent(id) = c.callee {
-    return s.defines(id.name) && type_too_large(bounded_type(check_expr(c.callee, s)));
+    return s.is_bound(id.name) && type_too_large(bounded_type(check_expr(c.callee, s)));
   }
   return false;
 }
@@ -7004,7 +7000,7 @@ function dest_bound_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.defines(id.name)) {
+      if (s.is_bound(id.name)) {
         return none;
       }
       let Some(sig) = s.lookup_sig(id.name) else {
@@ -7043,7 +7039,7 @@ function dest_bound_e021(sig: FuncSig, c: ast.ExprCall, dn: string[], dt: typein
 function dest_bound_result(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.defines(id.name)) {
+      if (s.is_bound(id.name)) {
         return false;
       }
       let Some(sig) = s.lookup_sig(id.name) else {
@@ -9819,7 +9815,7 @@ function const_arg_diags(sig: FuncSig, c: ast.ExprCall, s: Scope): util.Diag[] {
     if (is_const && parser.is_const_arg(arg) && !parser.const_arg_fits(arg)) {
       out = out.append(dg_at("E089", "the const argument for " + tp + " must fit in i32", c.line, c.col));
     } else if (is_const && !parser.is_const_arg(arg) && !s.is_const_param(arg)) {
-      if (arg.len() == 0 || s.defines(arg)) {
+      if (arg.len() == 0 || s.is_bound(arg)) {
         out = out.append(dg_at("E089", "the const argument for " + tp + " must be an integer literal or a const parameter", c.line, c.col));
       } else {
         out = out.append(dg_at("E090", "const parameter " + tp + " takes an integer, not the type " + arg, c.line, c.col));
@@ -12696,7 +12692,7 @@ function stdlib_only_wrapper(name: string): string {
 // runtime helpers below the stdlib check with the raw floor allowed.
 function stdlib_only_note(acc: UnsafeWalk, name: string, line: i32, col: i32): UnsafeWalk {
   let wrapper = stdlib_only_wrapper(name);
-  if (wrapper.len() == 0 || acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.defines(name)) {
+  if (wrapper.len() == 0 || acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.is_bound(name)) {
     return acc;
   }
   return unsafe_note(acc, dg_at("E097", "builtin \"" + name + "\" is reserved for the standard library; call " + wrapper + " instead", line, col));
@@ -12754,10 +12750,9 @@ function is_unsafe_intrinsic(name: string): boolean {
   return util.has_str(unsafe_intrinsics(), name);
 }
 
-// A builtin a program names without calling it; a local or a declared
-// function of the same name is the program's own value.
+// Whether `name`, which no binding defines, names a builtin and no function.
 function builtin_value_named(name: string, s: Scope): boolean {
-  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.defines(name) && !s.has_sig(name);
+  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.has_sig(name);
 }
 
 function unsafe_value_diag(name: string, line: i32, col: i32): util.Diag {
@@ -12869,7 +12864,7 @@ function unsafe_call(c: ast.ExprCall, own acc: UnsafeWalk): UnsafeWalk {
   match (c.callee) {
     ast.ExprIdent(id) => {
       acc = stdlib_only_note(acc, id.name, id.line, id.col);
-      if (!acc.inside && !acc.scope.defines(id.name) && is_unsafe_intrinsic(id.name)) {
+      if (!acc.inside && !acc.scope.is_bound(id.name) && is_unsafe_intrinsic(id.name)) {
         acc = unsafe_note(acc, raw_call_diag(id.name, c.line, c.col));
       } else if (!acc.inside && unsafe_sig_named(id.name, acc.scope)) {
         acc = unsafe_note(acc, unsafe_call_diag(id.name, c.line, c.col));
@@ -12911,7 +12906,7 @@ function unsafe_argument(arg: ast.Expr, own acc: UnsafeWalk): UnsafeWalk {
 
 function bytes_data_call(c: ast.ExprCall, s: Scope): boolean {
   if let ast.ExprIdent(id) = c.callee {
-    return id.name == "__bytes_data" && !s.defines(id.name);
+    return id.name == "__bytes_data" && !s.is_bound(id.name);
   }
   return false;
 }
@@ -12936,6 +12931,10 @@ function unsafe_visit(e: ast.Expr, own acc: UnsafeWalk): UnsafeWalk {
     ast.ExprIdent(id) => {
       let reported = acc.diags.len();
       acc = stdlib_only_note(acc, id.name, id.line, id.col);
+      // A binding is not a builtin and not a function.
+      if (acc.scope.is_bound(id.name)) {
+        return acc;
+      }
       if (acc.diags.len() == reported && builtin_value_named(id.name, acc.scope)) {
         return unsafe_note(acc, dg_at("E098", "builtin \"" + id.name + "\" can only be called, not used as a value", id.line, id.col));
       }
@@ -14441,11 +14440,11 @@ function sugar_arm_bodies(sugar: ast.MatchSugar): ast.Stmt[][] {
 // A body that ends in a return or in a call to the builtin exit, for the scope s
 // that holds the body.
 function block_exits(stmts: ast.Stmt[], s: Scope): boolean {
-  return block_leaves(stmts, false, s.defines("exit"), s.no_return_builtins());
+  return block_leaves(stmts, false, s.is_bound("exit"), s.no_return_builtins());
 }
 
 function block_diverges(stmts: ast.Stmt[], s: Scope): boolean {
-  return block_leaves(stmts, true, s.defines("exit"), s.no_return_builtins());
+  return block_leaves(stmts, true, s.is_bound("exit"), s.no_return_builtins());
 }
 
 // ow_block_diverges is block_diverges for a resolved body, where a call to a
@@ -17887,7 +17886,7 @@ function named_callee_diags(c: ast.ExprCall, id: ast.ExprIdent, s: Scope, out: u
 function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, resolved: boolean, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let arity_matches = c.args.len() == sig.param_types.len();
   let check_args = resolved && c.args.len() > 0;
-  let bind_dests = check_args && sig.all_type_params.len() > 0 && sig.param_type_names.len() > 0 && !s.defines(id.name);
+  let bind_dests = check_args && sig.all_type_params.len() > 0 && sig.param_type_names.len() > 0 && !s.is_bound(id.name);
   let cbn: string[] = [];
   let cbt: typeinfo.Type[] = [];
   let inferred_types = cbt;
@@ -19644,7 +19643,7 @@ function bound_argument_dests(c: ast.ExprCall, outer: typeinfo.Type, s: Scope, d
   let Some(sig) = s.lookup_sig(cid.name) else {
     return dests;
   };
-  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0 || s.defines(cid.name)) {
+  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0 || s.is_bound(cid.name)) {
     return dests;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
@@ -21808,9 +21807,9 @@ function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: string[]): util.Diag[] {
 
 function assign_diags(a: ast.StmtAssign, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let out: util.Diag[] = [];
-  if (!cur.defines(a.target) && cur.sig_is_const(a.target)) {
+  if (!cur.is_bound(a.target) && cur.sig_is_const(a.target)) {
     out = out.append(dg_at("E091", "cannot assign to const " + a.target, a.target_line, a.target_col));
-  } else if (!cur.defines(a.target)) {
+  } else if (!cur.is_bound(a.target)) {
     out = out.append(undefined_name(a.target, cur, a.target_line, a.target_col));
   } else if (cur.is_const_param(a.target)) {
     out = out.append(dg_at("E091", "cannot assign to const parameter " + a.target + ": it is the constant its instance is made for", a.target_line, a.target_col));
@@ -42230,7 +42229,7 @@ function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
   let ast.ExprIdent(id) = c.callee else {
     return None;
   };
-  if (s.defines(id.name)) {
+  if (s.is_bound(id.name)) {
     return None;
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -42362,7 +42361,7 @@ function arg_value_insts(c: ast.ExprCall, s: Scope, gens: Templates, own acc: In
     return acc;
   }
   if let ast.ExprIdent(cid) = c.callee {
-    if (s.defines(cid.name)) {
+    if (s.is_bound(cid.name)) {
       return acc;
     }
   }
@@ -44509,7 +44508,7 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
   let ast.ExprIdent(id) = c.callee else {
     return false;
   };
-  if (c.type_args.len() > 0 || s.defines(id.name)) {
+  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
     return false;
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -46561,7 +46560,7 @@ function var_dest_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
 }
 
 function assign_dest_type(a: ast.StmtAssign, s: Scope): typeinfo.Type {
-  if (s.defines(a.target)) {
+  if (s.is_bound(a.target)) {
     return s.lookup(a.target);
   }
   return t_unknown("no expected type");
@@ -47236,7 +47235,7 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
   };
-  if (c.type_args.len() > 0 || s.defines(id.name)) {
+  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
     return (none, false);
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -47969,7 +47968,7 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
 function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a literal call local");
   if let ast.ExprIdent(id) = c.callee {
-    if (s.defines(id.name)) {
+    if (s.is_bound(id.name)) {
       return (none, st, false);
     }
   }
