@@ -259,6 +259,7 @@ alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
+an_array_of_enum_values_joins_an_open_argument_in_any_order 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
 an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0

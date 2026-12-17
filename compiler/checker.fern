@@ -8166,6 +8166,15 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = a.elements[i];
       continue;
     }
+    // Two enum elements join as the branches of a value `if` do. An argument
+    // that one element leaves open takes the argument of the other.
+    if (union_type(first) && union_type(et)) {
+      let filled = join_result_types(first, et);
+      if (union_type(filled)) {
+        first = filled;
+        continue;
+      }
+    }
     if (typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && (type_contains_unknown(first) || type_contains_unknown(et))) {
       let joined = vb_join(VbStore { t: first, e: first_expr }, VbStore { t: et, e: a.elements[i] });
       if (is_unknown(joined.t) || !array_mix_settles(first_expr, first, joined.t, s) || !array_mix_settles(a.elements[i], et, joined.t, s)) {
@@ -54286,6 +54295,11 @@ function literal_only(e: ast.Expr): boolean {
   }
   if let ast.ExprIdent(id) = e {
     return variant_shaped(id.name);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(owner) = fa.obj {
+      return variant_shaped(owner.name) && variant_shaped(fa.field);
+    }
   }
   return false;
 }
