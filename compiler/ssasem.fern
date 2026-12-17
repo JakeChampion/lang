@@ -157,18 +157,6 @@ pub struct Contract { name: string, params: typeinfo.Type[], modes: i32[], resul
 
 pub struct Contracts { list: Contract[], names: util.NameIndex, envs: Contract[] }
 
-pub function same_contract(a: Contract, b: Contract): boolean {
-  if (a.modes.len() != b.modes.len() || !semtypes.equal_list(a.params, b.params) || !semtypes.equal(a.result, b.result)) {
-    return false;
-  }
-  for i in 0..a.modes.len() {
-    if (a.modes[i] != b.modes[i]) {
-      return false;
-    }
-  }
-  return true;
-}
-
 pub function contracts_of(list: Contract[]): Contracts {
   let names: string[] = [];
   let envs: Contract[] = [];
@@ -1545,49 +1533,16 @@ function bytes_construction_error(ins: ssa.SInst, result: typeinfo.Type): string
   return "constant byte array type";
 }
 
-// A zeroed array of references holds no element until a fill kernel writes
-// each element.
 function scalar_allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (ins.args.len() != 1 || !is_i32(f.values[ins.args[0]])) {
-    return "zeroed array allocation count type";
-  }
-  if (word_reference_array(result)) {
-    return "";
+    return "scalar array allocation count type";
   }
   if let typeinfo.TypeArray(a) = result {
     if (!a.view && (is_integer(a.elem) || is_float(a.elem) || is_bool(a.elem) || is_char(a.elem))) {
       return "";
     }
   }
-  return "zeroed array allocation requires owned scalar or reference elements";
-}
-
-// An owned array whose elements are each one pointer word, or a small value
-// that has no count.
-pub function word_reference_array(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeArray(a) = t {
-    return !a.view && word_reference(a.elem);
-  }
-  return false;
-}
-
-function word_reference(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(st) = t {
-    return !semtypes.is_fd_handle_name(st.name);
-  }
-  if let typeinfo.TypeString(_) = t {
-    return true;
-  }
-  if let typeinfo.TypeArray(_) = t {
-    return true;
-  }
-  if let typeinfo.TypeTuple(_) = t {
-    return true;
-  }
-  if let typeinfo.TypeUnion(_) = t {
-    return true;
-  }
-  return false;
+  return "scalar array allocation requires owned scalar elements";
 }
 
 // A reservation makes an empty array, so its elements can also be counted references.

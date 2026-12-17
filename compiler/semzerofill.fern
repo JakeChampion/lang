@@ -2,8 +2,6 @@ import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./semunroll";
-import "./semtypes";
-import "./rtbytecopy";
 import "./typeinfo";
 import "./sourcepos";
 
@@ -57,17 +55,11 @@ function constant_kind(kind: i32): boolean {
   return kind == ssa.CONST_INT || kind == ssa.CONST_BOOL || kind == ssa.CONST_I64 || kind == ssa.CONST_FLOAT || kind == ssa.LINE;
 }
 
-// A string constant or an empty array. A fill of counted elements makes it
-// once and gives each element a count of it.
-function counted_literal(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.CONST_STR || ins.kind_tag == ssasem.array_new() && ins.args.len() == 0;
-}
-
 function harmless(f: ssasem.Func, ins: ssa.SInst, iv: i32, phi: i32, step: i32, appended: i32, condition: i32): boolean {
   if (loop_role(ins.result, iv, phi, step, appended, condition)) {
     return true;
   }
-  if (constant_kind(ins.kind_tag) || counted_literal(ins)) {
+  if (constant_kind(ins.kind_tag)) {
     return true;
   }
   if (ins.kind_tag == ssa.COPY) {
@@ -134,100 +126,8 @@ function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
   return None;
 }
 
-// What a fill writes. A fill of zeros has no kernel. `made` is an instruction
-// that the fill makes again before the kernel call. Without it, the kernel
-// takes `value` itself.
-struct Source { kernel: Option[ssasem.Contract], made: Option[ssa.SInst], value: i32 }
-
-function source(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
-  if (zero_value(f, value, 0)) {
-    return Some(Source { kernel: None, made: None, value: value });
-  }
-  if (ssasem.word_reference_array(array)) {
-    return reference_fill(f, c, value, array);
-  }
-  return scalar_fill(f, c, value, array);
-}
-
-// One integer or char value for each element of an integer or char array: a
-// constant, or a value from outside the loop. The fill kernel of the element
-// width writes its low bytes.
-function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
-  let shift = ssasem.elem_shift(array);
-  if (shift < 0 || !integral(array)) {
-    return None;
-  }
-  let kernel = fill_contract(f, array, rtbytecopy.fill_name(shift), value, ssasem.value_mode());
-  if (!agrees(f, kernel)) {
-    return None;
-  }
-  let Some(ins) = definition(f, value) else {
-    return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
-  };
-  if (ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64) {
-    return Some(Source { kernel: Some(kernel), made: Some(ins), value: value });
-  }
-  if (made_inside(f, c, value)) {
-    return None;
-  }
-  return Some(Source { kernel: Some(kernel), made: None, value: value });
-}
-
-// One value for each element of an array of counted elements: a value from
-// outside the loop, or a literal that the loop makes. The kernel borrows it.
-function reference_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
-  if (!semtypes.equal(typeinfo.array_elem(array), f.values[value])) {
-    return None;
-  }
-  let kernel = fill_contract(f, array, rtbytecopy.REF_FILL_NAME, value, ssasem.borrow_mode());
-  if (!agrees(f, kernel)) {
-    return None;
-  }
-  let Some(ins) = definition(f, value) else {
-    return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
-  };
-  if (made_inside(f, c, value)) {
-    return if (counted_literal(ins)) { Some(Source { kernel: Some(kernel), made: Some(ins), value: value }) } else { None };
-  }
-  return Some(Source { kernel: Some(kernel), made: None, value: value });
-}
-
-function made_inside(f: ssasem.Func, c: semunroll.Counted, value: i32): boolean {
-  for bi in [c.head, c.bodies[0]] {
-    for ins in f.graph.blocks[bi].insts {
-      if (ins.result == value) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-// A function has one contract for each kernel name.
-function agrees(f: ssasem.Func, kernel: ssasem.Contract): boolean {
-  let at = ssasem.find_contract_in(f.calls, kernel.name);
-  return at < 0 || ssasem.same_contract(f.calls[at], kernel);
-}
-
-function integral(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeArray(a) = t {
-    return ssasem.is_integer(a.elem) || ssasem.is_char(a.elem);
-  }
-  return false;
-}
-
-// fill(a, at, n, v) consumes the array, as in sembytecopy.
-function fill_contract(f: ssasem.Func, array: typeinfo.Type, name: string, value: i32, mode: i32): ssasem.Contract {
-  let v = ssasem.value_mode();
-  return ssasem.Contract { name: name, params: [array, typeinfo.t_i32(), typeinfo.t_i32(), f.values[value]], modes: [ssasem.counted_mode(), v, v, mode], result: array };
-}
-
-// `zeroed` is false when a fill kernel writes a nonzero scalar or a counted
-// value, and `counted` is true for the counted value.
-pub struct Filled { f: ssasem.Func, zeroed: boolean, counted: boolean }
-
-// The caller first proves the exact append loop through semreserve.
-pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, before: i32, zero: i32): Option[Filled] {
+// The caller first proves the exact scalar append loop through semreserve.
+pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, before: i32, zero: i32): Option[ssasem.Func] {
   if (c.heads.len() != 1 || c.bodies.len() != 1) {
     return None;
   }
@@ -240,26 +140,23 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
   let Some(append) = definition(f, array.args[c.latch]) else {
     return None;
   };
-  let Some(written) = source(f, c, append.args[1], f.values[phi]) else {
+  if (!zero_value(f, append.args[1], 0)) {
     return None;
-  };
+  }
   let Some(exit) = exit_position(f, c) else {
     return None;
   };
   if (!private_values(f, c, phi, induction.args[c.latch], append.result)) {
     return None;
   }
-  let counted = ssasem.word_reference_array(f.values[phi]);
-  return Some(Filled { f: replace(f, c, phi, array.args[c.entry], bound, before, zero, exit, append, written), zeroed: written.kernel.is_none(), counted: counted && written.kernel.is_some() });
+  return Some(replace(f, c, phi, array.args[c.entry], bound, before, zero, exit));
 }
 
 function jump(target: i32): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
-// The zeroed array of `bound` elements, then the kernel of `written` when the
-// loop appends something other than zeros.
-function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, bound: i32, before: i32, zero: i32, exit: i32, append: ssa.SInst, written: Source): ssasem.Func {
+function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, bound: i32, before: i32, zero: i32, exit: i32): ssasem.Func {
   let next = 0;
   for block in f.graph.blocks {
     if (block.id >= next) {
@@ -269,24 +166,8 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
   let value = f.values.len();
   let condition = ssa.SInst { op: ast.OP_GT, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, zero], imm: 0, str: "", counted: false };
   let allocation = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_zero(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
-  let made = [allocation];
-  let values = f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[phi]);
-  let calls = f.calls;
-  if let Some(kernel) = written.kernel {
-    let v = written.value;
-    if let Some(k) = written.made {
-      v = values.len();
-      made = made.append(ssa.SInst { ...k, result: v });
-      values = values.append(f.values[k.result]);
-    }
-    made = made.append(ssa.SInst { ...append, result: values.len(), kind_tag: ssasem.call(), args: [value + 1, zero, bound, v], str: kernel.name, imm: 0 });
-    values = values.append(f.values[phi]);
-    if (ssasem.find_contract_in(calls, kernel.name) < 0) {
-      calls = calls.append(kernel);
-    }
-  }
-  let fresh = ssa.SBlock { id: next, insts: made, term: jump(next + 1), preds: [f.graph.blocks[before].id] };
-  let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, made[made.len() - 1].result], imm: 0, str: "", counted: false };
+  let fresh = ssa.SBlock { id: next, insts: [allocation], term: jump(next + 1), preds: [f.graph.blocks[before].id] };
+  let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, value + 1], imm: 0, str: "", counted: false };
   let join = ssa.SBlock { id: next + 1, insts: [joined], term: jump(c.exit), preds: [f.graph.blocks[before].id, next] };
   let blocks: ssa.SBlock[] = [];
   for i in 0..f.graph.blocks.len() {
@@ -302,11 +183,12 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       blocks = blocks.append(block);
     }
   }
+  let values = f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[phi]);
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {
       source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.SourcePos { line: 0, col: "0" }) };
     }
   }
-  return ssasem.Func { ...f, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() }, values: values, source_positions: source };
+  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() }, values: values, source_positions: source };
 }

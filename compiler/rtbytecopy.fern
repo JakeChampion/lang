@@ -10,14 +10,10 @@ pub function is_helper(name: string): boolean {
 
 pub const SLIDE_NAME: string = "__fern_arr_slide_u16";
 
-// The fill of counted elements. Their range holds no reference before the
-// fill, and the value takes one count for each element.
-pub const REF_FILL_NAME: string = "__fern_arr_fill_ref";
-
 // The fill and move kernels for elements of 1, 2, 4 and 8 bytes, the write
-// kernels for elements of 2, 4 and 8 bytes, the slide of u16 elements and the
-// fill of counted elements. A shift is the log2 of the bytes of an element.
-pub const KERNEL_NAMES: string[] = ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", "__fern_arr_write_u16", "__fern_arr_write_u32", "__fern_arr_write_u64", SLIDE_NAME, REF_FILL_NAME];
+// kernels for elements of 2, 4 and 8 bytes, and the slide of u16 elements. A
+// shift is the log2 of the bytes of an element.
+pub const KERNEL_NAMES: string[] = ["__fern_arr_fill_u8", "__fern_arr_fill_u16", "__fern_arr_fill_u32", "__fern_arr_fill_u64", "__fern_arr_move_u8", "__fern_arr_move_u16", "__fern_arr_move_u32", "__fern_arr_move_u64", "__fern_arr_write_u16", "__fern_arr_write_u32", "__fern_arr_write_u64", SLIDE_NAME];
 
 // A write kernel takes a source and two offsets. Each other kernel takes one
 // argument less.
@@ -69,9 +65,7 @@ pub function wasm_source(append: boolean, write: boolean, back: boolean, kernels
   let move = false;
   let wide = false;
   for name in kernels {
-    if (name == REF_FILL_NAME) {
-      out += wasm_fill_ref();
-    } else if (name.starts_with("__fern_arr_fill")) {
+    if (name.starts_with("__fern_arr_fill")) {
       out += wasm_fill(name);
       fill = true;
     } else if (name == SLIDE_NAME) {
@@ -164,20 +158,6 @@ function wasm_fill(name: string): string {
     + "    (if " + zero + " (then (memory.fill (local.get $p) (i32.const 0) (i32.sub (local.get $end) (local.get $p))) (return (local.get $r))))\n"
     + "    (block $done (loop $store (br_if $done (i32.ge_u (local.get $p) (local.get $end)))\n"
     + "      (" + store + " (local.get $p) (local.get $v)) (local.set $p (i32.add (local.get $p) (i32.const " + size + "))) (br $store)))\n"
-    + "    (local.get $r))\n";
-}
-
-// A pointer has 4 bytes. Each element takes its count from $__fern_rc_inc.
-function wasm_fill_ref(): string {
-  return "  (func $" + REF_FILL_NAME + " (param $v i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
-    + "    (local $r i32) (local $p i32) (local $end i32)\n"
-    + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
-    + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
-    + "    (local.set $r (call $__fern_arr_sole (local.get $a) (i32.const 4)))\n"
-    + "    (local.set $p (i32.add (i32.add (local.get $r) (i32.const 8)) (i32.mul (local.get $at) (i32.const 4))))\n"
-    + "    (local.set $end (i32.add (local.get $p) (i32.mul (local.get $n) (i32.const 4))))\n"
-    + "    (block $done (loop $store (br_if $done (i32.ge_u (local.get $p) (local.get $end)))\n"
-    + "      (i32.store (local.get $p) (call $__fern_rc_inc (local.get $v))) (local.set $p (i32.add (local.get $p) (i32.const 4))) (br $store)))\n"
     + "    (local.get $r))\n";
 }
 
