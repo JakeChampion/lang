@@ -943,7 +943,7 @@ pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
 }
 
 function never_null(f: Func, t: typeinfo.Type): boolean {
-  if (is_string(t) || typeinfo.is_owned_array(t)) {
+  if (is_text(t) || typeinfo.is_owned_array(t)) {
     return true;
   }
   if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
@@ -951,7 +951,7 @@ function never_null(f: Func, t: typeinfo.Type): boolean {
   }
   if let typeinfo.TypeUnion(_) = t {
     let at = semrecords.find_enum(f.enums, t);
-    return at >= 0 && !f.enums[at].views && !immediate_enum(f, t)
+    return at >= 0 && !immediate_enum(f, t)
       && (f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member());
   }
   return semrecords.find(f.records, t) >= 0;
@@ -1021,13 +1021,6 @@ pub function is_view(t: typeinfo.Type): boolean {
 
 pub function is_text(t: typeinfo.Type): boolean {
   return is_string(t) || is_view(t);
-}
-
-pub function is_text_array(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeArray(a) = t {
-    return !a.view && is_text(a.elem);
-  }
-  return false;
 }
 
 pub function is_char(t: typeinfo.Type): boolean {
@@ -1990,12 +1983,19 @@ function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     return "string retag arity";
   }
   let from = f.values[ins.args[0]];
-  let texts = is_text(from) && is_text(result);
-  let arrays = is_text_array(from) && is_text_array(result);
-  if (!texts && !arrays || semtypes.equal(from, result)) {
+  let variants = (t: typeinfo.Type) => option_variants(f, t);
+  if (!semrecords.lends_text(from, result, variants) && !semrecords.lends_text(result, from, variants)) {
     return "string retag type";
   }
   return "";
+}
+
+function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
+  let at = semrecords.find_enum(f.enums, t);
+  if (at < 0 || f.enums[at].layout != semrecords.layout_option()) {
+    return [];
+  }
+  return f.enums[at].variants;
 }
 
 function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3772,6 +3772,23 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
 
 struct ViewSources { params: i32[], escapes: boolean, pending: boolean, seen: boolean[], escape_kind: i32 }
 
+// owned_escape_kind is the escape kind of a value of type t that reaches a
+// view result, where no view on the path set the kind: an owned value that
+// holds text is E065 (2), and any other owned value is E063 (1).
+function owned_escape_kind(kind: i32, t: typeinfo.Type): i32 {
+  if (kind != 0) {
+    return kind;
+  }
+  if (holds_text(t)) {
+    return 2;
+  }
+  return 1;
+}
+
+function holds_text(t: typeinfo.Type): boolean {
+  return is_text(t) || typeinfo.any_child(t, holds_text);
+}
+
 function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: string[], v: i32, kind: i32, acc: ViewSources): ViewSources {
   if (v < 0 || v >= defs.len() || acc.escapes || acc.seen[v]) {
     return acc;
@@ -3808,7 +3825,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
   }
   if (d.kind_tag != ssa.PHI && gathers_views(d.kind_tag)) {
     if (!holds_view(f, f.values[v])) {
-      return ViewSources { ...out, escapes: true, escape_kind: kind };
+      return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
     }
     for a in d.args {
       if (a >= 0 && holds_view(f, f.values[a])) {
@@ -3832,7 +3849,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
       if (holds_view(f, f.values[v]) && util.index_of_str(names, d.str) >= 0) {
         return ViewSources { ...out, pending: true };
       }
-      return ViewSources { ...out, escapes: true, escape_kind: kind };
+      return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
     }
     for k in anchor_params(anchors, d.str) {
       if (k < d.args.len()) {
@@ -3841,7 +3858,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
     }
     return out;
   }
-  return ViewSources { ...out, escapes: true, escape_kind: kind };
+  return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
 }
 
 pub struct ResultAnchor { escapes: boolean, pending: boolean, params: i32[], escape_kind: i32 }

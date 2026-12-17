@@ -127,9 +127,11 @@ function str_copy_hint(from: typeinfo.Type, to: typeinfo.Type): string {
   return "";
 }
 
-function view_arg_borrow(from: typeinfo.Type, to: typeinfo.Type): boolean {
+// view_arg_borrow holds when an argument of type from lends to a parameter of
+// type to. A `str` lends only to a `string` parameter that is not `own`.
+function view_arg_borrow(from: typeinfo.Type, to: typeinfo.Type, own: boolean): boolean {
   if (is_str_view(from) && is_owned_string(to)) {
-    return true;
+    return !own;
   }
   if let typeinfo.TypeArray(fa) = from {
     if let typeinfo.TypeArray(ta) = to {
@@ -2224,11 +2226,20 @@ function as_cast_allowed(src: typeinfo.Type, tgt: typeinfo.Type): boolean {
   if (src_num && tgt_num) {
     return true;
   }
-  if (typeinfo.is_text(src) && cast_pointer_int(tgt)) {
+  if (cast_owned_text(src) && cast_pointer_int(tgt)) {
     return true;
   }
-  if (cast_pointer_int(src) && typeinfo.is_text(tgt)) {
+  if (cast_pointer_int(src) && cast_owned_text(tgt)) {
     return true;
+  }
+  return false;
+}
+
+// cast_owned_text is true for string. A str view has no address that a cast
+// may read or forge.
+function cast_owned_text(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeString(st) = t {
+    return st.tag == 0;
   }
   return false;
 }
@@ -2283,7 +2294,7 @@ function generic_sig_refs(all_type_params: string[], param_type_names: string[],
 
 pub struct StructSig { name: string, field_names: string[], field_types: typeinfo.Type[], type_params: string[], const_params: string[], field_type_names: string[], variant_field_names: string[], derives: string[], enum_owner: string, opaque: boolean, module: string, must_consume: boolean, secret: boolean }
 
-pub struct MethodSig { ret_own: boolean, name: string, receiver_type: string, param_types: typeinfo.Type[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: boolean, is_pub: boolean, is_package: boolean }
+pub struct MethodSig { ret_own: boolean, name: string, receiver_type: string, receiver_own: boolean, param_types: typeinfo.Type[], param_own: boolean[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: boolean, is_pub: boolean, is_package: boolean }
 
 pub struct UnionSig { name: string, variants: string[], is_try: boolean, module: string, type_params: string[], const_params: string[], instance: string, visible_from: string[], must_consume: boolean }
 
@@ -3817,7 +3828,7 @@ function (s: Scope) receiver_want(method: MethodSig, recv: typeinfo.Type): typei
 
 function (s: Scope) receiver_accepted(method: MethodSig, obj: ast.Expr, recv: typeinfo.Type): boolean {
   let want = s.receiver_want(method, recv);
-  return is_unknown(want) || bound_arg_accepts(obj, recv, want, s);
+  return is_unknown(want) || bound_arg_accepts(obj, recv, want, false, s);
 }
 
 // The declared receiver of method `field` when no visible method of that name
@@ -6586,7 +6597,7 @@ function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, 
   if (type_contains_unknown(want)) {
     return open_param_refused(sig, c, ai, s, wn, wt);
   }
-  return !bound_arg_accepts(c.args[ai], at, want, s);
+  return !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s);
 }
 
 function written_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
@@ -6618,7 +6629,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     return none;
   }
   let out = int_dest_range_diags(c.args[ai], want, s);
-  if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, s)) {
+  if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) {
     let label = refused_label;
     if (label.len() == 0) {
       label = type_label(want);
@@ -6639,7 +6650,7 @@ function open_param_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn
     return false;
   }
   let at = type_at(c.args[ai], want, s);
-  return !is_unknown(at) && !settles_to_dest(c.args[ai], want, s) && !view_arg_borrow(at, want) && !coercible(at, want, s);
+  return !is_unknown(at) && !settles_to_dest(c.args[ai], want, s) && !view_arg_borrow(at, want, param_owned(sig.param_own, ai)) && !coercible(at, want, s);
 }
 
 // open_type_label spells r under the bindings. A type parameter that has no
@@ -6678,8 +6689,28 @@ function param_has_bindings(sig: FuncSig, ai: i32, names: string[]): boolean {
   return names.len() > 0 && type_contains_unknown(sig.param_types[ai]) && type_ref_names_any(sig_param_ref(sig, ai), names);
 }
 
-function bound_arg_accepts(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, s: Scope): boolean {
-  return is_unknown(actual) || settles_to(e, want, s) || view_arg_borrow(actual, want) || coercible(actual, want, s);
+function bound_arg_accepts(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, own: boolean, s: Scope): boolean {
+  return is_unknown(actual) || settles_to(e, want, s) || view_arg_borrow(actual, want, own) || coercible(actual, want, s);
+}
+
+// A `str` value cannot go to a method that takes its `string` receiver as `own`.
+function str_to_own_receiver(recv: typeinfo.Type, method: string, s: Scope): boolean {
+  if (!is_str_view(recv)) {
+    return false;
+  }
+  if let Some(msig) = s.lookup_method(method, "string") {
+    return msig.receiver_own;
+  }
+  return false;
+}
+
+function param_owned(own: boolean[], i: i32): boolean {
+  return i < own.len() && own[i];
+}
+
+// arg_accepted holds when the argument e can go to a parameter of type want.
+function arg_accepted(e: ast.Expr, want: typeinfo.Type, own: boolean, s: Scope): boolean {
+  return settles_or_assignable(e, want, s) || view_arg_borrow(type_at(e, want, s), want, own);
 }
 
 function call_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
@@ -8985,7 +9016,7 @@ function method_arg_diags(c: ast.ExprCall, method: string, msig: MethodSig, recv
 
 function method_arg_refused(c: ast.ExprCall, mi: i32, msig: MethodSig, rmb: MethodBinding, s: Scope): boolean {
   let want = receiver_bound(msig.param_types[mi], param_type_name_at(msig, mi), rmb, s);
-  return !fn_value_unresolved(c.args[mi], want, s) && !is_unknown(want) && !elem_checked_literal(c.args[mi], msig.param_types[mi]) && !bound_arg_accepts(c.args[mi], type_at(c.args[mi], want, s), want, s);
+  return !fn_value_unresolved(c.args[mi], want, s) && !is_unknown(want) && !elem_checked_literal(c.args[mi], msig.param_types[mi]) && !bound_arg_accepts(c.args[mi], type_at(c.args[mi], want, s), want, param_owned(msig.param_own, mi), s);
 }
 
 // A method derived on a generic type takes only the instances whose type
@@ -9193,12 +9224,14 @@ function collect_method_sigs(funcs: ast.FuncDecl[], tn: TypeNames): MethodSig[] 
     if (fd.receiver_name.len() > 0) {
       let pts: typeinfo.Type[] = [];
       let ptn: string[] = [];
+      let owns: boolean[] = [];
       for param in fd.params {
         pts = pts.append(param_decl_type(param, fd.type_params, erased_tparams(fd.type_params), tn));
         ptn = ptn.append(parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types));
+        owns = owns.append(param.own);
       }
       let rtn = parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
-      out = out.append(MethodSig { ret_own: fd.ret_own, name: fd.name, receiver_type: receiver_namespace(fd.receiver_type), param_types: pts, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), ret_type_name: rtn, param_type_names: ptn, all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, module: fd.module, impl_trait: fd.impl_trait, line: fd.line, col: fd.col, file: decl_file_label(fd), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub, is_package: fd.is_package });
+      out = out.append(MethodSig { ret_own: fd.ret_own, name: fd.name, receiver_type: receiver_namespace(fd.receiver_type), receiver_own: fd.receiver_own, param_types: pts, param_own: owns, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), ret_type_name: rtn, param_type_names: ptn, all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, module: fd.module, impl_trait: fd.impl_trait, line: fd.line, col: fd.col, file: decl_file_label(fd), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub, is_package: fd.is_package });
     }
   }
   return out;
@@ -16743,10 +16776,10 @@ function qual_variant_union(fa: ast.ExprFieldAccess, s: Scope): string {
   return en;
 }
 
-struct AssocHit { generic_decl: Option[ast.FuncDecl], ret_own: boolean, found: boolean, ret: string, owner: string, params: string[], is_const: boolean }
+struct AssocHit { generic_decl: Option[ast.FuncDecl], ret_own: boolean, found: boolean, ret: string, owner: string, params: string[], param_own: boolean[], is_const: boolean }
 
 function assoc_miss(): AssocHit {
-  return AssocHit { generic_decl: None, ret_own: false, found: false, ret: "", owner: "", params: [], is_const: false };
+  return AssocHit { generic_decl: None, ret_own: false, found: false, ret: "", owner: "", params: [], param_own: [], is_const: false };
 }
 
 function trait_req_idx(tr: string, reqs: parser.TraitReq[]): i32 {
@@ -16800,10 +16833,12 @@ function trait_assoc_req(reqs: parser.TraitReq[], tr: string, field: string, see
   for rs in req.assoc_sigs {
     if (rs.name == field) {
       let params: string[] = [];
+      let owns: boolean[] = [];
       for p in rs.params {
         params = params.append(parser.subst_ty(parser.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), req.type_params, args));
+        owns = owns.append(p.own);
       }
-      return AssocHit { generic_decl: if (rs.all_type_params.len() > 0) { Some(rs) } else { None }, ret_own: rs.ret_own, found: true, ret: parser.subst_ty(rs.ret_type, req.type_params, args), owner: req.trait_name, params: params, is_const: rs.is_const };
+      return AssocHit { generic_decl: if (rs.all_type_params.len() > 0) { Some(rs) } else { None }, ret_own: rs.ret_own, found: true, ret: parser.subst_ty(rs.ret_type, req.type_params, args), owner: req.trait_name, params: params, param_own: owns, is_const: rs.is_const };
     }
   }
   for supertrait in req.supertraits {
@@ -16957,7 +16992,7 @@ function dyn_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, traits: strin
       let out: util.Diag[] = [];
       for k in 0..c.args.len() {
         let pt = dyn_param_type(traits, mfa.field, k + 1, s);
-        if (!is_unknown(pt) && !settles_or_assignable(c.args[k], pt, s)) {
+        if (!is_unknown(pt) && !arg_accepted(c.args[k], pt, m.params[k + 1].own, s)) {
           out = out.append(dg_at("E038", "argument " + util.i32_to_string(k + 1) + " to \"" + mfa.field + "\": expected " + type_label(pt) + ", got " + argument_type_label(c.args[k], type_at(c.args[k], pt, s), pt, s), expr_line(c.args[k]), expr_col(c.args[k])));
         }
       }
@@ -17110,14 +17145,16 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
       let ptn: string[] = [];
       let tps = util.append_all(s.tparams, m.all_type_params);
       let subst = util.append_all(rigid_tparams(s.tparams), erased_tparams(m.all_type_params));
+      let owns: boolean[] = [];
       for i in 1..m.params.len() {
         let p = m.params[i];
         let spelling = parser.subst_ty(parser.subst_self(parser.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), self), req.type_params, args);
+        owns = owns.append(p.own);
         ptn = ptn.append(spelling);
         pts = pts.append(type_from_name_subst(spelling, tps, subst, s.type_names()));
       }
       let rt = parser.subst_ty(parser.subst_self(parser.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), self), req.type_params, args);
-      return Some(MethodSig { ret_own: m.ret_own, name: m.name, receiver_type: self, param_types: pts, ret_type: type_from_name_subst(rt, tps, subst, s.type_names()), ret_type_name: rt, param_type_names: ptn, all_type_params: m.all_type_params, type_params: m.type_params, type_bounds: m.bound_traits, module: m.module, impl_trait: req.trait_name, line: m.line, col: m.col, file: decl_file_label(m), is_unsafe: m.is_unsafe, is_pub: true, is_package: false });
+      return Some(MethodSig { ret_own: m.ret_own, name: m.name, receiver_type: self, receiver_own: m.params[0].own, param_types: pts, param_own: owns, ret_type: type_from_name_subst(rt, tps, subst, s.type_names()), ret_type_name: rt, param_type_names: ptn, all_type_params: m.all_type_params, type_params: m.type_params, type_bounds: m.bound_traits, module: m.module, impl_trait: req.trait_name, line: m.line, col: m.col, file: decl_file_label(m), is_unsafe: m.is_unsafe, is_pub: true, is_package: false });
     }
   }
   for parent in req.supertraits {
@@ -17185,7 +17222,7 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           Some(sig) => (sig.is_const, sig.ret_own),
           None => (false, false),
         };
-        return AssocHit { generic_decl: None, ret_own: ret_own, found: true, ret: "", owner: "", params: [], is_const: is_const };
+        return AssocHit { generic_decl: None, ret_own: ret_own, found: true, ret: "", owner: "", params: [], param_own: [], is_const: is_const };
       }
     }
   }
@@ -17294,6 +17331,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   }
   let out: util.Diag[] = [];
   let pts: typeinfo.Type[] = [];
+  let owns = h.param_own;
   if (h.owner.len() > 0) {
     let spellings: string[] = [];
     for ps in h.params {
@@ -17315,13 +17353,14 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     };
     let (params, diags) = assoc_bound_params(asig, c, mfa, dest, s);
     pts = params;
+    owns = asig.param_own;
     out = diags;
   }
   if (c.args.len() != pts.len()) {
     return [dg_at("E004", util.arity_message("associated function \"" + mfa.field + "\"", pts.len(), c.args.len(), "argument"), c.line, c.col)];
   }
   for k in 0..c.args.len() {
-    if (!is_unknown(pts[k]) && !settles_or_assignable(c.args[k], pts[k], s)) {
+    if (!is_unknown(pts[k]) && !arg_accepted(c.args[k], pts[k], param_owned(owns, k), s)) {
       out = out.append(dg_at("E038", "argument " + util.i32_to_string(k + 1) + " to \"" + mfa.field + "\": expected " + type_label(pts[k]) + ", got " + argument_type_label(c.args[k], type_at(c.args[k], pts[k], s), pts[k], s), expr_line(c.args[k]), expr_col(c.args[k])));
     }
   }
@@ -17514,7 +17553,7 @@ function callable_arg_diags(c: ast.ExprCall, ft: typeinfo.Type, s: Scope): util.
         let pt = f.param_types[i];
         let at = type_at(c.args[i], pt, s);
         out = util.append_diags(out, dest_value_diags(c.args[i], pt, s));
-        if (!fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !view_arg_borrow(at, pt) && !coercible(at, pt, s)) {
+        if (!fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !view_arg_borrow(at, pt, param_owned(f.param_own, i)) && !coercible(at, pt, s)) {
           out = out.append(dg_at("E038", arg_subject(c, i + 1) + ": expected " + type_label(pt) + ", got " + argument_type_label(c.args[i], at, pt, s), expr_line(c.args[i]), expr_col(c.args[i])));
         }
         out = util.append_diags(out, array_elem_check(array_elem_type_of(pt), c.args[i], s));
@@ -17781,7 +17820,7 @@ function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.T
   let arg = c.args[ii];
   let it = type_at(arg, slot, s);
   let stores = method == "insert";
-  let lent = !stores && view_arg_borrow(it, slot);
+  let lent = !stores && view_arg_borrow(it, slot, false);
   let mismatch = stores && is_str_view(it) && is_owned_string(slot);
   if (!literal_insert(c) && !is_unknown(slot) && !is_unknown(it)) {
     out = util.append_diags(out, dest_value_diags(arg, slot, s));
@@ -18085,7 +18124,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
         }
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
-      if (!bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai]) && !coercible(at, sig.param_types[ai], s)) {
+      if (!bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai], param_owned(sig.param_own, ai)) && !coercible(at, sig.param_types[ai], s)) {
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
       out = util.append_diags(out, array_elem_check(array_elem_type_of(sig.param_types[ai]), c.args[ai], s));
@@ -18179,7 +18218,11 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if (s.method_missing(recv, mfa.field)) {
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("string", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
-      out = util.append_diags(out, declared_method_diags(c, recv, "string", mfa.field, s, dest));
+      if (str_to_own_receiver(recv, mfa.field, s)) {
+        out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on str — \"" + mfa.field + "\" is declared for string", mfa.line, mfa.col + 1));
+      } else {
+        out = util.append_diags(out, declared_method_diags(c, recv, "string", mfa.field, s, dest));
+      }
     },
     typeinfo.TypeArray(ar) => {
       if (!ar.view && mfa.field == "append" && c.args.len() == 1 && !is_unknown(ar.elem)) {
@@ -18308,7 +18351,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, un.name) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
       } else if let Some(umsig) = s.lookup_method(mfa.field, un.name) {
-        if (c.args.len() == umsig.param_types.len()) {
+        if (c.args.len() != umsig.param_types.len()) {
+          out = out.append(dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", umsig.param_types.len(), c.args.len(), "argument"), c.line, c.col));
+        } else {
           out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, umsig));
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
@@ -18813,13 +18858,13 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
 }
 
 function primitive_cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s: Scope): util.Diag[] {
-  if (typeinfo.is_text(tgt) && cast_pointer_int(cot) && !is_usize(cot)) {
+  if (cast_owned_text(tgt) && cast_pointer_int(cot) && !is_usize(cot)) {
     return [e069_cast(u, cot, tgt)];
   }
   if (!as_cast_allowed(cot, tgt)) {
     return [e033_cast(u, cot, tgt)];
   }
-  if (typeinfo.is_text(tgt) && cast_pointer_int(cot) || typeinfo.is_text(cot) && cast_pointer_int(tgt)) {
+  if (cast_owned_text(tgt) && cast_pointer_int(cot) || cast_owned_text(cot) && cast_pointer_int(tgt)) {
     return pointer_cast_diags(u, cot, tgt, s);
   }
   return [];
@@ -41284,7 +41329,7 @@ function argument_type_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type,
       return type_label(typeinfo.TypeFunc(inst));
     }
   }
-  return type_label(t);
+  return type_label(t) + str_copy_hint(t, dest);
 }
 
 function use_callback_label(e: ast.Expr, s: Scope): string {
@@ -47472,6 +47517,9 @@ function lit_marked(t: typeinfo.Type): boolean {
     typeinfo.TypeArray(a) => {
       return lit_marked(a.elem);
     },
+    typeinfo.TypeMap(m) => {
+      return lit_marked(m.key) || lit_marked(m.value);
+    },
     typeinfo.TypeTuple(tt) => {
       for el in tt.elements {
         if (lit_marked(el)) {
@@ -49653,7 +49701,7 @@ function lit_is_cmp(op: string): boolean {
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (is_integer(want) || is_float(want)) {
-    st = lit_open_leaves(e, want, s, st);
+    st = lit_open_leaves(e, want, s, lit_method_read_demand(e, want, s, st));
   }
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
@@ -49711,6 +49759,21 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     _ => {}
   }
   return lit_other_demand(e, want, s, st);
+}
+
+// lit_method_read_demand gives a number type to the literal marker that a
+// method call reads, such as the value type of `m` in `m.get(1).unwrap_or(0)`.
+function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  if let ast.ExprFieldAccess(_) = c.callee {
+    let k = lit_id(check_expr(e, s));
+    if (k >= 0) {
+      return lit_fix(st, [k], want);
+    }
+  }
+  return st;
 }
 
 // lit_place_type is the type, with its literal markers, of a local or of an element or a tuple part of one.
@@ -50930,7 +50993,7 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
     }
   }
   let pts = msig.param_types.append(t_unknown("receiver"));
-  return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags([], pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
+  return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
 }
 
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): boolean {
@@ -50974,7 +51037,25 @@ function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope):
 // part of one or a call that lit_marked_call accepts, and the parameter names
 // tp in a part.
 function lit_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
-  return lit_part_param(sig, k, tp) && (lit_local_place(e) || lit_marked_call(e, s));
+  return lit_part_param(sig, k, tp) && (lit_local_place(e) || lit_marked_call(e, s) || lit_map_read(e, s));
+}
+
+// lit_map_read is true for a method call on a map local of literals, such as
+// `m.get(1)` after `let m = Map { 1: 2 };`.
+function lit_map_read(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return false;
+  };
+  let ast.ExprIdent(id) = fa.obj else {
+    return false;
+  };
+  if let typeinfo.TypeMap(_) = s.lookup(id.name) {
+    return lit_marked(s.lookup(id.name));
+  }
+  return false;
 }
 
 function lit_local_place(e: ast.Expr): boolean {
@@ -52718,6 +52799,9 @@ function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: lit_typed_type(a.elem, st, poly) });
   }
+  if let typeinfo.TypeMap(m) = t {
+    return t_map(lit_typed_type(m.key, st, poly), lit_typed_type(m.value, st, poly));
+  }
   if let typeinfo.TypeUnion(u) = t {
     let args: typeinfo.Type[] = [];
     for arg in u.args {
@@ -52756,6 +52840,11 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
   if let typeinfo.TypeArray(h) = have {
     if let typeinfo.TypeArray(w) = want {
       st = lit_type_demand(h.elem, w.elem, st);
+    }
+  }
+  if let typeinfo.TypeMap(h) = have {
+    if let typeinfo.TypeMap(w) = want {
+      st = lit_type_demand(h.value, w.value, lit_type_demand(h.key, w.key, st));
     }
   }
   if let typeinfo.TypeUnion(h) = have {
@@ -52816,6 +52905,11 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
       st = lit_type_link(at.elem, bt.elem, st);
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      st = lit_type_link(am.value, bm.value, lit_type_link(am.key, bm.key, st));
+    }
+  }
   if let typeinfo.TypeUnion(au) = a {
     if let typeinfo.TypeUnion(bu) = b {
       if (au.name == bu.name && au.args.len() == bu.args.len()) {
@@ -52868,6 +52962,11 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
       return lit_parts_agree(aa.elem, ab.elem);
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return lit_parts_agree(am.key, bm.key) && lit_parts_agree(am.value, bm.value);
+    }
+  }
   return true;
 }
 
@@ -52896,6 +52995,9 @@ function lit_free_all(ts: typeinfo.Type[]): boolean {
 function lit_free(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(at) = t {
     return lit_free(at.elem);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_free(m.key) && lit_free(m.value);
   }
   if let typeinfo.TypeTuple(tt) = t {
     for element in tt.elements {
@@ -52960,6 +53062,9 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     if (parts) {
       return (pt, pst, true);
     }
+  }
+  if (mlit_is_desugared(e)) {
+    return lit_composite_map(e, s, st);
   }
   let (seed, ids, at) = lit_part_at(e, s, st);
   if (seed || float_literal_tree(e)) {
@@ -53072,22 +53177,74 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 }
 
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  st = lit_settle_func_parts(a.elements, s, st);
-  if (!lit_any_literal_parts(a.elements, s)) {
-    st = lit_open_join(a.elements, s, false, st);
-  }
+  st = lit_join_start(a.elements, s, st);
   let e: ast.Expr = ast.ExprArray(a);
-  let joined = array_elem_type_of(check_expr(e, s));
-  let st0 = st;
-  let (elem, next, any) = lit_join_part(a.elements[0], s, st);
+  let (elem, next, any, agree) = lit_column(a.elements, array_elem_type_of(check_expr(e, s)), s, st);
+  if (!agree) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  }
+  if (!lit_args_bound(elem)) {
+    return (check_expr(e, lit_typed_scope(s, next)), next, false);
+  }
+  return (t_array(elem), lit_mark_typed_joins(a.elements, s, next), any);
+}
+
+// lit_join_start settles the function parts of the values es of a join. It
+// links their open locals only when no value has a part from untyped literals.
+function lit_join_start(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  st = lit_settle_func_parts(es, s, st);
+  if (lit_any_literal_parts(es, s)) {
+    return st;
+  }
+  return lit_open_join(es, s, false, st);
+}
+
+// lit_composite_map gives each column of a map literal the shared type of
+// its entries, with a marker where they are literals.
+function lit_composite_map(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let typeinfo.TypeMap(joined) = check_expr(e, s) else {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  };
+  let keys = mlit_column(e, 0);
+  let values = mlit_column(e, 1);
+  let kst = lit_join_start(keys, s, st);
+  let (kt, knext, kany, kagree) = lit_column(mlit_linked(keys), joined.key, s, kst);
+  let vst = lit_join_start(values, s, knext);
+  let (vt, vnext, vany, vagree) = lit_column(mlit_linked(values), joined.value, s, vst);
+  if (!kagree || !vagree || !lit_args_bound(kt) || !lit_args_bound(vt)) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
+  }
+  return (t_map(kt, vt), vnext, kany || vany);
+}
+
+// mlit_linked is the first entry of a map literal column, and each later
+// entry that is not a number literal. The first entry decides the kind and
+// the default width of the column, so a later number literal only takes
+// the type that the column settles to.
+function mlit_linked(es: ast.Expr[]): ast.Expr[] {
+  let out = [es[0]];
+  for i in 1..es.len() {
+    if (!int_literal_tree(es[i]) && !float_literal_tree(es[i])) {
+      out = out.append(es[i]);
+    }
+  }
+  return out;
+}
+
+// lit_column links the elements es of an array literal or of a map literal
+// column, and gives their shared type. joined is the type that the checker
+// gives the elements. It is false when a marker stands where another
+// element has a type that is not a number.
+function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
+  let (elem, next, any) = lit_join_part(es[0], s, st);
   st = next;
-  let open_lead = direct_open_call(a.elements[0], s);
-  for i in 1..a.elements.len() {
-    let (ty, more, found) = lit_join_part(a.elements[i], s, st);
+  let open_lead = direct_open_call(es[0], s);
+  for i in 1..es.len() {
+    let (ty, more, found) = lit_join_part(es[i], s, st);
     st = more;
     if (open_lead) {
       any = any || found;
-      open_lead = direct_open_call(a.elements[i], s);
+      open_lead = direct_open_call(es[i], s);
     }
     if (unit_union(ty) || unit_union(elem)) {
       any = any || found;
@@ -53096,7 +53253,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
       continue;
     }
     if (!lit_parts_agree(elem, ty)) {
-      return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
+      return (elem, st, any, false);
     }
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
       ty = joined;
@@ -53104,10 +53261,7 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
     st = lit_type_link(elem, ty, st);
     elem = lit_open_settled(lit_bound_args(elem, ty), ty);
   }
-  if (!lit_args_bound(elem)) {
-    return (check_expr(e, lit_typed_scope(s, st)), st, false);
-  }
-  return (t_array(elem), lit_mark_typed_joins(a.elements, s, st), any);
+  return (elem, st, any, true);
 }
 
 // lit_join_part is lit_composite_part for a value of a join. A direct open
@@ -53140,6 +53294,11 @@ function lit_open_settled(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
       return t_array(lit_open_settled(aa.elem, ba.elem));
+    }
+  }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return t_map(lit_open_settled(am.key, bm.key), lit_open_settled(am.value, bm.value));
     }
   }
   return a;
@@ -53238,6 +53397,9 @@ function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
   }
   if let typeinfo.TypeArray(a) = t {
     return lit_type_ids(a.elem, ids);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_type_ids(m.value, lit_type_ids(m.key, ids));
   }
   if let typeinfo.TypeTuple(tt) = t {
     for el in tt.elements {
@@ -53449,6 +53611,11 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
       return t_array(lit_bound_args(aa.elem, ba.elem));
     }
   }
+  if let typeinfo.TypeMap(am) = a {
+    if let typeinfo.TypeMap(bm) = b {
+      return t_map(lit_bound_args(am.key, bm.key), lit_bound_args(am.value, bm.value));
+    }
+  }
   if let typeinfo.TypeTuple(at) = a {
     if let typeinfo.TypeTuple(bt) = b {
       if (at.elements.len() == bt.elements.len()) {
@@ -53504,6 +53671,9 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
 function lit_args_bound(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return lit_args_bound(a.elem);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return lit_args_bound(m.key) && lit_args_bound(m.value);
   }
   if let typeinfo.TypeTuple(tt) = t {
     for el in tt.elements {
@@ -53674,7 +53844,7 @@ function lit_composite(e: ast.Expr): boolean {
     return true;
   }
   if let ast.ExprCall(c) = e {
-    return parser.is_value_block(c) || lit_array_rooted(e);
+    return parser.is_value_block(c) || lit_array_rooted(e) || mlit_is_desugared(e);
   }
   return false;
 }
@@ -54982,7 +55152,7 @@ function agreed_tags(keys: LitExprSite[], tags: string[]): (LitExprIndex, string
 }
 
 function lit_suffix_spelled(tag: string): boolean {
-  return tag == "i64" || tag == "u64" || tag == "u32" || tag == "u8" || tag == "u16" || tag == "i16";
+  return tag == "i64" || tag == "u64" || tag == "u32" || tag == "u8" || tag == "u16" || tag == "i16" || tag == "usize";
 }
 
 function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, boolean) {

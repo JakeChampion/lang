@@ -8708,6 +8708,18 @@ func storesArgument(name string, i int) bool {
 	return false
 }
 
+// valueTakesBoundType settles the value e of a generic field or payload of type
+// want once the other parts of the value bind each type parameter of want.
+func (c *checker) valueTakesBoundType(e ast.Expr, want ast.Type, got *ast.Type, sub map[string]ast.Type) bool {
+	resolved := substituteType(want, sub)
+	if containsParamType(resolved) {
+		return false
+	}
+	c.settleNumeric(e, resolved)
+	*got = c.postSettleType(e, *got)
+	return c.assignable(resolved, *got)
+}
+
 func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
@@ -8827,6 +8839,26 @@ func containerNoun(t ast.Type) string {
 	return "enum"
 }
 
+// cloneArgsAssignable reports whether dst and src are two monomorph clones
+// of one generic enum, and each type argument of src goes to that of dst.
+func (c *checker) cloneArgsAssignable(dst, src ast.Type) bool {
+	de, dok := dst.(ast.EnumType)
+	se, sok := src.(ast.EnumType)
+	if !dok || !sok {
+		return false
+	}
+	dd, sd := c.info.Enums[de.Name], c.info.Enums[se.Name]
+	if dd == nil || sd == nil || dd.Generic == "" || dd.Generic != sd.Generic || len(dd.GenericArgs) != len(sd.GenericArgs) {
+		return false
+	}
+	for i := range dd.GenericArgs {
+		if !c.assignableWith(dd.GenericArgs[i], sd.GenericArgs[i], false) {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *checker) assignable(dst, src ast.Type) bool {
 	return c.assignableWith(dst, src, true)
 }
@@ -8920,6 +8952,9 @@ func (c *checker) assignableWith(dst, src ast.Type, dynBox bool) bool {
 				return true
 			}
 		}
+	}
+	if c.cloneArgsAssignable(dst, src) {
+		return true
 	}
 	if da, dok := dst.(ast.ArrayType); dok {
 		if sa, sok := src.(ast.ArrayType); sok && da.Elem != nil {
@@ -10864,6 +10899,15 @@ func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope)
 	c.settleNumeric(ent.Key, key)
 	c.settleNumeric(ent.Value, value)
 	return c.postSettleType(ent.Key, kt), c.postSettleType(ent.Value, vt)
+}
+
+// mapColumnType is the type that the entry part e of type t takes in a map
+// literal column of type column. A float column takes an integer literal.
+func (c *checker) mapColumnType(e ast.Expr, t, column ast.Type) ast.Type {
+	if isFloat(column) && c.intLiteralTree(e) {
+		return column
+	}
+	return t
 }
 
 func (c *checker) labelInScope(label string) bool {
@@ -14480,6 +14524,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 									return nil
 								}
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
+								if n.SourceCallee == "" {
+									n.SourceCallee = fa.Field
+								}
 							} else {
 								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
 									demangle(tid.Name), fa.Field, fa.Field, demangle(tid.Name), fa.Field)
@@ -14583,7 +14630,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, ownsString := at.(ast.StringType)
 					// A payload lends a view of a string, as a struct field does.
 					lent := wantsView && ownsString
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent {
+					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent && !c.valueTakesBoundType(a, vr.payloads[i], &at, sub) {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -14658,6 +14705,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.settleOpenMapByCall(n, fa, s)
 			c.settleOpenArrayByCall(n, fa, callExpected, s)
 			c.settleOpenCallByMethod(n, fa, s)
+			c.settleLitMapByCall(n, fa, callExpected, s)
 			recvHint := c.settleLitArrayByCall(n, fa, callExpected, s)
 			if recvHint != nil {
 				c.setElemHintFor(fa.Target, recvHint)
@@ -14925,6 +14973,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			subject, want, got := "this function", len(ft.Params), len(n.Args)
 			if recvIsArg0 && n.Method != nil {
 				subject, want, got = fmt.Sprintf("method %q", n.Method.Field), want-1, got-1
+			} else if id, ok := n.Callee.(*ast.Ident); ok && strings.HasPrefix(id.Name, "__assoc_") && n.SourceCallee != "" {
+				subject = fmt.Sprintf("associated function %q", n.SourceCallee)
 			} else if n.SourceCallee != "" {
 				subject = fmt.Sprintf("function %q", n.SourceCallee)
 			} else if id, ok := n.Callee.(*ast.Ident); ok {
@@ -15786,6 +15836,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.settleLitStore(decl, n.Value, refused)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
+		} else if id, ok := n.Target.(*ast.Ident); ok && c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil {
+			lt, _ = s.lookup(id.Name)
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && openTarget && c.typesOpenParts(lt, rt) {
 			// A store of a typed value gives the open local its type.
@@ -16259,6 +16311,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					continue
 				}
 				if !unified && !dynFieldOK {
+					unified = c.valueTakesBoundType(f.Value, expected, &vt, sub)
+				}
+				if !unified && !dynFieldOK {
 					c.bindViewElem(expected, vt, sub)
 					c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, substituteType(expected, sub), vt, assignHint(substituteType(expected, sub), vt))
 					clashed = true
@@ -16382,8 +16437,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.settleNumeric(ent.Key, keyType)
 			c.settleNumeric(ent.Value, valueType)
-			kt = c.postSettleType(ent.Key, kt)
-			vt = c.postSettleType(ent.Value, vt)
+			kt = c.mapColumnType(ent.Key, c.postSettleType(ent.Key, kt), keyType)
+			vt = c.mapColumnType(ent.Value, c.postSettleType(ent.Value, vt), valueType)
 			if kt != nil && !ast.Equal(kt, keyType) {
 				c.errfCode(ent.Key.Pos(), "E045", "map key type %s, expected %s", kt, keyType)
 			}
@@ -19420,7 +19475,7 @@ func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *as
 		c.errfCode(p, "E087", "enum %s is not visible from this package", c.enumHintName(ed.Name))
 		return false
 	}
-	if qualifier == "" {
+	if qualifier == "" || qualifier == ed.Generic {
 		return false
 	}
 	if _, qualIsEnum := c.info.Enums[qualifier]; qualIsEnum {
