@@ -1,0 +1,8 @@
+function h(): Option[i32] {
+  let n = Option.None?;
+  return Option.Some(n);
+}
+
+function main(): i32 {
+  return 0;
+}
