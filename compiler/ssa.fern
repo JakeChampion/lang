@@ -2060,11 +2060,10 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
 
 // The call or flat word still runs when its result has no reader. Its result
 // needs no register or spill slot, and cannot prevent another value from taking one.
-function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
+function unhomed_call_results(f: SFunc, uses: i32[], own no_home: boolean[]): boolean[] {
   while (no_home.len() < f.nvals) {
     no_home = no_home.append(false);
   }
-  let uses = use_counts(f);
   for b in f.blocks {
     for ins in b.insts {
       if ((inst_is_call(ins) || flat_word(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
@@ -2105,8 +2104,8 @@ function phi_count(insts: SInst[]): i32 {
 // `x + y + carry` get no home.
 struct CarryReads { f: SFunc, no_home: boolean[] }
 
-function carry_reads(f: SFunc, no_home: boolean[]): CarryReads {
-  let roles = carry_roles(f, use_counts(f));
+function carry_reads(f: SFunc, uses: i32[], no_home: boolean[]): CarryReads {
+  let roles = carry_roles(f, uses);
   if (roles.len() == 0) {
     return CarryReads { f: f, no_home: no_home };
   }
@@ -2132,8 +2131,9 @@ function carry_reads(f: SFunc, no_home: boolean[]): CarryReads {
 }
 
 pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_all: boolean[], lens: i32[], costs: SpillCosts): Alloc {
-  no_home = unhomed_call_results(f, no_home);
-  let reads = carry_reads(f, no_home);
+  let uses = use_counts(f);
+  no_home = unhomed_call_results(f, uses, no_home);
+  let reads = carry_reads(f, uses, no_home);
   f = reads.f;
   no_home = reads.no_home;
   let cold_calls = cold.len() > 0;
@@ -7414,11 +7414,11 @@ function join_yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, fuel: i32
 pub function split_tokens(f: SFunc): SFunc {
   let g = f;
   for rounds in 0..16 {
-    let at = token_split_at(g);
-    if (at.p < 0) {
+    let found = token_split_at(g);
+    if (found.at.p < 0) {
       return g;
     }
-    g = token_split(g, at);
+    g = token_split(g, found.at, found.defs);
   }
   return g;
 }
@@ -7487,7 +7487,10 @@ function no_token_split(): TokenSplit {
   return TokenSplit { p: -1, t: -1, f: -1, m: -1, tok: -1, box: -1, heads: [], fast_arms: [], slow_arms: [], dead_arms: [], e: -1 };
 }
 
-function token_split_at(f: SFunc): TokenSplit {
+// A split and the definitions of the graph that it was found in.
+struct TokenSplitFound { at: TokenSplit, defs: SInst[] }
+
+function token_split_at(f: SFunc): TokenSplitFound {
   let at = block_positions(f);
   let defs: SInst[] = [];
   for p in 0..f.blocks.len() {
@@ -7501,11 +7504,11 @@ function token_split_at(f: SFunc): TokenSplit {
     if (found.p >= 0) {
       let chain = token_chain(f, at, defs, found);
       if (chain.heads.len() > 0 && chain.e != p && util.index_of_i32(chain.heads, chain.e) < 0 && token_copyable(f, chain)) {
-        return chain;
+        return TokenSplitFound { at: chain, defs: defs };
       }
     }
   }
-  return no_token_split();
+  return TokenSplitFound { at: no_token_split(), defs: defs };
 }
 
 // Whether each instruction the split copies can be in a function twice. A
@@ -7828,8 +7831,7 @@ function token_mapped(map: i32[], v: i32): i32 {
   return v;
 }
 
-function token_split(f: SFunc, sp: TokenSplit): SFunc {
-  let defs = inst_defs(f);
+function token_split(f: SFunc, sp: TokenSplit, defs: SInst[]): SFunc {
   let region = token_region(f, sp);
   let top = 0;
   for b in f.blocks {

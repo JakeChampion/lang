@@ -87,8 +87,8 @@ function ts_routed_map_roots(): string[] {
   ];
 }
 
-function ts_with_key_roots(mod: parser.Module, rs: util.NameIndex): util.NameIndex {
-  let live = ts_live_type_names(mod, rs);
+function ts_with_key_roots(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): util.NameIndex {
+  let live = ts_live_type_names(mod, rs, named).live;
   for fd in mod.funcs {
     let base = util.base_type_name(fd.receiver_type);
     if (ts_key_method(fd) && ts_nominal(mod, base) && live.has(base)) {
@@ -275,10 +275,6 @@ function ts_open_tags(mod: parser.Module): util.NameIndex {
     names = names.append(td.name);
   }
   return util.name_index(names);
-}
-
-function ts_names_stmt(st: ast.Stmt, own acc: string[]): string[] {
-  return astwalk.fold_stmt(st, acc, ts_name_of);
 }
 
 function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
@@ -712,14 +708,37 @@ function ts_grow(mod: parser.Module, rs0: util.NameIndex, pending0: i32[]): TsGr
   return TsGrown { rs: rs, pending: pending };
 }
 
-function ts_reaches_map(mod: parser.Module, rs: util.NameIndex): boolean {
+// The types that each function names, read once per function.
+struct TsNamed { done: boolean[], types: string[][] }
+
+function ts_no_named(n: i32): TsNamed {
+  let types: string[][] = [];
+  for _ in 0..n {
+    types = types.append([]);
+  }
+  return TsNamed { done: __alloc_bool(n), types: types };
+}
+
+function ts_named_of(own m: TsNamed, mod: parser.Module, fi: i32): TsNamed {
+  if (m.done[fi]) {
+    return m;
+  }
+  return TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) };
+}
+
+struct TsReach { reaches: boolean, named: TsNamed }
+
+function ts_reaches_map(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): TsReach {
   if (rs.has("map_new") || rs.has(ts_free_root("map_new"))
     || rs.has("__map_new_i32") || rs.has(ts_free_root("__map_new_i32"))) {
-    return true;
+    return TsReach { reaches: true, named: named };
   }
-  for fd in mod.funcs {
-    if (ts_kept_name(fd, rs) && ts_mentions_map(ts_named_types(fd))) {
-      return true;
+  for fi in 0..mod.funcs.len() {
+    if (ts_kept_name(mod.funcs[fi], rs)) {
+      named = ts_named_of(named, mod, fi);
+      if (ts_mentions_map(named.types[fi])) {
+        return TsReach { reaches: true, named: named };
+      }
     }
   }
   let owners: string[] = [];
@@ -735,22 +754,25 @@ function ts_reaches_map(mod: parser.Module, rs: util.NameIndex): boolean {
     }
   }
   if (owners.len() == 0) {
-    return false;
+    return TsReach { reaches: false, named: named };
   }
-  let live = ts_live_type_names(mod, rs);
+  let found = ts_live_type_names(mod, rs, named);
   for o in owners {
-    if (live.has(o)) {
-      return true;
+    if (found.live.has(o)) {
+      return TsReach { reaches: true, named: found.named };
     }
   }
-  return false;
+  return TsReach { reaches: false, named: found.named };
 }
 
-function ts_live_type_names(mod: parser.Module, rs: util.NameIndex): util.NameIndex {
+struct TsLive { live: util.NameIndex, named: TsNamed }
+
+function ts_live_type_names(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): TsLive {
   let live = util.name_index([]);
-  for fd in mod.funcs {
-    if (ts_kept_name(fd, rs)) {
-      for t in ts_named_types(fd) {
+  for fi in 0..mod.funcs.len() {
+    if (ts_kept_name(mod.funcs[fi], rs)) {
+      named = ts_named_of(named, mod, fi);
+      for t in named.types[fi] {
         live = ts_add_type_words(live, t);
       }
     }
@@ -787,7 +809,7 @@ function ts_live_type_names(mod: parser.Module, rs: util.NameIndex): util.NameIn
       }
     }
   }
-  return live;
+  return TsLive { live: live, named: named };
 }
 
 function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
@@ -850,13 +872,6 @@ function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
     acc = acc.append(lit.type_name);
   }
   return acc;
-}
-
-pub function top_level_names(mod: parser.Module, own refs: string[]): string[] {
-  for st in mod.top_stmts {
-    refs = ts_names_stmt(st, refs);
-  }
-  return refs;
 }
 
 // main, each `@interrupt` handler, which the vector table calls, the `@early`
@@ -949,7 +964,7 @@ pub function first_at(mod: parser.Module, keys: util.NameIndex): string {
 }
 
 function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
-  let refs = top_level_names(mod, roots);
+  let refs = roots;
   for ei in 0..mod.exports.len() {
     refs = refs.append(mod.exports[ei].func_name);
   }
@@ -976,12 +991,13 @@ function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
   }
 
   let grown = ts_grow(mod, util.name_index(refs), pending);
-  if (ts_reaches_map(mod, grown.rs)) {
+  let reach = ts_reaches_map(mod, grown.rs, ts_no_named(mod.funcs.len()));
+  if (reach.reaches) {
     let rs0 = grown.rs;
     for root in ts_routed_map_roots() {
       rs0 = ts_with_root(rs0, root);
     }
-    grown = ts_grow(mod, ts_with_key_roots(mod, rs0), grown.pending);
+    grown = ts_grow(mod, ts_with_key_roots(mod, rs0, reach.named), grown.pending);
   }
   let rs = grown.rs;
 

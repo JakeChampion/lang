@@ -222,7 +222,7 @@ function main(): i32 {
     return 42;
   }
 
-  let in_lambda = "function main(): i32 { let f: fn(): i32 = (): i32 => { return proc_fork(); }; return f(); }\n";
+  let in_lambda = "function main(): i32 { let f: () => i32 = (): i32 => { return proc_fork(); }; return f(); }\n";
   if (count(in_lambda, "wasm32-wasi") != 1) {
     return 50;
   }

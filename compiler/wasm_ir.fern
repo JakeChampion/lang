@@ -4310,7 +4310,7 @@ pub function wasm_poll_func(): string {
 }
 
 pub function route_normalized(mod: parser.Module): parser.Module {
-  return lift_lambdas(ircore.script_normalized(ircore.scale_f64_maps_module(mod)));
+  return lift_lambdas(ircore.scale_f64_maps_module(mod));
 }
 
 pub function lift_lambdas(mod: parser.Module): parser.Module {
@@ -13989,9 +13989,6 @@ function call_name_of(e: ast.Expr, own acc: Map[string, boolean]): Map[string, b
 
 function called_names(mod: parser.Module): util.NameIndex {
   let acc: Map[string, boolean] = map_new(64);
-  for t in 0..mod.top_stmts.len() {
-    acc = astwalk.fold_stmt(mod.top_stmts[t], acc, call_name_of);
-  }
   for f in 0..mod.funcs.len() {
     let i = 0;
     while (i < mod.funcs[f].body.len()) {

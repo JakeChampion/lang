@@ -1,0 +1,4 @@
+function main(): i32 {
+  let (i32, b) = (1, 2);
+  return b;
+}

@@ -933,7 +933,7 @@ function builtin_result_type(recv: typeinfo.Type, name: string, is_method: boole
     return cell_method_type(recv, name, argc);
   }
   if ((name.starts_with("__raw_") || name.starts_with("__syscall"))
-    && (s.defines(name) || s.has_sig(name))) {
+    && (s.is_bound(name) || s.has_sig(name))) {
     return t_unknown("a declared callable shadows the raw floor");
   }
   return intrinsic_result(name, argc, s.sigs);
@@ -2333,9 +2333,6 @@ function module_spellings(mod: parser.Module): string[] {
       out = out.append(f.type_name);
     }
   }
-  for st in mod.top_stmts {
-    out = astwalk.fold_stmt_spine(st, out, spelling_of_stmt);
-  }
   return out;
 }
 
@@ -2664,10 +2661,6 @@ pub function (s: Scope) resolve_type(name: string): typeinfo.Type {
   return type_from_name_subst(name, s.tparams, rigid_tparams(s.tparams), s.type_names());
 }
 
-function (s: Scope) defines(name: string): boolean {
-  return s.binding_index(name) >= 0;
-}
-
 // Bind the pattern from the raw initializer type in its declaration scope.
 // destructure_whole is the type of the value that the destructure v takes
 // apart: the type that the literal pass gives it, or else t, the type of its
@@ -2931,7 +2924,7 @@ function unknown_variant_diag(s: Scope, name: string, u: UnionSig, line: i32, co
 }
 
 function is_resolvable_value(name: string, s: Scope): boolean {
-  if (s.defines(name)) {
+  if (s.is_bound(name)) {
     return true;
   }
   if (s.has_sig(name)) {
@@ -5718,7 +5711,7 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // E106 of its own.
 function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
   if let ast.ExprIdent(id) = c.callee {
-    return s.defines(id.name) && type_too_large(bounded_type(check_expr(c.callee, s)));
+    return s.is_bound(id.name) && type_too_large(bounded_type(check_expr(c.callee, s)));
   }
   return false;
 }
@@ -5778,6 +5771,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   let name = "";
   let is_method = false;
   let ident_callee = false;
+  let builtin_callee = false;
   let recv_type_name = "";
   let recv_ty = t_unknown("");
   match (c.callee) {
@@ -5787,6 +5781,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       }
       name = id.name;
       ident_callee = true;
+      builtin_callee = id.builtin;
     },
     ast.ExprFieldAccess(fa) => {
       let qhandled = false;
@@ -6002,7 +5997,9 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       return tf.ret_type;
     }
   }
-  let ctor_shadowed = ctor_name_taken(c, s);
+  let at = s.sig_at(name);
+  // A binding of an identifier callee that is not a builtin returned above.
+  let ctor_shadowed = ident_callee && (at >= 0 || builtin_callee && s.known(name));
   if (!ctor_shadowed && s.variant_ambiguous(name)) {
     return t_unknown("ambiguous variant `" + name + "`");
   }
@@ -6020,7 +6017,6 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   if (ctor_enum.len() > 0) {
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
-  let at = s.sig_at(name);
   if (at < 0) {
     return undeclared_call_type(name, s, c.args);
   }
@@ -6855,7 +6851,7 @@ function dest_bound_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.defines(id.name)) {
+      if (s.is_bound(id.name)) {
         return none;
       }
       let Some(sig) = s.lookup_sig(id.name) else {
@@ -6894,7 +6890,7 @@ function dest_bound_e021(sig: FuncSig, c: ast.ExprCall, dn: string[], dt: typein
 function dest_bound_result(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.defines(id.name)) {
+      if (s.is_bound(id.name)) {
         return false;
       }
       let Some(sig) = s.lookup_sig(id.name) else {
@@ -9660,7 +9656,7 @@ function const_arg_diags(sig: FuncSig, c: ast.ExprCall, s: Scope): util.Diag[] {
     if (is_const && parser.is_const_arg(arg) && !parser.const_arg_fits(arg)) {
       out = out.append(dg_at("E089", "the const argument for " + tp + " must fit in i32", c.line, c.col));
     } else if (is_const && !parser.is_const_arg(arg) && !s.is_const_param(arg)) {
-      if (arg.len() == 0 || s.defines(arg)) {
+      if (arg.len() == 0 || s.is_bound(arg)) {
         out = out.append(dg_at("E089", "the const argument for " + tp + " must be an integer literal or a const parameter", c.line, c.col));
       } else {
         out = out.append(dg_at("E090", "const parameter " + tp + " takes an integer, not the type " + arg, c.line, c.col));
@@ -12537,7 +12533,7 @@ function stdlib_only_wrapper(name: string): string {
 // runtime helpers below the stdlib check with the raw floor allowed.
 function stdlib_only_note(acc: UnsafeWalk, name: string, line: i32, col: i32): UnsafeWalk {
   let wrapper = stdlib_only_wrapper(name);
-  if (wrapper.len() == 0 || acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.defines(name)) {
+  if (wrapper.len() == 0 || acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.is_bound(name)) {
     return acc;
   }
   return unsafe_note(acc, dg_at("E097", "builtin \"" + name + "\" is reserved for the standard library; call " + wrapper + " instead", line, col));
@@ -12595,10 +12591,9 @@ function is_unsafe_intrinsic(name: string): boolean {
   return util.has_str(unsafe_intrinsics(), name);
 }
 
-// A builtin a program names without calling it; a local or a declared
-// function of the same name is the program's own value.
+// Whether `name`, which no binding defines, names a builtin and no function.
 function builtin_value_named(name: string, s: Scope): boolean {
-  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.defines(name) && !s.has_sig(name);
+  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.has_sig(name);
 }
 
 function unsafe_value_diag(name: string, line: i32, col: i32): util.Diag {
@@ -12710,7 +12705,7 @@ function unsafe_call(c: ast.ExprCall, own acc: UnsafeWalk): UnsafeWalk {
   match (c.callee) {
     ast.ExprIdent(id) => {
       acc = stdlib_only_note(acc, id.name, id.line, id.col);
-      if (!acc.inside && !acc.scope.defines(id.name) && is_unsafe_intrinsic(id.name)) {
+      if (!acc.inside && !acc.scope.is_bound(id.name) && is_unsafe_intrinsic(id.name)) {
         acc = unsafe_note(acc, raw_call_diag(id.name, c.line, c.col));
       } else if (!acc.inside && unsafe_sig_named(id.name, acc.scope)) {
         acc = unsafe_note(acc, unsafe_call_diag(id.name, c.line, c.col));
@@ -12752,7 +12747,7 @@ function unsafe_argument(arg: ast.Expr, own acc: UnsafeWalk): UnsafeWalk {
 
 function bytes_data_call(c: ast.ExprCall, s: Scope): boolean {
   if let ast.ExprIdent(id) = c.callee {
-    return id.name == "__bytes_data" && !s.defines(id.name);
+    return id.name == "__bytes_data" && !s.is_bound(id.name);
   }
   return false;
 }
@@ -12777,6 +12772,10 @@ function unsafe_visit(e: ast.Expr, own acc: UnsafeWalk): UnsafeWalk {
     ast.ExprIdent(id) => {
       let reported = acc.diags.len();
       acc = stdlib_only_note(acc, id.name, id.line, id.col);
+      // A binding is not a builtin and not a function.
+      if (acc.scope.is_bound(id.name)) {
+        return acc;
+      }
       if (acc.diags.len() == reported && builtin_value_named(id.name, acc.scope)) {
         return unsafe_note(acc, dg_at("E098", "builtin \"" + id.name + "\" can only be called, not used as a value", id.line, id.col));
       }
@@ -14282,11 +14281,11 @@ function sugar_arm_bodies(sugar: ast.MatchSugar): ast.Stmt[][] {
 // A body that ends in a return or in a call to the builtin exit, for the scope s
 // that holds the body.
 function block_exits(stmts: ast.Stmt[], s: Scope): boolean {
-  return block_leaves(stmts, false, s.defines("exit"), s.no_return_builtins());
+  return block_leaves(stmts, false, s.is_bound("exit"), s.no_return_builtins());
 }
 
 function block_diverges(stmts: ast.Stmt[], s: Scope): boolean {
-  return block_leaves(stmts, true, s.defines("exit"), s.no_return_builtins());
+  return block_leaves(stmts, true, s.is_bound("exit"), s.no_return_builtins());
 }
 
 // ow_block_diverges is block_diverges for a resolved body, where a call to a
@@ -17728,7 +17727,7 @@ function named_callee_diags(c: ast.ExprCall, id: ast.ExprIdent, s: Scope, out: u
 function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, resolved: boolean, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let arity_matches = c.args.len() == sig.param_types.len();
   let check_args = resolved && c.args.len() > 0;
-  let bind_dests = check_args && sig.all_type_params.len() > 0 && sig.param_type_names.len() > 0 && !s.defines(id.name);
+  let bind_dests = check_args && sig.all_type_params.len() > 0 && sig.param_type_names.len() > 0 && !s.is_bound(id.name);
   let cbn: string[] = [];
   let cbt: typeinfo.Type[] = [];
   let inferred_types = cbt;
@@ -19471,7 +19470,7 @@ function bound_argument_dests(c: ast.ExprCall, outer: typeinfo.Type, s: Scope, d
   let Some(sig) = s.lookup_sig(cid.name) else {
     return dests;
   };
-  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0 || s.defines(cid.name)) {
+  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0 || s.is_bound(cid.name)) {
     return dests;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
@@ -21602,9 +21601,9 @@ function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: string[]): util.Diag[] {
 
 function assign_diags(a: ast.StmtAssign, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let out: util.Diag[] = [];
-  if (!cur.defines(a.target) && cur.sig_is_const(a.target)) {
+  if (!cur.is_bound(a.target) && cur.sig_is_const(a.target)) {
     out = out.append(dg_at("E091", "cannot assign to const " + a.target, a.target_line, a.target_col));
-  } else if (!cur.defines(a.target)) {
+  } else if (!cur.is_bound(a.target)) {
     out = out.append(undefined_name(a.target, cur, a.target_line, a.target_col));
   } else if (cur.is_const_param(a.target)) {
     out = out.append(dg_at("E091", "cannot assign to const parameter " + a.target + ": it is the constant its instance is made for", a.target_line, a.target_col));
@@ -21801,7 +21800,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
 }
 
 // typed is the prepared module with each function annotated, when the check found no error.
-pub struct ModuleTypes { sigs: FuncSig[], top_tys: typeinfo.Type[], all_well_typed: boolean, diags: util.Diag[], typed: parser.Module }
+pub struct ModuleTypes { sigs: FuncSig[], all_well_typed: boolean, diags: util.Diag[], typed: parser.Module }
 
 pub function is_build_gate_code(code: string): boolean {
   return util.is_diagnostic_code(code);
@@ -22258,15 +22257,6 @@ function deferred_const_diags(fd: ast.FuncDecl, init: ConstInit, found: util.Dia
     return [];
   }
   return [dg_at("E093", init.messages[k], fd.line, fd.col)];
-}
-
-function is_script(mod: parser.Module): boolean {
-  for fd in mod.funcs {
-    if (fd.name == "main" && fd.receiver_type.len() == 0) {
-      return false;
-    }
-  }
-  return mod.top_stmts.len() > 0;
 }
 
 function handler_state_diags(mod: parser.Module): util.Diag[] {
@@ -38520,15 +38510,13 @@ pub function interp_last_uses(mod: parser.Module): InterpLastUses {
   for name in ["append", "with", "truncate", "swap"] {
     methods = util.grown(methods, name);
   }
-  return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs.append(top_func(mod)) };
+  return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs };
 }
 
-// The facts that keys_of reads. `funcs` holds the functions of a module and
-// then its top-level statements as one function.
+// The facts that keys_of reads.
 pub struct InterpLastUses { setup: OwnSetup, funcs: ast.FuncDecl[] }
 
-// The last-use keys of function i of the module, or of its top-level
-// statements when i is the number of its functions. The receiver of an array
+// The last-use keys of function i of the module. The receiver of an array
 // update is a key, so that the update can take it. A slot of the interpreter
 // holds its own reference, so a key that can read out of a borrowed structure
 // ("^") moves too. A key whose call reads the name again keeps its "~": the
@@ -38547,20 +38535,6 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
     }
   }
   return util.name_index(keys);
-}
-
-// The top-level statements of mod as the body of a function with no
-// parameters.
-function top_func(mod: parser.Module): ast.FuncDecl {
-  return ast.FuncDecl {
-    bound_modules: [], is_unsafe: false,
-    stdlib: "", no_inline: false, always_inline: false,
-    name: "", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [],
-    params: [], ret_own: false, ret_type: "i32", body: mod.top_stmts, line: 0, col: 0,
-    import_iface: "", import_wit: "", import_weak: false, all_type_params: [],
-    bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
-    is_const: false, is_pub: false, is_package: false, ret_fn_ret: "", ret_fn_param_types: [], module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
-  };
 }
 
 // typed holds the annotated form of the first functions of mod.
@@ -42049,7 +42023,7 @@ function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
   let ast.ExprIdent(id) = c.callee else {
     return None;
   };
-  if (s.defines(id.name)) {
+  if (s.is_bound(id.name)) {
     return None;
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -42181,7 +42155,7 @@ function arg_value_insts(c: ast.ExprCall, s: Scope, gens: Templates, own acc: In
     return acc;
   }
   if let ast.ExprIdent(cid) = c.callee {
-    if (s.defines(cid.name)) {
+    if (s.is_bound(cid.name)) {
       return acc;
     }
   }
@@ -42471,9 +42445,6 @@ function instantiated_clones(mod: parser.Module, source: parser.Module, env: Mod
       calls = body_insts(fd, env, msc, gens, calls);
     }
   }
-  if (calls_a_generic(mod.top_stmts, msc, gens)) {
-    calls = inst_stmts(mod.top_stmts, msc, gens, calls);
-  }
   let from = InstSource { mod: mod, written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
   return make_instances(calls, from, made);
 }
@@ -42659,8 +42630,7 @@ function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: b
   let reserved = reserved_name_diags(mod);
   if (reserved.len() > 0) {
     let no_sigs: FuncSig[] = [];
-    let no_tys: typeinfo.Type[] = [];
-    return ModuleTypes { sigs: no_sigs, top_tys: no_tys, all_well_typed: false, diags: reserved, typed: mod };
+    return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
   }
   let env = admission_env(mod, entry_file, raw_floor);
   mod = qualify_variants_in(mod, env, whole_focus(mod));
@@ -42870,35 +42840,8 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     body_diags = util.append_diags(body_diags, body_source_order(function_diags));
     i += 1;
   }
-  let s = new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
-  let top_tys: typeinfo.Type[] = [];
-  for top_stmt in mod.top_stmts {
-    let r = check_stmt(top_stmt, s);
-    s = r.scope;
-    if (is_unknown(r.ty)) {
-      well_typed = false;
-    }
-    top_tys = top_tys.append(r.ty);
-  }
-  let dtop = mod.top_stmts;
   let tsc = new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs).for_diagnostics();
-  body_diags = util.append_diags(body_diags, lret_stmts(dtop, tsc, unions));
-  body_diags = util.append_diags(body_diags, mx_stmts(dtop, tsc, unions, mod.enums));
-  body_diags = util.append_diags(body_diags, stmts_slit_diags(dtop, tsc));
-  body_diags = util.append_diags(body_diags, stmts_call_diags(dtop, tsc));
-  body_diags = util.append_diags(body_diags, unsafe_stmts(dtop, tsc, tsc.sigs.raw_allowed));
   body_diags = util.append_diags(body_diags, unsafe_impl_diags(mod));
-  body_diags = util.append_diags(body_diags, stmts_assign_diags(dtop, tsc, unions));
-  if (ambig.len() > 0) {
-    body_diags = util.append_diags(body_diags, vref_stmts(dtop, tsc, ambig));
-  }
-  body_diags = util.append_diags(body_diags, loop_diags(dtop, false, []));
-  body_diags = util.append_diags(body_diags, dupvar_diags(dtop));
-  body_diags = util.append_diags(body_diags, suffix_range_stmts(dtop));
-  body_diags = util.append_diags(body_diags, match_diags(dtop, stt, ut));
-  if (is_script(mod)) {
-    body_diags = util.append_diags(body_diags, ret_diags(dtop, tsc, typeinfo.t_i32(), unions));
-  }
   for sd in mod.structs {
     for field in sd.fields {
       body_diags = util.append_diags(body_diags, type_arity_diag(field.type_name, mod.structs, mod.enums));
@@ -43044,7 +42987,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, e064_tn, annots));
   let cgd = const_inits.diags;
   if (cgd.len() > 0) {
-    return ModuleTypes { sigs: sigs, top_tys: top_tys, all_well_typed: false, diags: cgd, typed: mod };
+    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: cgd, typed: mod };
   }
   let decl_diags: util.Diag[] = [];
   if (focus_names.len() == 0) {
@@ -43064,7 +43007,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   if (dd.len() > 0) {
     well_typed = false;
   }
-  return ModuleTypes { sigs: sigs, top_tys: top_tys, all_well_typed: well_typed, diags: dd, typed: mod };
+  return ModuleTypes { sigs: sigs, all_well_typed: well_typed, diags: dd, typed: mod };
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
@@ -43385,7 +43328,7 @@ pub function module_scopes(mod: parser.Module): Scope[] {
   for fd in mod.funcs {
     out = out.append(func_scope(v, fd));
   }
-  return out.append(module_scope(v));
+  return out;
 }
 
 pub struct QueryView { mod: parser.Module, env: ModuleEnv }
@@ -43526,14 +43469,6 @@ pub function ill_typed_hint(raw_mod: parser.Module): util.Diag[] {
         return [untyped_code(site.line, site.col, "this statement in \"" + func.name + "\" (" + site.reason + ")")];
       }
       return [untyped_code(func.line, func.col, "the body of \"" + func.name + "\"")];
-    }
-  }
-  let s = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-  for top_stmt in mod.top_stmts {
-    let r = check_stmt(top_stmt, s);
-    s = r.scope;
-    if (is_unknown(r.ty)) {
-      return [untyped_code(ast.stmt_line(top_stmt), ast.stmt_col(top_stmt), "this top-level statement (" + unknown_reason(r.ty) + ")")];
     }
   }
   return [dg_at("", "internal error: the checker rejected this module without a diagnostic; this is a compiler bug, please report it", 0, 0)];
@@ -44367,7 +44302,7 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
   let ast.ExprIdent(id) = c.callee else {
     return false;
   };
-  if (c.type_args.len() > 0 || s.defines(id.name)) {
+  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
     return false;
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -44977,14 +44912,14 @@ pub function annotate_module(mod: parser.Module): parser.Module {
   return annotate_module_in(mod, module_env(mod), whole_focus(mod));
 }
 
-struct Focus { funcs: boolean[], top: boolean }
+struct Focus { funcs: boolean[] }
 
 function whole_focus(mod: parser.Module): Focus {
   let funcs: boolean[] = [];
   for fd in mod.funcs {
     funcs = funcs.append(true);
   }
-  return Focus { funcs: funcs, top: true };
+  return Focus { funcs: funcs };
 }
 
 function annotate_module_in(mod: parser.Module, env: ModuleEnv, focus: Focus): parser.Module {
@@ -45001,11 +44936,7 @@ function annotate_prepared(rmod: parser.Module, env: ModuleEnv, focus: Focus): p
       nfuncs = nfuncs.append(rmod.funcs[i]);
     }
   }
-  let ntop = rmod.top_stmts;
-  if (focus.top) {
-    ntop = annotate_block(rmod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs));
-  }
-  return parser.Module { funcs: nfuncs, structs: rmod.structs, imports: rmod.imports, top_stmts: ntop, enums: rmod.enums, resources: rmod.resources, exports: rmod.exports, marks: rmod.marks, impls: rmod.impls, trait_reqs: rmod.trait_reqs, trait_decls: rmod.trait_decls, substituted_consts: rmod.substituted_consts, todo_sites: rmod.todo_sites, sights: rmod.sights };
+  return parser.Module { funcs: nfuncs, structs: rmod.structs, imports: rmod.imports, faults: rmod.faults, enums: rmod.enums, resources: rmod.resources, exports: rmod.exports, marks: rmod.marks, impls: rmod.impls, trait_reqs: rmod.trait_reqs, trait_decls: rmod.trait_decls, substituted_consts: rmod.substituted_consts, todo_sites: rmod.todo_sites, sights: rmod.sights };
 }
 
 function unchecked_capture(e: ast.Expr, own found: boolean): boolean {
@@ -45069,13 +45000,10 @@ function unannotated_focus(mod: parser.Module): Focus {
   for fd in mod.funcs {
     funcs = funcs.append(unannotated(fd.body));
   }
-  return Focus { funcs: funcs, top: unannotated(mod.top_stmts) };
+  return Focus { funcs: funcs };
 }
 
 function any_focus(f: Focus): boolean {
-  if (f.top) {
-    return true;
-  }
   for b in f.funcs {
     if (b) {
       return true;
@@ -46295,9 +46223,8 @@ function use_ret_typed(lm: ast.ExprLambda, cbt: typeinfo.Type): ast.ExprLambda {
   return lm;
 }
 
-// The bodies a rewrite pass changes: hits.funcs[k] for mod.funcs[k], and
-// hits.top for the top-level statements.
-struct BodyHits { funcs: boolean[], top: boolean, any: boolean }
+// The bodies a rewrite pass changes: hits.funcs[k] for mod.funcs[k].
+struct BodyHits { funcs: boolean[], any: boolean }
 
 pub function pretype_module(mod: parser.Module): parser.Module {
   let hits = pretype_hits(mod, whole_focus(mod));
@@ -46317,9 +46244,8 @@ function pretype_module_in(mod: parser.Module, env: ModuleEnv, focus: Focus): pa
 
 function pretype_hits(mod: parser.Module, focus: Focus): BodyHits {
   let coll = colliding_variant_names(mod);
-  let top_hit = focus.top && needs_pretype_or_rescope(mod.top_stmts, coll);
   let hits: boolean[] = [];
-  let any = top_hit;
+  let any = false;
   let k = 0;
   for fn in mod.funcs {
     let hit = focus.funcs[k] && needs_pretype_or_rescope(fn.body, coll);
@@ -46329,7 +46255,7 @@ function pretype_hits(mod: parser.Module, focus: Focus): BodyHits {
       any = true;
     }
   }
-  return BodyHits { funcs: hits, top: top_hit, any: any };
+  return BodyHits { funcs: hits, any: any };
 }
 
 function pretyped(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser.Module {
@@ -46343,11 +46269,7 @@ function pretyped(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser.Mo
       nfuncs = nfuncs.append(func);
     }
   }
-  let ntop = mod.top_stmts;
-  if (hits.top) {
-    ntop = pretype_stmts(mod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs));
-  }
-  return parser.Module { ...mod, funcs: nfuncs, top_stmts: ntop };
+  return parser.Module { ...mod, funcs: nfuncs };
 }
 
 // qualify_variants_in rewrites a bare variant that two visible enums declare to
@@ -46367,11 +46289,7 @@ function qualify_variants_in(mod: parser.Module, env: ModuleEnv, focus: Focus): 
       nfuncs = nfuncs.append(func);
     }
   }
-  let ntop = mod.top_stmts;
-  if (focus.top && names_colliding_variant(mod.top_stmts, coll)) {
-    ntop = qualify_stmts(mod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), coll);
-  }
-  return parser.Module { ...mod, funcs: nfuncs, top_stmts: ntop };
+  return parser.Module { ...mod, funcs: nfuncs };
 }
 
 // shared_variant_names is the bare variant names two enums declare.
@@ -46436,7 +46354,7 @@ function var_dest_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
 }
 
 function assign_dest_type(a: ast.StmtAssign, s: Scope): typeinfo.Type {
-  if (s.defines(a.target)) {
+  if (s.is_bound(a.target)) {
     return s.lookup(a.target);
   }
   return t_unknown("no expected type");
@@ -47100,7 +47018,7 @@ function open_call_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
   };
-  if (c.type_args.len() > 0 || s.defines(id.name)) {
+  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
     return (none, false);
   }
   let Some(sig) = s.lookup_sig(id.name) else {
@@ -47818,7 +47736,7 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
 function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a literal call local");
   if let ast.ExprIdent(id) = c.callee {
-    if (s.defines(id.name)) {
+    if (s.is_bound(id.name)) {
       return (none, st, false);
     }
   }
@@ -54559,9 +54477,8 @@ function settle_literal_locals_in(mod: parser.Module, env: ModuleEnv, focus: Foc
 
 function lit_settle_hits(mod: parser.Module, focus: Focus): BodyHits {
   let generics = generic_fn_names(mod.funcs);
-  let top = focus.top && needs_lit_settle(mod.top_stmts, generics);
   let funcs: boolean[] = [];
-  let any = top;
+  let any = false;
   let k = 0;
   for func in mod.funcs {
     let hit = focus.funcs[k] && needs_lit_settle(func.body, generics);
@@ -54571,7 +54488,7 @@ function lit_settle_hits(mod: parser.Module, focus: Focus): BodyHits {
       any = true;
     }
   }
-  return BodyHits { funcs: funcs, top: top, any: any };
+  return BodyHits { funcs: funcs, any: any };
 }
 
 function lit_settled(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser.Module {
@@ -54590,12 +54507,7 @@ function lit_settled(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser
       nfuncs = nfuncs.append(func);
     }
   }
-  let ntop = mod.top_stmts;
-  if (hits.top) {
-    let (body, _) = settle_lit_body(mod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), types);
-    ntop = body;
-  }
-  return parser.Module { ...mod, funcs: nfuncs, top_stmts: ntop };
+  return parser.Module { ...mod, funcs: nfuncs };
 }
 
 function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {

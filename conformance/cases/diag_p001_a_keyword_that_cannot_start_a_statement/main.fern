@@ -1,0 +1,7 @@
+function main(): i32 {
+  let a = 1;
+  else {
+    a = 2;
+  }
+  return a;
+}

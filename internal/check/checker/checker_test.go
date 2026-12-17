@@ -7377,6 +7377,22 @@ func TestBlockExprCheckerNeverDiverges(t *testing.T) {
 			function main(): i32 { return f(5); }`,
 		},
 		{
+			"if-true-returns",
+			`function f(): i32 {
+				let x: i32 = { if (true) { return 1; } };
+				return x;
+			}
+			function main(): i32 { return f(); }`,
+		},
+		{
+			"if-false-else-returns",
+			`function f(): i32 {
+				let x: i32 = { if (false) { } else { return 1; } };
+				return x;
+			}
+			function main(): i32 { return f(); }`,
+		},
+		{
 			"break-continue-in-loop",
 			`function main(): i32 {
 				let s: i32 = 0; let i: i32 = 0;
@@ -7414,6 +7430,14 @@ func TestBlockExprCheckerErrors(t *testing.T) {
 			"value-less-block-in-value-position",
 			`function main(): i32 {
 				let x: i32 = if (true) { let k = 1; } else { 0 };
+				return x;
+			}`,
+			"block-expression has no trailing value",
+		},
+		{
+			"if-false-without-else",
+			`function main(): i32 {
+				let x: i32 = { if (false) { return 1; } };
 				return x;
 			}`,
 			"block-expression has no trailing value",

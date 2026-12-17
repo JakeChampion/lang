@@ -462,15 +462,24 @@ function supplies(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, 
       }
     }
     if (supply.mode == ssaunits.steal_unit()) {
-      r = steal(r, f, p.defs[supply.value]);
+      r = steal(r, f, p.defs[supply.value], p.links);
     }
   }
   return r;
 }
 
-function steal(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst): irtables.LowerState {
-  r = emit(r, ir.op_load_local(get.args[0]));
+// A donor linked to a parameter can still be that parameter's box, which the
+// frame only borrows: then the element is retained, not taken.
+function steal(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst, links: i32[]): irtables.LowerState {
+  let donor = get.args[0];
+  r = emit(r, ir.op_load_local(donor));
   r = emit(r, ir.op_call_direct("__fern_rc_is_unique", 1));
+  if (donor < links.len() && links[donor] >= 0) {
+    r = emit(r, ir.op_load_local(donor));
+    r = emit(r, ir.op_load_local(links[donor]));
+    r = emit(r, ir.op_bin("ne", 0, false));
+    r = emit(r, ir.op_bin("and", 0, false));
+  }
   r = emit(r, ir.op_if(0));
   r = cleared_slot(r, f, get);
   r = emit(r, ir.op_else());
@@ -6453,7 +6462,7 @@ function took_payload(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pl
   if (!ssaunits.payload_taken(f, p, ins)) {
     return r;
   }
-  return steal(r, f, ins);
+  return steal(r, f, ins, p.links);
 }
 
 function sole_owned_base(own r: irtables.LowerState, f: ssasem.Func, base: i32, scratch: i32, keep: i32): irtables.LowerState {

@@ -28,6 +28,10 @@ var interpFloatLiteralCases = []struct {
 
 var interpCachedLiterals = []string{"1.0", "1.6666666666666602e-01", "41", "0x2A", "0b101"}
 
+func cachedLiteralProbe(literal string) string {
+	return "function main(): i32 {\n  return " + literal + ";\n}\n"
+}
+
 func TestSelfHostInterpFloatLiteral(t *testing.T) {
 	native := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
 
@@ -64,7 +68,7 @@ func TestSelfHostInterpFloatLiteral(t *testing.T) {
 	// A control interpreter that parses the text again returns zero here.
 	for _, literal := range interpCachedLiterals {
 		t.Run("cached-bits/"+literal, func(t *testing.T) {
-			if got := runDriverExit(t, runner, cacheBin, []byte("return "+literal+";\n")); got != 7 {
+			if got := runDriverExit(t, runner, cacheBin, []byte(cachedLiteralProbe(literal))); got != 7 {
 				t.Fatalf("cached-bit probe exited %d, want 7", got)
 			}
 		})
@@ -95,8 +99,13 @@ func TestSelfHostInterpFloatLiteral(t *testing.T) {
 		if strings.Count(string(src), cachedInt) != 1 {
 			t.Fatal("expected one cached integer evaluation in the interpreter")
 		}
+		const cachedI32 = "v_int(n.bits as i32)"
+		if strings.Count(string(src), cachedI32) != 1 {
+			t.Fatal("expected one cached i32 evaluation in the interpreter")
+		}
 		control := strings.Replace(string(src), cached, "v_float(f64_from_bits(util.parse_f64_bits(n.text)))", 1)
 		control = strings.Replace(control, cachedInt, "box_i64(util.lit_to_i64(n.text))", 1)
+		control = strings.Replace(control, cachedI32, "v_int(util.lit_to_i64(n.text) as i32)", 1)
 		if err := os.WriteFile(path, []byte(control), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +117,7 @@ func TestSelfHostInterpFloatLiteral(t *testing.T) {
 			controlBin = buildSelfHostBin(t, gcc, dir, "drivers/interp_float_cache_run.fern", "interp_float_reparse_control")
 		}
 		for _, literal := range interpCachedLiterals {
-			if got := runDriverExit(t, runner, controlBin, []byte("return "+literal+";\n")); got != 3 {
+			if got := runDriverExit(t, runner, controlBin, []byte(cachedLiteralProbe(literal))); got != 3 {
 				t.Fatalf("reparse control for %s exited %d, want cached-bit mismatch 3", literal, got)
 			}
 		}

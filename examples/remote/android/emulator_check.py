@@ -54,6 +54,8 @@ HOST_KEY = "02" * 32
 SECRET = "ab" * 32
 OTHER_KEY = "03" * 32
 OTHER_SECRET = "cd" * 32
+LOST_KEY = "04" * 32
+LOST_SECRET = "ef" * 32
 BEACON = "/data/local/tmp/fern-remote-beacon"
 # The bar and the grey column each cover some hundreds of rows on a screen.
 MIN_ROWS = 100
@@ -192,6 +194,49 @@ def wrong_key(host_bin, out, public, logs):
             other.kill()
 
 
+def lost_link(host_bin, out, logs):
+    """Stops a third host in the middle of a session and starts it again
+    on the same port. The app must connect and pair again."""
+    first = subprocess.Popen([host_bin, "127.0.0.1", "0", LOST_KEY, LOST_SECRET, "1"], stdout=subprocess.PIPE, text=True)
+    second = None
+    try:
+        port = line(first, "listening")
+        public = line(first, "key")
+        start(f"fern-remote:1?host=10.0.2.2&port={port}&key={public}&secret={LOST_SECRET}", logs)
+        if not wait_for(r"remote: stream 320x200"):
+            fail("the app did not get the stream of the third host")
+        logs.append(logcat())
+        adb("logcat", "-c")
+        first.kill()
+        first.communicate()
+        if not wait_for(r"remote: the link to the host is lost"):
+            fail("the app did not find that the link was lost")
+        # The new host does not know the kept key of the app, so its first
+        # session ends before the pairing.
+        second = subprocess.Popen([host_bin, "127.0.0.1", port, LOST_KEY, LOST_SECRET, "2"], stdout=subprocess.PIPE, text=True)
+        line(second, "listening")
+        line(second, "key")
+        if not wait_for(r"remote: connection \d after the lost link", timeout=40):
+            fail("the app did not connect again")
+        if not wait_for(r"remote: connected again", timeout=40):
+            fail("the app did not open a session after the lost link")
+        if not wait_for(r"remote: stream 320x200"):
+            fail("the app did not get the stream after the lost link")
+        stop()
+        try:
+            rest, _ = second.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            fail("the third host did not stop after the session")
+            second.kill()
+            rest, _ = second.communicate()
+        Path(out, "lost-host.txt").write_text(rest)
+        check_sessions(rest, 1, 2)
+    finally:
+        for host in (first, second):
+            if host is not None and host.poll() is None:
+                host.kill()
+
+
 def interface():
     """The name and the index of the network interface of the emulator:
     Wi-Fi when it has one that is up, else Ethernet."""
@@ -300,6 +345,7 @@ def main(apk, host_bin, beacon_bin, out):
             fail(f"the host stopped with status {host.returncode}")
         check_input(rest)
         check_trackpad(rest)
+        lost_link(host_bin, out, logs)
     finally:
         if host.poll() is None:
             host.kill()

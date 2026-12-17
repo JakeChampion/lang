@@ -6,7 +6,8 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
   match (e) {
     ast.ExprNumber(n) => {
       let is_float = n.is_float || tag == "f32" || tag == "f64";
-      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) });
+      let bits = if (is_float == n.is_float) { n.bits } else { astbuild.literal_bits(n.text, is_float) };
+      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: bits });
     },
     ast.ExprUnary(u) => {
       return ast.ExprUnary(ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag));

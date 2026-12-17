@@ -301,5 +301,5 @@ pub function desugar_ranges_module(mod: parser.Module): parser.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(desugar_ranges_func(mod.funcs[i]));
   }
-  return parser.Module { ...mod, funcs: funcs, top_stmts: desugar_ranges_block(mod.top_stmts) };
+  return parser.Module { ...mod, funcs: funcs };
 }
