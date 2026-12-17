@@ -47,16 +47,33 @@ function marks(text: string): i32 {
     }
     return n;
 }
+// starts_at is true when prefix is at text[at].
+function starts_at(text: string, at: i32, prefix: string): boolean {
+    if (at + prefix.len() > text.len()) { return false; }
+    let i: i32 = 0;
+    while (i < prefix.len()) {
+        if (text[at + i] != prefix[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+// runtime_label is true for the label at text[at] of a function of the
+// runtime bundle. The compiler emits that bundle as text on purpose.
+function runtime_label(text: string, at: i32): boolean {
+    return starts_at(text, at, "__fern_") || starts_at(text, at, "__fn___fern_");
+}
 // text_insns counts the instruction lines the mixed text still hands the
 // assembler as text: an indented line that is not a record, a label or a
-// directive.
+// directive. It does not count the functions of the runtime bundle.
 function text_insns(text: string): i32 {
     let n: i32 = 0;
     let at: i32 = 0;
+    let runtime: boolean = false;
     while (at < text.len()) {
         let end: i32 = at;
         while (end < text.len() && text[end] != b'\n') { end = end + 1; }
-        if (end - at > 4 && text[at] == b' ' && text[at + 4] != b'.') { n = n + 1; }
+        if (end > at && text[at] == b'_' && text[end - 1] == b':') { runtime = runtime_label(text, at); }
+        if (!runtime && end - at > 4 && text[at] == b' ' && text[at + 4] != b'.') { n = n + 1; }
         at = end + 1;
     }
     return n;
@@ -121,8 +138,8 @@ func TestSelfHostWordsMatchText(t *testing.T) {
 		target string
 		share  int
 	}{
-		{"arm64-linux", 70},
-		{"x86-64-linux", 69},
+		{"arm64-linux", 80},
+		{"x86-64-linux", 80},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, driver, tc.target, program)
