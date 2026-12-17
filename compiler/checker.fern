@@ -4165,39 +4165,73 @@ function variant_ctor_type_at(s: Scope, union_name: string, name: string, c: ast
     return t_union(union_name);
   }
   let args: typeinfo.Type[] = [];
+  // blocked holds each type parameter that a payload other than a bare T of
+  // an owned string settled. Only an unblocked one can join to str.
+  let blocked: boolean[] = [];
   for tp in us.type_params {
     args = args.append(t_unbound(tp));
+    blocked = blocked.append(false);
   }
   for k in 0..c.args.len() {
     let ti = payload_type_param(s, us, name, k);
+    let at = inferred_payload(c.args[k], dests, k, s);
     if (ti >= 0) {
-      let payload = inferred_payload(c.args[k], dests, k, s);
+      let payload = at;
       if (!unbound_enum_argument(args[ti])) {
-        payload = join_result_types(args[ti], payload);
+        payload = join_param_payload(args[ti], at, blocked[ti]);
       }
       args = args.with(ti, payload);
+      if (!is_owned_string(at)) {
+        blocked = blocked.with(ti, true);
+      }
     } else {
-      args = nested_payload_args(s, us, payload_spelling(s, us, name, k), inferred_payload(c.args[k], dests, k, s), args);
+      let (nargs, nblocked) = nested_payload_args(s, us, payload_spelling(s, us, name, k), at, args, blocked);
+      args = nargs;
+      blocked = nblocked;
     }
   }
   return typeinfo.TypeUnion(typeinfo.TypeUnion { name: union_name, args: args });
 }
 
-function nested_payload_args(s: Scope, us: UnionSig, spelling: string, at: typeinfo.Type, args: typeinfo.Type[]): typeinfo.Type[] {
+// join_param_payload joins the type a of a type parameter with the type b of
+// another bare T payload. An owned string lends to str, so the order of the
+// payloads has no effect, unless a payload other than a bare T settled a.
+// When the two types do not join, a stays, and the check of the payload
+// reports b.
+function join_param_payload(a: typeinfo.Type, b: typeinfo.Type, blocked: boolean): typeinfo.Type {
+  if (is_owned_string(a) && is_str_view(b)) {
+    return if (blocked) { a } else { b };
+  }
+  if (is_str_view(a) && is_owned_string(b)) {
+    return a;
+  }
+  let joined = join_result_types(a, b);
+  if (is_unknown(joined) && !is_unknown(a) && !is_unknown(b)) {
+    return a;
+  }
+  return joined;
+}
+
+function nested_payload_args(s: Scope, us: UnionSig, spelling: string, at: typeinfo.Type, args: typeinfo.Type[], blocked: boolean[]): (typeinfo.Type[], boolean[]) {
   if (spelling.len() == 0) {
-    return args;
+    return (args, blocked);
   }
   let none_n: string[] = [];
   let none_t: typeinfo.Type[] = [];
   let (bn, bt) = gc_bind_param(parser.parse_type_ref(spelling), at, us.type_params, s.type_names(), none_n, none_t);
   let out = args;
+  let outb = blocked;
   for i in 0..bn.len() {
     let ti = util.index_of_str(us.type_params, bn[i]);
-    if (ti >= 0 && unbound_enum_argument(out[ti]) && !is_unknown(bt[i])) {
+    if (ti < 0 || is_unknown(bt[i])) {
+      continue;
+    }
+    if (unbound_enum_argument(out[ti]) || !outb[ti] && is_owned_string(out[ti]) && is_str_view(bt[i])) {
       out = out.with(ti, bt[i]);
     }
+    outb = outb.with(ti, true);
   }
-  return out;
+  return (out, outb);
 }
 
 function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: Scope): string {

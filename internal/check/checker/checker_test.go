@@ -1708,6 +1708,36 @@ func TestStrDestinationArgumentLetsAVariantPayloadLend(t *testing.T) {
 	}
 }
 
+func TestStringAndStrPayloadsJoinToStr(t *testing.T) {
+	const decls = "enum Pair[T] { Two(T, T), Zero } enum Tri[T] { Three(T, T, T), None3 } " +
+		"enum Chain[T] { Cons(T, Chain[T]), End } enum Mix[T] { M(T, T[]), N } enum Rev[T] { R(T[], T), Q } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let rs: Chain[str] = Chain.End; ` +
+		`let vs: str[] = [t]; let vg: string[] = [s]; `
+	accepted := []string{
+		`let p = Pair.Two(s, t); let q: Pair[str] = p;`,
+		`let p = Tri.Three(s, s, t); let q: Tri[str] = p;`,
+		`let p = Tri.Three(s, t, s); let q: Tri[str] = p;`,
+		`let p = Chain.Cons(s, rs); let q: Chain[str] = p;`,
+		`let p = Mix.M(s, vs); let q: Mix[str] = p;`,
+		`let p = Rev.R(vs, s); let q: Rev[str] = p;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let p = Rev.R(vg, t);`, "payload 1 type str, expected string"},
+		{`let p = Pair.Two(s, 5);`, "payload 1 type i32, expected string"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
 		"function none[T](): Option[T] { return None; } "

@@ -14644,6 +14644,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
+				// blocked holds each type parameter that a payload other than a bare
+				// T of an owned string settled. Only an unblocked one can join to str.
+				blocked := map[string]bool{}
 				for i, a := range n.Args {
 					if i < len(vr.payloads) && destSub != nil {
 						c.expectedType = substituteType(vr.payloads[i], destSub)
@@ -14681,7 +14684,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, ownsString := at.(ast.StringType)
 					// A payload lends a view of a string, as a struct field does.
 					lent := wantsView && ownsString
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent && !c.valueTakesBoundType(a, vr.payloads[i], &at, sub) {
+					fits := c.unifyType(vr.payloads[i], at, sub) || dynPayloadOK || lent ||
+						c.joinStringParamToStr(vr.payloads[i], at, sub, ed, blocked) ||
+						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
+					blockSettledParams(vr.payloads[i], at, ed, blocked)
+					if !fits {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -18848,6 +18855,41 @@ func holdsPolymorphicNumeric(t ast.Type) bool {
 		return slices.ContainsFunc(tt.Args, holdsPolymorphicNumeric)
 	}
 	return isPolymorphicNumeric(t)
+}
+
+// joinStringParamToStr gives str to a type parameter that only bare T payloads
+// of an owned string settled, when that lets want take got. Those payloads
+// then lend, so the order of the payloads has no effect.
+func (c *checker) joinStringParamToStr(want, got ast.Type, sub map[string]ast.Type, ed *ast.EnumDecl, blocked map[string]bool) bool {
+	if ed == nil {
+		return false
+	}
+	for _, tp := range ed.TypeParams {
+		if _, owned := sub[tp].(ast.StringType); !owned || blocked[tp] || !typeMentionsParam(want, tp) {
+			continue
+		}
+		trial := maps.Clone(sub)
+		trial[tp] = ast.StrType{}
+		if c.unifyType(want, got, trial) {
+			maps.Copy(sub, trial)
+			return true
+		}
+	}
+	return false
+}
+
+// blockSettledParams marks each type parameter of want that got settles in a
+// position other than a bare T of an owned string.
+func blockSettledParams(want, got ast.Type, ed *ast.EnumDecl, blocked map[string]bool) {
+	if ed == nil {
+		return
+	}
+	_, owned := got.(ast.StringType)
+	for _, tp := range ed.TypeParams {
+		if typeMentionsParam(want, tp) && !(owned && ast.Equal(want, ast.ParamType{Name: tp})) {
+			blocked[tp] = true
+		}
+	}
 }
 
 func typeMentionsParam(t ast.Type, tp string) bool {
