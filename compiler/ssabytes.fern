@@ -182,43 +182,26 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
       ops = joined(ops, decode(i, slots[i]));
     }
   }
-  let resume = 0;
-  for k in 0..r.ops.len() {
-    if (k < resume) {
-      continue;
-    }
-    let op = r.ops[k];
+  // A call_word reads a result register of the last call, and a decode uses
+  // registers. Thus a decode waits until each call_word of the call is stored.
+  let waiting: ir.Op[] = [];
+  for at in 0..r.ops.len() {
+    let op = r.ops[at];
     let value = read_value(op, call_direct);
     if (value >= 0) {
       ops = joined(ops, decoded_read(op, slots[value], next));
-      continue;
+    } else {
+      ops = ops.append(op);
+      if ((op.kind_tag == store_local || op.kind_tag == tee_local) && slots[op.i32_imm] >= 0) {
+        waiting = joined(waiting, decode(op.i32_imm, slots[op.i32_imm]));
+      }
     }
-    ops = ops.append(op);
-    if ((op.kind_tag == store_local || op.kind_tag == tee_local) && slots[op.i32_imm] >= 0) {
-      resume = captures_end(r.ops, k + 1);
-      for j in k + 1..resume {
-        ops = ops.append(r.ops[j]);
-      }
-      for j in k..resume {
-        let stored = r.ops[j];
-        if ((stored.kind_tag == store_local || stored.kind_tag == tee_local) && slots[stored.i32_imm] >= 0) {
-          ops = joined(ops, decode(stored.i32_imm, slots[stored.i32_imm]));
-        }
-      }
+    if (waiting.len() > 0 && op.kind_tag != ir.K_CALL_WORD && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.K_CALL_WORD)) {
+      ops = joined(ops, waiting);
+      waiting = [];
     }
   }
   return irtables.LowerState { ...r, ops: ops, n_locals: next + 1 };
-}
-
-// The position after the call_word captures from `at`. A capture copies a
-// word of the call's result out of its register, so it must come before the
-// branches of a decode.
-function captures_end(ops: ir.Op[], at: i32): i32 {
-  let end = at;
-  while (end + 1 < ops.len() && ops[end].kind_tag == ir.K_CALL_WORD && ops[end + 1].kind_tag == ir.K_STORE_LOCAL) {
-    end += 2;
-  }
-  return end;
 }
 
 // `width` is the element width the array lowering uses: 8 for bytes, 16 and
