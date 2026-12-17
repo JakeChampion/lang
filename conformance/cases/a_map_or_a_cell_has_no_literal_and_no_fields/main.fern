@@ -1,0 +1,17 @@
+// Only map_new makes a Map, and only cell_new makes a Cell. Neither type
+// has a field, so a literal, a field read and a field pattern are errors.
+import "core/map";
+
+function main(): i32 {
+  let m: Map[string, i32] = Map[string, i32] { data: 0 };
+  let c: Cell[i32] = Cell[i32] { value: 1 };
+  let d: Cell[i32] = cell_new(1);
+  let v = d.value;
+  let Cell { value } = d;
+  match (m) {
+    Map { data } => {
+      print(data);
+    }
+  }
+  return v + value;
+}

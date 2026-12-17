@@ -2729,6 +2729,17 @@ function opaque_access_diags(sig: StructSig, s: Scope, what: string, line: i32, 
 function struct_destr_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   let fields = v.destr.fields;
+  let handle = semtypes.fieldless_handle(whole);
+  if (handle.len() > 0) {
+    let named = v.destr.record;
+    if (named.len() > 0 && named != handle) {
+      return out.append(dg_at("E024", "struct destructure pattern names " + named + ", but the expression is " + handle, v.line, v.col));
+    }
+    for f in fields {
+      out = out.append(dg_at("E043", "struct " + handle + " has no field \"" + f + "\"", v.line, v.col));
+    }
+    return out;
+  }
   match (whole) {
     typeinfo.TypeStruct(st) => {
       let named = v.destr.record;
@@ -14422,13 +14433,21 @@ function slit_descend(e: ast.Expr): boolean {
   }
 }
 
-// A built-in handle comes from the call that opens it. A struct the
+// A built-in handle comes from the call that makes it. A struct the
 // program declares with the same name is its own type.
-function slit_forges_handle(sl: ast.ExprStructLit, structs: StructTable): boolean {
+function slit_forged_handle_diags(sl: ast.ExprStructLit, structs: StructTable): util.Diag[] {
   if let Some(_) = find_struct_sig(structs, sl.type_name) {
-    return false;
+    return [];
   }
-  return semtypes.is_fd_handle_name(sl.type_name);
+  let prefix = "a " + sl.type_name + " cannot be built from a literal: ";
+  if (semtypes.is_fd_handle_name(sl.type_name)) {
+    return [dg_at("E099", prefix + "only the call that opens it makes one", sl.line, sl.col)];
+  }
+  let ctor = semtypes.handle_constructor(sl.type_name);
+  if (ctor.len() > 0) {
+    return [dg_at("E099", prefix + "call " + ctor + " to make one", sl.line, sl.col)];
+  }
+  return [];
 }
 
 // The enum that the qualifier of a literal `E.V { … }` names, or "".
@@ -14455,9 +14474,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   if (lit_names_no_struct(sl.type_name, s.structs)) {
     out = out.append(dg_at("E043", "cannot find struct \"" + util.demangle(sl.type_name) + "\" in this scope", sl.line, sl.col));
   }
-  if (slit_forges_handle(sl, s.structs)) {
-    out = out.append(dg_at("E099", "a " + sl.type_name + " cannot be built from a literal: only the call that opens it makes one", sl.line, sl.col));
-  }
+  out = util.append_diags(out, slit_forged_handle_diags(sl, s.structs));
   if (sl.enum_owner.len() > 0) {
     return out;
   }
@@ -17480,6 +17497,11 @@ function call_subject(c: ast.ExprCall): string {
   }
 }
 
+// A Map or a Cell has methods but no fields.
+function handle_member_diag(handle: string, member: string, line: i32, col: i32): util.Diag {
+  return dg_at("E043", "struct " + handle + " has no field or method \"" + member + "\"", line, col);
+}
+
 function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   let want: i32 = -1;
@@ -17490,7 +17512,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     want = 1;
   }
   if (want < 0) {
-    return [access_fix(dg_at("E043", "struct Cell has no field or method \"" + mfa.field + "\"", mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
+    return [access_fix(handle_member_diag("Cell", mfa.field, mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
   }
   if (c.args.len() != want) {
     return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];
@@ -19330,8 +19352,7 @@ function reads_match_subject(fa: ast.ExprFieldAccess): boolean {
   return false;
 }
 
-// E043 for a member that a built-in handle does not have. A handle has no
-// struct declaration, and `fd` is its one field.
+// E043 for a member that the type of the object does not have.
 function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Diag[]): util.Diag[] {
   let qen = qual_enum_name(fa.obj, s);
   if (qen.len() > 0) {
@@ -19348,6 +19369,10 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   }
   out = call_diags(fa.obj, s);
   let ot = check_expr(fa.obj, s);
+  let handle = semtypes.fieldless_handle(ot);
+  if (handle.len() > 0) {
+    return if (reads_match_subject(fa)) { out } else { out.append(handle_member_diag(handle, fa.field, fa.line, fa.col)) };
+  }
   match (ot) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
@@ -21264,6 +21289,9 @@ function cover_ctor_names(t: typeinfo.Type, s: Scope): string[] {
       return ["()"];
     },
     typeinfo.TypeStruct(_) => {
+      return ["{}"];
+    },
+    typeinfo.TypeMap(_) => {
       return ["{}"];
     },
     typeinfo.TypeBool(_) => {
@@ -46499,7 +46527,12 @@ function struct_record_match(m: ast.StmtMatch, s: Scope): boolean {
   if (head.len() == 0) {
     return false;
   }
-  if let typeinfo.TypeStruct(st) = check_expr(m.scrutinee, s) {
+  let whole = check_expr(m.scrutinee, s);
+  let handle = semtypes.fieldless_handle(whole);
+  if (handle.len() > 0) {
+    return head == handle;
+  }
+  if let typeinfo.TypeStruct(st) = whole {
     let Some(sig) = s.lookup_struct(st.name) else {
       return false;
     };

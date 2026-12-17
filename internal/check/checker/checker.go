@@ -438,20 +438,8 @@ func builtinStructDecls() []*ast.StructDecl {
 				{Name: "w", Type: ast.StructType{Name: "Writer"}},
 			},
 		},
-		{
-			Name:       "Map",
-			TypeParams: []string{"K", "V"},
-			Fields: []ast.Param{
-				{Name: "data", Type: ast.NumberType{}},
-			},
-		},
-		{
-			Name:       "Cell",
-			TypeParams: []string{"T"},
-			Fields: []ast.Param{
-				{Name: "value", Type: ast.NumberType{}},
-			},
-		},
+		{Name: "Map", TypeParams: []string{"K", "V"}},
+		{Name: "Cell", TypeParams: []string{"T"}},
 	}
 }
 
@@ -16151,6 +16139,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if builtinHandle(n.TypeName) {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)
 			return ast.StructType{Name: sd.Name}
+		}
+		if ctor := handleConstructor(n.TypeName); ctor != "" {
+			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: call %s to make one", n.TypeName, ctor)
+			c.checkLitValues(n, s)
+			return nil
 		}
 		seen := map[string]bool{}
 		fieldT := map[string]ast.Type{}

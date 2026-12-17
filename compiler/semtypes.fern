@@ -365,6 +365,26 @@ pub function is_fd_handle_name(name: string): boolean {
   return name == "Reader" || name == "Writer" || name == "Dir" || name == "Socket";
 }
 
+// The builtin that makes a Map or a Cell, the two handles that have no
+// fields. It is "" for each other name.
+pub function handle_constructor(name: string): string {
+  if (name == "Map") {
+    return "map_new";
+  }
+  if (name == "Cell") {
+    return "cell_new";
+  }
+  return "";
+}
+
+// "Map" or "Cell" when t is one of the handles that have no fields, else "".
+pub function fieldless_handle(t: typeinfo.Type): string {
+  if let typeinfo.TypeMap(_) = t {
+    return "Map";
+  }
+  return if (typeinfo.is_cell(t)) { "Cell" } else { "" };
+}
+
 pub function is_socket(t: typeinfo.Type): boolean {
   if let typeinfo.TypeStruct(s) = t {
     return s.name == "Socket";

@@ -7397,6 +7397,35 @@ func TestUnusedCollectionResultE055(t *testing.T) {
 	}
 }
 
+// Only map_new and cell_new make a Map or a Cell, and neither type has a field.
+func TestMapAndCellHaveNoLiteralAndNoFields(t *testing.T) {
+	const mapLit = "a Map cannot be built from a literal: call map_new to make one"
+	const cellLit = "a Cell cannot be built from a literal: call cell_new to make one"
+	for _, tc := range []struct{ body, at, code, msg string }{
+		{`let m: Map[string, i32] = Map[string, i32] { data: 0 };`, "Map[string, i32] {", "E099", mapLit},
+		{`let m: Map[string, i32] = Map[string, i32] {};`, "Map[string, i32] {", "E099", mapLit},
+		{`let c = Cell[i32] { value: 0 };`, "Cell", "E099", cellLit},
+		{`let c: Cell[i32] = cell_new(1); let d = Cell { ...c };`, "Cell {", "E099", cellLit},
+		{`let c = cell_new(1); let v: i32 = c.value;`, ".value", "E043", `struct Cell has no field or method "value"`},
+		{`let m: Map[string, i32] = map_new(4); let d = m.data;`, ".data", "E043", `struct Map has no field or method "data"`},
+		{`let c: Cell[i32] = cell_new(1); let Cell { value } = c;`, "let Cell", "E043", `struct Cell has no field "value"`},
+		{`let m: Map[string, i32] = map_new(4); let Map { data } = m;`, "let Map", "E043", `struct Map has no field "data"`},
+		{`let c: Cell[i32] = cell_new(1); match (c) { Cell { value } => print(value), };`, "Cell {", "E043", `struct Cell has no field "value"`},
+	} {
+		src := "import \"core/map\";\nfunction main(): i32 {\n  " + tc.body + "\n  return 0;\n}\n"
+		err := checkSource(t, src)
+		ds := flattenErrors(err)
+		if len(ds) != 1 || firstErrCode(err) != tc.code || !strings.Contains(err.Error(), tc.msg) {
+			t.Errorf("%s: want one %s %q, got: %v", tc.body, tc.code, tc.msg, err)
+			continue
+		}
+		col := strings.Index("  "+tc.body, tc.at) + 1
+		if pos := ds[0].(diag.Positioned).Position(); pos.Line != 3 || pos.Col != col {
+			t.Errorf("%s: %s at %v, want 3:%d", tc.body, tc.code, pos, col)
+		}
+	}
+}
+
 // E055 is at the field access of the call, as E043 for the same call is.
 func TestUnusedCollectionResultColumn(t *testing.T) {
 	for _, src := range []string{
