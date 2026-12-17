@@ -51068,6 +51068,10 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   if let ast.ExprArray(arr) = e {
     // An open element type, as a generic parameter gives, leaves the join to type an open local.
     let out = if (settled_type(wa.elem)) { st } else { lit_open_join(arr.elements, s, false, st) };
+    // An enum element type checks each element alone, with no join.
+    if (arr.elements.len() > 1 && !union_type(wa.elem) && lit_join_holds_floats(lit_float_join(arr, lit_typed_scope(s, out)), wa.elem)) {
+      out = lit_float_reads(arr.elements, wa.elem, s, out);
+    }
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
@@ -53497,6 +53501,40 @@ function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): bool
   return false;
 }
 
+// lit_int_beside_float is true when a part of a or b is an integer type and
+// the same part of the other is a float literal.
+function lit_int_beside_float(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
+  if (is_integer(a) && lit_id(b) >= 0) {
+    return lit_float_group(st, [lit_id(b)]);
+  }
+  if (is_integer(b) && lit_id(a) >= 0) {
+    return lit_float_group(st, [lit_id(a)]);
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      if (ta.elements.len() == tb.elements.len()) {
+        for i in 0..ta.elements.len() {
+          if (lit_int_beside_float(ta.elements[i], tb.elements[i], st)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      if (ua.name == ub.name && ua.args.len() == ub.args.len()) {
+        for i in 0..ua.args.len() {
+          if (lit_int_beside_float(ua.args[i], ub.args[i], st)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function lit_kinds_clash_all(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): boolean {
   if (a.len() != b.len()) {
     return false;
@@ -53635,6 +53673,12 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     if (a.elements.len() > 0 && !mixed_literal_parts(a.elements, s)) {
       return lit_composite_array(a, s, st);
     }
+    if (a.elements.len() > 1 && a.elements.any(holds_float_part)) {
+      let (join, read, reads) = lit_array_float_reads(a, s, st);
+      if (reads) {
+        return lit_array_join(a, join, join, s, read);
+      }
+    }
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
@@ -53714,14 +53758,22 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
   if (!lit_any_literal_parts(a.elements, s)) {
     st = lit_open_join(a.elements, s, false, st);
   }
+  let joined = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+  return lit_array_join(a, joined, t_unknown("no float join"), s, st);
+}
+
+// lit_array_join links the literal parts of the elements of a. Each part
+// that floats, the join of the elements, has as a float takes that type.
+function lit_array_join(a: ast.ExprArray, joined: typeinfo.Type, floats: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let e: ast.Expr = ast.ExprArray(a);
-  let joined = array_elem_type_of(check_expr(e, s));
   let st0 = st;
-  let (elem, next, any) = lit_join_part(a.elements[0], s, st);
+  let (lead, next, any) = lit_join_part(a.elements[0], s, st);
+  let elem = lit_float_parts(lead, floats);
   st = next;
   let open_lead = direct_open_call(a.elements[0], s);
   for i in 1..a.elements.len() {
-    let (ty, more, found) = lit_join_part(a.elements[i], s, st);
+    let (part, more, found) = lit_join_part(a.elements[i], s, st);
+    let ty = lit_float_parts(part, floats);
     st = more;
     if (open_lead) {
       any = any || found;
@@ -53733,7 +53785,17 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
       elem = lit_bound_args(elem, ty);
       continue;
     }
-    if (!lit_parts_agree(elem, ty) || lit_kinds_clash(elem, ty, st)) {
+    let clash = lit_kinds_clash(elem, ty, st);
+    if (is_unknown(floats) && (clash || lit_int_beside_float(elem, ty, st))) {
+      let (join, read, reads) = lit_array_float_reads(a, s, st0);
+      if (reads) {
+        return lit_array_join(a, join, join, s, read);
+      }
+    }
+    if (clash) {
+      return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
+    }
+    if (!lit_parts_agree(elem, ty)) {
       return (check_expr(e, lit_typed_scope(s, st0)), st0, false);
     }
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
@@ -53745,7 +53807,117 @@ function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinf
   if (!lit_args_bound(elem)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
-  return (t_array(elem), lit_mark_typed_joins(a.elements, s, st), any);
+  return (t_array(elem), lit_mark_typed_joins(a.elements, s, st), any || !is_unknown(floats));
+}
+
+// lit_array_float_reads gives each element of a the float parts of the join
+// of the elements to read. It is false when no element reads one.
+function lit_array_float_reads(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let join = lit_float_join(a, lit_typed_scope(s, st));
+  if (is_unknown(join)) {
+    return (join, st, false);
+  }
+  let read = lit_float_reads(a.elements, join, s, st);
+  return (join, read, read.fkeys.len() + read.xkeys.len() > st.fkeys.len() + st.xkeys.len());
+}
+
+// holds_float_part is true when e is a float literal tree, or a tuple or a
+// call with such a part.
+function holds_float_part(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(holds_float_part);
+  }
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && c.args.any(holds_float_part);
+  }
+  return float_literal_tree(e);
+}
+
+// lit_float_join is the type that the elements of a join to, as the branches
+// of a value `if` do, when it is a tuple or an enum type with a float part.
+// An integer literal local in an element then reads as a float. A scalar
+// element keeps the local an integer.
+function lit_float_join(a: ast.ExprArray, s: Scope): typeinfo.Type {
+  let join = VbStore { t: check_expr(a.elements[0], s), e: a.elements[0] };
+  for i in 1..a.elements.len() {
+    join = vb_join(join, VbStore { t: check_expr(a.elements[i], s), e: a.elements[i] });
+  }
+  if (type_contains_unknown(join.t) || !lit_type_has_float(join.t) || !typeinfo.is_tuple(join.t) && !union_type(join.t)) {
+    return t_unknown("no float join");
+  }
+  return join.t;
+}
+
+// lit_join_holds_floats is true when join, the float join of the elements of
+// an array literal, holds each float part of want.
+function lit_join_holds_floats(join: typeinfo.Type, want: typeinfo.Type): boolean {
+  if (is_unknown(join)) {
+    return false;
+  }
+  if (is_float(want)) {
+    return is_float(join);
+  }
+  if let typeinfo.TypeTuple(wt) = want {
+    if let typeinfo.TypeTuple(jt) = join {
+      return wt.elements.len() == jt.elements.len() && lit_join_holds_all(jt.elements, wt.elements);
+    }
+    return false;
+  }
+  if let typeinfo.TypeUnion(wu) = want {
+    if let typeinfo.TypeUnion(ju) = join {
+      return wu.name == ju.name && wu.args.len() == ju.args.len() && lit_join_holds_all(ju.args, wu.args);
+    }
+    return false;
+  }
+  return true;
+}
+
+function lit_join_holds_all(join: typeinfo.Type[], want: typeinfo.Type[]): boolean {
+  for i in 0..want.len() {
+    if (!lit_join_holds_floats(join[i], want[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// lit_float_reads gives each element the float parts of want to read.
+function lit_float_reads(elements: ast.Expr[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  for element in elements {
+    st = lit_float_demand(element, want, s, st);
+  }
+  return st;
+}
+
+// lit_float_parts is t with each part that is a float in floats replaced by
+// that float.
+function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type): typeinfo.Type {
+  if (is_float(floats)) {
+    return floats;
+  }
+  if let typeinfo.TypeTuple(ft) = floats {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (tt.elements.len() == ft.elements.len()) {
+        let out: typeinfo.Type[] = [];
+        for i in 0..tt.elements.len() {
+          out = out.append(lit_float_parts(tt.elements[i], ft.elements[i]));
+        }
+        return t_tuple(out);
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(fu) = floats {
+    if let typeinfo.TypeUnion(tu) = t {
+      if (tu.name == fu.name && tu.args.len() == fu.args.len()) {
+        let out: typeinfo.Type[] = [];
+        for i in 0..tu.args.len() {
+          out = out.append(lit_float_parts(tu.args[i], fu.args[i]));
+        }
+        return t_union_g(tu.name, out);
+      }
+    }
+  }
+  return t;
 }
 
 // lit_join_part is lit_composite_part for a value of a join. A direct open

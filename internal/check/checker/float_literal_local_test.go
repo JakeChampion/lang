@@ -1288,6 +1288,9 @@ func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
 		{"literal payload through a generic call", "let o: Option[f64] = idt(Some(2)); let t: (f64, i32) = idt((2, 3));", ""},
 		{"tuple branch", "let n = 2; let p = if (true) { (n, 1) } else { (2.5, 2) }; print(p.0);", ""},
 		{"payload branch", "let v = 2; let o = if (true) { Some(v) } else { Some(2.5) };", ""},
+		{"array element", "let z = 2; let a: (f64, i32)[] = [(z, 1)];", "E003"},
+		{"array element beside an integer", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2, 2)];", "E003"},
+		{"array element beside a float", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2.5, 2)];", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkTwice(t, pre+"function main(): void { "+test.body+" }\n")
