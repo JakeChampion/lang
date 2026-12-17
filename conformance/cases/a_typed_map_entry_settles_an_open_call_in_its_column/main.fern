@@ -1,0 +1,28 @@
+// A typed entry of a map literal settles an open generic call in the same
+// column, as a typed element of an array literal does.
+import "core/map";
+import "std/option";
+
+function empty[T](): T[] {
+  let a: T[] = [];
+  return a;
+}
+
+function none[T](): Option[T] {
+  return None;
+}
+
+function main(): i32 {
+  let x: i64 = 5000000000;
+  let m = Map { "a": empty(), "b": [x, x] };
+  let n = Map { "a": none(), "b": Some(x) };
+  let q = Map { empty(): 1, [x]: 2 };
+  let w: Map[string, i64[]] = Map { "a": empty(), "b": [x] };
+  print(m.get_or("a", [1]).len());
+  print(m.get_or("b", []).len());
+  print(n.get_or("b", None).is_some());
+  print(n.get_or("a", Some(7)).is_some());
+  print(q.get_or([x], 0));
+  print(w.len());
+  return 0;
+}

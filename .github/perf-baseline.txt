@@ -63,8 +63,8 @@ x86_64/deflate_encode.ir	38205149
 x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
-x86_64/http_hello.text	19074
-x86_64/http_hello.ir	20936352
+x86_64/http_hello.text	18546
+x86_64/http_hello.ir	20696352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
 x86_64/map_int.text	8695
@@ -72,7 +72,7 @@ x86_64/map_int.ir	22056211
 x86_64/map_probe_chain.text	8699
 x86_64/map_probe_chain.ir	219573097
 x86_64/map_string.text	9594
-x86_64/map_string.ir	44653417	2
+x86_64/map_string.ir	42264990	2
 x86_64/ordmap_insert.text	6510
 x86_64/ordmap_insert.ir	64197660
 x86_64/pmap_insert.text	4088
@@ -142,7 +142,7 @@ aarch64/deflate_encode.ir	37352504
 aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
-aarch64/http_hello.text	20001
+aarch64/http_hello.text	19719
 aarch64/http_hello.ir	22744520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
@@ -151,7 +151,7 @@ aarch64/map_int.ir	19924629
 aarch64/map_probe_chain.text	8470
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	9486
-aarch64/map_string.ir	43386206	2
+aarch64/map_string.ir	40486408	2
 aarch64/ordmap_insert.text	6894
 aarch64/ordmap_insert.ir	78818651
 aarch64/pmap_insert.text	4392
@@ -251,11 +251,11 @@ aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9391489
 aarch64/hex_decode.dr	24275034
 aarch64/hex_encode.dr	3287599
-aarch64/http_hello.dr	4100093
+aarch64/http_hello.dr	4056093
 aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
-aarch64/map_string.dr	9937632	2
+aarch64/map_string.dr	9038994	2
 aarch64/ordmap_insert.dr	18366310
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
@@ -297,11 +297,11 @@ x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9618727
 x86_64/hex_decode.dr	31562591
 x86_64/hex_encode.dr	6369332
-x86_64/http_hello.dr	4980038
+x86_64/http_hello.dr	4884038
 x86_64/int_loop.dr	2
 x86_64/map_int.dr	4609812
 x86_64/map_probe_chain.dr	40997017
-x86_64/map_string.dr	10619587 2
+x86_64/map_string.dr	9724449 2
 x86_64/ordmap_insert.dr	17180587
 x86_64/perceus_cfold.dr	9597285
 x86_64/perceus_deriv.dr	14395318

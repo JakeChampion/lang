@@ -63,6 +63,8 @@ function main(): i32 {
 		{"string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a: string[] = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
 		{"literal-string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
 		{"string-array-parameter", `function f(a: string[]): str[] { return a; }`, "f:0\n"},
+		{"recursive-view-result", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { match (l) { Chain.Cons(v, rest) => { let w: str = v; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:0\n"},
+		{"recursive-view-result-of-a-local", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { let s = "a" + args()[0]; match (l) { Chain.Cons(_, rest) => { let w: str = s; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:2\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := runX86_64Bin(runner, bin, tc.source).CombinedOutput()
