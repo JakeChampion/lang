@@ -95,12 +95,24 @@ function test_a_view_shows_the_pointer(): test.TestOutcome {
 // come from the pixels of the picture at that part.
 function test_a_part_of_a_picture(): test.TestOutcome {
   let p = screen.Place { x: -2, y: 1, width: 8, height: 2 };
-  let part = screen.visible(p, 3, 2);
+  let part = screen.visible(p, box(3, 2));
   let pixels: u32[] = [];
   for k in 0..4 {
     pixels = pixels.append(0xFF000000 as u32 | k as u32);
   }
   return test.assert_eq(place(part) + " | " + bytes(screen.scaled(pixels, 4, 1, p, part)), "0,1 3x1 | 0 0 1 255 0 0 1 255 0 0 2 255 ");
+}
+
+// The keyboard covers the lower part of the window, and a cutout covers a
+// part at the top. The picture stays in the room between them, and a view
+// with zoom shows only the part of its box that is in the room.
+function test_the_room_of_a_window(): test.TestOutcome {
+  let r = screen.room(1080, 2400, screen.Edges { left: 0, top: 100, right: 0, bottom: 900 });
+  let whole = screen.placed(320, 200, r.width, r.height, screen.whole()).in_window(r);
+  let near = screen.placed(320, 200, r.width, r.height, screen.View { zoom: 4.0f32, x: 0.5f32, y: 0.5f32 }).in_window(r);
+  let none = screen.room(100, 100, screen.Edges { left: 80, top: -5, right: 80, bottom: 200 });
+  let got = place(r) + " | " + place(whole) + " | " + place(near) + " | " + place(screen.visible(near, r)) + " | " + place(none);
+  return test.assert_eq(got, "0,100 1080x1400 | 0,462 1080x675 | -1620,-550 4320x2700 | 0,100 1080x1400 | 80,0 0x0");
 }
 
 function main(): i32 {
@@ -114,5 +126,6 @@ function main(): i32 {
   r = r.it("a pinch keeps its point", test_a_pinch_keeps_its_point);
   r = r.it("a view shows the pointer", test_a_view_shows_the_pointer);
   r = r.it("a part of a picture", test_a_part_of_a_picture);
+  r = r.it("the room of a window", test_the_room_of_a_window);
   return r.finish();
 }

@@ -336,7 +336,7 @@ each backend lowers it, and the migration order.
    existing instruction (a load, a store, a `call __fern_alloc`, or a syscall)
    — the same shape the hand-written helpers already emit inline.
 3. **Unsafe, unchecked, internal.** These are `__`-prefixed and are not
-   documented user surface. Only the names in `unsafe_intrinsics()`
+   documented user surface. Only the names in `UNSAFE_INTRINSICS`
    (`compiler/checker.fern`) need an `unsafe` block. The checker accepts the
    other registered intrinsics in user code (#14400). They carry no bounds checks (the helpers that use them are
    audited), matching the language's no-runtime-check stance.

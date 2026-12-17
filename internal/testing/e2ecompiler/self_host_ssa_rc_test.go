@@ -132,7 +132,7 @@ function main(): i32 {
     let g = if (av[1] == "wasm32-wasi") {
         let wm = ircore.with_records(wasm_ir.route_normalized(d.full), d.sub);
         let l = match (ircore.gate(wm, d.sub)) { Some(g) => g, None => { return 3; } };
-        ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs), cache: l.cache, physical: l.physical }
+        ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs, wm.enums), cache: l.cache, physical: l.physical }
     } else { semlower.program(d) };
     let cache: irtables.LowerResult[] = [];
     let at: i32 = 0;
@@ -964,7 +964,8 @@ function main(): i32 {
     // the table there is no width to carry, so the construction is refused
     // rather than built through a narrow store.
     if (!refused(ssarc.lower(wide64Func, [1], wide64Plan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()), "unsupported physical RC construction without declaration")) { return 102; }
-    let declTab = irtables.struct_tab(parser.parse_module(lexer.tokenize("enum Pair { W(i32) } struct Wide64 { n: i64 } enum Span { W(i64) }")).structs);
+    let declMod = parser.parse_module(lexer.tokenize("enum Pair { W(i32) } struct Wide64 { n: i64 } enum Span { W(i64) }"));
+    let declTab = irtables.struct_tab(declMod.structs, declMod.enums);
     let wide64Lowered = legacy_lower(ssarc.lower(wide64Func, [1], wide64Plan, declTab, ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wide64Lowered.ok) { eprint(wide64Lowered.why); return 115; }
     let wide64Decl: i32 = 0 - 1;

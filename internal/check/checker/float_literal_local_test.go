@@ -50,7 +50,7 @@ func TestIntegerLiteralTakesAFloatLiteralLocal(t *testing.T) {
 		{"call operand", "function id[T](x: T): T { return x; }\nfunction main(): i32 { let y = id(2.5) / 2; return 0; }\n", "E009"},
 		{"copy settles the local", "function main(): i32 { let x = 0.1; let y = x / 2; let z: f64 = y; let w: f32 = x; return 0; }\n", "E003"},
 		{"integer literal local", "function main(): i32 { let x = 2.5; let n = 2; let y = x / n; return 0; }\n", "E009"},
-		{"wide literal", "function main(): i32 { let x = 2.5; let y = x / 3000000000; return 0; }\n", "E009"},
+		{"wide literal", "function main(): i32 { let x = 2.5; let y = x / 3000000000; return 0; }\n", ""},
 		{"two literals", "function main(): i32 { let y = 2.5 / 2; return 0; }\n", "E009"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -18,7 +18,7 @@ The types come from `checker.intrinsic_params`, `checker.intrinsic_result`, and 
 | Unsafe built-in methods (below) | Every source, inside an `unsafe` block | `E095` refuses a call outside an `unsafe` block. |
 | An `as` cast between an integer and a heap value | Every source, inside an `unsafe` block | Both checkers refuse the cast outside an `unsafe` block as `E095`, in each direction. A string, an array and a struct are heap values. A view is a heap value only as the source of a cast: no cast forges a view from an address, also inside an `unsafe` block (`E033`). |
 
-The set is `unsafe_intrinsics` in `compiler/checker.fern` and `UnsafeIntrinsics` in `internal/check/checker`.
+The set is `UNSAFE_INTRINSICS` in `compiler/checker.fern` and `UnsafeIntrinsics` in `internal/check/checker`.
 `TestUnsafeIntrinsicsMatchSelfHost` pins the two equal.
 The probe `__alloc(16)`, `__store_i32(p, 7)`, `__load_i32(p)` and `__free(p, 16)` in an ordinary `main` is `conformance/cases/diag_e095_raw_builtin_outside_unsafe`, and the same calls inside a block are the control `unsafe_block_accepts_raw_builtins`.
 The casts `s as usize` and `p as Big` in an ordinary `main` are `conformance/cases/diag_e095_pointer_cast_outside_unsafe`, and the same casts inside a block are the control `unsafe_block_accepts_pointer_casts`.

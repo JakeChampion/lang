@@ -441,7 +441,7 @@ function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: se
   util.arr_push_cliff_report("sem:built", 0);
   let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
   if (records.len() > 0) {
-    structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records));
+    structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
   let declared = rows_planned(mod, built, no_reuse(), []);
   let inf = Inference { built: built, rows: no_reuse(), records: records, structs: structs };
@@ -879,7 +879,7 @@ pub function runtime_module_lowering(source: parser.Module): physicalbody.Lowere
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
   let im = gated_module(checker.annotate_module(mod));
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs)), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
   if (inf.built.instances.len() > 0) {
     return runtime_refused(first_name(im), "instantiates a generic");
   }
@@ -974,7 +974,7 @@ function wasm_gated(typed: parser.Module): parser.Module {
 }
 
 function substitution_of(im: parser.Module, opts: semsource.BuildOpts): ircore.Sub {
-  let stab = irtables.struct_tab(parser.erase_view_structs(im.structs));
+  let stab = irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums);
   util.arr_push_cliff_report("sem:gated", 0);
   let sub = substitution(im, stab, opts);
   return ircore.Sub { ...sub, rt_lower: runtime_module_lowering };
@@ -1031,7 +1031,7 @@ pub function verdict_ok(mod: parser.Module, target: string): boolean {
     return false;
   }
   let im = verdict_module(t.mod, target);
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs)), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
   for i in 0..inf.rows.keep.len() {
     if (!inf.rows.keep[i] && inf.rows.why[i].len() > 0) {
       return false;
@@ -1053,7 +1053,7 @@ pub function verdict_annotated(annotated: parser.Module, target: string): Verdic
     return Verdict { ok: false, errors: t.errs, rows: [] };
   }
   let im = verdict_module(t.mod, target);
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs)), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
   let rows: VerdictRow[] = [];
   let ok = true;
   for i in 0..inf.rows.keep.len() {

@@ -1,0 +1,41 @@
+import "std/hex";
+import "std/test";
+import "./clients";
+import "./session";
+
+function key(of: u8): u8[] {
+  let out: u8[] = [];
+  for n in 0..session.KEY_LEN {
+    out = out.append(of);
+  }
+  return out;
+}
+
+// The number of keys, then the first and the last byte of each key.
+function shown(keys: u8[][]): string {
+  let out = keys.len().to_string();
+  for k in keys {
+    out += " " + hex.encode([k[0], k[session.KEY_LEN - 1]]);
+  }
+  return out;
+}
+
+function test_no_bytes(): test.TestOutcome {
+  return test.assert_eq(shown(clients.split([])), "0");
+}
+
+function test_two_keys(): test.TestOutcome {
+  return test.assert_eq(shown(clients.split(key(1u8).concat(key(2u8)))), "2 0101 0202");
+}
+
+function test_a_short_last_part(): test.TestOutcome {
+  return test.assert_eq(shown(clients.split(key(1u8).concat([7u8, 7u8, 7u8]))), "1 0101");
+}
+
+function main(): i32 {
+  let r = test.new("remote client keys");
+  r = r.it("no bytes have no key", test_no_bytes);
+  r = r.it("each key has the bytes of its position", test_two_keys);
+  r = r.it("a short last part is not a key", test_a_short_last_part);
+  return r.finish();
+}
