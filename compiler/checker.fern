@@ -39290,7 +39290,10 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
-    let diags = util.append_diags(util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags), ow_cell_escape_diags(lu_keys(ctx), r.diags));
+    let diags = util.append_diags(send_param_assign_diags(fn, ctx.sends), r.diags);
+    if (ow_holds_cells(lu_fn.body)) {
+      diags = util.append_diags(diags, ow_cell_escape_diags(lu_keys(ctx), r.diags));
+    }
     out = util.append_diags(out, ow_source_diags(diags, resolved.bindings));
   }
   return out;
@@ -39318,6 +39321,27 @@ function ow_cell_escape_diags(keys: util.NameIndex, walked: util.Diag[]): util.D
     out = out.append(dg_at("E109", message, line, col));
   }
   return out;
+}
+
+// Whether a body, its lambdas included, names `cell_new` or has a value of a
+// `Cell` type. Only such a body gives lu_cell_escapes a key.
+function ow_holds_cells(body: ast.Stmt[]): boolean {
+  for st in body {
+    if (astwalk.fold_stmt(st, false, ow_cell_node)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ow_cell_node(e: ast.Expr, own found: boolean): boolean {
+  if (found || ow_is_cell(e)) {
+    return true;
+  }
+  if let ast.ExprIdent(id) = e {
+    return id.name == "cell_new";
+  }
+  return false;
 }
 
 function ow_diag_at(diags: util.Diag[], line: i32, col: i32): boolean {
