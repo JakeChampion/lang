@@ -4159,6 +4159,10 @@ function load_checked(s: Sources, root: string, target: string, embed_dir: strin
   if (imported.len() > 0) {
     return Loaded { b: b, refused: imported };
   }
+  let parsed = parse_findings(b.merged);
+  if (parsed.len() > 0) {
+    return Loaded { b: b, refused: parsed };
+  }
   let (folded, fold_errs) = fold_embedded_assets(b, embed_dir);
   if (fold_errs.len() > 0) {
     return Loaded { b: b, refused: fold_errs };
@@ -4236,10 +4240,6 @@ function executable_entry_diags(mod: parser.Module, target: string, shared: bool
 
 function check_bundle(b: Bundle, entry_path: string, target: string, target_given: boolean): Checked {
   let merged = b.merged;
-  let parsed = parse_findings(merged);
-  if (parsed.len() > 0) {
-    return Checked { findings: parsed, entry: entry_path, files: b.files, maps: b.maps, ok: false };
-  }
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if (entry_diags.len() > 0) {
     return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false };
@@ -4304,10 +4304,7 @@ function interp_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
 }
 
 function interp_findings_with_file(merged: parser.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
-  let fs = parse_findings(merged);
-  if (!has_error(fs)) {
-    fs = with_findings(fs, errors_of(checker.build_gate_diags_with_file(merged, entry_file)));
-  }
+  let fs = errors_of(checker.build_gate_diags_with_file(merged, entry_file));
   if (!has_error(fs)) {
     fs = with_findings(fs, package_findings(merged, pkgs));
   }
@@ -7241,9 +7238,6 @@ function run_document_mode(entry_path: string, have_entry: boolean, embedded: bo
 
 function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: string, prog_args: string[]): i32 {
   let merged = b.merged;
-  if (eprint_findings(st, parse_findings(merged), entry_path, b.files, b.maps)) {
-    return 1;
-  }
   if (eprint_findings(st, errors_of(flatten.handler_serve_diags(b.entry, target)), entry_path, b.files, b.maps)) {
     return 1;
   }
