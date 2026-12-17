@@ -6628,7 +6628,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     if (label.len() == 0) {
       label = type_label(want);
     }
-    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + type_label(at), expr_line(c.args[ai]), expr_col(c.args[ai])));
+    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + value_label(c.args[ai], at, want, s), expr_line(c.args[ai]), expr_col(c.args[ai])));
   }
   return out;
 }
@@ -10314,7 +10314,7 @@ function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions
   let bound = dest_bound_diags(value, ty, cur);
   out = util.append_diags(out, bound);
   if (!use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur))) {
-    out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + type_label(t) + str_copy_hint(t, ty), line, col));
+    out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + value_label(value, t, ty, cur) + str_copy_hint(t, ty), line, col));
   }
   return out;
 }
@@ -17541,7 +17541,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     let at = type_at(c.args[0], pt, s);
     out = util.append_diags(out, dest_value_diags(c.args[0], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[0], pt, s) && !coercible(at, pt, s)) {
-      out = out.append(dg_at("E038", "argument 1 to \"" + mfa.field + "\": expected " + type_label(pt) + ", got " + type_label(at) + str_copy_hint(at, pt), expr_line(c.args[0]), expr_col(c.args[0])));
+      out = out.append(dg_at("E038", "argument 1 to \"" + mfa.field + "\": expected " + type_label(pt) + ", got " + value_label(c.args[0], at, pt, s) + str_copy_hint(at, pt), expr_line(c.args[0]), expr_col(c.args[0])));
     }
     out = util.append_diags(out, array_elem_check(array_elem_type_of(pt), c.args[0], s));
   }
@@ -17823,7 +17823,7 @@ function map_arg_diag(c: ast.ExprCall, ii: i32, method: string, slot: typeinfo.T
     mismatch = !lent && !settles_to(arg, slot, s) && !coercible(it, slot, s);
   }
   if (mismatch) {
-    out = out.append(dg_at("E038", "argument " + util.i32_to_string(ii + 1) + " to \"" + method + "\": expected " + type_label(slot) + ", got " + type_label(it) + str_copy_hint(it, slot), expr_line(arg), expr_col(arg)));
+    out = out.append(dg_at("E038", "argument " + util.i32_to_string(ii + 1) + " to \"" + method + "\": expected " + type_label(slot) + ", got " + value_label(arg, it, slot, s) + str_copy_hint(it, slot), expr_line(arg), expr_col(arg)));
   }
   return out;
 }
@@ -18214,7 +18214,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         let aat = type_at(c.args[0], ar.elem, s);
         out = util.append_diags(out, dest_value_diags(c.args[0], ar.elem, s));
         if (!is_unknown(aat) && !settles_to_dest(c.args[0], ar.elem, s) && !coercible(aat, ar.elem, s)) {
-          out = out.append(dg_at("E038", "argument 1 to \"append\": expected " + type_label(ar.elem) + ", got " + type_label(aat) + str_copy_hint(aat, ar.elem), expr_line(c.args[0]), expr_col(c.args[0])));
+          out = out.append(dg_at("E038", "argument 1 to \"append\": expected " + type_label(ar.elem) + ", got " + value_label(c.args[0], aat, ar.elem, s) + str_copy_hint(aat, ar.elem), expr_line(c.args[0]), expr_col(c.args[0])));
         }
         out = util.append_diags(out, array_elem_check(array_elem_type_of(ar.elem), c.args[0], s));
       }
@@ -18226,7 +18226,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         let wvt = type_at(c.args[1], ar.elem, s);
         out = util.append_diags(out, dest_value_diags(c.args[1], ar.elem, s));
         if (!is_unknown(wvt) && !settles_to_dest(c.args[1], ar.elem, s) && !coercible(wvt, ar.elem, s)) {
-          out = out.append(dg_at("E038", "argument 2 to \"with\": expected " + type_label(ar.elem) + ", got " + type_label(wvt) + str_copy_hint(wvt, ar.elem), expr_line(c.args[1]), expr_col(c.args[1])));
+          out = out.append(dg_at("E038", "argument 2 to \"with\": expected " + type_label(ar.elem) + ", got " + value_label(c.args[1], wvt, ar.elem, s) + str_copy_hint(wvt, ar.elem), expr_line(c.args[1]), expr_col(c.args[1])));
         }
         out = util.append_diags(out, array_elem_check(array_elem_type_of(ar.elem), c.args[1], s));
       }
@@ -19507,7 +19507,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest_args: typeinfo.Type[]
         let vt = type_at(sl.field_values[fi], ft, s);
         out = util.append_diags(out, dest_value_diags(sl.field_values[fi], ft, s));
         if (!is_unknown(ft) && !is_unknown(vt) && !settles_to_dest(sl.field_values[fi], ft, s) && !coercible(vt, ft, s)) {
-          out = out.append(dg_at("E043", "field \"" + sl.field_names[fi] + "\": expected " + type_label(ft) + ", got " + type_label(vt) + str_copy_hint(vt, ft), expr_line(sl.field_values[fi]), expr_col(sl.field_values[fi])));
+          out = out.append(dg_at("E043", "field \"" + sl.field_names[fi] + "\": expected " + type_label(ft) + ", got " + value_label(sl.field_values[fi], vt, ft, s) + str_copy_hint(vt, ft), expr_line(sl.field_values[fi]), expr_col(sl.field_values[fi])));
         }
         out = util.append_diags(out, array_elem_check(array_elem_type_of(ft), sl.field_values[fi], s));
       }
@@ -22046,7 +22046,7 @@ function assign_value_diags(value: ast.Expr, tt: typeinfo.Type, what: string, re
   out = util.append_diags(out, abound);
   let misfit = !settles_to_dest(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
   if (report_misfit && abound.len() == 0 && !is_unknown(tt) && !is_unknown(vt) && (misfit || fills_unsettled_argument(vt, tt))) {
-    out = out.append(dg_at("E003", what + ": expected " + type_label(tt) + ", got " + type_label(vt) + str_copy_hint(vt, tt), line, col));
+    out = out.append(dg_at("E003", what + ": expected " + type_label(tt) + ", got " + value_label(value, vt, tt, cur) + str_copy_hint(vt, tt), line, col));
   }
   return out;
 }
@@ -22158,7 +22158,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           let vbound = dest_bound_diags(v.init, declared, cur);
           out = util.append_diags(out, vbound);
           if (vbound.len() == 0 && !is_unknown(declared) && !is_unknown(initt) && !init_fits(v.init, initt, declared, cur)) {
-            out = out.append(dg_at("E003", "variable \"" + v.name + "\": expected " + type_label(declared) + ", got " + type_label(initt) + str_copy_hint(initt, declared), v.line, v.col));
+            out = out.append(dg_at("E003", "variable \"" + v.name + "\": expected " + type_label(declared) + ", got " + value_label(v.init, initt, declared, cur) + str_copy_hint(initt, declared), v.line, v.col));
           }
           if (vbound.len() == 0 && is_unknown(declared) && !is_unknown(initt) && util.index_of_str(cur.tparams, v.type_name) < 0 && e064_unknown_bare(v.type_name, cur.type_names())) {
             out = out.append(dg_at("E003", "variable \"" + v.name + "\": expected " + v.type_name + ", got " + type_label(initt), v.line, v.col));
@@ -41280,9 +41280,94 @@ function argument_type_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type,
       return type_label(typeinfo.TypeFunc(inst));
     }
   }
-  return type_label(t);
+  return value_label(e, t, dest, s);
 }
 
+// value_label is the label of the type t of the value e that goes to a
+// destination of the type dest. The destination gives each number literal
+// of e and each unbound enum argument its own part, as it gives them to the
+// literals of the value. An array element keeps its type.
+function value_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): string {
+  return type_label(dest_parts(e, t, dest, s));
+}
+
+function dest_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (int_literal_tree(e) || float_literal_tree(e)) {
+    if ((is_integer(dest) || is_float(dest)) && literal_takes(t, dest)) {
+      return dest;
+    }
+    return t;
+  }
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if let typeinfo.TypeTuple(dt) = dest {
+        if (te.elements.len() == tt.elements.len() && tt.elements.len() == dt.elements.len()) {
+          let elems: typeinfo.Type[] = [];
+          for i in 0..tt.elements.len() {
+            elems = elems.append(dest_parts(te.elements[i], tt.elements[i], dt.elements[i], s));
+          }
+          return t_tuple(elems);
+        }
+      }
+    }
+  }
+  let parts = dest_type_parts(t, dest);
+  if let ast.ExprCall(c) = e {
+    if let typeinfo.TypeUnion(u) = parts {
+      if let typeinfo.TypeUnion(du) = dest {
+        if (u.name == du.name && u.args.len() == du.args.len() && lit_variant_ctor(c, s)) {
+          let args = u.args;
+          for p in 0..c.args.len() {
+            let slot = ctor_arg_slot(c, u.name, p, s);
+            if (slot >= 0 && slot < args.len()) {
+              args = args.with(slot, dest_parts(c.args[p], args[slot], du.args[slot], s));
+            }
+          }
+          return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args });
+        }
+      }
+    }
+  }
+  return parts;
+}
+
+// dest_type_parts is dest_parts where only the type t shows the literal
+// parts: the unbound enum arguments.
+function dest_type_parts(t: typeinfo.Type, dest: typeinfo.Type): typeinfo.Type {
+  if (unbound_enum_argument(t) && !is_unknown(dest)) {
+    return dest;
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    if let typeinfo.TypeTuple(dt) = dest {
+      if (tt.elements.len() == dt.elements.len()) {
+        return t_tuple(all_dest_type_parts(tt.elements, dt.elements));
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    if let typeinfo.TypeUnion(du) = dest {
+      if (u.name == du.name && u.args.len() == du.args.len()) {
+        return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: all_dest_type_parts(u.args, du.args) });
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    if let typeinfo.TypeStruct(ds) = dest {
+      if (ts.name == ds.name && ts.args.len() == ds.args.len()) {
+        return typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: all_dest_type_parts(ts.args, ds.args) });
+      }
+    }
+  }
+  return t;
+}
+
+function all_dest_type_parts(ts: typeinfo.Type[], dests: typeinfo.Type[]): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for i in 0..ts.len() {
+    out = out.append(dest_type_parts(ts[i], dests[i]));
+  }
+  return out;
+}
 
 function use_callback_label(e: ast.Expr, s: Scope): string {
   let params = "";
