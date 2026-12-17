@@ -5,15 +5,27 @@ import (
 	"testing"
 )
 
+// How a case's function writes its array.
+type soleWrite int
+
+const (
+	// inPlace writes with no uniqueness test: only this frame holds the array.
+	inPlace soleWrite = iota
+	// tested writes after a uniqueness test: another holder may see the array.
+	tested
+	// copied copies a literal with no test: a static box is never unique.
+	copied
+)
+
 type soleLoopWithCase struct {
-	name   string
-	fn     string
-	proved bool
-	src    string
+	name  string
+	fn    string
+	write soleWrite
+	src   string
 }
 
 var soleLoopWithCases = []soleLoopWithCase{
-	{"bytes-to-string", "marks", true, `@noinline
+	{"bytes-to-string", "marks", inPlace, `@noinline
 function marks(s: string): string {
     let bs: u8[] = [];
     let i: i32 = 0;
@@ -31,7 +43,7 @@ function main(): i32 {
     let t: string = marks("ab\ncd\n");
     return t.len() + (t[2] as i32) % 50;
 }`},
-	{"bytes-to-string-range", "tail", true, `@noinline
+	{"bytes-to-string-range", "tail", inPlace, `@noinline
 function tail(s: string): string {
     let bs: u8[] = [];
     let i: i32 = 0;
@@ -45,7 +57,7 @@ function main(): i32 {
     let t: string = tail("xyz");
     return t.len() * 10 + (t[0] as i32) % 10;
 }`},
-	{"fill-fresh", "fill", true, `@noinline
+	{"fill-fresh", "fill", inPlace, `@noinline
 function fill(n: i32): i32[] {
     let out: i32[] = __alloc_i32(n);
     let i: i32 = 0;
@@ -59,7 +71,7 @@ function main(): i32 {
     let a: i32[] = fill(40);
     return (a[0] + a[39] + 100) % 101;
 }`},
-	{"fill-reads-back", "prefix", true, `@noinline
+	{"fill-reads-back", "prefix", inPlace, `@noinline
 function prefix(n: i32): i32[] {
     let out: i32[] = __alloc_i32(n);
     let i: i32 = 1;
@@ -73,7 +85,7 @@ function main(): i32 {
     let a: i32[] = prefix(10);
     return a[9];
 }`},
-	{"two-loops", "twice", true, `@noinline
+	{"two-loops", "twice", inPlace, `@noinline
 function twice(n: i32): boolean[] {
     let seen: boolean[] = __alloc_bool(n);
     let i: i32 = 0;
@@ -96,7 +108,7 @@ function main(): i32 {
     for b in s { if (b) { c = c + 1; } }
     return c;
 }`},
-	{"append-fresh", "build", true, `@noinline
+	{"append-fresh", "build", inPlace, `@noinline
 function build(n: i32): i32[] {
     let out: i32[] = [];
     let i: i32 = 0;
@@ -110,7 +122,7 @@ function main(): i32 {
     let a: i32[] = build(30);
     return (a.len() + a[29]) % 101;
 }`},
-	{"append-after-set-len", "fill_bytes", true, `@noinline
+	{"append-after-set-len", "fill_bytes", inPlace, `@noinline
 function fill_bytes(n: i32): u8[] {
     unsafe {
         let out: u8[] = __alloc_u8(n + 4);
@@ -125,7 +137,7 @@ function main(): i32 {
     let a: u8[] = fill_bytes(30);
     return (a.len() + a[29] as i32) % 101;
 }`},
-	{"append-then-with", "grow_set", true, `@noinline
+	{"append-then-with", "grow_set", inPlace, `@noinline
 function grow_set(n: i32): i32[] {
     let out: i32[] = [n, n + 1];
     let i: i32 = 0;
@@ -144,7 +156,7 @@ function main(): i32 {
     let a: i32[] = grow_set(9);
     return a[0] + a[1] + a[10];
 }`},
-	{"fresh-helper", "squares", true, `@noinline
+	{"fresh-helper", "squares", inPlace, `@noinline
 function zeros(n: i32): i32[] {
     let out: i32[] = [];
     let i: i32 = 0;
@@ -168,7 +180,7 @@ function main(): i32 {
     let a: i32[] = squares(10);
     return a[9];
 }`},
-	{"fresh-chain", "cubes", true, `@noinline
+	{"fresh-chain", "cubes", inPlace, `@noinline
 function zeros(n: i32): i32[] {
     return __alloc_i32(n);
 }
@@ -191,7 +203,7 @@ function main(): i32 {
     let a: i32[] = cubes(5);
     return a[4] % 101;
 }`},
-	{"passed-through", "fill_put", true, `@noinline
+	{"passed-through", "fill_put", inPlace, `@noinline
 function put(own xs: i32[], i: i32, v: i32): i32[] {
     if (i < xs.len()) {
         return xs.with(i, v);
@@ -217,7 +229,7 @@ function main(): i32 {
     let a: i32[] = fill_put(8);
     return a[7];
 }`},
-	{"through-helper-with", "marks", true, `@noinline
+	{"through-helper-with", "marks", inPlace, `@noinline
 function set(own bits: i32[], i: i32): i32[] {
     return bits.with(i, 1);
 }
@@ -236,7 +248,7 @@ function main(): i32 {
     let r: i32[] = marks(4);
     return r[3] * 10 + r[7];
 }`},
-	{"moved-into-record", "snap_last", true, `struct Held { xs: i32[] }
+	{"moved-into-record", "snap_last", inPlace, `struct Held { xs: i32[] }
 @noinline
 function snap_last(n: i32): Held {
     let out: i32[] = __alloc_i32(n);
@@ -251,7 +263,7 @@ function main(): i32 {
     let h: Held = snap_last(6);
     return h.xs[5];
 }`},
-	{"aliased-in-loop", "alias", false, `@noinline
+	{"aliased-in-loop", "alias", tested, `@noinline
 function alias(n: i32): i32 {
     let out: i32[] = __alloc_i32(n);
     let keep: i32[] = out;
@@ -269,7 +281,7 @@ function main(): i32 {
 }`},
 	// total only reads the array it borrows, so it keeps no reference to it
 	// (#15929). keep returns the array, so its caller can hold it.
-	{"lent-to-call", "lent", true, `@noinline
+	{"lent-to-call", "lent", inPlace, `@noinline
 function total(xs: i32[]): i32 {
     let t: i32 = 0;
     for x in xs { t = t + x; }
@@ -293,7 +305,7 @@ function main(): i32 {
 	// first takes keep as a value, so ownership inference leaves the array
 	// parameter of keep borrowed. keep returns it, so lent must test the
 	// count after the call.
-	{"lent-to-taken-keeper", "lent", false, `@noinline
+	{"lent-to-taken-keeper", "lent", tested, `@noinline
 function keep(xs: i32[]): i32[] {
     return xs;
 }
@@ -318,7 +330,7 @@ function lent(n: i32): i32 {
 function main(): i32 {
     return lent(12);
 }`},
-	{"lent-to-keeper", "lent", false, `@noinline
+	{"lent-to-keeper", "lent", tested, `@noinline
 function keep(xs: i32[]): i32[] {
     return xs;
 }
@@ -339,7 +351,7 @@ function lent(n: i32): i32 {
 function main(): i32 {
     return lent(12);
 }`},
-	{"stored-in-record", "store", false, `struct Snap { xs: i32[] }
+	{"stored-in-record", "store", tested, `struct Snap { xs: i32[] }
 @noinline
 function store(n: i32): i32 {
     let out: i32[] = __alloc_i32(n);
@@ -355,7 +367,7 @@ function store(n: i32): i32 {
 function main(): i32 {
     return store(4);
 }`},
-	{"append-aliased", "kept_len", false, `@noinline
+	{"append-aliased", "kept_len", tested, `@noinline
 function kept_len(n: i32): i32 {
     let out: i32[] = [];
     let keep: i32[] = out;
@@ -370,7 +382,7 @@ function kept_len(n: i32): i32 {
 function main(): i32 {
     return kept_len(6);
 }`},
-	{"constant-literal", "bump", false, `@noinline
+	{"constant-literal", "bump", copied, `@noinline
 function bump(n: i32): i32 {
     let a: i32[] = [1, 2, 3];
     a = a.with(0, a[0] + n);
@@ -379,7 +391,7 @@ function bump(n: i32): i32 {
 function main(): i32 {
     return bump(10) + bump(10);
 }`},
-	{"append-parameter", "more", false, `@noinline
+	{"append-parameter", "more", tested, `@noinline
 function more(own xs: i32[], n: i32): i32[] {
     let i: i32 = 0;
     while (i < n) {
@@ -394,7 +406,7 @@ function main(): i32 {
     let c: i32[] = more(a, 3);
     return b.len() * 10 + c.len();
 }`},
-	{"helper-returns-parameter", "via", false, `@noinline
+	{"helper-returns-parameter", "via", tested, `@noinline
 function same(own xs: i32[]): i32[] {
     return xs;
 }
@@ -413,7 +425,7 @@ function via(n: i32): i32 {
 function main(): i32 {
     return via(3);
 }`},
-	{"helper-returns-constant", "bump_base", false, `@noinline
+	{"helper-returns-constant", "bump_base", tested, `@noinline
 function base(): i32[] {
     return [1, 2, 3];
 }
@@ -426,7 +438,7 @@ function bump_base(n: i32): i32 {
 function main(): i32 {
     return bump_base(10) + bump_base(10);
 }`},
-	{"parameter", "fill_in", false, `@noinline
+	{"parameter", "fill_in", tested, `@noinline
 function fill_in(own xs: i32[]): i32[] {
     let i: i32 = 0;
     while (i < xs.len()) {
@@ -443,7 +455,7 @@ function main(): i32 {
 }`},
 	// The join after the loop takes the shared parameter on the other path.
 	// That does not make the loop's own array shared.
-	{"joined-with-parameter", "fill_or", true, `@noinline
+	{"joined-with-parameter", "fill_or", inPlace, `@noinline
 function fill_or(own xs: i32[], n: i32): i32[] {
     let out: i32[] = xs;
     if (n > 0) {
@@ -464,7 +476,7 @@ function main(): i32 {
     let d: i32[] = fill_or(a, 0);
     return c[4] * 10 + d.len() + b[0];
 }`},
-	{"write-to-join-with-parameter", "fill_or_set", false, `@noinline
+	{"write-to-join-with-parameter", "fill_or_set", tested, `@noinline
 function fill_or_set(own xs: i32[], n: i32): i32[] {
     let out: i32[] = xs;
     if (n > 0) {
@@ -502,12 +514,21 @@ func TestSelfHostSoleLoopWithX86_64(t *testing.T) {
 			if len(asm) == 0 {
 				t.Fatal("self-host compiler emitted 0 bytes")
 			}
-			tests := rcIsUniqueSites(emittedFn(t, string(asm), tc.fn))
-			if tc.proved && tests != 0 {
-				t.Errorf("%s carries %d uniqueness test(s), want none: its array is one only this frame holds", tc.fn, tests)
-			}
-			if !tc.proved && tests == 0 {
-				t.Errorf("%s carries no uniqueness test, want one: another holder may see its array", tc.fn)
+			body := emittedFn(t, string(asm), tc.fn)
+			tests := rcIsUniqueSites(body)
+			switch tc.write {
+			case inPlace:
+				if tests != 0 {
+					t.Errorf("%s carries %d uniqueness test(s), want none: its array is one only this frame holds", tc.fn, tests)
+				}
+			case tested:
+				if tests == 0 {
+					t.Errorf("%s carries no uniqueness test, want one: another holder may see its array", tc.fn)
+				}
+			case copied:
+				if tests != 0 || !strings.Contains(body, "__fern_arr_slice") {
+					t.Errorf("%s carries %d uniqueness test(s), want none and a copy: a literal is never unique:\n%s", tc.fn, tests, body)
+				}
 			}
 			bin := buildBin(t, gcc, dir, "slw_"+tc.name, string(asm))
 			stderr, code := runCaptureStderrExit(t, runner, bin)
