@@ -2849,7 +2849,7 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		if _, k := c.literalCallArgs(x); k < 0 {
 			return nil
 		}
-	case *ast.Binary, *ast.Unary:
+	case *ast.Binary, *ast.Unary, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 	default:
 		return nil
 	}
