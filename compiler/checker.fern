@@ -47362,7 +47362,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
 
@@ -47958,8 +47958,9 @@ function literal_read_args(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Ty
   return typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: args });
 }
 
-// literal_holes unbinds each part of `t` that a literal of `e` gives, so the
-// first use that fills the open local also gives the literal its type.
+// literal_holes unbinds each part of `t` that a literal or a literal local of
+// `e` gives, so the first use that fills the open local also gives the literal
+// its type.
 function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
   if (int_literal_tree(e) || float_literal_tree(e)) {
     return t_unbound("literal");
@@ -47988,7 +47989,7 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
         let es = struct_param_exprs(sig, sig.type_params[ti], [e], s);
         let all = es.len() > 0;
         for x in es {
-          all = all && (int_literal_tree(x) || float_literal_tree(x));
+          all = all && (int_literal_tree(x) || float_literal_tree(x) || lit_id(check_expr(x, s)) >= 0);
         }
         if (all) {
           args = args.append(t_unbound("literal"));
@@ -48003,8 +48004,8 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
 }
 
 // lit_open_fill gives open local k the type want. A part that an earlier use
-// gave keeps its type. Its initializer then takes that type, so an open local
-// that the initializer reads is filled too.
+// gave keeps its type. Its initializer and the values stored before then take
+// that type, so an open local that they read is filled too.
 function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (util.has_i32(st.ospent, k)) {
     return st;
@@ -48019,7 +48020,13 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (!ok) {
     return st;
   }
-  return lit_demand(st.oinits[k], filled, st.oscopes[k], LitInfer { ...st, ofills: st.ofills.with(k, filled) });
+  let out = lit_demand(st.oinits[k], filled, st.oscopes[k], LitInfer { ...st, ofills: st.ofills.with(k, filled) });
+  for i in 0..st.ostores.len() {
+    if (st.ostore_of[i] == k) {
+      out = lit_demand(st.ostores[i], filled, st.ostore_scopes[i], out);
+    }
+  }
+  return out;
 }
 
 function lit_open_read(e: ast.Expr, s: Scope): boolean {
@@ -50394,7 +50401,7 @@ function lit_open_default(st: LitInfer, k: i32): LitInfer {
   for i in 0..have.args.len() {
     let arg = have.args[i];
     if (unbound_enum_argument(arg)) {
-      arg = literal_default(struct_param_exprs(sig, sig.type_params[i], [st.oinits[k]], s));
+      arg = literal_part_default(struct_param_exprs(sig, sig.type_params[i], [st.oinits[k]], s), s);
     }
     args = args.append(arg);
   }
@@ -50403,7 +50410,65 @@ function lit_open_default(st: LitInfer, k: i32): LitInfer {
     // A bare part, such as the `Option` of `b: None`, stays bare in the fill.
     return lit_demand(st.oinits[k], want, s, LitInfer { ...st, ofills: st.ofills.with(k, want) });
   }
-  return lit_open_fill(st, k, want);
+  let filled = lit_open_fill(st, k, want);
+  if (is_unknown(filled.ofills[k])) {
+    return lit_open_given_literals(filled, k, sig, have);
+  }
+  return filled;
+}
+
+// lit_open_given_literals settles each literal of the open struct local k at
+// the type that a use gave its part, such as the `2` of
+// `let p = Pair { a: None, b: 2 };` before `let q: u8 = p.b;`. The local
+// keeps its E040.
+function lit_open_given_literals(st: LitInfer, k: i32, sig: StructSig, have: typeinfo.TypeStruct): LitInfer {
+  st = lit_given_literals(st, sig, have, st.oinits[k], st.oscopes[k]);
+  for i in 0..st.ostores.len() {
+    if (st.ostore_of[i] == k) {
+      st = lit_given_literals(st, sig, have, st.ostores[i], st.ostore_scopes[i]);
+    }
+  }
+  return st;
+}
+
+// lit_given_literals settles each literal and literal local of the value e
+// of an open struct local where have gives its part a number type.
+function lit_given_literals(st: LitInfer, sig: StructSig, have: typeinfo.TypeStruct, e: ast.Expr, s: Scope): LitInfer {
+  for i in 0..have.args.len() {
+    let t = have.args[i];
+    if (!settled_number(t)) {
+      continue;
+    }
+    for x in struct_param_exprs(sig, sig.type_params[i], [e], s) {
+      if (int_literal_tree(x) || float_literal_tree(x)) {
+        st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(x)), xexprs: st.xexprs.append(literals.settle_int_tree(x, typeinfo.spelling(t))) };
+      } else {
+        st = lit_demand(x, t, s, st);
+      }
+    }
+  }
+  return st;
+}
+
+// literal_part_default is the type that the literals and literal locals es of
+// a part take when no use gives one. A literal local gives its own type.
+function literal_part_default(es: ast.Expr[], s: Scope): typeinfo.Type {
+  let lits: ast.Expr[] = [];
+  let local = t_unknown("no literal local");
+  let found = false;
+  for e in es {
+    let t = check_expr(e, s);
+    if (lit_id(t) >= 0) {
+      local = t;
+      found = true;
+    } else {
+      lits = lits.append(e);
+    }
+  }
+  if (!found || lits.len() > 0 && is_unknown(literal_default(lits))) {
+    return literal_default(es);
+  }
+  return local;
 }
 
 // literal_default is the type that the literals es take when nothing else
@@ -54478,6 +54543,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
           stored = literal_holes(a.value, stored, s);
         }
         st = lit_open_part_fill(st, o, lit_store_part(st, o, stored));
+        if (is_unknown(st.ofills[o])) {
+          st = LitInfer { ...st, ostores: st.ostores.append(a.value), ostore_of: st.ostore_of.append(o), ostore_scopes: st.ostore_scopes.append(s) };
+        }
       } else {
         st = lit_typed_store(target_type, stored, s, st);
       }
@@ -54485,7 +54553,8 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
         return lit_demand(a.value, st.ofills[o], s, st);
       }
     }
-    return lit_demand(a.value, target_type, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
+    st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
+    return lit_demand(a.value, target_type, s, st);
   }
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if (seed) {
@@ -54503,6 +54572,36 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
   }
   return lit_fix(walked, [tk], check_expr(a.value, s));
+}
+
+// lit_store_links links each literal part of the struct store target have
+// with the literal locals that the stored struct literal e gives that part,
+// such as the `x` of `p = Pair { a: Some(n), b: x };`.
+function lit_store_links(have: typeinfo.Type, e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let (_, ids) = lit_struct_of(have);
+  let ast.ExprStructLit(sl) = e else {
+    return st;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return st;
+  };
+  if (sig.type_params.len() != ids.len()) {
+    return st;
+  }
+  for j in 0..ids.len() {
+    if (ids[j] < 0) {
+      continue;
+    }
+    for x in struct_param_exprs(sig, sig.type_params[j], [e], s) {
+      if let ast.ExprIdent(id) = x {
+        let k = lit_id(s.lookup(id.name));
+        if (k >= 0) {
+          st = lit_link(st, [ids[j], k]);
+        }
+      }
+    }
+  }
+  return st;
 }
 
 // lit_store_fix gives each literal part of the store target have the type that
@@ -55568,7 +55667,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

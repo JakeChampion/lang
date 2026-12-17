@@ -1,0 +1,6 @@
+main.fern:12:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:15:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:17:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:20:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:21:7: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
+main.fern:24:11: error[E040]: could not infer type parameter A for struct Pair — supply it explicitly at the construction site (e.g. Pair[i32] { ... }) or annotate the binding (e.g. let x: Pair[i32] = ...)
