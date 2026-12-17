@@ -54902,6 +54902,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     let o = lit_open_entry(target_type);
     if (o >= 0) {
       let stored = lit_stored_type(a.value, o, s, st);
+      st = lit_typed_store_parts(st, o, stored);
       if (open_shaped(st.otypes[o])) {
         if (!open_call_type(st.oinits[o], st.oscopes[o]).1) {
           stored = literal_holes(a.value, stored, s);
@@ -55145,6 +55146,39 @@ function literal_hole(t: typeinfo.Type): boolean {
     return u.param == "literal";
   }
   return false;
+}
+
+// lit_typed_store_parts gives the open local o of a bare enum type each typed
+// part of a stored value of type t, such as the i64 of
+// `o = Two.Has(Some(n), 3)` with `n: i64`. A literal part waits for a later
+// use.
+function lit_typed_store_parts(st: LitInfer, o: i32, t: typeinfo.Type): LitInfer {
+  let typeinfo.TypeUnion(h) = st.otypes[o] else {
+    return st;
+  };
+  let typeinfo.TypeUnion(u) = t else {
+    return st;
+  };
+  if (!is_unknown(st.ofills[o]) || !bare_union(h) || u.name != h.name) {
+    return st;
+  }
+  let s = st.oscopes[o];
+  let args: typeinfo.Type[] = [];
+  let typed = false;
+  let open = false;
+  for a in u.args {
+    if (given_part(a, s) && !holds_poly_literal(a) && !holds_lit_marker(a)) {
+      args = args.append(a);
+      typed = true;
+    } else {
+      args = args.append(t_unbound(""));
+      open = true;
+    }
+  }
+  if (!typed || !open) {
+    return st;
+  }
+  return lit_open_part_fill(st, o, typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args }));
 }
 
 // lit_typed_store gives an open local the type of a stored value that has

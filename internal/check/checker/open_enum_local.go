@@ -570,6 +570,26 @@ func (c *checker) typesOpenParts(lt, rt ast.Type) bool {
 	return rt != nil && !c.holdsOpenEnum(rt) && !c.literalAtOpenPart(lt, rt)
 }
 
+// settleTypedStoreParts gives the open local decl of the bare enum type lt
+// each typed part of the stored value of type rt, such as the i64 of
+// `o = Two.Has(Some(n), 3)` with `n: i64`. A literal part waits for a later
+// use, which checks the store again.
+func (c *checker) settleTypedStoreParts(decl *ast.Var, lt, rt ast.Type) {
+	et, ok := lt.(ast.EnumType)
+	r, rok := rt.(ast.EnumType)
+	if !ok || len(et.Args) > 0 || !rok || r.Name != et.Name {
+		return
+	}
+	args := make([]ast.Type, len(r.Args))
+	for i, a := range r.Args {
+		args[i] = ast.UnboundType{}
+		if !holdsPolymorphicNumeric(a) && !c.holdsOpenEnum(a) {
+			args[i] = a
+		}
+	}
+	c.settleOpenEnumLocal(decl, ast.EnumType{Name: r.Name, Args: args})
+}
+
 func (c *checker) literalAtOpenPart(lt, rt ast.Type) bool {
 	if !c.holdsOpenEnum(lt) {
 		return false
@@ -999,6 +1019,10 @@ func (c *checker) settleOpenBinders(e ast.Expr, hint ast.Type) {
 		return
 	}
 	for _, leaf := range valueLeaves(e) {
+		if call, ok := leaf.(*ast.Call); ok {
+			c.settleOpenCallResult(call, hint)
+			continue
+		}
 		id, ok := leaf.(*ast.Ident)
 		if !ok {
 			continue
@@ -1020,6 +1044,38 @@ func (c *checker) settleOpenBinders(e ast.Expr, hint ast.Type) {
 			}
 		}
 		c.settleOpenEnumLocal(ob.local, ast.EnumType{Name: ob.enum.Name, Args: args})
+	}
+}
+
+// settleOpenCallResult gives the open enum local that is the receiver of
+// call the type parameters that the typed destination hint of the result
+// gives, such as `u8` for the B of `w` in `let y: u8 = w.right(1);`.
+func (c *checker) settleOpenCallResult(call *ast.Call, hint ast.Type) {
+	callee, ok := call.Callee.(*ast.Ident)
+	if call.Method == nil || !ok || len(call.Args) == 0 || !c.openEnumReceiver(call.Args[0]) {
+		return
+	}
+	local := c.litCompositeReads[call.Args[0].(*ast.Ident)]
+	sig := c.info.FuncSigs[callee.Name]
+	if sig == nil || len(sig.Params) == 0 {
+		return
+	}
+	recv, ok := sig.Params[0].(ast.EnumType)
+	sub := map[string]ast.Type{}
+	if !ok || !c.unifyType(sig.Result, hint, sub) {
+		return
+	}
+	args := make([]ast.Type, len(recv.Args))
+	given := false
+	for i, a := range recv.Args {
+		args[i] = ast.UnboundType{}
+		if p, ok := a.(ast.ParamType); ok && sub[p.Name] != nil && !holdsNever(sub[p.Name]) {
+			args[i] = sub[p.Name]
+			given = true
+		}
+	}
+	if given {
+		c.settleOpenEnumLocal(local, ast.EnumType{Name: recv.Name, Args: args})
 	}
 }
 

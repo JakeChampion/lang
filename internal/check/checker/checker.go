@@ -15892,6 +15892,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				litStore = nil
 			}
 		}
+		if id, ok := n.Target.(*ast.Ident); ok && openTarget && openCallTarget == nil {
+			c.settleTypedStoreParts(s.lookupVarDecl(id.Name), lt, rt)
+		}
 		if litStore != nil {
 			c.settleLitStore(litStore, n.Value)
 		}

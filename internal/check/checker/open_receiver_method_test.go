@@ -399,3 +399,32 @@ func TestMatchBinderGivesAnOpenPartOfTheLocal(t *testing.T) {
 		}
 	}
 }
+
+// A store to an enum local that holds a variant with no payload gives each
+// open part the typed part of the value. A literal part waits for a later use
+// (#20493).
+func TestStoreGivesABareOpenLocalItsTypedParts(t *testing.T) {
+	const decls = "enum Two[A, B] { Nil, Has(Option[A], B) } " +
+		"function (o: Two[A, B]) right(d: B): B { return match (o) { Has(_, y) => y, Nil => d }; } "
+	const locals = "let n: i64 = 5; let x: u8 = 9; "
+	for _, src := range []string{
+		`let o = Two.Nil; o = Two.Has(Some(n), 3); let q: u8 = o.right(0); print(q);`,
+		`let o = Two.Nil; let q: u8 = o.right(0); o = Two.Has(Some(n), 3); print(q);`,
+		`let o = Two.Nil; o = Two.Has(None, x); let s: Option[string] = match (o) { Two.Has(v, _) => v, _ => None }; print(o.right(1));`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let o = Two.Nil; o = Two.Has(Some(n), 300); let q: u8 = o.right(0); print(q);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Nil; let q: u8 = o.right(0); o = Two.Has(Some(n), 300); print(q);`, "E047", "literal 300 does not fit in u8"},
+		{`let o = Two.Nil; o = Two.Has(Some(n), 3); print(0);`, "E003", `variable "o": expected Two, got Two[i64, i32]`},
+		{`let o = Two.Nil; o = Two.Has(Some(n), 3); let b: Two[i32, u8] = o;`, "E003", `variable "b": expected Two[i32, u8], got Two[i64, u8]`},
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}

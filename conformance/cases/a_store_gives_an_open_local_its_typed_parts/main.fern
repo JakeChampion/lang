@@ -1,0 +1,26 @@
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) { Two.Has(_, y) => y, Two.Nil => d };
+}
+
+function main(): void {
+  let n: i64 = 5;
+  let o = Two.Nil;
+  o = Two.Has(Some(n), 3);
+  let q: u8 = o.right(0);
+  print(q + 250);
+
+  let w = Two.Nil;
+  let r: u8 = w.right(0);
+  print(r + 255);
+  w = Two.Has(Some(n), 4);
+  print(w.right(0) + 251);
+
+  let x: u8 = 9;
+  let v = Two.Nil;
+  v = Two.Has(None, x);
+  let s: Option[string] = match (v) { Two.Has(a, _) => a, _ => None };
+  print(match (s) { Some(t) => t, None => "none" });
+  print(v.right(1) + 246);
+}
