@@ -47754,8 +47754,9 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
   return t;
 }
 
-// lit_open_fill gives open local k the type want. Its initializer then takes
-// that type, so an open local that the initializer reads is filled too.
+// lit_open_fill gives open local k the type want. A part that an earlier use
+// gave keeps its type. Its initializer then takes that type, so an open local
+// that the initializer reads is filled too.
 function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (util.has_i32(st.ospent, k)) {
     return st;
@@ -47766,7 +47767,7 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
     }
     return st;
   }
-  let (filled, ok) = fill_open_enum(st.otypes[k], want);
+  let (filled, ok) = fill_open_enum(st.oparts[k], want);
   if (!ok) {
     return st;
   }
@@ -47776,6 +47777,15 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
 function lit_open_read(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprIdent(id) = e {
     return lit_open_id(s.lookup(id.name)) >= 0;
+  }
+  return false;
+}
+
+// lit_open_field_read is true for a field of an open struct local, such as
+// `p.b`.
+function lit_open_field_read(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_open_read(fa.obj, s) || lit_open_field_read(fa.obj, s);
   }
   return false;
 }
@@ -51349,7 +51359,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(arg, s, []);
-  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s);
+  return seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s);
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -54193,7 +54203,15 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   if (tk < 0) {
     let o = lit_open_id(target_type);
     if (o >= 0) {
-      st = lit_typed_store(target_type, lit_stored_type(a.value, o, s, st), s, st);
+      let stored = lit_stored_type(a.value, o, s, st);
+      if let typeinfo.TypeStruct(_) = st.otypes[o] {
+        if (!open_call_type(st.oinits[o], st.oscopes[o]).1) {
+          stored = literal_holes(a.value, stored, s);
+        }
+        st = lit_open_part_fill(st, o, lit_store_part(st, o, stored));
+      } else {
+        st = lit_typed_store(target_type, stored, s, st);
+      }
       if (!is_unknown(st.ofills[o])) {
         return lit_demand(a.value, st.ofills[o], s, st);
       }
@@ -54288,6 +54306,52 @@ function lit_stored_type(e: ast.Expr, o: i32, s: Scope, st: LitInfer): typeinfo.
     return settled_literal_parts(t);
   }
   return t;
+}
+
+// lit_store_part is the part of open struct local k that a store of a value
+// of type t gives. Each literal part takes a type that t gives it. The open
+// parts take their types only when t gives each of them a type and has no
+// other open part.
+function lit_store_part(st: LitInfer, k: i32, t: typeinfo.Type): typeinfo.Type {
+  let have = st.oparts[k];
+  let typeinfo.TypeStruct(h) = have else {
+    return have;
+  };
+  let typeinfo.TypeStruct(holes) = st.otypes[k] else {
+    return have;
+  };
+  let typeinfo.TypeStruct(w) = t else {
+    return have;
+  };
+  if (w.name != h.name || w.args.len() != h.args.len() || holes.args.len() != h.args.len()) {
+    return have;
+  }
+  let opens = true;
+  for i in 0..w.args.len() {
+    if (unbound_enum_argument(holes.args[i]) && !literal_hole(holes.args[i])) {
+      opens = opens && settled_type(w.args[i]);
+    } else {
+      opens = opens && (literal_hole(w.args[i]) || !holds_open_part(w.args[i]));
+    }
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..h.args.len() {
+    if (unbound_enum_argument(h.args[i]) && settled_type(w.args[i]) && (opens || literal_hole(holes.args[i]))) {
+      args = args.append(w.args[i]);
+    } else {
+      args = args.append(h.args[i]);
+    }
+  }
+  return t_struct_g(h.name, args);
+}
+
+// literal_hole is true for a part that only literals give, as literal_holes
+// marks it.
+function literal_hole(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnbound(u) = t {
+    return u.param == "literal";
+  }
+  return false;
 }
 
 // lit_typed_store gives an open local the type of a stored value that has

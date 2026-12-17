@@ -1532,6 +1532,7 @@ self_move_of_an_owned_handle                         0
 semver_uuid_errors                                   0
 send_copy_deep                                       0
 sentinel_roundtrip                                   0
+settling_one_part_of_an_open_struct_local_leaves_its_literal_part_open 0
 shadow_captured_by_lambda                            0
 shadow_depth_2                                       0
 shadow_destructure_in_nested_body                    0

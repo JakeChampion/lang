@@ -1,0 +1,9 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+function main(): void {
+  let n: i64 = 5;
+  let p = Pair { a: None, b: 2 };
+  p = Pair { a: Some(n), b: 300 };
+  let q: u8 = p.b;
+  print(q);
+}
