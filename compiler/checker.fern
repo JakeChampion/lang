@@ -38593,7 +38593,7 @@ function ow_fresh_methods(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.N
 
 // Use the typed receiver when analysing method results. This temporary
 // module is only for the result summaries; the checked program stays intact.
-function ow_result_module(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, typed: ast.FuncDecl[]): parser.Module {
+function ow_result_module(mod: parser.Module, dx: OwnDecls, typed: ast.FuncDecl[], instances: ast.FuncDecl[]): parser.Module {
   let names: string[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0) {
@@ -38614,11 +38614,7 @@ function ow_result_module(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, type
     }
     let fn = ast.FuncDecl { ...raw, all_type_params: all };
     if (ow_decl_type_is_pointer(fn, fn.ret_type, ofuncs)) {
-      if (i < typed.len()) {
-        fn = ast.FuncDecl { ...fn, body: typed[i].body };
-      } else {
-        fn = annotate_func(fn, env);
-      }
+      fn = ast.FuncDecl { ...fn, body: own_typed_body(typed, instances, i) };
       if (ow_result_has_methods(fn.body)) {
         let (body, _) = astwalk.map_stmts_where(fn.body, mapping, ow_result_map_stmt, ow_result_map_expr, ow_result_is_method);
         fn = ast.FuncDecl { ...fn, body: body };
@@ -38700,24 +38696,39 @@ function ow_result_call(e: ast.Expr, methods: util.NameIndex, dx: OwnDecls): ast
   return e;
 }
 
+// The typed body of function i of a module: the checker's for one of
+// the first typed.len(), and the annotated instance for the rest.
+function own_typed_body(typed: ast.FuncDecl[], instances: ast.FuncDecl[], i: i32): ast.Stmt[] {
+  if (i < typed.len()) {
+    return typed[i].body;
+  }
+  return instances[i - typed.len()].body;
+}
+
 // The facts of a module that the ownership pass reads in each function.
-struct OwnSetup { ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
+// instances holds the annotated form of each function after the typed ones.
+struct OwnSetup { instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
 
 function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
+  let instances: ast.FuncDecl[] = [];
+  for i in typed.len()..mod.funcs.len() {
+    let fn = mod.funcs[i];
+    instances = instances.append(annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }, env));
+  }
   let builtins = util.name_index(ow_fresh_builtins());
   let snames = util.name_index(ow_struct_names(mod.structs));
   let decls = ow_decls(mod, snames);
   let proofs = cell_new(ow_no_data_proofs());
   decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls, proofs) };
-  let result_mod = ow_result_module(mod, env, decls, typed);
+  let result_mod = ow_result_module(mod, decls, typed, instances);
   let result_funcs = collect_own_funcs(result_mod);
   let kinds = ow_no_kind_proofs();
   let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
+  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
@@ -38775,7 +38786,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
         lu_fn = annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(typed[i].body) }, env);
       }
     } else {
-      lu_fn = annotate_func(fn, env);
+      lu_fn = ast.FuncDecl { ...fn, body: s.instances[i - typed.len()].body };
     }
     let resolved = lexical.resolve_func(fn);
     fn = resolved.func;
