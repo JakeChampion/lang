@@ -16984,7 +16984,7 @@ function assoc_func_impls(impls: parser.ImplInfo[], funcs: ast.FuncDecl[]): pars
   for fd in funcs {
     if (fd.receiver_name.len() == 0 && fd.receiver_type.len() > 0) {
       let noargs: string[] = [];
-      out = out.append(parser.ImplInfo { trait_name: "", impl_type: util.base_type_name(fd.receiver_type), type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col });
+      out = out.append(parser.ImplInfo { trait_name: "", impl_type: util.base_type_name(fd.receiver_type), type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
     }
   }
   return out;
@@ -39612,7 +39612,7 @@ function const_kind_module_diags(mod: parser.Module, focus: util.NameIndex, anno
   }
   for im in mod.impls {
     let consts = owner_arg_names(owners, parser.parse_type_ref(im.impl_type));
-    out = util.append_diags(out, const_kind_diags(im.trait_ref, owners, consts, im.line, im.col));
+    out = util.append_diags(out, const_kind_diags(im.trait_ref, owners, consts, im.trait_line, im.trait_col));
   }
   return out;
 }
@@ -41107,6 +41107,22 @@ function e021_supertrait_impl(mod: parser.Module, spelling: string, self: string
   return false;
 }
 
+// The trait of an impl takes one argument for each of its type and const
+// parameters.
+function impl_trait_arity_diags(reqs: parser.TraitReq[], im: parser.ImplInfo): util.Diag[] {
+  for req in reqs {
+    if (req.trait_name == im.trait_name && req.module == im.trait_module) {
+      let got = parser.parse_type_ref(im.trait_ref).args.len();
+      if (got == req.type_params.len()) {
+        return [];
+      }
+      let shown = if (im.trait_spelling.len() > 0) { im.trait_spelling } else { im.trait_name };
+      return [dg_at("E021", "trait " + util.demangle(shown) + " takes " + util.i32_to_string(req.type_params.len()) + " type argument(s), " + util.i32_to_string(got) + " supplied", im.trait_line, im.trait_col)];
+    }
+  }
+  return [];
+}
+
 function e021_source_qualifier_visible(mod: parser.Module, module: string, spelling: string): boolean {
   let dot = util.index_of_sub(spelling, ".");
   if (dot < 0) {
@@ -41147,7 +41163,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
   for ii in 0..mod.impls.len() {
     let im = mod.impls[ii];
     if (!e021_source_qualifier_visible(mod, im.module, im.trait_spelling)) {
-      out = out.append(dg_at("E021", "unknown trait \"" + im.trait_spelling + "\" in impl", im.line, im.col));
+      out = out.append(dg_at("E021", "unknown trait \"" + im.trait_spelling + "\" in impl", im.trait_line, im.trait_col));
       continue;
     }
     let ir = parser.parse_type_ref(im.impl_type);
@@ -41157,6 +41173,11 @@ function e021_diags(mod: parser.Module): util.Diag[] {
     }
     if (im.trait_name == "Send" && im.trait_module == "worker") {
       out = out.append(dg_at("E021", "impl " + im.trait_spelling + " for " + im.impl_type + ": Send is not implemented by hand; every send-safe type satisfies it", im.line, im.col));
+      continue;
+    }
+    let arity = impl_trait_arity_diags(mod.trait_reqs, im);
+    if (arity.len() > 0) {
+      out = util.append_diags(out, arity);
       continue;
     }
     if (impl_declared_before(mod, ii) && impl_trait_declared(mod.trait_reqs, im)) {
@@ -41233,7 +41254,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
     }
     let written = util.base_type_name(im.trait_ref);
     if (!known && !derive_import_unloaded(mod, written)) {
-      out = out.append(dg_at("E021", "unknown trait \"" + written + "\" in impl", im.line, im.col));
+      out = out.append(dg_at("E021", "unknown trait \"" + written + "\" in impl", im.trait_line, im.trait_col));
     }
   }
   return out;

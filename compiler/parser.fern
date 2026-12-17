@@ -91,7 +91,7 @@ pub struct TraitReq { trait_name: string, type_params: string[], methods: string
 
 pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: ast.FuncDecl[], line: i32, col: i32, is_pub: boolean, is_package: boolean, assoc_types: string[] }
 
-pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, assoc_names: string[], assoc_values: string[] }
+pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, trait_line: i32, trait_col: i32, assoc_names: string[], assoc_values: string[] }
 
 pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
 
@@ -7875,6 +7875,16 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
 }
 
 function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, string, Par) {
+  let (name, suffix, q) = parse_name_args(p, base, dyn_head);
+  if (!suffix) {
+    return (name, "", q);
+  }
+  return consume_array_suffix(q, name);
+}
+
+// A name with its qualifier and type arguments. The flag tells whether an
+// array suffix can follow.
+function parse_name_args(p: Par, base: string, dyn_head: boolean): (string, boolean, Par) {
   let qualifies = p.peek_ident().len() > 0;
   p = p.advance();
   while (qualifies && (p.peek_punct() == "." || p.peek_punct() == "::")) {
@@ -7882,16 +7892,16 @@ function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, str
     p = p.advance();
     let seg0 = p.peek_ident();
     if (seg0.len() == 0) {
-      return (base, "", p.refused_type("expected a name, got " + tok_desc(p.peek())));
+      return (base, false, p.refused_type("expected a name, got " + tok_desc(p.peek())));
     }
     base = base + sep + seg0;
     p = p.advance();
   }
   if (p.peek_punct() != "[") {
-    return (base, "", p);
+    return (base, false, p);
   }
   if (!qualifies) {
-    return consume_array_suffix(p, base);
+    return (base, true, p);
   }
   p = p.advance();
   let inner = "";
@@ -8085,7 +8095,7 @@ function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, str
     nm = nm + "::" + pseg;
     p = pp.advance();
   }
-  return consume_array_suffix(p, nm);
+  return (nm, true, p);
 }
 
 function parse_type_name(p: Par): (string, string, Par) {
@@ -15624,7 +15634,7 @@ function rename_tv_annot(st: ast.Stmt, vars: string[], cts: string[]): ast.Stmt 
 
 pub struct TraitDefault { trait_name: string, trait_params: string[], trait_consts: string[], method: ast.FuncDecl }
 
-pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32 }
+pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32, trait_line: i32, trait_col: i32 }
 
 pub function impl_trait_key(im: ImplInfo): string {
   if (im.trait_module.len() == 0) {
@@ -15694,7 +15704,7 @@ pub function impls_with_derives(mod: Module): ImplInfo[] {
       if (d.len() > name.len()) {
         module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
       }
-      out = out.append(ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col });
+      out = out.append(ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
     }
   }
   return out;
@@ -16292,6 +16302,19 @@ function parse_resource_decl_name(p: Par): (string, Par) {
   return (name, p);
 }
 
+// The name after `impl`: a trait name, its qualifier and its type arguments.
+function parse_impl_trait(p: Par): (string, Par) {
+  if (p.peek_ident().len() == 0) {
+    return ("", p.refused_type("expected a name, got " + tok_desc(p.peek())));
+  }
+  let (_, head) = parse_record_pattern_head(p);
+  if (head.peek_punct() == "[" && head.peek_punct_at(1) == "]") {
+    return ("", head.advance().expected_type());
+  }
+  let (name, _, end) = parse_name_args(p, p.peek_ident(), false);
+  return (name, end);
+}
+
 function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], string[], string[], string, ImplDecl, ast.Stmt[], Par) {
   let out: ast.FuncDecl[] = [];
   let impl_bad: ast.Stmt[] = [];
@@ -16315,11 +16338,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     first_spelling = p.peek_ident() + p.peek_punct_at(1) + p.peek_ident_at(2);
   }
   let first_at = p;
-  let (tnr_name, tnr_fn_ret, tnr_p) = if (p.peek_ident().len() == 0 && p.peek_keyword().len() > 0) {
-    ("", "", p.refused_type("expected a name, got " + tok_desc(p.peek())))
-  } else {
-    parse_type_name(p)
-  };
+  let (tnr_name, tnr_p) = if (p.type_errs.len() > head_errs) { ("", p) } else { parse_impl_trait(p) };
   p = tnr_p;
   let first_name = tnr_name;
   let trait_spelling = "";
@@ -16452,7 +16471,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   if (open && p.peek_punct() == "}") {
     p = p.advance();
   }
-  return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
+  return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
 }
 
 pub function ident_byte(b: i32): boolean {
@@ -18000,7 +18019,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
         faults = faults.append(b);
       }
       impl_decls = impl_decls.append(imr_decl);
-      let imr_info = ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col };
+      let imr_info = ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col, trait_line: imr_decl.trait_line, trait_col: imr_decl.trait_col };
       if (!p.verbatim && generic_vec_impl(imr_impl_type, imr_decl.type_params)) {
         vec_impls = vec_impls.append(VecImpl { funcs: imr_funcs, info: imr_info });
         continue;
