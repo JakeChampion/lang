@@ -1,0 +1,4 @@
+function main(): i32 {
+  let o = Ok(3);
+  return match (o) { Ok(v) => v, Err(e) => e - (e +| e) };
+}

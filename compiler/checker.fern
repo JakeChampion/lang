@@ -1833,6 +1833,17 @@ function holds_any_unknown(t: typeinfo.Type): boolean {
   return is_unknown(t) || typeinfo.any_child(t, holds_any_unknown);
 }
 
+// An open value has no type, and no error caused that. It is a name that
+// binds an open part, or a value made from one. A literal hole waits for a type.
+function open_value(t: typeinfo.Type): boolean {
+  return unbound_enum_argument(t) && !literal_hole(t);
+}
+
+// A statement is ill typed when its type is unknown and not open.
+function ill_typed(t: typeinfo.Type): boolean {
+  return is_unknown(t) && !open_value(t);
+}
+
 // True for a type that the checker did not resolve. A type variable is one.
 pub function is_unknown(t: typeinfo.Type): boolean {
   match (t) {
@@ -2759,7 +2770,7 @@ function bind_tuple_destr(out: Scope, d: ast.Destr, whole: typeinfo.Type): Scope
     _ => {}
   }
   for i in 0..d.binds.len() {
-    let et = t_unknown("binding");
+    let et = if (open_value(whole)) { whole } else { t_unknown("binding") };
     if (i < elems.len()) {
       et = elems[i];
     }
@@ -4097,18 +4108,21 @@ function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: S
   return pattern.type_name;
 }
 
-function bind_names_untyped(arm: Scope, pv: ast.PatVariant): Scope {
+function bind_names_as(arm: Scope, pv: ast.PatVariant, t: typeinfo.Type): Scope {
   let sc = arm;
   let names = [pv.at_binding, pv.binding].concat(pv.extra_bindings);
   for nm in names {
     if (nm.len() > 0 && nm != "_") {
-      sc = sc.bind(nm, t_unknown("refused pattern"));
+      sc = sc.bind(nm, t);
     }
   }
   return sc;
 }
 
 function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, whole: typeinfo.Type): Scope {
+  if (open_value(whole)) {
+    return bind_names_as(arm, pvin0, whole);
+  }
   let scalar_name = scalar_binding_name(pvin0, whole, look);
   if (scalar_name.len() > 0) {
     arm = arm.bind(scalar_name, whole);
@@ -4121,10 +4135,10 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
   // an enum or a struct refuses each pattern. Each name of the pattern has no type.
   if let typeinfo.TypeStruct(st) = whole {
     if (pvin0.type_name != st.name) {
-      return bind_names_untyped(arm, pvin0);
+      return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
     }
   } else if (!is_unknown(whole) && !union_type(whole)) {
-    return bind_names_untyped(arm, pvin0);
+    return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
   }
   let scrut_enum = "";
   if let typeinfo.TypeUnion(u) = whole {
@@ -5316,6 +5330,9 @@ function call_through_fn_value(c: ast.ExprCall, s: Scope): typeinfo.Type {
     },
     _ => {}
   }
+  if (open_value(ct)) {
+    return ct;
+  }
   return t_unknown("call target is not a function value");
 }
 
@@ -5843,7 +5860,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
         name = fa.field;
         is_method = true;
         recv_ty = receiver_type_at(c, fa, dest, s);
-        if (open_call(recv_ty)) {
+        if (open_call(recv_ty) || open_value(recv_ty)) {
           return recv_ty;
         }
         let arr_mt = s.array_method_ret_type(c, recv_ty, name);
@@ -7901,6 +7918,12 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
 }
 
 function binary_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (open_value(lt)) {
+    return lt;
+  }
+  if (open_value(rt)) {
+    return rt;
+  }
   let (sl, sr) = settled_operands(b, lt, rt, s);
   return operator_result_type(b, sl, sr, s);
 }
@@ -8012,6 +8035,9 @@ function check_unary_expr(u: ast.ExprUnary, s: Scope): typeinfo.Type {
 }
 
 function unary_result_type(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (open_value(ot) && u.op != ast.CAST && u.op != ast.CHECKED_CAST) {
+    return ot;
+  }
   if (u.op == "-" && unsettled_int_literal(ast.ExprUnary(u))) {
     if let ast.ExprNumber(_) = u.operand {
       return typeinfo.t_i32();
@@ -8228,7 +8254,10 @@ function check_index_expr(x: ast.ExprIndex, s: Scope): typeinfo.Type {
 // The literal pre-pass gives an integer literal local a marker type until it
 // settles, and the marker is an integer index too.
 function index_result_type(at: typeinfo.Type, it: typeinfo.Type): typeinfo.Type {
-  if (!is_integer(it) && lit_id(it) < 0) {
+  if (open_value(at)) {
+    return at;
+  }
+  if (!is_integer(it) && lit_id(it) < 0 && !open_value(it)) {
     return t_unknown("array index must be an integer");
   }
   match (at) {
@@ -8252,10 +8281,13 @@ function check_slice_expr(sl: ast.ExprSlice, s: Scope): typeinfo.Type {
 }
 
 function slice_result_type(at: typeinfo.Type, st: typeinfo.Type, et: typeinfo.Type): typeinfo.Type {
-  if (!is_integer(st)) {
+  if (open_value(at)) {
+    return at;
+  }
+  if (!is_integer(st) && !open_value(st)) {
     return t_unknown("slice start must be i32");
   }
-  if (!is_integer(et)) {
+  if (!is_integer(et) && !open_value(et)) {
     return t_unknown("slice end must be i32");
   }
   match (at) {
@@ -8456,6 +8488,9 @@ function check_field_access_expr(fa: ast.ExprFieldAccess, s: Scope): typeinfo.Ty
 }
 
 function field_access_result_type(field: string, ot: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (open_value(ot)) {
+    return ot;
+  }
   match (ot) {
     typeinfo.TypeStruct(sn) => {
       return struct_field_type(sn, field, s);
@@ -8547,7 +8582,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         if (is_unknown(declared)) {
           return CheckResult { scope: s.bind(v.name, declared), ty: declared };
         }
-        if (!init_fits(v.init, type_at(v.init, declared, init_scope), declared, init_scope)) {
+        if (!open_value(t) && !init_fits(v.init, type_at(v.init, declared, init_scope), declared, init_scope)) {
           let err = t_unknown("var `" + v.name + "`: init type doesn't match annotation `" + v.type_name + "`");
           return CheckResult { scope: s.bind(v.name, declared), ty: err };
         }
@@ -8602,7 +8637,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
     },
     ast.StmtIf(ifs) => {
       let ct = check_expr(ifs.cond, s);
-      if (!type_eq(ct, typeinfo.t_bool())) {
+      if (!bool_cond(ct)) {
         check_block(ifs.then_body, s);
         check_block(ifs.else_body, s);
         return CheckResult { scope: s, ty: t_unknown("if cond not bool") };
@@ -8617,7 +8652,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
     ast.StmtWhile(w) => {
       let wt = check_expr(w.cond, s);
       let body_scope = s.enter_loop();
-      if (!type_eq(wt, typeinfo.t_bool())) {
+      if (!bool_cond(wt)) {
         check_block(w.body, body_scope);
         return CheckResult { scope: s, ty: t_unknown("while cond not bool") };
       }
@@ -8629,21 +8664,22 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
     },
     ast.StmtAssign(a) => {
       let existing = s.lookup(a.target);
-      if (is_unknown(existing)) {
+      if (ill_typed(existing)) {
         return CheckResult { scope: s, ty: t_unknown("assign to undefined `" + a.target + "`") };
       }
       let vt = check_expr(a.value, s);
       if (is_unknown(vt)) {
         return CheckResult { scope: s, ty: vt };
       }
-      if (!settles_to(a.value, existing, s) && !coercible(vt, existing, s)) {
+      if (!open_value(existing) && !settles_to(a.value, existing, s) && !coercible(vt, existing, s)) {
         return CheckResult { scope: s, ty: t_unknown("type mismatch in assign to `" + a.target + "`") };
       }
       return CheckResult { scope: s, ty: vt };
     },
     ast.StmtMatch(m) => {
       let sct = check_expr(m.scrutinee, s);
-      let ok = !is_unknown(sct);
+      let open = open_value(sct);
+      let ok = !ill_typed(sct);
       let union_name = "";
       let struct_name = "";
       match (sct) {
@@ -8659,7 +8695,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         let armScope = s;
         match (arm.pattern) {
           ast.PatLiteral(literal) => {
-            if (!is_primitive_type(sct)) {
+            if (!open && !is_primitive_type(sct)) {
               ok = false;
             }
             armScope = annotate_arm_scope(arm, s, sct);
@@ -8669,7 +8705,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
             let pvn = variant_pattern_name(pv.type_name);
             let found: boolean = match (s.lookup_variant(pvn)) { Some(_) => true, None => false };
             let builtin_arm = union_name.len() > 0 && parser.builtin_enum_of(pvn) == union_name;
-            if (scalar_binding_name(pv, sct, s).len() > 0) {
+            if (open || scalar_binding_name(pv, sct, s).len() > 0) {
               armScope = bind_variant_payloads(armScope, s, pv, sct);
             } else if (!found && !builtin_arm) {
               ok = false;
@@ -8796,13 +8832,18 @@ function map_new_column(t: typeinfo.Type): boolean {
   return reason == MAP_NEW_KEY || reason == MAP_NEW_VALUE;
 }
 
+// An open condition has no type and no error.
+function bool_cond(t: typeinfo.Type): boolean {
+  return type_eq(t, typeinfo.t_bool()) || open_value(t);
+}
+
 function check_block(body: ast.Stmt[], s: Scope): boolean {
   let cur = s;
   let ok = true;
   for stmt in body {
     let r = check_stmt(stmt, cur);
     cur = r.scope;
-    if (is_unknown(r.ty)) {
+    if (ill_typed(r.ty)) {
       ok = false;
     }
   }
@@ -10068,7 +10109,7 @@ function check_func_body(fd: ast.FuncDecl, s: Scope): boolean {
   for stmt in fd.body {
     let r = check_stmt(stmt, s);
     s = r.scope;
-    if (!generic && is_unknown(r.ty)) {
+    if (!generic && ill_typed(r.ty)) {
       ok = false;
     }
   }
@@ -18740,7 +18781,7 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
     return [e033_cast(u, cot, tgt)];
   }
   // A type parameter of this function is a known type that `as` does not convert.
-  if (type_contains_unknown(tgt) && !own_type_variable(tgt, s) || type_contains_unknown(cot) && !own_type_variable(cot, s)) {
+  if (type_contains_unknown(tgt) && !own_type_variable(tgt, s) || type_contains_unknown(cot) && !own_type_variable(cot, s) || open_value(cot)) {
     return none;
   }
   if (heap_pointer_cast(cot, tgt)) {
@@ -20749,6 +20790,9 @@ function type_label_or_tvar(t: typeinfo.Type): string {
 struct IterSubject { ok: boolean, elem: typeinfo.Type, via_iter: boolean }
 
 function iter_subject(t: typeinfo.Type, s: Scope): IterSubject {
+  if (open_value(t)) {
+    return IterSubject { ok: true, elem: t, via_iter: false };
+  }
   let direct = iterator_elem(t, s);
   if (!is_unknown(direct) || tvar_name(direct).len() > 0) {
     return IterSubject { ok: true, elem: direct, via_iter: false };
@@ -43198,7 +43242,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   for top_stmt in mod.top_stmts {
     let r = check_stmt(top_stmt, s);
     s = r.scope;
-    if (is_unknown(r.ty)) {
+    if (ill_typed(r.ty)) {
       well_typed = false;
     }
     top_tys = top_tys.append(r.ty);
@@ -43791,7 +43835,7 @@ function unknown_site(stmts: ast.Stmt[], s: Scope): UnknownSite {
   let cur = s;
   for st in stmts {
     let r = check_stmt(st, cur);
-    if (is_unknown(r.ty)) {
+    if (ill_typed(r.ty)) {
       let inner = unknown_site_within(st, cur);
       if (inner.found) {
         return inner;
@@ -43855,7 +43899,7 @@ pub function ill_typed_hint(raw_mod: parser.Module): util.Diag[] {
   for top_stmt in mod.top_stmts {
     let r = check_stmt(top_stmt, s);
     s = r.scope;
-    if (is_unknown(r.ty)) {
+    if (ill_typed(r.ty)) {
       return [untyped_code(ast.stmt_line(top_stmt), ast.stmt_col(top_stmt), "this top-level statement (" + unknown_reason(r.ty) + ")")];
     }
   }

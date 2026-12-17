@@ -125,6 +125,7 @@ a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_on_a_part_of_a_literal_local_follows_its_use 0
+a_match_on_the_open_payload_of_none_binds_names_with_no_type 0
 a_match_value_of_owned_arms_is_owned                 0
 a_method_argument_binds_an_open_receiver_call        0
 a_method_call_on_a_composite_literal_receiver_follows_its_use 0
@@ -217,6 +218,8 @@ a_typed_use_of_one_part_waits_for_the_open_part 0
 a_use_after_a_none_argument_gives_the_type_parameter_its_type 0
 a_use_gives_an_open_part_of_an_enum_or_tuple_local_its_type 0
 a_use_gives_one_open_part_while_another_stays_open 0
+a_use_of_the_open_error_of_a_result_has_no_type      0
+a_use_of_the_open_payload_of_none_has_no_type        0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
@@ -308,6 +311,7 @@ an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
 an_open_none_in_a_composite_lowers_as_an_open_unit_variant 0
 an_open_unit_variant_in_an_array_takes_the_instance_of_another_element 0
+an_operator_on_the_open_error_of_a_result_has_no_type 0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
 an_unannotated_enum_local_with_an_enum_payload       0
