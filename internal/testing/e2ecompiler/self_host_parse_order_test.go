@@ -483,6 +483,59 @@ func TestSelfHostConstDeclAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A fault in a match arm ends the match, as in Go, and the faults of the arms
+// before it stay.
+func TestSelfHostMatchArmStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"enum E { A, B }\nfunction main(): i32 {\n  let s = E.A;\n  match (s) {\n    A => { return 2; },\n    B > { return 1; }\n  }\n  return 0;\n}\n",
+		"enum E { A, B }\nfunction f(s: E): i32 {\n  return match (s) {\n    A => 1,\n    B > 2,\n  };\n}\nfunction main(): i32 {\n  return f(E.A);\n}\n",
+		"enum E { A, B }\nfunction f(s: E): i32 {\n  match (s) {\n    A => ,\n    B => { return 2; }\n  }\n  return 0;\n}\nfunction main(): i32 {\n  return f(E.A);\n}\n",
+		"enum E { A, B }\nfunction f(s: E): i32 {\n  match (s) { A =>  return 1; }, B => { return 2; } }\n  return 0;\n}\nfunction main(): i32 {\n  return f(E.A);\n}\n",
+		"enum E { A, B }\nfunction main(): i32 {\n  let e = E.A;\n  match (e) {\n    A => {\n      let x = ,;\n    },\n    + => { }\n  }\n  return 0;\n}\n",
+		"enum E { A, B }\nfunction main(): i32 {\n  let e = E.A;\n  let r = match (e) {\n    A => { let x = ,; 1 },\n    + => 2\n  };\n  return r;\n}\n",
+		"function main(): i32 {\n  let s = 1;\n  match (s) {\n    1 => { return 2; },\n    _ > { return 1; }\n  }\n}\n",
+		"function f(k: string): i32 {\n  return match (k) {\n    \"a\" > 1,\n    _ => 2\n  };\n}\nfunction main(): i32 {\n  return f(\"a\");\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A value block ends at its first fault, and so do the if, match or let that
+// hold it.
+func TestSelfHostValueBlockStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  let c = true;\n  let r = if (c) { let x = ,; 1 } else { let y = ,; 2 };\n  return r;\n}\n",
+		"function main(): i32 {\n  let c = true;\n  let r = if (c) { 1 } else { let y = ,; 2 };\n  let q = ,;\n  return r;\n}\n",
+		"function main(): i32 {\n  let seen = 0;\n  let yielded: i32 = {\n    let items: i32[] = [2];\n    defer seen = items[0;\n    items = [9];\n    1\n  };\n  return seen + yielded;\n}\n",
+		"function main(): i32 {\n  let n = 1;\n  let c = if (n == 0) { 25  else if (n == 1) { 5 } else { 75 };\n  return c;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A pattern let or an if let with no "=" or no "else" stops at that fault.
+func TestSelfHostLetPatternStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"enum E { A, B }\nfunction f(c: E): i32 {\n  if let E.A) = c { return 1; }\n  return 0;\n}\nfunction main(): i32 {\n  return f(E.A);\n}\n",
+		"function main(): i32 {\n  let g  (): i32 => 1;\n  return 0;\n}\n",
+		"function main(): i32 {\n  let m = 1;\n  let t  (m, 3);\n  let u = 2;\n  return u;\n}\n",
+		"function main(): i32 {\n  let o: Option[i32] = Some(1);\n  let Some(v) = o, 2) else {\n    return 1;\n  };\n  return v;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A fault in a call argument or an array element ends the call or the array.
+func TestSelfHostArgumentStopAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 {\n  print(format.format(\"{} + {}\", [40).to_string(), (2).to_string()]));\n  return 0;\n}\nimport \"std/format\";\n",
+		"struct S { r: i32, n: i32 }\nfunction f(s: S): i32 {\n  return s.r;\n}\nfunction main(): i32 {\n  let s = f(S { r: 1), n: 0 });\n  return s;\n}\n",
+		"function run(b: boolean): Result[i32, string] {\n  return Ok(1);\n}\nfunction main(): i32 {\n  print(match (runtrue)) { Ok(v) => v.to_string(), Err(e) => e });\n  return 0;\n}\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // checkFindingsAgree compares every parse error of the self-host, under -check
 // and -fmt, with those of the oracle, which must report at least `least`.
 func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least int) {
