@@ -682,6 +682,13 @@ func (c *checker) openJoin(values []ast.Expr) []*ast.Call {
 	return calls
 }
 
+// openTypeParam is true when t is a type parameter that the call in check has
+// not bound. Such a destination gives no type to a value.
+func (c *checker) openTypeParam(t ast.Type) bool {
+	p, ok := t.(ast.ParamType)
+	return ok && !c.typeParamsInScope()[p.Name]
+}
+
 // settleJoin gives each open call of a join the type result of the join, when
 // a value of the join has a type of its own. Otherwise each open call has its
 // E040. It is false when a call stays open.
