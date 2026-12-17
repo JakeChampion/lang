@@ -209,6 +209,33 @@ function float_result(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   return a;
 }
 
+// join_payload_types is join_result_types for two enum payloads. An integer
+// literal payload also takes the integer type of a typed payload beside it.
+function join_payload_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (is_poly_int(a) && is_integer(b) && !is_poly_int(b)) {
+    return b;
+  }
+  if (is_poly_int(b) && is_integer(a) && !is_poly_int(a)) {
+    return a;
+  }
+  if let typeinfo.TypeTuple(at) = a {
+    if let typeinfo.TypeTuple(bt) = b {
+      if (at.elements.len() == bt.elements.len()) {
+        let elems: typeinfo.Type[] = [];
+        for i in 0..at.elements.len() {
+          let joined = join_payload_types(at.elements[i], bt.elements[i]);
+          if (is_unknown(joined)) {
+            return joined;
+          }
+          elems = elems.append(joined);
+        }
+        return t_tuple(elems);
+      }
+    }
+  }
+  return join_result_types(a, b);
+}
+
 function is_poly_int(t: typeinfo.Type): boolean {
   if let typeinfo.TypeI32(i) = t {
     return i.polymorphic && !i.is_char;
@@ -325,7 +352,7 @@ function join_enum_arguments(a: typeinfo.TypeUnion, b: typeinfo.TypeUnion): type
     if (unbound_enum_argument(joined)) {
       joined = b.args[i];
     } else if (!unbound_enum_argument(b.args[i])) {
-      joined = join_result_types(joined, b.args[i]);
+      joined = join_payload_types(joined, b.args[i]);
       if (is_unknown(joined)) {
         return joined;
       }
