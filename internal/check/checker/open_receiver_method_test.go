@@ -335,3 +335,28 @@ func TestMethodCallThatLeavesAnOpenLocalOpenWaitsForAUse(t *testing.T) {
 		}
 	}
 }
+
+// A struct literal stored to an open local can leave the open part open. A
+// later use gives it to the local and to the literal. When no use gives it,
+// each literal has its E040 (#20482).
+func TestStoredStructLiteralWaitsForAUseOfTheOpenLocal(t *testing.T) {
+	for _, src := range []string{
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; print(p.first("s")); print(p.b);`,
+		`let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: 3 }; print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; if (m > 0) { p = Pair { a: None, b: m }; } print(p.first("s")); print(p.b);`,
+		`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; let q: i64 = p.b; print(p.first("s")); print(q);`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, tc := range []struct{ src, codes, want string }{
+		{`let m: u8 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; print(p.b);`, "E040,E040", "could not infer type parameter A for struct Pair"},
+		{`let m: u8 = 1; let k: u16 = 1; let p = Pair { a: None, b: 2 }; p = Pair { a: None, b: m }; p = Pair { a: None, b: k }; print(p.first("s"));`, "E043", `field "b": expected u8, got u16`},
+	} {
+		err := checkSource(t, openPairDecls+"function main(): i32 { "+tc.src+" return 0; }")
+		if got := errCodes(err); got != tc.codes || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want only %s %q, got: %v", tc.src, tc.codes, tc.want, err)
+		}
+	}
+}

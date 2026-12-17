@@ -269,6 +269,27 @@ func (c *checker) fixJoinedPart(jp openJoinPart, t ast.Type) {
 	}
 }
 
+// An openLit is a struct literal stored to an open local, with the type
+// arguments that its fields give. An open one is an UnboundType.
+type openLit struct {
+	lit  *ast.StructLit
+	args []ast.Type
+}
+
+// holdStoredOpenLit passes over the store of the struct literal sl of type st
+// to the open local decl. The program is checked again when a use gives decl
+// its type. The literal has its E040 when no use gives it.
+func (c *checker) holdStoredOpenLit(decl *ast.Var, sl *ast.StructLit, st ast.StructType) {
+	if c.openStoredLits == nil {
+		c.openStoredLits = map[*ast.Var][]openLit{}
+	}
+	c.openStoredLits[decl] = append(c.openStoredLits[decl], openLit{lit: sl, args: st.Args})
+	if c.openPassedOver == nil {
+		c.openPassedOver = map[*ast.Var]bool{}
+	}
+	c.openPassedOver[decl] = true
+}
+
 // errOpenStructLit reports each type argument of a struct literal local that
 // only open unit variants name, such as the T of `let w = W { o: Opt.None };`.
 // It is true when it reports one.
@@ -376,11 +397,15 @@ func (c *checker) finishOpenEnumLocals() {
 				errCall()
 			}
 		}
+		for _, ol := range c.openStoredLits[decl] {
+			c.errOpenLit(ol.lit, ol.args)
+		}
 	}
 	c.finishOpenGenericCalls()
 	c.openEnumLocals = nil
 	c.openPassedOver = nil
 	c.openReceiverCalls = nil
+	c.openStoredLits = nil
 	c.openJoinParts = nil
 	c.openStores = nil
 	c.openUsePassedOver = false

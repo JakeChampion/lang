@@ -6135,6 +6135,9 @@ type checker struct {
 	// openReceiverCalls holds, for each open local, the E040 of each method
 	// call that left a type parameter of the local open.
 	openReceiverCalls map[*ast.Var][]func()
+	// openStoredLits holds the struct literals stored to each open local
+	// that leave a type argument open.
+	openStoredLits    map[*ast.Var][]openLit
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
 	letJoins          map[*ast.Ident]bool
@@ -15766,14 +15769,23 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.expectedType = lt
 		}
 		openCallTarget := c.openCallTarget(n.Target, openTarget, s)
-		prevLet := c.openCallLet
+		prevLet, prevStructLet := c.openCallLet, c.openStructLet
 		if call, ok := n.Value.(*ast.Call); ok && openCallTarget != nil {
 			c.openCallLet = call
 		}
+		// A later use of an open local gives the stored struct literal the
+		// type arguments that its fields leave open.
+		storedLit, _ := n.Value.(*ast.StructLit)
+		if storedLit != nil && openTarget && !storedLit.TypeArgsWritten {
+			c.openStructLet = storedLit
+		}
 		rt := c.checkExpr(n.Value, s)
-		c.openCallLet = prevLet
+		c.openCallLet, c.openStructLet = prevLet, prevStructLet
 		if openCallTarget != nil {
 			c.holdStoredOpenCall(openCallTarget, n.Value)
+		}
+		if st, ok := rt.(ast.StructType); ok && storedLit != nil && openTarget && c.holdsOpenEnum(rt) {
+			c.holdStoredOpenLit(s.lookupVarDecl(n.Target.(*ast.Ident).Name), storedLit, st)
 		}
 		c.expectedType = nil
 		c.elemHint = nil
