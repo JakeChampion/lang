@@ -2224,11 +2224,20 @@ function as_cast_allowed(src: typeinfo.Type, tgt: typeinfo.Type): boolean {
   if (src_num && tgt_num) {
     return true;
   }
-  if (typeinfo.is_text(src) && cast_pointer_int(tgt)) {
+  if (cast_owned_text(src) && cast_pointer_int(tgt)) {
     return true;
   }
-  if (cast_pointer_int(src) && typeinfo.is_text(tgt)) {
+  if (cast_pointer_int(src) && cast_owned_text(tgt)) {
     return true;
+  }
+  return false;
+}
+
+// cast_owned_text is true for string. A str view has no address that a cast
+// may read or forge.
+function cast_owned_text(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeString(st) = t {
+    return st.tag == 0;
   }
   return false;
 }
@@ -18136,7 +18145,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, un.name) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
       } else if let Some(umsig) = s.lookup_method(mfa.field, un.name) {
-        if (c.args.len() == umsig.param_types.len()) {
+        if (c.args.len() != umsig.param_types.len()) {
+          out = out.append(dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", umsig.param_types.len(), c.args.len(), "argument"), c.line, c.col));
+        } else {
           out = util.append_diags(out, s.receiver_literal_diags(mfa.obj, recv, umsig));
           out = util.append_diags(out, method_arg_diags(c, mfa.field, umsig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, umsig, recv, s));
@@ -18640,13 +18651,13 @@ function cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s:
 }
 
 function primitive_cast_diags(u: ast.ExprUnary, tgt: typeinfo.Type, cot: typeinfo.Type, s: Scope): util.Diag[] {
-  if (typeinfo.is_text(tgt) && cast_pointer_int(cot) && !is_usize(cot)) {
+  if (cast_owned_text(tgt) && cast_pointer_int(cot) && !is_usize(cot)) {
     return [e069_cast(u, cot, tgt)];
   }
   if (!as_cast_allowed(cot, tgt)) {
     return [e033_cast(u, cot, tgt)];
   }
-  if (typeinfo.is_text(tgt) && cast_pointer_int(cot) || typeinfo.is_text(cot) && cast_pointer_int(tgt)) {
+  if (cast_owned_text(tgt) && cast_pointer_int(cot) || cast_owned_text(cot) && cast_pointer_int(tgt)) {
     return pointer_cast_diags(u, cot, tgt, s);
   }
   return [];

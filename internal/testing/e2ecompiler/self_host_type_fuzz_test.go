@@ -12,8 +12,8 @@ import (
 
 const typeFuzzMethod = "struct O { v: i32 }\nfunction (o: O) doubled(): i32 { return o.v * 2; }\nfunction f(x: i32): i32 { return x; }\n"
 
-// Each case is a gap that #20525, #20529, #20531 or #20532 found. Both checkers give
-// the same findings, and want lists them.
+// Each case is a gap that #20525, #20529, #20531, #20532, #20551 or #20552
+// found. Both checkers give the same findings, and want lists them.
 var typeFuzzCases = []struct {
 	name string
 	src  string
@@ -128,6 +128,20 @@ var typeFuzzCases = []struct {
 	{"match-arm-that-returns", "function make(i: i32): Result[u8, string] { return Ok(1); }\nfunction f(i: i32): i32 { let r: u8 = match (make(i)) { Ok(v) => { return (v as i32) + 1; }, Err(_) => 0 }; return r as i32; }\nfunction main(): i32 { return f(1); }\n",
 		nil},
 	{"if-branch-that-returns", "function f(i: i32): i32 { let r: u8 = if (i > 0) { return i; } else { 0 }; return r as i32; }\nfunction main(): i32 { return f(1); }\n",
+		nil},
+	{"enum-method-with-too-few-arguments", "enum E { A, B }\nfunction (s: E) f(by: i32): i32 { return by; }\nfunction main(): i32 { let d = E.A; return d.f(); }\n",
+		[]string{"3:47 E004 method \"f\" takes 1 argument but was given 0"}},
+	{"enum-method-with-too-many-arguments", "enum E { A, B }\nfunction (s: E) f(by: i32): i32 { return by; }\nfunction main(): i32 { let d = E.A; return d.f(1, 2); }\n",
+		[]string{"3:47 E004 method \"f\" takes 1 argument but was given 2"}},
+	{"generic-enum-method-with-too-few-arguments", "enum Slot[T] { Empty, Full { value: T } }\nfunction (s: Slot[T]) get(fallback: T): T { return fallback; }\nfunction main(): i32 { let f = Slot.Full { value: 7 }; return f.get(); }\n",
+		[]string{"3:68 E004 method \"get\" takes 1 argument but was given 0"}},
+	{"integer-cast-to-str", "function main(): i32 { let s = 67 as str; return 0; }\n",
+		[]string{"1:35 E033 cannot cast i32 to str: `as` converts only between numeric types"}},
+	{"address-cast-to-str-in-unsafe", "function main(): i32 { let p: usize = 5; let s: str = unsafe { p as str }; return 0; }\n",
+		[]string{"1:66 E033 cannot cast usize to str: `as` converts only between numeric types"}},
+	{"str-cast-to-an-address-in-unsafe", "function main(): i32 { let a: str = \"abc\"; let q: usize = unsafe { a as usize }; return 0; }\n",
+		[]string{"1:70 E033 cannot cast str to usize: `as` converts only between numeric types"}},
+	{"address-cast-to-string-in-unsafe", "function main(): i32 { let p: usize = 5; let s: string = unsafe { p as string }; return 0; }\n",
 		nil},
 }
 
