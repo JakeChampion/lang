@@ -12556,49 +12556,46 @@ function is_unsafe_builtin_method(key: string, field: string): boolean {
 
 // The raw builtins that forge an address, change a count or a length, or call
 // foreign code. docs/security/UNSAFE-INVENTORY.md lists each obligation, and
-// internal/check/checker's UnsafeIntrinsics holds the same set.
-pub function unsafe_intrinsics(): string[] {
-  return [
-    "__alloc", "__alloc_reuse", "__alloc_u8_uninit", "__free",
-    "__load_u8", "__load_i32", "__load_i64", "__load_ptr",
-    "__store_u8", "__store_i32", "__store_i64", "__store_ptr", "__f32x4_store", "__f32x4_load_ptr", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
-    "__u8x16_load_ptr", "__u8x16_store", "__i8x16_load_ptr", "__i8x16_store", "__u16x8_load_ptr", "__u16x8_store",
-    "__i16x8_load_ptr", "__i16x8_store", "__u32x4_load_ptr", "__u32x4_store", "__i32x4_load_ptr", "__i32x4_store",
-    "__u64x2_load_ptr", "__u64x2_store", "__i64x2_load_ptr", "__i64x2_store",
-    "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64",
-    "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
-    "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64",
-    "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64", "__hvc", "__smc", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__user_run", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas",
-    "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32",
-    "__memcpy", "__memset", "__str_bytes", "__bytes_data", "__account_entry", "string_from_bytes_unchecked", "string_from_bytes_range_unchecked", "share_unchecked", "map_file_unchecked",
-    "secret_map", "secret_lock", "secret_unmap",
-    "__fern_rc_inc", "__fern_arr_dec", "__fern_box_free", "__fern_drop_arr_ptr", "__fern_str_dec",
-    "__rc_inc", "__rc_dec", "__rc_get", "__fern_rc_dec",
-    "__arr_set_len", "__heap_mark", "__heap_release_to", "__heap_adopt", "__send_adopt", "__send_root", "__send_release", "__worker_region", "__worker_exit", "__worker_reap", "__worker_unmap",
-    "__c_call0", "__c_call0_f32", "__c_call0_f64",
-    "__c_call1", "__c_call1_f32", "__c_call1_f64",
-    "__c_call2", "__c_call2_f32", "__c_call2_f64",
-    "__c_call3", "__c_call3_f32", "__c_call3_f64",
-    "__c_call4", "__c_call4_f32", "__c_call4_f64",
-    "__c_call5", "__c_call5_f32", "__c_call5_f64",
-    "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv",
-    "__task_new", "__task_free", "__task_enter", "__task_leave",
-    "__task_park", "__task_park_until", "__task_wait", "__task_set_ready", "__task_set_cancelled",
-    "__task_fd_gen", "__task_gen", "__task_inline",
-    "__task_cancelled", "__task_timeout", "__task_until", "__task_cur",
-    "__syscall3", "__syscall4", "__syscall5", "__syscall6",
-    "__fd_close", "__tcp_close_unchecked", "__socket_from_fd",
-  ];
-}
+// internal/check/checker's UnsafeIntrinsics holds the same set. The names
+// are in byte order, so a binary search finds a name.
+const UNSAFE_INTRINSICS: string[] = [
+  "__account_entry", "__alloc", "__alloc_reuse", "__alloc_u8_uninit", "__arr_set_len",
+  "__atomic_cas", "__atomic_fetch_add", "__atomic_load_acquire", "__atomic_store_release",
+  "__bytes_data", "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32",
+  "__c_call1_f64", "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32",
+  "__c_call3_f64", "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32",
+  "__c_call5_f64", "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv", "__cache_clean",
+  "__cache_flush", "__cache_sync_code", "__f32x4_load_ptr", "__f32x4_store",
+  "__f64x2_load_f32_ptr", "__f64x2_load_ptr", "__f64x2_store", "__fd_close", "__fern_arr_dec",
+  "__fern_box_free", "__fern_drop_arr_ptr", "__fern_rc_dec", "__fern_rc_inc", "__fern_str_dec",
+  "__free", "__heap_adopt", "__heap_mark", "__heap_release_to", "__hvc", "__i16x8_load_ptr",
+  "__i16x8_store", "__i32x4_load_ptr", "__i32x4_store", "__i64x2_load_ptr", "__i64x2_store",
+  "__i8x16_load_ptr", "__i8x16_store", "__load_i32", "__load_i64", "__load_ptr", "__load_u8",
+  "__mem_load16", "__mem_load32", "__mem_load64", "__mem_load8", "__mem_store16", "__mem_store32",
+  "__mem_store64", "__mem_store8", "__memcpy", "__memset", "__mmio_load16", "__mmio_load32",
+  "__mmio_load64", "__mmio_load8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
+  "__mmio_store8", "__port_in16", "__port_in32", "__port_in8", "__port_out16", "__port_out32",
+  "__port_out8", "__rc_dec", "__rc_get", "__rc_inc", "__send_adopt", "__send_release",
+  "__send_root", "__smc", "__socket_from_fd", "__store_i32", "__store_i64", "__store_ptr",
+  "__store_u8", "__str_bytes", "__syscall3", "__syscall4", "__syscall5", "__syscall6",
+  "__sysreg_read", "__sysreg_write", "__task_cancelled", "__task_cur", "__task_enter",
+  "__task_fd_gen", "__task_free", "__task_gen", "__task_inline", "__task_leave", "__task_new",
+  "__task_park", "__task_park_until", "__task_set_cancelled", "__task_set_ready", "__task_timeout",
+  "__task_until", "__task_wait", "__tcp_close_unchecked", "__u16x8_load_ptr", "__u16x8_store",
+  "__u32x4_load_ptr", "__u32x4_store", "__u64x2_load_ptr", "__u64x2_store", "__u8x16_load_ptr",
+  "__u8x16_store", "__user_run", "__worker_exit", "__worker_reap", "__worker_region",
+  "__worker_unmap", "map_file_unchecked", "secret_lock", "secret_map", "secret_unmap",
+  "share_unchecked", "string_from_bytes_range_unchecked", "string_from_bytes_unchecked",
+];
 
 function is_unsafe_intrinsic(name: string): boolean {
-  return util.has_str(unsafe_intrinsics(), name);
+  return util.sorted_has(UNSAFE_INTRINSICS, name);
 }
 
 // A builtin a program names without calling it; a local or a declared
 // function of the same name is the program's own value.
 function builtin_value_named(name: string, s: Scope): boolean {
-  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.defines(name) && !s.has_sig(name);
+  return !s.defines(name) && !s.has_sig(name) && (builtinsigs.is_builtin(name) || is_registered_intrinsic(name));
 }
 
 function unsafe_value_diag(name: string, line: i32, col: i32): util.Diag {
@@ -22409,24 +22406,10 @@ function e079_visit_stmt(st: ast.Stmt, own acc: util.Diag[]): util.Diag[] {
 
 // Every intrinsic name is a reserved name, so other names skip the list.
 function is_registered_intrinsic(name: string): boolean {
-  return util.is_reserved_name(name) && (registered_listed(name) || typeinfo.is_lane_builtin(name));
+  return util.is_reserved_name(name) && (util.sorted_has(REGISTERED_INTRINSICS, name) || typeinfo.is_lane_builtin(name));
 }
 
-// REGISTERED_INTRINSICS is in byte order, so a binary search finds a name.
-function registered_listed(name: string): boolean {
-  let lo = 0;
-  let hi = REGISTERED_INTRINSICS.len();
-  while (lo < hi) {
-    let mid: i32 = (lo + hi) / 2;
-    if (util.str_less(REGISTERED_INTRINSICS[mid], name)) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo < REGISTERED_INTRINSICS.len() && REGISTERED_INTRINSICS[lo] == name;
-}
-
+// The names are in byte order, so a binary search finds a name.
 const REGISTERED_INTRINSICS: string[] = [
   "__abs_f64", "__account_entry", "__aes_ctr32", "__aes_dec_blocks", "__aes_expand_key", "__aes_gcm_open_into", "__aes_gcm_seal_into", "__alloc",
   "__alloc_bool", "__alloc_f64", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_len", "__alloc_reuse", "__alloc_u16", "__alloc_u8",
