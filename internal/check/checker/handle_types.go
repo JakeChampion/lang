@@ -131,6 +131,18 @@ func builtinHandle(name string) bool {
 	return slices.Contains(fdHandleNames, name)
 }
 
+// builtinBoxMaker names the call that makes a built-in Map or Cell, and is
+// empty for any other type.
+func builtinBoxMaker(name string) string {
+	switch name {
+	case "Map":
+		return "map_new"
+	case "Cell":
+		return "cell_new"
+	}
+	return ""
+}
+
 func paramSet(names []string) map[string]bool {
 	out := make(map[string]bool, len(names))
 	for _, n := range names {

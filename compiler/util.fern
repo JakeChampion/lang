@@ -575,6 +575,21 @@ pub function mangled_name(name: string): string {
   return name;
 }
 
+// Whether `name` is in `xs`, whose names are in byte order.
+pub function sorted_has(xs: string[], name: string): boolean {
+  let lo = 0;
+  let hi = xs.len();
+  while (lo < hi) {
+    let mid: i32 = (lo + hi) / 2;
+    if (str_less(xs[mid], name)) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo < xs.len() && xs[lo] == name;
+}
+
 pub function str_less(a: string, b: string): boolean {
   let n = a.len();
   if (b.len() < n) {

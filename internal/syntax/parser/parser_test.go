@@ -4001,6 +4001,20 @@ func TestNestedFunctionDeclaresNoTypeParameters(t *testing.T) {
 	}
 }
 
+func TestQualifiedNameNeedsANameAfterTheDot(t *testing.T) {
+	for _, src := range []string{
+		"trait T { function (self: Self) a(): i32; }\nfunction f(x: dyn T .): i32 { return 0; }\n",
+		"function f(x: own R.): i32 { return 0; }\n",
+		"@derive(Eq.)\nstruct A { x: i32 }\n",
+		"trait Eq2 { function (self: Self) eq2(): bool; }\nfunction f[T: Eq2.](x: T): i32 { return 0; }\n",
+		"trait Eq2 { function (self: Self) eq2(): bool; }\nstruct A { x: i32 }\nimpl Eq2. for A { function (self: A) eq2(): bool { return true; } }\n",
+	} {
+		if _, err := Parse(src); err == nil || !strings.Contains(err.Error(), "expected a name") {
+			t.Errorf("%q: want \"expected a name\", got %v", src, err)
+		}
+	}
+}
+
 func TestNestedFunctionTakesNoDefaultValue(t *testing.T) {
 	_, err := Parse(`function outer(): i32 { function inner(x: i32, y: i32 = 5): i32 { return y; } return inner(1, 2); }`)
 	if err == nil || !strings.Contains(err.Error(), `nested function "inner" gives parameter "y" a default value`) {

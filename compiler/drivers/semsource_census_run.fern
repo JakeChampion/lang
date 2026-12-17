@@ -217,7 +217,7 @@ function main(): i32 {
       merged = constfold.fold_target_name(merged, desc.environment, desc.isa);
       merged = astpasses.module_with_builtins_typed(merged);
       merged = lift.lift_lambdas_typed(merged);
-      let tab = irtables.struct_tab(parser.erase_view_structs(merged.structs));
+      let tab = irtables.struct_tab(parser.erase_view_structs(merged.structs), merged.enums);
 
       report(merged, tab);
       return 0;

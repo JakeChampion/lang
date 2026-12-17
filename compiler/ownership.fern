@@ -113,7 +113,10 @@ function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: F
     return out;
   }
   out = mark(out, f, v, strings);
-  let root = fr.parts[v];
+  if (a.dependencies[v].len() == 0) {
+    return out;
+  }
+  let root = part_root(f, fr.defs, v);
   for dep in a.dependencies[v] {
     if (dep >= 0 && dep < out.len() && (dep != root || fr.eager[root])) {
       out = mark(out, f, dep, strings);
@@ -122,16 +125,8 @@ function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: F
   return out;
 }
 
-// The parameter that each value is a part of, through field, element and
-// payload reads with copies and casts between them, or -1.
-function part_roots(f: ssasem.Func, defs: ssa.SInst[]): i32[] {
-  let out = util.minus_ones(f.graph.nvals);
-  for v in f.params.len()..f.graph.nvals {
-    out = out.with(v, part_root(f, defs, v));
-  }
-  return out;
-}
-
+// The parameter that `v` is a part of, through field, element and payload
+// reads with copies and casts between them, or -1.
 function part_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   let part = false;
   let x = v;
@@ -426,7 +421,7 @@ function unchanged_slot(fr: Frame, value: i32, slot: i32): boolean {
 
 // name is the name that a call of the function has. The graph of a method
 // has the bare name of the method.
-struct Frame { name: string, me: i32, forwards: i32[], parts: i32[], eager: boolean[], settled: boolean }
+struct Frame { name: string, me: i32, forwards: i32[], defs: ssa.SInst[], eager: boolean[], settled: boolean }
 
 function forwarded(f: ssasem.Func, name: string): i32[] {
   let out = util.minus_ones(f.graph.nvals);
@@ -586,7 +581,7 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
 function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, defs: ssa.SInst[], rows: Escapes[], ix: Index, settled: boolean): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let me = find(rows, ix, name);
-  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f, defs), eager: eager_params(rows, me, f.params.len()), settled: settled };
+  let fr = Frame { name: name, me: me, forwards: [], defs: defs, eager: eager_params(rows, me, f.params.len()), settled: settled };
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {

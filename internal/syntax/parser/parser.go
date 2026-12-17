@@ -649,6 +649,7 @@ func (p *parser) parseProgram() *ast.Program {
 			td, err := p.parseTraitDecl()
 			if err != nil {
 				p.errors = append(p.errors, err)
+				p.skipFaultedHead()
 				p.syncToTopLevel()
 				if p.i == before {
 					p.advance()
@@ -666,6 +667,7 @@ func (p *parser) parseProgram() *ast.Program {
 			id, methods, err := p.parseImplDecl()
 			if err != nil {
 				p.errors = append(p.errors, err)
+				p.skipFaultedHead()
 				p.syncToTopLevel()
 				if p.i == before {
 					p.advance()
@@ -836,6 +838,17 @@ func (p *parser) atTopLevelDecl() bool {
 		}
 	}
 	return false
+}
+
+// skipFaultedHead skips the body of a trait or an impl whose head has a
+// fault, so that no fault in the body is reported.
+func (p *parser) skipFaultedHead() {
+	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "{") && !p.atTopLevelDecl() {
+		p.advance()
+	}
+	if p.match(lexer.Punct, "{") {
+		p.skipBraced()
+	}
 }
 
 // bodyOpen reads the "{" of a trait or impl body. When it is missing, it
@@ -1153,7 +1166,10 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	tname := p.maybeQualify(tnameTok.Text)
+	tname, err := p.maybeQualify(tnameTok.Text)
+	if err != nil {
+		return nil, nil, err
+	}
 	var bracketTypes []ast.Type
 	if p.match(lexer.Punct, "[") {
 		p.advance()
@@ -1495,7 +1511,11 @@ func (p *parser) parseAttribute() (declAttr, error) {
 			if err != nil {
 				return declAttr{}, err
 			}
-			derives = append(derives, p.maybeQualify(tn.Text))
+			derive, err := p.maybeQualify(tn.Text)
+			if err != nil {
+				return declAttr{}, err
+			}
+			derives = append(derives, derive)
 			if _, ok := p.accept(lexer.Punct, ","); ok {
 				continue
 			}
@@ -1688,14 +1708,15 @@ func handleWordMisuse(word string) string {
 	return "`borrow` in a type must be followed by a resource name (`borrow R` for a `resource R`); a parameter borrows by default, written `name: T`"
 }
 
-func (p *parser) maybeQualify(first string) string {
-	if p.match(lexer.Punct, ".") {
-		p.advance()
-		if rest, ok := p.accept(lexer.Ident, ""); ok {
-			return first + "." + rest.Text
-		}
+func (p *parser) maybeQualify(first string) (string, error) {
+	if _, ok := p.accept(lexer.Punct, "."); !ok {
+		return first, nil
 	}
-	return first
+	rest, err := p.expect(lexer.Ident, "")
+	if err != nil {
+		return "", err
+	}
+	return first + "." + rest.Text, nil
 }
 
 func (p *parser) parseDeclTypeParams(kind, name string) ([]string, error) {
@@ -1834,7 +1855,11 @@ func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		bounds = append(bounds, p.maybeQualify(b.Text))
+		bound, err := p.maybeQualify(b.Text)
+		if err != nil {
+			return nil, nil, err
+		}
+		bounds = append(bounds, bound)
 		var ta []ast.Type
 		if p.match(lexer.Punct, "[") {
 			p.advance()
@@ -2557,7 +2582,11 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 			if err != nil {
 				return nil, err
 			}
-			traits = append(traits, p.maybeQualify(nameTok.Text))
+			trait, err := p.maybeQualify(nameTok.Text)
+			if err != nil {
+				return nil, err
+			}
+			traits = append(traits, trait)
 			var args []ast.Type
 			var assoc []ast.AssocBinding
 			if p.match(lexer.Punct, "[") && p.i+1 < len(p.tokens) && !(p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "]") {
@@ -2602,7 +2631,10 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 			return nil, p.errorfCode(t.Pos, "P001", "%s", handleWordMisuse(t.Text))
 		}
 		borrowed := t.Text == "borrow"
-		name := p.maybeQualify(nameTok.Text)
+		name, err := p.maybeQualify(nameTok.Text)
+		if err != nil {
+			return nil, err
+		}
 		p.typeRefs = append(p.typeRefs, ast.TypeRef{P: nameTok.Pos, Name: name})
 		base = ast.HandleType{Resource: name, Borrowed: borrowed}
 	case t.Kind == lexer.Ident && t.Text == "Self" &&

@@ -5038,21 +5038,27 @@ pub function check_func(fd: ast.FuncDecl, s: EmitState): util.Diag[] {
 }
 
 pub function entry_check_errors(tm: parser.Module): util.Diag[] {
+  let errs = parse_unknown_errors_module(tm);
+  if (errs.len() > 0) {
+    return errs;
+  }
+  return parsed_entry_errors(tm);
+}
+
+// The entry checks of a module that has no parse faults.
+pub function parsed_entry_errors(tm: parser.Module): util.Diag[] {
   if (util.debug_flag("FERN_DEBUG_ENTRY_CHECK_TRACE", "FERN_ENTRY_CHECK_TRACE")) {
     eprint("entry check\n");
   }
   let s = new_state();
-  s = with_funcs(EmitState { ...s, struct_decls: irtables.struct_tab(tm.structs) }, tm.funcs);
+  s = with_funcs(EmitState { ...s, struct_decls: irtables.struct_tab(tm.structs, tm.enums) }, tm.funcs);
   let errs = check_module(tm, s);
   s.release();
   return errs;
 }
 
-pub function check_module(mod: parser.Module, s: EmitState): util.Diag[] {
-  let errs = parse_unknown_errors_module(mod);
-  if (errs.len() > 0) {
-    return errs;
-  }
+function check_module(mod: parser.Module, s: EmitState): util.Diag[] {
+  let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
     errs = util.append_diags(errs, check_func(mod.funcs[fi], s));
   }

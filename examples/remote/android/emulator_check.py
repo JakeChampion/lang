@@ -196,8 +196,10 @@ def wrong_key(host_bin, out, public, logs):
 
 def lost_link(host_bin, out, logs):
     """Stops a third host in the middle of a session and starts it again
-    on the same port. The app must connect and pair again."""
-    first = subprocess.Popen([host_bin, "127.0.0.1", "0", LOST_KEY, LOST_SECRET, "1"], stdout=subprocess.PIPE, text=True)
+    on the same port. The host keeps the keys of its clients in a file, so
+    the app must connect again with its kept key and no pairing."""
+    kept = str(Path(out, "lost-clients"))
+    first = subprocess.Popen([host_bin, "127.0.0.1", "0", LOST_KEY, LOST_SECRET, "1", "", "0", kept], stdout=subprocess.PIPE, text=True)
     second = None
     try:
         port = line(first, "listening")
@@ -211,9 +213,7 @@ def lost_link(host_bin, out, logs):
         first.communicate()
         if not wait_for(r"remote: the link to the host is lost"):
             fail("the app did not find that the link was lost")
-        # The new host does not know the kept key of the app, so its first
-        # session ends before the pairing.
-        second = subprocess.Popen([host_bin, "127.0.0.1", port, LOST_KEY, LOST_SECRET, "2"], stdout=subprocess.PIPE, text=True)
+        second = subprocess.Popen([host_bin, "127.0.0.1", port, LOST_KEY, LOST_SECRET, "1", "", "0", kept], stdout=subprocess.PIPE, text=True)
         line(second, "listening")
         line(second, "key")
         if not wait_for(r"remote: connection \d after the lost link", timeout=40):
@@ -230,7 +230,7 @@ def lost_link(host_bin, out, logs):
             second.kill()
             rest, _ = second.communicate()
         Path(out, "lost-host.txt").write_text(rest)
-        check_sessions(rest, 1, 2)
+        check_sessions(rest, 0, 1)
     finally:
         for host in (first, second):
             if host is not None and host.poll() is None:

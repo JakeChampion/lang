@@ -2,19 +2,22 @@
 // one client at a time and prints the input events that a system host
 // gives to the operating system.
 //
-//   remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME [INTERFACE]]]
+//   remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME [INTERFACE [CLIENTS]]]]
 //
 // KEY is the private key of the host and SECRET is the pairing secret, each
 // as 64 hexadecimal digits. The host accepts one pairing with the secret.
-// It keeps the keys of its clients in memory. With SESSIONS, it stops
-// after that number of sessions, and 0 is no limit. With NAME, it announces
-// itself with that name, and `remote_find` shows it. INTERFACE is the index
-// of the network interface for the announcement. With no INTERFACE, the
-// kernel selects it.
+// With SESSIONS, it stops after that number of sessions, and 0 is no limit.
+// With NAME, it announces itself with that name, and `remote_find` shows it.
+// An empty NAME is no announcement. INTERFACE is the index of the network
+// interface for the announcement, and 0 lets the kernel select it. CLIENTS
+// is a file where the host keeps the public keys of its clients. With no
+// CLIENTS, the host keeps them in memory, and each client must pair again
+// after the host starts again.
 import "std/hex";
 import "std/i32";
 import "std/net";
 import "std/video/frame";
+import "./clients";
 import "./host";
 import "./serve";
 import "./source";
@@ -24,7 +27,7 @@ const WIDTH: i32 = 320;
 const HEIGHT: i32 = 200;
 
 function usage(): i32 {
-  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME [INTERFACE]]]");
+  eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME [INTERFACE [CLIENTS]]]]");
   return 2;
 }
 
@@ -63,7 +66,27 @@ function main(): i32 {
     };
     iface = n;
   }
+  let kept = "";
+  let pins: u8[][] = [];
+  if (argv.len() > 8) {
+    kept = argv[8];
+    match (clients.read(kept)) {
+      Ok(keys) => {
+        pins = keys;
+      },
+      Err(why) => {
+        eprint("remote_host: cannot read " + kept + ": " + why);
+        return 1;
+      }
+    }
+  }
   let format = frame.Format { width: WIDTH, height: HEIGHT };
-  let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: [], sessions: sessions, name: name, iface: iface };
-  return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): void => {}, (client: u8[]): void => {});
+  let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: name, iface: iface };
+  return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): void => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): void => {}, (client: u8[]): void => {
+    if (kept != "") {
+      if let Err(why) = clients.add(kept, client) {
+        eprint("remote_host: cannot write " + kept + ": " + why);
+      }
+    }
+  });
 }
