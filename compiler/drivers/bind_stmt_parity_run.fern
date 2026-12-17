@@ -118,7 +118,6 @@ function main(): i32 {
   for i in 0..mod.funcs.len() {
     acc = walk(mod.funcs[i].body, scopes[i], "function " + mod.funcs[i].name, acc);
   }
-  acc = walk(mod.top_stmts, scopes[mod.funcs.len()], "top level", acc);
   for j in 0..acc.diffs.len() {
     print(acc.diffs[j]);
   }

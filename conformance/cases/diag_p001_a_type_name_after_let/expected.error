@@ -1,0 +1,2 @@
+main.fern:2:7: error[P001]:
+expected a match arm pattern (a variant, a literal, or `_`), got "i32"

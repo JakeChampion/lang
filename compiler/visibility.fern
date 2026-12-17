@@ -445,10 +445,6 @@ function module_diags(cx: VisCtx): util.Diag[] {
       }
     }
   }
-  let refs = astwalk.collect_qualrefs_body(cx.src.top_stmts, cx.quals, [], []);
-  for r in refs {
-    out = ref_diag(cx, r, out);
-  }
   return out;
 }
 
@@ -748,9 +744,6 @@ function type_diags(cx: VisCtx): util.Diag[] {
     for st in f.body {
       out = stmt_type_diags(st, cx, out);
     }
-  }
-  for st in src.top_stmts {
-    out = stmt_type_diags(st, cx, out);
   }
   for sd in src.structs {
     for field in sd.fields {

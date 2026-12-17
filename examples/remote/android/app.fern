@@ -18,6 +18,8 @@
 // moves the pointer from its position, and the app draws a mark at the
 // pointer. The string extra `pointer` with the value `trackpad` starts the
 // app in that mode. The back key closes the app.
+// When the app loses the link to the host, it connects again, six times
+// at most.
 // Each change of the session writes a line to logcat.
 import "std/android";
 import "std/android/draw";
@@ -25,6 +27,7 @@ import "std/android/keyboard";
 import "std/android/keystore";
 import "std/android/launch";
 import "std/android/service";
+import "std/clock";
 import "std/crypto";
 import "std/hex";
 import "std/kv";
@@ -33,6 +36,7 @@ import "std/rand";
 import "../discovery";
 import "../endpoint";
 import "../session";
+import "./again";
 import "./input";
 import "./kept";
 import "./screen";
@@ -55,8 +59,9 @@ const KEPT_LABEL: string = "fern-remote kept keys";
 
 const KEPT_FILE: string = "/remote-kept";
 
-// `why` tells why the session is over.
-struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, drawn: i64, open: boolean, streams: boolean, over: boolean, why: string }
+// `why` tells why the session is over. `again` is the state of the
+// connections after a lost link, or None when the link is not lost.
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, drawn: i64, open: boolean, streams: boolean, again: Option[again.Again], over: boolean, why: string }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -192,7 +197,7 @@ function app_main(ctx: usize): usize {
   match (start(ctx)) {
     Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), drawn: 0i64, open: false, streams: false, over: false, why: "" };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), drawn: 0i64, open: false, streams: false, again: None, over: false, why: "" };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();
@@ -394,7 +399,7 @@ function send(own s: App, messages: [u8[]]): App {
   if (messages.len() == 0 || s.over) {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, drawn: s.drawn, open: s.open, streams: s.streams, over: false, why: "" };
+  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, drawn: s.drawn, open: s.open, streams: s.streams, again: s.again, over: false, why: "" };
 }
 
 // The record when the session opens, with the host in it, or None when
@@ -441,12 +446,45 @@ function retry(own end: endpoint.ClientEnd, open: boolean, wanted: settings.Sett
   };
 }
 
+// Starts a connection in place of a lost one when its time comes. A
+// kept host gets a connection with no secret.
+function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan): (endpoint.ClientEnd, Option[again.Again], settings.Plan) {
+  let Some(a) = state else {
+    return (end, None, plan);
+  };
+  if (!a.due(now)) {
+    return (end, Some(a), plan);
+  }
+  let next = keys.plan(wanted).unwrap_or(plan);
+  log.info("remote: connection " + (a.tries + 1).to_string() + " after the lost link");
+  return match (connect(wanted, keys, next)) {
+    Ok(fresh) => {
+      end.close();
+      (fresh, Some(a.started()), next)
+    },
+    Err(why) => {
+      log.info("remote: " + why);
+      (end, a.failed(now), plan)
+    },
+  };
+}
+
+// True between two connections after a lost link.
+function waits(a: Option[again.Again]): boolean {
+  return match (a) { Some(v) => !v.live, None => false };
+}
+
+function label(a: Option[again.Again]): string {
+  return match (a) { Some(v) => v.text(), None => "" };
+}
+
 // Steps the session, writes its changes to logcat, and draws a new
-// picture.
+// picture. When the link to the host is lost, it connects again.
 function poll(own s: App): App {
   if (s.over) {
     return s;
   }
+  let now = clock.monotonic_nanos() / 1000000i64;
   let ctx = s.ctx;
   let window = s.window;
   let pad = s.pad;
@@ -457,29 +495,58 @@ function poll(own s: App): App {
   let wanted = s.wanted;
   let keys = s.keys;
   let plan = s.plan;
+  let trying = s.again;
+  let before = label(trying);
   let end = s.end.step();
+  let waited = waits(trying);
+  let (dialed, state, planned) = dial(end, trying, now, wanted, keys, plan);
+  end = dialed;
+  trying = state;
+  plan = planned;
+  if (waited && !waits(trying) && trying.is_some()) {
+    drawn = 0i64;
+    streams = false;
+  }
   if (!open && end.peer.open()) {
     let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
       let why = "The host does not have the key of the invite";
-      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, drawn: drawn, open: false, streams: streams, over: true, why: why });
+      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, drawn: drawn, open: false, streams: streams, again: None, over: true, why: why });
     };
     keys = checked;
     open = true;
+    if (trying.is_some()) {
+      log.info("remote: connected again");
+      trying = None;
+    }
   }
-  let (again, tried) = retry(end, open, wanted, keys, plan);
-  end = again;
+  let (retried, tried) = retry(end, open || waits(trying), wanted, keys, plan);
+  end = retried;
   plan = tried;
   if (!streams && end.viewer.greeted) {
     log.info("remote: stream " + end.viewer.format.width.to_string() + "x" + end.viewer.format.height.to_string());
     streams = true;
   }
   let over = end.over();
+  let why = "The session ended";
+  if (over && again.is_lost(open || before != "", end.viewer.closed)) {
+    trying = match (trying) {
+      Some(a) => if (a.live) { a.failed(now) } else { Some(a) },
+      None => if (open) { Some(again.lost(now)) } else { None },
+    };
+    if (open) {
+      log.info("remote: the link to the host is lost");
+    }
+    why = "The link to the host is lost";
+    over = trying.is_none();
+    open = false;
+  }
   if (over) {
     log.info("remote: ended with error " + end.viewer.error.to_string());
     android.keep_screen_on(ctx, false);
   }
-  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, drawn: drawn, open: open, streams: streams, over: over, why: "The session ended" };
-  if (next.end.viewer.shown == drawn && !over) {
+  let changed = label(trying) != before;
+  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, drawn: drawn, open: open, streams: streams, again: trying, over: over, why: why };
+  if (next.end.viewer.shown == drawn && !over && !changed) {
     return next;
   }
   return draw(next);
@@ -498,8 +565,16 @@ function draw(own s: App): App {
     return s;
   }
   let v = s.end.viewer;
-  if (s.over || v.pixels.len() == 0) {
-    message(s.window, if (s.over) { s.why } else { "Connecting" });
+  if (s.over) {
+    message(s.window, s.why);
+    return s;
+  }
+  if let Some(a) = s.again {
+    message(s.window, a.text());
+    return s;
+  }
+  if (v.pixels.len() == 0) {
+    message(s.window, "Connecting");
     return s;
   }
   let w = android.Window { ptr: s.window };

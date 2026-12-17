@@ -40,14 +40,19 @@ function shape(e: ast.Expr): string {
   }
 }
 
-function top_init(mod: parser.Module, at: i32): ast.Expr {
-  if let ast.StmtVar(v) = mod.top_stmts[at] {
+// The source of a module whose main has the body stmts.
+function in_main(stmts: string): string {
+  return "function main(): i32 {\n" + stmts + "\n}";
+}
+
+function main_init(mod: parser.Module, at: i32): ast.Expr {
+  if let ast.StmtVar(v) = mod.funcs[0].body[at] {
     return v.init;
   }
   return ast.ExprString(ast.ExprString { value: "not a let statement", line: 0, col: 0 });
 }
 
-function test_top_level_initialisers(): test.TestOutcome {
+function test_initialisers(): test.TestOutcome {
   let cases: FoldCase[] = [
     FoldCase { src: "let a = 1 + 2 * 3; return a;", at: 0, want: "number 7" },
     FoldCase { src: "let a = (1 + 2) * 3; return a;", at: 0, want: "number 9" },
@@ -71,7 +76,7 @@ function test_top_level_initialisers(): test.TestOutcome {
     FoldCase { src: "let a = 16 * 16; return 0;", at: 0, want: "binary *" },
   ];
   for c in cases {
-    let got = shape(top_init(fold_source(c.src), c.at));
+    let got = shape(main_init(fold_source(in_main(c.src)), c.at));
     if (got != c.want) {
       return test.fail("statement " + c.at.to_string() + " of \"" + c.src + "\" folds to \"" + got + "\", want \"" + c.want + "\"");
     }
@@ -100,17 +105,17 @@ function test_trait_bounds(): test.TestOutcome {
 }
 
 function test_positions(): test.TestOutcome {
-  let mod = fold_source("let a = 1 + x; let b = !y; return 0;");
-  if let ast.ExprBinary(b) = top_init(mod, 0) {
-    if (b.line != 1 || b.col != 11) {
-      return test.fail("the binary is at " + b.line.to_string() + ":" + b.col.to_string() + ", want 1:11");
+  let mod = fold_source(in_main("let a = 1 + x; let b = !y; return 0;"));
+  if let ast.ExprBinary(b) = main_init(mod, 0) {
+    if (b.line != 2 || b.col != 11) {
+      return test.fail("the binary is at " + b.line.to_string() + ":" + b.col.to_string() + ", want 2:11");
     }
   } else {
     return test.fail("the first initialiser is not a binary");
   }
-  if let ast.ExprUnary(u) = top_init(mod, 1) {
-    if (u.line != 1 || u.col != 24) {
-      return test.fail("the unary is at " + u.line.to_string() + ":" + u.col.to_string() + ", want 1:24");
+  if let ast.ExprUnary(u) = main_init(mod, 1) {
+    if (u.line != 2 || u.col != 24) {
+      return test.fail("the unary is at " + u.line.to_string() + ":" + u.col.to_string() + ", want 2:24");
     }
     return test.pass();
   }
@@ -178,7 +183,7 @@ function test_elide_in_match_arm(): test.TestOutcome {
 
 function main(): i32 {
   let r = test.new("constfold");
-  r = r.it("top-level initialisers", test_top_level_initialisers);
+  r = r.it("initialisers", test_initialisers);
   r = r.it("function bodies", test_function_bodies);
   r = r.it("trait bounds", test_trait_bounds);
   r = r.it("source positions", test_positions);

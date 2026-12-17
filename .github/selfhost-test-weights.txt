@@ -92,7 +92,6 @@ TestSelfHostAnnotateScopeIR_X86_64 5
 TestSelfHostAnnotateSliceIR_X86_64 4
 TestSelfHostAnnotateStrIR_X86_64 4
 TestSelfHostAnnotateStructIR_X86_64 6
-TestSelfHostAnnotateTopLevelIR_X86_64 4
 TestSelfHostAnnotateTupleIR_X86_64 6
 TestSelfHostAnnotateTupleIndexIR_X86_64 4
 TestSelfHostAnnotateWidthIR_X86_64 6
@@ -3223,8 +3222,6 @@ TestSelfHostScanSetIRWasm 2
 TestSelfHostScanSetIRX86_64 2
 TestSelfHostScanSetRuntimeTable 8
 TestSelfHostScopeCollisionIRX86_64 3
-TestSelfHostScriptMainIRX86_64 3
-TestSelfHostScriptReturnType 4
 TestSelfHostScryptKernelArm64 4
 TestSelfHostScryptKernelCensus 4
 TestSelfHostScryptKernelMisuse 7
@@ -4340,7 +4337,6 @@ TestSelfHostWasmRefusesAUsizeLiteralPast32Bits 3
 TestSelfHostWasmRemoveDirAllPlainFile 3
 TestSelfHostWasmRun 17
 TestSelfHostWasmSanitizeLeakVerdict 2
-TestSelfHostWasmScriptRoutesIR 2
 TestSelfHostWasmShimCore 3
 TestSelfHostWasmSocketCloseZeroHandles 3
 TestSelfHostWasmSocketCtl 6

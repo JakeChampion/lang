@@ -647,12 +647,8 @@ pub function hoist_local_funcs_module(mod: parser.Module, box_captures: (ast.Fun
     }
     funcs = funcs.append(ast.FuncDecl { ...fn, body: fn_body });
   }
-  let tencl = hl_collect_var_names(mod.top_stmts);
-  let tenv = parser.MEnv { mnames: [], mtypes: [] };
-  let (top_body, tr_hoisted) = hl_rewrite(mod.top_stmts, HlScope { names: tencl, env: tenv, fns: fns, owner: "__top" }, hoisted);
-  hoisted = tr_hoisted;
   for j in 0..hoisted.len() {
     funcs = funcs.append(hoisted[j]);
   }
-  return parser.Module { ...mod, funcs: funcs, top_stmts: top_body };
+  return parser.Module { ...mod, funcs: funcs };
 }

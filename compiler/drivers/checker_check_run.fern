@@ -13,6 +13,24 @@ function check_source(src: string): checker.ModuleTypes {
   return checker.check_module(parser.parse_module(lexer.tokenize(src)));
 }
 
+// The types of the statements of stmts, checked in order in the scope of a
+// module whose main has the body stmts.
+function statement_types(stmts: string): typeinfo.Type[] {
+  let v = checker.query_view(parser.parse_module(lexer.tokenize("function main(): i32 { " + stmts + " }")));
+  let s = checker.module_scope(v);
+  let out: typeinfo.Type[] = [];
+  for fd in v.mod.funcs {
+    if (fd.name == "main") {
+      for st in fd.body {
+        let r = checker.check_stmt(st, s);
+        s = r.scope;
+        out = out.append(r.ty);
+      }
+    }
+  }
+  return out;
+}
+
 function shape(ty: typeinfo.Type): string {
   if (checker.is_unknown(ty)) {
     return "unknown";
@@ -59,7 +77,7 @@ function test_statement_types(): test.TestOutcome {
     TypesCase { src: "let s = \"hello\"; let t = slice_unchecked(s, 1, 4); return 0;", want: ["text", "text", "i32"] },
   ];
   for c in cases {
-    let got = shapes(check_source(c.src).top_tys);
+    let got = shapes(statement_types(c.src));
     let want = c.want.join("; ");
     if (got != want) {
       return test.fail("the statements of \"" + c.src + "\" have the types \"" + got + "\", want \"" + want + "\"");

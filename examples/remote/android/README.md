@@ -27,10 +27,11 @@ its handshake and its video decoder are Fern code.
 - `kept.fern` holds the record of the kept keys, and chooses between a
   pairing and a connection with no secret. It also finds a kept host among
   the hosts that answer on the local network.
+- `again.fern` holds the times of the connections after a lost link.
 - `beacon.fern` is a part of the emulator check. It announces a host for
   the app.
 
-`screen.fern`, `input.fern`, `settings.fern` and `kept.fern` have no Android
+`screen.fern`, `input.fern`, `settings.fern`, `kept.fern` and `again.fern` have no Android
 code, and their tests run on the host.
 
 Build the APK and start it against a host on the computer that runs the
@@ -138,6 +139,17 @@ kept hosts. The cause can be the Keystore, a damaged file, or a record
 that does not open. The app writes the cause to logcat, with no key in
 it.
 
+## A lost link
+
+When the link to the host ends and the host did not end the session, the
+app connects again. It shows `The link is lost. Connection N of 6` in
+the window. The first connection starts after 1 second. The time between
+two connections is 2 seconds, then 4 seconds, then 8 seconds. After six
+connections that do not open a session, the app shows
+`The link to the host is lost` and stops. When the host ends the session
+or reports an error, the app does not connect again.
+`again.fern` has this policy, and `again_test.fern` checks it.
+
 ## Limits
 
 - The host for Linux keeps the keys of its clients in memory only. After
@@ -159,13 +171,15 @@ it.
 ## Tests
 
 `TestSelfHostExampleRemoteUnit` and `TestSelfHostExampleRemoteLink` in
-`internal/testing/e2ecompiler` run the four host tests on each target.
+`internal/testing/e2ecompiler` run the five host tests on each target.
 `TestRemoteAndroidLibrary` in `internal/testing/e2e` builds the library for
 the two Android ABIs. `emulator_check.py` drives the APK on the emulator of
 `.github/workflows/android.yml` against a host process on the runner, and
 `test_emulator_check.py` tests the assertions of that check. The check
-starts the app four times: with the wrong key of a host, with a pairing,
-with the kept key, and with no host. For the last start, the check runs
+starts the app five times. The first four starts are with the wrong key
+of a host, with a pairing, with the kept key, and with no host. In the
+fifth start, the host stops and starts again in the middle of the
+session. For the fourth start, the check runs
 `beacon.fern` in the emulator, because multicast does not cross the link
 from the emulator to the runner. The beacon announces the host of the
 runner at 10.0.2.2. The third start is in the trackpad mode, and the check
