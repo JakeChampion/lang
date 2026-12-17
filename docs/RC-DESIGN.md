@@ -382,7 +382,10 @@ reads (`units_of`):
   nulled (`op_opt_set_payload` for the builtin Option layout) and the read
   owns the unit; shared, the read is retained as a borrow would be. A take
   out of a box nobody else sees (`sole_box`) nulls nothing and releases the
-  box as a shell (`shell_root`). Pinned by `TestSelfHostPayloadTakeIR`, the
+  box as a shell (`shell_root`). The shell release goes wherever the box
+  dies after the take in its block (`shell_box`), and such a box gives no
+  memory to a reuse. A taken view no longer depends on its box, so the box
+  can die at the take. Pinned by `TestSelfHostPayloadTakeIR`, the
   payload rows of `TestSelfHostSSAPhysicalRC` and
   `TestSelfHostRecordPathAllocs`.
 - **Tuple take** (`tuple_takes`, `takeable_root`): the untested form, for a
@@ -841,8 +844,9 @@ took to settle, and any failure or opaque callee. A runtime unit's gate prints i
 
 `FERN_RC_CERTIFY=mutate` adds three mutants of each function that passes: its
 middle release deleted, its middle retain deleted, and its middle release
-done twice. The IR has no retain or release of a literal (`literal_counts`
-in `compiler/ssa.fern`), so no mutant changes one. A finding refutes a
+done twice. The IR has no retain or release of a literal, or of a word that
+a load reads from one (`literal_counts` in `compiler/ssa.fern`), so no mutant
+changes one. A finding refutes a
 mutant. A mutant that leaves more values unproved is weakened, and a mutant
 that passes is missed.
 

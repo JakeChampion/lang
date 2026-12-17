@@ -2105,6 +2105,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
       if ((takes[i] >= 0 || payloads[i]) && ssasem.holds_view(f, f.values[i])) {
         up = a.parents[defs[i].args[0]];
         chain = a.dependencies[defs[i].args[0]];
+        reflow = true;
       }
       parents = parents.with(i, up);
       deps = deps.with(i, chain);
@@ -2917,6 +2918,23 @@ pub function shell_root(f: ssasem.Func, p: Plan, ins: ssa.SInst): i32 {
     return -1;
   }
   return root;
+}
+
+// d is the shell of a payload that a read takes at or before point in the
+// block with the id block. A drop of d there releases the box alone, never
+// its parts.
+pub function shell_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+  let u = p.unit_analysis.uses;
+  if (d < 0 || d + 1 >= u.start.len()) {
+    return false;
+  }
+  for i in u.start[d]..u.start[d + 1] {
+    let here = u.block[i] >= 0 && f.graph.blocks[u.block[i]].id == block && u.at[i] >= 0 && u.at[i] <= point;
+    if (here && u.kinds[i] == ssasem.variant_get() && shell_root(f, p, f.graph.blocks[u.block[i]].insts[u.at[i]]) == d) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function is_union(t: typeinfo.Type): boolean {
@@ -4720,6 +4738,12 @@ pub function static_box(p: Plan, d: i32): boolean {
   return d >= 0 && d < p.constants.len() && p.constants[d] != "";
 }
 
+// A box that dies at point can give its memory to a construction. A static
+// box has no memory to give, and a shell has given its parts away.
+function donor_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+  return !static_box(p, d) && !shell_box(f, p, d, block, point);
+}
+
 function step_of(p: Plan, idx: i32[][], block: i32, point: i32, target: i32): Step {
   return indexed_step(p, step_at(p, idx, block, point, target), point);
 }
@@ -5254,7 +5278,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
   for pos in 0..b.insts.len() {
     if (b.insts[pos].kind_tag != ssa.PARAM && b.insts[pos].kind_tag != ssa.PHI) {
       for d in step_of(p, idx, b.id, pos, -1).drops {
-        if (d != b.insts[pos].result && (d >= links.len() || links[d] < 0) && !static_box(p, d)
+        if (d != b.insts[pos].result && (d >= links.len() || links[d] < 0) && donor_box(f, p, d, b.id, pos)
           && !claimed_from(claims, donor_slots(f, vr, b, d), pos)) {
           at = at.append(pos);
           values = values.append(d);
@@ -5269,7 +5293,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
     if (si >= 0) {
       for d in p.steps[si].drops {
         let slots = donor_slots(f, vr, b, d);
-        if (slots >= 0 && (d >= links.len() || links[d] < 0) && !static_box(p, d)
+        if (slots >= 0 && (d >= links.len() || links[d] < 0) && donor_box(f, p, d, b.id, b.insts.len())
           && claim_ahead(f, p, vr, b.id, target, slots)) {
           at = at.append(b.insts.len());
           values = values.append(d);
@@ -5533,7 +5557,7 @@ function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b:
           pending_at = without_at(pending_at, k);
         } else if (claims >= 0) {
           for d in step.drops {
-            if (selfs[pos] < 0 && d != ins.result && !static_box(p, d)
+            if (selfs[pos] < 0 && d != ins.result && donor_box(f, p, d, b.id, pos)
               && donor_slots(f, vr, b, d) == claims
               && util.index_of_i32(ins.args, d) < 0) {
               selfs = selfs.with(pos, d);
@@ -5543,7 +5567,7 @@ function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b:
         let taken = false;
         for d in step.drops {
           let sl = donor_slots(f, vr, b, d);
-          if (!taken && d != selfs[pos] && sl >= 0 && !static_box(p, d)
+          if (!taken && d != selfs[pos] && sl >= 0 && donor_box(f, p, d, b.id, pos)
             && claimed_after(claims_tab, sl, pos) && util.index_of_i32(pending, d) < 0) {
             pending = pending.append(d);
             pending_at = pending_at.append(pos);
