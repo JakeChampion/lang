@@ -2060,11 +2060,10 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
 
 // The call or flat word still runs when its result has no reader. Its result
 // needs no register or spill slot, and cannot prevent another value from taking one.
-function unhomed_call_results(f: SFunc, own no_home: boolean[]): boolean[] {
+function unhomed_call_results(f: SFunc, uses: i32[], own no_home: boolean[]): boolean[] {
   while (no_home.len() < f.nvals) {
     no_home = no_home.append(false);
   }
-  let uses = use_counts(f);
   for b in f.blocks {
     for ins in b.insts {
       if ((inst_is_call(ins) || flat_word(ins)) && ins.result >= 0 && uses[ins.result] == 0) {
@@ -2105,8 +2104,8 @@ function phi_count(insts: SInst[]): i32 {
 // `x + y + carry` get no home.
 struct CarryReads { f: SFunc, no_home: boolean[] }
 
-function carry_reads(f: SFunc, no_home: boolean[]): CarryReads {
-  let roles = carry_roles(f, use_counts(f));
+function carry_reads(f: SFunc, uses: i32[], no_home: boolean[]): CarryReads {
+  let roles = carry_roles(f, uses);
   if (roles.len() == 0) {
     return CarryReads { f: f, no_home: no_home };
   }
@@ -2132,8 +2131,9 @@ function carry_reads(f: SFunc, no_home: boolean[]): CarryReads {
 }
 
 pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_all: boolean[], lens: i32[], costs: SpillCosts): Alloc {
-  no_home = unhomed_call_results(f, no_home);
-  let reads = carry_reads(f, no_home);
+  let uses = use_counts(f);
+  no_home = unhomed_call_results(f, uses, no_home);
+  let reads = carry_reads(f, uses, no_home);
   f = reads.f;
   no_home = reads.no_home;
   let cold_calls = cold.len() > 0;
