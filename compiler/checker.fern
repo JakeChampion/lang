@@ -44278,7 +44278,8 @@ function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStru
 
 // settle_float_literals gives the number literals of e the float type of t.
 function settle_float_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
-  if (is_float(t) && settled_number(t) && (int_literal_tree(e) || float_literal_tree(e))) {
+  // An integer literal at a float part of open width is an f64.
+  if (is_float(t) && (int_literal_tree(e) || settled_number(t) && float_literal_tree(e))) {
     return lit_float_scalar(e, typeinfo.spelling(t));
   }
   if let typeinfo.TypeArray(at) = t {
@@ -44297,11 +44298,7 @@ function settle_float_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
       }
       let ne: ast.Expr[] = [];
       for k in 0..et.elements.len() {
-        if (is_float(tt.elements[k]) && !settled_number(tt.elements[k]) && int_literal_tree(et.elements[k])) {
-          ne = ne.append(lit_float_scalar(et.elements[k], "f64"));
-        } else {
-          ne = ne.append(settle_float_literals(et.elements[k], tt.elements[k]));
-        }
+        ne = ne.append(settle_float_literals(et.elements[k], tt.elements[k]));
       }
       return ast.ExprTuple(ast.ExprTuple { ...et, elements: ne });
     }
@@ -55373,9 +55370,9 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   let call_tags = st.ctags;
   for ei in 0..st.eargs.len() {
     let id = st.width[lit_find(st, st.eids[ei])];
-    if (id != LIT_OPEN_WIDTH && !is_poly_float(st.width_types[id])) {
+    if (id != LIT_OPEN_WIDTH) {
       call_keys = call_keys.append(st.eargs[ei]);
-      call_tags = call_tags.append(typeinfo.spelling(st.width_types[id]));
+      call_tags = call_tags.append(if (is_poly_float(st.width_types[id])) { LIT_OPEN_FLOAT_TAG } else { typeinfo.spelling(st.width_types[id]) });
     }
   }
   let (ck, ct) = agreed_tags(call_keys, call_tags);
@@ -55385,6 +55382,18 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
   return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || st.xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(st.xkeys), xexprs: st.xexprs };
+}
+
+// The tag of an argument in a float group of open width. Its integer
+// literals become floats, and their width stays open.
+const LIT_OPEN_FLOAT_TAG: string = "float";
+
+// lit_settle_arg gives the literals of the argument e the type that tag spells.
+function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
+  if (tag == LIT_OPEN_FLOAT_TAG) {
+    return literals.settle_float_expr(e);
+  }
+  return literals.settle_int_tree(e, tag);
 }
 
 // The first occurrence owns the tag. Conflicting demands suppress the site.
@@ -55572,7 +55581,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     let site = lit_arg_site(c, k);
     let at = rw.cargs.find_from(site, scalar);
     if (at >= 0) {
-      a = literals.settle_int_tree(a, rw.ctags[at]);
+      a = lit_settle_arg(a, rw.ctags[at]);
     }
     let pt = rw.pargs.find_from(site, composite);
     if (pt >= 0) {
@@ -55588,7 +55597,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     let obj = fa.obj;
     let ra = rw.cargs.find_from(rsite, scalar);
     if (ra >= 0) {
-      obj = literals.settle_int_tree(obj, rw.ctags[ra]);
+      obj = lit_settle_arg(obj, rw.ctags[ra]);
     }
     let rp = rw.pargs.find_from(rsite, composite);
     if (rp >= 0) {

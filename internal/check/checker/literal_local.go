@@ -2126,7 +2126,7 @@ func (c *checker) literalArg(e ast.Expr) bool {
 // from want only in number parts that literals and literal locals give. Each
 // argument of the type parameter tp must give each such part from a literal.
 func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) bool {
-	if !isCompositeType(have) || ast.Equal(have, want) {
+	if !isCompositeType(have) || ast.Equal(have, want) && !settlesOpenPart(have, want) {
 		return false
 	}
 	parts, ok := typeParamArgParts(fn, call, tp)
@@ -2154,6 +2154,40 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 		}
 	}
 	return open
+}
+
+// settlesOpenPart is true when want has a settled float where have has an
+// open float. ast.Equal does not see it: an open float is f64.
+func settlesOpenPart(have, want ast.Type) bool {
+	switch h := have.(type) {
+	case ast.FloatType:
+		return h.Polymorphic && !isPolymorphicNumeric(want)
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		return ok && settlesOpenPart(h.Elem, w.Elem)
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		return ok && settlesOpenPartAll(h.Elems, w.Elems)
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		return ok && settlesOpenPartAll(h.Args, w.Args)
+	case ast.EnumType:
+		w, ok := want.(ast.EnumType)
+		return ok && settlesOpenPartAll(h.Args, w.Args)
+	}
+	return false
+}
+
+func settlesOpenPartAll(have, want []ast.Type) bool {
+	if len(have) != len(want) {
+		return false
+	}
+	for i := range have {
+		if settlesOpenPart(have[i], want[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // settleCompositeTypeArg gives each part of an argument at a place of the

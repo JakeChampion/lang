@@ -15818,6 +15818,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.fixLitParts(litStore, rt, n.P)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
+			// An integer literal at a float literal part of the local is a float.
+			c.promoteIntLiterals(n.Value, lt)
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && openTarget && c.typesOpenParts(lt, rt) {
 			// A store of a typed value gives the open local its type.
@@ -17627,7 +17629,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		}
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
-		if c.openFloatCall(x) || c.litCalls[x] != nil {
+		if c.openFloatCall(x) || c.litCalls[x] != nil || slices.ContainsFunc(x.TypeArgs, openComposite) {
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))
@@ -17679,6 +17681,11 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			c.promoteIntLiterals(x.Tail, t)
 		}
 	}
+}
+
+// openComposite is true for a composite type that holds an open number.
+func openComposite(t ast.Type) bool {
+	return isCompositeType(t) && holdsPolymorphicNumeric(t)
 }
 
 func isVariantCall(c *ast.Call) bool { return c.IsVariantCall }
