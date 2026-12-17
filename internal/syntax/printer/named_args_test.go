@@ -40,14 +40,3 @@ function main(): i32 { return diff(a = 4); }
 		t.Errorf("default parameter values were dropped from the signature:\n%s", got)
 	}
 }
-
-func TestFormatKeepsDefaultsOnNestedFunction(t *testing.T) {
-	got := formatSrc(t, `function main(): i32 {
-  function inner(n: i32 = 3): i32 { return n; }
-  return inner();
-}
-`)
-	if !strings.Contains(got, "n: i32 = 3") {
-		t.Errorf("a nested function lost its default parameter value:\n%s", got)
-	}
-}

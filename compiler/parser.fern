@@ -7829,10 +7829,7 @@ function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, str
     p = p.advance();
     let seg0 = p.peek_ident();
     if (seg0.len() == 0) {
-      seg0 = p.peek_keyword();
-    }
-    if (seg0.len() == 0) {
-      break;
+      return (base, "", p.refused_type("expected a name, got " + tok_desc(p.peek())));
     }
     base = base + sep + seg0;
     p = p.advance();
@@ -7952,6 +7949,14 @@ function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, str
       p = p.advance();
       prev_ident = false;
       continue;
+    }
+    if (pk == "." && (p.ident_at(p.pos - 1).len() == 0 || p.punct_at(p.pos - 2) == ".")) {
+      p = p.expect(type_closer(p));
+      break;
+    }
+    if (pk == "." && p.peek_ident_at(1).len() == 0) {
+      p = p.advance().refused_type("expected a name, got " + tok_desc(p.advance().peek()));
+      break;
     }
     if (pk == "." || pk == "::") {
       inner += pk;
@@ -8334,17 +8339,20 @@ function parse_type_param_list(p: Par): (TpList, Par) {
       p = p.advance();
       let go = true;
       while (go && !p.at_end()) {
-        let tname = "";
-        if (p.peek_ident().len() > 0) {
-          tname = p.peek_ident();
-          p = p.advance();
+        let tname = p.peek_ident();
+        if (tname.len() == 0) {
+          p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
+          break;
         }
+        p = p.advance();
         if (p.peek_punct() == ".") {
           p = p.advance();
-          if (p.peek_ident().len() > 0) {
-            tname = tname + "." + p.peek_ident();
-            p = p.advance();
+          if (p.peek_ident().len() == 0) {
+            p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
+            break;
           }
+          tname = tname + "." + p.peek_ident();
+          p = p.advance();
         }
         if (p.peek_punct() == "[") {
           p = p.advance();
@@ -8406,7 +8414,7 @@ function tparam_sep(p: Par): Par {
     return p.advance();
   }
   if (p.peek_punct() != "]" && !p.at_end()) {
-    p = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected \"]\", got " + tok_desc(p.peek())))) };
+    p = p.expect("]");
     while (!p.at_end() && p.peek_punct() != "]") {
       p = p.advance();
     }
@@ -16074,10 +16082,11 @@ function parse_derive_args(p: Par): (DeclAttr, ast.Stmt[], Par) {
     if (p.peek_punct() == ".") {
       p = p.advance();
       let seg = p.peek_ident();
-      if (seg.len() > 0) {
-        tn = tn + "." + seg;
-        p = p.advance();
+      if (seg.len() == 0) {
+        return (no_decl_attr(), expected_here(p, "a name"), p);
       }
+      tn = tn + "." + seg;
+      p = p.advance();
     }
     derives = derives.append(tn);
     if (p.peek_punct() != ",") {
@@ -16231,6 +16240,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   let method_names: string[] = [];
   let iline = p.peek_line();
   let icol = p.peek_col();
+  let head_errs = p.type_errs.len();
   p = p.advance();
   let (impl_tpl, impl_tp_p) = parse_type_param_list(p);
   p = impl_tp_p;
@@ -16254,7 +16264,10 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   let trait_spelling = "";
   let trait_name = "";
   let impl_type = "";
-  if (p.peek_keyword() == "for") {
+  let head_fault = p.type_errs.len() > head_errs;
+  if (head_fault) {
+    impl_type = first_name;
+  } else if (p.peek_keyword() == "for") {
     if (first_is_kw) {
       impl_bad = impl_bad.append(decl_sentinel(first_at, "malformed impl: its trait name could not be read (a keyword such as `use`, `type` or `match` cannot be a name)"));
     }
@@ -16264,12 +16277,15 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     let (ity_name, ity_fn_ret, ity_p) = parse_type_name(p);
     p = ity_p;
     impl_type = ity_name;
+    head_fault = p.type_errs.len() > head_errs;
   } else {
     impl_bad = impl_bad.append(decl_sentinel(first_at, inherent_impl_message(first_name)));
     impl_type = first_name;
   }
   let open = false;
-  if (trait_name.len() == 0) {
+  if (head_fault) {
+    p = sync_to_top_level(p);
+  } else if (trait_name.len() == 0) {
     if (p.peek_punct() == "{") {
       p = skip_braced(p);
     } else {

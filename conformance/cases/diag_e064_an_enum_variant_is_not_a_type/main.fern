@@ -1,0 +1,12 @@
+enum Shape {
+  Circle(i32),
+  Square,
+}
+
+function area(c: Shape.Circle): i32 {
+  return 0;
+}
+
+function main(): i32 {
+  return 0;
+}

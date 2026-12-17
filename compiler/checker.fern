@@ -2093,6 +2093,76 @@ function downcast_operand_ok(t: typeinfo.Type): boolean {
   }
 }
 
+// Whether `?` refuses an operand of type t: each known type but a union. A
+// placeholder of inference has no type yet, so it gives no fault.
+function try_refuses(t: typeinfo.Type): boolean {
+  match (t) {
+    typeinfo.TypeUnion(_) => {
+      return false;
+    },
+    typeinfo.TypeUnknown(_) => {
+      return false;
+    },
+    typeinfo.TypeUnbound(_) => {
+      return false;
+    },
+    typeinfo.TypePending(_) => {
+      return false;
+    },
+    typeinfo.TypeErased(_) => {
+      return false;
+    },
+    typeinfo.TypeNever(_) => {
+      return false;
+    },
+    typeinfo.TypeVar(v) => {
+      return v.declared;
+    },
+    typeinfo.TypeI32(_) => {
+      return true;
+    },
+    typeinfo.TypeBool(_) => {
+      return true;
+    },
+    typeinfo.TypeString(_) => {
+      return true;
+    },
+    typeinfo.TypeFloat(_) => {
+      return true;
+    },
+    typeinfo.TypeLanes(_) => {
+      return true;
+    },
+    typeinfo.TypeArray(_) => {
+      return true;
+    },
+    typeinfo.TypeStruct(_) => {
+      return true;
+    },
+    typeinfo.TypeTuple(_) => {
+      return true;
+    },
+    typeinfo.TypeFunc(_) => {
+      return true;
+    },
+    typeinfo.TypeMap(_) => {
+      return true;
+    },
+    typeinfo.TypeDyn(_) => {
+      return true;
+    },
+    typeinfo.TypeHandle(_) => {
+      return true;
+    },
+    typeinfo.TypeVoid(_) => {
+      return true;
+    },
+    typeinfo.TypeConst(_) => {
+      return true;
+    }
+  }
+}
+
 function is_primitive_type(t: typeinfo.Type): boolean {
   match (t) {
     typeinfo.TypeI32(_) => {
@@ -18420,7 +18490,7 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
     }
   }
   if (u.op == "try_") {
-    if (is_primitive_type(ot)) {
+    if (try_refuses(ot) || unmet_tvar(ot, "", s) != "") {
       out = out.append(dg_at("E042", "`?` operator requires an Option, a Result, or an `@try` enum, got " + type_label(ot), u.line, u.col));
     } else {
       match (ot) {
@@ -39239,7 +39309,7 @@ function unresolved_qualifier(type_name: string, tn: TypeNames): boolean {
   for i in 0..type_name.len() {
     if (type_name[i] == b'.') {
       let q = slice_unchecked(type_name, 0, i).to_owned();
-      return plain_ident(q) && !tn.unions.has(q) && !tn.structs.has(q) && !tn.unloaded.has(q);
+      return plain_ident(q) && !tn.unloaded.has(q);
     }
   }
   return false;

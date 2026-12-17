@@ -602,6 +602,25 @@ func TestSelfHostItemValueStopAllFindings(t *testing.T) {
 	checkFindingsAgree(t, h, programs, 1)
 }
 
+// A "." in a type, a bound, a derive or an impl head needs a name after it,
+// and a keyword type takes no ".". A fault in an impl head syncs to the next
+// declaration.
+func TestSelfHostQualifiedNameAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct V { x: i32 }\nfunction f(a: V): V . { return a; }\nfunction main(): i32 { return 0; }\n",
+		"function g(o: Option . [i32]): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"struct V { x: i32 }\nstruct W { v: V . }\nfunction main(): i32 { return 0; }\n",
+		"struct Foo { x: i32 }\nfunction main(): i32 { let a: Option[Foo .] = None; let b: Option[i32 .] = None; let c: Option[Foo.Bar.Baz] = None; return 0; }\n",
+		"trait T { function (self: Self) a(): i32; }\nfunction f(x: dyn T .): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"function f(x: own R.): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"@derive(Eq.)\nstruct A { x: i32 }\nfunction main(): i32 { return 0; }\n",
+		"trait Eq2 { function (self: Self) eq2(): bool; }\nfunction f[T: Eq2.](x: T): i32 { return 0; }\nfunction g[T: ](x: T): i32 { return 0; }\nfunction h[T: +](x: T): i32 { return 0; }\nfunction main(): i32 { return 0; }\n",
+		"trait Eq2 { function (self: Self) eq2(): bool; }\nstruct A { x: i32 }\nimpl Eq2. for A { function (self: A) eq2(): bool { return true; } }\nimpl Eq2 for A. { function (self: A) eq2(): bool { return true; } }\nfunction main(): i32 { return 0; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // A call cannot use a default value of a nested function, so both parsers
 // refuse one.
 func TestSelfHostNestedFunctionDefaultAllFindings(t *testing.T) {

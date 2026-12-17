@@ -15834,11 +15834,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved {
-			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
-			return nil
-		}
-		if unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
