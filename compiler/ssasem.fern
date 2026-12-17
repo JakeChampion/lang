@@ -943,7 +943,7 @@ pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
 }
 
 function never_null(f: Func, t: typeinfo.Type): boolean {
-  if (is_string(t) || typeinfo.is_owned_array(t)) {
+  if (is_text(t) || typeinfo.is_owned_array(t)) {
     return true;
   }
   if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
@@ -951,7 +951,7 @@ function never_null(f: Func, t: typeinfo.Type): boolean {
   }
   if let typeinfo.TypeUnion(_) = t {
     let at = semrecords.find_enum(f.enums, t);
-    return at >= 0 && !f.enums[at].views && !immediate_enum(f, t)
+    return at >= 0 && !immediate_enum(f, t)
       && (f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member());
   }
   return semrecords.find(f.records, t) >= 0;
@@ -1021,13 +1021,6 @@ pub function is_view(t: typeinfo.Type): boolean {
 
 pub function is_text(t: typeinfo.Type): boolean {
   return is_string(t) || is_view(t);
-}
-
-pub function is_text_array(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeArray(a) = t {
-    return !a.view && is_text(a.elem);
-  }
-  return false;
 }
 
 pub function is_char(t: typeinfo.Type): boolean {
@@ -1990,12 +1983,19 @@ function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     return "string retag arity";
   }
   let from = f.values[ins.args[0]];
-  let texts = is_text(from) && is_text(result);
-  let arrays = is_text_array(from) && is_text_array(result);
-  if (!texts && !arrays || semtypes.equal(from, result)) {
+  let variants = (t: typeinfo.Type) => option_variants(f, t);
+  if (!semrecords.lends_text(from, result, variants) && !semrecords.lends_text(result, from, variants)) {
     return "string retag type";
   }
   return "";
+}
+
+function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
+  let at = semrecords.find_enum(f.enums, t);
+  if (at < 0 || f.enums[at].layout != semrecords.layout_option()) {
+    return [];
+  }
+  return f.enums[at].variants;
 }
 
 function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {

@@ -160,6 +160,7 @@ a_returned_value_match_returns_from_each_arm         0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_to_an_open_local_follows_a_later_use 0
 a_str_argument_lends_to_a_borrowed_string_parameter_of_any_callee 0
+a_string_part_lends_to_a_str_part_of_a_tuple_or_enum 0
 a_struct_destructured_literal_field_follows_its_use  0
 a_struct_literal_branch_follows_its_linked_local     0
 a_struct_literal_from_a_module_takes_its_type_arguments_from_its_fields 0
