@@ -1,0 +1,28 @@
+// A local that holds a struct literal with an open enum takes its type
+// arguments from a later method call, as an open enum local does.
+
+struct Box[T] {
+  v: Option[T],
+}
+
+function (b: Box[T]) put(x: T): Box[T] {
+  return Box { v: Some(x) };
+}
+
+function (b: Box[T]) get(d: T): T {
+  return match (b.v) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function main(): i32 {
+  let b = Box { v: None };
+  b = b.put(7);
+  print(b.get(0));
+  let n: i64 = 5000000000;
+  let c = Box { v: None };
+  let k = c.get(n);
+  print(k);
+  return 0;
+}

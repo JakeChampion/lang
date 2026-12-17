@@ -1,0 +1,14 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function main(): void {
+  let p = Pair { a: None, b: 2 };
+  print(p.first("s"));
+  print(p.first(5));
+}

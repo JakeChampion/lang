@@ -1,0 +1,43 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+struct Tri[A, B, C] { a: Option[A], b: B, c: C }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function takes_u8(x: u8): u8 {
+  return x;
+}
+
+function main(): void {
+  let n: i64 = 5000000000;
+  let p = Pair { a: None, b: 2 };
+  p = Pair { a: Some(n), b: 3 };
+  let q: u8 = p.b;
+  print(q);
+  print(p.first(7));
+  let r = Pair { a: None, b: 4 };
+  print(r.first("s"));
+  print(takes_u8(r.b));
+  let w = Pair { a: None, b: 5 };
+  print(w.first(n));
+  w = Pair { a: Some(n), b: 6 };
+  let v: u8 = w.b;
+  print(v);
+  let t = Tri { a: None, b: 7, c: 8 };
+  t = Tri { a: Some(n), b: 9, c: 10 };
+  let tb: u8 = t.b;
+  let tc: i16 = t.c;
+  print(tb);
+  print(tc);
+  let z = Pair { a: None, b: 11 };
+  if (n > 1) {
+    z = Pair { a: Some(n), b: 12 };
+  }
+  let zb: u8 = z.b;
+  print(zb);
+}

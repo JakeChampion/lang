@@ -3200,8 +3200,9 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   if (typeinfo.is_void(contract.result) && !statement) {
     return refused(s, "unsupported void call");
   }
-  if (ssasem.contract_variables(contract).len() > 0) {
-    return invoke_method(recv, c.args, contract, s, written_binding(c, contract, s), destination_binding(contract, expected));
+  let written = written_binding(c, contract, s);
+  if (ssasem.contract_variables(contract).len() > 0 || written.names.len() > 0) {
+    return invoke_method(recv, c.args, contract, s, written, destination_binding(contract, expected));
   }
   let kept = keeps(s, contract, 0);
   let lent = lend(widen(Value { s: s, id: recv }, contract.params[0]), contract.params[0], contract.modes[0], kept);
@@ -4378,8 +4379,8 @@ function invoke_rest(ids: i32[], bound: ssasem.Binding, args: ast.Expr[], base: 
     ids = ids.append(v.id);
   }
   let callee = contract;
-  let vars = ssasem.contract_variables(contract);
   bound = ssasem.filled(bound, seed);
+  let vars = ssasem.instance_variables(contract, bound);
   if (vars.len() > 0) {
     if (!ssasem.binds_all(bound, vars)) {
       return refused(s, "unbound type variable");
@@ -10174,11 +10175,10 @@ function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.C
     return None;
   }
   let c = table.list[at];
-  let vars = ssasem.contract_variables(c);
-  if (vars.len() == 0 || !ssasem.binds_all(r.binding, vars)) {
+  if (r.name == r.key || !ssasem.binds_all(r.binding, ssasem.contract_variables(c))) {
     return None;
   }
-  return Some(ssasem.instantiate_contract(c, r.binding, vars));
+  return Some(ssasem.instantiate_named(c, r.binding, r.name));
 }
 
 function laid_records(records: semrecords.Records, laid: semrecords.Record[]): semrecords.Records {

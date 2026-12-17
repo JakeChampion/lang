@@ -1,0 +1,7 @@
+// Only the parameters of a function type can have names. A tuple type
+// takes none.
+
+function main(): void {
+  let t: (x: i64, y: i64) = (1, 2);
+  print(t.0);
+}

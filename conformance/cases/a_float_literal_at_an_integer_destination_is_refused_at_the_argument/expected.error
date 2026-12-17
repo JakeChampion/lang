@@ -1,0 +1,4 @@
+main.fern:20:25: error[E038]: argument 1 to "of2": expected i32[], got f64[]
+main.fern:21:11: error[E038]: argument 1 to "of2": expected i32[], got f64[]
+main.fern:22:20: error[E038]: argument 1 to "of2": expected i32[], got f64[]
+main.fern:23:20: error[E038]: argument 1 to "idt": expected i32, got f64

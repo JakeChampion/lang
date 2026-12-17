@@ -1,0 +1,63 @@
+// A struct pattern is valid in a tuple element, as it is at the top of an
+// arm and in a variant payload.
+
+import "./shapes";
+
+struct P { a: i32 }
+
+struct Q[T] { v: T, w: i32 }
+
+enum E { V(P), W }
+
+function main(): void {
+  let t = (P { a: 1 }, 2);
+  match (t) {
+    (P { a }, _) => {
+      print(a);
+    }
+  }
+  match (t) {
+    (P { a: 1 }, n) => {
+      print(n);
+    },
+    (P { .. }, n) => {
+      print(n + 10);
+    }
+  }
+  let u = (E.V(P { a: 3 }), Q { v: "s", w: 4 });
+  match (u) {
+    (E.V(P { a }), Q { v, w: 4 }) => {
+      print(a);
+      print(v);
+    },
+    (_, Q { v, .. }) => {
+      print(v);
+    }
+  }
+  let o = (Some(P { a: 5 }), 0);
+  match (o) {
+    (Some(P { a }), _) => {
+      print(a);
+    },
+    (_, _) => {}
+  }
+  if let (P { a }, 2) = t {
+    print(a + 100);
+  }
+  let n = ((Q { v: true, w: 8 }, 2), 1);
+  match (n) {
+    ((Q { v, w }, _), _) => {
+      print(v);
+      print(w);
+    }
+  }
+  let q = (shapes.Pt { x: 6, y: 7 }, true);
+  match (q) {
+    (shapes.Pt { x, y: 7 }, true) => {
+      print(x);
+    },
+    (shapes.Pt { y, .. }, _) => {
+      print(y);
+    }
+  }
+}

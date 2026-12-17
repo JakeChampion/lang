@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
@@ -83,6 +84,13 @@ func TestSelfHostCheckerCodeSequenceX86_64(t *testing.T) {
 		{"bind-destructured-name-then-return", "function f(): string { let (a, b) = (1, \"x\"); return a; }\nfunction main(): i32 { return 0; }\n", "E002", false},
 		{"bind-inferred-var-shadows-variant", "enum A { Red, Blue }\nenum B { Red, Green }\nfunction main(): i32 { let Red = 1; let y = Red; return 0; }\n", "", false},
 		{"bind-inferred-slice-var-then-return", "function f(): [i32] { let xs: i32[] = [1, 2, 3]; let s = xs[0:2]; return s; }\nfunction main(): i32 { return 0; }\n", "E063", false},
+		// A local over the limit of parts has one E106, at its value (#20371).
+		{"e106-tuple-lets-over-the-limit", tupleLetChain(13, ""), "E106", false},
+		// An empty array literal takes the E106 of its written type (#20372).
+		{"e106-empty-array-field-of-a-written-type", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box[i32" + strings.Repeat("[]", 66) + "] { v: [] }; return 0; }\n", "E106", false},
+		{"e106-empty-array-of-a-written-let-type", "function main(): i32 { let c: i32" + strings.Repeat("[]", 66) + " = []; return 0; }\n", "E106", false},
+		{"e106-empty-array-of-a-written-type-in-an-instance", "function f[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  let y: T[] = [];\n  return f(y, n - 1);\n}\nfunction main(): i32 { return f(1, 3); }\n", "E106", false},
+		{"e106-tuple-let-over-the-limit-read-later", tupleLetChain(11, "    let b = [a11, a11];\n    let (x, y) = (a11, 1);\n    let z = (x, 2);\n    let w = (b, 3);\n"), "E106", false},
 	}
 
 	for _, tc := range cases {
@@ -113,4 +121,17 @@ func TestSelfHostCheckerCodeSequenceX86_64(t *testing.T) {
 			}
 		})
 	}
+}
+
+// tupleLetChain is a main whose local a_n is a tuple of 2^(n+1) literals,
+// each local the pair of the one before, with tail after the last one.
+func tupleLetChain(n int, tail string) string {
+	var b strings.Builder
+	b.WriteString("function main(): i32 {\n    let a0 = (1, 2);\n")
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "    let a%d = (a%d, a%d);\n", i, i-1, i-1)
+	}
+	b.WriteString(tail)
+	b.WriteString("    return 0;\n}\n")
+	return b.String()
 }

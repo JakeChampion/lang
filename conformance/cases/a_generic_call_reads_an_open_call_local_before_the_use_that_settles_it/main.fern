@@ -1,0 +1,38 @@
+// A type parameter of a callee is no type. So a generic call that reads an
+// open call local does not settle it. A later use settles the local, and the
+// call then takes the type of the local.
+struct Two[T] {
+  v: T[],
+}
+
+function of0[T](): Two[T] {
+  return Two { v: [] };
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function get2[T](t: Two[T]): i32 {
+  return t.v.len();
+}
+
+function all2[T](t: Two[T]): T[] {
+  return t.v;
+}
+
+function main(): i32 {
+  let o = of0();
+  let n = get2(o) + 1;
+  let m: Two[u8] = o;
+  print(n + m.v.len());
+  let p = of0();
+  print(get2(p));
+  p = of2(["z", "y"]);
+  print(get2(p));
+  let q = of0();
+  let r = all2(q);
+  let qs: Two[string] = q;
+  print(r.len() + qs.v.len());
+  return 0;
+}
