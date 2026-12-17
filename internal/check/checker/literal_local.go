@@ -3614,6 +3614,12 @@ func emptyArrayRooted(e ast.Expr) bool {
 
 // holdsOpenArray is true when t is, or holds in a tuple or array part, an
 // array with no element type.
+// elemlessArray reports the type of an empty array literal.
+func elemlessArray(t ast.Type) bool {
+	at, ok := t.(ast.ArrayType)
+	return ok && at.Elem == nil
+}
+
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:

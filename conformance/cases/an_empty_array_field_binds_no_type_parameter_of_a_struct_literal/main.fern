@@ -1,0 +1,13 @@
+// An empty array literal gives no element type. It does not bind the type
+// parameter of a struct literal, also when a later use has a type.
+
+struct B[T] { v: T }
+
+function mk(): B[string[]] {
+  let b = B { v: [] };
+  return b;
+}
+
+function main(): i32 {
+  return mk().v.len();
+}

@@ -16358,7 +16358,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			complete := true
 			inScope := c.typeParamsInScope()
 			for i, tp := range sd.TypeParams {
-				if v, ok := sub[tp]; ok {
+				if v, ok := sub[tp]; ok && elemlessArray(v) {
+					// An empty array literal gives no element type, as for E020.
+					if !unknown {
+						c.errE040StructUninferred(n.P, tp, sd.Name)
+					}
+					complete = false
+					continue
+				} else if ok {
 					args[i] = v
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]

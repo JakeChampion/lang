@@ -428,3 +428,32 @@ func TestStoreGivesABareOpenLocalItsTypedParts(t *testing.T) {
 		}
 	}
 }
+
+// An empty array literal gives no element type, so it binds no type
+// parameter of a struct literal. A destination gives the type (#20530).
+func TestEmptyArrayFieldBindsNoStructTypeParameter(t *testing.T) {
+	const decls = "struct B[T] { v: T }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function wrap[T](x: T): B[T] { return B { v: x }; }\n"
+	for _, fn := range []string{
+		"function mk(): B[string[]] { return B { v: [] }; }",
+		"function mk(): B[string[]] { let b: B[string[]] = B { v: [] }; return b; }",
+		"function mk(): B[string[]] { return id(B { v: [] }); }",
+		"function mk(): B[B[u8[]]] { return wrap(B { v: [] }); }",
+	} {
+		if err := checkSource(t, decls+fn+"\nfunction main(): i32 { return 0; }\n"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", fn, err)
+		}
+	}
+	for _, body := range []string{
+		"let b = B { v: [] }; let c: B[string[]] = b;",
+		"let b = B { v: [] }; print(b.v.len());",
+		"let q = id(B { v: [] });",
+		"print(B { v: [] }.v.len());",
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), "could not infer type parameter T for struct B") {
+			t.Errorf("%s: got %v, want one E040 for struct B", body, err)
+		}
+	}
+}
