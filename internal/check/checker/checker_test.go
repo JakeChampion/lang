@@ -1556,6 +1556,31 @@ func TestNoneArgumentGivesNoTypeParameterItsType(t *testing.T) {
 	}
 }
 
+// A typed parameter gives a generic call of `None` its type, as a typed `let`
+// does. Then `None` does not fit a parameter that is not an Option (#20494).
+func TestNoneCallTakesTheTypeOfItsParameter(t *testing.T) {
+	decls := "function id[T](x: T): T { return x; } function show(x: string): void { print(x); } " +
+		"function takes(o: Option[i64]): bool { return true; } function pick(x: string, y: Option[u8]): void { print(x); } "
+	for _, src := range []string{
+		`print(takes(id(None)));`,
+		`pick("a", id(None));`,
+	} {
+		if err := checkTwice(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	for _, src := range []string{
+		`show(id(None));`,
+		`pick(id(None), None);`,
+		`show(id(id(None)));`,
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), `argument 1 to "id": expected string, got Option`) || strings.Count(err.Error(), "type error at") != 1 {
+			t.Errorf("%s: want only the E038 at None, got: %v", src, err)
+		}
+	}
+}
+
 // A type parameter of a callee is no type, so a generic call does not settle
 // an open call local. The call takes its type arguments from the use that
 // does settle it (#20436).

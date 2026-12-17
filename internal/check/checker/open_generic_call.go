@@ -125,6 +125,40 @@ func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *
 	return opened
 }
 
+// unitVariantOfGenericEnum is openVariant for an identifier that is not
+// checked yet. A local, a function or a constant of the same name comes first.
+func (c *checker) unitVariantOfGenericEnum(id *ast.Ident, s *scope) bool {
+	if id.EnumName != "" || id.Local {
+		return c.openVariant(id)
+	}
+	if id.Builtin {
+		return false
+	}
+	if _, ok := s.lookup(id.Name); ok {
+		return false
+	}
+	for _, ent := range c.captureChain {
+		if ent.scope == nil {
+			continue
+		}
+		if _, ok := ent.scope.lookup(id.Name); ok {
+			return false
+		}
+	}
+	if _, ok := c.info.GenericFuncs[id.Name]; ok {
+		return false
+	}
+	if _, ok := c.visibleFuncSig(id.Name); ok {
+		return false
+	}
+	if _, ok := c.consts[id.Name]; ok {
+		return false
+	}
+	vr, ok, _ := c.resolveVariant(id.Name, "")
+	ed := c.info.Enums[vr.enumName]
+	return ok && len(vr.payloads) == 0 && ed != nil && len(ed.TypeParams) > 0
+}
+
 // openVariant reports a unit variant of a generic enum, such as `No`.
 func (c *checker) openVariant(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
@@ -570,8 +604,8 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 
 // callNominal names the struct or enum that a generic call gives, directly
 // or through the receivers of a chain of method calls. With open, the call
-// must leave a type parameter that no argument binds. It is "" for each
-// other expression.
+// must leave a type parameter that no parameter names unbound. It is "" for
+// each other expression.
 func (c *checker) callNominal(e ast.Expr, open bool) string {
 	call, ok := e.(*ast.Call)
 	if !ok {
@@ -599,21 +633,31 @@ func (c *checker) callNominal(e ast.Expr, open bool) string {
 	}
 	name, args, _ := nominalParts(fn.ReturnType)
 	for _, a := range args {
-		if p, ok := a.(ast.ParamType); ok && (!open || !c.argumentBinds(call, fn, p.Name)) {
+		if p, ok := a.(ast.ParamType); ok && (!open || !funcParamsMention(fn, p.Name)) {
 			return name
 		}
 	}
 	return ""
 }
 
+func funcParamsMention(fn *ast.FuncDecl, tp string) bool {
+	for _, p := range fn.Params {
+		if typeMentionsParam(p.Type, tp) {
+			return true
+		}
+	}
+	return false
+}
+
 // leavesTypeParamOpen reports a call of a generic function that its own
 // arguments cannot settle: a type parameter that no bound names and no
-// argument binds. A method call on such a call, as in `of2([]).all()`, leaves
-// the parameter open too.
-func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
+// argument binds. An empty array literal, or a call that leaves a type
+// parameter open itself, binds nothing. A method call on such a call, as in
+// `of2([]).all()`, leaves the parameter open too.
+func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	if fa, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
 		recv, isCall := fa.Target.(*ast.Call)
-		return isCall && c.leavesTypeParamOpen(recv)
+		return isCall && c.leavesTypeParamOpen(recv, s)
 	}
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
@@ -624,7 +668,7 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
 		return false
 	}
 	for _, tp := range fn.TypeParams {
-		if !boundsMention(fn, tp) && !c.argumentBinds(call, fn, tp) {
+		if !boundsMention(fn, tp) && !c.argumentBinds(call, fn, tp, s) {
 			return true
 		}
 	}
@@ -632,30 +676,29 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
 }
 
 // argumentBinds reports an argument of call whose parameter type names tp
-// and that has a type to bind it.
-func (c *checker) argumentBinds(call *ast.Call, fn *ast.FuncDecl, tp string) bool {
+// and that has a type to bind it. A unit variant such as `None` has none.
+func (c *checker) argumentBinds(call *ast.Call, fn *ast.FuncDecl, tp string, s *scope) bool {
 	for i, p := range fn.Params {
 		if i >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
 			continue
 		}
-		if c.bindsTypeParam(call.Args[i]) {
-			return true
+		switch a := call.Args[i].(type) {
+		case *ast.ArrayLit:
+			if len(a.Elems) == 0 {
+				continue
+			}
+		case *ast.Call:
+			if c.leavesTypeParamOpen(a, s) {
+				continue
+			}
+		case *ast.Ident:
+			if c.unitVariantOfGenericEnum(a, s) {
+				continue
+			}
 		}
+		return true
 	}
 	return false
-}
-
-// bindsTypeParam reports a value that has a type to bind a type parameter. A
-// call that leaves a type parameter open binds nothing. An array literal binds
-// nothing when no element does.
-func (c *checker) bindsTypeParam(e ast.Expr) bool {
-	switch a := e.(type) {
-	case *ast.ArrayLit:
-		return slices.ContainsFunc(a.Elems, c.bindsTypeParam)
-	case *ast.Call:
-		return !c.leavesTypeParamOpen(a) && c.callNominal(a, true) == ""
-	}
-	return true
 }
 
 // boundsMention reports a bound of fn whose type arguments name tp.

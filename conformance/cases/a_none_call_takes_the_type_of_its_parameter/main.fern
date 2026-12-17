@@ -1,0 +1,21 @@
+// A typed parameter gives a generic call of `None` its type, as a typed `let`
+// does. Then `None` does not fit a parameter that is not an Option.
+
+function id[T](x: T): T {
+  return x;
+}
+
+function show(x: string): void {
+  print(x);
+}
+
+function takes(o: Option[i64]): bool {
+  return true;
+}
+
+function main(): i32 {
+  print(takes(id(None)));
+  show(id(None));
+  let z: string = id(None);
+  return 0;
+}

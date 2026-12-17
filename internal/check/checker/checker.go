@@ -15056,10 +15056,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
 					call, isCall := n.Args[i].(*ast.Call)
 					_, isParam := pt.(ast.ParamType)
-					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
+					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
-					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call) {
+					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
@@ -15085,7 +15085,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
 				argCall, holds := n.Args[i].(*ast.Call)
-				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall)
+				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall, s)
 				if holds {
 					if c.argCalls == nil {
 						c.argCalls = map[*ast.Call]*openCall{}
