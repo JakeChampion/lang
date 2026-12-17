@@ -19329,7 +19329,11 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
           anchor = etk;
           anchor_lit = 0;
         } else if (is_unknown(joined)) {
-          out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
+          // A tuple whose literals take the type of the anchor joins it. The
+          // range check of the literals reports a literal that does not fit.
+          if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor)) {
+            out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
+          }
         } else {
           anchor = joined;
           anchor_lit = 0;
