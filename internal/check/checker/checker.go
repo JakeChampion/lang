@@ -10801,6 +10801,31 @@ func walkExprForNames(e ast.Expr, selfName string, siblings map[string]*ast.Func
 	}
 }
 
+// wideLiteralDefault gives i64 to an open integer literal e that does not
+// fit in i32, as a let does. Any other type t stays as it is.
+func (c *checker) wideLiteralDefault(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		if def := c.polymorphicIntDefault(e); def.Width == 64 {
+			c.settleInt(e, def)
+			return def
+		}
+	}
+	return t
+}
+
+// checkMapEntry checks a map literal entry with the key and value types that
+// its map takes, and gives the types that the entry settles to.
+func (c *checker) checkMapEntry(ent ast.MapEntry, key, value ast.Type, s *scope) (ast.Type, ast.Type) {
+	c.expectedType = key
+	kt := c.checkExpr(ent.Key, s)
+	c.expectedType = value
+	vt := c.checkExpr(ent.Value, s)
+	c.expectedType = nil
+	c.settleNumeric(ent.Key, key)
+	c.settleNumeric(ent.Value, value)
+	return c.postSettleType(ent.Key, kt), c.postSettleType(ent.Value, vt)
+}
+
 func (c *checker) labelInScope(label string) bool {
 	for _, l := range c.loopLabels {
 		if l == label {
@@ -14468,7 +14493,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK {
+					want := substituteType(vr.payloads[i], sub)
+					_, wantsView := want.(ast.StrType)
+					_, ownsString := at.(ast.StringType)
+					// A payload lends a view of a string, as a struct field does.
+					lent := wantsView && ownsString
+					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -16094,11 +16124,20 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.needCoreMap(n.P)
 		var keyType ast.Type = ast.NumberType{}
 		var valueType ast.Type = ast.NumberType{}
+		// An annotation that the first entry fits gives the entry types.
+		// Otherwise the first entry gives them.
+		hint, _ := c.expectedType.(ast.StructType)
+		c.expectedType = nil
+		annotated := hint.Name == "Map" && len(hint.Args) == 2 && !containsParamType(hint)
 		if len(n.Entries) > 0 {
-			kt := c.checkExpr(n.Entries[0].Key, s)
-			vt := c.checkExpr(n.Entries[0].Value, s)
-			kt = c.postSettleType(n.Entries[0].Key, kt)
-			vt = c.postSettleType(n.Entries[0].Value, vt)
+			var kt, vt ast.Type
+			if annotated {
+				kt, vt = c.checkMapEntry(n.Entries[0], hint.Args[0], hint.Args[1], s)
+				annotated = kt != nil && vt != nil && ast.Equal(kt, hint.Args[0]) && ast.Equal(vt, hint.Args[1])
+			} else {
+				kt = c.wideLiteralDefault(n.Entries[0].Key, c.postSettleType(n.Entries[0].Key, c.checkExpr(n.Entries[0].Key, s)))
+				vt = c.wideLiteralDefault(n.Entries[0].Value, c.postSettleType(n.Entries[0].Value, c.checkExpr(n.Entries[0].Value, s)))
+			}
 			if kt != nil {
 				keyType = kt
 			}
@@ -16111,7 +16150,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		for i, ent := range n.Entries {
 			kt, vt := keyType, valueType
-			if i > 0 {
+			if i > 0 && annotated {
+				kt, vt = c.checkMapEntry(ent, keyType, valueType, s)
+			} else if i > 0 {
 				kt = c.checkExpr(ent.Key, s)
 				vt = c.checkExpr(ent.Value, s)
 			}

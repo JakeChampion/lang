@@ -13,7 +13,6 @@ func TestSelfHostDeclarationParse(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	cases := []struct{ name, spelling, tag, params, result string }{
 		{"grouped", "(((i64, f32) => u64))", "fn", "i64,f32", "u64"},
-		{"named parameters", "((x: i64, y: str) => void)", "fn", "i64,str", "void"},
 		{"generic and dyn", "((Map[string, i64], dyn Shape, i32) => void)", "fn", "Map[string, i64],dyn Shape,i32", "void"},
 		{"array", "((((str) => i64)))[]", "fn[]", "str", "i64"},
 		{"callable parameter", "(((i64) => i64) => i64)", "fn", "(i64) => i64", "i64"},

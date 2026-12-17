@@ -1496,9 +1496,6 @@ pub function module_path_join(dir: string, name: string): string {
 }
 
 pub function should_load(import_path: string, root: string, deps: string[]): boolean {
-  if (import_path.len() == 0) {
-    return false;
-  }
   if (is_local(import_path)) {
     return true;
   }

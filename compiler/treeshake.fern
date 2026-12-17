@@ -59,7 +59,7 @@ pub function canonical_tag(tag: string): string {
 }
 
 function ts_free_root(name: string): string {
-  return ts_qualified_root("", name);
+  return "|" + name;
 }
 
 function ts_named_tag(tag: string): boolean {
@@ -87,8 +87,8 @@ function ts_routed_map_roots(): string[] {
   ];
 }
 
-function ts_with_key_roots(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): util.NameIndex {
-  let live = ts_live_type_names(mod, rs, named).live;
+function ts_with_key_roots(mod: parser.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): util.NameIndex {
+  let live = ts_live_type_names(mod, keys, rs, named).live;
   for fd in mod.funcs {
     let base = util.base_type_name(fd.receiver_type);
     if (ts_key_method(fd) && ts_nominal(mod, base) && live.has(base)) {
@@ -610,10 +610,6 @@ function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
   return ts_name_of(e, acc);
 }
 
-function ts_kept_name(fd: ast.FuncDecl, refs: util.NameIndex): boolean {
-  return ts_any_held(refs, ts_kept_keys(fd));
-}
-
 function ts_any_held(refs: util.NameIndex, keys: string[]): boolean {
   for k in keys {
     if (refs.has(k)) {
@@ -621,6 +617,15 @@ function ts_any_held(refs: util.NameIndex, keys: string[]): boolean {
     }
   }
   return false;
+}
+
+// The kept keys of each function of `mod`.
+function ts_all_kept_keys(mod: parser.Module): string[][] {
+  let keys: string[][] = [];
+  for fd in mod.funcs {
+    keys = keys.append(ts_kept_keys(fd));
+  }
+  return keys;
 }
 
 // ts_kept_keys are the names whose presence in the root set keeps `fd`.
@@ -660,7 +665,7 @@ struct TsGrown { rs: util.NameIndex, pending: i32[] }
 
 // A pending function becomes kept once one of its keys enters the set, so
 // each key wakes the functions that wait on it.
-function ts_grow(mod: parser.Module, rs0: util.NameIndex, pending0: i32[]): TsGrown {
+function ts_grow(mod: parser.Module, kept_keys: string[][], rs0: util.NameIndex, pending0: i32[]): TsGrown {
   let open = ts_open_tags(mod);
   let rs = rs0;
   let woken = util.filled_i32(mod.funcs.len(), 0);
@@ -668,12 +673,11 @@ function ts_grow(mod: parser.Module, rs0: util.NameIndex, pending0: i32[]): TsGr
   let keys: string[] = [];
   let waiters: i32[] = [];
   for fi in pending0 {
-    let fk = ts_kept_keys(mod.funcs[fi]);
-    if (ts_any_held(rs, fk)) {
+    if (ts_any_held(rs, kept_keys[fi])) {
       woken = woken.with(fi, 1);
       queue = queue.append(fi);
     } else {
-      for k in fk {
+      for k in kept_keys[fi] {
         keys = keys.append(k);
         waiters = waiters.append(fi);
       }
@@ -728,13 +732,13 @@ function ts_named_of(own m: TsNamed, mod: parser.Module, fi: i32): TsNamed {
 
 struct TsReach { reaches: boolean, named: TsNamed }
 
-function ts_reaches_map(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): TsReach {
+function ts_reaches_map(mod: parser.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsReach {
   if (rs.has("map_new") || rs.has(ts_free_root("map_new"))
     || rs.has("__map_new_i32") || rs.has(ts_free_root("__map_new_i32"))) {
     return TsReach { reaches: true, named: named };
   }
   for fi in 0..mod.funcs.len() {
-    if (ts_kept_name(mod.funcs[fi], rs)) {
+    if (ts_any_held(rs, keys[fi])) {
       named = ts_named_of(named, mod, fi);
       if (ts_mentions_map(named.types[fi])) {
         return TsReach { reaches: true, named: named };
@@ -756,7 +760,7 @@ function ts_reaches_map(mod: parser.Module, rs: util.NameIndex, own named: TsNam
   if (owners.len() == 0) {
     return TsReach { reaches: false, named: named };
   }
-  let found = ts_live_type_names(mod, rs, named);
+  let found = ts_live_type_names(mod, keys, rs, named);
   for o in owners {
     if (found.live.has(o)) {
       return TsReach { reaches: true, named: found.named };
@@ -767,10 +771,10 @@ function ts_reaches_map(mod: parser.Module, rs: util.NameIndex, own named: TsNam
 
 struct TsLive { live: util.NameIndex, named: TsNamed }
 
-function ts_live_type_names(mod: parser.Module, rs: util.NameIndex, own named: TsNamed): TsLive {
+function ts_live_type_names(mod: parser.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsLive {
   let live = util.name_index([]);
   for fi in 0..mod.funcs.len() {
-    if (ts_kept_name(mod.funcs[fi], rs)) {
+    if (ts_any_held(rs, keys[fi])) {
       named = ts_named_of(named, mod, fi);
       for t in named.types[fi] {
         live = ts_add_type_words(live, t);
@@ -990,20 +994,21 @@ function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
     pending = pending.append(pi0);
   }
 
-  let grown = ts_grow(mod, util.name_index(refs), pending);
-  let reach = ts_reaches_map(mod, grown.rs, ts_no_named(mod.funcs.len()));
+  let keys = ts_all_kept_keys(mod);
+  let grown = ts_grow(mod, keys, util.name_index(refs), pending);
+  let reach = ts_reaches_map(mod, keys, grown.rs, ts_no_named(mod.funcs.len()));
   if (reach.reaches) {
     let rs0 = grown.rs;
     for root in ts_routed_map_roots() {
       rs0 = ts_with_root(rs0, root);
     }
-    grown = ts_grow(mod, ts_with_key_roots(mod, rs0, reach.named), grown.pending);
+    grown = ts_grow(mod, keys, ts_with_key_roots(mod, keys, rs0, reach.named), grown.pending);
   }
   let rs = grown.rs;
 
   let keep: boolean[] = [];
-  for fd in mod.funcs {
-    keep = keep.append(ts_kept_name(fd, rs));
+  for k in keys {
+    keep = keep.append(ts_any_held(rs, k));
   }
   return keep;
 }

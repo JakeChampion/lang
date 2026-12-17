@@ -132,10 +132,6 @@ pub function e_unknown(kind: string): ast.Expr {
   return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(kind), line: 0, col: 0 });
 }
 
-pub function e_unknown_at(f: ast.Fault, line: i32, col: i32): ast.Expr {
-  return ast.ExprUnknown(ast.ExprUnknown { fault: f, line: line, col: col });
-}
-
 pub function s_var(name: string, type_name: string, init: ast.Expr): ast.Stmt {
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }

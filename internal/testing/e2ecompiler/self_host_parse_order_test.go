@@ -662,6 +662,28 @@ func checkFindingsAgree(t *testing.T, h ssaBackendHost, programs []string, least
 	}
 }
 
+// A function type takes parameter types and no names, so both parsers refuse
+// a named parameter in one, also in parentheses.
+func TestSelfHostNamedFunctionTypeParameterAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"struct H { cb: ((x: i64, y: str) => void) }\nfunction main(): i32 { return 0; }\n",
+		"function f(cb: (x: i64) => i64): i64 { return cb(1); }\nfunction main(): i32 { return 0; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
+// A cast chain one link past the nesting limit. Each cast counts one link, and
+// the end of the postfix chain before the casts counts one more.
+func TestSelfHostCastChainPastNestLimitAllFindings(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	programs := []string{
+		"function main(): i32 { return 0" + strings.Repeat(" as i32", 4989) + "; }\n",
+		"function f(): i32 { return 0; }\nfunction main(): i32 { return f()" + strings.Repeat(" as i32", 4988) + "; }\n",
+	}
+	checkFindingsAgree(t, h, programs, 1)
+}
+
 // Each construct stops at its first fault, so neither parser reports a second
 // fault that the first one caused.
 func TestSelfHostConstructStopsAtItsFirstFault(t *testing.T) {
