@@ -4252,10 +4252,7 @@ function guard_error(f: Func, facts: ssadeps.Facts): string {
   if (!has_guarded_projection(f)) {
     return "";
   }
-  let reachable = facts.reachable;
-  if (!facts.checked) {
-    reachable = ssadeps.reachable_blocks(f.graph);
-  }
+  let reachable = ssadeps.reachable_in(f.graph, facts);
   let g = guards_of(f, facts);
   for bi in 0..f.graph.blocks.len() {
     if (reachable[bi]) {

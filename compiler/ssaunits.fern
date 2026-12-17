@@ -3274,7 +3274,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   }
   let defs = ssa.inst_defs(f.graph);
   let owned = owned_values(f, modes, defs, analysis);
-  let reachable = ssadeps.reachable_blocks(f.graph);
+  let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced);
   owned = units.owned;
@@ -4644,7 +4644,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   } else {
     analysis = p.unit_analysis;
   }
-  let reachable = ssadeps.reachable_blocks(f.graph);
+  let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let idx = replay_index(f, p, analysis.flow);
   let ids = identity_roots(defs);
   let count = 0;
