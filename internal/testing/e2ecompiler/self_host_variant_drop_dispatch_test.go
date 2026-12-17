@@ -13,9 +13,8 @@ import (
 // order. The tags of an enum are consecutive, so the drop of V finds the
 // variant with a table on the tag and no test of one tag. Few has four
 // variants with a counted field, so its drop tests each one in turn. Each
-// variant of M is the box of a struct, and Gap is between the structs, so the
-// tags of M are not consecutive and its drop does a search on the tag: 6
-// bounds.
+// variant of M is the box of a struct. Gap is between the structs, but the
+// members of a union get consecutive tags, so the drop of M also has a table.
 const variantDropDispatchProg = `enum V {
     N0, A(string), N1(i32), B(string), C(i32[]), N2, D(string, string),
     E(string), F(i32[]), N3(i64), G(string), H(string), I(string), N4,
@@ -133,8 +132,10 @@ func TestSelfHostVariantDropDispatchesOnTheTag(t *testing.T) {
 	} else if below, equal := jumps(body); below != 0 || equal != 0 {
 		t.Errorf("the drop of V has %d tests of the tag order and %d tests of one tag, want 0 and 0:\n%s", below, equal, body)
 	}
-	if below, equal := jumps(helper("M")); below != 6 || equal != 0 {
-		t.Errorf("the drop of M has %d tests of the tag order and %d tests of one tag, want 6 and 0:\n%s", below, equal, helper("M"))
+	if body := helper("M"); !strings.Contains(body, "jmp *%rdx") {
+		t.Errorf("the drop of M has no table on the tag:\n%s", body)
+	} else if below, equal := jumps(body); below != 0 || equal != 0 {
+		t.Errorf("the drop of M has %d tests of the tag order and %d tests of one tag, want 0 and 0:\n%s", below, equal, body)
 	}
 	if below, equal := jumps(helper("Few")); below != 0 || equal != 4 {
 		t.Errorf("the drop of Few has %d tests of the tag order and %d tests of one tag, want 0 and 4:\n%s", below, equal, helper("Few"))

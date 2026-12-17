@@ -1,0 +1,24 @@
+// `as` converts only between numeric types. A type parameter is not one,
+// so a cast to or from it is E033. A cast of a value to its own type is not.
+
+struct A[T] {
+  v: T[],
+}
+
+function same[T](x: T): T {
+  return x as T;
+}
+
+function to[T](a: A[T]): T {
+  return a.v.len() as T;
+}
+
+function from[T](x: T): i32 {
+  return x as i32;
+}
+
+function main(): void {
+  print(same(1));
+  print(to(A { v: [1] }));
+  print(from(2));
+}

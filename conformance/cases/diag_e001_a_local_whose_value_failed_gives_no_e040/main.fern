@@ -1,0 +1,29 @@
+// A local whose value has an error has no type. A generic call that takes
+// the local adds no E040, also when the error is an E106 for a value over
+// the limit of parts.
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let a1 = nope;
+  let r = id(a1);
+  let s = id(a1.len());
+  let b0 = (1, 2);
+  let b1 = (b0, b0);
+  let b2 = (b1, b1);
+  let b3 = (b2, b2);
+  let b4 = (b3, b3);
+  let b5 = (b4, b4);
+  let b6 = (b5, b5);
+  let b7 = (b6, b6);
+  let b8 = (b7, b7);
+  let b9 = (b8, b8);
+  let b10 = (b9, b9);
+  let b11 = (b10, b10);
+  let b12 = (b11, b11);
+  let t = id(b11);
+  let u = id(b12);
+  return 0;
+}

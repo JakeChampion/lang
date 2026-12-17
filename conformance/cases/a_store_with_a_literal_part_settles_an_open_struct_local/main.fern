@@ -1,0 +1,22 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function main(): void {
+  let n: i64 = 5000000000;
+  let p = Pair { a: None, b: 2 };
+  p = Pair { a: Some(n), b: 3 };
+  print(p.b);
+  print(p.first(7));
+  let r = Pair { a: None, b: 4 };
+  if (n > 1) {
+    r = Pair { a: Some(n), b: 5 };
+  }
+  print(r.first(8));
+  print(r.b);
+}

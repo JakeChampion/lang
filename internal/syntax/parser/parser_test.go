@@ -2321,6 +2321,34 @@ func TestNestedTuplePatternParses(t *testing.T) {
 	}
 }
 
+func TestTupleElementStructPatternParses(t *testing.T) {
+	prog, err := Parse(`struct P { a: i32 }
+enum E { V(P), W }
+function f(t: (P, E)): i32 {
+	match (t) {
+		(P { a: 1 }, V(P { a })) => { return a; },
+		(P { .. }, _) => { return 0; }
+	}
+}`)
+	if err != nil {
+		t.Fatalf("a struct pattern in a tuple element should parse: %v", err)
+	}
+	m := prog.Funcs[0].Body.Stmts[0].(*ast.Match)
+	first := m.Arms[0].TupleElems
+	if len(first) != 2 {
+		t.Fatalf("want 2 elements, got %d", len(first))
+	}
+	if el := first[0]; el.VariantName != "P" || len(el.VariantFieldNames) != 1 || el.VariantFieldNames[0] != "a" || len(el.VariantPayloads) != 1 || el.VariantPayloads[0] == nil || el.VariantPayloads[0].Literal == nil {
+		t.Fatalf("element 0 should be `P { a: 1 }`: %+v", el)
+	}
+	if sub := first[1].VariantPayloads; len(sub) != 1 || sub[0] == nil || sub[0].VariantName != "P" || len(sub[0].VariantBindings) != 1 || sub[0].VariantBindings[0] != "a" {
+		t.Fatalf("element 1 should be `V(P { a })`: %+v", first[1])
+	}
+	if el := m.Arms[1].TupleElems[0]; el.VariantName != "P" || !el.RestWritten {
+		t.Fatalf("element 0 of arm 2 should be `P { .. }`: %+v", el)
+	}
+}
+
 func TestTupleVariantPayloadSubPatternParses(t *testing.T) {
 	prog, err := Parse(`enum Inner { Ok2(i32), Err2(i32) }
 enum Outer { A(Inner), B }
@@ -2361,7 +2389,7 @@ function f(p: (Outer, Wrap)): i32 {
 	if second[0].VariantBindings[0] != "x" {
 		t.Fatalf("`A(x)` should still be a plain binder: %+v", second[0])
 	}
-	if second[0].VariantPayloads[0] != nil {
+	if len(second[0].VariantPayloads) > 0 && second[0].VariantPayloads[0] != nil {
 		t.Fatalf("`A(x)` should carry no sub-pattern: %+v", second[0])
 	}
 	if lit := second[1].VariantPayloads[0]; lit == nil || lit.Literal == nil {

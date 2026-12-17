@@ -204,3 +204,87 @@ func TestElementOfAWholeBoundCallFollowsItsUse(t *testing.T) {
 		}
 	}
 }
+
+// A call that reads a local that holds a struct literal with an open enum
+// gives the local its type arguments, as for an open enum local. The open
+// part binds no type parameter, so the order of the arguments has no effect.
+// When no use gives the arguments, the struct literal has the one E040
+// (#20362).
+func TestCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
+	const decls = "struct Box[T] { v: Option[T] }\n" +
+		"function tb[T](b: Box[T], d: T): T { return d; }\n" +
+		"function bt[T](d: T, b: Box[T]): T { return d; }\n" +
+		"function (b: Box[T]) put(x: T): Box[T] { return Box { v: Some(x) }; }\n" +
+		"function (b: Box[T]) get(d: T): T { return match (b.v) { Some(x) => x, None => d }; }\n" +
+		"function (b: Box[T]) size(): i32 { return 0; }\n"
+	accepted := []string{
+		"let b = Box { v: None }; b = b.put(1);",
+		"let n: i64 = 5; let c = Box { v: None }; let k = c.get(n); let w: i64 = k;",
+		"let b = Box { v: None }; b = Box { v: Some(2) }; let k: Box[u8] = b;",
+		"let b = Box { v: None }; let x = tb(b, \"s\"); let y: string = x;",
+		"let b = Box { v: None }; let x = bt(\"s\", b); let y: string = x;",
+	}
+	for _, body := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		"let e = Box { v: None }; print(e.size());",
+		"let g = Box { v: None }; g = Box { v: Some(1) };",
+	} {
+		err := checkSource(t, decls+"function main(): i32 { "+body+" return 0; }\n")
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), "could not infer type parameter T for struct Box") {
+			t.Errorf("%s: want only the E040 of the struct literal, got: %v", body, err)
+		}
+	}
+}
+
+// A local that holds an open call result has the E040 of that call. A
+// generic call that reads the local adds no E040 of its own: the open part of
+// a call result binds the type parameter, unlike an open enum part.
+func TestUseOfAnOpenCallLocalAddsNoE040(t *testing.T) {
+	const decls = "struct Two[T] { v: T[] }\n" +
+		"function of0[T](): Two[T] { return Two { v: [] }; }\n" +
+		"function get2[T](t: Two[T]): T { return t.v[0]; }\n"
+	for _, body := range []string{
+		"let o = of0(); let n = get2(o) + 1;",
+		"let o = of0(); let n = get2(o);",
+	} {
+		err := checkSource(t, decls+"function main(): void { "+body+" }\n")
+		const want = "4:36: could not infer type parameter T for of0"
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want only %q, got: %v", body, want, err)
+		}
+	}
+}
+
+// A method call on an open struct literal local is a use at the type that
+// its arguments give. The call then takes each literal part of the local
+// from the use that fixes it (#20424).
+func TestMethodCallSettlesAnOpenStructLiteralLocal(t *testing.T) {
+	for _, src := range []string{
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); let q: u8 = p.b; print(q);`,
+		`let s: string = "x"; let p = Pair { a: None, b: 2 }; print(p.first(s)); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; let r = Pair { a: None, b: 3 }; print(p.first("s")); print(r.first(true)); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first(p.first("s"))); let q: i64 = p.b; print(q);`,
+		`let p = Pair { a: None, b: 2 }; print(p.first("s")); print(p.first("t")); let q: i64 = p.b; print(q);`,
+	} {
+		if err := checkTwice(t, openPairDecls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	err := checkTwice(t, openPairDecls+`function main(): i32 { let p = Pair { a: None, b: 300 }; print(p.first("s")); let q: u8 = p.b; print(q); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want E047 for 300 in u8, got: %v", err)
+	}
+	const label = "function (p: Pair[A, B]) label(s: string): string { return s; } "
+	err = checkTwice(t, openPairDecls+label+`function main(): i32 { let p = Pair { a: None, b: 2 }; print(p.label("x")); let q: i64 = p.b; print(q); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter A for struct Pair") {
+		t.Errorf("want E040, got: %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "E038") {
+		t.Errorf("a use of the open local adds an E038: %v", err)
+	}
+}

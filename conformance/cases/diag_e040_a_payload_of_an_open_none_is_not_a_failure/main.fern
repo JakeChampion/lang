@@ -1,0 +1,30 @@
+// The payload of an open None has no type, but no error caused that.
+// A generic call that takes the payload still gives E040.
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let o = None;
+  match (o) {
+    Some(x) => {
+      print(id(x));
+    },
+    _ => {}
+  }
+  match (o) {
+    Some(x) => {
+      let y = id(x);
+      print(y);
+    },
+    _ => {}
+  }
+  let n = Some(None);
+  match (n) {
+    Some(Some(x)) => {
+      print(id(x));
+    },
+    _ => {}
+  }
+  return 0;
+}

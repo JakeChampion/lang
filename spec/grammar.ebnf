@@ -137,8 +137,9 @@ FnOrTupleType
             | SliceType
             ;
 TypeSlot    = RecvBound | Type ;
-# `own` opening a function type's parameter slot marks it consuming.
-FnParam     = 'own' Type | Type ;
+# `own` opening a function type's parameter slot marks it consuming. A name
+# can follow it; the name is not part of the type.
+FnParam     = 'own' [ IDENT ':' ] Type | [ IDENT ':' ] Type ;
 # An owned result is checked at each return and retained in the function type.
 FnResult    = [ 'own' ] Type ;
 SliceType   = '[' TypeSlot ']' { TypeSuffix }

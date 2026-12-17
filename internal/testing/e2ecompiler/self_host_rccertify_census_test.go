@@ -63,6 +63,72 @@ func TestSelfHostRcCertifyMutants(t *testing.T) {
 	}
 }
 
+// A release of a literal does nothing, so no mutant deletes or doubles one. An
+// instance of walk holds its function arguments as aggregate literals, and
+// each of its releases is a release of one of them.
+func TestSelfHostRcCertifyMutantSkipsALiteral(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum Node { Leaf(string), Pair(Node[]), One(Node[]) }
+
+function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+  if (!enter(n)) {
+    return acc;
+  }
+  match (n) {
+    Leaf(s) => {
+      return visit(s, acc);
+    },
+    Pair(kids) => {
+      return walk_all(kids, acc, visit, enter);
+    },
+    One(kids) => {
+      for k in kids {
+        acc = walk(k, acc, visit, enter);
+      }
+      return acc;
+    }
+  }
+}
+
+function walk_all[T](ns: Node[], own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+  for k in ns {
+    acc = walk(k, acc, visit, enter);
+  }
+  return acc;
+}
+
+function keep(s: string, own names: string[]): string[] {
+  return names.append(s);
+}
+
+function all(n: Node): boolean {
+  return true;
+}
+
+function main(): i32 {
+  let t = Node.Pair([Node.Leaf("ab"), Node.One([Node.Leaf("c" + "d")])]);
+  print(walk(t, [], keep, all).len());
+  return 0;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census walk__\S+ tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("walk: want every value proved and no finding:\n%s", out)
+	}
+	for _, m := range regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants (walk\S*) refuted=\d+ weakened=\d+ missed=(\d+)$`).FindAllStringSubmatch(out, -1) {
+		if m[2] != "0" {
+			t.Fatalf("mutants of %s: want none missed:\n%s", m[1], out)
+		}
+	}
+}
+
 // An instance of a generic function, such as identity[str], has a contract of
 // its own, so a call to it is not opaque and the instance knows its own ABI.
 func TestSelfHostRcCertifyCensusKnowsInstanceABIs(t *testing.T) {

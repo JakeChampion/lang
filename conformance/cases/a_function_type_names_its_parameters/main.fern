@@ -1,0 +1,14 @@
+// A parameter of a function type can have a name, after its `own` marker.
+// The names are not part of the type.
+
+struct Holder { cb: (x: i64, y: string) => i64 }
+function call2(f: (a: i64, own b: string) => i64, g: (n: i64) => i64): i64 {
+  return f(1, "s") + g(2);
+}
+function main(): i32 {
+  let f: (x: i64, own y: string) => i64 = (x: i64, own y: string) => x + y.len();
+  let h = Holder { cb: (x: i64, y: string) => x * 10 };
+  print(call2(f, (n: i64) => n + 1));
+  print(h.cb(4, "z"));
+  return 0;
+}

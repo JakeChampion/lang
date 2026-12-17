@@ -16,12 +16,27 @@ type openCall struct {
 	fn   *ast.FuncDecl
 	ft   *ast.FuncType
 	sub  map[string]ast.Type
+	held []heldArg
+	// stores holds the open calls that assignments give the local. Each one
+	// settles to the type of the local.
+	stores []*openCall
+}
+
+// A heldArg is an open call in argument i of an open call. It settles when
+// that call binds the type parameters of its parameter i.
+type heldArg struct {
+	i  int
+	oc *openCall
 }
 
 // openGenericResult gives the result of call with each unbound type
 // parameter left open: the bare enum of the unit variants that bound it in
 // opened, or else unbound. It is false when every parameter is bound.
-func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, sub, opened map[string]ast.Type) (ast.Type, bool) {
+func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, sub, opened map[string]ast.Type, held []heldArg) (ast.Type, bool) {
+	// A call whose argument failed has no type, so its local reads as failed.
+	if c.anyFailed(call.Args) {
+		return nil, false
+	}
 	open := map[string]ast.Type{}
 	for k, v := range sub {
 		open[k] = v
@@ -43,9 +58,11 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 	if containsParamType(result) {
 		return nil, false
 	}
-	oc := &openCall{call: call, fn: fn, ft: ft, sub: sub}
+	oc := &openCall{call: call, fn: fn, ft: ft, sub: sub, held: held}
 	if _, joined := c.joinCalls[call]; joined {
 		c.joinCalls[call] = oc
+	} else if _, isArg := c.argCalls[call]; isArg {
+		c.argCalls[call] = oc
 	} else {
 		c.pendingOpenCall = oc
 	}
@@ -53,10 +70,19 @@ func (c *checker) openGenericResult(call *ast.Call, fn *ast.FuncDecl, ft *ast.Fu
 }
 
 // mayStayOpen reports a call that can leave type parameters open: the value
-// of a `let` with no type, or a value of a join.
+// of a `let` with no type, a value of a join, or an argument that is held.
 func (c *checker) mayStayOpen(call *ast.Call) bool {
 	_, joined := c.joinCalls[call]
-	return c.openCallLet == call || joined
+	_, held := c.argCalls[call]
+	return c.openCallLet == call || joined || held
+}
+
+// holdsArgs reports a call that holds an open call in an argument. A typed
+// value beside a join value settles only a direct open call, so a join value
+// holds none.
+func (c *checker) holdsArgs(call *ast.Call) bool {
+	_, joined := c.joinCalls[call]
+	return !joined
 }
 
 // unbindOpenVariantParams leaves unbound each type parameter that only unit
@@ -103,6 +129,23 @@ func (c *checker) openVariant(e ast.Expr) bool {
 	}
 	ed := c.info.Enums[id.EnumName]
 	return ed != nil && len(ed.TypeParams) > 0
+}
+
+// unifyOutsideHints binds sub from the expected type of a held call, less
+// each binding that names a type parameter out of scope. That name is the
+// hint of the outer call, which can still bind it, so it binds nothing.
+func (c *checker) unifyOutsideHints(pattern, expected ast.Type, sub map[string]ast.Type) {
+	inScope := c.typeParamsInScope()
+	got := map[string]ast.Type{}
+	c.unifyType(pattern, expected, got)
+	for tp, bound := range got {
+		if _, done := sub[tp]; done {
+			continue
+		}
+		if _, hint := paramTypeNotIn(bound, inScope); !hint {
+			sub[tp] = bound
+		}
+	}
 }
 
 // errUninferredParams reports the type parameters of fn that sub leaves
@@ -157,6 +200,57 @@ func (c *checker) beginOpenGenericCall(decl *ast.Var) {
 	c.openGenericCalls[decl] = oc
 }
 
+// openCallTarget gives the open call local that the open target of a store
+// names, or nil.
+func (c *checker) openCallTarget(target ast.Expr, open bool, s *scope) *ast.Var {
+	id, ok := target.(*ast.Ident)
+	if !open || !ok {
+		return nil
+	}
+	decl := s.lookupVarDecl(id.Name)
+	if decl == nil || c.openGenericCalls[decl] == nil {
+		return nil
+	}
+	return decl
+}
+
+// holdStoredOpenCall ties an open call that a store gives to the open call
+// local decl to the open call of decl, as for the same call in a `let`.
+func (c *checker) holdStoredOpenCall(decl *ast.Var, value ast.Expr) {
+	oc := c.pendingOpenCall
+	c.pendingOpenCall = nil
+	if oc == nil || oc.call != value {
+		return
+	}
+	if own := c.openGenericCalls[decl]; own != nil {
+		own.stores = append(own.stores, oc)
+	} else if c.holdsOpenEnum(decl.Type) {
+		oc.errUnbound(c)
+	} else {
+		oc.settle(c, decl.Type)
+	}
+}
+
+// readsLitLocal reports a value that reads a local of untyped literals. Such
+// a local does not give an open call local its type.
+func (c *checker) readsLitLocal(e ast.Expr) bool {
+	found := false
+	ast.Walk(e, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Ident:
+			if c.litIdents[x] != nil || c.litFloatIdents[x] != nil {
+				found = true
+			} else if decl := c.litCompositeReads[x]; decl != nil && (c.litCompositeOf[decl] != nil || c.litNestedOf[decl] != nil) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 // settleOpenCall gives the open call of decl the type arguments that the
 // settled type of decl implies.
 func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
@@ -171,6 +265,9 @@ func (c *checker) settleOpenCall(decl *ast.Var, filled ast.Type) {
 // settle gives the open call the type arguments that the type filled of its
 // result implies. It is false when filled leaves one open.
 func (oc *openCall) settle(c *checker, filled ast.Type) bool {
+	for _, st := range oc.stores {
+		st.settle(c, filled)
+	}
 	tpSet := make(map[string]bool, len(oc.fn.TypeParams))
 	sub := make(map[string]ast.Type, len(oc.sub))
 	for _, tp := range oc.fn.TypeParams {
@@ -186,13 +283,21 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	for i, tp := range oc.fn.TypeParams {
 		v, ok := sub[tp]
 		if !ok {
-			c.errUninferredParams(oc.call, oc.fn, sub)
+			if len(oc.held) > 0 {
+				oc.errUnbound(c)
+			} else {
+				c.errUninferredParams(oc.call, oc.fn, sub)
+			}
 			return false
 		}
 		args[i] = v
 	}
 	c.checkTypeArgBounds(oc.fn, args, sub, tpSet, oc.call.P)
 	oc.call.TypeArgs = args
+	for _, h := range oc.held {
+		h.oc.settle(c, substituteType(oc.ft.Params[h.i], sub))
+	}
+	resolveCallHints(oc.call.Args, sub)
 	return true
 }
 
@@ -203,10 +308,40 @@ func (c *checker) finishOpenGenericCalls() {
 		oc.errUnbound(c)
 	}
 	c.openGenericCalls = nil
+	c.typedJoinLocals = nil
 }
 
+// errUnbound reports the open call. An open call held in an argument has
+// the report in its place: the innermost open call has the E040.
 func (oc *openCall) errUnbound(c *checker) {
+	for _, st := range oc.stores {
+		st.errUnbound(c)
+	}
+	if len(oc.held) > 0 {
+		for _, h := range oc.held {
+			h.oc.errUnbound(c)
+		}
+		return
+	}
+	if c.holdsOpenCall(oc.call) {
+		return
+	}
 	c.errUninferredParams(oc.call, oc.fn, oc.sub)
+}
+
+// holdsOpenCall reports a generic call in the arguments of call that leaves
+// a type parameter open. That innermost open call has the E040 (#20368).
+func (c *checker) holdsOpenCall(call *ast.Call) bool {
+	inScope := c.typeParamsInScope()
+	found := false
+	ast.Walk(call, func(n ast.Node) bool {
+		if x, ok := n.(*ast.Call); ok && x != call && c.genericCallOf(x) != nil && c.openTypeArg(x, inScope) >= 0 {
+			found = true
+		}
+		_, nested := n.(*ast.FuncDecl)
+		return !found && !nested
+	})
+	return found
 }
 
 // namesOpenCallResult reports a diagnostic argument that is a type with a
@@ -359,8 +494,8 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	if _, ok := fa.Target.(*ast.Call); !ok {
 		return nil
 	}
-	open := c.openCallNominal(fa.Target)
-	name := open
+	open := c.callNominal(fa.Target, true)
+	name := c.callNominal(fa.Target, false)
 	if name == "" {
 		name, _, _ = nominalParts(expected)
 	}
@@ -410,17 +545,17 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	return nil
 }
 
-// openCallNominal names the struct or enum that a call gives when the call
-// leaves type parameters of a generic function unbound, directly or through
-// the receivers of a chain of method calls. It is "" for each other
-// expression.
-func (c *checker) openCallNominal(e ast.Expr) string {
+// callNominal names the struct or enum that a generic call gives, directly
+// or through the receivers of a chain of method calls. With open, the call
+// must leave a type parameter that no argument binds. It is "" for each
+// other expression.
+func (c *checker) callNominal(e ast.Expr, open bool) string {
 	call, ok := e.(*ast.Call)
 	if !ok {
 		return ""
 	}
 	if fa, ok := call.Callee.(*ast.FieldAccess); ok {
-		name := c.openCallNominal(fa.Target)
+		name := c.callNominal(fa.Target, open)
 		if name == "" {
 			return ""
 		}
@@ -441,7 +576,7 @@ func (c *checker) openCallNominal(e ast.Expr) string {
 	}
 	name, args, _ := nominalParts(fn.ReturnType)
 	for _, a := range args {
-		if p, ok := a.(ast.ParamType); ok && !c.argumentBinds(call, fn, p.Name) {
+		if p, ok := a.(ast.ParamType); ok && (!open || !c.argumentBinds(call, fn, p.Name)) {
 			return name
 		}
 	}
@@ -450,8 +585,13 @@ func (c *checker) openCallNominal(e ast.Expr) string {
 
 // leavesTypeParamOpen reports a call of a generic function that its own
 // arguments cannot settle: a type parameter that no bound names and no
-// argument binds.
+// argument binds. A method call on such a call, as in `of2([]).all()`, leaves
+// the parameter open too.
 func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
+	if fa, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
+		recv, isCall := fa.Target.(*ast.Call)
+		return isCall && c.leavesTypeParamOpen(recv)
+	}
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
 		return false
@@ -490,7 +630,7 @@ func (c *checker) bindsTypeParam(e ast.Expr) bool {
 	case *ast.ArrayLit:
 		return slices.ContainsFunc(a.Elems, c.bindsTypeParam)
 	case *ast.Call:
-		return !c.leavesTypeParamOpen(a) && c.openCallNominal(a) == ""
+		return !c.leavesTypeParamOpen(a) && c.callNominal(a, true) == ""
 	}
 	return true
 }
@@ -578,7 +718,7 @@ func (c *checker) errInnermostOpenCall(call *ast.Call, inScope map[string]bool) 
 		_, nested := n.(*ast.FuncDecl)
 		return !nested
 	})
-	if c.failedExprs[inner] {
+	if c.failedExprs[inner] || c.anyFailed(inner.Args) {
 		return
 	}
 	fn := c.genericCallOf(inner)
@@ -620,6 +760,52 @@ func (c *checker) argHint(pt ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type
 	return substituteType(pt, hint)
 }
 
+// anyUnbound reports a type parameter in params that sub does not bind.
+func anyUnbound(params map[string]bool, sub map[string]ast.Type) bool {
+	for tp := range params {
+		if _, ok := sub[tp]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// hintNames gives the name that the hint of an argument uses for each type
+// parameter of fn that hintSub leaves unbound.
+func (c *checker) hintNames(fn *ast.FuncDecl, hintSub map[string]ast.Type) map[string]string {
+	inScope := c.typeParamsInScope()
+	names := map[string]string{}
+	for _, tp := range fn.TypeParams {
+		if _, bound := hintSub[tp]; bound {
+			continue
+		}
+		names[tp] = tp
+		if inScope[tp] {
+			names[tp] = unboundHintName(tp)
+		}
+	}
+	return names
+}
+
+// dropHintBindings removes each binding of sub that names a type parameter
+// of fn through its hint. An open call in the argument gave the hint back,
+// so the binding binds nothing. Each parameter it removes goes in open.
+func dropHintBindings(fn *ast.FuncDecl, hints map[string]string, sub map[string]ast.Type, open map[string]bool) {
+	for _, tp := range fn.TypeParams {
+		bound, ok := sub[tp]
+		if !ok {
+			continue
+		}
+		for _, name := range hints {
+			if typeMentionsParam(bound, name) {
+				delete(sub, tp)
+				open[tp] = true
+				break
+			}
+		}
+	}
+}
+
 func unboundHintName(param string) string {
 	return param + "'"
 }
@@ -649,6 +835,29 @@ func resolveFuncValueHints(args []ast.Expr, sub map[string]ast.Type) {
 	}
 }
 
+// resolveCallHints gives each generic call nested in args the types that sub
+// binds in place of the hint names of an in-scope type parameter. Such a call
+// took its type arguments from the hint of an argument of the outer call.
+func resolveCallHints(args []ast.Expr, sub map[string]ast.Type) {
+	bindings := make(map[string]ast.Type, len(sub))
+	for name, bound := range sub {
+		bindings[unboundHintName(name)] = bound
+	}
+	for _, arg := range args {
+		ast.Walk(arg, func(n ast.Node) bool {
+			if call, ok := n.(*ast.Call); ok {
+				for i, typ := range call.TypeArgs {
+					if containsParamType(typ) {
+						call.TypeArgs[i] = substituteType(typ, bindings)
+					}
+				}
+			}
+			_, nested := n.(*ast.FuncDecl)
+			return !nested
+		})
+	}
+}
+
 // joinTail gives the value of e, a value of a join: the tail of a block.
 func joinTail(e ast.Expr) ast.Expr {
 	for {
@@ -660,37 +869,99 @@ func joinTail(e ast.Expr) ast.Expr {
 	}
 }
 
-// openJoin lets each call that is a value of a join, such as an element of
-// an array literal or an arm of an if, leave type parameters open. A typed
-// value beside it settles them (#20351).
-func (c *checker) openJoin(values []ast.Expr) []*ast.Call {
-	var calls []*ast.Call
+// An openValues holds the values of a join that leave type parameters open:
+// the calls, the open call locals that no let or typed parameter defers, and
+// the open call locals that a let defers.
+type openValues struct {
+	calls  []*ast.Call
+	locals []*ast.Var
+	held   []*ast.Var
+}
+
+// openJoin finds the open values of a join, such as an array literal or an
+// if. Each call that is a value can leave type parameters open. A typed value
+// beside an open value settles it (#20351).
+func (c *checker) openJoin(values []ast.Expr, s *scope) openValues {
+	var open openValues
 	for _, v := range values {
-		if call, ok := joinTail(v).(*ast.Call); ok {
+		switch x := joinTail(v).(type) {
+		case *ast.Call:
 			if c.joinCalls == nil {
 				c.joinCalls = map[*ast.Call]*openCall{}
 			}
-			c.joinCalls[call] = nil
-			calls = append(calls, call)
+			c.joinCalls[x] = nil
+			open.calls = append(open.calls, x)
+		case *ast.Ident:
+			if decl := s.lookupVarDecl(x.Name); decl != nil && c.openGenericCalls[decl] != nil {
+				if c.joinLocals == nil {
+					c.joinLocals = map[*ast.Ident]bool{}
+				}
+				c.joinLocals[x] = true
+				if c.letJoins[x] {
+					open.held = append(open.held, decl)
+				} else {
+					open.locals = append(open.locals, decl)
+				}
+			}
 		}
 	}
-	return calls
+	return open
 }
 
-// openTypeParam is true when t is a type parameter that the call in check has
-// not bound. Such a destination gives no type to a value.
-func (c *checker) openTypeParam(t ast.Type) bool {
-	p, ok := t.(ast.ParamType)
-	return ok && !c.typeParamsInScope()[p.Name]
+// defaultJoinedFloatParts gives each float part of the let n its default when
+// no use fixes it, if the value of n joins an open call local beside a typed
+// value. That default settles the local through the type of n.
+func (c *checker) defaultJoinedFloatParts(n *ast.Var, s *scope) {
+	joined := false
+	ast.Walk(n.Init, func(x ast.Node) bool {
+		if id, ok := x.(*ast.Ident); ok && c.letJoins[id] && c.typedJoinLocals[s.lookupVarDecl(id.Name)] {
+			joined = true
+		}
+		return !joined
+	})
+	if !joined {
+		return
+	}
+	for _, ll := range slices.Concat(c.litNestedOf[n], c.litCompositeOf[n]) {
+		if ll.float && !ll.fixed {
+			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) {})
+		}
+	}
 }
 
-// settleJoin gives each open call of a join the type result of the join, when
-// a value of the join has a type of its own. Otherwise each open call has its
-// E040. It is false when a call stays open.
-func (c *checker) settleJoin(calls []*ast.Call, values []ast.Expr, result ast.Type) bool {
+// joinExpects reports an expected type that a join takes as its type: one
+// that names no type parameter of the call that the join is an argument of.
+func (c *checker) joinExpects(want ast.Type) bool {
+	if want == nil {
+		return false
+	}
+	_, open := paramTypeNotIn(want, c.typeParamsInScope())
+	return !open
+}
+
+// settleJoin gives each open value of a join the type result of the join. It
+// does this when a value of the join has its own type. Otherwise each open
+// value has its E040. It is false when a value stays open.
+func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type) bool {
+	if len(open.calls) == 0 && len(open.locals) == 0 && len(open.held) == 0 {
+		return true
+	}
 	typed := result != nil && !holdsOpenCallResult(result) && slices.ContainsFunc(values, c.typedJoinValue)
+	for _, v := range values {
+		if id, ok := joinTail(v).(*ast.Ident); ok {
+			delete(c.joinLocals, id)
+		}
+	}
+	if typed {
+		for _, decl := range slices.Concat(open.locals, open.held) {
+			if c.typedJoinLocals == nil {
+				c.typedJoinLocals = map[*ast.Var]bool{}
+			}
+			c.typedJoinLocals[decl] = true
+		}
+	}
 	settled := true
-	for _, call := range calls {
+	for _, call := range open.calls {
 		oc := c.joinCalls[call]
 		delete(c.joinCalls, call)
 		if oc == nil {
@@ -703,18 +974,38 @@ func (c *checker) settleJoin(calls []*ast.Call, values []ast.Expr, result ast.Ty
 			settled = false
 		}
 	}
+	for _, decl := range open.locals {
+		if c.openGenericCalls[decl] != nil && !typed {
+			c.endOpenCallLocal(decl)
+			settled = false
+		}
+	}
 	return settled
 }
 
+// endOpenCallLocal gives the open call of decl its E040 now. Outside a let,
+// the default of a literal settles a join. But a literal does not settle a
+// type parameter, as for the call written in place.
+func (c *checker) endOpenCallLocal(decl *ast.Var) {
+	oc := c.openGenericCalls[decl]
+	delete(c.openGenericCalls, decl)
+	delete(c.openEnumLocals, decl)
+	oc.errUnbound(c)
+}
+
 // typedJoinValue reports a value of a join that has a type of its own: not a
-// literal tree, not an array literal of them, and not a call that left type
-// parameters open.
+// literal tree, not an array literal of them, and not a call or a local that
+// left type parameters open.
 func (c *checker) typedJoinValue(v ast.Expr) bool {
 	switch tail := joinTail(v).(type) {
 	case *ast.ArrayLit:
 		return slices.ContainsFunc(tail.Elems, c.typedJoinValue)
 	case *ast.Call:
 		if c.joinCalls[tail] != nil {
+			return false
+		}
+	case *ast.Ident:
+		if c.joinLocals[tail] {
 			return false
 		}
 	}
