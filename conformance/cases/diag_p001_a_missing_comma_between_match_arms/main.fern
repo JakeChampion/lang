@@ -1,0 +1,14 @@
+// The second arm has no comma before it. The parser reports the missing
+// comma once and keeps the rest of the function.
+function name(x: i32): string {
+  let y = match (x) {
+    1 => "one"
+    _ => "other",
+  };
+  return y;
+}
+
+function main(): i32 {
+  print(name(1));
+  return 0;
+}

@@ -277,10 +277,6 @@ function ts_open_tags(mod: parser.Module): util.NameIndex {
   return util.name_index(names);
 }
 
-function ts_names_stmt(st: ast.Stmt, own acc: string[]): string[] {
-  return astwalk.fold_stmt(st, acc, ts_name_of);
-}
-
 function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
   let lt = local_types(fd);
   function name_of(e: ast.Expr, own names: string[]): string[] {
@@ -878,13 +874,6 @@ function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
   return acc;
 }
 
-pub function top_level_names(mod: parser.Module, own refs: string[]): string[] {
-  for st in mod.top_stmts {
-    refs = ts_names_stmt(st, refs);
-  }
-  return refs;
-}
-
 // main, each `@interrupt` handler, which the vector table calls, the `@early`
 // hook, which the reset entry calls, and the `@secondary` entry, which the
 // secondary entry of another core calls.
@@ -975,7 +964,7 @@ pub function first_at(mod: parser.Module, keys: util.NameIndex): string {
 }
 
 function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
-  let refs = top_level_names(mod, roots);
+  let refs = roots;
   for ei in 0..mod.exports.len() {
     refs = refs.append(mod.exports[ei].func_name);
   }

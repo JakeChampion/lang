@@ -137,7 +137,7 @@ func TestSelfHostDeclNamesGateRawPathsX86_64(t *testing.T) {
 	for _, tc := range []struct{ name, src, cause string }{
 		{"untyped", untyped, "expected \":\", got"},
 		{"sentinel", sentinel, "expected an expression, got"},
-		{"sentinel-and-untyped", both, "expected an expression, got"},
+		{"sentinel-and-untyped", both, "expected \":\", got"},
 	} {
 		t.Run("asm_ir_run/"+tc.name, func(t *testing.T) {
 			out, stderr, code := runDeclGate(t, runner, irBin, []byte(tc.src))

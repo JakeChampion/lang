@@ -3536,7 +3536,6 @@ function print_annotated_function(fd: ast.FuncDecl, mod: parser.Module, hints: p
 function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: boolean[]): string {
   let f = Fmt { comments: comments, ci: 0, blanks: blanks, spans: spans, si: 0, at: 0, own: -1, close: 0 };
   let chunks: string[] = [];
-  let wrote = false;
   let kinds: i32[] = [];
   let idxs: i32[] = [];
   let lines: i32[] = [];
@@ -3612,63 +3611,44 @@ function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[
     if (dline > 0) {
       let (lead, fl) = drain_decl_leading(f, dline);
       chunks = chunks.append(lead);
-      wrote = true;
       f = fl;
     }
     if (kinds[di] == 6) {
       chunks = chunks.append(print_import(mod.imports[idxs[di]]));
-      wrote = true;
     } else if (kinds[di] == 0) {
       let (stext, sf2) = print_struct_decl(mod.structs[idxs[di]], flines, f);
       chunks = chunks.append(stext);
-      wrote = true;
       f = sf2;
     } else if (kinds[di] == 1) {
       let (etext, ef) = print_enum_decl(mod.enums[idxs[di]], mod.structs, variant_starts[idxs[di]], flines, f);
       chunks = chunks.append(etext);
-      wrote = true;
       f = ef;
     } else if (kinds[di] == 7) {
       chunks = chunks.append(print_resource_decl(mod.resources[idxs[di]]));
-      wrote = true;
     } else if (kinds[di] == 4) {
       let (ttext, tf) = print_trait_decl(traits[idxs[di]], f);
       chunks = chunks.append(ttext);
-      wrote = true;
       f = tf;
     } else if (kinds[di] == 5) {
       let (itext, iff) = print_impl_decl(impls[idxs[di]], f);
       chunks = chunks.append(itext);
-      wrote = true;
       f = iff;
     } else {
       if (mod.funcs[idxs[di]].is_const) {
         let (ctext, cf) = print_const_decl(mod.funcs[idxs[di]], f);
         chunks = chunks.append(ctext);
-        wrote = true;
         f = cf;
       } else {
         let fd = mod.funcs[idxs[di]];
         let (ftext, ff, next_hint) = print_annotated_function(fd, mod, hints, hint_cursor, f);
         hint_cursor = next_hint;
         chunks = chunks.append(ftext);
-        wrote = true;
         f = ff;
       }
     }
     let (trailed, tf) = trail_one_line_decl(chunks[chunks.len() - 1], dline, f);
     chunks = chunks.with(chunks.len() - 1, trailed);
     f = tf;
-  }
-  for j in 0..mod.top_stmts.len() {
-    if (wrote) {
-      chunks = chunks.append("\n");
-      wrote = true;
-    }
-    let (stext, sf) = print_stmt(mod.top_stmts[j], 0, f);
-    chunks = chunks.append(stext);
-    wrote = true;
-    f = sf;
   }
   let (tail, _) = drain_all(f, 0, chunks.len() > 0);
   chunks = chunks.append(tail);

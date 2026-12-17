@@ -1,0 +1,2 @@
+main.fern:1:15: error[P001]:
+expected "]", got "U"

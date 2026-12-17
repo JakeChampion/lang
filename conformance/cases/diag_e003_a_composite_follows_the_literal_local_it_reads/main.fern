@@ -1,0 +1,65 @@
+// Each part of a composite literal local follows the literal locals that the
+// part reads. A later u8 use of `n` makes each composite hold u8, so an i32
+// destination for it is E003.
+struct P[T] {
+  a: T,
+}
+
+function payload(): void {
+  let n = 1;
+  let v = Some(n);
+  let y: u8 = n;
+  let z: Option[i32] = v;
+}
+
+function negated_payload(): void {
+  let n = 1;
+  let v = Some(0 - n);
+  let y: u8 = n;
+  let z: Option[i32] = v;
+}
+
+function struct_part(): void {
+  let n = 1;
+  let v = P { a: n };
+  let y: u8 = n;
+  let z: P[i32] = v;
+}
+
+function tuple_part(): void {
+  let n = 1;
+  let v = (n, 1);
+  let y: u8 = n;
+  let z: (i32, i32) = v;
+}
+
+function tuple_tree(): void {
+  let n = 1;
+  let v = (n + 0, 1);
+  let y: u8 = n;
+  let z: (i32, i32) = v;
+}
+
+function array_part(): void {
+  let n = 1;
+  let v = [n];
+  let y: u8 = n;
+  let z: i32[] = v;
+}
+
+function array_tree(): void {
+  let n = 1;
+  let v = [n + 0];
+  let y: u8 = n;
+  let z: i32[] = v;
+}
+
+function main(): void {
+  payload();
+  negated_payload();
+  struct_part();
+  tuple_part();
+  tuple_tree();
+  array_part();
+  array_tree();
+}

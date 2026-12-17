@@ -10633,8 +10633,7 @@ function envs_left(rows: ssasem.EnvRow[], gone: util.NameIndex): ssasem.EnvRow[]
 }
 
 function outside_names(all: Produced[], mod: parser.Module): string[] {
-  let roots = treeshake.entry_roots(mod);
-  let out = treeshake.top_level_names(mod, roots);
+  let out = treeshake.entry_roots(mod);
   for x in mod.exports {
     out = out.append(x.func_name);
   }

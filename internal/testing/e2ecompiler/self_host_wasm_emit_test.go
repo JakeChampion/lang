@@ -28,7 +28,6 @@ func TestSelfHostWasmRun(t *testing.T) {
 		stdout string
 	}{
 		{"return-literal", "function main(): i32 { return 42; }", 42, ""},
-		{"bare-return", "return 42;", 42, ""},
 		{"arithmetic", "function main(): i32 { return 1 + 2 * 3; }", 7, ""},
 		{"parens", "function main(): i32 { return (1 + 2) * 3; }", 9, ""},
 		{"subtraction", "function main(): i32 { return 100 - 23; }", 77, ""},

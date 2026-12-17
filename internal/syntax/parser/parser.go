@@ -41,6 +41,7 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	}
 	p := &parser{tokens: tokens, ctx: ctx, constNames: scanConstNames(tokens)}
 	prog := p.parseProgram()
+	p.errors = endOfInput(tokens, p.errors)
 	prog.Comments = comments
 	prog.BlankLines = blankLineNumbers(src)
 	prog.TypeRefs = p.typeRefs
@@ -53,6 +54,57 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	}
 	elideLenBoundedChecks(prog)
 	return prog, nil
+}
+
+// endOfInput gives an input that ends inside a bracket one error at its end:
+// the one that names the innermost open bracket.
+func endOfInput(tokens []lexer.Token, errs []error) []error {
+	if len(tokens) == 0 || tokens[len(tokens)-1].Kind != lexer.EOF {
+		return errs
+	}
+	open := innermostOpen(tokens)
+	if open < 0 {
+		return errs
+	}
+	end := tokens[len(tokens)-1].Pos
+	var kept []error
+	for _, err := range errs {
+		if pe, ok := err.(*Error); ok && pe.Pos == end {
+			continue
+		}
+		kept = append(kept, err)
+	}
+	o := tokens[open]
+	closer := map[string]string{"(": ")", "[": "]", "{": "}"}[o.Text]
+	return append(kept, &Error{Pos: end, ErrCode: "P001", Msg: fmt.Sprintf("expected %q before the end of the input, to close the %q at %d:%d", closer, o.Text, o.Pos.Line, o.Pos.Col)})
+}
+
+// innermostOpen gives the index of the last bracket that no bracket of its
+// kind closes, or -1.
+func innermostOpen(tokens []lexer.Token) int {
+	opens := map[string][]int{}
+	openerOf := map[string]string{")": "(", "]": "[", "}": "{"}
+	for i, t := range tokens {
+		if t.Kind != lexer.Punct {
+			continue
+		}
+		switch t.Text {
+		case "(", "[", "{":
+			opens[t.Text] = append(opens[t.Text], i)
+		case ")", "]", "}":
+			o := openerOf[t.Text]
+			if n := len(opens[o]); n > 0 {
+				opens[o] = opens[o][:n-1]
+			}
+		}
+	}
+	open := -1
+	for _, stack := range opens {
+		for _, i := range stack {
+			open = max(open, i)
+		}
+	}
+	return open
 }
 
 func scanConstNames(tokens []lexer.Token) map[string]bool {
@@ -655,7 +707,7 @@ func (p *parser) parseProgram() *ast.Program {
 					if importIface == ast.CallbackIface {
 						attr = "@callback"
 					}
-					p.errors = append(p.errors, p.errorf(fn.P,
+					p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 						"%s function %q must be body-less (end with `;`)", attr, fn.Name))
 				}
 				fn.ImportIface = importIface
@@ -663,20 +715,20 @@ func (p *parser) parseProgram() *ast.Program {
 				fn.ImportWeak = importWeak
 			} else if exportIface != "" {
 				if fn.Body == nil {
-					p.errors = append(p.errors, p.errorf(fn.P,
+					p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 						"@export function %q must have a body", fn.Name))
 				}
 				fn.ExportIface = exportIface
 				fn.ExportWITName = exportWIT
 			} else if jniClass != "" {
 				if fn.Body == nil {
-					p.errors = append(p.errors, p.errorf(fn.P,
+					p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 						"@jni function %q must have a body", fn.Name))
 				}
 				fn.JNIClass = jniClass
 				fn.JNIDecl = jniDecl
 			} else if fn.Body == nil {
-				p.errors = append(p.errors, p.errorf(fn.P,
+				p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 					"function %q has no body (only @import functions may omit a body)", fn.Name))
 			}
 			prog.Funcs = append(prog.Funcs, fn)
@@ -774,6 +826,76 @@ func (p *parser) syncToTopLevel() {
 	}
 }
 
+func (p *parser) atTopLevelDecl() bool {
+	if p.functionHeadAt(p.i) {
+		return true
+	}
+	for _, kw := range []string{"struct", "enum", "import", "const", "trait", "impl", "pub"} {
+		if p.match(lexer.Keyword, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// bodyOpen reads the "{" of a trait or impl body. When it is missing, it
+// records the fault and skips to a "{" or to the next declaration.
+func (p *parser) bodyOpen() bool {
+	_, err := p.expect(lexer.Punct, "{")
+	if err == nil {
+		return true
+	}
+	p.errors = append(p.errors, err)
+	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "{") && !p.atTopLevelDecl() {
+		p.advance()
+	}
+	_, ok := p.accept(lexer.Punct, "{")
+	return ok
+}
+
+// itemFault records the fault of a trait or impl item and skips the rest of
+// the item, so that the next item parses.
+func (p *parser) itemFault(err error) {
+	p.errors = append(p.errors, err)
+	depth := 0
+	for !p.match(lexer.EOF, "") {
+		switch {
+		case depth == 0 && p.match(lexer.Punct, "}"):
+			return
+		case depth == 0 && p.match(lexer.Punct, ";"):
+			p.advance()
+			return
+		case p.match(lexer.Punct, "{"):
+			depth++
+		case p.match(lexer.Punct, "}"):
+			depth--
+			if depth == 0 {
+				p.advance()
+				return
+			}
+		}
+		p.advance()
+	}
+}
+
+// unexpectedItem records a token that cannot start an item of a trait or
+// impl body, and skips to the next item.
+func (p *parser) unexpectedItem(body string) {
+	p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "unexpected token in %s: expected `function`, `type` or `const`", body))
+	p.advance()
+	for !p.match(lexer.EOF, "") && !p.match(lexer.Punct, "}") && !p.functionHeadAt(p.i) && !p.match(lexer.Keyword, "type") && !p.match(lexer.Keyword, "const") {
+		if p.match(lexer.Punct, ";") {
+			p.advance()
+			return
+		}
+		if p.match(lexer.Punct, "{") {
+			p.skipBraced()
+			continue
+		}
+		p.advance()
+	}
+}
+
 func (p *parser) skipBraced() {
 	depth := 0
 	for !p.match(lexer.EOF, "") {
@@ -808,10 +930,18 @@ func (p *parser) skipParenthesized() {
 	}
 }
 
-// syncToStmt skips a braced block in the bad statement as one unit, so the
-// block's `;` and `}` do not end the statement or the block around it.
-func (p *parser) syncToStmt() {
+// syncToStmt skips a braced block in the bad statement that starts at start
+// as one unit, so the block's `;` and `}` do not end the statement or the
+// block around it. A block that opens before the fault counts too.
+func (p *parser) syncToStmt(start int) {
 	depth := 0
+	for i := start; i < p.i; i++ {
+		if t := p.tokens[i]; t.Kind == lexer.Punct && t.Text == "{" {
+			depth++
+		} else if t.Kind == lexer.Punct && t.Text == "}" && depth > 0 {
+			depth--
+		}
+	}
 	for !p.match(lexer.EOF, "") {
 		switch {
 		case depth == 0 && p.match(lexer.Punct, ";"):
@@ -849,147 +979,159 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expect(lexer.Punct, "{"); err != nil {
-		return nil, err
-	}
 	td := &ast.TraitDecl{P: kw.Pos, Name: name.Text, NamePos: name.Pos, Supertraits: supertraits, SupertraitArgs: supertraitArgs, TypeParams: typeParams, ConstParams: constParams}
+	if !p.bodyOpen() {
+		return td, nil
+	}
 	for !p.match(lexer.Punct, "}") && !p.match(lexer.EOF, "") {
-		if p.match(lexer.Keyword, "type") {
-			p.advance()
-			atName, err := p.expect(lexer.Ident, "")
-			if err != nil {
-				return nil, err
-			}
-			if _, err := p.expect(lexer.Punct, ";"); err != nil {
-				return nil, err
-			}
-			td.AssocTypes = append(td.AssocTypes, atName.Text)
-			continue
+		if err := p.parseTraitItem(td); err != nil {
+			p.itemFault(err)
 		}
-		if p.match(lexer.Keyword, "const") {
-			ckw := p.advance()
-			cname, err := p.expect(lexer.Ident, "")
-			if err != nil {
-				return nil, err
-			}
-			if _, err := p.expect(lexer.Punct, ":"); err != nil {
-				return nil, err
-			}
-			ctype, err := p.parseType()
-			if err != nil {
-				return nil, err
-			}
-			var body *ast.Block
-			if _, ok := p.accept(lexer.Punct, "="); ok {
-				val, err := p.parseExpr()
-				if err != nil {
-					return nil, err
-				}
-				body = &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}
-			}
-			if _, err := p.expect(lexer.Punct, ";"); err != nil {
-				return nil, err
-			}
-			td.Methods = append(td.Methods, ast.TraitMethod{P: ckw.Pos, Name: cname.Text, Result: ctype, Assoc: true, Const: true, Body: body})
-			continue
-		}
-		isUnsafe := p.unsafeFunctionAt(p.i)
-		if isUnsafe {
-			p.advance()
-		}
-		mkw, err := p.expect(lexer.Keyword, "function")
-		if err != nil {
-			return nil, err
-		}
-		var params []ast.Param
-		recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
-		if recvClause {
-			recv, err := p.parseItemReceiver()
-			if err != nil {
-				return nil, err
-			}
-			params = append(params, recv)
-		}
-		mname, err := p.expect(lexer.Ident, "")
-		if err != nil {
-			return nil, err
-		}
-		var mtps []string
-		var mbounds map[string][]string
-		var mbargs map[string][][]ast.Type
-		if p.match(lexer.Punct, "[") {
-			open := p.peek().Pos
-			mtps, mbounds, mbargs, err = p.parseTypeParamListWithArgs()
-			if err != nil {
-				return nil, err
-			}
-			if err := p.refuseConstParams(open); err != nil {
-				return nil, err
-			}
-		}
-		if _, err := p.expect(lexer.Punct, "("); err != nil {
-			return nil, err
-		}
-		if !p.match(lexer.Punct, ")") {
-			for {
-				own := false
-				if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
-					p.advance()
-					own = true
-				}
-				pname, err := p.expect(lexer.Ident, "")
-				if err != nil {
-					return nil, err
-				}
-				if _, err := p.expect(lexer.Punct, ":"); err != nil {
-					return nil, err
-				}
-				ptype, err := p.parseType()
-				if err != nil {
-					return nil, err
-				}
-				params = append(params, ast.Param{Name: pname.Text, NamePos: pname.Pos, Type: ptype, Own: own})
-				if _, ok := p.accept(lexer.Punct, ","); !ok {
-					break
-				}
-			}
-		}
-		if _, err := p.expect(lexer.Punct, ")"); err != nil {
-			return nil, err
-		}
-		assoc := !recvClause
-		var ret ast.Type = ast.VoidType{}
-		retOwn := false
-		if _, ok := p.accept(lexer.Punct, ":"); ok {
-			_, retOwn = p.accept(lexer.Ident, "own")
-			t, err := p.parseType()
-			if err != nil {
-				return nil, err
-			}
-			ret = t
-		}
-		var body *ast.Block
-		if p.match(lexer.Punct, "{") {
-			b, err := p.parseFuncBody(ret)
-			if err != nil {
-				return nil, err
-			}
-			body = b
-		} else if _, err := p.expect(lexer.Punct, ";"); err != nil {
-			return nil, err
-		}
-		if body == nil && len(mtps) > 0 {
-			return nil, p.errorf(mkw.Pos, "trait method %q declares its own type parameters, so it must have a default body", mname.Text)
-		}
-		td.Methods = append(td.Methods, ast.TraitMethod{
-			P: mkw.Pos, Name: mname.Text, Params: params, Result: ret, ResultOwn: retOwn, Assoc: assoc, Body: body,
-			TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe, RecvClause: recvClause,
-		})
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, err
 	}
 	return td, nil
+}
+
+func (p *parser) parseTraitItem(td *ast.TraitDecl) error {
+	if p.match(lexer.Keyword, "type") {
+		p.advance()
+		if !p.match(lexer.Ident, "") {
+			return p.errorfCode(p.peek().Pos, "P001", "malformed associated type declaration: its name could not be read (a keyword such as `type` or `match` cannot be a name)")
+		}
+		atName := p.advance()
+		if _, err := p.expect(lexer.Punct, ";"); err != nil {
+			return err
+		}
+		td.AssocTypes = append(td.AssocTypes, atName.Text)
+		return nil
+	}
+	if p.match(lexer.Keyword, "const") {
+		ckw := p.advance()
+		cname, err := p.expect(lexer.Ident, "")
+		if err != nil {
+			return err
+		}
+		if _, err := p.expect(lexer.Punct, ":"); err != nil {
+			return err
+		}
+		ctype, err := p.parseType()
+		if err != nil {
+			return err
+		}
+		var body *ast.Block
+		if _, ok := p.accept(lexer.Punct, "="); ok {
+			val, err := p.parseExpr()
+			if err != nil {
+				return err
+			}
+			body = &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}
+		}
+		if _, err := p.expect(lexer.Punct, ";"); err != nil {
+			return err
+		}
+		td.Methods = append(td.Methods, ast.TraitMethod{P: ckw.Pos, Name: cname.Text, Result: ctype, Assoc: true, Const: true, Body: body})
+		return nil
+	}
+	if !p.functionHeadAt(p.i) {
+		p.unexpectedItem("a trait body")
+		return nil
+	}
+	isUnsafe := p.unsafeFunctionAt(p.i)
+	if isUnsafe {
+		p.advance()
+	}
+	mkw, err := p.expect(lexer.Keyword, "function")
+	if err != nil {
+		return err
+	}
+	var params []ast.Param
+	recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
+	if recvClause {
+		recv, err := p.parseItemReceiver()
+		if err != nil {
+			return err
+		}
+		params = append(params, recv)
+	}
+	mname, err := p.expect(lexer.Ident, "")
+	if err != nil {
+		return err
+	}
+	var mtps []string
+	var mbounds map[string][]string
+	var mbargs map[string][][]ast.Type
+	if p.match(lexer.Punct, "[") {
+		open := p.peek().Pos
+		mtps, mbounds, mbargs, err = p.parseTypeParamListWithArgs()
+		if err != nil {
+			return err
+		}
+		if err := p.refuseConstParams(open); err != nil {
+			return err
+		}
+	}
+	if _, err := p.expect(lexer.Punct, "("); err != nil {
+		return err
+	}
+	if !p.match(lexer.Punct, ")") {
+		for {
+			own := false
+			if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
+				p.advance()
+				own = true
+			}
+			pname, err := p.expect(lexer.Ident, "")
+			if err != nil {
+				return err
+			}
+			if _, err := p.expect(lexer.Punct, ":"); err != nil {
+				return err
+			}
+			ptype, err := p.parseType()
+			if err != nil {
+				return err
+			}
+			params = append(params, ast.Param{Name: pname.Text, NamePos: pname.Pos, Type: ptype, Own: own})
+			if _, ok := p.accept(lexer.Punct, ","); !ok {
+				break
+			}
+		}
+	}
+	if _, err := p.expect(lexer.Punct, ")"); err != nil {
+		return err
+	}
+	assoc := !recvClause
+	var ret ast.Type = ast.VoidType{}
+	retOwn := false
+	if _, ok := p.accept(lexer.Punct, ":"); ok {
+		_, retOwn = p.accept(lexer.Ident, "own")
+		t, err := p.parseType()
+		if err != nil {
+			return err
+		}
+		ret = t
+	}
+	var body *ast.Block
+	if p.match(lexer.Punct, "{") {
+		b, err := p.parseFuncBody(ret)
+		if err != nil {
+			return err
+		}
+		body = b
+	} else if _, err := p.expect(lexer.Punct, ";"); err != nil {
+		return err
+	}
+	if body == nil && len(mtps) > 0 {
+		p.errors = append(p.errors, p.errorf(mkw.Pos, "trait method %q declares its own type parameters, so it must have a default body", mname.Text))
+		return nil
+	}
+	td.Methods = append(td.Methods, ast.TraitMethod{
+		P: mkw.Pos, Name: mname.Text, Params: params, Result: ret, ResultOwn: retOwn, Assoc: assoc, Body: body,
+		TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe, RecvClause: recvClause,
+	})
+	return nil
 }
 
 func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
@@ -1049,136 +1191,157 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 	if _, ok := implType.(ast.SelfType); ok {
 		return nil, nil, p.errorf(typePos, "`impl … for Self` is not allowed; name a concrete type")
 	}
-	if _, err := p.expect(lexer.Punct, "{"); err != nil {
-		return nil, nil, err
-	}
 	id := &ast.ImplDecl{P: kw.Pos, Trait: trait, TraitPos: tnameTok.Pos, Type: implType, TypePos: typePos, TypeParams: implTypeParams, ConstParams: implConstParams, Bounds: implBounds, BoundArgs: implBoundArgs, TraitArgs: traitArgs}
+	if !p.bodyOpen() {
+		return id, nil, nil
+	}
 	var methods []*ast.FuncDecl
 	for !p.match(lexer.Punct, "}") && !p.match(lexer.EOF, "") {
-		if p.match(lexer.Keyword, "type") {
-			p.advance()
-			atName, err := p.expect(lexer.Ident, "")
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := p.expect(lexer.Punct, "="); err != nil {
-				return nil, nil, err
-			}
-			atType, err := p.parseType()
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := p.expect(lexer.Punct, ";"); err != nil {
-				return nil, nil, err
-			}
-			if id.AssocTypeBindings == nil {
-				id.AssocTypeBindings = map[string]ast.Type{}
-			}
-			if _, bound := id.AssocTypeBindings[atName.Text]; bound {
-				id.AssocTypeRebound = append(id.AssocTypeRebound, atName.Text)
-				continue
-			}
-			id.AssocTypeBindings[atName.Text] = ast.SubstSelf(atType, implType)
+		fn, err := p.parseImplItem(id)
+		if err != nil {
+			p.itemFault(err)
 			continue
 		}
-		hint := ast.InlineHintNone
-		if p.match(lexer.Punct, "@") {
-			at := p.peek()
-			attr, err := p.parseAttribute()
-			if err != nil {
-				return nil, nil, err
-			}
-			if attr.name != "inline" && attr.name != "noinline" {
-				return nil, nil, p.errorfCode(at.Pos, "P001", "an impl method takes only @inline or @noinline")
-			}
-			hint = attr.inlineHint
+		if fn != nil {
+			methods = append(methods, fn)
+			id.MethodNames = append(id.MethodNames, fn.Name)
 		}
-		var fn *ast.FuncDecl
-		if p.match(lexer.Keyword, "const") {
-			ckw := p.advance()
-			cname, err := p.expect(lexer.Ident, "")
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := p.expect(lexer.Punct, ":"); err != nil {
-				return nil, nil, err
-			}
-			ctype, err := p.parseType()
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := p.expect(lexer.Punct, "="); err != nil {
-				return nil, nil, err
-			}
-			val, err := p.parseExpr()
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := p.expect(lexer.Punct, ";"); err != nil {
-				return nil, nil, err
-			}
-			fn = &ast.FuncDecl{P: ckw.Pos, Name: cname.Text, ReturnType: ctype, AssocConst: true,
-				Body: &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}}
-		} else {
-			f, err := p.parseFunctionDecl(true)
-			if err != nil {
-				return nil, nil, err
-			}
-			fn = f
-		}
-		fn.InlineHint = hint
-		if len(fn.ConstParams) > 0 {
-			p.constParams = fn.ConstParams
-			return nil, nil, p.refuseConstParams(fn.NamePos)
-		}
-		if fn.Body == nil {
-			return nil, nil, p.errorf(fn.P,
-				"impl method %q has no body (only @import functions may omit a body)", fn.Name)
-		}
-		assoc := !fn.RecvClause
-		written := &ast.ImplSig{Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
-		for _, prm := range fn.Params {
-			written.Params = append(written.Params, prm.Type)
-		}
-		fn.ImplWritten = written
-		for i := range fn.Params {
-			fn.Params[i].Type = ast.SubstSelf(fn.Params[i].Type, implType)
-		}
-		fn.ReturnType = ast.SubstSelf(fn.ReturnType, implType)
-		fn.ImplTrait = trait
-		if assoc {
-			if owner, ok := ast.ReceiverTypeName(implType); ok {
-				fn.AssocType = owner
-			} else {
-				fn.AssocType = implType.String()
-			}
-		} else {
-			recv := fn.Params[0]
-			if recv.Type.String() != implType.String() {
-				return nil, nil, p.errorfCode(recv.NamePos, "P001",
-					"the receiver of impl method %q has type %s, not the type %s of its impl block: write the receiver type as Self", fn.Name, recv.Type, implType)
-			}
-			recv.Type = implType
-			fn.Receiver = &recv
-			fn.Params = fn.Params[1:]
-		}
-		if len(implTypeParams) > 0 {
-			if len(fn.TypeParams) > 0 {
-				return nil, nil, p.errorf(fn.P,
-					"impl method %q cannot declare its own type parameters inside a parametric `impl[…]` block", fn.Name)
-			}
-			fn.TypeParams = implTypeParams
-			fn.ConstParams = implConstParams
-			fn.Bounds = implBounds
-			fn.BoundArgs = implBoundArgs
-		}
-		methods = append(methods, fn)
-		id.MethodNames = append(id.MethodNames, fn.Name)
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, nil, err
 	}
 	return id, methods, nil
+}
+
+func (p *parser) parseImplItem(id *ast.ImplDecl) (*ast.FuncDecl, error) {
+	if p.match(lexer.Keyword, "type") {
+		p.advance()
+		if !p.match(lexer.Ident, "") {
+			return nil, p.errorfCode(p.peek().Pos, "P001", "malformed associated type binding: its name could not be read (a keyword such as `type` or `match` cannot be a name)")
+		}
+		atName := p.advance()
+		if _, err := p.expect(lexer.Punct, "="); err != nil {
+			return nil, err
+		}
+		atType, err := p.parseType()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.expect(lexer.Punct, ";"); err != nil {
+			return nil, err
+		}
+		if id.AssocTypeBindings == nil {
+			id.AssocTypeBindings = map[string]ast.Type{}
+		}
+		if _, bound := id.AssocTypeBindings[atName.Text]; bound {
+			id.AssocTypeRebound = append(id.AssocTypeRebound, atName.Text)
+			return nil, nil
+		}
+		id.AssocTypeBindings[atName.Text] = ast.SubstSelf(atType, id.Type)
+		return nil, nil
+	}
+	hint := ast.InlineHintNone
+	attributed := p.match(lexer.Punct, "@")
+	if attributed {
+		at := p.peek()
+		attr, err := p.parseAttribute()
+		if err != nil {
+			return nil, err
+		}
+		if attr.name == "inline" || attr.name == "noinline" {
+			hint = attr.inlineHint
+		} else {
+			p.errors = append(p.errors, p.errorfCode(at.Pos, "P001", "an impl method takes only @inline or @noinline"))
+		}
+	}
+	if !p.functionHeadAt(p.i) && (attributed || !p.match(lexer.Keyword, "const")) {
+		p.unexpectedItem("an impl body")
+		return nil, nil
+	}
+	var fn *ast.FuncDecl
+	if p.match(lexer.Keyword, "const") {
+		ckw := p.advance()
+		cname, err := p.expect(lexer.Ident, "")
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.expect(lexer.Punct, ":"); err != nil {
+			return nil, err
+		}
+		ctype, err := p.parseType()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.expect(lexer.Punct, "="); err != nil {
+			return nil, err
+		}
+		val, err := p.parseExpr()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.expect(lexer.Punct, ";"); err != nil {
+			return nil, err
+		}
+		fn = &ast.FuncDecl{P: ckw.Pos, Name: cname.Text, ReturnType: ctype, AssocConst: true,
+			Body: &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}}
+	} else {
+		f, err := p.parseFunctionDecl(true)
+		if err != nil {
+			return nil, err
+		}
+		fn = f
+	}
+	fn.InlineHint = hint
+	if len(fn.ConstParams) > 0 {
+		p.constParams = fn.ConstParams
+		p.errors = append(p.errors, p.refuseConstParams(fn.NamePos))
+		return nil, nil
+	}
+	if fn.Body == nil {
+		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
+			"impl method %q has no body (only @import functions may omit a body)", fn.Name))
+		return nil, nil
+	}
+	assoc := !fn.RecvClause
+	written := &ast.ImplSig{Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
+	for _, prm := range fn.Params {
+		written.Params = append(written.Params, prm.Type)
+	}
+	fn.ImplWritten = written
+	for i := range fn.Params {
+		fn.Params[i].Type = ast.SubstSelf(fn.Params[i].Type, id.Type)
+	}
+	fn.ReturnType = ast.SubstSelf(fn.ReturnType, id.Type)
+	fn.ImplTrait = id.Trait
+	if assoc {
+		if owner, ok := ast.ReceiverTypeName(id.Type); ok {
+			fn.AssocType = owner
+		} else {
+			fn.AssocType = id.Type.String()
+		}
+	} else {
+		recv := fn.Params[0]
+		if recv.Type.String() != id.Type.String() {
+			p.errors = append(p.errors, p.errorfCode(recv.NamePos, "P001",
+				"the receiver of impl method %q has type %s, not the type %s of its impl block: write the receiver type as Self", fn.Name, recv.Type, id.Type))
+			return nil, nil
+		}
+		recv.Type = id.Type
+		fn.Receiver = &recv
+		fn.Params = fn.Params[1:]
+	}
+	if len(id.TypeParams) > 0 {
+		if len(fn.TypeParams) > 0 {
+			p.errors = append(p.errors, p.errorf(fn.P,
+				"impl method %q cannot declare its own type parameters inside a parametric `impl[…]` block", fn.Name))
+			return nil, nil
+		}
+		fn.TypeParams = id.TypeParams
+		fn.ConstParams = id.ConstParams
+		fn.Bounds = id.Bounds
+		fn.BoundArgs = id.BoundArgs
+	}
+	return fn, nil
 }
 
 type declAttr struct {
@@ -1972,18 +2135,32 @@ func (p *parser) looksLikeReceiverClause() bool {
 	return ok
 }
 
+// nestedDefaultMessage refuses a default value on a parameter of a nested
+// function, which a call cannot use.
+func nestedDefaultMessage(fn, param string) string {
+	return fmt.Sprintf("nested function %q gives parameter %q a default value: declare a function with default values at the top level", fn, param)
+}
+
 func (p *parser) parseLocalFunction() (ast.Stmt, error) {
 	fn, err := p.parseFunction()
 	if err != nil {
 		return nil, err
 	}
-	if fn.Body == nil {
-		p.errors = append(p.errors, p.errorf(fn.P,
+	// A nested function reports one fault, the first that applies.
+	switch {
+	case fn.Body == nil:
+		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 			"function %q has no body (only @import functions may omit a body)", fn.Name))
-	}
-	if len(fn.TypeParams) > 0 {
+	case len(fn.TypeParams) > 0:
 		p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
 			"nested function %q declares type parameters: declare a generic function at the top level", fn.Name))
+	default:
+		for _, prm := range fn.Params {
+			if prm.Default != nil {
+				p.errors = append(p.errors, p.errorfCode(fn.P, "P001", "%s", nestedDefaultMessage(fn.Name, prm.Name)))
+				break
+			}
+		}
 	}
 	fn.IsLocal = true
 	return fn, nil
@@ -2144,7 +2321,7 @@ func (p *parser) parseEnumDecl() (*ast.EnumDecl, error) {
 					return nil, err
 				}
 				if len(variant.FieldNames) == 0 {
-					return nil, p.errorf(vname.Pos, "named-field variant %s must declare at least one field", vname.Text)
+					return nil, p.errorfCode(vname.Pos, "P001", "named-field variant %s must declare at least one field", vname.Text)
 				}
 			}
 			variants = append(variants, variant)
@@ -2536,7 +2713,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 		if p.match(lexer.Keyword, "use") {
 			if err := p.parseUse(block); err != nil {
 				p.errors = append(p.errors, err)
-				p.syncToStmt()
+				p.syncToStmt(before)
 				if p.i == before {
 					p.advance()
 				}
@@ -2555,7 +2732,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			s, err := p.parseLet(rest)
 			if err != nil {
 				p.errors = append(p.errors, err)
-				p.syncToStmt()
+				p.syncToStmt(before)
 				if p.i == before {
 					p.advance()
 				}
@@ -2599,7 +2776,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 		s, err := p.parseStmt()
 		if err != nil {
 			p.errors = append(p.errors, err)
-			p.syncToStmt()
+			p.syncToStmt(before)
 			if p.i == before {
 				p.advance()
 			}
@@ -3735,10 +3912,9 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
-			continue
+		if !p.armSep() {
+			break
 		}
-		break
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, err
@@ -3746,6 +3922,21 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 	m.Arms = flatStmtArms(raw)
 	p.accept(lexer.Punct, ";")
 	return m, nil
+}
+
+// armSep moves past the comma after a match arm and tells if another arm
+// follows. A token that can start a pattern is the next arm without its comma.
+// The missing comma is an error, and the arms continue.
+func (p *parser) armSep() bool {
+	if _, ok := p.accept(lexer.Punct, ","); ok {
+		return true
+	}
+	if t := p.peek(); t.Kind != lexer.Ident && !(t.Kind == lexer.Punct && t.Text == "(") && !p.atLiteralPattern() {
+		return false
+	}
+	_, err := p.expect(lexer.Punct, ",")
+	p.errors = append(p.errors, err)
+	return true
 }
 
 func flatStmtArms(raw []stmtRawArm) []*ast.MatchArm {
@@ -4342,10 +4533,9 @@ func (p *parser) parseMatchExpr() (ast.Expr, error) {
 			return nil, err
 		}
 		raw = append(raw, armRaw...)
-		if _, ok := p.accept(lexer.Punct, ","); ok {
-			continue
+		if !p.armSep() {
+			break
 		}
-		break
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
 		return nil, err
