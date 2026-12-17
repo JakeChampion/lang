@@ -1,0 +1,20 @@
+function main(): i32 {
+  let o = None;
+  match (o) {
+    Some(x) => {
+      match (x) {
+        Some(y) => {
+          print(y - 1);
+        },
+        _ => {}
+      }
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let r = match (o) { Some(x) => match (x) { Some(y) => y, _ => 0 }, _ => 1 };
+  let q = match (o) { Some(x) => match (x) { Some(y) => y +| y, _ => 2 }, _ => 3 };
+  print(r + q);
+  return 0;
+}

@@ -1,0 +1,16 @@
+// A Map and a Cell have methods and no fields. A use of a name that is not
+// a method lists the methods, as it does for a string. The list shows `iter`
+// for a Map, and no associated function such as `default`.
+
+import "core/map";
+
+function main(): i32 {
+  let m: Map[string, i32] = map_new(4);
+  m.nosuch();
+  let c: Cell[i32] = cell_new(1);
+  c.nosuch();
+  print(m.size);
+  let s = "a";
+  s.nosuch();
+  return 0;
+}

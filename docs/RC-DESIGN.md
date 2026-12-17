@@ -841,9 +841,10 @@ took to settle, and any failure or opaque callee. A runtime unit's gate prints i
 
 `FERN_RC_CERTIFY=mutate` adds three mutants of each function that passes: its
 middle release deleted, its middle retain deleted, and its middle release
-done twice. A mutant skips a retain or a release of a literal, because it
-does nothing. A finding refutes a mutant. A mutant that leaves more values
-unproved is weakened, and a mutant that passes is missed.
+done twice. The IR has no retain or release of a literal (`literal_counts`
+in `compiler/ssa.fern`), so no mutant changes one. A finding refutes a
+mutant. A mutant that leaves more values unproved is weakened, and a mutant
+that passes is missed.
 
 The Perf lane pins
 the unproved values and the mutant

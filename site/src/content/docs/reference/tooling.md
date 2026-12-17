@@ -62,6 +62,7 @@ to compile with E066 instead of failing at run time.
 | `-backtrace` | on | Print a frame-pointer backtrace under a fatal abort's cause line. `-backtrace=false` leaves the walk out of the binary. |
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
+| `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
 | `-embed DIR` | none | Compile the files under `DIR` into the binary; see [Assets](#embedding-assets). |
 | `-shared` | off | Emit a shared object (`.so`) instead of an executable; with `-export f,g` naming the functions to export. |
 | `-emit` | target's own | `asm` stops at the generated assembly (GAS on the native targets, WAT on wasm). On wasm, `core-module` gives a raw core module and `command-module` a WASI preview-1 command module. |

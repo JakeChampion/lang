@@ -1,0 +1,34 @@
+// The elements of an array literal are a join, as the branches of an `if`
+// are. An integer literal local reads as a float where another element has a
+// float there. The local stays an integer, and the other parts stay open.
+function main(): void {
+  let v = 5;
+  let a = [Some(v), Some(0.5)];
+  match (a[0]) {
+    Some(x) => {
+      print(x / 2.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let w = 7;
+  let q = 3;
+  let b = [(w, q), (2.5, 2)];
+  let n: u8 = q;
+  print(b[0].0 / 2.0);
+  print(n);
+  let c = [Some(v + 1), Some(0.5)];
+  match (c[0]) {
+    Some(x) => {
+      print(x / 4.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let d: (f64, i32)[] = [(w, 1), (0.5, 2)];
+  print(d[0].0 / 4.0);
+  let k: i32 = v + w;
+  print(k);
+}

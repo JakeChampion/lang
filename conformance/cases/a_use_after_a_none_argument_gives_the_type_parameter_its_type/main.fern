@@ -1,0 +1,44 @@
+// `None` gives no type parameter its type. A later use at a known type does.
+
+import "std/option";
+
+struct Pair[A, B] { a: Option[A], b: B }
+struct Box[A] { a: Option[A] }
+enum Op[T] { Nil, Has(T) }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (p: Box[A]) take(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (o: Op[T]) or(d: T): T {
+  return match (o) { Op.Has(x) => x, Op.Nil => d };
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let p = Pair { a: None, b: 2 };
+  let r = p.first(None);
+  let s = p.first(Some(7));
+  print(r.is_some());
+  print(s.unwrap_or(0));
+  let x = Box { a: None };
+  let y = x.take(None);
+  let z: Option[string] = x.take(Some("z"));
+  print(y.is_some());
+  print(z.unwrap_or(""));
+  let o = Op.Nil;
+  let u = o.or(None);
+  let v: Option[u8] = o.or(Some(3));
+  print(u.is_some());
+  print(v.unwrap_or(0));
+  let w: Option[i64] = id(None);
+  print(w.is_some());
+  return 0;
+}

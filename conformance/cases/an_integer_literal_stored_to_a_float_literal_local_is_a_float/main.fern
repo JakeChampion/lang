@@ -1,0 +1,33 @@
+// An integer literal stored to a float literal local is a float. A generic
+// call that only literals bind takes the type of the local. The local takes
+// the type of its first typed use, and an f32 shows it as a third that is
+// not the f64 one.
+function idt[T](t: T): T {
+  return t;
+}
+
+function main(): i32 {
+  let a = [1.5];
+  a = [2];
+  print((a[0] / 3.0).to_string());
+  let b = 1.5;
+  b = idt(2);
+  print((b / 3.0).to_string());
+  let c = [1.5];
+  c = idt([2]);
+  print((c[0] / 3.0).to_string());
+  let d = [1.5];
+  d = idt([2]);
+  let e: f32[] = d;
+  print(((e[0] / 3.0) as f64).to_string());
+  let t = (1.5, 2);
+  t = (2, 3);
+  let u: (f32, u8) = t;
+  print(((u.0 / 3.0) as f64).to_string());
+  let o = Some(1.5);
+  o = idt(Some(2));
+  let p: Option[f32] = o;
+  let q = match (p) { Some(v) => (v / 3.0) as f64, None => 0.0 };
+  print(q.to_string());
+  return 0;
+}

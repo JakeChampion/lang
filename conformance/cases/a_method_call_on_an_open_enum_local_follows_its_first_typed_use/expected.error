@@ -1,0 +1,4 @@
+main.fern:28:16: error[E038]: argument 1 to "left": expected string, got i32
+main.fern:31:17: error[E038]: argument 1 to "oleft": expected string, got i32
+main.fern:33:23: error[E040]: could not infer type parameter A for Op2.oright — supply it explicitly at the call site (e.g. .oright[i32](...)) or annotate the binding
+main.fern:35:22: error[E040]: could not infer type parameter A for Two.right — supply it explicitly at the call site (e.g. .right[i32](...)) or annotate the binding

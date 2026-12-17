@@ -1,0 +1,26 @@
+// The label of a value at a destination gives each literal part the type of
+// the destination at its place.
+
+enum Two[A, B] {
+  Nil,
+  Has(Option[A], B),
+}
+
+function take(t: Two[i64, u8]): i32 {
+  return 0;
+}
+
+function give(): Two[i64, u8] {
+  return Two.Has(Some("s"), 4);
+}
+
+function main(): i32 {
+  let n: i64 = 5;
+  let o: Two[i64, u8] = Two.Has(Some(n), 3);
+  o = Two.Has(Some("s"), 4);
+  let x = take(Two.Has(Some(true), 4));
+  let p: (string, u8) = (1, 2);
+  let q: Result[(string, u8), string] = Ok((1, 2));
+  let r: ((string, u8), i64) = ((1, 2), 3);
+  return 0;
+}

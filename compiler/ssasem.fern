@@ -1329,7 +1329,7 @@ pub function retained_column(elem: typeinfo.Type): boolean {
 }
 
 function narrow_column(t: typeinfo.Type): boolean {
-  return semtypes.is_never(t) || is_i32(t) || is_char(t) || is_u8(t) || is_u32(t) || is_bool(t) || is_usize(t);
+  return semtypes.is_never(t) || is_bool(t) || is_char(t) || is_integer(t) && !is_wide(t);
 }
 
 // A Reader, a Writer and a Dir are descriptor numbers.

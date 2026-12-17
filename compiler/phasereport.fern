@@ -1,0 +1,191 @@
+// The table of -phase-report: one row on stderr for each phase of a compile.
+import "./util";
+import "std/clock";
+
+// The readings at the start of the compile and at the end of the last phase.
+// A CPU reading is -1 where /proc/self/stat cannot be read. `lines` counts
+// the source lines of the modules that the compile loads.
+pub struct Clock { on: boolean, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
+
+pub function off(): Clock {
+  return Clock { on: false, start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 };
+}
+
+// Prints the header and starts the first phase.
+pub function start(on: boolean): Clock {
+  if (!on) {
+    return off();
+  }
+  eprint(header());
+  let ns = clock.monotonic_nanos();
+  let ticks = cpu_ticks();
+  let bytes = __heap_bump_bytes();
+  return Clock { on: true, start_ns: ns, start_ticks: ticks, start_bytes: bytes, ns: ns, ticks: ticks, bytes: bytes, lines: 0 };
+}
+
+// Prints the row of the phase that ends now, and starts the next phase.
+pub function mark(c: Clock, phase: string): Clock {
+  if (!c.on) {
+    return c;
+  }
+  let ns = clock.monotonic_nanos();
+  let ticks = cpu_ticks();
+  let bytes = __heap_bump_bytes();
+  eprint(row(phase, ns - c.ns, ticks_between(c.ticks, ticks), peak_rss_kb(), bytes - c.bytes));
+  return Clock { ...c, ns: ns, ticks: ticks, bytes: bytes };
+}
+
+pub function with_sources(c: Clock, srcs: string[]): Clock {
+  if (!c.on) {
+    return c;
+  }
+  let n: i64 = 0;
+  for src in srcs {
+    for i in 0..src.len() {
+      n += util.bool_i32(src[i] == b'\n') as i64;
+    }
+    n += util.bool_i32(src.len() > 0 && src[src.len() - 1] != b'\n') as i64;
+  }
+  return Clock { ...c, lines: n };
+}
+
+// Prints the row of the last phase, the row of the whole compile, and the
+// rates of the whole compile.
+pub function finish(c: Clock, phase: string): void {
+  if (!c.on) {
+    return;
+  }
+  let d = mark(c, phase);
+  let peak = peak_rss_kb();
+  eprint(row("total", d.ns - d.start_ns, ticks_between(d.start_ticks, d.ticks), peak, d.bytes - d.start_bytes));
+  eprint(rates(d.lines, d.ns - d.start_ns, peak));
+}
+
+// The source lines, the lines for each second of wall time, and the MB of
+// peak RSS for each 1000 lines.
+function rates(lines: i64, wall_ns: i64, peak_kb: i64): string {
+  let per_s = "-";
+  if (wall_ns > 0) {
+    per_s = util.i64_to_string(lines * 1000000000 / wall_ns);
+  }
+  let per_kline = "-";
+  if (peak_kb >= 0 && lines > 0) {
+    per_kline = tenths(peak_kb * 10000 / (1024 * lines));
+  }
+  return "lines " + util.i64_to_string(lines) + "  lines_per_s " + per_s + "  peak_rss_mb_per_kline " + per_kline;
+}
+
+function header(): string {
+  return pad_right("phase", 10) + pad_left("wall_ms", 10) + pad_left("cpu_ms", 10) + pad_left("peak_rss_mb", 13) + pad_left("heap_mb", 10);
+}
+
+// `peak_kb` and `ticks` are -1 when they are not known. The heap column is
+// the growth of the arena, which a reuse of a freed block does not move.
+function row(phase: string, wall_ns: i64, ticks: i64, peak_kb: i64, heap_bytes: i64): string {
+  let cpu = "-";
+  if (ticks >= 0) {
+    cpu = util.i64_to_string(ticks * 10);
+  }
+  let peak = "-";
+  if (peak_kb >= 0) {
+    peak = tenths(peak_kb * 10 / 1024);
+  }
+  return pad_right(phase, 10) + pad_left(tenths(wall_ns / 100000), 10) + pad_left(cpu, 10) + pad_left(peak, 13) + pad_left(tenths(heap_bytes * 10 / 1048576), 10);
+}
+
+function ticks_between(from: i64, to: i64): i64 {
+  if (from < 0 || to < 0) {
+    return -1;
+  }
+  return to - from;
+}
+
+function cpu_ticks(): i64 {
+  match (read_file("/proc/self/stat")) {
+    Ok(stat) => {
+      return stat_ticks(stat);
+    },
+    Err(_) => {
+      return -1;
+    }
+  }
+}
+
+function peak_rss_kb(): i64 {
+  match (read_file("/proc/self/status")) {
+    Ok(status) => {
+      return status_peak_kb(status);
+    },
+    Err(_) => {
+      return -1;
+    }
+  }
+}
+
+// The user and system time in fields 14 and 15 of /proc/self/stat, in ticks
+// of 1/100 s. The command name in field 2 can hold a space or a parenthesis,
+// so the count starts after the last `)`.
+function stat_ticks(stat: string): i64 {
+  let close = -1;
+  for i in 0..stat.len() {
+    if (stat[i] == b')') {
+      close = i;
+    }
+  }
+  if (close < 0 || close + 2 > stat.len()) {
+    return -1;
+  }
+  // The fields from field 3 on, with one space between two fields.
+  let fields = slice_unchecked(stat, close + 2, stat.len()).split(" ");
+  if (fields.len() < 13) {
+    return -1;
+  }
+  let utime = number_at(fields[11]);
+  let stime = number_at(fields[12]);
+  if (utime < 0 || stime < 0) {
+    return -1;
+  }
+  return utime + stime;
+}
+
+// The VmHWM line of /proc/self/status, in kB.
+function status_peak_kb(status: string): i64 {
+  let at = util.index_of_sub(status, "VmHWM:");
+  if (at < 0) {
+    return -1;
+  }
+  let line = slice_unchecked(status, at + 6, status.len()).split("\n")[0];
+  return number_at(line.trim());
+}
+
+// The decimal number at the start of `text`, or -1 when no digit is there.
+function number_at(text: string): i64 {
+  if (text.len() == 0 || text[0] < b'0' || text[0] > b'9') {
+    return -1;
+  }
+  return util.digits_to_i64(text);
+}
+
+// `n` tenths as a decimal with one digit after the point.
+function tenths(n: i64): string {
+  if (n < 0) {
+    return "-" + tenths(-n);
+  }
+  return util.i64_to_string(n / 10) + "." + util.i64_to_string(n % 10);
+}
+
+function pad_left(s: string, width: i32): string {
+  let out = s;
+  while (out.len() < width) {
+    out = " " + out;
+  }
+  return out;
+}
+
+function pad_right(s: string, width: i32): string {
+  let out = s;
+  while (out.len() < width) {
+    out += " ";
+  }
+  return out;
+}
