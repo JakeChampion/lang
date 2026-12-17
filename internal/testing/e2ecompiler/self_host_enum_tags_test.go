@@ -32,6 +32,17 @@ func TestSelfHostEnumTagsContiguous(t *testing.T) {
 		"rebased order: []\n" +
 		"unrebased order: [the tags of E$A and the shapes before it are not consecutive after the lowering]\n" +
 		"kept: X E$A E$B\n" +
+		"union: M1 M2 M3 Y Z\n" +
+		"union kept: Y M1 M2\n" +
+		"union missing: M1 Y M2 Z M3\n" +
+		"union shared: M1 M2 Y Z M3\n" +
+		"union owned name: E$M1 X M1 M2 Y\n" +
+		"union generic: M1 Y M2 Z M3\n" +
+		"M1 -> 0\n" +
+		"M2 -> 1\n" +
+		"M3 -> 2\n" +
+		"Y -> 3\n" +
+		"Z -> 4\n" +
 		"builtin gap: (none)\n"
 
 	cmd := exec.Command(bin)

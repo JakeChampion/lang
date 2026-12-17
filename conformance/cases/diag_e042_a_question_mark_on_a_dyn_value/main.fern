@@ -1,0 +1,17 @@
+trait Shape {
+  function (self: Self) area(): i32;
+}
+
+struct Square { side: i32 }
+
+impl Shape for Square {
+  function (self: Square) area(): i32 {
+    return self.side * self.side;
+  }
+}
+
+function main(): i32 {
+  let s: dyn Shape = Square { side: 2 };
+  let t = s?;
+  return 0;
+}
