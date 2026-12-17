@@ -281,6 +281,9 @@ Mac comes first, because CI can test it today.
    invite, the app ends the connection before the pairing is complete.
    When the link to the host ends in the middle of a session, the app
    connects again, six times at most (`examples/remote/android/again.fern`).
+   The host for Linux can keep the keys of its clients in a file
+   (`examples/remote/clients.fern`), so the app needs no new pairing after
+   that host starts again.
    The emulator lane checks the three starts and a host that stops and
    starts again. No run on a phone is on record.
 3. **Android input** (M4 client half). `examples/remote/android/input.fern`
