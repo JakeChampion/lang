@@ -1,0 +1,43 @@
+// A method chain on an open generic call is an element of an array literal.
+// The typed element beside it gives the chain its type. The names of the type
+// parameters of the functions do not change the result.
+
+struct El[M] {
+  kids: El[M][],
+  tag: string,
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function text[K](tag: string): El[K] {
+  return El { kids: [], tag: tag, tap: None };
+}
+
+function row[M](kids: El[M][]): El[M] {
+  return El { kids: kids, tag: "row", tap: None };
+}
+
+function column[N](kids: El[N][]): El[N] {
+  return El { kids: kids, tag: "column", tap: None };
+}
+
+function (e: El[M]) wide(): El[M] {
+  return El { kids: e.kids, tag: e.tag + "!", tap: e.tap };
+}
+
+function (e: El[M]) sized(n: i32): El[M] {
+  return El { kids: e.kids, tag: e.tag + n.to_string(), tap: e.tap };
+}
+
+function main(): i32 {
+  let cover: El[Msg] = El { kids: [], tag: "cover", tap: Some(Msg.A) };
+  let card = row([cover, column([text("a").sized(15), text("b").sized(13)]).wide(), cover]);
+  let first = row([column([text("c")]).wide().wide(), cover]);
+  print(card.kids[1].tag + " " + card.kids[1].kids[0].tag + " " + card.kids[1].kids[1].tag);
+  print(first.kids[0].tag + " " + first.kids[0].kids[0].tag);
+  return 0;
+}

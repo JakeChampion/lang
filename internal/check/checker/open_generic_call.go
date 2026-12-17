@@ -441,26 +441,16 @@ func (c *checker) openCallNominal(e ast.Expr) string {
 	}
 	name, args, _ := nominalParts(fn.ReturnType)
 	for _, a := range args {
-		if p, ok := a.(ast.ParamType); ok && !funcParamsMention(fn, p.Name) {
+		if p, ok := a.(ast.ParamType); ok && !c.argumentBinds(call, fn, p.Name) {
 			return name
 		}
 	}
 	return ""
 }
 
-func funcParamsMention(fn *ast.FuncDecl, tp string) bool {
-	for _, p := range fn.Params {
-		if typeMentionsParam(p.Type, tp) {
-			return true
-		}
-	}
-	return false
-}
-
 // leavesTypeParamOpen reports a call of a generic function that its own
 // arguments cannot settle: a type parameter that no bound names and no
-// argument binds. An empty array literal, or a call that leaves a type
-// parameter open itself, binds nothing.
+// argument binds.
 func (c *checker) leavesTypeParamOpen(call *ast.Call) bool {
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
@@ -485,19 +475,24 @@ func (c *checker) argumentBinds(call *ast.Call, fn *ast.FuncDecl, tp string) boo
 		if i >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
 			continue
 		}
-		switch a := call.Args[i].(type) {
-		case *ast.ArrayLit:
-			if len(a.Elems) == 0 {
-				continue
-			}
-		case *ast.Call:
-			if c.leavesTypeParamOpen(a) {
-				continue
-			}
+		if c.bindsTypeParam(call.Args[i]) {
+			return true
 		}
-		return true
 	}
 	return false
+}
+
+// bindsTypeParam reports a value that has a type to bind a type parameter. A
+// call that leaves a type parameter open binds nothing. An array literal binds
+// nothing when no element does.
+func (c *checker) bindsTypeParam(e ast.Expr) bool {
+	switch a := e.(type) {
+	case *ast.ArrayLit:
+		return slices.ContainsFunc(a.Elems, c.bindsTypeParam)
+	case *ast.Call:
+		return !c.leavesTypeParamOpen(a) && c.openCallNominal(a) == ""
+	}
+	return true
 }
 
 // boundsMention reports a bound of fn whose type arguments name tp.
