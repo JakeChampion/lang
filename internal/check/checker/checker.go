@@ -15732,12 +15732,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		c.expectedType = nil
 		c.elemHint = nil
+		refused := new(bool)
 		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil || c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil) {
 			decl := s.lookupVarDecl(id.Name)
 			c.linkLitNestedParts(decl, n.Value, n.P)
 			// A typed part of the value is the first typed use of a literal part.
 			c.fixLitParts(decl, rt, n.P)
-			c.settleLitStore(decl, n.Value, rt)
+			c.settleLitStore(decl, n.Value, refused)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
@@ -15787,6 +15788,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			msg := fmt.Sprintf("%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
 			if !c.passOverOpenStore(n.Target, lt, rt, n.P, msg, s) {
+				*refused = true
 				c.errfCode(n.P, "E003", "%s", msg)
 			}
 		}
