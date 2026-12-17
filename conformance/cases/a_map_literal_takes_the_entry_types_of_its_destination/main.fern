@@ -1,0 +1,28 @@
+import "core/map";
+import "std/option";
+
+struct Holder { m: Map[i64, i64] }
+
+function wide(): Map[i64, i64] {
+  return Map { 1: 2, 3: 4294967296 };
+}
+
+function third(m: Map[i64, i64]): i64 {
+  return m.get(3).unwrap_or(0);
+}
+
+function main(): i32 {
+  let m: Map[i64, i64] = Map { 1: 2, 3: 4294967296, 5: 6 };
+  print(m.get(3).unwrap_or(0));
+  m = Map { 7: 1, 3: 17179869184 };
+  print(m.get(3).unwrap_or(0));
+  print(wide().get(3).unwrap_or(0));
+  print(third(Map { 1: 2, 3: 8589934592 }));
+  let h = Holder { m: Map { 1: 2, 3: 34359738368 } };
+  print(h.m.get(3).unwrap_or(0));
+  let n: Map[string, u8] = Map { "a": 1, "b": 255 };
+  print(n.get("b").unwrap_or(0));
+  let f: Map[i64, f64] = Map { 1: 2, 3: 4.5 };
+  print(f.get(3).unwrap_or(0.0));
+  return 0;
+}

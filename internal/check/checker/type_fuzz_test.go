@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The type fuzz of #20525 found these programs. The self-hosted checker
+// The type fuzz of #20525 and #20529 found these programs. The self-hosted checker
 // gives the same findings.
 func TestTypeFuzzFindings(t *testing.T) {
 	for _, tc := range []struct {
@@ -24,6 +24,8 @@ func TestTypeFuzzFindings(t *testing.T) {
 		{`function main(): i32 { let y = 2.0 * 7; return 0; }`,
 			`operator "*" requires float, got i32`},
 		{`function main(): i32 { let x = 1.5; let y = x / 4294967296; let z = 4294967296 * x; return 0; }`, ""},
+		{`enum M { T(str), U }
+function main(): i32 { let t: string = "a" + "b"; let m = M.T(t); return 0; }`, ""},
 	} {
 		err := checkSource(t, tc.src)
 		if tc.want == "" {

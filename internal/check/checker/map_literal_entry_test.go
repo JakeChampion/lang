@@ -27,6 +27,18 @@ struct Q { y: i32 }
 function main(): i32 { let m = Map { 1: P { x: 1 }, 2: Q { y: 2 } }; return 0; }`,
 			"map value type Q, expected P",
 		},
+		{
+			"later value wider than the first",
+			`import "core/map";
+function main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; return m.len(); }`,
+			"literal 4294967296 does not fit in i32",
+		},
+		{
+			"value past its annotation",
+			`import "core/map";
+function main(): i32 { let m: Map[string, u8] = Map { "a": 1, "b": 300 }; return m.len(); }`,
+			"literal 300 does not fit in u8",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkModuleSource(t, tc.src)
@@ -46,6 +58,12 @@ function main(): i32 { let m = Map { 1: "a", 2: "b" }; return m.len(); }`,
 function main(): i32 { let m: Map[i64, i32] = Map { 1 as i64: 10, 2 as i64: 20 }; return m.len(); }`,
 		`import "core/map";
 function main(): i32 { let m = Map { "a": 1, "b": 2 }; return m.len(); }`,
+		`import "core/map";
+function main(): i32 { let m = Map { 4294967296: 2, 3: 4 }; return m.len(); }`,
+		`import "core/map";
+function main(): i32 { let m: Map[i64, f64] = Map { 1: 2.0, 3: 4 }; return m.len(); }`,
+		`import "core/map";
+function main(): i32 { let m: Map[i64, i64] = Map { 1: 2, 3: 4294967296 }; return m.len(); }`,
 	} {
 		if err := checkModuleSource(t, src); err != nil {
 			t.Errorf("expected a clean check for:\n%s\ngot: %v", src, err)
