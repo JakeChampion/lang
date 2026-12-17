@@ -5370,6 +5370,10 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     for k in 0..sig.param_type_names.len() {
       if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k]) == tier && !walk.refused(k) && !binds_nothing(c.args[k], s)) {
         let kt = check_expr(c.args[k], s);
+        // An open value binds no type parameter, as in arg_bindings.
+        if (open_value(kt)) {
+          continue;
+        }
         if (elemless_array(kt)) {
           if (!has_empty) {
             empty = kt;

@@ -1,0 +1,19 @@
+// A literal beside a generic call on the open payload of None does not settle
+// the call, in a match value and in an if value.
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let o = None;
+  let c = true;
+  let r = match (o) { Some(x) => id(x), _ => 1 };
+  let s = match (o) { Some(x) => id(x + 1), _ => 1 };
+  match (o) {
+    Some(x) => {
+      let w = if (c) { id(x) } else { 1 };
+    },
+    _ => {}
+  }
+  return 0;
+}

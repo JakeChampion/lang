@@ -1,0 +1,25 @@
+// A typed value beside a generic call on the open payload of None settles the
+// call, in a match value and in an if value.
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let o = None;
+  let c = true;
+  let k: i64 = 7;
+  let r = match (o) { Some(x) => id(x), _ => k };
+  print(r);
+  let s = match (o) { Some(x) => id(x - 1), _ => k + 1 };
+  print(s);
+  match (o) {
+    Some(x) => {
+      let w = if (c) { id(x) } else { k };
+      print(w);
+    },
+    _ => {}
+  }
+  let v = if (c) { k + 2 } else { match (o) { Some(x) => id(x), _ => k } };
+  print(v);
+  return 0;
+}
