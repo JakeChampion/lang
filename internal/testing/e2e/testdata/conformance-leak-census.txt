@@ -119,6 +119,7 @@ a_method_call_on_a_literal_receiver_keeps_its_own_type_arguments 0
 a_method_call_on_a_literal_struct_local_follows_its_use 0
 a_method_call_on_a_named_field_variant_literal       0
 a_method_chain_on_an_open_call_takes_the_type_of_a_typed_sibling 0
+a_method_chain_on_an_open_call_takes_the_type_of_the_join 0
 a_method_receiver_names_a_caller_type_parameter      0
 a_method_receiver_nests_a_type_parameter             0
 a_method_result_takes_no_loan_of_its_owned_argument  0
