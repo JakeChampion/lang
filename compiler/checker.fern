@@ -165,10 +165,10 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
 }
 
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
-  if (is_float(lt) && (!is_poly_float(lt) || float_place_tree(b.left)) && (unsettled_int_literal(b.right) || !is_poly_float(lt) && lit_read_number_side(b.right, s))) {
+  if (is_float(lt) && (!is_poly_float(lt) || float_place_tree(b.left)) && (ast.is_unsettled_int_literal(b.right) || !is_poly_float(lt) && lit_read_number_side(b.right, s))) {
     return (lt, lt);
   }
-  if (is_float(rt) && (!is_poly_float(rt) || float_place_tree(b.right)) && (unsettled_int_literal(b.left) || !is_poly_float(rt) && lit_read_number_side(b.left, s))) {
+  if (is_float(rt) && (!is_poly_float(rt) || float_place_tree(b.right)) && (ast.is_unsettled_int_literal(b.left) || !is_poly_float(rt) && lit_read_number_side(b.left, s))) {
     return (rt, rt);
   }
   return (lt, rt);
