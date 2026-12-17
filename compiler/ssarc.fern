@@ -543,7 +543,7 @@ function bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.Step, ins:
       if (bracketable(f.values[v]) && !handed && ssaunits.grows_buffer(grows, ins.str, i) && util.index_of_i32(out.arrays, v) < 0) {
         out = Held { ...out, arrays: out.arrays.append(v) };
       }
-      if (handed && step.hand_fields[i] >= 0) {
+      if (handed && step.hand_fields[i] >= 0 && ssaunits.grows_handed(grows, ins.str, i, f.values[v])) {
         out = Held { ...out, gated: out.gated.append(v), gated_roots: out.gated_roots.append(step.hand_roots[i]) };
       }
       if (record_bracketable(f.values[v])) {

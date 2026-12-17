@@ -452,7 +452,11 @@ reads (`units_of`):
   brackets the call (`ssarc.bracket_take` / `bracket_give`): it takes the
   buffer's unit before the call and gives it back after, so the callee's
   append finds a unique buffer. A caller whose read ends at the call hands the
-  buffer unbracketed (`Step.hand_roots`). A view of the buffer in another
+  buffer unbracketed (`Step.hand_roots`). A caller can hand on a field of a
+  borrowed parameter. Then, if the parameter is shared, the caller brackets
+  the field. It does this only where the callee has a grow row at that
+  position (`ssaunits.grows_handed`). A callee that only reads the field
+  cannot write a shared buffer. A view of the buffer in another
   argument of the same call reads the buffer during the call, so that call
   brackets it (`ssaunits.lends_view_of`, `view_beside_its_array_in_a_call`). The table is a fixpoint over the
   module. A call through a function value or a dyn receiver names no body:
