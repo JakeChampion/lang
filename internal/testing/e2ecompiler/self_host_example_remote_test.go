@@ -3,6 +3,7 @@ package e2ecompiler
 import (
 	"bufio"
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,6 +118,8 @@ func TestSelfHostExampleRemoteDiscovery(t *testing.T) {
 // remoteHost is a running `remote_host` process.
 type remoteHost struct {
 	port, public string
+	// kill stops the host in the middle of a session.
+	kill func()
 	// log waits for the host to stop and gives the rest of its output.
 	log func() string
 }
@@ -144,6 +147,10 @@ func startRemoteHost(t *testing.T, cli *selfHostCLI, hostBin string, args ...str
 		return strings.TrimPrefix(lines.Text(), name+" ")
 	}
 	h := remoteHost{port: field("listening"), public: field("key")}
+	h.kill = func() {
+		_ = host.Process.Kill()
+		_ = host.Wait()
+	}
 	h.log = func() string {
 		var rest []string
 		done := make(chan error, 1)
@@ -215,8 +222,10 @@ func TestSelfHostExampleRemoteProcesses(t *testing.T) {
 }
 
 // TestSelfHostExampleRemoteKeptClients runs a host that keeps the keys of
-// its clients in a file. A host that starts again with the file accepts the
-// kept key of a client. A host that starts with no file refuses it.
+// its clients in a file. The host writes the key of a client while the
+// session of the pairing is open, so a host that stops in that session has
+// the key when it starts again. A host that starts with no file refuses the
+// key.
 func TestSelfHostExampleRemoteKeptClients(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	hostBin, viewBin := remoteBinary(t, cli, "remote_host"), remoteBinary(t, cli, "remote_view")
@@ -224,12 +233,23 @@ func TestSelfHostExampleRemoteKeptClients(t *testing.T) {
 	kept := filepath.Join(t.TempDir(), "clients")
 
 	first := startRemoteHost(t, cli, hostBin, "127.0.0.1", "0", hostKey, secret, "1", "", "0", kept)
-	if stdout, stderr, code := remoteView(cli, viewBin, first.port, clientKey, "pair", secret, "4"); code != 0 || !strings.Contains(stdout, "shown 4") {
-		t.Fatalf("pairing: exit %d\n%s%s", code, stdout, stderr)
+	long := runX86_64Bin(cli.runner, viewBin, "127.0.0.1", first.port, clientKey, "pair", secret, "100000")
+	if err := long.Start(); err != nil {
+		t.Fatal(err)
 	}
-	if log := first.log(); strings.Count(log, "paired ") != 1 {
-		t.Fatalf("the first host did not record one pairing:\n%s", log)
+	t.Cleanup(func() {
+		_ = long.Process.Kill()
+		_ = long.Wait()
+	})
+	written := false
+	for deadline := time.Now().Add(30 * time.Second); !written && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		bytes, err := os.ReadFile(kept)
+		written = err == nil && len(bytes) == 32
 	}
+	if !written {
+		t.Fatal("the host did not write the key of the client while the session of the pairing was open")
+	}
+	first.kill()
 
 	second := startRemoteHost(t, cli, hostBin, "127.0.0.1", "0", hostKey, secret, "1", "", "0", kept)
 	if stdout, stderr, code := remoteView(cli, viewBin, second.port, clientKey, "known", second.public, "4"); code != 0 || !strings.Contains(stdout, "shown 4") {
