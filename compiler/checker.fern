@@ -46205,8 +46205,6 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
   return VbStore { t: t, e: none };
 }
 
-// vb_tuple_elems is the parts of a tuple value e: the elements of a tuple
-// literal, or the fields of a local that e reads.
 // vb_payload_elems is the payload of e at each of the n type arguments of
 // the enum owner, when e is a constructor call. A part with no payload is an
 // unknown expression.
@@ -46230,6 +46228,8 @@ function vb_payload_elems(e: ast.Expr, owner: string, n: i32, s: Scope): ast.Exp
   return out;
 }
 
+// vb_tuple_elems is the parts of a tuple value e: the elements of a tuple
+// literal, or the fields of a local that e reads.
 function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   if let ast.ExprTuple(t) = e {
     if (t.elements.len() == n) {
@@ -53217,8 +53217,6 @@ function lit_type_has_float(t: typeinfo.Type): boolean {
   return false;
 }
 
-// lit_float_leaves reads each value of body as a float where want makes it
-// one, before a place demand settles a local that two values read.
 // lit_float_call_tails gives the settled float type want to each branch
 // value of a value block that holds a generic call, such as `id(2.5) * 2.0`.
 function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -53251,6 +53249,8 @@ function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, s
   return st;
 }
 
+// lit_float_leaves reads each value of body as a float where want makes it
+// one, before a place demand settles a local that two values read.
 function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (body.len() == 0) {
     return st;
