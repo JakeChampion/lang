@@ -2814,8 +2814,23 @@ pub function instance_name(key: string, b: Binding, vars: string[]): string {
   return out;
 }
 
+// The variables that name an instance of c: those of its types, then each
+// other variable that b binds, such as a type argument written at the call.
+pub function instance_variables(c: Contract, b: Binding): string[] {
+  let out = contract_variables(c);
+  for name in b.names {
+    if (!util.has_str(out, name)) {
+      out = out.append(name);
+    }
+  }
+  return out;
+}
+
 pub function instantiate_contract(c: Contract, b: Binding, vars: string[]): Contract {
-  let name = instance_name(c.name, b, vars);
+  return instantiate_named(c, b, instance_name(c.name, b, vars));
+}
+
+pub function instantiate_named(c: Contract, b: Binding, name: string): Contract {
   let params: typeinfo.Type[] = [];
   let modes: i32[] = [];
   for i in 0..c.params.len() {

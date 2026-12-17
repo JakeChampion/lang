@@ -1,0 +1,33 @@
+// An open call in an if, a match or an array literal that is an argument of a
+// generic call takes the type of a typed value beside it.
+struct Two[T] {
+  v: T[],
+}
+
+function of0[T](): Two[T] {
+  return Two { v: [] };
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function get2[T](t: Two[T]): i32 {
+  return t.v.len();
+}
+
+function gen[T](xs: T[]): i32 {
+  return xs.len();
+}
+
+function main(): i32 {
+  let x: u8 = 1;
+  print(get2(if (x > 0) { of0() } else { of2([1.5]) }));
+  print(get2(if (x > 0) { of2([1, 2]) } else { of0() }));
+  print(get2(if (x > 0) { of0() } else { of2([x]) }));
+  print(get2(match (x) { 1 => of2([2.5, 3.5]), _ => of0() }));
+  print(get2(match (x) { 1 => of0(), _ => of2([x]) }));
+  print(gen([of0(), of2([x])]));
+  print(gen([of0(), of2([1]), of2([2])]));
+  return 0;
+}

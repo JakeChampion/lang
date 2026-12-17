@@ -1,0 +1,25 @@
+// A typed destination that gives a type parameter an integer type refuses a
+// float literal argument at that type parameter. The error is at the argument.
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function idt[T](t: T): T {
+  return t;
+}
+
+function take(t: Two[i32]): i32 {
+  return t.v.len();
+}
+
+function main(): i32 {
+  let w: Two[i32] = of2([1.5]);
+  w = of2([2.5]);
+  let n = take(of2([3.5]));
+  let k: i32 = idt(4.5);
+  return w.v.len() + n + k;
+}

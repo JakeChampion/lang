@@ -1,0 +1,2 @@
+main.fern:13:20: error[E033]: cannot cast i32 to T: `as` converts only between numeric types
+main.fern:17:12: error[E033]: cannot cast T to i32: `as` converts only between numeric types

@@ -1,0 +1,95 @@
+// A type parameter that no parameter and no result names is a type only in
+// the body. The type argument of each call makes the instance for it.
+struct Pair[V] {
+  a: V[],
+  n: i32,
+}
+
+struct Box {
+  n: i32,
+}
+
+struct Bag[T] {
+  items: T[],
+}
+
+enum Shape[T] {
+  Dot(T),
+  Empty,
+}
+
+function count[V](): i32 {
+  let a: V[] = [];
+  return a.len();
+}
+
+function tagged[V](n: i32): string {
+  let a: V[] = [];
+  return n.to_string() + ":" + a.len().to_string();
+}
+
+function paired[V](n: i32): i32 {
+  let p = Pair[V] { a: [], n: n };
+  let xs: V[] = p.a;
+  return xs.len() + p.n;
+}
+
+function none[U](): U[] {
+  return [];
+}
+
+function nested[T](xs: T[]): T[][] {
+  return [xs];
+}
+
+function from_open[V](): i32 {
+  let a: V[][] = nested(none());
+  let b: V[] = none();
+  return a.len() + b.len();
+}
+
+function both[V, W](x: V): i32 {
+  let a: W[] = [];
+  let b: V[] = [x];
+  return a.len() + b.len();
+}
+
+function (b: Box) sized[V](): i32 {
+  let a: V[] = [];
+  return a.len() + b.n;
+}
+
+function (b: Bag[T]) tally[V](): i32 {
+  let a: V[] = [];
+  return a.len() + b.items.len();
+}
+
+function (s: Shape[T]) weight[V](): i32 {
+  let a: V[] = [];
+  return match (s) {
+    Shape.Dot(_) => 1 + a.len(),
+    Shape.Empty => a.len(),
+  };
+}
+
+function main(): i32 {
+  print(count[u8]());
+  print(count[string]());
+  print(tagged[u8](1));
+  print(tagged[string](2));
+  print(paired[u8](3));
+  print(paired[string](4));
+  print(from_open[i64]());
+  print(both[i32, u8](5));
+  print(both[i32, string](6));
+  let box = Box { n: 7 };
+  print(box.sized[u8]());
+  print(box.sized[string]());
+  let bag = Bag[i32] { items: [1, 2] };
+  print(bag.tally[u8]());
+  print(bag.tally[string]());
+  let s: Shape[i32] = Shape.Dot(3);
+  print(s.weight[u8]());
+  print(s.weight[string]());
+  return 0;
+}

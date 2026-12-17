@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -74,6 +75,44 @@ function main(): i32 {
     return xs.len();
 }`,
 			want: "empty array literal needs a type annotation",
+		},
+		{
+			name: "un-annotated empty array, passed to a generic call",
+			src: `function first[T](xs: T[]): T { return xs[0]; }
+function id[T](x: T): T { return x; }
+function main(): i32 {
+    let xs = [];
+    let a = first(xs);
+    let b = first(id(xs));
+    let c = id(xs[0]);
+    let ys = xs;
+    let d = first(ys);
+    let f = () => id(xs);
+    return 0;
+}`,
+			want: "empty array literal needs a type annotation",
+		},
+		{
+			name: "failed generic call, its local passed to a generic call",
+			src: `function first[T](xs: T[]): T { return xs[0]; }
+function id[T](x: T): T { return x; }
+function main(): i32 {
+    let q = id(nosuch);
+    let r = first(q);
+    return 0;
+}`,
+			want: `cannot find "nosuch" in this scope`,
+		},
+		{
+			name: "undefined name value, passed to a generic call",
+			src: `function id[T](x: T): T { return x; }
+function main(): i32 {
+    let a1 = nosuch;
+    let r = id(a1);
+    let s = id(a1.len());
+    return 0;
+}`,
+			want: `cannot find "nosuch" in this scope`,
 		},
 		{
 			name: "array literal whose elements failed to check",
@@ -360,6 +399,43 @@ function main(): i32 {
 			}
 			if n := diagCount(err); n != len(tc.want) {
 				t.Errorf("want %d diagnostics, got %d:\n%v", len(tc.want), n, err)
+			}
+		})
+	}
+}
+
+func TestUntypedBindingWithNoErrorKeepsItsE040(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want int
+	}{
+		{
+			name: "payload of an open None",
+			body: `    let o = None;
+    match (o) { Some(x) => { print(id(x)); }, _ => {} }
+    match (o) { Some(x) => { let y = id(x); print(y); }, _ => {} }`,
+			want: 2,
+		},
+		{
+			name: "payload of an open None in a nested pattern",
+			body: `    let o = Some(None);
+    match (o) { Some(Some(x)) => { print(id(x)); }, _ => {} }`,
+			want: 1,
+		},
+		{
+			name: "match on that payload",
+			body: `    let o = None;
+    match (o) { Some(x) => { match (x) { Some(y) => { print(id(y)); }, _ => {} } }, _ => {} }
+    let r = match (o) { Some(x) => match (x) { Some(y) => id(y), _ => 0 }, _ => 1 };`,
+			want: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "function id[T](x: T): T { return x; }\nfunction main(): i32 {\n" + tc.body + "\n    return 0;\n}"
+			err := checkSource(t, src)
+			if n := strings.Count(fmt.Sprint(err), "could not infer type parameter T for id"); n != tc.want || diagCount(err) != tc.want {
+				t.Errorf("want %d E040 diagnostics and no other, got: %v", tc.want, err)
 			}
 		})
 	}

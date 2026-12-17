@@ -1,0 +1,46 @@
+// A nested pattern that does not fit the part it matches has one E035 that
+// names the pattern and the type of the part. Its names have no type, so a
+// use of them adds no diagnostic.
+
+struct P {
+  a: i64,
+}
+
+struct Q {
+  a: i64,
+}
+
+enum E {
+  V(i64),
+  W(P),
+}
+
+function main(): void {
+  let e = E.V(1);
+  match (e) {
+    E.V(P { a }) => {
+      print(a);
+    },
+    E.V(Some(b)) => {
+      print(b);
+    },
+    E.W(Q { a }) => {
+      print(a);
+    },
+    E.W(Some(c)) => {
+      print(c);
+    },
+    _ => {
+      print(0);
+    }
+  }
+  let t = (1, 2);
+  match (t) {
+    (Some(d), _) => {
+      print(d);
+    },
+    _ => {
+      print(0);
+    }
+  }
+}

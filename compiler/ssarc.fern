@@ -2331,7 +2331,7 @@ function wiped_type(f: ssasem.Func, name: string): Option[typeinfo.Type] {
 
 function holds_secret(f: ssasem.Func): boolean {
   for rec in f.records.list {
-    if (ssasem.secret_record(rec.ty, f)) {
+    if (rec.secret) {
       return true;
     }
   }

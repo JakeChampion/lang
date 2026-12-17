@@ -460,8 +460,11 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
   for p in util.append_all(built.decls, built.instances) {
     for rec in p.func.records.list {
       if let typeinfo.TypeStruct(r) = rec.ty {
+        if (r.args.len() == 0 || semtypes.is_env(rec.ty)) {
+          continue;
+        }
         let name = ssasem.type_key(rec.ty);
-        if (r.args.len() > 0 && !semtypes.is_env(rec.ty) && util.index_of_str(names, name) < 0) {
+        if (util.index_of_str(names, name) < 0) {
           names = names.append(name);
           let fields: ast.StructFieldDecl[] = [];
           for fl in rec.fields {
@@ -499,10 +502,19 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
   let seen = util.name_index([]);
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
+      if (e.layout != semrecords.layout_variant()) {
+        continue;
+      }
       for v in e.variants {
+        if (!semsource.shares_word(v)) {
+          continue;
+        }
         let shape = irtables.variant_shape(ssasem.type_key(e.ty), v.name);
+        if (seen.has(shape)) {
+          continue;
+        }
         let at = irtables.shape_index(structs, shape);
-        if (e.layout != semrecords.layout_variant() || !semsource.shares_word(v) || seen.has(shape) || at < 0) {
+        if (at < 0) {
           continue;
         }
         seen = util.grown(seen, shape);

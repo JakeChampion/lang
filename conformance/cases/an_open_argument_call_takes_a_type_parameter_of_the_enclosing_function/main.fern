@@ -1,0 +1,47 @@
+// A type parameter of a function is a type in its body. A destination that
+// names one gives an open call in an argument its type.
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function none[U](): U[] {
+  return [];
+}
+
+function arr2[T](xs: T[]): T[][] {
+  return [xs];
+}
+
+function made[V](): Two[V] {
+  return of2(none());
+}
+
+function kept[V](): Two[V] {
+  let p: Two[V] = of2(none());
+  return p;
+}
+
+function deep[V](): V[][] {
+  let a: V[][] = arr2(none());
+  return a;
+}
+
+function outer[W](): Two[W] {
+  return made();
+}
+
+function main(): i32 {
+  let a: Two[string] = made();
+  print(a.v.append("x").len());
+  let b: Two[i32] = kept();
+  print(b.v.append(4).append(5).len());
+  let c: u8[][] = deep();
+  print(c.len());
+  let d: Two[i64] = outer();
+  print(d.v.len());
+  return 0;
+}

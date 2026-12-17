@@ -1,0 +1,33 @@
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function keep[A, B](p: Pair[A, B], d: A): A {
+  return match (p.a) {
+    Some(x) => x,
+    None => d,
+  };
+}
+
+function main(): void {
+  let n: i64 = 5000000000;
+  let m: u8 = 7;
+  let p = Pair { a: None, b: 2 };
+  print(p.first(n));
+  print(p.first(m));
+  let q: i16 = p.b;
+  print(q);
+  let r = Pair { a: None, b: 3 };
+  print(keep(r, n));
+  print(keep(r, m));
+  print(r.b);
+  let w = Pair { a: None, b: 4 };
+  print(w.first("s"));
+  print(w.first("t"));
+  print(w.b);
+}

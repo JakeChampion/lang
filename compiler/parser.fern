@@ -3469,7 +3469,7 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
       binds = binds.append("");
       lits = lits.append(astbuild.e_bool(true));
       pats = pats.append(p_tuple_carrier(ne_kinds, ne_binds, ne_lits, ne_pats));
-    } else if (n.len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == ".")) {
+    } else if (n.len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == "." || p.peek_punct_at(1) == "{")) {
       let (ve_pat, ve_p) = parse_pattern(p);
       p = ve_p;
       elem_kinds = elem_kinds.append(3);
@@ -7587,7 +7587,11 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
   let tprev_prefix = false;
   let telem_empty = true;
   let telem_after_comma = false;
+  // The element so far is one word, which can name a parameter.
+  let telem_name = false;
   let topen = "";
+  // The ")" of each open "(".
+  let tparen_ends: i32[] = [];
   while (!p.at_end()) {
     let tpk = p.peek_punct();
     if (tprev_prefix) {
@@ -7604,6 +7608,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tpk == "(") {
       td += 1;
       topen += "(";
+      tparen_ends = tparen_ends.append(p.tables.closers[p.pos]);
       telem_empty = true;
       telem_after_comma = false;
       tbuf += "(";
@@ -7621,6 +7626,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
         break;
       }
       topen = slice_unchecked(topen, 0, topen.len() - 1).to_owned();
+      tparen_ends = tparen_ends.truncate(tparen_ends.len() - 1);
       telem_empty = false;
       td -= 1;
       tbuf += ")";
@@ -7678,6 +7684,17 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tpk == "]") {
       topen = slice_unchecked(topen, 0, topen.len() - 1).to_owned();
     }
+    // Only a parameter of a function type, whose ")" is followed by "=>", has a name.
+    if (tpk == ":" && telem_name && topen.ends_with("(") && p.punct_at(tparen_ends[tparen_ends.len() - 1] + 1) == "=>") {
+      tbuf += ":";
+      p = p.advance();
+      tprev_word = false;
+      tprev_prefix = false;
+      telem_empty = true;
+      telem_name = false;
+      continue;
+    }
+    telem_name = false;
     if (tpk == "." && (p.ident_at(p.pos - 1).len() == 0 || p.peek_ident_at(1).len() == 0)) {
       p = p.expect(if (topen.ends_with("[")) { "]" } else { ")" });
       break;
@@ -7720,6 +7737,8 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     if (tprev_word) {
       tbuf += " ";
     }
+    let tname_at = if (p.ident_at(p.pos - 1) == "own") { p.pos - 2 } else { p.pos - 1 };
+    telem_name = p.punct_at(tname_at) == "(" || p.punct_at(tname_at) == ",";
     tbuf += tseg;
     tprev_word = true;
     tprev_prefix = tseg == "dyn" || tseg == "own" || tseg == "borrow" || tseg == "once" && p.peek_punct_at(1) == "(";
@@ -9041,6 +9060,10 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
           }
         }
         if (has_fn_param_arg_var(params, dn) || has_fn_param_ret_var(params, dn)) {
+          dbind = true;
+        }
+        // Only a written type argument binds a variable that the signature does not mention.
+        if (!dbind && !signature_mentions_var(params, fn_tag_spelling(ret_type, fn_ret_fn_ret, fn_ret_fn_ptys), dn)) {
           dbind = true;
         }
         if (!dbind) {
@@ -10379,7 +10402,11 @@ function fn_parameter_type(spelling: string): string {
       depth -= 1;
     }
     if (c == b':' && depth == 0) {
-      return slice_unchecked(spelling, i + 1, spelling.len()).to_owned().trim();
+      let ty = slice_unchecked(spelling, i + 1, spelling.len()).to_owned().trim();
+      if (spelling.starts_with("own ")) {
+        return "own " + ty;
+      }
+      return ty;
     }
   }
   return spelling;
@@ -11503,12 +11530,17 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
   return rt;
 }
 
+// The result is "" when the arguments leave a type parameter of fd open: the
+// call site has no such variable, so the destination gives the type.
 function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, rt0: string, rvars: string[]): string {
   let fb = full_ret_binds(fd, args, env, funcs, rvars);
   let rcts: string[] = [];
   for vi in 0..rvars.len() {
     let bv = fb.elook(rvars[vi]);
     if (bv.len() == 0) {
+      if (erased_type_param(fd, rvars[vi])) {
+        return "";
+      }
       bv = rvars[vi];
     }
     rcts = rcts.append(bv);
@@ -11787,7 +11819,19 @@ function open_none_type(e: ast.Expr, funcs: MFns): string {
 // A generic function's written result names its own type parameters, which are not this call's types.
 function uninferred_generic_ret(funcs: MFns, name: string): boolean {
   let at = bg_find(funcs, name);
-  return at >= 0 && spelling_mentions_tparam(funcs.decls[at].ret_type, funcs.decls[at].type_params);
+  if (at < 0) {
+    at = funcs.free_at(name);
+  }
+  if (at < 0) {
+    return false;
+  }
+  let fd = funcs.decls[at];
+  return spelling_mentions_tparam(fd.ret_type, fd.type_params) || spelling_mentions_tparam(fd.ret_type, fd.all_type_params);
+}
+
+// A type parameter of fd that is not cloned per instance: the typed lowering binds it at each call.
+function erased_type_param(fd: ast.FuncDecl, v: string): boolean {
+  return util.has_str(fd.all_type_params, v) && !util.has_str(fd.type_params, v);
 }
 
 function explicit_call_ret(c: ast.ExprCall, name: string, funcs: MFns): string {
@@ -15508,7 +15552,7 @@ function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
       return ast.binary(b.op, b.left, b.right, b.line, b.col, subst_ty(b.ty, vars, cts));
     },
     ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)));
+      return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)), subst_ty(u.cast, vars, cts)));
     },
     ast.ExprIndex(ix) => {
       return ast.ExprIndex(ast.ExprIndex { ...ix, ty: subst_ty(ix.ty, vars, cts) });
@@ -16665,6 +16709,15 @@ function all_bare_scalar_bound(params: ast.ParamDecl[], tps: string[]): boolean 
     }
   }
   return tps.len() > 0;
+}
+
+function signature_mentions_var(params: ast.ParamDecl[], ret: string, v: string): boolean {
+  for p in params {
+    if (type_mentions_var(param_spelling(p), v)) {
+      return true;
+    }
+  }
+  return type_mentions_var(ret, v);
 }
 
 function ret_mentions_any(ret_type: string, tps: string[]): boolean {

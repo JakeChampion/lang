@@ -1,0 +1,2 @@
+main.fern:10:12: error[E001]: cannot find "nope" in this scope
+main.fern:24:13: error[E106]: type has more than 4096 parts

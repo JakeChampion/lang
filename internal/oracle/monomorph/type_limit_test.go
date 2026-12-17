@@ -84,9 +84,9 @@ function main(): i32 { return f(1, 3); }
 	}
 }
 
-// A recursive call that writes the larger type has an E106 on each place
-// that has the type: the written type of the let, the empty array literal,
-// and the written type argument.
+// A recursive call that writes the larger type has an E106 on each written
+// type: the type of the let and the type argument. The empty array literal
+// adds none.
 func TestPolymorphicRecursionThroughAWrittenTypeHasE106(t *testing.T) {
 	err := runMonomorph(t, `function f[T](x: T, n: i32): i32 {
   if (n == 0) { return 0; }
@@ -95,10 +95,10 @@ func TestPolymorphicRecursionThroughAWrittenTypeHasE106(t *testing.T) {
 }
 function main(): i32 { return f(1, 3); }
 `)
-	if got := codesOf(err); len(got) != 3 || got[0] != "E106" || got[1] != "E106" || got[2] != "E106" {
-		t.Fatalf("want three E106, got %v:\n%v", got, err)
+	if got := codesOf(err); len(got) != 2 || got[0] != "E106" || got[1] != "E106" {
+		t.Fatalf("want two E106, got %v:\n%v", got, err)
 	}
-	for _, at := range []string{"3:3:", "3:16:", "4:11:"} {
+	for _, at := range []string{"3:3:", "4:11:"} {
 		if !strings.Contains(err.Error(), at+" type nests deeper than 64 levels") {
 			t.Errorf("want an E106 at %s got:\n%s", at, err)
 		}

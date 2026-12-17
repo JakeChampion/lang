@@ -1,0 +1,1 @@
+pub struct Pt { x: i32, y: i32 }

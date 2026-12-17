@@ -1,0 +1,37 @@
+// A generic call whose argument is an open generic call has the E040 of the
+// innermost open call when no use settles it. A use beside a literal does
+// not settle it. The result has no type, so the use adds no diagnostic. A
+// typed sibling of a join settles only a direct open call.
+
+struct Two[T] {
+  v: T[],
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function get2[T](t: Two[T]): T {
+  return t.v[0];
+}
+
+function wrap[T](t: Two[T]): Two[T] {
+  return t;
+}
+
+function both[T](a: Two[T], b: Two[T]): T {
+  return b.v[0];
+}
+
+function main(): i32 {
+  let b = get2(of2([]));
+  print(b + 1);
+  let c = get2(wrap(of2([])));
+  print(c + 1);
+  let d = both(of2([]), of2([]));
+  print(d < 3);
+  let x: u8 = 3;
+  let e = [get2(of2([])), x];
+  print(e.len());
+  return 0;
+}

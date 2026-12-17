@@ -6038,8 +6038,10 @@ func IsPrimitiveDisplayMethod(name string) bool { return isScalarBuiltinMethod(n
 
 type checker struct {
 	// failedExprs holds each expression that has no type because its check
-	// reported an error.
+	// reported an error, or because a part of it failed or reads a poisoned
+	// name. failures counts each time an expression fails.
 	failedExprs map[ast.Expr]bool
+	failures    int
 	entryModule string
 	// Retain source types until contextual settlement selects conversions.
 	// Apply the casts after checking so every consumer sees the same AST.
@@ -6054,6 +6056,8 @@ type checker struct {
 	noRCIdentTypes map[*ast.Ident]ast.Type
 	// litTypes holds the type each struct literal checked to.
 	litTypes map[*ast.StructLit]ast.Type
+	// ownLitTypes holds the type of each generic struct literal with no destination.
+	ownLitTypes map[*ast.StructLit]ast.Type
 	// variantLitFields holds the declared field names of the constructor call
 	// that checks a variant literal.
 	variantLitFields map[*ast.Call][]string
@@ -6111,12 +6115,22 @@ type checker struct {
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
-	openStructLet     *ast.StructLit
-	pendingOpenCall   *openCall
-	openGenericCalls  map[*ast.Var]*openCall
+	// openArgDepth counts the arguments being checked whose generic parameter
+	// is not yet bound. A hint there can still get its type from that call.
+	openArgDepth     int
+	openStructLet    *ast.StructLit
+	pendingOpenCall  *openCall
+	openGenericCalls map[*ast.Var]*openCall
 	// joinCalls holds the calls that a value of a join can leave open, and
 	// the open call of each one that does.
-	joinCalls         map[*ast.Call]*openCall
+	joinCalls  map[*ast.Call]*openCall
+	joinLocals map[*ast.Ident]bool
+	// typedJoinLocals holds the open call locals that a join puts beside a
+	// typed value. The default of a literal part of that value settles them.
+	typedJoinLocals map[*ast.Var]bool
+	// argCalls holds the calls in an argument of a generic call whose
+	// parameter is still open, and the open call of each one that does.
+	argCalls          map[*ast.Call]*openCall
 	openPassedOver    map[*ast.Var]bool
 	openJoinParts     map[*ast.Var][]openJoinPart
 	openStores        map[*ast.Var][]openStore
@@ -9724,6 +9738,8 @@ type scope struct {
 	// headers holds each name that a header pattern binds here and that no
 	// later declaration has replaced.
 	headers map[string]bool
+	// poisoned holds each name that has no type because of an earlier error.
+	poisoned map[string]bool
 }
 
 // declaredHere reports whether a declaration of name conflicts with one in
@@ -9764,6 +9780,7 @@ func (s *scope) set(name string, t ast.Type) {
 	delete(s.headers, name)
 	s.names[name] = t
 	delete(s.sends, name)
+	delete(s.poisoned, name)
 }
 
 // boundLocally reports whether a parameter or a local binds name, so that
@@ -9799,8 +9816,31 @@ func (s *scope) lookupVarDecl(name string) *ast.Var {
 	return nil
 }
 
+// bindPayload binds a name of a pattern. The never part of an open value,
+// such as the payload of None, gives the name no type.
+func (s *scope) bindPayload(name string, t ast.Type) {
+	if _, open := t.(ast.NeverType); open {
+		t = nil
+	}
+	s.set(name, t)
+}
+
 func (s *scope) poison(name string) {
 	s.set(name, nil)
+	if s.poisoned == nil {
+		s.poisoned = map[string]bool{}
+	}
+	s.poisoned[name] = true
+}
+
+func (s *scope) poisonVar(name string, decl *ast.Var) {
+	s.bindVar(name, nil, decl)
+	s.poison(name)
+}
+
+func (s *scope) isPoisoned(name string) bool {
+	b := s.binder(name)
+	return b != nil && b.poisoned[name]
 }
 
 func (s *scope) poisonAll(names []string) {
@@ -11000,9 +11040,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.openStructLet = sl
 		}
 		c.keepLitFuncValue(n.Init)
-		if unannotated {
-			c.markLetJoins(n.Init)
-		}
+		c.markLetJoins(n.Init)
 		got := c.checkExpr(n.Init, s)
 		c.openCallLet = nil
 		c.openStructLet = nil
@@ -11016,12 +11054,16 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if n.Type == nil {
 			if got == nil {
-				s.bindVar(n.Name, nil, n)
+				if c.failedExprs[n.Init] {
+					s.poisonVar(n.Name, n)
+				} else {
+					s.bindVar(n.Name, nil, n)
+				}
 				return
 			}
 			if holdsOpenArray(got) && openArrayLit(n.Init) {
 				c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
-				s.bindVar(n.Name, nil, n)
+				s.poisonVar(n.Name, n)
 				return
 			}
 			if widened := c.widenGenericValue(n.Init, got); widened != nil {
@@ -11081,6 +11123,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if unannotated {
 			c.beginLitNestedLocal(n, s)
+			c.defaultJoinedFloatParts(n, s)
 		}
 		if unannotated {
 			c.beginOpenEnumLocal(n, s)
@@ -11508,11 +11551,7 @@ func (c *checker) bindArmPayloads(pos ast.Position, bindings []string, types []a
 			continue
 		}
 		seen[name] = true
-		if _, unreachable := bt.(ast.NeverType); unreachable {
-			armScope.poison(name)
-			continue
-		}
-		armScope.set(name, bt)
+		armScope.bindPayload(name, bt)
 	}
 }
 
@@ -11644,9 +11683,9 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	}
 	if el.VariantName != "" {
 		if st, isStruct := elT.(ast.StructType); isStruct {
-			return c.checkTuplePatStructElem(pos, el, k, st, s, armScope, seen)
+			return c.checkTuplePatStructElem(pos, el, st, s, armScope, seen)
 		}
-		c.checkTuplePatVariantElem(pos, el, k, elT, s, armScope, seen)
+		c.checkTuplePatVariantElem(pos, el, elT, s, armScope, seen)
 		return true
 	}
 	if el.Literal != nil {
@@ -11672,7 +11711,7 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	if en, clash := c.payloadlessVariantNamed(el.Name, elT); clash {
 		c.errPayloadlessVariantBinder(pos, el.Name, en, "a tuple element")
 	}
-	armScope.set(el.Name, elT)
+	armScope.bindPayload(el.Name, elT)
 	return false
 }
 
@@ -11696,13 +11735,15 @@ func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem
 	return refutable
 }
 
-func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem, k int, st ast.StructType, s, armScope *scope, seen map[string]bool) bool {
+func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem, st ast.StructType, s, armScope *scope, seen map[string]bool) bool {
 	if el.VariantFieldNames == nil {
-		c.errfCode(pos, "E035", "struct pattern on element %d must name its fields — `%s { … }`", k, st.Name)
+		c.errfCode(pos, "E035", "a part of type %s only accepts the struct pattern `%s { … }` or `_`", st.Name, st.Name)
+		poisonPatElem(el, armScope)
 		return true
 	}
 	if !c.patternNamesStruct(&el.VariantName, el.StructName, st) {
-		c.errfCode(pos, "E035", "struct pattern names %s, but element %d has type %s", el.VariantName, k, st.Name)
+		c.errfCode(pos, "E035", "struct pattern names %s, but the part it matches has type %s", el.VariantName, st.Name)
+		poisonPatElem(el, armScope)
 		return true
 	}
 	sd, known := c.info.Structs[st.Name]
@@ -11776,10 +11817,15 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 	return refutable
 }
 
-func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatElem, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) {
+func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatElem, elT ast.Type, s, armScope *scope, seen map[string]bool) {
 	et, isEnum := elT.(ast.EnumType)
 	if !isEnum {
-		c.errfCode(pos, "E035", "variant pattern on tuple element %d, but the element has type %s", k, elT)
+		kind := "variant"
+		if el.StructName != "" || c.info.Structs[el.VariantName] != nil {
+			kind = "struct"
+		}
+		c.errfCode(pos, "E035", "%s pattern names %s, but the part it matches has type %s", kind, el.VariantName, elT)
+		poisonPatElem(el, armScope)
 		return
 	}
 	ed, known := c.info.Enums[et.Name]
@@ -11823,7 +11869,30 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 			continue
 		}
 		seen[name] = true
-		armScope.set(name, el.VariantBindingTypes[i])
+		armScope.bindPayload(name, el.VariantBindingTypes[i])
+	}
+}
+
+// poisonBindings gives each name that a failed pattern binds no type, so
+// that a use of the name adds no diagnostic. A binding with a payload
+// pattern binds the names of that pattern.
+func poisonBindings(bindings []string, payloads []*ast.TuplePatElem, armScope *scope) {
+	for i, b := range bindings {
+		if i < len(payloads) && payloads[i] != nil {
+			poisonPatElem(payloads[i], armScope)
+		} else if b != "" && b != "_" {
+			armScope.poison(b)
+		}
+	}
+}
+
+func poisonPatElem(el *ast.TuplePatElem, armScope *scope) {
+	poisonBindings(el.VariantBindings, el.VariantPayloads, armScope)
+	for i := range el.Nested {
+		poisonPatElem(&el.Nested[i], armScope)
+	}
+	if el.Name != "" && !el.IsWildcard && el.VariantName == "" && el.Literal == nil {
+		armScope.poison(el.Name)
 	}
 }
 
@@ -11945,10 +12014,14 @@ func stampRemainderExprArms(arms []*ast.MatchExprArm, ed *ast.EnumDecl) {
 	stampRemainderArm(wrapped, ed)
 }
 
-func (c *checker) poisonedMatchScope(s *scope, binders []string, guard ast.Expr) *scope {
+func (c *checker) poisonedMatchScope(s *scope, binders []string, guard, tag ast.Expr) *scope {
 	armScope := newScope(s)
 	for _, name := range binders {
-		armScope.poison(name)
+		if c.failedExprs[tag] {
+			armScope.poison(name)
+		} else {
+			armScope.set(name, nil)
+		}
 	}
 	if guard != nil {
 		gt := c.checkExpr(guard, armScope)
@@ -11974,7 +12047,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 		}
 		return
 	}
@@ -12305,7 +12378,9 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		}
 		if arm.Literal == nil {
 			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT))
-			c.checkBlock(arm.Body, s)
+			armScope := newScope(s)
+			poisonBindings(arm.Bindings, arm.Payloads, armScope)
+			c.checkBlock(arm.Body, armScope)
 			continue
 		}
 		if arm.Guard == nil && arm.RangeHi == nil && arm.AtBinding == "" {
@@ -12494,13 +12569,13 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard))
+			c.checkBlock(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag))
 			continue
 		}
 		armScope := newScope(s)
@@ -12847,13 +12922,13 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
 			continue
 		}
 		armScope := newScope(s)
@@ -12948,7 +13023,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
-			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard), want)
+			c.checkExprAt(arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want)
 		}
 		return nil
 	}
@@ -13676,12 +13751,14 @@ func (c *checker) checkExprAt(e ast.Expr, s *scope, want ast.Type) ast.Type {
 
 func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 	before := len(c.errors)
+	failuresBefore := c.failures
 	t := c.boundedType(e, c.checkExprInner(e, s))
-	if t == nil && len(c.errors) > before {
+	if t == nil && (len(c.errors) > before || c.failures > failuresBefore) {
 		if c.failedExprs == nil {
 			c.failedExprs = map[ast.Expr]bool{}
 		}
 		c.failedExprs[e] = true
+		c.failures++
 	}
 	switch t.(type) {
 	case ast.NumberType, ast.FloatType:
@@ -13927,6 +14004,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if t, ok := s.lookup(n.Name); ok && !n.Builtin {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
+			if t == nil && s.isPoisoned(n.Name) {
+				c.failures++
+			}
 			c.noteLitIdent(n, t, s.lookupVarDecl(n.Name))
 			c.noteLitFuncValue(n, t)
 			return t
@@ -13940,6 +14020,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if t, ok := ent.scope.lookup(n.Name); ok {
 					n.Local = true
 					n.ConstParam = ent.scope.binder(n.Name).consts[n.Name]
+					if t == nil && ent.scope.isPoisoned(n.Name) {
+						c.failures++
+					}
 					for j := i; j < len(c.captureChain); j++ {
 						if c.captureChain[j].sink != nil {
 							c.captureChain[j].sink(n.Name, t)
@@ -14042,10 +14125,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if n.ElemType != nil {
 				return ast.ArrayType{Elem: n.ElemType}
 			}
-			if dest := (ast.ArrayType{Elem: elemExpected}); elemExpected != nil && c.typeLimitMessage(dest) != "" {
-				// The literal has the E106 of its destination type.
-				return dest
-			}
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {
@@ -14068,9 +14147,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = elemExpected
 			return ast.ArrayType{Elem: elemExpected}
 		}
-		var joined []*ast.Call
-		if elemExpected == nil || c.openTypeParam(elemExpected) {
-			joined = c.openJoin(n.Elems)
+		var joined openValues
+		if !c.joinExpects(elemExpected) {
+			joined = c.openJoin(n.Elems, s)
 		}
 		elemT := checkElem(n.Elems[0])
 		elemTypes := []ast.Type{elemT}
@@ -14110,18 +14189,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				elemT = unified
 				continue
 			}
+			// An untyped literal does not settle the type parameter of an outer call.
 			inScope := c.typeParamsInScope()
 			if fitsOpen(t, elemT, inScope) {
+				if holdsPolymorphicNumeric(elemT) {
+					elemT = t
+				}
 				continue
 			}
 			if fitsOpen(elemT, t, inScope) {
-				elemT = t
+				if !holdsPolymorphicNumeric(t) {
+					elemT = t
+				}
 				continue
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
 			invalid = true
 		}
-		if len(joined) > 0 && !c.settleJoin(joined, n.Elems, elemT) {
+		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
 		if elemT == nil || invalid && elemExpected != nil && c.elemSettleable(elemT, elemExpected) {
@@ -14568,6 +14653,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var recvType ast.Type
 		var recvIsArg0 bool
 		var openRecv *litLocal
+		openPartsRecv := false
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			c.settleOpenMapByCall(n, fa, s)
 			c.settleOpenArrayByCall(n, fa, callExpected, s)
@@ -14719,12 +14805,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.Args = append([]ast.Expr{fa.Target}, n.Args...)
 					recvIsArg0 = true
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
-					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
+					// The arguments of a receiver with an open part, such as
+					// `Box { v: None }`, bind its type parameters.
+					openParts := c.holdsOpenEnum(tt)
+					openPartsRecv = openParts
+					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 						c.followLitReceiver(n, fa.Target)
 					}
-					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
+					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && !openParts && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
 						c.followLitReceiver(n, fa.Target)
@@ -14855,6 +14945,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// A type parameter that only a refused argument binds has its report
 		// in the error of that argument.
 		refusedParams := map[string]bool{}
+		// A type parameter that only an open call in an argument binds has its
+		// report at that call.
+		openParams := map[string]bool{}
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -14921,6 +15014,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			own      bool
 		}
 		var deferredArgs []deferredEmptyArg
+		var heldArgs []heldArg
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
@@ -14951,8 +15045,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
 					pt := c.argHint(ft.Params[i], genericFn, hintSub)
-					if call, isCall := n.Args[i].(*ast.Call); isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
+					call, isCall := n.Args[i].(*ast.Call)
+					_, isParam := pt.(ast.ParamType)
+					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
+						c.expectedType = pt
+					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call) {
+						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
@@ -14975,8 +15074,33 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
+				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
+				argCall, holds := n.Args[i].(*ast.Call)
+				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall)
+				if holds {
+					if c.argCalls == nil {
+						c.argCalls = map[*ast.Call]*openCall{}
+					}
+					c.argCalls[argCall] = nil
+				}
+				if openArg {
+					c.openArgDepth++
+				}
 				at = c.checkExpr(n.Args[i], s)
+				if openArg {
+					c.openArgDepth--
+				}
 				c.expectedType = nil
+				if holds {
+					oc := c.argCalls[argCall]
+					delete(c.argCalls, argCall)
+					if oc != nil {
+						// The call settles when this call binds its parameter.
+						heldArgs = append(heldArgs, heldArg{i: i, oc: oc})
+						argTypes[i] = at
+						continue
+					}
+				}
 			} else if genericFn != nil && receiverNestsArgs(genericFn) {
 				if hp := c.argHint(ft.Params[0], genericFn, hintSub); !containsParamType(hp) {
 					c.settleNumeric(n.Args[0], hp)
@@ -15026,8 +15150,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					continue
 				}
 				if sub != nil {
+					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
-					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
+					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
+					} else if c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
+						// The hint binds nothing unless the call can stay open for a use, or an outer call can still bind it.
+						if c.mayStayOpen(n) || c.openArgDepth == 0 {
+							dropHintBindings(genericFn, hints, sub, openParams)
+						}
+					} else {
 						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 						for _, tp := range genericFn.TypeParams {
 							if typeMentionsParam(expected, tp) {
@@ -15046,7 +15177,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if sub != nil && !recvIsArg0 {
 				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub)
 			}
-			if callExpected != nil && sub != nil {
+			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
+				c.unifyOutsideHints(ft.Result, callExpected, sub)
+			} else if callExpected != nil && sub != nil {
 				c.unifyType(ft.Result, callExpected, sub)
 			}
 			tpSet := make(map[string]bool, len(genericFn.TypeParams))
@@ -15104,8 +15237,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) {
-				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened); open {
+			// A typed value beside it in a join settles only a direct open call.
+			_, isArgCall := c.argCalls[n]
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(recvIsArg0 && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
+				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened, heldArgs); open {
 					return result
 				}
 			}
@@ -15122,15 +15257,34 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			if complete {
+				for _, h := range heldArgs {
+					argTypes[h.i] = substituteType(ft.Params[h.i], sub)
+					h.oc.settle(c, argTypes[h.i])
+				}
 				resolveFuncValueHints(n.Args, sub)
+				resolveCallHints(n.Args, sub)
 				boundArgs, boundSub := c.wideLiteralTypeArgs(genericFn, n.Args, args, sub)
 				c.checkTypeArgBounds(genericFn, boundArgs, boundSub, tpSet, n.P)
-				n.TypeArgs = args
-				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
-				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
-					return c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
+				if slices.ContainsFunc(args, holdsOpenCallResult) {
+					// An open call local gave a type argument. The use that
+					// settles the local checks the body again, and that check
+					// gives the call its type arguments.
+					c.openUsePassedOver = true
+				} else {
+					n.TypeArgs = args
 				}
-				return c.resolveProj(substituteType(ft.Result, sub))
+				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				var result ast.Type
+				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
+					result = c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
+				} else {
+					result = c.resolveProj(substituteType(ft.Result, sub))
+				}
+				if openPartsRecv {
+					// The call takes each literal part of the receiver once a use fixes it.
+					c.followLitReceiver(n, n.Args[0])
+				}
+				return result
 			}
 			if !recvRefused {
 				inferred := maps.Clone(sub)
@@ -15138,6 +15292,31 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if _, ok := inferred[tp]; !ok {
 						inferred[tp] = ast.ParamType{Name: tp}
 					}
+				}
+				if id, ok := n.Callee.(*ast.Ident); ok && recvIsArg0 && c.openStructLitReceiver(n.Args[0]) {
+					for _, tp := range genericFn.TypeParams {
+						if _, bound := inferred[tp]; !bound && c.receiverDeclares(id.Name, tp) {
+							inferred[tp] = ast.ParamType{Name: tp}
+						}
+					}
+				}
+				for _, h := range heldArgs {
+					h.oc.errUnbound(c)
+					for _, tp := range genericFn.TypeParams {
+						if _, ok := inferred[tp]; !ok && typeMentionsParam(ft.Params[h.i], tp) {
+							inferred[tp] = ast.ParamType{Name: tp}
+						}
+					}
+				}
+				innerOpen := false
+				for tp := range openParams {
+					if _, ok := inferred[tp]; !ok {
+						inferred[tp] = ast.ParamType{Name: tp}
+						innerOpen = true
+					}
+				}
+				if innerOpen {
+					c.errInnermostOpenCall(n, c.typeParamsInScope())
 				}
 				c.errUninferredParams(n, genericFn, inferred)
 			}
@@ -15586,20 +15765,39 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.setElemHintFor(n.Value, lt)
 			c.expectedType = lt
 		}
+		openCallTarget := c.openCallTarget(n.Target, openTarget, s)
+		prevLet := c.openCallLet
+		if call, ok := n.Value.(*ast.Call); ok && openCallTarget != nil {
+			c.openCallLet = call
+		}
 		rt := c.checkExpr(n.Value, s)
+		c.openCallLet = prevLet
+		if openCallTarget != nil {
+			c.holdStoredOpenCall(openCallTarget, n.Value)
+		}
 		c.expectedType = nil
 		c.elemHint = nil
-		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil) {
-			c.linkLitNestedParts(s.lookupVarDecl(id.Name), n.Value, n.P)
-			c.settleLitStore(s.lookupVarDecl(id.Name), n.Value)
+		refused := new(bool)
+		if id, ok := n.Target.(*ast.Ident); ok && (c.holdsOpenEnum(lt) || c.litNestedOf[s.lookupVarDecl(id.Name)] != nil || c.litCompositeOf[s.lookupVarDecl(id.Name)] != nil) {
+			decl := s.lookupVarDecl(id.Name)
+			c.linkLitNestedParts(decl, n.Value, n.P)
+			// A typed part of the value is the first typed use of a literal part.
+			c.fixLitParts(decl, rt, n.P)
+			c.settleLitStore(decl, n.Value, refused)
 			// A use of the open local on the right side can give it its type.
 			lt, _ = s.lookup(id.Name)
 		}
-		if id, ok := n.Target.(*ast.Ident); ok && openTarget && rt != nil && !c.holdsOpenEnum(rt) && !holdsPolymorphicNumeric(rt) {
+		if id, ok := n.Target.(*ast.Ident); ok && openTarget && c.typesOpenParts(lt, rt) {
 			// A store of a typed value gives the open local its type.
 			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
 			lt, _ = s.lookup(id.Name)
+		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) {
+			// The literals of the value have their default types, as in a
+			// `let` with no type.
+			c.settleOpenEnumLocal(openCallTarget, settledLiteralParts(rt))
+			lt, _ = s.lookup(openCallTarget.Name)
 		}
+		openTarget = openTarget && c.isOpenLocal(n.Target, lt, s)
 		if id, ok := n.Target.(*ast.Ident); ok && c.litIdents[id] != nil {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
@@ -15634,7 +15832,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				what = fmt.Sprintf("variable %q", id.Name)
 			}
 			msg := fmt.Sprintf("%s: expected %s, got %s%s", what, lt, rt, assignHint(lt, rt))
-			if !c.passOverOpenStore(n.Target, lt, n.P, msg, s) {
+			if !c.passOverOpenStore(n.Target, lt, rt, n.P, msg, s) {
+				*refused = true
 				c.errfCode(n.P, "E003", "%s", msg)
 			}
 		}
@@ -15760,9 +15959,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
 			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be boolean, got %s", ct)
 		}
-		var joined []*ast.Call
-		if want == nil {
-			joined = c.openJoin([]ast.Expr{n.Then, n.Else})
+		var joined openValues
+		if !c.joinExpects(want) {
+			joined = c.openJoin([]ast.Expr{n.Then, n.Else}, s)
+			// A type parameter of the callee in want is no type for an arm.
+			if len(joined.calls) > 0 {
+				want = nil
+			}
 		}
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
@@ -15780,7 +15983,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if result == nil {
 			result = et
 		}
-		if len(joined) > 0 && !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
+		if !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
 			return nil
 		}
 		result = c.floatArmsType(result, n.Then, n.Else)
@@ -15805,12 +16008,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				bodies = append(bodies, arm.Body)
 			}
 		}
-		var joined []*ast.Call
-		if want == nil {
-			joined = c.openJoin(bodies)
+		var joined openValues
+		if !c.joinExpects(want) {
+			joined = c.openJoin(bodies, s)
+			if len(joined.calls) > 0 {
+				want = nil
+			}
 		}
 		result := c.checkMatchExpr(n, s, want)
-		if len(joined) > 0 && !c.settleJoin(joined, bodies, result) {
+		if !c.settleJoin(joined, bodies, result) {
 			return nil
 		}
 		result = c.floatArmsType(result, bodies...)
@@ -15934,12 +16140,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		seeded := map[string]bool{}
+		// litArgs holds each untyped literal type of the destination. It is
+		// no type yet, so it gives a type argument only that no field gives.
+		litArgs := map[string]ast.Type{}
 		if len(sd.TypeParams) > 0 {
 			sub = make(map[string]ast.Type, len(sd.TypeParams))
 			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
 					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
+						continue
+					}
+					if holdsPolymorphicNumeric(et.Args[i]) {
+						litArgs[tp] = et.Args[i]
 						continue
 					}
 					sub[tp] = et.Args[i]
@@ -15981,6 +16194,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
 		openLet := c.openStructLet == n
+		// ownSub binds the type parameters from the fields alone, with no destination.
+		var ownSub map[string]ast.Type
+		if len(sd.TypeParams) > 0 && !n.TypeArgsWritten {
+			ownSub = map[string]ast.Type{}
+		}
 		for i := range n.Fields {
 			f := n.Fields[i]
 			expected, present := fieldT[f.Name]
@@ -16014,6 +16232,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if vt == nil {
 				unknown = true
 				continue
+			}
+			if own := c.ownValueType(f.Value, vt); own != nil && ownSub != nil {
+				c.unifyType(expected, own, ownSub)
 			}
 			openField[f.Name] = c.holdsOpenEnum(vt)
 			if !containsParamType(fieldExpected) {
@@ -16075,6 +16296,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					args[i] = v
 				} else if n.Base != nil && i < len(baseArgs) {
 					args[i] = baseArgs[i]
+				} else if v, ok := litArgs[tp]; ok {
+					args[i] = v
 				} else if openLet && n.Base == nil && onlyOpenFieldsName(sd, tp, n.Fields, openField) {
 					// A later use of the local gives the type argument.
 					args[i] = ast.UnboundType{}
@@ -16098,6 +16321,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				n.TypeArgs = args
+				c.recordOwnLitType(n, sd, ownSub, baseArgs)
 				return ast.StructType{Name: sd.Name, Args: args}
 			}
 			return nil
@@ -17996,7 +18220,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
-			c.settleCompositeTypeArg(fn, call, tp, whole)
+			if !c.errFloatArgs(call, fn, tp, whole) {
+				c.settleCompositeTypeArg(fn, call, tp, whole)
+			}
 			call.TypeArgs[i] = whole
 			continue
 		}
@@ -18028,14 +18254,84 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if pinned {
 			continue
 		}
-		for _, a := range bound {
-			c.settleNumeric(a, want)
-		}
-		for _, j := range nested {
-			c.settleParamParts(fn, call, j, tp, want)
+		if !c.errFloatArgs(call, fn, tp, want) {
+			for _, a := range bound {
+				c.settleNumeric(a, want)
+			}
+			for _, j := range nested {
+				c.settleParamParts(fn, call, j, tp, want)
+			}
 		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// errFloatArgs reports each argument of call that gives a float literal where
+// the destination of the call gives the type parameter tp of fn an integer
+// type, as want does. It is true when it reports one.
+func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+	reported := false
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		paths, ok := paramPaths(p.Type, tp, nil)
+		if !ok {
+			continue
+		}
+		float := false
+		for _, path := range paths {
+			c.walkLitInitParts(call.Args[j], path, func(e ast.Expr, rest []int) {
+				float = float || len(rest) == 0 && c.floatLitInInteger(e, want)
+			})
+		}
+		if float {
+			c.errArgMismatch(call, j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: integersAsF64(want)}))
+			reported = true
+		}
+	}
+	return reported
+}
+
+// floatLitInInteger reports a float literal in e at a place where want has an
+// integer type.
+func (c *checker) floatLitInInteger(e ast.Expr, want ast.Type) bool {
+	switch w := want.(type) {
+	case ast.NumberType:
+		_, isInt := c.litTreeLocals(e, nil)
+		_, isFloat := c.litFloatTreeLocals(e, nil)
+		return !w.Polymorphic && isFloat && !isInt
+	case ast.ArrayType:
+		if a, ok := e.(*ast.ArrayLit); ok {
+			return slices.ContainsFunc(a.Elems, func(el ast.Expr) bool { return c.floatLitInInteger(el, w.Elem) })
+		}
+	case ast.TupleType:
+		if t, ok := e.(*ast.TupleLit); ok && len(t.Elems) == len(w.Elems) {
+			for i, el := range t.Elems {
+				if c.floatLitInInteger(el, w.Elems[i]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// integersAsF64 is t with each integer part f64.
+func integersAsF64(t ast.Type) ast.Type {
+	switch x := t.(type) {
+	case ast.NumberType:
+		return ast.FloatType{Width: 64}
+	case ast.ArrayType:
+		return ast.ArrayType{Elem: integersAsF64(x.Elem)}
+	case ast.TupleType:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = integersAsF64(el)
+		}
+		return ast.TupleType{Elems: elems}
+	}
+	return t
 }
 
 // openNumericArg reports an argument whose type is still open: a literal

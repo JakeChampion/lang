@@ -175,7 +175,12 @@ including edge drops. `mark_cell_writers` finds those finalizers over the
 whole module. A finalizer can write a cell when its body, a function that it
 calls, or a drop in either can write one. A read that passes both proofs owns
 no count. Other reads own a
-unit. The closure of those chains
+unit. An owned read of an array can have one use, an update (`with`,
+`append`, `truncate`, `arr_swap` or `arr_concat`) that the block stores back
+in the same cell. If no cell op and no call come between the read and the
+store, `semcell.take_cells` stores an empty array in the cell after the read.
+The read is then the one holder, so the update changes the array in place.
+The closure of those chains
 (`Closure.dependencies`) is what liveness is computed over (`ssalive`,
 validated by `ssadeps`): a container is live wherever a value anchored to it
 is. The analysis refuses a cyclic chain and a graph `ssadeps` cannot place.
@@ -836,7 +841,8 @@ took to settle, and any failure or opaque callee. A runtime unit's gate prints i
 
 `FERN_RC_CERTIFY=mutate` adds three mutants of each function that passes: its
 middle release deleted, its middle retain deleted, and its middle release
-done twice. A finding refutes a mutant. A mutant that leaves more values
+done twice. A mutant skips a retain or a release of a literal, because it
+does nothing. A finding refutes a mutant. A mutant that leaves more values
 unproved is weakened, and a mutant that passes is missed.
 
 The Perf lane pins
