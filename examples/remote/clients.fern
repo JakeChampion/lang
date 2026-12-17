@@ -1,0 +1,44 @@
+// The public keys of the clients that completed a pairing with a host, as
+// one sequence of bytes: each key is `session.KEY_LEN` bytes. The host for
+// Linux keeps the sequence in a file. A public key is not a secret.
+import "./session";
+
+// The keys of the sequence `all`. A last part that is shorter than one key
+// is not a key.
+pub function split(all: [u8]): u8[][] {
+  let out: u8[][] = [];
+  let at = 0;
+  while (at + session.KEY_LEN <= all.len()) {
+    let key: u8[] = [];
+    for n in 0..session.KEY_LEN {
+      key = key.append(all[at + n]);
+    }
+    out = out.append(key);
+    at += session.KEY_LEN;
+  }
+  return out;
+}
+
+// The bytes of the file `path`. A file that is not there has no bytes.
+function bytes(path: string): Result[u8[], string] {
+  return match (read_file_bytes(path)) {
+    Ok(all) => Ok(all),
+    Err(e) => match (e) {
+      NotFound(_) => Ok([]),
+      _ => Err(e.message()),
+    },
+  };
+}
+
+// The keys in the file `path`.
+pub function read(path: string): Result[u8[][], string] {
+  return Ok(split(bytes(path)?));
+}
+
+// Adds the key `client` to the keys in the file `path`.
+pub function add(path: string, client: [u8]): Result[void, string] {
+  return match (write_file_bytes(path, bytes(path)?.concat(client))) {
+    Ok(_) => Ok(()),
+    Err(e) => Err(e.message()),
+  };
+}

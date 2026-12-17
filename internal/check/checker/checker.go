@@ -4213,7 +4213,7 @@ func fromJsonFieldTypes(types []ast.Type) ([]ast.Type, int, bool) {
 			return nil, i, false
 		}
 		switch e.(type) {
-		case ast.SliceType, ast.TupleType, *ast.FuncType:
+		case ast.SliceType, ast.TupleType, *ast.FuncType, ast.StrType:
 			return nil, i, false
 		}
 		out[i] = e
@@ -9854,7 +9854,7 @@ var UnsafeBuiltinMethods = []string{
 // reference count or a length, call foreign code, or call the firmware, so a
 // call to one is only accepted inside an unsafe block.
 // docs/security/UNSAFE-INVENTORY.md lists each one with its obligation.
-// compiler/checker.fern's unsafe_intrinsics holds the same set.
+// compiler/checker.fern's UNSAFE_INTRINSICS holds the same set.
 var UnsafeIntrinsics = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__free": true,
 	"__load_u8": true, "__load_i32": true, "__load_i64": true, "__load_ptr": true,
@@ -15164,11 +15164,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt = c.postSettleType(n.Left, lt)
 			}
 		}
-		if c.readsFloatLitLocal(n.Left, lt) && c.i32LiteralOperand(n.Right, rt) {
+		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
 			c.settleFloat(n.Right, lt.(ast.FloatType))
 			rt = lt
 		}
-		if c.readsFloatLitLocal(n.Right, rt) && c.i32LiteralOperand(n.Left, lt) {
+		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
 			c.settleFloat(n.Left, rt.(ast.FloatType))
 			lt = rt
 		}
@@ -15192,12 +15192,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return rtt
 			}
 			if n.Op == "+" && lt != nil && rt != nil && (isStringLike(lt) || isStringLike(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return nil
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, lt, n.Op)
-				c.requireFloat(n.P, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok {
@@ -15367,12 +15367,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return ast.BoolType{}
 			}
 			if !(isInteger(lt) && isInteger(rt) || isFloat(lt) && isFloat(rt)) {
-				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, lt, rt)
+				c.errfCode(n.P, "E009", "operator %q requires matching numeric or string operands, got %s and %s", n.Op, c.operandLabel(n.Left, lt), c.operandLabel(n.Right, rt))
 				return ast.BoolType{}
 			}
 			if isFloat(lt) || isFloat(rt) {
-				c.requireFloat(n.P, lt, n.Op)
-				c.requireFloat(n.P, rt, n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Left, lt), n.Op)
+				c.requireFloat(n.P, c.operandLabel(n.Right, rt), n.Op)
 				n.IsFloat = true
 				common, ok := commonFloatWidth(lt, rt)
 				if !ok && isFloat(lt) && isFloat(rt) {
@@ -15834,11 +15834,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved {
-			c.errfCode(n.P, "E042", "malformed %s type %s", demangle(srcEnum.Name), inner)
-			return nil
-		}
-		if unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -15890,6 +15886,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if builtinHandle(n.TypeName) {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)
 			return ast.StructType{Name: sd.Name}
+		}
+		if maker := builtinBoxMaker(n.TypeName); maker != "" {
+			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: call %s to make one", n.TypeName, maker)
+			c.checkLitValues(n, s)
+			return nil
 		}
 		seen := map[string]bool{}
 		fieldT := map[string]ast.Type{}
@@ -18407,11 +18408,19 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 	return open && len(locals) > 0
 }
 
-// i32LiteralOperand reports whether e, of type t, is an integer literal tree
-// that fits i32 and reads no literal local.
-func (c *checker) i32LiteralOperand(e ast.Expr, t ast.Type) bool {
+// intLiteralOperand reports whether e, of type t, is an integer literal tree
+// that reads no literal local.
+func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
-	return ok && n.Polymorphic && c.intLiteralTree(e) && c.polymorphicIntDefault(e).Width == 32
+	return ok && n.Polymorphic && c.intLiteralTree(e)
+}
+
+// operandLabel names the type an open integer operand takes by default.
+func (c *checker) operandLabel(e ast.Expr, t ast.Type) ast.Type {
+	if n, ok := t.(ast.NumberType); ok && n.Polymorphic {
+		return c.polymorphicIntDefault(e)
+	}
+	return t
 }
 
 func (c *checker) requireFloat(p ast.Position, t ast.Type, op string) {

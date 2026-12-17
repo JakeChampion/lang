@@ -1,0 +1,8 @@
+function name(s: string): string {
+  return s;
+}
+
+function main(): i32 {
+  let f = name?;
+  return 0;
+}

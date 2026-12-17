@@ -66,6 +66,14 @@ function class_checks(): i32 {
   if (!util.contains(sp_msg(float_cond), "op 1 (if): operand 1 of 1 is a float, but the op reads an integer")) {
     return 145;
   }
+  let float_brif: ir.Op[] = [ir.op_block(0), ir.op_const_f64(1.0), ir.op_brif(0), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
+  if (!util.contains(sp_msg(float_brif), "op 2 (brif): operand 1 of 1 is a float, but the op reads an integer")) {
+    return 145;
+  }
+  let float_table: ir.Op[] = [ir.op_block(0), ir.op_const_f64(1.0), ir.op_br_table([0], 0), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
+  if (!util.contains(sp_msg(float_table), "op 2 (br_table): operand 1 of 1 is a float, but the op reads an integer")) {
+    return 145;
+  }
   let teed: ir.Op[] = [
     ir.op_const_i32(4), ir.op_tee_local(0), ir.op_lane("vsplat", 32), ir.op_drop(), ir.op_const_i32(0), ir.op_return(),
   ];

@@ -1,0 +1,16 @@
+struct Box[T] { v: T }
+
+function names(): Box[string[]] {
+  return Box { v: [] };
+}
+
+function wide(): Box[i64] {
+  return Box { v: 4294967296 };
+}
+
+function main(): i32 {
+  let b = names();
+  print(b.v.len());
+  print(wide().v);
+  return 0;
+}
