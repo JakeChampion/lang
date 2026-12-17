@@ -34,6 +34,14 @@ pub function reachable_blocks(f: ssa.SFunc): boolean[] {
   return reachable;
 }
 
+// The blocks that the entry reaches. Checked facts already hold them.
+pub function reachable_in(f: ssa.SFunc, g: Facts): boolean[] {
+  if (g.checked) {
+    return g.reachable;
+  }
+  return reachable_blocks(f);
+}
+
 // `postorder` holds the blocks that the entry reaches, in postorder of the
 // graph.
 pub struct Dom { pre: i32[], post: i32[], idom: i32[], by_clock: i32[], postorder: i32[] }
@@ -218,7 +226,11 @@ pub function verify(f: ssa.SFunc, dependencies: i32[][]): string {
 }
 
 pub function check_graph(f: ssa.SFunc): Facts {
-  let err = ssalive.graph_error(f);
+  if (f.nvals < 0) {
+    return refused("dependency dimensions");
+  }
+  let at = ssa.block_positions(f);
+  let err = ssalive.graph_error_at(f, at);
   if (err != "") {
     return refused(err);
   }
@@ -228,7 +240,6 @@ pub function check_graph(f: ssa.SFunc): Facts {
   if (f.nparams < 0 || f.nparams > f.nvals) {
     return refused("parameter dimensions");
   }
-  let at = ssa.block_positions(f);
   if (f.blocks[at[f.entry]].preds.len() > 0) {
     return refused("entry has predecessors");
   }

@@ -9,9 +9,10 @@ used. A binding name, a former initializer or a sibling branch's value cannot
 supply that obligation.
 
 `ssadeps.fern` checks definitions and dependencies over the existing SSA graph.
-It reuses `ssalive.input_error` for shape and edge validation, constructs
-definition sites and reachable-block dominators, and checks ordinary operands,
-return/condition operands and phi inputs at their exact predecessor edges.
+It reuses `ssalive.dependency_error` and `ssalive.graph_error_at` for shape and
+edge validation, constructs definition sites and reachable-block dominators, and
+checks ordinary operands, return/condition operands and phi inputs at their
+exact predecessor edges.
 Same-block definitions must precede their uses. Dependency sets must be
 transitively complete and cannot contain self-dependencies or cycles.
 

@@ -216,7 +216,7 @@ function want_proto(w0: Wanted, ret: string, params: string[]): Wanted {
   for p in params {
     w = want_type(w, p);
   }
-  return Wanted { ...w, proto_keys: w.proto_keys.added(key), protos: w.protos.append(Proto { ret: ret, params: params }), strings: with_key(w.strings, shorty(ret, params)) };
+  return Wanted { ...w, proto_keys: util.grown(w.proto_keys, key), protos: w.protos.append(Proto { ret: ret, params: params }), strings: with_key(w.strings, shorty(ret, params)) };
 }
 
 function want_field(w0: Wanted, class: string, name: string, desc: string): Wanted {
@@ -225,7 +225,7 @@ function want_field(w0: Wanted, class: string, name: string, desc: string): Want
   if (w.field_keys.has(key)) {
     return w;
   }
-  return Wanted { ...w, strings: with_key(w.strings, name), field_keys: w.field_keys.added(key), fields: w.fields.append(FieldId { class: class, name: name, desc: desc }) };
+  return Wanted { ...w, strings: with_key(w.strings, name), field_keys: util.grown(w.field_keys, key), fields: w.fields.append(FieldId { class: class, name: name, desc: desc }) };
 }
 
 function want_method(w0: Wanted, class: string, name: string, ret: string, params: string[]): Wanted {
@@ -235,7 +235,7 @@ function want_method(w0: Wanted, class: string, name: string, ret: string, param
   if (w.method_keys.has(key)) {
     return w;
   }
-  return Wanted { ...w, strings: with_key(w.strings, name), method_keys: w.method_keys.added(key), methods: w.methods.append(MethodId { class: class, name: name, proto: proto }) };
+  return Wanted { ...w, strings: with_key(w.strings, name), method_keys: util.grown(w.method_keys, key), methods: w.methods.append(MethodId { class: class, name: name, proto: proto }) };
 }
 
 function want_fixup(w: Wanted, f: Fixup): Wanted {
@@ -459,7 +459,7 @@ function lay_code(l0: Layout, ids: Ids, classes: Class[]): Result[Layout, string
       if let Some(code) = m.code {
         let at = here(l);
         let data = pad4(code_item(l.data, ids, code)?);
-        l = Layout { ...l, data: data, code_keys: l.code_keys.added(code_key(c, m)), code_offs: l.code_offs.append(at) };
+        l = Layout { ...l, data: data, code_keys: util.grown(l.code_keys, code_key(c, m)), code_offs: l.code_offs.append(at) };
       }
     }
   }

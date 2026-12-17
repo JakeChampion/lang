@@ -419,7 +419,7 @@ function lt_bind(own lt: LocalTypes, name: string, ty0: string): LocalTypes {
   }
   let k = lt.names.find(name);
   if (k < 0) {
-    return LocalTypes { names: lt.names.added(name), types: lt.types.append(ty) };
+    return LocalTypes { names: util.grown(lt.names, name), types: lt.types.append(ty) };
   }
   if (lt.types[k] == ty) {
     return lt;
@@ -692,7 +692,7 @@ function ts_grow(mod: parser.Module, kept_keys: string[][], rs0: util.NameIndex,
       if (rs.has(name)) {
         continue;
       }
-      rs = rs.added(name);
+      rs = util.grown(rs, name);
       let w = waiting.chain(name);
       while (w >= 0) {
         if (woken[waiters[w]] == 0 && keys[w] == name) {
@@ -790,7 +790,7 @@ function ts_live_type_names(mod: parser.Module, keys: string[][], rs: util.NameI
     let named: boolean = rs.has(st.name) || rs.has(ts_free_root(st.name))
       || rs.has(owner) || rs.has(ts_free_root(owner));
     if (named && !live.has(key)) {
-      live = live.added(key);
+      live = util.grown(live, key);
     }
   }
   let grew = true;
@@ -829,7 +829,7 @@ function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
     }
     let w = slice_unchecked(t, i, j).to_owned();
     if (!names.has(w)) {
-      names = names.added(w);
+      names = util.grown(names, w);
     }
     i = j;
   }

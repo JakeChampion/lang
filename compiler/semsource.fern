@@ -820,7 +820,7 @@ function carried(s: State, owner: string): CarriedStructs {
     return memo.rows[at];
   }
   let c = carried_structs(s, owner);
-  s.carried.set(CarriedMemo { owners: memo.owners.added(owner), rows: memo.rows.append(c) });
+  s.carried.set(CarriedMemo { owners: util.grown(memo.owners, owner), rows: memo.rows.append(c) });
   return c;
 }
 
@@ -7965,7 +7965,7 @@ struct Kept { handed: i64, stored: i64 }
 function handers_with(own h: Handers, key: string, k: Kept): Handers {
   let at = h.keys.find(key);
   if (at < 0) {
-    h = Handers { ...h, keys: h.keys.added(key), masks: h.masks.append(k.handed), stores: h.stores.append(k.stored) };
+    h = Handers { ...h, keys: util.grown(h.keys, key), masks: h.masks.append(k.handed), stores: h.stores.append(k.stored) };
   } else {
     h = Handers { ...h, masks: h.masks.with(at, h.masks[at] | k.handed), stores: h.stores.with(at, h.stores[at] | k.stored) };
   }
@@ -7978,7 +7978,7 @@ function handers_with(own h: Handers, key: string, k: Kept): Handers {
   }
   let mat = h.methods.find(m);
   if (mat < 0) {
-    return Handers { ...h, methods: h.methods.added(m), method_masks: h.method_masks.append(k.handed), method_stores: h.method_stores.append(k.stored) };
+    return Handers { ...h, methods: util.grown(h.methods, m), method_masks: h.method_masks.append(k.handed), method_stores: h.method_stores.append(k.stored) };
   }
   h = Handers { ...h, method_masks: h.method_masks.with(mat, h.method_masks[mat] | k.handed) };
   return Handers { ...h, method_stores: h.method_stores.with(mat, h.method_stores[mat] | k.stored) };
@@ -7987,7 +7987,7 @@ function handers_with(own h: Handers, key: string, k: Kept): Handers {
 function statics_with(own h: Handers, name: string, k: Kept): Handers {
   let at = h.static_names.find(name);
   if (at < 0) {
-    return Handers { ...h, static_names: h.static_names.added(name), static_masks: h.static_masks.append(k.handed), static_stores: h.static_stores.append(k.stored) };
+    return Handers { ...h, static_names: util.grown(h.static_names, name), static_masks: h.static_masks.append(k.handed), static_stores: h.static_stores.append(k.stored) };
   }
   h = Handers { ...h, static_masks: h.static_masks.with(at, h.static_masks[at] | k.handed) };
   return Handers { ...h, static_stores: h.static_stores.with(at, h.static_stores[at] | k.stored) };
@@ -8280,7 +8280,7 @@ function hands_back(body: FlowBody, known: Handers): Kept {
       let held = reach(b.value, c, known);
       let at = c.find(b.name);
       if (at < 0 && held != 0) {
-        c = Carried { ...c, locals: c.locals.added(b.name), sets: c.sets.append(held) };
+        c = Carried { ...c, locals: util.grown(c.locals, b.name), sets: c.sets.append(held) };
         grew = true;
       } else if (at >= 0 && (c.sets[at] | held) != c.sets[at]) {
         c = Carried { ...c, sets: c.sets.with(at, c.sets[at] | held) };

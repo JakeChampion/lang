@@ -517,7 +517,7 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
         if (at < 0) {
           continue;
         }
-        seen = seen.added(shape);
+        seen = util.grown(seen, shape);
         let fields: ast.StructFieldDecl[] = [];
         for fl in v.fields {
           fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));

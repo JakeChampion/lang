@@ -265,7 +265,7 @@ function with_enum_viewers(mod: parser.Module, viewers: string[]): parser.Module
 function with_names(ix: util.NameIndex, names: string[]): util.NameIndex {
   let out = ix;
   for name in names {
-    out = out.added(name);
+    out = util.grown(out, name);
   }
   return out;
 }
@@ -956,7 +956,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
     ast.ExprLambda(lm) => {
       let inner = ctx.locals;
       for lp in lm.params {
-        inner = inner.added(lp.name);
+        inner = util.grown(inner, lp.name);
       }
       let lctx = RewriteCtx { ...ctx, locals: inner };
       return ast.ExprLambda(ast.ExprLambda {
