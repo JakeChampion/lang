@@ -275,6 +275,13 @@ of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
 
+A join with no held value is lent before that test (`ssaunits.phi_ownership`).
+Each value that enters it is a borrowed parameter, a string constant, a
+static box or a lent phi, or a part of one. A static box is immortal, so it
+gives the join no unit. An accessor can return a static record or an
+element of a borrowed array. Spliced into a caller, it then counts nothing
+(`TestSelfHostStaticJoinLends`).
+
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
 (`returned_self_calls`).
