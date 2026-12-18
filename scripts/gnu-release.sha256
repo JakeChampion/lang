@@ -1,0 +1,8 @@
+# SHA-256 of each GNU release tarball that CI and the devbox build from
+# source. scripts/fetch-gnu-release refuses a tarball with no row here, or with
+# a different digest. Add a row when you raise a pin. Take the digest from two
+# independent hosts, for example ftp.gnu.org and mirrors.kernel.org.
+a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210  coreutils-9.12.tar.xz
+90e5e93cc724e4ebe12ede80df1634063c7a855692685919bfe60b556c9bd09e  diffutils-3.10.tar.xz
+a2bfb8c09d436770edc59f50fa483e785b161a3b7b9d547573cb08065fd462fe  findutils-4.9.0.tar.xz
+6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181  sed-4.9.tar.xz

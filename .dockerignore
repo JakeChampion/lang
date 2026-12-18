@@ -1,6 +1,9 @@
 # scripts/devbox builds scripts/devbox.Dockerfile with the repo root as its
-# context, so the image can COPY the toolchain pin. Nothing else is sent.
+# context, so the image can COPY the toolchain pin and the GNU fetch script.
+# Nothing else is sent.
 *
 !mise.toml
 !mise.lock
 !scripts/toolchain-env
+!scripts/fetch-gnu-release
+!scripts/gnu-release.sha256

@@ -44,7 +44,7 @@ runs:
         set -euo pipefail
         work="$(mktemp -d)"
         cd "$work"
-        curl -fsSLO --connect-timeout 30 --max-time 600 --retry 3 --retry-all-errors "https://ftp.gnu.org/gnu/findutils/findutils-$VER.tar.xz"
+        "$GITHUB_WORKSPACE/scripts/fetch-gnu-release" findutils "$VER"
         tar xf "findutils-$VER.tar.xz"
         cd "findutils-$VER"
         selinux=--without-selinux

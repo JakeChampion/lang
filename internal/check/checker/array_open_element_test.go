@@ -119,3 +119,125 @@ function first[M](kids: M[]): M { return kids[0]; }
 		}
 	}
 }
+
+// A typed element settles the open value beside it, so a bad element of the
+// join has the only diagnostic. Without a typed element that fits, the open
+// value keeps its E040 (#20651).
+func TestABadElementBesideASettledOpenValueHasTheOnlyDiagnostic(t *testing.T) {
+	decls := `function text[M](s: string): Option[M] { return None; }
+function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
+`
+	for _, tc := range []struct {
+		body string
+		want []string
+		e040 bool
+	}{
+		{`let y = first([text("c"), Some(true), 5]);`, []string{"expected Option[boolean], got i32"}, false},
+		{`let o: Option[boolean] = Some(true); let y = first([text("c"), o, 5]);`, []string{"expected Option[boolean], got i32"}, false},
+		{`let y = first([text("c"), 5]);`, []string{"expected Option[M], got i32"}, true},
+		{`let y = first([text("c"), true, 5]);`, []string{"expected Option[M], got boolean", "expected Option[M], got i32"}, true},
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+tc.body+` return 0; }`)
+		if err == nil {
+			t.Errorf("%s: want an error", tc.body)
+			continue
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: want %q, got: %v", tc.body, w, err)
+			}
+		}
+		if got := strings.Contains(err.Error(), "could not infer type parameter M for text"); got != tc.e040 {
+			t.Errorf("%s: E040 for text = %v, want %v; got: %v", tc.body, got, tc.e040, err)
+		}
+	}
+}
+
+// A literal does not settle an open generic call beside it, at any join. Such
+// a literal is a number literal tree. It is also a tuple, array, variant or
+// struct literal that holds one at a type parameter of its type. A value whose type
+// is fixed settles the call (#20659).
+func TestALiteralDoesNotSettleAnOpenCallAtAnyJoin(t *testing.T) {
+	decls := `struct Box[T] { v: T }
+function text[M](s: string): Option[M] { return None; }
+function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
+function boxed[U](): Box[U] { return boxed(); }
+function pair[U](): (U, U) { return pair(); }
+`
+	for _, body := range []string{
+		`let a = [text("a"), Some(1)];`,
+		`let a = [Some(1), text("a")];`,
+		`let a = if (true) { text("a") } else { Some(1) };`,
+		`let k = 1; let a = match (k) { 1 => Some(1), _ => text("a") };`,
+		`let a = [boxed(), Box { v: 1 }];`,
+		`let a = [pair(), (1, 2)];`,
+		`let a = text("a"); a = Some(1);`,
+		`let a = first([text("a"), Some(1)]);`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), "could not infer type parameter") {
+			t.Errorf("%s: want one E040, got: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let a = [text("a"), Some(true)];`,
+		`let x: i32 = 3; let a = if (true) { text("a") } else { Some(x) };`,
+		`let a = [text("a"), Some(1 as u8)];`,
+		`let a = text("a"); a = Some(true);`,
+		`let a = text("a"); a = Some(1); let b: Option[u8] = a;`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	// A typed element settles the open call, and each literal beside it that
+	// does not fit has an E034.
+	for _, tc := range []struct {
+		body  string
+		count int
+	}{
+		{`let a = first([text("a"), Some(1), Some(true)]);`, 1},
+		{`let a = first([text("a"), Some(1), Some(true), Some(2)]);`, 2},
+		{`let a = first([Some(1), text("a"), Some(true)]);`, 1},
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+tc.body+` return 0; }`)
+		if err == nil || diagCount(err) != tc.count || strings.Count(err.Error(), "array element: expected Option[boolean], got Option[i32]") != tc.count {
+			t.Errorf("%s: want %d E034 at the literals, got: %v", tc.body, tc.count, err)
+		}
+	}
+}
+
+// A value with a type error has no type, so it does not settle an open call
+// beside it. The open call keeps its E040 (#20671).
+func TestABadValueDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := `struct Box[T] { v: T }
+function text[M](s: string): Option[M] { return None; }
+function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
+function boxed[U](): Box[U] { return boxed(); }
+function mk[T](): T { return mk(); }
+`
+	for _, body := range []string{
+		`let a = first([text("a"), Some(1 + 2.5)]);`,
+		`let a = [text("a"), Some(1 + 2.5)];`,
+		`let a = text("a"); a = Some(1 + 2.5);`,
+		`let a = [boxed(), Box { v: 1 + 2.5 }];`,
+		`let a = [mk(), [1 + 2.5]];`,
+		`let a = first([text("a"), Some(true + 1)]);`,
+		`let a = [boxed(), Box { v: true + 1 }];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if codes := errCodes(err); codes != "E040,E009" && codes != "E009,E040" {
+			t.Errorf("%s: want one E040 and one E009, got: %v", body, err)
+		}
+	}
+	// An operator with an integer and a float literal has no type and is not
+	// a literal tree. Option[_] settles mk.
+	for _, body := range []string{
+		`let w: boolean = 1 + 2.5;`,
+		`let a = [mk(), Some(-1 * 2.5)];`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); errCodes(err) != "E009" {
+			t.Errorf("%s: want only the E009, got: %v", body, err)
+		}
+	}
+}

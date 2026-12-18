@@ -1,0 +1,8 @@
+main.fern:18:3: error[E003]: variable "x": expected i32[][], got string[]
+main.fern:18:31: error[E034]: array element: expected string, got i32[]
+main.fern:23:30: error[E034]: array element: expected i32[], got boolean[]
+main.fern:28:41: error[E034]: array element: expected Option[boolean], got i32
+main.fern:33:24: error[E034]: array element: expected Option, got i32
+main.fern:38:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:38:29: error[E034]: array element: expected Option[M], got boolean
+main.fern:38:35: error[E034]: array element: expected Option[M], got i32
