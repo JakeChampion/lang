@@ -1,0 +1,27 @@
+// A generic call whose type parameters only open values bind is an open
+// value. In a join, only a typed value settles it. A literal or another open
+// value does not, so the innermost call has the E040 (#20601).
+struct El[M] {
+  tap: Option[M],
+}
+
+function text[M](s: string): El[M] {
+  return El { tap: None };
+}
+
+function column[M](xs: El[M][]): El[M] {
+  return xs[0];
+}
+
+function (e: El[M]) wide(): El[M] {
+  return e;
+}
+
+function main(): void {
+  let alone = [column([text("a")])];
+  let both = [column([text("b")]), text("c")];
+  let chained = [column([text("d")]).wide(), column([text("e")])];
+  let k = 1;
+  let branch = if (k > 0) { column([text("f")]) } else { text("g") };
+  print(alone.len() + both.len() + chained.len());
+}

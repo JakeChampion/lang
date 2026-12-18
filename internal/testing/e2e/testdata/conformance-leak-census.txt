@@ -50,6 +50,7 @@ a_constructor_payload_takes_the_float_width_of_its_instance 0
 a_consuming_method_of_another_module_makes_no_handle 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_derived_json_on_a_generic_type_takes_an_array_argument 0
+a_destination_gives_the_type_argument_of_a_variant_constructor 0
 a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
@@ -231,6 +232,8 @@ a_typed_argument_decides_a_generic_type_argument     0
 a_typed_argument_decides_an_open_literal_receiver    0
 a_typed_argument_of_a_caller_type_parameter_beside_a_struct_literal 0
 a_typed_composite_argument_decides_beside_a_literal  0
+a_typed_destination_gives_each_tuple_literal_part_its_type 0
+a_typed_destination_settles_a_wide_literal_beside_a_typed_value 0
 a_typed_map_entry_settles_an_open_call_in_its_column 0
 a_typed_match_value_gives_an_open_part_its_type      0
 a_typed_method_result_gives_a_literal_part_its_type 0
@@ -244,6 +247,8 @@ a_use_of_the_open_error_of_a_result_has_no_type      0
 a_use_of_the_open_payload_of_none_has_no_type        0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
+a_value_if_of_literals_takes_the_typed_operand 0
+a_value_if_of_literals_takes_the_typed_value_beside_it 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
 a_variant_constructor_argument_follows_its_use       0
 a_variant_may_share_its_name_with_a_struct_of_its_module 0
@@ -342,6 +347,7 @@ an_open_local_joined_with_a_typed_value_follows_it   0
 an_open_none_in_a_composite_lowers_as_an_open_unit_variant 0
 an_open_payload_call_takes_the_type_of_a_typed_sibling 0
 an_open_unit_variant_in_an_array_takes_the_instance_of_another_element 0
+an_open_value_in_an_argument_makes_a_generic_call_an_open_value 0
 an_operator_on_the_open_error_of_a_result_has_no_type 0
 an_own_parameter_takes_back_a_moved_field            0
 an_owned_callback_result_takes_no_loan                0
@@ -377,7 +383,6 @@ array_literal_binds_a_generic_view_field             0
 array_literal_into_a_view_field                      0
 array_literal_takes_its_sibling_float_width          0
 array_literal_takes_the_join_of_its_typed_values     0
-array_literal_wide_integer_literal_widens_the_value_beside_it 0
 array_match_wildcard                                 0
 array_method_on_a_list_of_lists                      0
 array_methods                                        0

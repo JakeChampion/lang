@@ -1,0 +1,6 @@
+literal 3000000001 does not fit in u16
+literal 3000000002 does not fit in i32
+literal 3000000003 does not fit in i32
+literal 3000000004 does not fit in i32
+literal 3000000005 does not fit in i32
+literal -3000000006 does not fit in u32: unsigned types have no negative values
