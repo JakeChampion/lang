@@ -7,11 +7,13 @@ pub struct Hoisted { f: ssasem.Func, moved: i32 }
 pub function hoist(f: ssasem.Func): Hoisted {
   let g = f.graph;
   let moved = 0;
-  let blocks: ssa.SBlock[] = [];
-  for b in g.blocks {
-    let (insts, n) = hoist_block(b.insts, f);
-    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
-    moved += n;
+  let blocks = g.blocks;
+  for bi in 0..blocks.len() {
+    let (insts, n) = hoist_block(blocks[bi].insts, f);
+    if (n > 0) {
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+      moved += n;
+    }
   }
   if (moved == 0) {
     return Hoisted { f: f, moved: 0 };

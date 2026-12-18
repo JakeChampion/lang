@@ -232,7 +232,7 @@ pub function name_index(names: string[]): NameIndex {
   }
   let nb = bucket_count(names.len());
   let head = minus_ones(nb);
-  let next = minus_ones(names.len());
+  let next = __alloc_i32(names.len());
   let k = names.len() - 1;
   while (k >= 0) {
     let b = name_bucket(names[k], nb - 1);
