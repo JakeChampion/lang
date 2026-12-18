@@ -1349,7 +1349,7 @@ func (c *checker) enumLiteralLocals(tag ast.Expr, et ast.EnumType, s *scope) []*
 	if id, ok := tag.(*ast.Ident); ok {
 		return c.litCompositeOf[c.litCompositeReads[id]]
 	}
-	if _, resolved := c.info.EnumConstructions[tag]; !resolved {
+	if id, _, _, _ := c.litPlace(tag); id != nil {
 		return c.litTagParts(tag, len(et.Args))
 	}
 	decl := &ast.Var{Type: et, Init: tag, P: tag.Pos()}

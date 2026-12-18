@@ -49153,27 +49153,36 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
 // parameter is a literal tree instead, unless a call part binds it, such as
 // `w(250)` in `get1(w(250))`.
 function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let (t, out, found, _, _) = lit_call_local_bound(c, s, st);
+  return (t, out, found);
+}
+
+// lit_call_local_bound is lit_call_local with the type parameters that the
+// literal groups bind and the marked type of each.
+function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, string[], typeinfo.Type[]) {
+  let no_names: string[] = [];
+  let no_types: typeinfo.Type[] = [];
   let none = t_unknown("not a literal call local");
   if let ast.ExprIdent(id) = c.callee {
     if (s.is_bound(id.name)) {
-      return (none, st, false);
+      return (none, st, false, no_names, no_types);
     }
   }
   c = gcall_view(c, s);
   if (c.type_args.len() > 0) {
-    return (none, st, false);
+    return (none, st, false, no_names, no_types);
   }
   let Some(sig) = gcall_sig(c, s) else {
-    return (none, st, false);
+    return (none, st, false, no_names, no_types);
   };
   if (sig.typevars.len() == 0 || c.args.len() != sig.param_types.len()) {
-    return (none, st, false);
+    return (none, st, false, no_names, no_types);
   }
   if (util.has_str(sig.all_type_params, sig.ret_type_name)) {
     let (wt, wst, whole) = lit_call_whole(c, sig, s, st);
     let (seed, _) = lit_call_tree(c, s, []);
     if (whole || seed) {
-      return (wt, wst, whole);
+      return (wt, wst, whole, no_names, no_types);
     }
   }
   let ret = sig_ret_ref(sig);
@@ -49253,9 +49262,9 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
     }
   }
   if (!found) {
-    return (none, st, false);
+    return (none, st, false, no_names, no_types);
   }
-  return (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true);
+  return (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true, bn, bt);
 }
 
 // lit_whole_bind is the marked type of the arguments of c that bind tp as a
@@ -50444,11 +50453,37 @@ function lit_scrutinee_whole(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   }
   let whole = check_expr(e, s);
   if let ast.ExprCall(call) = e {
+    // A payload name of a generic call follows the literals of the call, as a local of the call does.
+    let (ct, cst, found, bn, bt) = lit_call_local_bound(call, s, st);
+    if (found) {
+      return (ct, lit_scrutinee_parts(call, bn, bt, s, cst));
+    }
     if (!ctor_name_taken(call, s)) {
       return lit_checked_enum(call, s, out, whole, whole);
     }
   }
   return (whole, out);
+}
+
+// lit_scrutinee_parts gives each composite literal argument of the scrutinee
+// call c the type of its parameter with the marked types bt of the type
+// parameters bn, as the init of a typed local gets.
+function lit_scrutinee_parts(c: ast.ExprCall, bn: string[], bt: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
+  let view = gcall_view(c, s);
+  let Some(sig) = gcall_sig(view, s) else {
+    return st;
+  };
+  if (view.args.len() != c.args.len()) {
+    return st;
+  }
+  let out = st;
+  for p in 0..c.args.len().min(sig.param_type_names.len()) {
+    if (lit_composite(c.args[p]) && type_ref_names_any(sig_param_ref(sig, p), bn)) {
+      let pt = type_from_ref_subst(sig_param_ref(sig, p), bn, bt, s.type_names());
+      out = LitInfer { ...out, pargs: out.pargs.append(lit_arg_site(c, p)), ptypes: out.ptypes.append(pt) };
+    }
+  }
+  return out;
 }
 
 // lit_open_args_marked is the type t of an open enum local, such as

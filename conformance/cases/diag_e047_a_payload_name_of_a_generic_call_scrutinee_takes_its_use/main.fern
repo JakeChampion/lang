@@ -1,0 +1,13 @@
+function first[T](xs: T[]): Option[T] {
+  return Some(xs[0]);
+}
+
+function main(): void {
+  match (first([300, 3])) {
+    Some(m) => {
+      let w: u8 = m;
+      print(w);
+    },
+    None => {}
+  }
+}

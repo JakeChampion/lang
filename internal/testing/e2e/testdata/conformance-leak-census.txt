@@ -171,6 +171,7 @@ a_once_payload_of_an_owned_payload                   0
 a_once_lambda_may_move_its_capture_in_its_body       0
 a_once_payload_of_an_owned_generic_value_is_called   0
 a_parameter_type_binds_the_receiver_of_an_argument 0
+a_payload_name_of_a_generic_call_scrutinee_follows_its_use 0
 a_partly_open_enum_local_settles_at_its_first_use    0
 a_place_of_an_open_call_follows_its_use              0
 a_print_of_a_match_value_keeps_its_literal_local_open 0
