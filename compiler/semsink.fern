@@ -538,13 +538,12 @@ function reads_of(f: ssasem.Func, at: i32[], lent: boolean, facts: ssadeps.Facts
   let t = projection_tree(g, f.values, deps);
   let pos = facts.at;
   let dom = facts.dom;
-  let sites = ssa.DefSites { block: facts.defs, at: facts.positions };
   if (!facts.checked) {
     pos = ssa.block_positions(g);
     dom = ssadeps.dominates_at(g, pos);
-    sites = ssa.def_sites_of(g);
   }
-  return Reads { dom: dom, par: t.par, at: at, flow: ssalive.compute_kept_with_sites(g, deps, t.parent, pos, sites), pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), lent: lent, strict: cell_new(None), src: f, parent: t.parent, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values };
+  let flow = if (facts.checked) { ssalive.compute_checked_with_sites(g, deps, t.parent, pos, facts.defs, facts.positions) } else { ssalive.compute_kept_with_sites(g, deps, t.parent, pos, ssa.def_sites_of(g)) };
+  return Reads { dom: dom, par: t.par, at: at, flow: flow, pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), lent: lent, strict: cell_new(None), src: f, parent: t.parent, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values };
 }
 
 function projection_tree(g: ssa.SFunc, values: typeinfo.Type[], deps: i32[][]): Tree {
