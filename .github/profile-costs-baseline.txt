@@ -147,7 +147,7 @@ profile/x86-64-linux/http_hello.diagnostic.emit	22425
 profile/x86-64-linux/http_hello.diagnostic.ir	70254056
 profile/x86-64-linux/http_hello.hardened.bytes	85792
 profile/x86-64-linux/http_hello.hardened.emit	18970
-profile/x86-64-linux/http_hello.hardened.ir	28309425
+profile/x86-64-linux/http_hello.hardened.ir	28013171
 profile/x86-64-linux/http_hello.minimal.bytes	63216
 profile/x86-64-linux/http_hello.minimal.emit	14861
 profile/x86-64-linux/http_hello.minimal.ir	22676352

@@ -143,7 +143,7 @@ aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	19719
-aarch64/http_hello.ir	22744520
+aarch64/http_hello.ir	22460520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	8459
