@@ -6046,6 +6046,13 @@ type checker struct {
 	// branchValue is true when settleNumeric settles a branch of a value if
 	// or match. The integer literal locals in its parts read as floats.
 	branchValue bool
+	// branchJoin is the type that the branches give the part that
+	// settleNumeric settles as a branch, or nil. A part that the branches
+	// do not make a float is not a branch.
+	branchJoin ast.Type
+	// keptInts holds each value that reads an integer literal local and that
+	// a float place did not make a float. It does not join a float branch.
+	keptInts map[ast.Expr]bool
 	// armJoins is the type that the branches of a value if or match agree on.
 	armJoins map[ast.Expr]ast.Type
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
@@ -14196,11 +14203,27 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return ast.ArrayType{Elem: nil}
 		}
 		if eu, ok := hint.(ast.EnumType); ok {
+			types := make([]ast.Type, len(n.Elems))
+			var join ast.Type
 			for i := range n.Elems {
-				et := checkElem(n.Elems[i])
-				et = c.maybeCoerceToDyn(eu, &n.Elems[i], et, s)
+				types[i] = c.maybeCoerceToDyn(eu, &n.Elems[i], checkElem(n.Elems[i]), s)
+				if i == 0 {
+					join = types[i]
+				} else if join != nil && types[i] != nil {
+					join = unifyIfArms(join, types[i])
+				}
+			}
+			// The elements join as branches do. Where they agree on a float,
+			// an integer literal local reads as a float.
+			branch := join != nil && joinHoldsFloats(join, eu)
+			for i, el := range n.Elems {
+				et := types[i]
 				if et != nil && !c.assignable(eu, et) {
-					c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, et)
+					c.settlePart(el, eu, branch)
+					et = c.postSettleType(el, et)
+				}
+				if et != nil && !c.assignable(eu, et) {
+					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", eu, et)
 				}
 			}
 			n.ElemType = eu
@@ -14614,8 +14637,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
+							// A payload can lend to a view only when the view is known first.
+							if _, view := da[i].(ast.StrType); view {
+								sub[p] = da[i]
+							}
 						}
 					}
+				}
+				// blocked holds each type parameter that a payload other than a bare
+				// T of an owned string settled. Only an unblocked one can join to str.
+				blocked := map[string]bool{}
+				var tps []string
+				if ed != nil {
+					tps = ed.TypeParams
 				}
 				for i, a := range n.Args {
 					if i < len(vr.payloads) && destSub != nil {
@@ -14654,7 +14688,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, ownsString := at.(ast.StringType)
 					// A payload lends a view of a string, as a struct field does.
 					lent := wantsView && ownsString
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent && !c.valueTakesBoundType(a, vr.payloads[i], &at, sub) {
+					fits := c.unifyType(vr.payloads[i], at, sub) || dynPayloadOK || lent ||
+						c.joinStringParamToStr(vr.payloads[i], at, sub, tps, blocked) ||
+						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
+					blockSettledParams(vr.payloads[i], at, tps, blocked)
+					if !fits {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -16316,6 +16354,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
 		openLet := c.openStructLet == n
+		// blocked holds each type parameter that the destination, the type
+		// arguments, the base or a field other than a bare T of an owned string
+		// settled. Only an unblocked one can join to str.
+		blocked := maps.Clone(seeded)
+		if n.TypeArgsWritten {
+			for _, tp := range sd.TypeParams {
+				blocked[tp] = true
+			}
+		}
 		// ownSub binds the type parameters from the fields alone, with no destination.
 		var ownSub map[string]ast.Type
 		if len(sd.TypeParams) > 0 && !n.TypeArgsWritten {
@@ -16376,6 +16423,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.seededParams = seeded
 				unified := c.unifyType(expected, vt, sub)
 				c.seededParams = nil
+				if !unified && !dynFieldOK {
+					unified = c.joinStringParamToStr(expected, vt, sub, sd.TypeParams, blocked)
+				}
+				blockSettledParams(expected, vt, sd.TypeParams, blocked)
 				if _, isLit := f.Value.(*ast.ArrayLit); isLit && !unified && !dynFieldOK {
 					lends = append(lends, lentField{i, expected, vt})
 					continue
@@ -17118,6 +17169,7 @@ func (c *checker) settleCompositeLeaf(e, arm ast.Expr, hint ast.Type) {
 		}
 		hint = kept
 	}
+	c.branchJoin = c.armJoins[e]
 	c.settleArm(arm, hint)
 }
 
@@ -17189,7 +17241,9 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	branch := c.branchValue
+	join := c.branchJoin
 	c.branchValue = false
+	c.branchJoin = nil
 	c.settleOpenLeaves(e, hint)
 	c.settleOpenBinders(e, hint)
 	c.settleLitRead(e, hint)
@@ -17206,6 +17260,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	}
 	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && !branch && c.readsIntLitLocal(e) && !c.armReadsIntLitLocal(e) {
 		// An integer local stays an integer. Only a branch reads it as a float.
+		if c.keptInts == nil {
+			c.keptInts = map[ast.Expr]bool{}
+		}
+		c.keptInts[e] = true
 		return
 	}
 	if _, ints := from.(ast.NumberType); ints && isFloat(hint) && c.armReadsIntLitLocal(e) {
@@ -17321,8 +17379,13 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		switch tl := e.(type) {
 		case *ast.TupleLit:
 			if len(tl.Elems) == len(hn.Elems) {
+				jt, joined := join.(ast.TupleType)
 				for i, el := range tl.Elems {
-					c.settlePart(el, hn.Elems[i], branch)
+					var part ast.Type
+					if joined && len(jt.Elems) == len(hn.Elems) {
+						part = jt.Elems[i]
+					}
+					c.settleJoinedPart(el, hn.Elems[i], branch, part)
 				}
 			}
 		case *ast.Call:
@@ -17410,12 +17473,47 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 			c.settleGenericCallByHint(call, hint)
 			return
 		}
+		joins := c.payloadJoins(construction, join)
 		for i, a := range call.Args {
 			if i < len(construction.Payloads) {
-				c.settlePart(a, construction.Payloads[i], branch)
+				c.settleJoinedPart(a, construction.Payloads[i], branch, joins[i])
 			}
 		}
 	}
+}
+
+// payloadJoins is the type that the branches give each payload of the
+// variant call construction, when they join to the enum type join. A
+// payload is nil when join gives it no type.
+func (c *checker) payloadJoins(construction EnumConstruction, join ast.Type) []ast.Type {
+	out := make([]ast.Type, len(construction.Payloads))
+	je, ok := join.(ast.EnumType)
+	ed := c.info.Enums[construction.Type.Name]
+	if !ok || ed == nil || je.Name != construction.Type.Name || len(je.Args) != len(ed.TypeParams) {
+		return out
+	}
+	sub := make(map[string]ast.Type, len(je.Args))
+	for i, param := range ed.TypeParams {
+		sub[param] = je.Args[i]
+	}
+	for i, typ := range ed.Variants[construction.VariantIndex].Payloads {
+		if i < len(out) {
+			out[i] = substituteType(typ, sub)
+		}
+	}
+	return out
+}
+
+// settleJoinedPart is settlePart for a part that the branches join to the
+// type join, or to an unknown type when join is nil.
+func (c *checker) settleJoinedPart(e ast.Expr, hint ast.Type, branch bool, join ast.Type) {
+	if branch && join != nil && !joinHoldsFloats(join, hint) {
+		branch = false
+	}
+	if branch {
+		c.branchJoin = join
+	}
+	c.settlePart(e, hint, branch)
 }
 
 // settlePart settles a part of a tuple literal or a variant call. A part of
@@ -17861,6 +17959,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	if cast := c.numericCasts[e]; cast != nil {
 		return cast.Target
 	}
+	if c.keptInts[e] && isPolymorphicNumeric(prior) {
+		return c.polymorphicIntDefault(e)
+	}
 	if holdsPolymorphicNumeric(prior) {
 		if t := c.settledProjectionType(e); t != nil {
 			return t
@@ -18159,8 +18260,40 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 			out = append(out, c.paramExprs(tt.Args[i], tp, c.structParamExprs(sd, inner, es))...)
 		}
 		return out
+	case ast.EnumType:
+		ed, ok := c.info.Enums[tt.Name]
+		if !ok || len(ed.TypeParams) != len(tt.Args) {
+			return nil
+		}
+		var out []ast.Expr
+		for i, inner := range ed.TypeParams {
+			out = append(out, c.paramExprs(tt.Args[i], tp, c.enumParamExprs(ed, inner, es))...)
+		}
+		return out
 	}
 	return nil
+}
+
+// enumParamExprs is the payloads of the variant calls of es that give the
+// type parameter tp of the enum ed.
+func (c *checker) enumParamExprs(ed *ast.EnumDecl, tp string, es []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for _, e := range valueExprs(es) {
+		call, ok := e.(*ast.Call)
+		if !ok {
+			continue
+		}
+		construction, ok := c.info.EnumConstructions[call]
+		if !ok || construction.Type.Name != ed.Name {
+			continue
+		}
+		for p, pt := range ed.Variants[construction.VariantIndex].Payloads {
+			if p < len(call.Args) {
+				out = append(out, c.paramExprs(pt, tp, []ast.Expr{call.Args[p]})...)
+			}
+		}
+	}
+	return out
 }
 
 func valueExprs(es []ast.Expr) []ast.Expr {
@@ -18739,6 +18872,35 @@ func holdsPolymorphicNumeric(t ast.Type) bool {
 		return slices.ContainsFunc(tt.Args, holdsPolymorphicNumeric)
 	}
 	return isPolymorphicNumeric(t)
+}
+
+// joinStringParamToStr gives str to a type parameter that only bare T parts
+// of an owned string settled, when that lets want take got. Those parts then
+// lend, so the order of the parts has no effect.
+func (c *checker) joinStringParamToStr(want, got ast.Type, sub map[string]ast.Type, tps []string, blocked map[string]bool) bool {
+	for _, tp := range tps {
+		if _, owned := sub[tp].(ast.StringType); !owned || blocked[tp] || !typeMentionsParam(want, tp) {
+			continue
+		}
+		trial := maps.Clone(sub)
+		trial[tp] = ast.StrType{}
+		if c.unifyType(want, got, trial) {
+			maps.Copy(sub, trial)
+			return true
+		}
+	}
+	return false
+}
+
+// blockSettledParams marks each type parameter of want that got settles in a
+// position other than a bare T of an owned string.
+func blockSettledParams(want, got ast.Type, tps []string, blocked map[string]bool) {
+	_, owned := got.(ast.StringType)
+	for _, tp := range tps {
+		if typeMentionsParam(want, tp) && !(owned && ast.Equal(want, ast.ParamType{Name: tp})) {
+			blocked[tp] = true
+		}
+	}
 }
 
 func typeMentionsParam(t ast.Type, tp string) bool {

@@ -1,0 +1,8 @@
+// A literal payload before a typed payload must fit the type of the typed
+// payload, in an array literal and in the branches of a value `if`.
+function main(): void {
+  let n: u8 = 7;
+  let a = [Some(300), Some(n)];
+  let b = if (n > 3) { Some(256) } else { Some(n) };
+  let c = [Some(-1), None, Some(n)];
+}

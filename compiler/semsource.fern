@@ -4819,8 +4819,13 @@ function unaliased_view(v: Value): Value {
   return fresh_view(v);
 }
 
+// A view that is a parameter or a part read goes on as a fresh view.
 function kept_view(v: Value): Value {
-  if (!v.s.ok || !ssasem.is_view(v.s.values[v.id]) || defining_kind(v.s, v.id) != ssasem.param()) {
+  if (!v.s.ok || !ssasem.is_view(v.s.values[v.id])) {
+    return v;
+  }
+  let kind = defining_kind(v.s, v.id);
+  if (kind != ssasem.param() && !ssaunits.part_read(kind)) {
     return v;
   }
   return fresh_view(v);
@@ -9838,6 +9843,48 @@ function copy_returned_views(f: ssasem.Func): ssasem.Func {
   return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
 }
 
+// A phi of views owns its value. A part read lends its view, so the
+// predecessor gives the phi a fresh view of it.
+function own_phi_views(f: ssasem.Func): ssasem.Func {
+  let defs = ssa.inst_defs(f.graph);
+  let pos = ssa.block_positions(f.graph);
+  let values = f.values;
+  let blocks = f.graph.blocks;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let preds = blocks[bi].preds;
+    for ii in 0..insts.len() {
+      let ins = insts[ii];
+      if (ins.kind_tag != ssa.PHI || !ssasem.is_view(values[ins.result])) {
+        continue;
+      }
+      let args = ins.args;
+      for ai in 0..args.len() {
+        let a = args[ai];
+        if (a < 0 || !ssaunits.part_read(defs[a].kind_tag)) {
+          continue;
+        }
+        let first = values.len();
+        values = values.append(typeinfo.t_i32()).append(typeinfo.t_i32()).append(typeinfo.t_str());
+        let pi = ssa.block_index(pos, preds[ai]);
+        let pred = blocks[pi];
+        let more = pred.insts.append(inst(ssa.CONST_INT, first, [], 0, "")).append(inst(ssasem.length(), first + 1, [a], 0, "")).append(inst(ssasem.slice(), first + 2, [a, first, first + 1], 0, ""));
+        blocks = blocks.with(pi, ssa.SBlock { ...pred, insts: more });
+        if (pi == bi) {
+          insts = more;
+        }
+        args = args.with(ai, first + 2);
+      }
+      insts = insts.with(ii, ssa.SInst { ...ins, args: args });
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+    }
+  }
+  if (values.len() == f.values.len()) {
+    return f;
+  }
+  return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
+}
+
 function template_entry(key: string, ok: boolean, why: string, bodyless: boolean): Produced {
   return Produced { ...refuse(why), ok: ok, template: true, key: key, bodyless: bodyless };
 }
@@ -11239,6 +11286,10 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Pr
       let ct = semcell.take_cells(p.func);
       if (ct.taken > 0 && optbisect.allowed_by(sw, "cell-take", name)) {
         p = Produced { ...p, func: ct.f, analysis: None };
+      }
+      let owned = own_phi_views(p.func);
+      if (owned.graph.nvals != p.func.graph.nvals) {
+        p = Produced { ...p, func: owned, analysis: None };
       }
     }
     out = out.append(p);

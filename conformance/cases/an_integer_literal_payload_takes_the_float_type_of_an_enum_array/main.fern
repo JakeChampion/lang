@@ -1,0 +1,31 @@
+// An integer literal payload takes the float type of a typed enum array.
+function main(): void {
+  let q: Option[f64][] = [Some(1)];
+  match (q[0]) {
+    Some(v) => {
+      print(v / 4);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let r: Result[f32, string][] = [Ok(3), Err("no"), Ok(-2)];
+  match (r[2]) {
+    Ok(v) => {
+      print(v / 4);
+    },
+    Err(m) => {
+      print(m);
+    }
+  }
+  let t: Option[(f64, i32)][] = [Some((1, 2)), None];
+  match (t[0]) {
+    Some(p) => {
+      print(p.0 / 8);
+      print(p.1);
+    },
+    None => {
+      print(0);
+    }
+  }
+}
