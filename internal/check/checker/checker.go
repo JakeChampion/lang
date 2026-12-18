@@ -14637,8 +14637,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
+							// A payload can lend to a view only when the view is known first.
+							if _, view := da[i].(ast.StrType); view {
+								sub[p] = da[i]
+							}
 						}
 					}
+				}
+				// blocked holds each type parameter that a payload other than a bare
+				// T of an owned string settled. Only an unblocked one can join to str.
+				blocked := map[string]bool{}
+				var tps []string
+				if ed != nil {
+					tps = ed.TypeParams
 				}
 				for i, a := range n.Args {
 					if i < len(vr.payloads) && destSub != nil {
@@ -14677,7 +14688,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, ownsString := at.(ast.StringType)
 					// A payload lends a view of a string, as a struct field does.
 					lent := wantsView && ownsString
-					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK && !lent && !c.valueTakesBoundType(a, vr.payloads[i], &at, sub) {
+					fits := c.unifyType(vr.payloads[i], at, sub) || dynPayloadOK || lent ||
+						c.joinStringParamToStr(vr.payloads[i], at, sub, tps, blocked) ||
+						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
+					blockSettledParams(vr.payloads[i], at, tps, blocked)
+					if !fits {
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -16339,6 +16354,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
 		openLet := c.openStructLet == n
+		// blocked holds each type parameter that the destination, the type
+		// arguments, the base or a field other than a bare T of an owned string
+		// settled. Only an unblocked one can join to str.
+		blocked := maps.Clone(seeded)
+		if n.TypeArgsWritten {
+			for _, tp := range sd.TypeParams {
+				blocked[tp] = true
+			}
+		}
 		// ownSub binds the type parameters from the fields alone, with no destination.
 		var ownSub map[string]ast.Type
 		if len(sd.TypeParams) > 0 && !n.TypeArgsWritten {
@@ -16399,6 +16423,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.seededParams = seeded
 				unified := c.unifyType(expected, vt, sub)
 				c.seededParams = nil
+				if !unified && !dynFieldOK {
+					unified = c.joinStringParamToStr(expected, vt, sub, sd.TypeParams, blocked)
+				}
+				blockSettledParams(expected, vt, sd.TypeParams, blocked)
 				if _, isLit := f.Value.(*ast.ArrayLit); isLit && !unified && !dynFieldOK {
 					lends = append(lends, lentField{i, expected, vt})
 					continue
@@ -18844,6 +18872,35 @@ func holdsPolymorphicNumeric(t ast.Type) bool {
 		return slices.ContainsFunc(tt.Args, holdsPolymorphicNumeric)
 	}
 	return isPolymorphicNumeric(t)
+}
+
+// joinStringParamToStr gives str to a type parameter that only bare T parts
+// of an owned string settled, when that lets want take got. Those parts then
+// lend, so the order of the parts has no effect.
+func (c *checker) joinStringParamToStr(want, got ast.Type, sub map[string]ast.Type, tps []string, blocked map[string]bool) bool {
+	for _, tp := range tps {
+		if _, owned := sub[tp].(ast.StringType); !owned || blocked[tp] || !typeMentionsParam(want, tp) {
+			continue
+		}
+		trial := maps.Clone(sub)
+		trial[tp] = ast.StrType{}
+		if c.unifyType(want, got, trial) {
+			maps.Copy(sub, trial)
+			return true
+		}
+	}
+	return false
+}
+
+// blockSettledParams marks each type parameter of want that got settles in a
+// position other than a bare T of an owned string.
+func blockSettledParams(want, got ast.Type, tps []string, blocked map[string]bool) {
+	_, owned := got.(ast.StringType)
+	for _, tp := range tps {
+		if typeMentionsParam(want, tp) && !(owned && ast.Equal(want, ast.ParamType{Name: tp})) {
+			blocked[tp] = true
+		}
+	}
 }
 
 func typeMentionsParam(t ast.Type, tp string) bool {

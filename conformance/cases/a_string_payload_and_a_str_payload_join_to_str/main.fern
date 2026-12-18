@@ -1,0 +1,53 @@
+// A string payload and a str payload of one type parameter join to str, in
+// any order. The string payload lends to the str.
+enum Pair[T] {
+  Two(T, T),
+  Zero,
+}
+
+enum Chain[T] {
+  Cons(T, Chain[T]),
+  End,
+}
+
+enum Mix[T] {
+  M(T, T[]),
+  N,
+}
+
+function both(p: Pair[str]): str {
+  return match (p) {
+    Pair.Two(a, b) => a + b,
+    Pair.Zero => "",
+  };
+}
+
+function count(c: Chain[str]): i32 {
+  return match (c) {
+    Chain.Cons(_, r) => 1 + count(r),
+    Chain.End => 0,
+  };
+}
+
+function width(m: Mix[str]): i32 {
+  return match (m) {
+    Mix.M(x, xs) => x.len() + xs.len(),
+    Mix.N => 0,
+  };
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let p = Pair.Two(s, t);
+  print(both(p));
+  let q = Pair.Two(t, s);
+  print(both(q));
+  let rest: Chain[str] = Chain.Cons(t, Chain.End);
+  let c = Chain.Cons(s, rest);
+  print(count(c).to_string());
+  let views: str[] = [t, t];
+  let m = Mix.M(s, views);
+  print(width(m).to_string());
+  return 0;
+}

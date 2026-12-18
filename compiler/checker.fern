@@ -4165,39 +4165,73 @@ function variant_ctor_type_at(s: Scope, union_name: string, name: string, c: ast
     return t_union(union_name);
   }
   let args: typeinfo.Type[] = [];
+  // blocked holds each type parameter that a payload other than a bare T of
+  // an owned string settled. Only an unblocked one can join to str.
+  let blocked: boolean[] = [];
   for tp in us.type_params {
     args = args.append(t_unbound(tp));
+    blocked = blocked.append(false);
   }
   for k in 0..c.args.len() {
     let ti = payload_type_param(s, us, name, k);
+    let at = inferred_payload(c.args[k], dests, k, s);
     if (ti >= 0) {
-      let payload = inferred_payload(c.args[k], dests, k, s);
+      let payload = at;
       if (!unbound_enum_argument(args[ti])) {
-        payload = join_result_types(args[ti], payload);
+        payload = join_param_payload(args[ti], at, blocked[ti]);
       }
       args = args.with(ti, payload);
+      if (!is_owned_string(at)) {
+        blocked = blocked.with(ti, true);
+      }
     } else {
-      args = nested_payload_args(s, us, payload_spelling(s, us, name, k), inferred_payload(c.args[k], dests, k, s), args);
+      let (nargs, nblocked) = nested_payload_args(s, us, payload_spelling(s, us, name, k), at, args, blocked);
+      args = nargs;
+      blocked = nblocked;
     }
   }
   return typeinfo.TypeUnion(typeinfo.TypeUnion { name: union_name, args: args });
 }
 
-function nested_payload_args(s: Scope, us: UnionSig, spelling: string, at: typeinfo.Type, args: typeinfo.Type[]): typeinfo.Type[] {
+// join_param_payload joins the type a of a type parameter with the type b of
+// another bare T payload. An owned string lends to str, so the order of the
+// payloads has no effect, unless a payload other than a bare T settled a.
+// When the two types do not join, a stays, and the check of the payload
+// reports b.
+function join_param_payload(a: typeinfo.Type, b: typeinfo.Type, blocked: boolean): typeinfo.Type {
+  if (is_owned_string(a) && is_str_view(b)) {
+    return if (blocked) { a } else { b };
+  }
+  if (is_str_view(a) && is_owned_string(b)) {
+    return a;
+  }
+  let joined = join_result_types(a, b);
+  if (is_unknown(joined) && !is_unknown(a) && !is_unknown(b)) {
+    return a;
+  }
+  return joined;
+}
+
+function nested_payload_args(s: Scope, us: UnionSig, spelling: string, at: typeinfo.Type, args: typeinfo.Type[], blocked: boolean[]): (typeinfo.Type[], boolean[]) {
   if (spelling.len() == 0) {
-    return args;
+    return (args, blocked);
   }
   let none_n: string[] = [];
   let none_t: typeinfo.Type[] = [];
   let (bn, bt) = gc_bind_param(parser.parse_type_ref(spelling), at, us.type_params, s.type_names(), none_n, none_t);
   let out = args;
+  let outb = blocked;
   for i in 0..bn.len() {
     let ti = util.index_of_str(us.type_params, bn[i]);
-    if (ti >= 0 && unbound_enum_argument(out[ti]) && !is_unknown(bt[i])) {
+    if (ti < 0 || is_unknown(bt[i])) {
+      continue;
+    }
+    if (unbound_enum_argument(out[ti]) || !outb[ti] && is_owned_string(out[ti]) && is_str_view(bt[i])) {
       out = out.with(ti, bt[i]);
     }
+    outb = outb.with(ti, true);
   }
-  return out;
+  return (out, outb);
 }
 
 function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: Scope): string {
@@ -5477,6 +5511,10 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let empty = rt;
   let has_empty = false;
   let walk = walk_call_bindings(sig, c, s);
+  let wi0 = util.index_of_str(walk.names, sig.ret_type_name);
+  if (wi0 >= 0 && walk.tiers[wi0] == 0 && first_typed_binder_nested(sig, c, walk, s)) {
+    return (walk.types[wi0], true);
+  }
   // As in bind_from_args, a numeric literal binds only where no other argument does.
   for tier in [0, 1, 2] {
     if (bound) {
@@ -5515,6 +5553,19 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
     return (empty, true);
   }
   return (rt, bound);
+}
+
+// first_typed_binder_nested is true when the first typed argument that binds
+// the return type parameter holds it in a nested position, such as `xs: T[]`.
+// The arguments then bind it from left to right.
+function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk, s: Scope): boolean {
+  let tp = sig.ret_type_name;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (literal_tier(c.args[k]) == 0 && !walk.refused(k) && !binds_nothing(c.args[k], s) && type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      return sig.param_type_names[k] != tp;
+    }
+  }
+  return false;
 }
 
 function joined_return_argument(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
@@ -7455,6 +7506,9 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   }
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
+  // blocked holds each type parameter that a field other than a bare T of an
+  // owned string settled. Only an unblocked one can join to str.
+  let blocked: string[] = [];
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
@@ -7465,9 +7519,20 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
         }
       }
       if (binds) {
-        let (bn2, bt2) = gc_bind_param(parser.parse_type_ref(ssig.field_type_names[fi]), vts[i], ssig.type_params, s.type_names(), bn, bt);
+        let ref = parser.parse_type_ref(ssig.field_type_names[fi]);
+        let (fresh_n, fresh_t) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), [], []);
+        let (bn2, bt2) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
+        for k in 0..fresh_n.len() {
+          let bi = util.index_of_str(bn, fresh_n[k]);
+          if (bi >= 0 && !util.has_str(blocked, fresh_n[k]) && is_owned_string(bt[bi]) && is_str_view(fresh_t[k])) {
+            bt = bt.with(bi, fresh_t[k]);
+          }
+          if (!(ssig.field_type_names[fi] == fresh_n[k] && is_owned_string(vts[i]))) {
+            blocked = blocked.append(fresh_n[k]);
+          }
+        }
       }
     }
   }
@@ -16916,6 +16981,31 @@ function bare_at_never(t: typeinfo.Type, s: Scope): typeinfo.Type {
   return t;
 }
 
+// dest_fixed_args is the type of a variant constructor whose destination is
+// an instance of its enum: each str argument of the destination replaces the
+// argument that the payloads infer. A payload can lend to a view only when
+// the view is known first.
+function dest_fixed_args(whole: typeinfo.Type, dest: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeUnion(wu) = whole else {
+    return whole;
+  };
+  let typeinfo.TypeUnion(du) = dest else {
+    return whole;
+  };
+  if (du.name != wu.name || du.args.len() != wu.args.len()) {
+    return whole;
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..wu.args.len() {
+    if (is_str_view(du.args[i])) {
+      args = args.append(du.args[i]);
+    } else {
+      args = args.append(wu.args[i]);
+    }
+  }
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: wu.name, args: args });
+}
+
 function settles_or_assignable(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   if (settles_to(e, want, s)) {
     return true;
@@ -16932,7 +17022,7 @@ function settles_or_nested(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean 
   return is_unknown(t) || element_assignable(t, want, s.unions.unions);
 }
 
-function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag[] {
+function variant_ctor_diags(qname: string, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let vname = variant_pattern_name(qname);
   let out: util.Diag[] = [];
   let owner = scope_variant_sig(vname, s);
@@ -16971,7 +17061,7 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, s: Scope): util.Diag
     out = out.append(dg_at("E036", util.arity_message("variant " + shown_variant(s, qname), want, c.args.len(), "argument"), c.line, c.col));
   }
   let payload_owner: string = match (variant_payload_struct(s, qname)) { Some(sig) => sig.enum_owner, None => "" };
-  let whole = variant_ctor_type(s, payload_owner, qname, c);
+  let whole = dest_fixed_args(variant_ctor_type(s, payload_owner, qname, c), dest);
   let i = 0;
   while (i < c.args.len() && i < want) {
     let pt = variant_pattern_payload_type(s, qname, whole, i);
@@ -18196,7 +18286,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         if (!qual_variant_exists(cqen, mfa.field, s)) {
           out = out.append(no_variant_diag(s, cqen, mfa.field, mfa.line, mfa.col));
         } else {
-          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, s));
+          out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, dest, s));
         }
         for arg in c.args {
           out = util.append_diags(out, call_diags(arg, s));
@@ -18283,7 +18373,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         if (is_display_builtin(id.name) && c.args.len() != 1) {
           out = out.append(dg_at("E004", util.arity_message(call_subject(c), 1, c.args.len(), "argument"), c.line, c.col));
         }
-        out = util.append_diags(out, variant_ctor_diags(id.name, c, s));
+        out = util.append_diags(out, variant_ctor_diags(id.name, c, dest, s));
       } else {
         out = util.append_diags(out, callable_arg_diags(c, s.lookup(id.name), s));
       }

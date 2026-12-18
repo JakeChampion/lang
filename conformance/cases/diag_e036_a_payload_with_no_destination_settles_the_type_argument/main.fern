@@ -1,0 +1,13 @@
+// With no destination, the first payload settles the type argument of a
+// variant constructor. A later payload of another type is then an error.
+enum Chain[T] {
+  Cons(T, Chain[T]),
+  End,
+}
+
+function main(): i32 {
+  let w: i32 = 3;
+  let rest: Chain[i64] = Chain.End;
+  let c = Chain.Cons(w, rest);
+  return 0;
+}

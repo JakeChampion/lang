@@ -1,0 +1,27 @@
+// A generic function returns a bare T. An earlier argument holds T in a
+// nested position, so it settles T before a later bare T argument does.
+function pick[T](xs: T[], b: T): T {
+  if (xs.len() > 5) {
+    return xs[0];
+  }
+  return b;
+}
+
+function mk(n: i32): string {
+  return n.to_string() + "z";
+}
+
+function main(): i32 {
+  let owned = mk(1);
+  let view: str = "v";
+  let views: str[] = [view];
+  let strings: string[] = [mk(2)];
+  let a: str = pick(views, owned);
+  print(a);
+  let b: string = pick(strings, view);
+  print(b);
+  let c = pick(views, owned);
+  let d: str = c;
+  print(d);
+  return 0;
+}
