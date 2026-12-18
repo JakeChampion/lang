@@ -41906,13 +41906,28 @@ function e021_const_kind_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: par
   return [dg_at("E021", im.impl_type + "." + req.name + " is an associated function of trait " + im.trait_name + "; provide it with `function`, not a const", im.line, im.col)];
 }
 
-// The method m on ty, preferring the one that an impl of trait tr declares.
+// The receiver namespace of each function of mod, "" for a function
+// without a receiver.
+function e021_receivers(mod: parser.Module): util.NameIndex {
+  let names: string[] = [];
+  for f in mod.funcs {
+    if (f.receiver_type.len() > 0) {
+      names = names.append(parser.receiver_namespace(f.receiver_type));
+    } else {
+      names = names.append("");
+    }
+  }
+  return util.name_index(names);
+}
+
+// The method m on the receiver namespace ty, preferring the one that an impl of trait tr declares.
 // The parser renames the method of a second trait to `tr.m`.
-function e021_recv_method_idx(mod: parser.Module, ty: string, m: string, tr: string): i32 {
+function e021_recv_method_idx(mod: parser.Module, recv: util.NameIndex, ty: string, m: string, tr: string): i32 {
   let any = -1;
-  for i in 0..mod.funcs.len() {
+  let i = recv.chain(ty);
+  while (i >= 0) {
     let f = mod.funcs[i];
-    if (f.receiver_type.len() > 0 && util.base_type_name(f.receiver_type) == ty) {
+    if (recv.names[i] == ty && f.receiver_type.len() > 0) {
       if (tr.len() > 0 && f.impl_trait == tr && (f.name == m || f.name == tr + "." + m)) {
         return i;
       }
@@ -41920,6 +41935,7 @@ function e021_recv_method_idx(mod: parser.Module, ty: string, m: string, tr: str
         any = i;
       }
     }
+    i = recv.next[i];
   }
   return any;
 }
@@ -42116,6 +42132,7 @@ function e021_source_qualifier_visible(mod: parser.Module, module: string, spell
 
 function e021_diags(mod: parser.Module): util.Diag[] {
   let out: util.Diag[] = [];
+  let recv = e021_receivers(mod);
   for req in mod.trait_reqs {
     for parent in req.supertraits {
       let idx = trait_req_idx(util.base_type_name(parent), mod.trait_reqs);
@@ -42165,6 +42182,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
           }
         }
         let im_base = util.base_type_name(im.impl_type);
+        let im_space = parser.receiver_namespace(im.impl_type);
         for at_req in trait_req.assoc_types {
           if (!name_in(at_req, im.assoc_names)) {
             out = out.append(dg_at("E021", "impl of " + im.trait_name + " for " + im_base + " must bind associated type \"" + at_req + "\" (`type " + at_req + " = …;`)", im.line, im.col));
@@ -42183,7 +42201,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
         let reqs = trait_req.methods;
         let sigs = trait_req.req_sigs;
         for ri in 0..reqs.len() {
-          let midx = e021_recv_method_idx(mod, im.impl_type, reqs[ri], im.trait_name);
+          let midx = e021_recv_method_idx(mod, recv, im_space, reqs[ri], im.trait_name);
           if (!name_in(reqs[ri], im.method_names) && midx < 0) {
             if (ri < sigs.len() && sigs[ri].is_const) {
               out = out.append(dg_at("E021", im.impl_type + " does not implement " + im.trait_name + ": missing associated constant \"" + reqs[ri] + "\"", im.line, im.col));
@@ -42207,7 +42225,7 @@ function e021_diags(mod: parser.Module): util.Diag[] {
           }
         }
         for ds in trait_req.default_sigs {
-          let didx = e021_recv_method_idx(mod, im.impl_type, ds.name, im.trait_name);
+          let didx = e021_recv_method_idx(mod, recv, im_space, ds.name, im.trait_name);
           let written = name_in(ds.name, im.method_names) && didx >= 0;
           if (written && e021_const_kind_diags(ds, mod.funcs[didx], im).len() > 0) {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
@@ -42250,7 +42268,7 @@ function e021_derive_field_known(mod: parser.Module, fty: string): boolean {
   return false;
 }
 
-function e021_derive_conforms(mod: parser.Module, tr: string, treq_idx: i32, fty: string): boolean {
+function e021_derive_conforms(mod: parser.Module, recv: util.NameIndex, tr: string, treq_idx: i32, fty: string): boolean {
   if (e021_has_impl(mod, tr, fty)) {
     return true;
   }
@@ -42259,7 +42277,7 @@ function e021_derive_conforms(mod: parser.Module, tr: string, treq_idx: i32, fty
     return false;
   }
   for req in reqs {
-    if (e021_recv_method_idx(mod, fty, req, "") < 0) {
+    if (e021_recv_method_idx(mod, recv, fty, req, "") < 0) {
       return false;
     }
   }
@@ -42356,7 +42374,7 @@ function derive_field_sealed(raw: string): boolean {
   return r.array_depth == 0 && (r.is_fn || r.base == "Map" || r.base == "Cell");
 }
 
-function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
+function e021_derive_one_diag(mod: parser.Module, recv: util.NameIndex, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
   if (tidx < 0) {
@@ -42398,7 +42416,7 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     let checked = kind != "Default" || !e021_derive_scalar(fty);
     if (checked && !name_in(fty, tps) && e021_derive_field_known(mod, fty)) {
-      if (!e021_derive_conforms(mod, tr, tidx, fty)) {
+      if (!e021_derive_conforms(mod, recv, tr, tidx, fty)) {
         return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + fty + " does not implement " + tr + " — add `impl " + tr + " for " + fty + "` (or remove the derive)", ln, cl)];
       }
     }
@@ -42458,6 +42476,7 @@ function derive_field_text(field: ast.StructFieldDecl): string {
 
 function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
   let out: util.Diag[] = [];
+  let recv = e021_receivers(mod);
   let keys: string[] = [];
   for sd in mod.structs {
     if (sd.enum_owner.len() == 0 && sd.derives.len() > 0) {
@@ -42468,7 +42487,7 @@ function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
         ftys = ftys.append(derive_field_text(field));
       }
       for derive in sd.derives {
-        let sdd = e021_derive_one_diag(mod, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
+        let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
         if (sdd.len() > 0) {
           let smn = parser.derive_method_name(parser.derive_simple_name(derive));
           if (smn.len() > 0) {
@@ -42495,7 +42514,7 @@ function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
       }
     }
     for ederive in ederives {
-      let edd = e021_derive_one_diag(mod, ederive, ed.name, elabels, eftys, ed.type_params, ed.line, ed.col);
+      let edd = e021_derive_one_diag(mod, recv, ederive, ed.name, elabels, eftys, ed.type_params, ed.line, ed.col);
       if (edd.len() == 0 && parser.derive_simple_name(ederive) == "CLayout") {
         edd = [dg_at("E021", "cannot @derive(" + ederive + ") for " + ed.name + ": only a struct has a C layout", ed.line, ed.col)];
       }
