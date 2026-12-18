@@ -50001,7 +50001,8 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
 // `[[1, 2], [3]]` for `xs: T[]`. Each such part must hold a literal group.
 function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a part binding");
-  if (!lit_composite(c.args[p])) {
+  // A literal part never settles an open call beside it (#20655).
+  if (!lit_composite(c.args[p]) || holds_open_value(c.args[p], s)) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(c.args[p], s, st);
@@ -50017,6 +50018,28 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     out = lit_type_link(parts[0], parts[i], out);
   }
   return (parts[0], out, true);
+}
+
+// holds_open_value is true when e, or a part of the composite literal e, is
+// an open value.
+function holds_open_value(e: ast.Expr, s: Scope): boolean {
+  if (direct_open_call(e, s)) {
+    return true;
+  }
+  let open = (x: ast.Expr) => holds_open_value(x, s);
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(open);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(open);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(open);
+  }
+  if let ast.ExprCall(c) = e {
+    return lit_variant_ctor(c, s) && c.args.any(open);
+  }
+  return false;
 }
 
 // lit_ref_part_types walks the type reference r beside the marked type at,
