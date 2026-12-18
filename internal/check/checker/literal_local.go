@@ -3344,6 +3344,7 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 			if x.FloatWidth == 0 && x.IntWidth == 0 && !x.IsStringConcat {
 				c.settleFloatArm(x.Left, hf)
 				c.settleFloatArm(x.Right, hf)
+				x.IsFloat = true
 				x.FloatWidth = hf.NormalWidth()
 				return
 			}

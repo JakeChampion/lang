@@ -17784,6 +17784,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			if x.FloatWidth == 0 && !x.IsStringConcat {
 				c.settleFloat(x.Left, hf)
 				c.settleFloat(x.Right, hf)
+				x.IsFloat = true
 				x.FloatWidth = width
 			}
 		}
