@@ -15211,7 +15211,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
 				argCall, holds := n.Args[i].(*ast.Call)
-				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall, s)
+				holds = holds && openArg && c.leavesTypeParamOpen(argCall, s)
 				if holds {
 					if c.argCalls == nil {
 						c.argCalls = map[*ast.Call]*openCall{}
@@ -15332,7 +15332,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.passOverOpenLocal(c.litCompositeReads[n.Args[0].(*ast.Ident)])
 				}
 			}
-			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
+			// A bare type parameter of an outer call gives no shape to a value
+			// of a join. The join settles such a value.
+			_, held := c.argCalls[n]
+			_, joined := c.joinCalls[n]
+			_, bare := callExpected.(ast.ParamType)
+			if (held || joined && bare) && callExpected != nil && sub != nil {
 				c.unifyOutsideHints(ft.Result, callExpected, sub)
 			} else if callExpected != nil && sub != nil {
 				before := maps.Clone(sub)
@@ -15395,9 +15400,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			// A typed value beside it in a join settles only a direct open call.
-			_, isArgCall := c.argCalls[n]
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(methodRecv && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(methodRecv && c.openEnumReceiver(n.Args[0])) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened, heldArgs); open {
 					return result
 				}

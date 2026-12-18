@@ -5912,28 +5912,63 @@ function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.
 // open_join_value is true when e, a value of a join with the type t, is a
 // generic call that leaves a type parameter open.
 function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
-  return holds_open_call(t) || open_call_type(e, s).1;
+  return holds_open_call(t) || open_call_type(e, s).1 || type_contains_unknown(t) && direct_open_call(e, s);
 }
 
-// direct_open_call is true when e is a generic call that leaves a type
-// parameter open and no argument of e holds an open call, or a method call on
-// such a call that keeps it open. A typed value of a join settles only such a
-// call.
+// direct_open_call is true when e is an open value of a join. A typed value
+// of a join settles only such a value.
 function direct_open_call(e: ast.Expr, s: Scope): boolean {
+  return open_value_type(e, s).1;
+}
+
+// open_value_type is the type of e, a generic call that leaves a type
+// parameter open, with each open parameter unbound. Each argument of e that
+// leaves one open must be an open value too, as `text("c")` in
+// `column([text("c")])` (#20601). A method chain on an open value that keeps
+// it open is also an open value. It is false for each other value.
+function open_value_type(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
+  let (open, found, held) = open_value_parts(e, s);
+  return (open, found);
+}
+
+// open_value_parts is open_value_type, and it tells if an argument of e is an
+// open value.
+function open_value_parts(e: ast.Expr, s: Scope): (typeinfo.Type, boolean, boolean) {
+  let none = t_unknown("not an open value");
   let ast.ExprCall(c) = e else {
-    return false;
+    return (none, false, false);
   };
+  let (open, found) = held_open_call_type(e, s);
+  if (!found) {
+    return (none, false, false);
+  }
+  let held = false;
   for arg in c.args {
-    if (open_join_value(arg, check_expr(arg, s), s)) {
+    if (open_argument(arg, s)) {
+      held = true;
+    } else if (holds_open_call(check_expr(arg, s)) || open_call_type(arg, s).1) {
+      return (none, false, false);
+    }
+  }
+  if (held) {
+    return (open, true, true);
+  }
+  let (direct, is_open) = open_call_type(e, s);
+  return (direct, is_open, false);
+}
+
+// open_argument is true when e is an open value, or an array literal of open
+// values.
+function open_argument(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprArray(a) = e else {
+    return direct_open_call(e, s);
+  };
+  for element in a.elements {
+    if (!open_argument(element, s)) {
       return false;
     }
   }
-  if let ast.ExprFieldAccess(fa) = c.callee {
-    if (!direct_open_call(fa.obj, s)) {
-      return false;
-    }
-  }
-  return open_call_type(e, s).1;
+  return a.elements.len() > 0;
 }
 
 // typed_join_value is true when the value e of a join has a type of its own:
@@ -6403,6 +6438,9 @@ function with_bindings(bn: string[], bt: typeinfo.Type[], names: string[], types
 
 function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if (type_contains_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
+    if (holds_open_argument(c, s) && open_value_parts(ast.ExprCall(c), s).2) {
+      return held_call_ret(sig, c, dest, s);
+    }
     let (cn, ct) = call_type_bindings(sig, c, s);
     let bn = cn;
     let bt = ct;
@@ -6427,6 +6465,37 @@ function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s:
     return open_sig_ret(sig, c, dest, s, cn, ct);
   }
   return sig.ret_type;
+}
+
+// held_call_ret is the result type of sig for the call c, an open value with
+// an open value in an argument. That argument binds nothing, so the
+// destination dest gives each type parameter that the other arguments leave
+// open. Without one, the call has no type in the reporting walk, as an open
+// call has none (#20601).
+function held_call_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  let open = if (s.reporting) { t_unknown(OPEN_CALL) } else { sig.ret_type };
+  if (is_unknown(dest)) {
+    return open;
+  }
+  let (wn, wt) = walk_call_bindings_with(sig, c, s, false).settled(sig, s);
+  let (names, types) = bindings_from_result(sig, dest, s, wn, wt);
+  for tp in sig.all_type_params {
+    if (util.index_of_str(names, tp) < 0) {
+      return open;
+    }
+  }
+  return type_from_ref_subst(sig_ret_ref(sig), names, types, s.type_names());
+}
+
+// holds_open_argument is true when the type of an argument of c holds an open
+// call.
+function holds_open_argument(c: ast.ExprCall, s: Scope): boolean {
+  for arg in c.args {
+    if (holds_open_call(check_expr(arg, s))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // open_sig_ret is the result type of sig for the call c, whose bindings are
@@ -45457,8 +45526,8 @@ function spelled_type_args(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): str
 
 // stamped_at_dest is the value e of the type dest. A generic call in e that
 // leaves a type parameter open gets the type arguments that dest gives it:
-// the call itself, an element of an array literal, or a value that a value
-// block gives.
+// the call itself, an element of an array literal, a value that a value
+// block gives, or an open value in an argument of such a call.
 function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   if (type_contains_unknown(dest)) {
     return e;
@@ -45496,16 +45565,25 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   if (spelled.len() == 0) {
     return e;
   }
-  return ast.ExprCall(ast.ExprCall { ...c, type_args: spelled });
+  // An open value in an argument takes its type arguments from the parameter.
+  let args: ast.Expr[] = [];
+  for i in 0..c.args.len() {
+    let arg = c.args[i];
+    if (i < sig.param_type_names.len() && open_argument(arg, s)) {
+      arg = stamped_at_dest(arg, type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names()), s);
+    }
+    args = args.append(arg);
+  }
+  return ast.ExprCall(ast.ExprCall { ...c, args: args, type_args: spelled });
 }
 
 // open_call_receiver is true when c is a method call on a generic call that
-// leaves a type parameter open.
+// leaves a type parameter open, or on an open value.
 function open_call_receiver(c: ast.ExprCall, s: Scope): boolean {
   let ast.ExprFieldAccess(fa) = c.callee else {
     return false;
   };
-  return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1;
+  return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1 || direct_open_call(fa.obj, s);
 }
 
 // generic_call_value is true when e, an element of e or a value that the
@@ -48369,7 +48447,7 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
     return (none, false);
   };
   if let ast.ExprFieldAccess(fa) = c.callee {
-    return open_chain_type(c, fa, s, open_args_bind);
+    return open_chain_type(c, fa, s);
   }
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
@@ -48400,14 +48478,13 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   return (type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names()), true);
 }
 
-// open_chain_type is open_call_type for a method call on an open call, such as
-// `text("b").wide()`. No argument of the receiver can hold an open call.
-// The method must keep each type parameter of the receiver, and no argument
-// of c can bind one.
-function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, open_args_bind: boolean): (typeinfo.Type, boolean) {
+// open_chain_type is open_call_type for a method call on an open value, such
+// as `text("b").wide()`. The method must keep each type parameter of the
+// receiver, and no argument of c can bind one.
+function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): (typeinfo.Type, boolean) {
   let none = t_unknown("not an open call");
-  let (receiver, found) = open_call_type_with(fa.obj, s, open_args_bind);
-  if (!found || holds_open_argument(fa.obj, s)) {
+  let (receiver, found) = open_value_type(fa.obj, s);
+  if (!found) {
     return (none, false);
   }
   let Some(msig) = s.scoped_method(fa.field, nominal_name(receiver)) else {
@@ -48426,20 +48503,6 @@ function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, ope
     open = open.append(t_unbound(v));
   }
   return (type_from_ref_subst(ret, vars, open, s.type_names()), true);
-}
-
-// holds_open_argument is true when an argument of the call e is or holds a
-// generic call that leaves a type parameter open.
-function holds_open_argument(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprCall(c) = e else {
-    return false;
-  };
-  for arg in c.args {
-    if (open_call_type(arg, s).1 || holds_open_element(arg, s)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // lit_open_marker is the type of open enum local k. It keeps the name of the
@@ -54997,8 +55060,9 @@ function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type, st: LitInfer):
 // call has its result with each open type parameter unbound, so that a typed
 // value beside it binds that part.
 function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  if (direct_open_call(e, s)) {
-    return (open_call_type(e, s).0, st, false);
+  let (open, is_open) = open_value_type(e, s);
+  if (is_open) {
+    return (open, st, false);
   }
   return lit_composite_part(e, s, st);
 }
@@ -55636,8 +55700,9 @@ function lit_composite_call(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st:
       return (types.append(ct), cst, true);
     }
   }
-  if (direct_open_call(v, cur)) {
-    return (types.append(open_call_type(v, cur).0), out, true);
+  let (open, is_open) = open_value_type(v, cur);
+  if (is_open) {
+    return (types.append(open), out, true);
   }
   let (ct, cst, found) = lit_call_of_composite(v, cur, out);
   if (found) {

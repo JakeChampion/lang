@@ -1658,6 +1658,8 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 		`let a: u8[] = [id(mk0())];`,
 		`print(f([mk0()]));`,
 		`let x: i32 = 1; let a = [[x], arr(1)];`,
+		`let a = [id(mk0()), 3 as u8];`,
+		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
 	}
 	for _, src := range accepted {
 		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
@@ -1669,10 +1671,8 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 		`let a = [arr(1), [1]];`,
 		`let a = [[1], arr(1)];`,
 		`let x = 1; let a = [[x], arr(1)];`,
-		`let a = [id(mk0()), 3 as u8];`,
 		`let x: u8 = 3; let a = [[mk0()], [x]];`,
 		`let c = if (true) { mk0() } else { 1 };`,
-		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
 		`let a = { mk0() };`,
 		`let c = if (true) { mk0() } else { mk0() };`,
 	}

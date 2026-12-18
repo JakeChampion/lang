@@ -80,14 +80,6 @@ func (c *checker) mayStayOpen(call *ast.Call) bool {
 	return c.openCallLet == call || joined || held
 }
 
-// holdsArgs reports a call that holds an open call in an argument. A typed
-// value beside a join value settles only a direct open call, so a join value
-// holds none.
-func (c *checker) holdsArgs(call *ast.Call) bool {
-	_, joined := c.joinCalls[call]
-	return !joined
-}
-
 // unbindOpenVariantParams leaves unbound each type parameter that only unit
 // variants of a generic enum bind, such as the T of `id(No)`, and gives the
 // bare enum each one had. The variant names no type arguments, so only the
@@ -368,6 +360,7 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 		h.oc.settle(c, substituteType(oc.ft.Params[h.i], sub))
 	}
 	resolveCallHints(oc.call.Args, sub)
+	resolveOuterParams(oc.call.Args, sub, c.typeParamsInScope())
 	return true
 }
 
@@ -394,6 +387,7 @@ func (oc *openCall) errUnbound(c *checker) {
 		return
 	}
 	if c.holdsOpenCall(oc.call) {
+		c.errInnermostOpenCall(oc.call, c.typeParamsInScope())
 		return
 	}
 	c.errUninferredParams(oc.call, oc.fn, oc.sub)
@@ -906,6 +900,31 @@ func resolveFuncValueHints(args []ast.Expr, sub map[string]ast.Type) {
 	}
 }
 
+// resolveOuterParams gives each generic call nested in args the types that
+// sub binds in place of the type parameters of the outer call, as
+// monomorphization does. Such a call took them from the hint of an argument.
+// A second check of the body reads them. inScope holds the type parameters
+// of the caller, which keep their names.
+func resolveOuterParams(args []ast.Expr, sub map[string]ast.Type, inScope map[string]bool) {
+	outer := make(map[string]ast.Type, len(sub))
+	for name, bound := range sub {
+		if !inScope[name] {
+			outer[name] = bound
+		}
+	}
+	for _, arg := range args {
+		ast.Walk(arg, func(n ast.Node) bool {
+			if call, ok := n.(*ast.Call); ok {
+				for i, typ := range call.TypeArgs {
+					call.TypeArgs[i] = substituteType(typ, outer)
+				}
+			}
+			_, nested := n.(*ast.FuncDecl)
+			return !nested
+		})
+	}
+}
+
 // resolveCallHints gives each generic call nested in args the types that sub
 // binds in place of the hint names of an in-scope type parameter. Such a call
 // took its type arguments from the hint of an argument of the outer call.
@@ -959,16 +978,15 @@ type openChain struct {
 }
 
 // openChainOf gives the open chain that call is. It is false when call is
-// not a method call on a generic call, when a method of it does not keep
-// the type parameters of its receiver, or when an argument of the root holds
-// an open call.
+// not a method call on a generic call, or when a method of it does not keep
+// the type parameters of its receiver.
 func (c *checker) openChainOf(call *ast.Call, s *scope) (openChain, bool) {
 	var ch openChain
 	for {
 		fa, isMethod := call.Callee.(*ast.FieldAccess)
 		if !isMethod {
 			ch.root = call
-			return ch, len(ch.fts) > 0 && !c.holdsOpenArg(call, s)
+			return ch, len(ch.fts) > 0
 		}
 		recv, ok := fa.Target.(*ast.Call)
 		if !ok {
@@ -982,22 +1000,6 @@ func (c *checker) openChainOf(call *ast.Call, s *scope) (openChain, bool) {
 		ch.fts = append(ch.fts, ft)
 		call = recv
 	}
-}
-
-// holdsOpenArg reports an argument of call that holds a generic call that
-// leaves a type parameter open.
-func (c *checker) holdsOpenArg(call *ast.Call, s *scope) bool {
-	found := false
-	for _, a := range call.Args {
-		ast.Walk(a, func(n ast.Node) bool {
-			if x, ok := n.(*ast.Call); ok && c.leavesTypeParamOpen(x, s) {
-				found = true
-			}
-			_, nested := n.(*ast.Lambda)
-			return !found && !nested
-		})
-	}
-	return found
 }
 
 // keepsReceiverParams reports a method ft whose result names each type
