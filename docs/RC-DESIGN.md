@@ -211,7 +211,10 @@ for a caller that gives the receiver away (`TestSelfHostOwnsARecordItCanReuse`).
 value is taken apart, or on another path, is no reason to consume it. A part
 that leaves the frame consumes the parameter it was read from only while
 that slot is eager (below). A part is a field, an element or a payload read,
-with copies and casts between (`ownership.carry_out`). A caller that keeps the
+with copies and casts between (`ownership.carry_out`). In a loop that
+`ssasem.tail_recursion` made, the phi of a slot stands for the parameter of
+that slot. Thus a fold that puts a part of its node into a local array
+borrows the node (`rec_total` in `TestSelfHostOwnershipInference`). A caller that keeps the
 parameter keeps its count, so the frame cannot take the part, and a count of
 the parameter only adds a retain and a release for each call
 (`TestSelfHostPartOfAKeptParameterBorrows`). A caller that keeps such a value pays a
