@@ -84,6 +84,15 @@ pub function grows_buffer(t: GrowTable, callee: string, param: i32): boolean {
   return has_row_at(t.rows, t.by_callee, callee, param, -1);
 }
 
+// Whether the callee can grow what a call hands it at param: a field of the
+// record, or the buffer.
+pub function grows_handed(t: GrowTable, callee: string, param: i32, handed: typeinfo.Type): boolean {
+  if (is_record(handed)) {
+    return grow_fields_of(t, callee, param).len() > 0;
+  }
+  return grows_buffer(t, callee, param);
+}
+
 function has_row(rows: GrowRow[], callee: string, param: i32, field: i32): boolean {
   for row in rows {
     if (row.callee == callee && row.param == param && row.field == field) {
@@ -198,11 +207,7 @@ function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: 
           for field in grow_fields_of(partial, ins.str, i) {
             out = with_row(out, callee, defs[root].imm, field);
           }
-        } else if (is_record(f.values[ins.args[i]])) {
-          if (grow_fields_of(partial, ins.str, i).len() > 0) {
-            out = with_row(out, callee, defs[root].imm, s.hand_fields[i]);
-          }
-        } else if (has_row_at(table, tix, ins.str, i, -1)) {
+        } else if (grows_handed(partial, ins.str, i, f.values[ins.args[i]])) {
           out = with_row(out, callee, defs[root].imm, s.hand_fields[i]);
         }
       }
@@ -519,6 +524,16 @@ pub function no_view(): SchemaView {
   return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false };
 }
 
+// A view under which a raw write can reach every value, so the plan builds
+// each array and byte box on the heap.
+pub function heap_view(f: ssasem.Func): SchemaView {
+  let all: i32[] = [];
+  for v in 0..f.graph.nvals {
+    all = all.append(v);
+  }
+  return SchemaView { ...no_view(), raw_values: all, raw_known: true };
+}
+
 pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
   return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.len();
 }
@@ -645,16 +660,6 @@ function hands_out(kind: i32): boolean {
     || kind == ssasem.hole_fill() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
 }
 
-// The plan with every static box built on the heap instead. A value that is
-// no longer a static box is no longer a literal.
-pub function heap_boxes(f: ssasem.Func, p: Plan): Plan {
-  let none: string[] = [];
-  for c in p.constants {
-    none = none.append("");
-  }
-  return Plan { ...p, constants: none, literal: literals(f, none) };
-}
-
 // A string literal, a static box, or a phi of them: an immortal box that
 // needs no retain.
 function literals(f: ssasem.Func, consts: string[]): boolean[] {
@@ -690,7 +695,7 @@ function literals(f: ssasem.Func, consts: string[]): boolean[] {
   return out;
 }
 
-function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], a: ssasem.Analysis): boolean[] {
+function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], consts: string[], a: ssasem.Analysis): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let cells = ssasem.cell_borrows(f);
   for b in f.graph.blocks {
@@ -705,7 +710,7 @@ function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], a: ssasem
       out = out.with(ins.result, owns);
     }
   }
-  return phi_ownership(f, out, defs, a);
+  return phi_ownership(f, out, defs, consts, a);
 }
 
 // A loop slot borrows the value that enters it when the frame holds that
@@ -847,7 +852,7 @@ function reads_any(args: i32[], marked: boolean[]): boolean {
   return false;
 }
 
-function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], analysis: ssasem.Analysis): boolean[] {
+function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], consts: string[], analysis: ssasem.Analysis): boolean[] {
   let out = owned;
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -860,7 +865,7 @@ function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], anal
           continue;
         }
         let r = lent_root(f, defs, a);
-        if (defs[r].kind_tag == ssa.PHI || defs[r].kind_tag == ssa.CONST_STR) {
+        if (defs[r].kind_tag == ssa.PHI || defs[r].kind_tag == ssa.CONST_STR || consts[r] != "") {
           continue;
         }
         if (defs[r].kind_tag == ssa.PARAM && !out[r]) {
@@ -882,7 +887,8 @@ function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], anal
           continue;
         }
         for a in ins.args {
-          if (a >= 0 && out[lent_root(f, defs, a)]) {
+          let r = if (a >= 0) { lent_root(f, defs, a) } else { -1 };
+          if (r >= 0 && out[r] && consts[r] == "") {
             out = out.with(ins.result, true);
             grown = true;
           }
@@ -3295,10 +3301,10 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
     return bad(why);
   }
   let defs = ssa.inst_defs(f.graph);
-  let owned = owned_values(f, modes, defs, analysis);
+  let consts = constants(f, defs, view);
+  let owned = owned_values(f, modes, defs, consts, analysis);
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
-  let consts = constants(f, defs, view);
   let units = units_of(f, owned, analysis, defs, sup, forced, consts);
   owned = units.owned;
   let takes = units.takes;
@@ -4648,7 +4654,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   }
   let owned = p.owned;
   if (whole || !util.same_i32s(modes, p.modes)) {
-    let units = units_of(f, owned_values(f, modes, defs, analysis), analysis, defs, supply_table(f), forced_of(p, f), p.constants);
+    let units = units_of(f, owned_values(f, modes, defs, p.constants, analysis), analysis, defs, supply_table(f), forced_of(p, f), p.constants);
     owned = units.owned;
     if (!util.same_i32s(units.takes, p.takes)) {
       return "tuple take disagrees with the plan";

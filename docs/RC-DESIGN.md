@@ -275,6 +275,13 @@ of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
 
+A join with no held value is lent before that test (`ssaunits.phi_ownership`).
+Each value that enters it is a borrowed parameter, a string constant, a
+static box or a lent phi, or a part of one. A static box is immortal, so it
+gives the join no unit. An accessor can return a static record or an
+element of a borrowed array. Spliced into a caller, it then counts nothing
+(`TestSelfHostStaticJoinLends`).
+
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
 (`returned_self_calls`).
@@ -459,7 +466,11 @@ reads (`units_of`):
   brackets the call (`ssarc.bracket_take` / `bracket_give`): it takes the
   buffer's unit before the call and gives it back after, so the callee's
   append finds a unique buffer. A caller whose read ends at the call hands the
-  buffer unbracketed (`Step.hand_roots`). A view of the buffer in another
+  buffer unbracketed (`Step.hand_roots`). A caller can hand on a field of a
+  borrowed parameter. Then, if the parameter is shared, the caller brackets
+  the field. It does this only where the callee has a grow row at that
+  position (`ssaunits.grows_handed`). A callee that only reads the field
+  cannot write a shared buffer. A view of the buffer in another
   argument of the same call reads the buffer during the call, so that call
   brackets it (`ssaunits.lends_view_of`, `view_beside_its_array_in_a_call`). The table is a fixpoint over the
   module. A call through a function value or a dyn receiver names no body:
@@ -849,7 +860,8 @@ took to settle, and any failure or opaque callee. A runtime unit's gate prints i
 `FERN_RC_CERTIFY=mutate` adds three mutants of each function that passes: its
 middle release deleted, its middle retain deleted, and its middle release
 done twice. The IR has no retain or release of a literal (`literal_counts`
-in `compiler/ssa.fern`), so no mutant changes one. A finding refutes a
+in `compiler/ssa.fern`), so no mutant changes one. The certifier ends each
+obligation at exit, so a release on a path to exit is not deleted. A finding refutes a
 mutant. A mutant that leaves more values unproved is weakened, and a mutant
 that passes is missed.
 

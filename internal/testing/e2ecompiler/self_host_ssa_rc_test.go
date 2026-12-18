@@ -104,10 +104,10 @@ function fixture(): ssasem.Func {
 function main(): i32 {
     let f = fixture();
     let modes: i32[] = MODES;
-    let p = ssaunits.plan(f, modes, ssaunits.no_view());
     // Every row is built on the heap: a static box is immortal, so a lost retain goes undetected and missing-edge-retain would stop failing.
-    p = ssaunits.heap_boxes(f, p);
-    let lowered = legacy_lower(ssarc.lower(f, modes, p, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
+    let view = ssaunits.heap_view(f);
+    let p = ssaunits.plan(f, modes, view);
+    let lowered = legacy_lower(ssarc.lower(f, modes, p, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), view, suspend.none(), ssaunits.reuse_switches()));
     if (!lowered.ok) { eprint(lowered.why); return 1; }
     let options = args();
     if (options.len() > 3 && options[3] == "omit-retains") {
