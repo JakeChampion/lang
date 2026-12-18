@@ -15491,6 +15491,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
+		// A destination settles both operands after the check. It is no hint for the left operand alone.
+		c.expectedType = nil
 		lt := c.checkExpr(n.Left, s)
 		var rt ast.Type
 		if (n.Op == "==" || n.Op == "!=") && lt != nil {

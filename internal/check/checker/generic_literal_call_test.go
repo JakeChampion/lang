@@ -126,3 +126,37 @@ func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
 		})
 	}
 }
+
+// An open call of literals acts as its literals beside a float literal. An
+// integer literal there is E009 at any destination, and so is a call of one.
+func TestLiteralCallBesideAFloatIsItsLiteral(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"integer literal", "let v: f32 = 1 + 0.5;", "E009"},
+		{"integer call", "let v: f32 = id(1) + 0.5;", "E009"},
+		{"integer call on the right", "let v: f32 = 0.5 + fst([1, 2]);", "E009"},
+		{"integer call under arithmetic", "let v: f32 = (id(1) + 0.5) * 2.0;", "E009"},
+		{"integer call at f64", "let v: f64 = id(1) * 2.0;", "E009"},
+		{"float call beside an integer call", "let v: f32 = id(1.0) + id(1);", "E009"},
+		{"integer call beside a float call", "let v: f32 = id(1) + id(1.0);", "E009"},
+		{"float call beside an integer literal", "let v: f32 = id(1.0) + 1;", "E009"},
+		{"float array call beside an integer literal", "let v: f32 = fst([1.5, 2.5]) + 1;", "E009"},
+		{"no destination", "let v = id(1.0) + id(1);", "E009"},
+		{"integer calls", "let v: f32 = id(1) + id(2);", ""},
+		{"float calls", "let v: f32 = id(1.0) + id(2.0);", ""},
+		{"float call beside a float literal", "let v: f32 = id(1.5) + 0.5;", ""},
+		{"call of a float local", "let a = 1.5; let v: f32 = id(a) + 0.5;", ""},
+		{"call beside a typed float", "let x: f32 = 0.5; let v = id(1) + x;", ""},
+		{"call beside a suffixed float", "let v = id(1) + 0.5f32;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

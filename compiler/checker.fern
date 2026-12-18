@@ -49530,6 +49530,13 @@ function lit_tuple_of_reads(e: ast.Expr, s: Scope): boolean {
 // lit_call_float is true for a generic call that returns its type parameter T
 // when each argument that binds T is a float literal tree.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
+  return lit_call_bound_by(e, s, lit_yields_float);
+}
+
+// lit_call_bound_by is true for a generic call that returns its type parameter
+// T when each argument that binds T is a leaf, a generic call of leaves, or an
+// array of leaves for a `T[]` parameter.
+function lit_call_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): boolean {
   let ast.ExprCall(call) = e else {
     return false;
   };
@@ -49538,13 +49545,22 @@ function lit_call_float(e: ast.Expr, s: Scope): boolean {
     return false;
   };
   let tp = sig.ret_type_name;
-  if (!util.has_str(sig.typevars, tp)) {
+  if (!util.has_str(sig.all_type_params, tp)) {
     return false;
   }
   let found = false;
   for p in 0..sig.param_type_names.len().min(c.args.len()) {
+    let a = c.args[p];
     if (sig.param_type_names[p] == tp) {
-      if (!lit_yields_float(c.args[p]) && !lit_call_float(c.args[p], s)) {
+      if (!leaf(a) && !lit_call_bound_by(a, s, leaf)) {
+        return false;
+      }
+      found = true;
+    } else if (sig.param_type_names[p] == tp + "[]") {
+      let ast.ExprArray(arr) = a else {
+        return false;
+      };
+      if (arr.elements.len() == 0 || !arr.elements.all(leaf)) {
         return false;
       }
       found = true;
@@ -50014,7 +50030,7 @@ function composite_literal(e: ast.Expr): boolean {
 // call takes a float only from the demand of its value. A generic call that
 // float literals bind, such as `id(2.5)`, is a float leaf.
 function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean {
-  if (!value_leaf_any(e, float_literal_tree)) {
+  if (!value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s))) {
     return false;
   }
   if (value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s) && !lit_opened_float(st, x, s))) {
@@ -50026,6 +50042,18 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
     }
   }
   return false;
+}
+
+// float_value_leaf is true for a float literal tree, and for a generic call
+// that float literals bind.
+function float_value_leaf(e: ast.Expr, s: Scope): boolean {
+  return float_literal_tree(e) || lit_call_float(e, s);
+}
+
+// int_value_leaf is true for an integer literal tree, and for a generic call
+// that integer literals bind, such as `id(1)` or `fst([1, 2])`.
+function int_value_leaf(e: ast.Expr, s: Scope): boolean {
+  return int_literal_tree(e) || lit_call_bound_by(e, s, int_literal_tree);
 }
 
 // lit_opened_float is true when lit_open_call_results gave the call e a
@@ -50869,6 +50897,10 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     st = lit_place_demand(e, want, s, st);
   }
   if ((is_integer(want) || is_float(want)) && open_tree(e, s) || is_float(want) && float_open_tree(e, s)) {
+    // A call acts as its literal arguments. Beside a float, an integer literal is E009, so the tree takes no demand.
+    if (is_float(want) && value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => int_value_leaf(x, s))) {
+      return lit_expr(e, s, st);
+    }
     return demand_open(e, want, s, st);
   }
   match (want) {
@@ -52125,12 +52157,14 @@ function lit_beside(ids: i32[], other: ast.Expr, open: boolean, s: Scope, st: Li
   return LitInfer { ...out, pend: out.pend.append(other), pend_id: out.pend_id.append(ids[0]), pend_scope: out.pend_scope.append(s) };
 }
 
+// gcall_operands gives the type of a typed operand to an open call beside it.
+// A float literal gives none: the call acts as its literal arguments.
 function gcall_operands(b: ast.ExprBinary, lo: boolean, ro: boolean, s: Scope, st: LitInfer): LitInfer {
   if (lo && !ro) {
-    return demand_open(b.left, check_expr(b.right, s), s, st);
+    return demand_typed(b.left, check_expr(b.right, s), s, st);
   }
   if (ro && !lo) {
-    return demand_open(b.right, check_expr(b.left, s), s, st);
+    return demand_typed(b.right, check_expr(b.left, s), s, st);
   }
   if (lo && ro && (open_wide(b.left, s) || open_wide(b.right, s))) {
     return demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, st));
@@ -52165,6 +52199,13 @@ function float_open_tree(e: ast.Expr, s: Scope): boolean {
     return int_operand_op(b.op) && float_open_tree(b.left, s) && float_open_tree(b.right, s);
   }
   return false;
+}
+
+function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (is_poly_float(want)) {
+    return st;
+  }
+  return demand_open(e, want, s, st);
 }
 
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
