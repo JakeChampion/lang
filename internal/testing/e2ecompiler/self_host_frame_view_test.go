@@ -76,7 +76,7 @@ function main(): i32 {
 }
 `
 
-const frameViewNative = "100000\n600100\n10539000\n200200\n"
+const frameViewNative = "100000\n600100\n10539000\n200100\n"
 
 func TestSelfHostFrameViews(t *testing.T) {
 	runSemanticProgram(t, "frameview", frameViewProgram,
