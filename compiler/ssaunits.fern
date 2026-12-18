@@ -519,6 +519,16 @@ pub function no_view(): SchemaView {
   return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false };
 }
 
+// A view under which a raw write can reach every value, so the plan builds
+// each array and byte box on the heap.
+pub function heap_view(f: ssasem.Func): SchemaView {
+  let all: i32[] = [];
+  for v in 0..f.graph.nvals {
+    all = all.append(v);
+  }
+  return SchemaView { ...no_view(), raw_values: all, raw_known: true };
+}
+
 pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
   return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.len();
 }
