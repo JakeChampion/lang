@@ -16850,15 +16850,12 @@ function mixed_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool
 }
 
 // mixed_elements_settle is true when the elements of a can take the type
-// elem. A typed first element must take elem. When the first element holds a
-// literal, a typed element must not join the elements before it. Then the
-// joined elements must take elem, or the literals before a typed value of
-// their default type must take elem.
+// elem. When the first element holds a literal, a typed element must not join
+// the elements before it. Then the joined elements must take elem, or the
+// literals before a typed value of their default type must take elem.
 function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): boolean {
   let joined = literal_marked(a.elements[0], s);
-  if (!holds_poly_literal(joined)) {
-    return elem_settleable(joined, elem, s);
-  }
+  let typed_first = !holds_poly_literal(joined);
   let lead = joined;
   let settled = false;
   let bad = false;
@@ -16882,7 +16879,7 @@ function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope):
       }
     }
   }
-  return bad && (elem_settleable(joined, elem, s) || settled && elem_settleable(lead, elem, s));
+  return (bad || typed_first) && (elem_settleable(joined, elem, s) || settled && elem_settleable(lead, elem, s));
 }
 
 // literal_default_is is true when t is the type lit takes with no
@@ -19646,6 +19643,10 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
 function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let gives = !reads_lit_local(ast.ExprArray(a), s);
   let anchor_lit = element_literal_kind(a.elements[0], gives);
+  // A typed destination settles the literals before a typed element.
+  if (anchor_lit != 0 && a.elem_ty.len() > 0 && literal_gives_way(anchor_lit, s.resolve_type(a.elem_ty))) {
+    anchor = s.resolve_type(a.elem_ty);
+  }
   let k = 1;
   while (k < a.elements.len()) {
     let etk = check_expr(a.elements[k], s);
@@ -19865,6 +19866,11 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
     return false;
   }
   if let ast.ExprArray(a) = e {
+    // An array of integer literals takes an integer array type, also where a
+    // float destination reads the literals.
+    if (int_literal_array(e, want)) {
+      return true;
+    }
     if let typeinfo.TypeArray(w) = want {
       for child in a.elements {
         if (!array_mix_settles(child, check_expr(child, s), w.elem, s)) {
@@ -51991,6 +51997,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     if (arr.elements.len() > 1 && lit_join_holds_floats(lit_float_join(arr.elements, lit_typed_scope(s, out)), wa.elem)) {
       out = lit_float_reads(arr.elements, wa.elem, s, out);
     }
+    let held = typed_element_refused(arr, wa.elem, s, out);
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
@@ -52000,7 +52007,11 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      out = lit_demand(el, wa.elem, s, out);
+      if (held) {
+        out = lit_expr(el, s, out);
+      } else {
+        out = lit_demand(el, wa.elem, s, out);
+      }
     }
     return out;
   }
@@ -52013,6 +52024,24 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
   return lit_other_demand(e, typeinfo.TypeArray(wa), s, st);
+}
+
+// typed_element_refused is true when the first typed element of the array
+// literal arr is an integer that does not widen to the integer element type
+// elem without loss. The array is then an error, and its literals take no
+// type from elem.
+function typed_element_refused(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitInfer): boolean {
+  if (!is_integer(elem)) {
+    return false;
+  }
+  for el in arr.elements {
+    let (seed, _, _) = lit_tree_at(el, s, st);
+    if (!seed) {
+      let t = lit_sibling_type(el, s);
+      return is_integer(t) && !type_eq(t, elem) && !typeinfo.lossless_widen(t, elem);
+    }
+  }
+  return false;
 }
 
 function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
@@ -57895,7 +57924,8 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
 function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_expr: ast.Expr, first: typeinfo.Type, first_lit: i32, s: Scope): boolean {
   return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !struct_lit_yields(e, t, first, s, true)
     && (type_eq(t, first) || literal_gives_way(first_lit, t))
-    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first);
+    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first)
+    || literal_array_yields(first_expr, e, t, s);
 }
 
 // literal_array_settled is true when e is an array literal of integer
@@ -57903,6 +57933,15 @@ function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_
 // The literals of e then take the type first.
 function literal_array_settled(e: ast.Expr, first_expr: ast.Expr, first: typeinfo.Type): boolean {
   return int_literal_array(e, first) && !int_literal_array(first_expr, first);
+}
+
+// literal_array_yields is true when first_expr is an array literal of
+// integer literals and e is a typed value. The literals take the type t of e.
+function literal_array_yields(first_expr: ast.Expr, e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprArray(_) = first_expr {
+    return int_literal_array(first_expr, t) && typed_join_value(e, s);
+  }
+  return false;
 }
 
 // int_literal_array is true when e is an array literal of integer literals,

@@ -14268,11 +14268,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				elemT = t
 				continue
 			}
-			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil && !toFloat {
-				want, got := elemT, t
-				c.afterLitFix(ll, func() {
-					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
-				})
+			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil {
+				// At a float destination, litLocalsInFloatDest reports the element.
+				if !toFloat {
+					want, got := elemT, t
+					c.afterLitFix(ll, func() {
+						c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
+					})
+				}
 				continue
 			}
 			if ast.Equal(t, elemT) {
@@ -14309,7 +14312,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				continue
 			}
-			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
+			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 			invalid = true
 		}
 		if !c.settleJoin(joined, n.Elems, elemT) {
@@ -14318,14 +14321,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// Where the literals before the typed value could take the expected
 		// type, the bad element has the only diagnostic.
 		settleable := c.elemSettleable(elemT, elemExpected) || litLead != nil && c.elemSettleable(litLead, elemExpected)
+		var refused ast.Type
+		if toFloat && elemT != nil {
+			refused = c.litLocalsInFloatDest(n, elemTypes, floatDest)
+		}
 		if elemT == nil || invalid && elemExpected != nil && settleable {
 			return nil
 		}
-		if toFloat {
-			if refused, ok := c.litLocalsInFloatDest(n, elemTypes, floatDest).(ast.ArrayType); ok {
-				n.ElemType = refused.Elem
-				return refused
-			}
+		if at, ok := refused.(ast.ArrayType); ok {
+			n.ElemType = at.Elem
+			return at
 		}
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {

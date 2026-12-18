@@ -242,6 +242,48 @@ func TestBadElementAfterASettledLiteralHasTheOnlyDiagnostic(t *testing.T) {
 	}
 }
 
+// The diagnostics of an array literal with a typed destination, typed values,
+// literals and a bad element (#20624). A typed element settles the literals
+// beside it. Without one, the destination settles them. An integer literal
+// local first in a float destination keeps an integer type.
+func TestArrayDestinationWithABadElement(t *testing.T) {
+	cases := []struct {
+		body string
+		want []string
+		not  []string
+	}{
+		{"let a: f64[][] = [[5], xs, s];", []string{"array element: expected i32[], got string"}, []string{`variable "a"`, "expected f64[]"}},
+		{"let a: f64[][] = [[5], xs];", []string{`variable "a": expected f64[][], got i32[][]`}, []string{"array element"}},
+		{"let a: f64[] = [5, s];", []string{"array element: expected f64, got string"}, []string{"expected i32"}},
+		{"let a: u64[] = [5, 6, s];", []string{"array element: expected u64, got string"}, []string{"expected i32"}},
+		{"let a: (f64, i32)[] = [(5, x), s];", []string{"array element: expected (f64, i32), got string"}, nil},
+		{"let h = 1; let a: f64[] = [h, 2.5, s];", []string{"array element: expected i32, got f64", "array element: expected i32, got string"}, []string{`variable "a"`, "expected f64"}},
+		{"let h = 1; let a: f64[] = [2.5, h, s];", []string{"array element: expected f64, got i32", "array element: expected f64, got string"}, []string{`variable "a"`}},
+		{"let d = 1; let a: u64[] = [d, x, s];", []string{"array element: expected i32, got string"}, []string{`variable "a"`}},
+		{"let d = 1; let z: i32 = d; let a: u64[] = [d, x, s];", []string{`variable "a": expected u64[], got i32[]`, "array element: expected i32, got string"}, nil},
+		{"let y: i64 = 2; let a: i32[] = [x, y, s];", []string{`variable "a": expected i32[], got i64[]`, "array element: expected i64, got string"}, nil},
+		{"let h = 1; let a: f64[] = [h, x];", []string{`variable "a": expected f64[], got i32[]`}, []string{"array element"}},
+		{"let h = 1; let a: f64[] = [x, h];", []string{`variable "a": expected f64[], got i32[]`}, []string{"array element"}},
+	}
+	for _, c := range cases {
+		err := checkSource(t, "function f(x: i32, xs: i32[], s: string): void { "+c.body+" }\nfunction main(): i32 { return 0; }\n")
+		if err == nil {
+			t.Errorf("%s: accepted", c.body)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: want %q, got: %v", c.body, w, err)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(err.Error(), n) {
+				t.Errorf("%s: want no %q, got: %v", c.body, n, err)
+			}
+		}
+	}
+}
+
 // A typed destination of a nested part of a literal local gives that part
 // its type. A tuple literal in an array literal takes a typed destination.
 func TestLiteralCompositeTakesTheTypeOfANestedPart(t *testing.T) {
