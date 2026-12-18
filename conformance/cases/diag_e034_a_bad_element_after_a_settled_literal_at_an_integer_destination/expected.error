@@ -1,0 +1,4 @@
+main.fern:5:24: error[E034]: array element: expected i32, got string
+main.fern:6:25: error[E034]: array element: expected i32, got string
+main.fern:7:29: error[E034]: array element: expected i32[], got string
+main.fern:8:36: error[E034]: array element: expected (i32, i32), got string

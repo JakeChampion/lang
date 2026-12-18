@@ -16728,13 +16728,106 @@ function array_step_root(e: ast.Expr): ast.Expr {
   return e;
 }
 
-// A mixed literal already has its E034, so it takes no destination error when its first element could settle there.
+// A mixed literal already has its E034, so it takes no destination error when its elements can settle there.
 function mixed_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     let none: util.Diag[] = [];
-    return array_mix_diags(a, s, none).len() > 0 && elem_settleable(check_expr(a.elements[0], s), elem, s);
+    return array_mix_diags(a, s, none).len() > 0 && mixed_elements_settle(a, elem, s);
   }
   return false;
+}
+
+// mixed_elements_settle is true when the elements of a can take the type
+// elem. A typed first element must take elem. When the first element holds a
+// literal, a typed element must not join the elements before it. Then the
+// joined elements must take elem, or the literals before a typed value of
+// their default type must take elem.
+function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): boolean {
+  let joined = literal_marked(a.elements[0], s);
+  if (!holds_poly_literal(joined)) {
+    return elem_settleable(joined, elem, s);
+  }
+  let lead = joined;
+  let settled = false;
+  let bad = false;
+  for k in 1..a.elements.len() {
+    let t = literal_marked(a.elements[k], s);
+    if (type_contains_unknown(t) || holds_poly_literal(t)) {
+      continue;
+    }
+    if (holds_poly_literal(joined) && literal_default_is(joined, t)) {
+      lead = joined;
+      settled = true;
+      joined = t;
+    } else if (holds_poly_literal(joined) && elem_settleable(joined, t, s)) {
+      joined = t;
+    } else if (!type_eq(t, joined)) {
+      let wide = scalar_numeric_join(joined, t);
+      if (is_unknown(wide)) {
+        bad = true;
+      } else {
+        joined = wide;
+      }
+    }
+  }
+  return bad && (elem_settleable(joined, elem, s) || settled && elem_settleable(lead, elem, s));
+}
+
+// literal_default_is is true when t is the type lit takes with no
+// destination: each polymorphic integer part is i32, and each polymorphic
+// float part is f64.
+function literal_default_is(lit: typeinfo.Type, t: typeinfo.Type): boolean {
+  if (is_poly_int(lit)) {
+    return type_eq(t, typeinfo.t_i32());
+  }
+  if (is_poly_float(lit)) {
+    return type_eq(t, typeinfo.t_f64());
+  }
+  if let typeinfo.TypeArray(la) = lit {
+    if let typeinfo.TypeArray(ta) = t {
+      return la.view == ta.view && literal_default_is(la.elem, ta.elem);
+    }
+    return false;
+  }
+  if let typeinfo.TypeTuple(lt) = lit {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (lt.elements.len() != tt.elements.len()) {
+        return false;
+      }
+      for i in 0..lt.elements.len() {
+        if (!literal_default_is(lt.elements[i], tt.elements[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+  return type_eq(lit, t);
+}
+
+// literal_marked is the type of e, with each numeric literal part
+// polymorphic. An integer literal that a float destination settled keeps its
+// integer type. An array literal is marked when each element has the same
+// marked type.
+function literal_marked(e: ast.Expr, s: Scope): typeinfo.Type {
+  if (float_read_int_tree(e)) {
+    return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
+  }
+  if let ast.ExprArray(al) = e {
+    if (al.elements.len() == 0) {
+      return check_expr(e, s);
+    }
+    let inner = literal_marked(al.elements[0], s);
+    for el in al.elements {
+      let t = literal_marked(el, s);
+      if (!holds_poly_literal(t) || !type_eq(t, inner)) {
+        return check_expr(e, s);
+      }
+    }
+    return t_array(inner);
+  }
+  return unsettled_marked(check_expr(e, s), e, s.lit_locals, true);
 }
 
 function elem_settleable(have: typeinfo.Type, want: typeinfo.Type, s: Scope): boolean {
@@ -16758,6 +16851,11 @@ function same_settle_shape(have: typeinfo.Type, want: typeinfo.Type): boolean {
       return hs.name == ws.name && hs.args.len() == ws.args.len() && hs.args.len() > 0;
     }
   }
+  if let typeinfo.TypeTuple(ht) = have {
+    if let typeinfo.TypeTuple(wt) = want {
+      return ht.elements.len() == wt.elements.len();
+    }
+  }
   return false;
 }
 
@@ -16770,6 +16868,11 @@ function parts_settleable(have: typeinfo.Type, want: typeinfo.Type, s: Scope): b
   if let typeinfo.TypeStruct(hs) = have {
     if let typeinfo.TypeStruct(ws) = want {
       return args_settleable(hs.args, ws.args, s);
+    }
+  }
+  if let typeinfo.TypeTuple(ht) = have {
+    if let typeinfo.TypeTuple(wt) = want {
+      return args_settleable(ht.elements, wt.elements, s);
     }
   }
   return false;
