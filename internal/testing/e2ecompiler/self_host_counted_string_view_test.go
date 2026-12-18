@@ -6,8 +6,8 @@ const countedStringViewProgram = `@noinline function join(a: string, b: string):
 @noinline function middle(s: string): str {
   return slice_unchecked(s, 1, s.len() - 1);
 }
-@noinline function check(v: str): i32 {
-  let p: usize = v as usize;
+@noinline function inside(at: usize, want: usize): boolean { return at == want; }
+@noinline function check(p: usize, v: str): i32 {
   let before: i32 = __load_i32(p - 8);
   if (before < 1) { return 11; }
   let allocations: i64 = __heap_alloc_count();
@@ -21,7 +21,8 @@ const countedStringViewProgram = `@noinline function join(a: string, b: string):
 }
 @noinline function round(s: string): i32 {
   let v: str = middle(s);
-  let result: i32 = check(v);
+  if (!inside(__bytes_data(v.as_bytes()), __raw_data(s) + 1)) { return 18; }
+  let result: i32 = check(s as usize, v);
   if (result != 0) { return result; }
   if (s != "abcdefghij" || v != "bcdefghi") { return 16; }
   return 0;

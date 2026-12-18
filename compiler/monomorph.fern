@@ -4157,7 +4157,7 @@ function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: 
     return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }), rins: me_collect_anno(id.name, enums, ins) };
   }
   let owner = ctor_owner(enums, ast.ExprIdent(id), id.name, expected);
-  if (owner >= 0 && !util.has_str(env.mnames, id.name) && !parser.declares_func(id.name, funcs.decls)) {
+  if (owner >= 0 && !util.has_str(env.mnames, id.name) && funcs.free_at(id.name) < 0) {
     let key = genum_key_from_anno(expected, enums[owner].name, enums);
     if (key.len() > 0) {
       let nins = ins.iadd_arg(enums[owner].name, key, genum_single_arg(expected));
