@@ -27983,23 +27983,22 @@ function lu_replaced_after(fx: LuFn, src: ast.ExprIdent): boolean {
   while (n >= 0 && fl.yields[fl.block[n]]) {
     n = fl.owner[fl.block[n]];
   }
-  if (n < 0 || lu_bodies(lu_flow_stmts(fx, fl.block[n])[fl.slot[n]]).len() > 0) {
+  if (n < 0) {
     return false;
   }
-  let body = lu_flow_stmts(fx, fl.block[n]);
+  let body = lu_flow_stmts(fx, fl, fl.block[n]);
   let k = fl.slot[n];
-  return lu_mentions(body[k], src.name) == 1 && lu_assigned_next(body, k + 1, src.name);
+  return lu_bodies(body[k]).len() == 0 && lu_mentions(body[k], src.name) == 1 && lu_assigned_next(body, k + 1, src.name);
 }
 
-// The statements of block `b` of the flow.
-function lu_flow_stmts(fx: LuFn, b: i32): ast.Stmt[] {
-  let fl = lu_flow_of(fx);
+// The statements of block `b` of the flow `fl` of `fx`.
+function lu_flow_stmts(fx: LuFn, fl: LuFlow, b: i32): ast.Stmt[] {
   let o = fl.owner[b];
   if (o < 0) {
     return fx.body;
   }
   let kids = fl.kids[o];
-  let st = lu_flow_stmts(fx, fl.block[o])[fl.slot[o]];
+  let st = lu_flow_stmts(fx, fl, fl.block[o])[fl.slot[o]];
   let bodies = util.append_all(lu_bodies(st), lu_value_bodies(st));
   for i in 0..kids.len() {
     if (kids[i] == b) {
