@@ -165,7 +165,8 @@ func TestAppendOnAnEmptyArrayLiteralIsOneDiagnostic(t *testing.T) {
 }
 
 // An integer literal that does not fit in i32 widens the narrower value
-// beside it in an array literal.
+// before it in an array literal. A typed value after the literal settles it,
+// and the literal must fit that type (#20592).
 func TestArrayLiteralWideIntegerLiteralWidensTheValueBesideIt(t *testing.T) {
 	const head = "function main(): i32 {\nlet i: i32 = 1; let u: u32 = 2; let w: u64 = 3;\n"
 	cases := []struct {
@@ -174,7 +175,13 @@ func TestArrayLiteralWideIntegerLiteralWidensTheValueBesideIt(t *testing.T) {
 		want string
 	}{
 		{"an i32 value before the literal", "let ms = [i, 5000000000]; let k: i64 = ms[0];", ""},
-		{"an i32 value after the literal", "let ms = [5000000000, i]; let k: i64 = ms[1];", ""},
+		{"an i32 value after the literal", "let ms = [5000000000, i];", "literal 5000000000 does not fit in i32"},
+		{"a u64 value after the literal", "let ms = [5000000000, w]; let k: u64 = ms[0];", ""},
+		{"a u64 payload after the literal", "let ms = [Some(5000000000), Some(w)]; let k: Option[u64] = ms[0];", ""},
+		{"a u32 payload after the literal", "let ms = [Some(5000000000), Some(u)];", "literal 5000000000 does not fit in u32"},
+		{"an i32 tuple part after the literal", "let ms = [(5000000000, 1), (i, 2)];", "literal 5000000000 does not fit in i32"},
+		{"an inner i32 value after the literal", "let ms = [[5000000000], [i]];", "literal 5000000000 does not fit in i32"},
+		{"a literal before the literal", "let ms = [1, 5000000000, i];", "literal 5000000000 does not fit in i32"},
 		{"a literal that fits between them", "let ms = [i, 1, 5000000000]; let k: i64 = ms[1];", ""},
 		{"a negative literal beside a u32 value", "let ms = [u, -5000000000]; let k: i64 = ms[0];", ""},
 		{"a typed destination", "let ms: i64[] = [i, 5000000000];", ""},
@@ -199,6 +206,20 @@ func TestArrayLiteralWideIntegerLiteralWidensTheValueBesideIt(t *testing.T) {
 				t.Fatalf("got %v, want an error with %q", err, c.want)
 			}
 		})
+	}
+}
+
+// A bad element after a typed value that settled the literals before it has
+// the only diagnostic. The array adds no E003 at its destination (#20592).
+func TestBadElementAfterASettledLiteralHasTheOnlyDiagnostic(t *testing.T) {
+	for _, body := range []string{
+		"let a: f64[] = [5, x, s];",
+		"let a: u8[] = [5, x, s];",
+	} {
+		err := checkSource(t, "function f(x: i32, s: string): void { "+body+" }\nfunction main(): i32 { return 0; }\n")
+		if err == nil || !strings.Contains(err.Error(), "array element: expected i32, got string") || strings.Contains(err.Error(), `variable "a"`) {
+			t.Errorf("%s: want only the E034 of the element, got: %v", body, err)
+		}
 	}
 }
 

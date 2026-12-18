@@ -1,0 +1,26 @@
+// A typed value of an array literal settles each integer literal before it.
+// A literal that does not fit in i32 takes the type of that value. An inner
+// array literal of integer literals takes the element type of the outer one.
+function main(): i32 {
+  let n: u64 = 7;
+  let plain = [3000000000, n];
+  let a: u64[] = plain;
+  print(a[0] + a[1]);
+  let payloads = [Some(3000000000), Some(n)];
+  let b: Option[u64][] = payloads;
+  if let Some(v) = b[0] {
+    print(v + n);
+  }
+  let pairs = [(3000000000, 1), (n, 2)];
+  let c: (u64, i32)[] = pairs;
+  print(c[0].0 + c[1].0);
+  let inner = [[3000000000], [n]];
+  let d: u64[][] = inner;
+  print(d[0][0] + d[1][0]);
+  let after = [[n], [3000000000]];
+  print(after[0][0] + after[1][0]);
+  let lead = [1, 3000000000, n];
+  let e: u64[] = lead;
+  print(e[0] + e[1] + e[2]);
+  return 0;
+}

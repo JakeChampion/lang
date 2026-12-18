@@ -146,6 +146,7 @@ a_method_call_on_a_named_field_variant_literal       0
 a_method_call_settles_a_struct_literal_that_holds_an_open_enum 0
 a_method_call_settles_an_open_struct_local_with_a_literal_part 0
 a_method_call_that_leaves_an_open_local_open_takes_its_later_type 0
+a_method_chain_on_an_open_call_takes_part_in_a_join 0
 a_method_chain_on_an_open_call_takes_the_type_of_a_typed_sibling 0
 a_method_chain_on_an_open_call_takes_the_type_of_the_join 0
 a_method_receiver_names_a_caller_type_parameter      0
@@ -191,6 +192,7 @@ a_rest_pattern_matches_a_map_or_a_cell 0
 a_return_or_a_call_destination_binds_the_type_argument_of_a_struct_literal 0
 a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
 a_returned_value_match_returns_from_each_arm         0
+a_some_variant_of_a_generic_enum_leaves_an_imported_some                0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_gives_an_open_local_its_typed_parts          0
 a_store_gives_the_literal_part_of_a_local_its_type 0
@@ -236,6 +238,7 @@ a_typed_match_value_gives_an_open_part_its_type      0
 a_typed_method_result_gives_a_literal_part_its_type 0
 a_typed_store_settles_an_open_local                  0
 a_typed_use_of_one_part_waits_for_the_open_part 0
+a_typed_value_settles_a_wide_literal_before_it 0
 a_use_after_a_none_argument_gives_the_type_parameter_its_type 0
 a_use_gives_an_open_part_of_an_enum_or_tuple_local_its_type 0
 a_use_gives_one_open_part_while_another_stays_open 0

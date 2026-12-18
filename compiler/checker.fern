@@ -5893,7 +5893,8 @@ function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 
 // direct_open_call is true when e is a generic call that leaves a type
 // parameter open and no argument of e holds an open call, or a method call on
-// such a call. A typed value of a join settles only such a call.
+// such a call that keeps it open. A typed value of a join settles only such a
+// call.
 function direct_open_call(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
@@ -5904,8 +5905,8 @@ function direct_open_call(e: ast.Expr, s: Scope): boolean {
     }
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    if let ast.ExprCall(_) = fa.obj {
-      return open_call(check_expr(fa.obj, s)) && direct_open_call(fa.obj, s);
+    if (!direct_open_call(fa.obj, s)) {
+      return false;
     }
   }
   return open_call_type(e, s).1;
@@ -8389,6 +8390,12 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       }
     }
     let scalar = scalar_numeric_join(first, et);
+    // Two literals join as a literal, so a later typed value settles both.
+    if (!is_unknown(scalar) && first_lit == 1 && wide_literal_widens(a.elements[i], et, first)) {
+      first = scalar;
+      first_expr = a.elements[i];
+      continue;
+    }
     if (!is_unknown(scalar) && (element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1 || wide_literal_widens(a.elements[i], et, first))) {
       first = scalar;
       first_lit = 0;
@@ -16723,13 +16730,106 @@ function array_step_root(e: ast.Expr): ast.Expr {
   return e;
 }
 
-// A mixed literal already has its E034, so it takes no destination error when its first element could settle there.
+// A mixed literal already has its E034, so it takes no destination error when its elements can settle there.
 function mixed_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     let none: util.Diag[] = [];
-    return array_mix_diags(a, s, none).len() > 0 && elem_settleable(check_expr(a.elements[0], s), elem, s);
+    return array_mix_diags(a, s, none).len() > 0 && mixed_elements_settle(a, elem, s);
   }
   return false;
+}
+
+// mixed_elements_settle is true when the elements of a can take the type
+// elem. A typed first element must take elem. When the first element holds a
+// literal, a typed element must not join the elements before it. Then the
+// joined elements must take elem, or the literals before a typed value of
+// their default type must take elem.
+function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): boolean {
+  let joined = literal_marked(a.elements[0], s);
+  if (!holds_poly_literal(joined)) {
+    return elem_settleable(joined, elem, s);
+  }
+  let lead = joined;
+  let settled = false;
+  let bad = false;
+  for k in 1..a.elements.len() {
+    let t = literal_marked(a.elements[k], s);
+    if (type_contains_unknown(t) || holds_poly_literal(t)) {
+      continue;
+    }
+    if (holds_poly_literal(joined) && literal_default_is(joined, t)) {
+      lead = joined;
+      settled = true;
+      joined = t;
+    } else if (holds_poly_literal(joined) && elem_settleable(joined, t, s)) {
+      joined = t;
+    } else if (!type_eq(t, joined)) {
+      let wide = scalar_numeric_join(joined, t);
+      if (is_unknown(wide)) {
+        bad = true;
+      } else {
+        joined = wide;
+      }
+    }
+  }
+  return bad && (elem_settleable(joined, elem, s) || settled && elem_settleable(lead, elem, s));
+}
+
+// literal_default_is is true when t is the type lit takes with no
+// destination: each polymorphic integer part is i32, and each polymorphic
+// float part is f64.
+function literal_default_is(lit: typeinfo.Type, t: typeinfo.Type): boolean {
+  if (is_poly_int(lit)) {
+    return type_eq(t, typeinfo.t_i32());
+  }
+  if (is_poly_float(lit)) {
+    return type_eq(t, typeinfo.t_f64());
+  }
+  if let typeinfo.TypeArray(la) = lit {
+    if let typeinfo.TypeArray(ta) = t {
+      return la.view == ta.view && literal_default_is(la.elem, ta.elem);
+    }
+    return false;
+  }
+  if let typeinfo.TypeTuple(lt) = lit {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (lt.elements.len() != tt.elements.len()) {
+        return false;
+      }
+      for i in 0..lt.elements.len() {
+        if (!literal_default_is(lt.elements[i], tt.elements[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+  return type_eq(lit, t);
+}
+
+// literal_marked is the type of e, with each numeric literal part
+// polymorphic. An integer literal that a float destination settled keeps its
+// integer type. An array literal is marked when each element has the same
+// marked type.
+function literal_marked(e: ast.Expr, s: Scope): typeinfo.Type {
+  if (float_read_int_tree(e)) {
+    return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
+  }
+  if let ast.ExprArray(al) = e {
+    if (al.elements.len() == 0) {
+      return check_expr(e, s);
+    }
+    let inner = literal_marked(al.elements[0], s);
+    for el in al.elements {
+      let t = literal_marked(el, s);
+      if (!holds_poly_literal(t) || !type_eq(t, inner)) {
+        return check_expr(e, s);
+      }
+    }
+    return t_array(inner);
+  }
+  return unsettled_marked(check_expr(e, s), e, s.lit_locals, true);
 }
 
 function elem_settleable(have: typeinfo.Type, want: typeinfo.Type, s: Scope): boolean {
@@ -16753,6 +16853,11 @@ function same_settle_shape(have: typeinfo.Type, want: typeinfo.Type): boolean {
       return hs.name == ws.name && hs.args.len() == ws.args.len() && hs.args.len() > 0;
     }
   }
+  if let typeinfo.TypeTuple(ht) = have {
+    if let typeinfo.TypeTuple(wt) = want {
+      return ht.elements.len() == wt.elements.len();
+    }
+  }
   return false;
 }
 
@@ -16765,6 +16870,11 @@ function parts_settleable(have: typeinfo.Type, want: typeinfo.Type, s: Scope): b
   if let typeinfo.TypeStruct(hs) = have {
     if let typeinfo.TypeStruct(ws) = want {
       return args_settleable(hs.args, ws.args, s);
+    }
+  }
+  if let typeinfo.TypeTuple(ht) = have {
+    if let typeinfo.TypeTuple(wt) = want {
+      return args_settleable(ht.elements, wt.elements, s);
     }
   }
   return false;
@@ -20817,9 +20927,6 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
       return none;
     };
     return s.receiver_want(lsig, receiver);
-  }
-  if (is_unknown(dest)) {
-    return none;
   }
   let ast.ExprCall(_) = mfa.obj else {
     return none;
@@ -45037,6 +45144,15 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   return parser.settle_to_name(ast.ExprArray(ast.ExprArray { ...a, elements: els }), tag + "[]");
 }
 
+function all_int_literal_trees(es: ast.Expr[]): boolean {
+  for e in es {
+    if (!int_literal_tree(e)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
     let els: ast.Expr[] = [];
@@ -45045,7 +45161,8 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       if (typeinfo.is_tuple(at.elem)) {
         settled = settle_float_literals(settled, at.elem);
       }
-      if (reads_i64(at.elem) || reads_scalar(at.elem, true)) {
+      // An array of integer literals keeps them open for an outer join.
+      if (reads_i64(at.elem) && !all_int_literal_trees(a.elements) || reads_scalar(at.elem, true)) {
         settled = settle_struct_lit_wide(settle_wide_literals(settled, at.elem), at.elem, s);
       }
       els = els.append(settled);
@@ -45204,7 +45321,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         ct = joined;
       }
       let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if (parser.is_value_block(c) && generic_call_value(e, s)) {
+      if (parser.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s)) {
         call = stamped_at_dest(call, ct, s);
       }
       if let typeinfo.TypeMap(wm) = joined {
@@ -45348,12 +45465,9 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    if let ast.ExprCall(_) = fa.obj {
-      let receiver = check_expr(fa.obj, s);
-      if (open_call(receiver)) {
-        let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, receiver, dest, s), s);
-        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
-      }
+    if (open_call_receiver(c, s)) {
+      let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
+      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
   }
   if (!held_open_call_type(e, s).1) {
@@ -45371,8 +45485,18 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   return ast.ExprCall(ast.ExprCall { ...c, type_args: spelled });
 }
 
+// open_call_receiver is true when c is a method call on a generic call that
+// leaves a type parameter open.
+function open_call_receiver(c: ast.ExprCall, s: Scope): boolean {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return false;
+  };
+  return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1;
+}
+
 // generic_call_value is true when e, an element of e or a value that the
-// value block e gives is a call of a generic function with no type arguments.
+// value block e gives is a call of a generic function with no type arguments,
+// or a method call on an open call.
 function generic_call_value(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     for element in a.elements {
@@ -45395,6 +45519,9 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
       }
     }
     return false;
+  }
+  if (open_call_receiver(c, s)) {
+    return true;
   }
   let ast.ExprIdent(id) = c.callee else {
     return false;
@@ -48219,6 +48346,9 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return open_chain_type(c, fa, s, open_args_bind);
+  }
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
   };
@@ -48246,6 +48376,48 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
     return (none, false);
   }
   return (type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names()), true);
+}
+
+// open_chain_type is open_call_type for a method call on an open call, such as
+// `text("b").wide()`. No argument of the receiver can hold an open call.
+// The method must keep each type parameter of the receiver, and no argument
+// of c can bind one.
+function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, open_args_bind: boolean): (typeinfo.Type, boolean) {
+  let none = t_unknown("not an open call");
+  let (receiver, found) = open_call_type_with(fa.obj, s, open_args_bind);
+  if (!found || holds_open_argument(fa.obj, s)) {
+    return (none, false);
+  }
+  let Some(msig) = s.scoped_method(fa.field, nominal_name(receiver)) else {
+    return (none, false);
+  };
+  let vars = ref_type_vars(parser.parse_type_ref(msig.receiver_type), parser.type_str_vars(msig.receiver_type, []), s, []);
+  let ret = parser.parse_type_ref(msig.ret_type_name);
+  if (vars.len() == 0 || receiver_vars_from_args(c, msig, vars, s).0.len() > 0) {
+    return (none, false);
+  }
+  let open: typeinfo.Type[] = [];
+  for v in vars {
+    if (!type_ref_names_any(ret, [v])) {
+      return (none, false);
+    }
+    open = open.append(t_unbound(v));
+  }
+  return (type_from_ref_subst(ret, vars, open, s.type_names()), true);
+}
+
+// holds_open_argument is true when an argument of the call e is or holds a
+// generic call that leaves a type parameter open.
+function holds_open_argument(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  for arg in c.args {
+    if (open_call_type(arg, s).1 || holds_open_element(arg, s)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_open_marker is the type of open enum local k. It keeps the name of the
@@ -50232,6 +50404,17 @@ function lit_match_arms(m: ast.StmtMatch, s: Scope, ids: i32[], st: LitInfer): (
 // call argument that no destination or other part fixes.
 function lit_wide_parts(st: LitInfer): LitInfer {
   return lit_fix(st, st.wides, typeinfo.t_i64());
+}
+
+// lit_link_tree links the ids of a literal tree to its new group k. In a
+// join or a generic call argument, a wide literal leaves k open for the
+// join or the call to settle, with i64 as its default.
+function lit_link_tree(st: LitInfer, ids: i32[], k: i32): LitInfer {
+  let narrow = lit_not_wide(ids);
+  if (st.open_wide && narrow.len() < ids.len()) {
+    return lit_link(LitInfer { ...st, wide_seen: true, wides: st.wides.append(k) }, narrow.append(k));
+  }
+  return lit_link(st, ids.append(k));
 }
 
 // An assignment does not widen its target: a wide literal in the value
@@ -54489,10 +54672,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     st = lit_call_literals(e, s, st, k);
-    if (st.open_wide && lit_not_wide(ids).len() < ids.len()) {
-      return (lit_marker(k), lit_link(LitInfer { ...st, wide_seen: true }, lit_not_wide(ids).append(k)), true);
-    }
-    return (lit_marker(k), lit_link(st, ids.append(k)), true);
+    return (lit_marker(k), lit_link_tree(st, ids, k), true);
   }
   if let ast.ExprIdent(id) = e {
     let marked = lit_marked_local_type(s.lookup(id.name), s, st);
@@ -54667,12 +54847,12 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 // that is not a number.
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type, float_reads: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
   let st0 = st;
-  let (lead, next, any) = lit_join_part(es[0], s, st);
+  let (lead, next, any) = lit_join_value(es[0], joined, s, st);
   let (elem, linked) = lit_float_parts(lead, floats, next);
   st = linked;
   let open_lead = direct_open_call(es[0], s);
   for i in 1..es.len() {
-    let (part, more, found) = lit_join_part(es[i], s, st);
+    let (part, more, found) = lit_join_value(es[i], joined, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
     if (open_lead) {
@@ -54866,6 +55046,30 @@ function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
     return (open_call_type(e, s).0, st, false);
   }
   return lit_composite_part(e, s, st);
+}
+
+// lit_join_value is lit_join_part for a value of a join whose values share
+// the type joined. A wide literal part takes its type from joined, so a
+// typed value beside it settles it. In an outer join or a generic call
+// argument, the part stays open for the outer value to settle.
+function lit_join_value(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (st.open_wide) {
+    return lit_join_part(e, s, st);
+  }
+  let first = st.wides.len();
+  let (ty, opened, found) = lit_join_part(e, s, LitInfer { ...st, open_wide: true });
+  let next = LitInfer { ...opened, open_wide: false, wide_seen: st.wide_seen };
+  if (opened.wides.len() == first) {
+    return (ty, next, found);
+  }
+  let settled = lit_type_link(ty, joined, next);
+  for i in first..opened.wides.len() {
+    let r = lit_find(settled, opened.wides[i]);
+    if (settled.width[r] != LIT_OPEN_WIDTH) {
+      next = lit_fix(next, [opened.wides[i]], settled.width_types[settled.width[r]]);
+    }
+  }
+  return (ty, next, found);
 }
 
 // lit_open_settled is a, where each part that is an open local takes the
@@ -56628,7 +56832,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
       if (slot >= 0 && slot < args.len() && seed) {
         let k = out.parent.len();
-        out = lit_link(lit_new(out, lit_no_binding()), ids.append(k));
+        out = lit_link_tree(lit_new(out, lit_no_binding()), ids, k);
         if (open_call) {
           out = lit_call_literals(c.args[p], s, out, k);
         }
