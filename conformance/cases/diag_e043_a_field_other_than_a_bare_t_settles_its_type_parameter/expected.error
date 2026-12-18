@@ -1,0 +1,1 @@
+main.fern:12:29: error[E043]: field "x": expected string, got str — `str` is a borrowed view of a string; add `.to_owned()` to copy it into an owned string

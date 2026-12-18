@@ -1,0 +1,48 @@
+// An integer literal local in a nested enum element of an array reads as a
+// float, where an element beside it has a float there.
+enum One[A] { Nil, Has(Option[A]) }
+
+enum Bare[A] { Nil, Has(A) }
+
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function main(): void {
+  let f = 2;
+  let h = [One.Has(Some(f)), One.Has(Some(1.5))];
+  match (h[0]) {
+    One.Has(Some(x)) => {
+      print(x + 0.25);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let k = [Some(Some(f)), Some(Some(1.5))];
+  match (k[0]) {
+    Some(Some(x)) => {
+      print(x + 0.5);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let b = [Bare.Has(Some(f)), Bare.Has(Some(1.5))];
+  match (b[0]) {
+    Bare.Has(Some(x)) => {
+      print(x + 0.75);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let t = [Two.Has(Some(f), 1), Two.Has(Some(1.5), 2)];
+  match (t[0]) {
+    Two.Has(Some(x), n) => {
+      print(x + 1.25);
+      print(n);
+    },
+    _ => {
+      print("none");
+    }
+  }
+}

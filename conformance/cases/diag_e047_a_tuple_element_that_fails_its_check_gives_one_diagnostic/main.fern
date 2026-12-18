@@ -1,0 +1,9 @@
+// A tuple element of an array whose literal does not fit, or that fails the
+// check of its destination, gives one diagnostic and no array element error.
+function main(): void {
+  let n: u8 = 7;
+  let z = 2;
+  let r = [(n, 1), (300, 2)];
+  let t = [(n, 1), (256, 2), (5, 3)];
+  let a: (f64, i32)[] = [(z, 1), (2, 2)];
+}

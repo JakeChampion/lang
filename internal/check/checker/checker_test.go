@@ -1687,6 +1687,84 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 // A key column and a value column of a map literal are joins. A typed entry
 // settles an open call in its column. A column with no typed entry has one
 // E040 for each open call, and no E045 (#20576).
+func TestStrDestinationArgumentLetsAVariantPayloadLend(t *testing.T) {
+	const decls = "enum Pair[T] { Two(T, T), Zero } enum Chain[T] { Cons(T, Chain[T]), End } " +
+		"function take(p: Pair[str]): i32 { return 0; } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let w: i32 = 3; `
+	accepted := []string{
+		`let p: Pair[str] = Pair.Two(s, t);`,
+		`let n = take(Pair.Two(s, t));`,
+		`let rest: Chain[str] = Chain.End; let c: Chain[str] = Chain.Cons(s, rest);`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	const noDest = `let rest: Chain[i64] = Chain.End; let c = Chain.Cons(w, rest);`
+	err := checkSource(t, decls+"function main(): i32 { "+locals+noDest+" return 0; }")
+	if err == nil || !strings.Contains(err.Error(), "payload 1 type Chain[i64], expected Chain[i32]") {
+		t.Errorf("%s: want a payload type error, got: %v", noDest, err)
+	}
+}
+
+func TestStringAndStrPayloadsJoinToStr(t *testing.T) {
+	const decls = "enum Pair[T] { Two(T, T), Zero } enum Tri[T] { Three(T, T, T), None3 } " +
+		"enum Chain[T] { Cons(T, Chain[T]), End } enum Mix[T] { M(T, T[]), N } enum Rev[T] { R(T[], T), Q } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let rs: Chain[str] = Chain.End; ` +
+		`let vs: str[] = [t]; let vg: string[] = [s]; `
+	accepted := []string{
+		`let p = Pair.Two(s, t); let q: Pair[str] = p;`,
+		`let p = Tri.Three(s, s, t); let q: Tri[str] = p;`,
+		`let p = Tri.Three(s, t, s); let q: Tri[str] = p;`,
+		`let p = Chain.Cons(s, rs); let q: Chain[str] = p;`,
+		`let p = Mix.M(s, vs); let q: Mix[str] = p;`,
+		`let p = Rev.R(vs, s); let q: Rev[str] = p;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let p = Rev.R(vg, t);`, "payload 1 type str, expected string"},
+		{`let p = Pair.Two(s, 5);`, "payload 1 type i32, expected string"},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
+func TestStringAndStrFieldsJoinToStr(t *testing.T) {
+	const decls = "struct P[T] { a: T, b: T } struct Q[T] { x: T, xs: T[] } struct R[T] { xs: T[], x: T } "
+	const locals = `let s = "a" + "b"; let t: str = "c"; let vs: str[] = [t]; let vg: string[] = [s]; `
+	accepted := []string{
+		`let p = P { a: s, b: t }; let q: P[str] = p;`,
+		`let p = P { a: t, b: s }; let q: P[str] = p;`,
+		`let p = Q { x: s, xs: vs }; let q: Q[str] = p;`,
+		`let p = R { xs: vs, x: s }; let q: R[str] = p;`,
+	}
+	for _, src := range accepted {
+		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	rejected := []struct{ src, want string }{
+		{`let p = R { xs: vg, x: t };`, `field "x": expected string, got str`},
+		{`let p = P[string] { a: s, b: t };`, `field "b": expected string, got str`},
+		{`let p = P { a: s, b: 5 };`, `field "b": expected string, got i32`},
+	}
+	for _, c := range rejected {
+		err := checkSource(t, decls+"function main(): i32 { "+locals+c.src+" return 0; }")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got: %v", c.src, c.want, err)
+		}
+	}
+}
+
 func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
 		"function none[T](): Option[T] { return None; } "

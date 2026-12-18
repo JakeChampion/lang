@@ -1,0 +1,6 @@
+main.fern:7:40: error[E034]: array element: expected Two[i32, i32], got Two[_, string]
+main.fern:8:31: error[E034]: array element: expected Option[i32], got Option[string]
+main.fern:9:25: error[E034]: array element: expected Option[i32], got Option[string]
+main.fern:9:36: error[E034]: array element: expected Option[i32], got Option[boolean]
+main.fern:10:31: error[E034]: array element: expected Result[i32, string], got Result[string, _]
+main.fern:11:25: error[E034]: array element: expected Option[u8], got Option[f64]

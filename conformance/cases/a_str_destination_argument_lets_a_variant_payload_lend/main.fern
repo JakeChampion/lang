@@ -1,0 +1,38 @@
+// A str argument of the destination of a variant constructor is known before
+// the payloads are checked. Thus a string payload lends to it, in any
+// position.
+enum Pair[T] {
+  Two(T, T),
+  Zero,
+}
+
+enum Chain[T] {
+  Cons(T, Chain[T]),
+  End,
+}
+
+function first(p: Pair[str], none: str): str {
+  return match (p) {
+    Pair.Two(a, _) => a,
+    Pair.Zero => none,
+  };
+}
+
+function count(c: Chain[str]): i32 {
+  return match (c) {
+    Chain.Cons(_, r) => 1 + count(r),
+    Chain.End => 0,
+  };
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let p: Pair[str] = Pair.Two(s, t);
+  print(first(p, t));
+  print(first(Pair.Two(s, t), t));
+  let rest: Chain[str] = Chain.Cons(t, Chain.End);
+  let c: Chain[str] = Chain.Cons(s, rest);
+  print(count(c).to_string());
+  return 0;
+}

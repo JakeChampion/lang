@@ -1,0 +1,14 @@
+// A field other than a bare T settles its type parameter for good. A later
+// str field cannot change a string from an array field.
+struct R[T] {
+  xs: T[],
+  x: T,
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let owned: string[] = [s];
+  let r = R { xs: owned, x: t };
+  return 0;
+}

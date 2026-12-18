@@ -1,0 +1,36 @@
+// Each function returns its borrowed Reader through the next one. The checker
+// learns the last link first, so each caller lends the Reader one round after
+// its callee. A read through the result after the close of the Reader is
+// refused at compile time.
+
+function pass3(r: Reader): Reader {
+  return pass2(r);
+}
+
+function pass2(r: Reader): Reader {
+  return pass1(r);
+}
+
+function pass1(r: Reader): Reader {
+  return r;
+}
+
+function read_late(path: string): Result[void, IoError] {
+  let r: Reader = open_reader(path)?;
+  let again = pass3(r);
+  r.close()?;
+  again.read_chunk(16)?;
+  return Ok(());
+}
+
+function main(): i32 {
+  match (read_late("/dev/null")) {
+    Ok(_) => {
+      return 0;
+    },
+    Err(_) => {
+      return 1;
+    }
+  }
+  return 2;
+}

@@ -42,10 +42,17 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
     any |= mask;
   }
   let zero = __alloc_i32(masks.len() + 1);
+  let same = all_or_none(masks, any);
+  let shared = zero;
+  if (same) {
+    shared = prefix_counts(masks, __ctz32(any as u32) as i32);
+  }
   let out: i32[][] = [];
   for reg in 0..count {
     if ((any & 1 << reg) == 0) {
       out = out.append(zero);
+    } else if (same) {
+      out = out.append(shared);
     } else {
       out = out.append(prefix_counts(masks, reg));
     }
@@ -53,14 +60,25 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
   return out;
 }
 
-function prefix_counts(masks: i32[], reg: i32): i32[] {
-  let row: i32[] = [0];
-  let n = 0;
+// Whether each mask is 0 or `any`. Then each register of `any` has the same row.
+function all_or_none(masks: i32[], any: i32): boolean {
+  if (any == 0) {
+    return false;
+  }
   for mask in masks {
-    if ((mask & 1 << reg) != 0) {
-      n += 1;
+    if (mask != 0 && mask != any) {
+      return false;
     }
-    row = row.append(n);
+  }
+  return true;
+}
+
+function prefix_counts(masks: i32[], reg: i32): i32[] {
+  let row = __alloc_i32(masks.len() + 1);
+  let n = 0;
+  for i in 0..masks.len() {
+    n += masks[i] >> reg & 1;
+    row = row.with(i + 1, n);
   }
   return row;
 }

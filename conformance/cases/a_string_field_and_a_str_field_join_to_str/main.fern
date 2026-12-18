@@ -1,0 +1,40 @@
+// A string field and a str field of one type parameter of a struct literal
+// join to str, in any order, also in the body of a generic function. The
+// string field lends to the str.
+struct P[T] {
+  a: T,
+  b: T,
+}
+
+struct Q[T] {
+  x: T,
+  xs: T[],
+}
+
+function both(p: P[str]): str {
+  return p.a + p.b;
+}
+
+function width(q: Q[str]): i32 {
+  return q.x.len() + q.xs.len();
+}
+
+function within[U](u: U, t: str): i32 {
+  let s = "d" + "e";
+  let p = P { a: s, b: t };
+  print(both(p));
+  return 0;
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let p = P { a: s, b: t };
+  print(both(p));
+  let r = P { a: t, b: s };
+  print(both(r));
+  let views: str[] = [t, t];
+  let q = Q { x: s, xs: views };
+  print(width(q).to_string());
+  return within(1, t) + within("x", t);
+}
