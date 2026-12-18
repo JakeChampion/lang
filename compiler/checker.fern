@@ -18793,6 +18793,16 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       }
       let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
       out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), c.args[ai], joined, s));
+      // An array argument at an open parameter takes the type that the destination gives the parameter, as a
+      // declared type. With no such type, its elements join as the elements of a let do.
+      if (ai < dests.len() && type_contains_unknown(sig.param_types[ai]) && unchecked_join_dest(dests[ai])) {
+        let given = dest_param_type(sig, ai, dest, s);
+        if (!type_contains_unknown(given)) {
+          out = util.append_diags(out, array_elem_check(array_elem_type_of(given), c.args[ai], s));
+        } else if let ast.ExprArray(aa) = c.args[ai] {
+          out = joined_element_diags(aa, array_elem_type_of(dests[ai]), s, out);
+        }
+      }
       let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
       if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || array_join_failed(c.args[ai], array_elem_type_of(sig.param_types[ai]), s))) {
         refused = parser.type_str_vars(sig.param_type_names[ai], refused);
@@ -20819,6 +20829,16 @@ function dest_param_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, dest: typeinfo
   return [dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(want) + ", got " + argument_type_label(c.args[ai], at, want, s), expr_line(c.args[ai]), expr_col(c.args[ai]))];
 }
 
+// dest_param_type is the type that the destination dest of a call gives
+// parameter ai of sig. A part that dest does not give is unknown.
+function dest_param_type(sig: FuncSig, ai: i32, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (is_unknown(dest)) {
+    return dest;
+  }
+  let (names, types) = bindings_from_result(sig, dest, s, [], []);
+  return type_from_ref_subst(sig_param_ref(sig, ai), names, types, s.type_names());
+}
+
 function bindings_from_result(sig: FuncSig, outer: typeinfo.Type, s: Scope, bn: string[], bt: typeinfo.Type[]): (string[], typeinfo.Type[]) {
   if (!is_unknown(outer)) {
     let (dn, dt) = gc_bind_param(sig_ret_ref(sig), outer, sig.type_params, s.type_names(), [], []);
@@ -20967,6 +20987,14 @@ function array_elem_check(elem_ty: typeinfo.Type, init: ast.Expr, s: Scope): uti
     _ => {}
   }
   return out;
+}
+
+// unchecked_join_dest is true when dest_call_diags does not join the elements
+// of an array literal at the array type dest. A declared type then checks
+// them with array_elem_check.
+function unchecked_join_dest(dest: typeinfo.Type): boolean {
+  let elem = array_elem_type_of(dest);
+  return !is_unknown(elem) && checks_array_element(elem) && !type_contains_unknown(elem);
 }
 
 function checks_array_element(ty: typeinfo.Type): boolean {
@@ -21542,7 +21570,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
   if (!is_unknown(elem) && !is_primitive_type(elem)) {
     if let ast.ExprArray(a) = e {
       let out: util.Diag[] = [];
-      if (!checks_array_element(elem) || type_contains_unknown(elem)) {
+      if (!unchecked_join_dest(dest)) {
         out = joined_element_diags(a, elem, s, out);
       }
       if (out.len() == 0 && !init_fits(e, type_at(e, dest, s), dest, s)) {
