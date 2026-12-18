@@ -1,10 +1,34 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"slices"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 func unboundEnumArg(t ast.Type) bool {
 	_, ok := t.(ast.UnboundType)
 	return ok
+}
+
+// holdsUnboundEnumArg is true when t holds an enum argument that no
+// argument has bound, such as the error type of `Ok(1 as u8)`.
+func holdsUnboundEnumArg(t ast.Type) bool {
+	switch x := t.(type) {
+	case ast.UnboundType:
+		return true
+	case ast.EnumType:
+		return slices.ContainsFunc(x.Args, holdsUnboundEnumArg)
+	case ast.StructType:
+		return slices.ContainsFunc(x.Args, holdsUnboundEnumArg)
+	case ast.TupleType:
+		return slices.ContainsFunc(x.Elems, holdsUnboundEnumArg)
+	case ast.ArrayType:
+		return holdsUnboundEnumArg(x.Elem)
+	case ast.SliceType:
+		return holdsUnboundEnumArg(x.Elem)
+	}
+	return false
 }
 
 func mergeEnumInference(a, b ast.EnumType) (ast.EnumType, bool) {
