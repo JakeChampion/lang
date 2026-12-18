@@ -20,7 +20,7 @@ pub function arm64_refusals(target: string, stage: string, unknown: string[]): u
   return [];
 }
 
-pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: boolean, cu_name: string, dir: string, harden: boolean, pie: boolean): u8[] {
+pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, harden: boolean, pie: boolean): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return arm64_refusals("arm64-linux", "assembler", p.unknown);
@@ -66,17 +66,21 @@ pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: boolean, cu_n
   } else {
     bin = elf.elf_image_wx_unwind(pa2.text, hdr, eh, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, harden, p.relro_pad);
   }
-  return arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, cu_name, dir);
+  return arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, sections, cu_name, dir);
 }
 
-// The image with its symbol table and DWARF when emit_syms is set. The text
-// of the image starts at text_off in the file and at tv in memory.
-function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: i64, text_off: i32, emit_syms: boolean, cu_name: string, dir: string): u8[] {
+// The image with its symbol table and DWARF when emit_syms is set, or with
+// the section header of its code when sections is set. The text of the image
+// starts at text_off in the file and at tv in memory.
+function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: i64, text_off: i32, emit_syms: boolean, sections: boolean, cu_name: string, dir: string): u8[] {
+  let aend = arm64_native.arm64_code_len(p);
+  if (!emit_syms && sections) {
+    return elf.elf_append_text_section(bin, tv, text_off, aend);
+  }
   if (!emit_syms) {
     return bin;
   }
   let pa2 = p.asm;
-  let aend = arm64_native.arm64_code_len(p);
   let nosec: i32[] = [];
   let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa2.lab_names, pa2.lab_offs, nosec, -1, aend);
   let wide: i32[] = elf.elf_append_debug(
@@ -90,7 +94,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
   return util.to_u8(wide);
 }
 
-pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: boolean, cu_name: string, dir: string, harden: boolean): u8[] {
+pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, harden: boolean): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return arm64_refusals("arm64-android", "assembler", p.unknown);
@@ -117,7 +121,7 @@ pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: boolean, 
     return arm64_refusals("arm64-android", "linker", ["no code at _start"]);
   }
   let bin = elf.elf_image_pie(pa2.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, harden);
-  return arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, cu_name, dir);
+  return arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir);
 }
 
 // The startup reads the address and the page-rounded length of the read-only
@@ -163,7 +167,7 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
 
 // `page_align` is the alignment of the load segments. A fixed-address image
 // uses elf_x86_page_align().
-pub function x86_elf_binary(asm: string, words: u8[], emit_syms: boolean, cu_name: string, dir: string, pie: boolean, page_align: i32): u8[] {
+pub function x86_elf_binary(asm: string, words: u8[], emit_syms: boolean, sections: boolean, cu_name: string, dir: string, pie: boolean, page_align: i32): u8[] {
   util.arr_push_cliff_report("x86:emitted", 0);
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   util.arr_push_cliff_report("x86:assembled", 0);
@@ -218,10 +222,13 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: boolean, cu_nam
     bin = elf.elf_program_x86_wx(a.text, hdr, eh, a.rodata, a.bss_size, eoff, a.relro_pad);
   }
   util.arr_push_cliff_report("x86:image", 0);
+  let end = x86_native.x86_code_len(a);
+  if (!emit_syms && sections) {
+    return elf.elf_append_text_section(bin, tv, elf.elf_x86_wx_text_off(), end);
+  }
   if (!emit_syms) {
     return bin;
   }
-  let end = x86_native.x86_code_len(a);
   let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, 0, end);
   let wide: i32[] = elf.elf_append_debug(
     elf.elf_cat_u8([], bin), tv as i32, elf.elf_x86_wx_text_off(), end,
