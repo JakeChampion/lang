@@ -110,12 +110,24 @@ func (c *checker) retypeLitStructs(e ast.Expr) {
 			}
 			v := c.litStructParamField(sl, x.Field)
 			sd := c.info.Structs[sl.TypeName]
-			k := slices.Index(sd.TypeParams, typeParamName(structFieldDeclType(sd, x.Field)))
-			if v == nil || k < 0 || k >= len(sl.TypeArgs) {
+			if v == nil || len(sd.TypeParams) != len(sl.TypeArgs) {
 				continue
 			}
-			if t := c.litPartType(v, sl.TypeArgs[k]); t != nil {
-				sl.TypeArgs[k] = t
+			params := map[string]ast.Type{}
+			args := map[string]ast.Type{}
+			for k, tp := range sd.TypeParams {
+				params[tp] = ast.ParamType{Name: tp}
+				args[tp] = sl.TypeArgs[k]
+			}
+			decl := substituteType(structFieldDeclType(sd, x.Field), params)
+			sub := map[string]ast.Type{}
+			if !c.unifyType(decl, c.litPartType(v, substituteType(decl, args)), sub) {
+				continue
+			}
+			for k, tp := range sd.TypeParams {
+				if t, ok := sub[tp]; ok && t != nil {
+					sl.TypeArgs[k] = t
+				}
 			}
 		}
 		c.retypeLitStructs(x.Target)
@@ -150,7 +162,7 @@ func (c *checker) litPartType(v ast.Expr, prior ast.Type) ast.Type {
 // litReadParts gives the literal parts that the read e of a composite literal
 // can yield. An index of an array literal yields each element, so each element
 // must be a number literal or a composite literal. A field of a struct literal
-// is a part only when its declared type is a type parameter of the struct.
+// is a part only when its declared type names a type parameter of the struct.
 func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
@@ -216,7 +228,8 @@ func litReadRoot(e ast.Expr) bool {
 }
 
 // litStructParamField is the value of the field name of the struct literal
-// sl, when the struct declares that field with a type parameter as its type.
+// sl, when the struct declares that field with a type that names a type
+// parameter, such as `T` or `T[]`.
 func (c *checker) litStructParamField(sl *ast.StructLit, name string) ast.Expr {
 	if sl.Base != nil || sl.TypeArgsWritten {
 		return nil
@@ -225,7 +238,8 @@ func (c *checker) litStructParamField(sl *ast.StructLit, name string) ast.Expr {
 	if !ok {
 		return nil
 	}
-	if !typeParamRef(structFieldDeclType(sd, name), sd.TypeParams) {
+	decl := structFieldDeclType(sd, name)
+	if decl == nil || !slices.ContainsFunc(sd.TypeParams, func(tp string) bool { return typeMentionsParam(decl, tp) }) {
 		return nil
 	}
 	for _, f := range sl.Fields {
@@ -234,23 +248,4 @@ func (c *checker) litStructParamField(sl *ast.StructLit, name string) ast.Expr {
 		}
 	}
 	return nil
-}
-
-// typeParamRef is true when t names one of the type parameters tps.
-func typeParamRef(t ast.Type, tps []string) bool {
-	name := typeParamName(t)
-	return name != "" && slices.Contains(tps, name)
-}
-
-// typeParamName is the name that t gives a type parameter, or "".
-func typeParamName(t ast.Type) string {
-	switch x := t.(type) {
-	case ast.ParamType:
-		return x.Name
-	case ast.StructType:
-		if len(x.Args) == 0 {
-			return x.Name
-		}
-	}
-	return ""
 }

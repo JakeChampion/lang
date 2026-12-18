@@ -1,0 +1,1 @@
+main.fern:4:28: error[E047]: literal 300 does not fit in u8

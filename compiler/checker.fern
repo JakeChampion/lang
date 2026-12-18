@@ -20655,9 +20655,16 @@ function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, as
     if let Some(sig) = s.lookup_struct(ts.name) {
       let fi = util.index_of_str(sig.field_names, fa.field);
       if (fi >= 0 && fi < sig.field_type_names.len() && sig.type_params.len() == ts.args.len()) {
-        let k = util.index_of_str(sig.type_params, sig.field_type_names[fi]);
-        if (k >= 0) {
-          return (true, fa.obj, typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: ts.args.with(k, want) }));
+        let (bn, bt) = gc_bind_param(parser.parse_type_ref(sig.field_type_names[fi]), want, sig.type_params, s.type_names(), [], []);
+        let args = ts.args;
+        for i in 0..bn.len() {
+          let k = util.index_of_str(sig.type_params, bn[i]);
+          if (k >= 0) {
+            args = args.with(k, bt[i]);
+          }
+        }
+        if (bn.len() > 0) {
+          return (true, fa.obj, typeinfo.TypeStruct(typeinfo.TypeStruct { name: ts.name, args: args }));
         }
       }
     }
@@ -49289,10 +49296,81 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
         found = true;
       }
     } else if (type_ref_names_any(sig_param_ref(sig, p), [tp])) {
-      return (none, st, false);
+      let (at, next, ok) = lit_part_whole_arg(c, sig, p, tp, s, out);
+      if (!ok) {
+        return (none, st, false);
+      }
+      out = next;
+      if (found) {
+        out = lit_type_link(whole, at, out);
+      } else {
+        whole = at;
+        found = true;
+      }
     }
   }
   return (whole, out, found);
+}
+
+// lit_part_whole_arg is the marked type that a composite literal argument p
+// of c binds to tp in a part of its parameter, such as `[1, 2]` for `T` in
+// `[[1, 2], [3]]` for `xs: T[]`. Each such part must hold a literal group.
+function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  let none = t_unknown("not a part binding");
+  if (!lit_composite(c.args[p])) {
+    return (none, st, false);
+  }
+  let (at, next, ok) = lit_composite_local(c.args[p], s, st);
+  if (!ok) {
+    return (none, st, false);
+  }
+  let (pok, parts) = lit_ref_part_types(sig_param_ref(sig, p), at, tp, []);
+  if (!pok || parts.len() == 0 || parts.any((part: typeinfo.Type) => lit_type_ids(part, []).len() == 0)) {
+    return (none, st, false);
+  }
+  let out = LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, p)), ptypes: next.ptypes.append(at) };
+  for i in 1..parts.len() {
+    out = lit_type_link(parts[0], parts[i], out);
+  }
+  return (parts[0], out, true);
+}
+
+// lit_ref_part_types walks the type reference r beside the marked type at,
+// and adds each part of at where r names tp.
+function lit_ref_part_types(r: parser.TypeRef, at: typeinfo.Type, tp: string, out: typeinfo.Type[]): (boolean, typeinfo.Type[]) {
+  if (r.is_view || r.is_fn) {
+    return (false, out);
+  }
+  if (r.array_depth > 0) {
+    if let typeinfo.TypeArray(a) = at {
+      return lit_ref_part_types(parser.elem_type_ref(r), a.elem, tp, out);
+    }
+    return (false, out);
+  }
+  if (!r.is_tuple && r.args.len() == 0) {
+    if (r.base != tp) {
+      return (true, out);
+    }
+    return (true, out.append(at));
+  }
+  let parts: typeinfo.Type[] = [];
+  if let typeinfo.TypeTuple(tt) = at {
+    parts = tt.elements;
+  } else if (!r.is_tuple) {
+    parts = nominal_args(lit_struct_marked(at));
+  }
+  if (parts.len() != r.args.len()) {
+    return (false, out);
+  }
+  let found = out;
+  for i in 0..parts.len() {
+    let (ok, next) = lit_ref_part_types(r.args[i], parts[i], tp, found);
+    if (!ok) {
+      return (false, out);
+    }
+    found = next;
+  }
+  return (true, found);
 }
 
 // lit_whole_part is lit_whole_arg that also takes a generic call with a
@@ -52479,13 +52557,17 @@ function gcall_open_result(e: ast.Expr, s: Scope): boolean {
 
 // lit_part_demand demands of argument k of c its parameter type, with w in
 // place of tp, when the parameter names tp in a part. The argument is a
-// constructor call of literals, an open generic call or a place of a local,
-// such as `Some(250)` for `o: Option[T]`, or `mk(250)` or `b` for `b: Box[T]`.
+// constructor call of literals, an open generic call, a place of a local or a
+// composite literal, such as `Some(250)` for `o: Option[T]`, `mk(250)` or `b`
+// for `b: Box[T]`, or `[[1, 2]]` for `xs: T[]`.
 function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let e = c.args[k];
   let want = type_from_ref_subst(sig_param_ref(sig, k), [tp], [w], s.type_names());
   if (lit_part_param(sig, k, tp) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
+  }
+  if (lit_part_param(sig, k, tp) && lit_composite(e) && settled_type(want)) {
+    return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
   if (!lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s)) {
     return st;
@@ -52767,40 +52849,16 @@ function lit_field_or_index(e: ast.Expr): boolean {
 // lit_ref_part_ids walks the type reference r beside the type at of a local,
 // and adds the literal group of each part of at where r names tp.
 function lit_ref_part_ids(r: parser.TypeRef, at: typeinfo.Type, tp: string, ids: i32[]): (boolean, i32[]) {
-  if (r.is_view || r.is_fn) {
-    return (false, ids);
-  }
-  if (r.array_depth > 0) {
-    if let typeinfo.TypeArray(a) = at {
-      return lit_ref_part_ids(parser.elem_type_ref(r), a.elem, tp, ids);
-    }
-    return (false, ids);
-  }
-  if (!r.is_tuple && r.args.len() == 0) {
-    if (r.base != tp) {
-      return (true, ids);
-    }
-    if (lit_id(at) < 0) {
-      return (false, ids);
-    }
-    return (true, ids.append(lit_id(at)));
-  }
-  let parts: typeinfo.Type[] = [];
-  if let typeinfo.TypeTuple(tt) = at {
-    parts = tt.elements;
-  } else if (!r.is_tuple) {
-    parts = nominal_args(lit_struct_marked(at));
-  }
-  if (parts.len() != r.args.len()) {
+  let (ok, parts) = lit_ref_part_types(r, at, tp, []);
+  if (!ok) {
     return (false, ids);
   }
   let out = ids;
-  for i in 0..parts.len() {
-    let (ok, pids) = lit_ref_part_ids(r.args[i], parts[i], tp, out);
-    if (!ok) {
+  for part in parts {
+    if (lit_id(part) < 0) {
       return (false, ids);
     }
-    out = pids;
+    out = out.append(lit_id(part));
   }
   return (true, out);
 }

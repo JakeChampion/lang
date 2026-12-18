@@ -1,0 +1,86 @@
+// The destination gives T to the inner literals of an argument whose
+// parameter holds T in a part, and to a field of a generic struct literal.
+function mx[T](xs: T[]): Option[T] {
+  return Some(xs[xs.len() - 1]);
+}
+
+struct C[T] { v: T[] }
+
+function from_dest(): u8 {
+  let w: Option[u8[]] = mx([[1, 2], [250]]);
+  match (w) {
+    Some(m) => {
+      return m[0] + 4;
+    },
+    None => {
+      return 0;
+    },
+  }
+}
+
+function from_local(): u8 {
+  let o = mx([[1, 2], [3, 252]]);
+  let w: Option[u8[]] = o;
+  match (w) {
+    Some(m) => {
+      return m[1] + 2;
+    },
+    None => {
+      return 0;
+    },
+  }
+}
+
+function from_scrutinee(): u16 {
+  match (mx([[7, 9], [65000]])) {
+    Some(m) => {
+      let w: u16[] = m;
+      return w[0] + 500;
+    },
+    None => {
+      return 0;
+    },
+  }
+}
+
+function from_tuple(): i64 {
+  let w: Option[(u8, i64)] = mx([(1, 5000000000)]);
+  match (w) {
+    Some(p) => {
+      return p.1 + p.0 as i64;
+    },
+    None => {
+      return 0;
+    },
+  }
+}
+
+function from_float(): f32 {
+  let w: Option[f32[]] = mx([[1.5], [2.25]]);
+  match (w) {
+    Some(m) => {
+      return m[0];
+    },
+    None => {
+      return 0.0;
+    },
+  }
+}
+
+function from_field(): u16 {
+  let w: u16[] = C { v: [5, 65000] }.v;
+  let z = C { v: [5, 3] }.v;
+  let y: u16[] = z;
+  let x: u16 = C { v: [500, 3] }.v[0];
+  return w[1] + y[0] + x;
+}
+
+function main(): i32 {
+  print(from_dest());
+  print(from_local());
+  print(from_scrutinee());
+  print(from_tuple());
+  print(from_float());
+  print(from_field());
+  return 0;
+}

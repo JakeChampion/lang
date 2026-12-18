@@ -1,0 +1,8 @@
+function mx[T](xs: T[]): Option[T] {
+  return Some(xs[0]);
+}
+
+function main(): i32 {
+  let w: Option[u8[]] = mx([[1, 300], [3]]);
+  return 0;
+}
