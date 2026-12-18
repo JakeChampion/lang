@@ -5848,6 +5848,7 @@ function call_type_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.
 }
 
 const OPEN_CALL: string = "open call";
+
 const OPEN_MISFIT: string = "an open element does not fit the typed element";
 
 function open_call(t: typeinfo.Type): boolean {
