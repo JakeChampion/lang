@@ -1,0 +1,14 @@
+// A typed operand settles a value `if` or `match` of integer literals
+// beside it. A literal that does not fit in the type of the operand is E047.
+function main(): i32 {
+  let c = true;
+  let b: u8 = 2;
+  let x = b + (if (c) { 300 } else { 1 });
+  let y = (if (c) { 301 } else { 1 }) + b;
+  let n = 1;
+  let z = b * match (n) { 1 => 302, _ => 0 };
+  print(x);
+  print(y);
+  print(z);
+  return 0;
+}

@@ -247,6 +247,7 @@ a_use_of_the_open_error_of_a_result_has_no_type      0
 a_use_of_the_open_payload_of_none_has_no_type        0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
+a_value_if_of_literals_takes_the_typed_operand 0
 a_value_if_of_literals_takes_the_typed_value_beside_it 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
 a_variant_constructor_argument_follows_its_use       0

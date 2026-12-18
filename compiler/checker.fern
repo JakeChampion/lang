@@ -20783,7 +20783,7 @@ function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean
 // int_literal_side is true for an integer literal tree whose leaves may also
 // be reads of composite literals whose parts are all integer literal trees.
 function int_literal_side(e: ast.Expr, s: Scope): boolean {
-  if (int_literal_tree(e)) {
+  if (int_literal_tree(e) || arms_literal_kind(value_if_results(e)) == 1) {
     return true;
   }
   if (!ast.read_side_tree(e)) {
@@ -20869,6 +20869,11 @@ function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   }
   if let ast.ExprUnary(u) = e {
     return ast.ExprUnary(ast.rebuild_unary(u, settle_int_side(u.operand, t, s), u.line, u.col, tag));
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lm) = c.callee {
+      return settle_block_at(c, lm, t, s);
+    }
   }
   return settle_lit_read(e, t, s);
 }
@@ -45112,7 +45117,7 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
       if (c.args.len() == 0) {
-        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_branches_at(lm.body, t, s) }) });
+        return settle_block_at(c, lm, t, s);
       }
     }
     e = stamped_at_dest(e, t, s);
@@ -45134,6 +45139,12 @@ function settle_float_part(e: ast.Expr, t: typeinfo.Type): ast.Expr {
     return lit_float_scalar(e, typeinfo.spelling(t));
   }
   return e;
+}
+
+// settle_block_at is the value block c, whose callee is lm, with each
+// branch settled at the type t.
+function settle_block_at(c: ast.ExprCall, lm: ast.ExprLambda, t: typeinfo.Type, s: Scope): ast.Expr {
+  return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_branches_at(lm.body, t, s) }) });
 }
 
 // Each branch of a value block takes the type of its place, as settle_at does.
@@ -45239,7 +45250,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
     if (int_literal_tree(element) && !util.has_str(["f32", "f64"], tag)) {
       els = els.append(literals.settle_int_tree(element, tag));
     } else if (int_literal_side(element, s) && !util.has_str(["f32", "f64"], tag)) {
-      els = els.append(settle_lit_read(element, tag_t, s));
+      els = els.append(settle_int_side(element, tag_t, s));
     } else {
       els = els.append(element);
     }
