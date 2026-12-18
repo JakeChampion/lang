@@ -1,0 +1,19 @@
+// A variant constructor call of number literals is a composite literal. In
+// an array argument it takes the type that a typed argument gives (#20680).
+function hh[M](xs: Option[M][], y: M): M {
+  let Some(v) = xs[0] else {
+    return y;
+  };
+  return v;
+}
+
+function main(): void {
+  let a = hh([Some(255), Some(3)], 1 as u8);
+  print(a + 1);
+  let b = hh([None, Some([200])], [1 as u8]);
+  print(b[0] + 100);
+  let c = hh([Some(4000000000)], 1 as i64);
+  print(c + 1000000000);
+  let d = hh([Some(1.5)], 1 as f32);
+  print(d);
+}

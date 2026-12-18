@@ -6756,7 +6756,12 @@ function bind_whole_arg(r: parser.TypeRef, at: typeinfo.Type, tier: i32, tparams
     if (k >= w.names.len()) {
       tiers = tiers.append(tier);
     } else if (w.tiers[k] > tier) {
+      let (filled, fits) = fill_open_enum(ts[k], w.types[k]);
       if (!is_type_variable(ts[k]) && literal_takes(w.types[k], ts[k])) {
+        tiers = tiers.with(k, tier);
+      } else if (!is_type_variable(ts[k]) && holds_unbound_argument(ts[k]) && fits && literal_takes(w.types[k], filled)) {
+        // The literal gives each part that the typed argument leaves open.
+        ts = ts.with(k, filled);
         tiers = tiers.with(k, tier);
       } else {
         ts = ts.with(k, w.types[k]);
@@ -16595,11 +16600,20 @@ function number_composite_literal(e: ast.Expr): boolean {
 
 function any_number_part(es: ast.Expr[]): boolean {
   for e in es {
-    if (int_literal_tree(e) || float_literal_tree(e) || number_composite_literal(e)) {
+    if (int_literal_tree(e) || float_literal_tree(e) || number_composite_literal(e) || number_variant_literal(e)) {
       return true;
     }
   }
   return false;
+}
+
+// number_variant_literal is true for a variant constructor call of literals
+// that holds a number literal, as `Some(300)` in `[Some(300)]`.
+function number_variant_literal(e: ast.Expr): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return variant_shaped_callee(c.callee) && literal_only(e) && any_number_part(c.args);
 }
 
 // element_literal_kind is numeric_literal_kind for an array element. When gives is true, an integer literal that a float destination reads stays an integer literal.
