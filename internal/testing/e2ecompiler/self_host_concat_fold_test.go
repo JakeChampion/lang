@@ -21,6 +21,10 @@ function prefix(): string {
     return name.starts_with(prefix() + ":\n" + "x");
 }
 
+@noinline function joined(name: string): string {
+    return name + ":";
+}
+
 @noinline function grown(n: i32): string {
     let s = prefix() + "!";
     for _ in 0..n {
@@ -35,6 +39,9 @@ function main(): i32 {
     }
     if (grown(2) != "tag\t!??" || grown(0) != "tag\t!" || grown(1).len() != 6) {
         return 2;
+    }
+    if (joined("a") != "a:") {
+        return 4;
     }
     if (__rc_underflow_count() != 0) {
         return 3;
@@ -57,6 +64,18 @@ func TestSelfHostConcatFold(t *testing.T) {
 	if after := semanticDumpOf(t, h, src, "probe"); strings.Contains(after, "binary + ") {
 		t.Errorf("probe still joins string constants:\n%s", after)
 	}
+	trace := exec.Command(h.cli, "-target", h.targets[0].target, "-o", filepath.Join(dir, "traced.bin"), src, h.stdlib)
+	trace.Env = append(os.Environ(), "FERN_OPT_TRACE=1")
+	traced, err := trace.CombinedOutput()
+	if err != nil {
+		t.Fatalf("building with FERN_OPT_TRACE: %v\n%s", err, traced)
+	}
+	if !strings.Contains(string(traced), " concat-fold probe\n") {
+		t.Errorf("no concat-fold decision for probe:\n%s", traced)
+	}
+	if strings.Contains(string(traced), " concat-fold joined\n") {
+		t.Errorf("joined holds no join of two constants, but the fold reports a change:\n%s", traced)
+	}
 	for _, tg := range h.targets {
 		bin := filepath.Join(dir, tg.target+".bin")
 		if combined, err := exec.Command(h.cli, "-O", "-target", tg.target, "-o", bin, src, h.stdlib).CombinedOutput(); err != nil {
@@ -68,7 +87,7 @@ func TestSelfHostConcatFold(t *testing.T) {
 		}
 		_ = run.Run()
 		if got := run.ProcessState.ExitCode(); got != 42 {
-			t.Errorf("%s: exit %d, want 42 (1: probe, 2: grown, 3: a count went below zero)", tg.target, got)
+			t.Errorf("%s: exit %d, want 42 (1: probe, 2: grown, 3: a count went below zero, 4: joined)", tg.target, got)
 		}
 	}
 }
