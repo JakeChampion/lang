@@ -116,3 +116,39 @@ func TestNamedRowsAreWellFormed(t *testing.T) {
 		}
 	}
 }
+
+// The census of internal/testing/cpubaseline reads the feature of each
+// instruction from its row, so a row with no feature has no verdict.
+func TestEveryRowHasAFeature(t *testing.T) {
+	check := func(row string, f x86tbl.Feature) {
+		t.Helper()
+		if f == "" {
+			t.Errorf("%s has no feature", row)
+		} else if x86tbl.CPUID[f] == "" {
+			t.Errorf("%s: feature %q has no CPUID bit in x86tbl.CPUID", row, f)
+		}
+	}
+	for _, g := range x86tbl.Groups {
+		check("group "+g.Name, g.Feature)
+	}
+	for _, o := range x86tbl.FixedOps {
+		check("fixed op "+o.Spellings[0], o.Feature)
+	}
+	for _, fam := range x86tbl.Named {
+		for _, o := range fam.Ops {
+			check(fam.Name+"/"+o.ATT, fam.FeatureOf(o))
+		}
+	}
+	for _, o := range x86tbl.SSEOps {
+		check("SSE op "+o.Mnemonic, o.Feature)
+	}
+	for _, o := range x86tbl.Outside {
+		check("outside op "+o.Spellings[0], o.Feature)
+		if o.YMM != "" {
+			check("outside op "+o.Spellings[0]+" on ymm", o.YMM)
+		}
+	}
+	for f := range x86tbl.Baseline {
+		check("the baseline", f)
+	}
+}
