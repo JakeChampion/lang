@@ -1,0 +1,28 @@
+// A value `if` joins an integer literal local with an integer literal. The
+// join gives the local no type, so its first typed use gives its type. The
+// float part reads the local beside it as a float.
+function main(): void {
+  let z = 2;
+  let q = 3;
+  let a = if (z > 1) { (z, q) } else { (2.5, 2) };
+  let k: u8 = q;
+  print(k);
+  print(a.0 / 4.0);
+  let r = 200;
+  let b = if (r > 1) { (r, 1) } else { (2, 2) };
+  let m: u8 = r;
+  print(m + 50);
+  print(b.1);
+  let w = 7;
+  let c = if (w > 9) { Some(w) } else { Some(1) };
+  let n: u16 = w;
+  print(n);
+  match (c) {
+    Some(x) => {
+      print(x);
+    },
+    None => {
+      print(0);
+    }
+  }
+}

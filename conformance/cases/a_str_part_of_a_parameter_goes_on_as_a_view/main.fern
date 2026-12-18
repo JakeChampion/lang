@@ -1,0 +1,126 @@
+// A str read out of a part of a parameter is returned or stored in a new
+// value.
+import "core/map";
+
+struct Holder { s: str }
+
+enum Shape {
+  Named(str),
+  Plain,
+}
+
+function first(xs: str[]): str {
+  return xs[0];
+}
+
+function left(t: (str, i32)): str {
+  return t.0;
+}
+
+function held(h: Holder): str {
+  return h.s;
+}
+
+function wrap(xs: str[]): str[] {
+  return [xs[1]];
+}
+
+function pair(t: (str, i32)): (str, i32) {
+  return (t.0, 2);
+}
+
+function rehold(h: Holder): Holder {
+  return Holder { s: h.s };
+}
+
+function grow(xs: str[], ys: str[]): str[] {
+  return ys.append(xs[1]);
+}
+
+function relay(xs: str[]): str {
+  let ys: str[] = [];
+  ys = ys.append(xs[0]);
+  return ys[0];
+}
+
+function either(xs: str[], c: boolean): str {
+  return if (c) { xs[0] } else { xs[1] };
+}
+
+function keep(m: Map[string, str], xs: str[]): Map[string, str] {
+  return m.insert("k", xs[1]);
+}
+
+function inner(hs: Holder[]): str {
+  return hs[0].s;
+}
+
+function deep(t: ((str, i32), i32)): str {
+  return t.0.0;
+}
+
+function grid(xs: str[][]): str {
+  return xs[1][0];
+}
+
+function chosen(xs: str[], c: boolean): str {
+  let r = xs[0];
+  if (c) {
+    r = xs[1];
+  }
+  return r;
+}
+
+function last(xs: str[]): str {
+  let i = 0;
+  let r: str = xs[0];
+  while (i < xs.len()) {
+    r = xs[i];
+    i += 1;
+  }
+  return r;
+}
+
+function named(xs: str[]): Shape {
+  return Shape.Named(xs[1]);
+}
+
+function copied(xs: str[]): str[] {
+  let out: str[] = [];
+  for i in 0..xs.len() {
+    out = out.append(xs[i]);
+  }
+  return out;
+}
+
+function mk(n: i32): string {
+  return "s" + n.to_string();
+}
+
+function main(): i32 {
+  let owned = mk(1);
+  let v: str = owned;
+  let xs: str[] = [v, "w"];
+  print(first(xs));
+  print(left(("t", 1)));
+  print(held(Holder { s: v }));
+  print(wrap(xs)[0]);
+  let p = pair((v, 1));
+  print(p.0 + p.1.to_string());
+  print(rehold(Holder { s: v }).s);
+  print(grow(xs, ["g"])[1]);
+  print(relay(xs));
+  print(either(xs, true) + either(xs, false));
+  let m: Map[string, str] = map_new(8);
+  print(keep(m, xs).get_or("k", "?"));
+  print(inner([Holder { s: v }]));
+  print(deep((("d", 1), 2)));
+  print(grid([xs, ["x"]]));
+  print(chosen(xs, true) + chosen(xs, false));
+  print(last(xs));
+  if let Shape.Named(z) = named(xs) {
+    print(z);
+  }
+  print(copied(xs)[0]);
+  return 0;
+}

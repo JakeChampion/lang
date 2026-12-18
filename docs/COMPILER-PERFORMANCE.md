@@ -336,6 +336,21 @@ On the checker compile, `token_loads` builds the walks of 767 tokens, and the lo
 Callgrind counts 69,036,062,538 guest instructions on main and 68,912,928,236 with the trial, a decrease of 0.18%.
 The walks that the loop does not read are small, so the trial is not kept.
 
+A cold CPU profile of main `8f31101f0` compiles `compiler/fern_main.fern` and keeps 8,192 samples.
+`semlower.substitution` has 40.8% of the samples, `asm_ir.emit_ssa_function` has 20.7%, and `checker.check_module_pass` has 15.7%.
+`checker.own_diags` has 9.6%, and `own_setup` has 4.9% of it.
+
+In `own_setup`, two fixpoints find which parameters each function lends to its result: `ow_body_lenders` and `ow_held_rows`.
+Each round tests each bit that is not set, for each function of the module.
+The two large modules of the self-build take 10 rounds each, over about 28,000 functions.
+
+A trial tested again only the functions whose bodies name a function that changed in the round before.
+A body reads the row of a function only through its name.
+On the self-build and on 436 conformance cases, the rows and the diagnostics did not change.
+The two fixpoints fell from 292 to 262 samples, but the index of names took 45 samples.
+Callgrind counts 57,928,708,059 guest instructions for `compiler/drivers/checker_check_run.fern` on main and 58,022,039,008 with the trial, an increase of 0.16%.
+Most of the cost is in the first round, which tests each function, so the trial is not kept.
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.

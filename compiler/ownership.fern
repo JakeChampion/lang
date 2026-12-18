@@ -116,9 +116,9 @@ function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: F
   if (a.dependencies[v].len() == 0) {
     return out;
   }
-  let root = part_root(f, fr.defs, v);
+  let root = part_root(f, fr, v);
   for dep in a.dependencies[v] {
-    if (dep >= 0 && dep < out.len() && (dep != root || fr.eager[root])) {
+    if (dep >= 0 && dep < out.len() && (dep != root && !slot_of(fr, fr.defs[dep], root) || root >= 0 && fr.eager[root])) {
       out = mark(out, f, dep, strings);
     }
   }
@@ -126,21 +126,22 @@ function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: F
 }
 
 // The parameter that `v` is a part of, through field, element and payload
-// reads with copies and casts between them, or -1.
-function part_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
+// reads with copies and casts between them, or -1. The phi of a slot of the
+// frame's own loop stands for the parameter of that slot.
+function part_root(f: ssasem.Func, fr: Frame, v: i32): i32 {
   let part = false;
   let x = v;
   for _ in 0..64 {
     if (x < f.params.len()) {
       break;
     }
-    let d = defs[x];
+    let d = fr.defs[x];
     if (d.result != x || d.args.len() == 0) {
       return -1;
     }
     if (part_read(d.kind_tag)) {
       part = true;
-    } else if (!same_box(d.kind_tag)) {
+    } else if (!same_box(d.kind_tag) && !slot_of(fr, d, d.args[0])) {
       return -1;
     }
     x = d.args[0];
@@ -149,6 +150,12 @@ function part_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
     return x;
   }
   return -1;
+}
+
+// `d` is the phi of slot `param` of the frame's own loop, which the
+// parameter enters.
+function slot_of(fr: Frame, d: ssa.SInst, param: i32): boolean {
+  return param >= 0 && slot_phi(d) && d.str == fr.name && d.imm == param && d.args.len() > 0 && d.args[0] == param;
 }
 
 function part_read(k: i32): boolean {

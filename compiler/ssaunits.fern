@@ -923,7 +923,7 @@ function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   return at;
 }
 
-function part_read(kind: i32): boolean {
+pub function part_read(kind: i32): boolean {
   return kind == ssasem.variant_get() || kind == ssasem.variant_as() || kind == ssasem.record_get()
     || kind == ssasem.tuple_get() || kind == ssasem.array_get();
 }
@@ -2047,8 +2047,8 @@ function tuple_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs:
 
 struct Units { owned: boolean[], parents: i32[][], deps: i32[][], takes: i32[], held: boolean[], payloads: boolean[], reflow: boolean, likely: boolean[] }
 
-function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa.SInst[], sup: SupplyTable, forced: boolean[]): Units {
-  let pt = payload_takes(f, a, base, defs, __alloc_bool(f.graph.nvals));
+function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa.SInst[], sup: SupplyTable, forced: boolean[], consts: string[]): Units {
+  let pt = payload_takes(f, a, base, defs, __alloc_bool(f.graph.nvals), consts);
   let payloads = pt.taken;
   let likely = pt.likely;
   let owned = base;
@@ -2063,7 +2063,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
   let flows = Flows { direct: ssalive.compute_checked(f.graph, a.parents), bare: ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), retainable_reads(f, defs)), firm: [] };
   let held = held_elements(f, a, owned, defs, sup, flows);
   let asked = twin_holds(f, a, defs, owned, held, flows.bare);
-  let past = takes_past_holds(f, a, owned, asked, defs);
+  let past = takes_past_holds(f, a, owned, asked, defs, consts);
   let own_uses = flows.bare;
   if (count_true(past.taken) > 0) {
     own_uses = ssalive.compute_checked(f.graph, util.empty_i32_lists(f.graph.nvals));
@@ -2110,6 +2110,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
       if ((takes[i] >= 0 || payloads[i]) && ssasem.holds_view(f, f.values[i])) {
         up = a.parents[defs[i].args[0]];
         chain = a.dependencies[defs[i].args[0]];
+        reflow = true;
       }
       parents = parents.with(i, up);
       deps = deps.with(i, chain);
@@ -2121,7 +2122,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
   return Units { owned: owned, parents: parents, deps: deps, takes: takes, held: held, payloads: payloads, reflow: reflow, likely: likely };
 }
 
-function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], held: boolean[], defs: ssa.SInst[]): PayloadTakes {
+function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], held: boolean[], defs: ssa.SInst[], consts: string[]): PayloadTakes {
   let none = PayloadTakes { taken: __alloc_bool(f.graph.nvals), crossing: false, likely: __alloc_bool(f.graph.nvals) };
   if (count_true(held) == 0) {
     return none;
@@ -2140,7 +2141,7 @@ function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], 
     return none;
   }
   let cut = ssasem.Analysis { ...a, parents: parents, dependencies: deps, flow: flow, anchored: ssasem.anchored_of(deps, f.graph.nvals) };
-  return payload_takes(f, cut, either(owned, held), defs, held);
+  return payload_takes(f, cut, either(owned, held), defs, held, consts);
 }
 
 // Whether a container that held is anchored to is live past r's read. Its
@@ -2535,7 +2536,7 @@ function other_payload_get(ins: ssa.SInst, root: i32, slot: i32): boolean {
   return ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && ins.args[0] == root && ins.imm != slot;
 }
 
-function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], spec: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
+function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], spec: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, consts: string[]): i32 {
   let none: i32 = -1;
   let ins = f.graph.blocks[bi].insts[pos];
   let field = ins.kind_tag == ssasem.record_get();
@@ -2553,6 +2554,10 @@ function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], spec
   }
   let root = ins.args[0];
   if (root < 0 || root >= f.graph.nvals || root >= owned.len() || root >= defs.len()) {
+    return none;
+  }
+  // A static box keeps its parts for ever, so a read of one borrows it.
+  if (root < consts.len() && consts[root] != "") {
     return none;
   }
   if (ins.kind_tag == ssasem.variant_get() && !spec[root] && member_union(f, f.values[root])) {
@@ -2924,6 +2929,23 @@ pub function shell_root(f: ssasem.Func, p: Plan, ins: ssa.SInst): i32 {
   return root;
 }
 
+// d is the shell of a payload that a read takes at or before point in the
+// block with the id block. A drop of d there releases the box alone, never
+// its parts.
+pub function shell_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+  let u = p.unit_analysis.uses;
+  if (d < 0 || d + 1 >= u.start.len()) {
+    return false;
+  }
+  for i in u.start[d]..u.start[d + 1] {
+    let here = u.block[i] >= 0 && f.graph.blocks[u.block[i]].id == block && u.at[i] >= 0 && u.at[i] <= point;
+    if (here && u.kinds[i] == ssasem.variant_get() && shell_root(f, p, f.graph.blocks[u.block[i]].insts[u.at[i]]) == d) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function is_union(t: typeinfo.Type): boolean {
   if let typeinfo.TypeUnion(_) = t {
     return true;
@@ -2947,7 +2969,7 @@ struct PayloadTakes { taken: boolean[], crossing: boolean, likely: boolean[] }
 
 // A held value is likely the frame's alone too: it was retained because the
 // box it was read from went to a callee, which is usually done with it.
-function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], held: boolean[]): PayloadTakes {
+function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], held: boolean[], consts: string[]): PayloadTakes {
   let out = __alloc_bool(f.graph.nvals);
   let crossing = false;
   let own = owned;
@@ -2960,7 +2982,7 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
       while (pos < f.graph.blocks[bi].insts.len()) {
         let v = f.graph.blocks[bi].insts[pos].result;
         if (v >= 0 && v < out.len() && !out[v]) {
-          let root = payload_root(f, a, own, spec, defs, bi, pos);
+          let root = payload_root(f, a, own, spec, defs, bi, pos, consts);
           if (root >= 0) {
             out = out.with(v, true);
             own = own.with(v, true);
@@ -3281,7 +3303,8 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   let owned = owned_values(f, modes, defs, analysis);
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
-  let units = units_of(f, owned, analysis, defs, sup, forced);
+  let consts = constants(f, defs, view);
+  let units = units_of(f, owned, analysis, defs, sup, forced, consts);
   owned = units.owned;
   let takes = units.takes;
   analysis = units_analysis(f, analysis, units);
@@ -3383,7 +3406,6 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
       }
     }
   }
-  let consts = constants(f, defs, view);
   let literal = literals(f, consts);
   why = view_retain_error(f, steps, literal, defs);
   if (why != "") {
@@ -4631,7 +4653,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   }
   let owned = p.owned;
   if (whole || !util.same_i32s(modes, p.modes)) {
-    let units = units_of(f, owned_values(f, modes, defs, analysis), analysis, defs, supply_table(f), forced_of(p, f));
+    let units = units_of(f, owned_values(f, modes, defs, analysis), analysis, defs, supply_table(f), forced_of(p, f), p.constants);
     owned = units.owned;
     if (!util.same_i32s(units.takes, p.takes)) {
       return "tuple take disagrees with the plan";
@@ -4723,6 +4745,12 @@ pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.D
 
 pub function static_box(p: Plan, d: i32): boolean {
   return d >= 0 && d < p.constants.len() && p.constants[d] != "";
+}
+
+// A box that dies at point can give its memory to a construction. A static
+// box has no memory to give, and a shell has given its parts away.
+function donor_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+  return !static_box(p, d) && !shell_box(f, p, d, block, point);
 }
 
 function step_of(p: Plan, idx: i32[][], block: i32, point: i32, target: i32): Step {
@@ -5259,7 +5287,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
   for pos in 0..b.insts.len() {
     if (b.insts[pos].kind_tag != ssa.PARAM && b.insts[pos].kind_tag != ssa.PHI) {
       for d in step_of(p, idx, b.id, pos, -1).drops {
-        if (d != b.insts[pos].result && (d >= links.len() || links[d] < 0) && !static_box(p, d)
+        if (d != b.insts[pos].result && (d >= links.len() || links[d] < 0) && donor_box(f, p, d, b.id, pos)
           && !claimed_from(claims, donor_slots(f, vr, b, d), pos)) {
           at = at.append(pos);
           values = values.append(d);
@@ -5274,7 +5302,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
     if (si >= 0) {
       for d in p.steps[si].drops {
         let slots = donor_slots(f, vr, b, d);
-        if (slots >= 0 && (d >= links.len() || links[d] < 0) && !static_box(p, d)
+        if (slots >= 0 && (d >= links.len() || links[d] < 0) && donor_box(f, p, d, b.id, b.insts.len())
           && claim_ahead(f, p, vr, b.id, target, slots)) {
           at = at.append(b.insts.len());
           values = values.append(d);
@@ -5538,7 +5566,7 @@ function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b:
           pending_at = without_at(pending_at, k);
         } else if (claims >= 0) {
           for d in step.drops {
-            if (selfs[pos] < 0 && d != ins.result && !static_box(p, d)
+            if (selfs[pos] < 0 && d != ins.result && donor_box(f, p, d, b.id, pos)
               && donor_slots(f, vr, b, d) == claims
               && util.index_of_i32(ins.args, d) < 0) {
               selfs = selfs.with(pos, d);
@@ -5548,7 +5576,7 @@ function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b:
         let taken = false;
         for d in step.drops {
           let sl = donor_slots(f, vr, b, d);
-          if (!taken && d != selfs[pos] && sl >= 0 && !static_box(p, d)
+          if (!taken && d != selfs[pos] && sl >= 0 && donor_box(f, p, d, b.id, pos)
             && claimed_after(claims_tab, sl, pos) && util.index_of_i32(pending, d) < 0) {
             pending = pending.append(d);
             pending_at = pending_at.append(pos);

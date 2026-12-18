@@ -1,0 +1,48 @@
+// A literal payload takes the type of a typed payload after it, in an array
+// literal and in the branches of a value `if`.
+enum Bare[A] { Nil, Has(A) }
+
+function first(r: Option[u8][]): u8 {
+  match (r[0]) {
+    Some(x) => {
+      return x;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function bare(r: Bare[u8][]): u8 {
+  match (r[0]) {
+    Bare.Has(x) => {
+      return x;
+    },
+    Bare.Nil => {
+      return 0;
+    }
+  }
+}
+
+function main(): void {
+  let n: u8 = 7;
+  let a = [Some(30), Some(n)];
+  let b = if (n > 3) { Some(40) } else { Some(n) };
+  let c = [Bare.Has(50), Bare.Has(n)];
+  let d = [Some(60), None, Some(n)];
+  let w: u64 = 9;
+  let e = [Some(70), Some(w)];
+  print(first(a));
+  print(first([b]));
+  print(bare(c));
+  print(first(d));
+  match (e[0]) {
+    Some(x) => {
+      let y: u64 = x;
+      print(y);
+    },
+    None => {
+      print("none");
+    }
+  }
+}

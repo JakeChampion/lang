@@ -1291,9 +1291,35 @@ func TestIntegerLocalAtAFloatPlaceStaysAnInteger(t *testing.T) {
 		{"array element", "let z = 2; let a: (f64, i32)[] = [(z, 1)];", "E003"},
 		{"array element beside an integer", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2, 2)];", "E003"},
 		{"array element beside a float", "let z = 2; let a: (f64, i32)[] = [(z, 1), (2.5, 2)];", ""},
+		{"tuple branch at a float place", "let z = 2; let t: (f64, i32) = if (true) { (z, 1) } else { (2, 2) };", "E003"},
+		{"payload branch at a float place", "let z = 2; let o: Option[f64] = if (true) { Some(z) } else { Some(2) };", "E003"},
+		{"tuple branch beside a float at a float place", "let z = 2; let t: (f64, f64) = if (true) { (z, 1) } else { (2.5, 2) };", ""},
+		{"payload branch beside a float at a float place", "let z = 2; let o: Option[f64] = if (true) { Some(z) } else { Some(2.5) };", ""},
+		{"array join of literals takes its width at a typed use", "let z = 2; let a = [(z, 1), (2.5, 2)]; let b: (f32, i32)[] = a;", ""},
+		{"if join of literals takes its width at a typed use", "let z = 2; let a = if (true) { (z, 1) } else { (2.5, 2) }; let b: (f32, i32) = a;", ""},
+		{"payload array element beside a float", "let z = 2; let a: Option[f64][] = [Some(z), Some(0.5)];", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkTwice(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestIntegerLiteralPayloadTakesAFloatEnumArray(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"payload", "let a: Option[f64][] = [Some(1)];", ""},
+		{"error payload", "let a: Result[f32, string][] = [Ok(3), Err(\"no\"), Ok(-2)];", ""},
+		{"tuple payload", "let a: Option[(f64, i32)][] = [Some((1, 2)), None];", ""},
+		{"beside an integer local", "let z = 2; let a: Option[f64][] = [Some(z), Some(1)];", "E034"},
+		{"too wide for its integer type", "let a: Option[u8][] = [Some(300)];", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, "function main(): void { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

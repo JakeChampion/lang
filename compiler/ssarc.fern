@@ -2603,9 +2603,9 @@ function null_unit(p: ssaunits.Plan, value: i32): boolean {
   return value < p.defs.len() && p.defs[value].kind_tag == ssasem.zero();
 }
 
-function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32, shell: i32): irtables.LowerState {
+function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
   for value in step.drops {
-    if (value == shell) {
+    if (ssaunits.shell_box(f, p, value, b.id, step.point)) {
       r = shell_release(release(r, value, f.values[value], f));
     } else if (value != taken && value != took && value != held && !null_unit(p, value) && static_unit(p, b, links, value)) {
       r = static_drop(r, value, f);
@@ -9152,7 +9152,7 @@ function construction_keep(keeps: ssaunits.Keeps, pos: i32): i32 {
 }
 
 function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], b: ssa.SBlock, structs: irtables.StructTab, grows: ssaunits.GrowTable, maps: boolean[], carry: ssaunits.Carry, bpos: i32, tokens: ssakeepregion.Bound): irtables.LowerState {
-  r = drops_less(r, at(p, idx, b.id, ssaunits.entry_point(), -1), f, p, b, links, -1, -1, -1, -1);
+  r = drops_less(r, at(p, idx, b.id, ssaunits.entry_point(), -1), f, p, b, links, -1, -1, -1);
   let pos = 0;
   let pairs = p.reuse.pairs[bpos];
   let keeps = p.reuse.keeps[bpos];
@@ -9228,7 +9228,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
           step = ssaunits.Step { ...step, drops: without(step.drops, dies) };
         }
       }
-      r = drops_less(r, step, f, p, b, links, pairs.tokens[pos], pairs.selfs[pos], held_on, ssaunits.shell_root(f, p, ins));
+      r = drops_less(r, step, f, p, b, links, pairs.tokens[pos], pairs.selfs[pos], held_on);
       let ended = false;
       for row in 0..keeps.donors.len() {
         if (classified_end(keeps, row, pos) && keeps.donors[row] == held_on) {
