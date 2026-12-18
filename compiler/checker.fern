@@ -44988,8 +44988,10 @@ function (im: Imports) sees(from: string, decl: string): boolean {
   return true;
 }
 
-// The type of each field value of a struct literal, where the struct declares the field.
-function lit_field_dests(sl: ast.ExprStructLit, s: Scope): Option[typeinfo.Type][] {
+// The type of each field value of a struct literal of the type dest, where
+// the struct declares the field. A generic struct takes its type arguments
+// from dest, or else from the literal.
+function lit_field_dests(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): Option[typeinfo.Type][] {
   let out: Option[typeinfo.Type][] = [];
   let Some(sig) = s.literal_struct(sl) else {
     for _ in sl.field_values {
@@ -44997,7 +44999,15 @@ function lit_field_dests(sl: ast.ExprStructLit, s: Scope): Option[typeinfo.Type]
     }
     return out;
   };
-  let largs = if (sig.type_params.len() > 0) { struct_lit_args(sl, sig, s) } else { [] };
+  let largs: typeinfo.Type[] = [];
+  if let typeinfo.TypeStruct(ts) = dest {
+    if (ts.name == sl.type_name && ts.args.len() == sig.type_params.len()) {
+      largs = ts.args;
+    }
+  }
+  if (largs.len() == 0 && sig.type_params.len() > 0) {
+    largs = struct_lit_args(sl, sig, s);
+  }
   for i in 0..sl.field_values.len() {
     let fi = -1;
     if (i < sl.field_names.len()) {
@@ -45185,9 +45195,8 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
         return settle_block_at(c, lm, t, s);
       }
     }
-    e = stamped_at_dest(e, t, s);
   }
-  return settle_struct_lit_wide(e, t, s);
+  return settle_struct_lit_wide(stamped_at_dest(e, t, s), t, s);
 }
 
 // settle_float_part gives a literal part the float type of its place. An
@@ -45492,6 +45501,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       if (args_need_param_types(nargs)) {
         nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
       }
+      nargs = stamped_args(c, nargs, s);
       nargs = display_rewrite(c, nargs, s);
       nargs = settle_shared_literal_typevars(c, nargs, s);
       let ct = check_expr(e, s);
@@ -45561,7 +45571,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return unsettled(ast.ExprTuple(ast.ExprTuple { elements: nt, line: t.line, col: t.col }));
     },
     ast.ExprStructLit(sli) => {
-      let dests = lit_field_dests(sli, s);
+      let dests = lit_field_dests(sli, t_unknown("no destination"), s);
       let nfv: ast.Expr[] = [];
       for i in 0..sli.field_values.len() {
         let field_value = sli.field_values[i];
@@ -45570,7 +45580,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         }
         nfv = nfv.append(annotate_expr(field_value, s));
       }
-      nfv = settle_generic_lit_fields(sli, nfv, dests, s);
+      nfv = stamped_fields(settle_generic_lit_fields(sli, nfv, dests, s), dests, s);
       let nbase = sli.base;
       if (sli.has_base) {
         nbase = annotate_expr(sli.base, s);
@@ -45622,8 +45632,9 @@ function spelled_type_args(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): str
 
 // stamped_at_dest is the value e of the type dest. A generic call in e that
 // leaves a type parameter open gets the type arguments that dest gives it:
-// the call itself, an element of an array literal, a value that a value
-// block gives, or an open value in an argument of such a call.
+// the call itself, a part of an array, tuple or struct literal, a payload
+// of a variant, a value that a value block gives, or an open value in an
+// argument of such a call.
 function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   if (type_contains_unknown(dest)) {
     return e;
@@ -45634,6 +45645,22 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     }
     return ast.ExprArray(ast.ExprArray { ...a, elements: stamped_elements(a.elements, typeinfo.array_elem(dest), s) });
   }
+  if let ast.ExprTuple(t) = e {
+    let typeinfo.TypeTuple(tt) = dest else {
+      return e;
+    };
+    if (tt.elements.len() != t.elements.len()) {
+      return e;
+    }
+    let parts: ast.Expr[] = [];
+    for i in 0..t.elements.len() {
+      parts = parts.append(stamped_at_dest(t.elements[i], tt.elements[i], s));
+    }
+    return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s) });
+  }
   let ast.ExprCall(c) = e else {
     return e;
   };
@@ -45642,6 +45669,16 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return e;
     }
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
+  }
+  if let typeinfo.TypeUnion(u) = dest {
+    if (variant_ctor_call(c, s) && constructor_destination(c, dest, s)) {
+      let payloads: ast.Expr[] = [];
+      for k in 0..c.args.len() {
+        let slot = ctor_payload_slot(s, u.name, ctor_variant_name(c), k);
+        payloads = payloads.append(if (slot >= 0 && slot < u.args.len()) { stamped_at_dest(c.args[k], u.args[slot], s) } else { c.args[k] });
+      }
+      return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
+    }
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (open_call_receiver(c, s)) {
@@ -45657,7 +45694,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   };
   let (bn, bt) = call_type_bindings(sig, c, s);
   let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
-  let spelled = spelled_type_args(sig, names, types);
+  let spelled = spelled_type_args(sig, names, own_params_named(types, s));
   if (spelled.len() == 0) {
     return e;
   }
@@ -45682,31 +45719,28 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): boolean {
   return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1 || direct_open_call(fa.obj, s);
 }
 
-// generic_call_value is true when e, an element of e or a value that the
-// value block e gives is a call of a generic function with no type arguments,
-// or a method call on an open call.
+// generic_call_value is true when e, a part of e or a value that the value
+// block e gives is a call of a generic function with no type arguments, or a
+// method call on an open call. A part is an element of an array or tuple
+// literal, a field value of a struct literal or a payload of a variant.
 function generic_call_value(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
-    for element in a.elements {
-      if (generic_call_value(element, s)) {
-        return true;
-      }
-    }
-    return false;
+    return any_generic_call_value(a.elements, s);
+  }
+  if let ast.ExprTuple(t) = e {
+    return any_generic_call_value(t.elements, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return any_generic_call_value(sl.field_values, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
   };
+  if (variant_ctor_call(c, s)) {
+    return any_generic_call_value(c.args, s);
+  }
   if let ast.ExprLambda(lm) = c.callee {
-    if (!parser.is_value_block(c)) {
-      return false;
-    }
-    for value in mx_body_result_exprs(lm.body) {
-      if (generic_call_value(value, s)) {
-        return true;
-      }
-    }
-    return false;
+    return parser.is_value_block(c) && any_generic_call_value(mx_body_result_exprs(lm.body), s);
   }
   if (open_call_receiver(c, s)) {
     return true;
@@ -45721,6 +45755,26 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
     return false;
   };
   return sig.all_type_params.len() > 0;
+}
+
+function any_generic_call_value(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (generic_call_value(e, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// variant_ctor_call is true when c makes a value of a variant.
+function variant_ctor_call(c: ast.ExprCall, s: Scope): boolean {
+  if let ast.ExprIdent(id) = c.callee {
+    return !ctor_name_taken(c, s) && (id.name == "Some" || id.name == "Ok" || id.name == "Err" || scope_variant_owner(id.name, s).len() > 0);
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return qual_variant_union(fa, s).len() > 0;
+  }
+  return false;
 }
 
 // mlit_generic_entry is true when e is a map literal with an entry that is a
@@ -45754,6 +45808,104 @@ function stamped_map_literal(e: ast.Expr, wm: typeinfo.TypeMap, s: Scope): ast.E
   let obj = stamped_map_literal(fa.obj, wm, s);
   let args = [stamped_at_dest(c.args[0], wm.key, s), stamped_at_dest(c.args[1], wm.value, s)];
   return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: args });
+}
+
+// own_params_named is ts with each type parameter of the function that s
+// checks as a nominal type of its name, so that a stamp in a generic body
+// spells it as the body does.
+function own_params_named(ts: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for t in ts {
+    out = out.append(parts_mapped(t, (p: typeinfo.Type): typeinfo.Type => own_param_named(p, s)));
+  }
+  return out;
+}
+
+function own_param_named(t: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (!own_type_variable(t, s)) {
+    return t;
+  }
+  let name = tvar_name(t);
+  if let typeinfo.TypeErased(er) = t {
+    name = er.name;
+  }
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] });
+}
+
+// parts_mapped is t with f applied to each part of an array, tuple, struct,
+// enum or map type, at any depth, and then to t.
+function parts_mapped(t: typeinfo.Type, f: (typeinfo.Type) => typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeArray(a) = t {
+    return f(typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: parts_mapped(a.elem, f) }));
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return f(typeinfo.TypeTuple(typeinfo.TypeTuple { elements: all_parts_mapped(tt.elements, f) }));
+  }
+  if let typeinfo.TypeStruct(st) = t {
+    return f(typeinfo.TypeStruct(typeinfo.TypeStruct { name: st.name, args: all_parts_mapped(st.args, f) }));
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return f(typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: all_parts_mapped(u.args, f) }));
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return f(typeinfo.TypeMap(typeinfo.TypeMap { key: parts_mapped(m.key, f), value: parts_mapped(m.value, f) }));
+  }
+  return f(t);
+}
+
+function all_parts_mapped(ts: typeinfo.Type[], f: (typeinfo.Type) => typeinfo.Type): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for t in ts {
+    out = out.append(parts_mapped(t, f));
+  }
+  return out;
+}
+
+// stamped_args are the arguments args of the call c, each stamped at the
+// type that c gives its parameter, as in stamped_at_dest.
+function stamped_args(c: ast.ExprCall, args: ast.Expr[], s: Scope): ast.Expr[] {
+  let held = false;
+  for arg in c.args {
+    held = held || generic_call_value(arg, s);
+  }
+  if (!held) {
+    return args;
+  }
+  let dests = bound_argument_dests(c, t_unknown("no destination"), s, call_param_types(c, s));
+  if let Some(sig) = free_generic_sig(c, s) {
+    if (c.type_args.len() == sig.all_type_params.len()) {
+      // A written type argument can name a type parameter of the body.
+      let written: typeinfo.Type[] = [];
+      for ta in c.type_args {
+        written = written.append(s.resolve_type(ta));
+      }
+      dests = bound_param_types(sig, c, s, dests, sig.all_type_params, written);
+    }
+  }
+  if (dests.len() != args.len()) {
+    return args;
+  }
+  let out: ast.Expr[] = [];
+  for i in 0..args.len() {
+    out = out.append(stamped_at_dest(args[i], dests[i], s));
+  }
+  return out;
+}
+
+// stamped_fields are the field values of a struct literal, each stamped at
+// its type in dests, as in stamped_at_dest.
+function stamped_fields(values: ast.Expr[], dests: Option[typeinfo.Type][], s: Scope): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  for i in 0..values.len() {
+    let v = values[i];
+    if (i < dests.len()) {
+      if let Some(ft) = dests[i] {
+        v = stamped_at_dest(v, ft, s);
+      }
+    }
+    out = out.append(v);
+  }
+  return out;
 }
 
 // stamped_elements are the elements of an array literal, each stamped at
