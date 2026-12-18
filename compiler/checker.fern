@@ -6920,6 +6920,9 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
     }
     return false;
   }
+  if (unbound_enum_argument(lit)) {
+    return true;
+  }
   if (same_nominal(lit, t)) {
     let la = nominal_args(lit);
     let ta = nominal_args(t);
@@ -46051,11 +46054,34 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
     return c.type_args;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
-  let spelled = spelled_type_args(sig, bn, bt);
+  let spelled = spelled_type_args(sig, bn, unreturned_widths_fixed(sig, bn, bt));
   if (spelled.len() == 0) {
     return c.type_args;
   }
   return spelled;
+}
+
+// unreturned_widths_fixed gives each literal width in the bindings bt its
+// default when the result type of sig does not hold the type parameter. No
+// destination can then settle that width.
+function unreturned_widths_fixed(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): typeinfo.Type[] {
+  let ret = sig_ret_ref(sig);
+  for i in 0..bn.len() {
+    if (!type_ref_names_any(ret, [bn[i]])) {
+      bt = bt.with(i, parts_mapped(bt[i], fixed_width));
+    }
+  }
+  return bt;
+}
+
+function fixed_width(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeI32(i) = t {
+    return typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: false });
+  }
+  if let typeinfo.TypeFloat(f) = t {
+    return typeinfo.TypeFloat(typeinfo.TypeFloat { ...f, polymorphic: false });
+  }
+  return t;
 }
 
 // spelled_type_args are the type arguments of sig that the bindings bn and
