@@ -7,7 +7,7 @@ import (
 )
 
 func TestIneligibleStringLocalReleasesItsReference(t *testing.T) {
-	const mk = `function mkstr(a: string): string { return a + "!"; }
+	const mk = `function mkstr(a: string, i: i32): string { return a + (i % 10).to_string(); }
 `
 	cases := []struct {
 		name, src string
@@ -23,7 +23,7 @@ function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let line: string = mkstr("a string long enough to defeat the small-string optimisation");
+        let line: string = mkstr("a string long enough to defeat the small-string optimisation", i);
         acc = acc + tag(line, i);
         i = i + 1;
     }
@@ -39,7 +39,7 @@ function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 3) {
-        let line: string = mkstr("another string long enough to live on the heap");
+        let line: string = mkstr("another string long enough to live on the heap", i);
         acc = acc + tag(line);
         i = i + 1;
     }
@@ -54,14 +54,14 @@ function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let line: string = mkstr("a third string long enough to live on the heap");
+        let line: string = mkstr("a third string long enough to live on the heap", i);
         acc = acc + pick(line, i).len();
         i = i + 1;
     }
     return acc - 50;
 }`, 52},
 		{"bound-to-a-block-tail", mk + `function tail(i: i32): i32 {
-    let a: string = mkstr("a string long enough to live on the heap");
+    let a: string = mkstr("a string long enough to live on the heap", i);
     let s: string = if (i >= 0) { let joined = a + "?"; joined } else { "" };
     return s.len();
 }
@@ -80,7 +80,7 @@ function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let line: string = mkstr("a fourth string long enough to live on the heap");
+        let line: string = mkstr("a fourth string long enough to live on the heap", i);
         acc = acc + label(i) + line.len();
         i = i + 1;
     }
