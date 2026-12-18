@@ -17887,6 +17887,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			if x.FloatWidth == 0 && !x.IsStringConcat {
 				c.settleFloat(x.Left, hf)
 				c.settleFloat(x.Right, hf)
+				x.IsFloat = true
 				x.FloatWidth = width
 			}
 		}
@@ -18249,6 +18250,7 @@ func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 }
 
 func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type {
+	es = c.readSources(es)
 	switch tt := t.(type) {
 	case ast.NumberType:
 		if !tt.Polymorphic {
@@ -18454,6 +18456,14 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 	changed := false
 	composite := map[int]bool{}
 	for i, tp := range fn.TypeParams {
+		if !holdsPolymorphicNumeric(call.TypeArgs[i]) {
+			continue
+		}
+		if w := c.widenBareGenericArgs(call, fn, tp); w != nil {
+			call.TypeArgs[i] = w
+			changed = true
+			continue
+		}
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
@@ -18504,6 +18514,36 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
 	}
 	return c.resolveProj(substituteType(fn.ReturnType, sub))
+}
+
+// widenBareGenericArgs widens a generic value that is a bare tp argument of
+// call, such as `twice(4294967296)` in `twice(twice(4294967296))`. The widened
+// type is the type argument, and the open literals of the other bare tp
+// arguments settle to it. It is nil when no bare tp argument widens.
+func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string) ast.Type {
+	var widened ast.Type
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
+			if w := c.widenGenericValue(call.Args[j], nil); w != nil && widened == nil {
+				widened = w
+			}
+		}
+	}
+	if widened == nil {
+		return nil
+	}
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp && unsettledNumericShape(call.Args[j]) {
+			c.settleNumeric(call.Args[j], widened)
+		}
+	}
+	return widened
 }
 
 // paramBoundParts is the parts of the argument e that the type parameter tp
@@ -18799,7 +18839,7 @@ func integersAsF64(t ast.Type) ast.Type {
 // openNumericArg reports an argument whose type is still open: a literal
 // tree, an open generic call, or arithmetic over them, such as `-id(2.5)`.
 func (c *checker) openNumericArg(e ast.Expr) bool {
-	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) {
+	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) || c.openLitRead(e) {
 		return true
 	}
 	switch x := e.(type) {
