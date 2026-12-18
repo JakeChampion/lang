@@ -14328,8 +14328,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		// A typed destination settles the literals, and the typed values widen to it.
-		if losslessNumericWiden(elemT, elemExpected) && c.joinExpects(elemExpected) {
-			elemT = elemExpected
+		if c.joinExpects(elemExpected) {
+			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {

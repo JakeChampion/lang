@@ -1,0 +1,13 @@
+// A typed destination of an array of tuple literals gives each part its
+// type. A typed part widens to it, and a wide literal part fits it.
+function main(): i32 {
+  let i: i32 = 7;
+  let after: (i64, i32)[] = [(i, 1), (5000000000, 2)];
+  print(after[0].0 + after[1].0);
+  print(after[0].1 + after[1].1);
+  let before: (i64, i32)[] = [(5000000000, 2), (i, 1)];
+  print(before[0].0 + before[1].0);
+  let nested: (i64, i32)[][] = [[(i, 1)], [(5000000000, 2)]];
+  print(nested[0][0].0 + nested[1][0].0);
+  return 0;
+}

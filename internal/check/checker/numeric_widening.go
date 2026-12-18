@@ -105,6 +105,36 @@ var (
 	i64Type = ast.NumberType{Width: 64, Signed: true}
 )
 
+// destElemType is the element type that the destination want gives an array
+// literal whose elements es join to join. A scalar widens to want without
+// loss. A part of a tuple literal widens in the same way, but a typed tuple
+// value keeps its type.
+func destElemType(join, want ast.Type, es []ast.Expr) ast.Type {
+	if losslessNumericWiden(join, want) {
+		return want
+	}
+	jt, ok := join.(ast.TupleType)
+	wt, wok := want.(ast.TupleType)
+	if !ok || !wok || len(jt.Elems) != len(wt.Elems) {
+		return join
+	}
+	cols := make([][]ast.Expr, len(jt.Elems))
+	for _, e := range es {
+		tl, ok := e.(*ast.TupleLit)
+		if !ok || len(tl.Elems) != len(cols) {
+			return join
+		}
+		for k, part := range tl.Elems {
+			cols[k] = append(cols[k], part)
+		}
+	}
+	parts := make([]ast.Type, len(cols))
+	for k := range cols {
+		parts[k] = destElemType(jt.Elems[k], wt.Elems[k], cols[k])
+	}
+	return ast.TupleType{Elems: parts}
+}
+
 // joinHoldsFloats is true when join, the type that the elements of an array
 // literal agree on, holds each float part of want. The elements are then
 // branches of a join, and an integer literal local in them reads as a float.

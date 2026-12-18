@@ -16393,7 +16393,21 @@ function numeric_literal_kind(e: ast.Expr): i32 {
   if (float_literal_tree(e)) {
     return 2;
   }
-  return 0;
+  return arms_literal_kind(value_if_results(e));
+}
+
+// arms_literal_kind is the numeric_literal_kind of a value `if` or `match`
+// whose results are all number literals: a float result makes it a float.
+function arms_literal_kind(arms: ast.Expr[]): i32 {
+  let kind = 0;
+  for arm in arms {
+    let k = numeric_literal_kind(arm);
+    if (k == 0) {
+      return 0;
+    }
+    kind = if (k > kind) { k } else { kind };
+  }
+  return kind;
 }
 
 function float_literal_tree(e: ast.Expr): boolean {
@@ -57905,7 +57919,7 @@ function int_literal_array(e: ast.Expr, to: typeinfo.Type): boolean {
     }
     return false;
   }
-  return int_literal_tree(e) && is_integer(to);
+  return numeric_literal_kind(e) == 1 && is_integer(to);
 }
 
 function nested_array_gives_way(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {

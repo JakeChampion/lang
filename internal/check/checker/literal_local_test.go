@@ -165,8 +165,10 @@ func TestAppendOnAnEmptyArrayLiteralIsOneDiagnostic(t *testing.T) {
 }
 
 // A typed value of an array literal settles each integer literal in it,
-// before or after the value. The literal must fit that type (#20603). A typed
-// destination settles the literals, and the typed values widen to it.
+// before or after the value. The literal must fit that type (#20603). A value
+// `if` or `match` of literals is a literal (#20634). A typed destination
+// settles the literals, and the typed values and the parts of a tuple literal
+// widen to it.
 func TestArrayLiteralTypedValueSettlesAWideIntegerLiteral(t *testing.T) {
 	const head = "function main(): i32 {\nlet i: i32 = 1; let u: u32 = 2; let w: u64 = 3;\n"
 	cases := []struct {
@@ -200,6 +202,15 @@ func TestArrayLiteralTypedValueSettlesAWideIntegerLiteral(t *testing.T) {
 		{"a nested typed destination", "let ms: i64[][] = [[5000000000], [i]];", ""},
 		{"the destination element type is i64", "let ms: i64[] = [i, 5000000000]; let k: i32 = ms[0];", "expected i32, got i64"},
 		{"the nested destination element type is i64", "let ms: i64[][] = [[i], [5000000000]]; let k: i32 = ms[0][0];", "expected i32, got i64"},
+		{"a destination tuple part before the literal", "let ms: (i64, i32)[] = [(i, 1), (5000000000, 2)];", ""},
+		{"a destination tuple part after the literal", "let ms: (i64, i32)[] = [(5000000000, 2), (i, 1)];", ""},
+		{"a nested destination tuple part", "let ms: (i64, i32)[][] = [[(i, 1)], [(5000000000, 2)]];", ""},
+		{"the destination tuple part is i64", "let ms: (i64, i32)[] = [(i, 1), (5000000000, 2)]; let k: i32 = ms[0].0;", "expected i32, got i64"},
+		{"a typed tuple value keeps its type", "let t: (i32, i32) = (i, 2); let ms: (i64, i32)[] = [(5, 1), t];", "expected (i64, i32)[], got (i32, i32)[]"},
+		{"a typed value after a value if of literals", "let b: u8 = 2; let ms = [if (i > 0) { 300 } else { 1 }, b];", "literal 300 does not fit in u8"},
+		{"a typed value before a value if of literals", "let b: u8 = 2; let ms = [b, if (i > 0) { 300 } else { 1 }];", "literal 300 does not fit in u8"},
+		{"a typed value before a value match of literals", "let b: u8 = 2; let ms = [b, match (i) { 0 => 300, _ => 1 }];", "literal 300 does not fit in u8"},
+		{"a value if of literals takes the typed value", "let b: u8 = 2; let ms = [b, if (i > 0) { 3 } else { 1 }]; let k: u8 = ms[1];", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
