@@ -6138,6 +6138,9 @@ type checker struct {
 	// typedJoinLocals holds the open call locals that a join puts beside a
 	// typed value. The default of a literal part of that value settles them.
 	typedJoinLocals map[*ast.Var]bool
+	// typedJoinCalls holds each generic call of an open value that a typed
+	// value of a join settles, when a bad element of the join fails it.
+	typedJoinCalls map[*ast.Call]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -14315,6 +14318,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 			invalid = true
 		}
+		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
@@ -14326,9 +14330,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			refused = c.litLocalsInFloatDest(n, elemTypes, floatDest)
 		}
 		if elemT == nil {
+			if invalid && typedJoin {
+				c.markTypedJoinCalls(joined)
+			}
 			return nil
 		}
 		if invalid && elemExpected != nil && settleable {
+			if typedJoin {
+				c.markTypedJoinCalls(joined)
+			}
 			if w, ok := elemT.(ast.NumberType); ok && !w.Polymorphic {
 				// The typed elements settle the literal locals, as they
 				// settle the literals.

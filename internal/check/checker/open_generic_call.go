@@ -783,7 +783,7 @@ func (c *checker) errInnermostOpenCall(call *ast.Call, inScope map[string]bool) 
 		_, nested := n.(*ast.FuncDecl)
 		return !nested
 	})
-	if c.failedExprs[inner] || c.anyFailed(inner.Args) {
+	if c.failedExprs[inner] || c.anyFailed(inner.Args) || c.typedJoinCalls[inner] {
 		return
 	}
 	fn := c.genericCallOf(inner)
@@ -1173,6 +1173,45 @@ func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type
 		}
 	}
 	return settled
+}
+
+// typedBesideOpen reports a join of the type result with an open value and
+// a value that has a type of its own, not a literal. types holds the type of
+// each value. A type is open when it names a type parameter of a call around
+// the join. The typed value settles the open values when result is not open.
+func (c *checker) typedBesideOpen(values []ast.Expr, types []ast.Type, result ast.Type) bool {
+	inScope := c.typeParamsInScope()
+	if _, names := paramTypeNotIn(result, inScope); result == nil || names || holdsOpenCallResult(result) {
+		return false
+	}
+	open, typed := false, false
+	for i, v := range values {
+		_, names := paramTypeNotIn(types[i], inScope)
+		switch {
+		case types[i] == nil:
+		case holdsOpenCallResult(types[i]) || names:
+			open = true
+		case !unsettledNumericShape(joinTail(v)) && !c.literalArg(joinTail(v)):
+			typed = true
+		}
+	}
+	return open && typed
+}
+
+// markTypedJoinCalls records each generic call of the open values of a
+// join that a typed value settles. errInnermostOpenCall gives them no E040.
+func (c *checker) markTypedJoinCalls(open openValues) {
+	if c.typedJoinCalls == nil {
+		c.typedJoinCalls = map[*ast.Call]bool{}
+	}
+	for _, call := range open.calls {
+		ast.Walk(call, func(n ast.Node) bool {
+			if x, ok := n.(*ast.Call); ok {
+				c.typedJoinCalls[x] = true
+			}
+			return true
+		})
+	}
 }
 
 // endOpenCallLocal gives the open call of decl its E040 now. Outside a let,

@@ -119,3 +119,36 @@ function first[M](kids: M[]): M { return kids[0]; }
 		}
 	}
 }
+
+// A typed element settles the open value beside it, so a bad element of the
+// join has the only diagnostic. Without a typed element that fits, the open
+// value keeps its E040 (#20651).
+func TestABadElementBesideASettledOpenValueHasTheOnlyDiagnostic(t *testing.T) {
+	decls := `function text[M](s: string): Option[M] { return None; }
+function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
+`
+	for _, tc := range []struct {
+		body string
+		want []string
+		e040 bool
+	}{
+		{`let y = first([text("c"), Some(true), 5]);`, []string{"expected Option[boolean], got i32"}, false},
+		{`let o: Option[boolean] = Some(true); let y = first([text("c"), o, 5]);`, []string{"expected Option[boolean], got i32"}, false},
+		{`let y = first([text("c"), 5]);`, []string{"expected Option[M], got i32"}, true},
+		{`let y = first([text("c"), true, 5]);`, []string{"expected Option[M], got boolean", "expected Option[M], got i32"}, true},
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+tc.body+` return 0; }`)
+		if err == nil {
+			t.Errorf("%s: want an error", tc.body)
+			continue
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: want %q, got: %v", tc.body, w, err)
+			}
+		}
+		if got := strings.Contains(err.Error(), "could not infer type parameter M for text"); got != tc.e040 {
+			t.Errorf("%s: E040 for text = %v, want %v; got: %v", tc.body, got, tc.e040, err)
+		}
+	}
+}

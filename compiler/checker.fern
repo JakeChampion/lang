@@ -18714,7 +18714,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
       out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), c.args[ai], joined, s));
       let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
-      if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s))) {
+      if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || array_join_failed(c.args[ai], array_elem_type_of(sig.param_types[ai]), s))) {
         refused = parser.type_str_vars(sig.param_type_names[ai], refused);
       }
     }
@@ -20443,6 +20443,13 @@ function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
 // The type of an array literal whose elements go to the type elem. The
 // destination matters only when an element holds an open call.
 function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (settles_at_dest(arr, elem, s)) {
+    let anchor = element_at_dest(arr.elements[0], elem, s);
+    if (is_unknown(anchor)) {
+      return t_unknown(OPEN_MISFIT);
+    }
+    return t_array(anchor);
+  }
   let plain = check_expr(e, s);
   if (!open_call(plain)) {
     return plain;
@@ -20492,10 +20499,11 @@ function open_value_fits(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
   return !found || is_unknown(open) || type_assignable(open, t, s.unions.unions);
 }
 
-// open_misfit_diags is the diagnostic of the first element of the array a
+// open_misfit_diags are the diagnostics of the elements of the array a
 // that an open value and a typed value cannot share. The first element is
 // the anchor. A typed element takes the place of an open anchor that it
-// fits. dest is the element type of the destination of a.
+// fits. Each element that does not fit the anchor has an E034. dest is the
+// element type of the destination of a.
 function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   if (a.elements.len() < 2) {
@@ -20509,13 +20517,14 @@ function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): uti
     let anchor_open = open_value_type(anchor, s).1;
     let open = open_value_type(element, s).1;
     if (anchor_open && !open && !is_unknown(t)) {
-      if (!open_value_fits(anchor, t, s)) {
-        return out.append(dg_at("E034", "array element: expected " + open_value_label(anchor, anchor_t, dest, s) + ", got " + type_label(t), expr_line(element), expr_col(element)));
+      if (open_value_fits(anchor, t, s)) {
+        anchor = element;
+        anchor_t = t;
+      } else {
+        out = out.append(dg_at("E034", "array element: expected " + open_value_label(anchor, anchor_t, dest, s) + ", got " + type_label(t), expr_line(element), expr_col(element)));
       }
-      anchor = element;
-      anchor_t = t;
     } else if (open && !anchor_open && !is_unknown(anchor_t) && !open_value_fits(element, anchor_t, s)) {
-      return out.append(dg_at("E034", "array element: expected " + type_label(anchor_t) + ", got " + open_value_label(element, t, dest, s), expr_line(element), expr_col(element)));
+      out = out.append(dg_at("E034", "array element: expected " + type_label(anchor_t) + ", got " + open_value_label(element, t, dest, s), expr_line(element), expr_col(element)));
     }
   }
   return out;
@@ -20543,11 +20552,70 @@ function generic_array_arg_diags(elem: typeinfo.Type, e: ast.Expr, joined: boole
 // as they join at the element type dest. An open value that does not fit
 // has the only one.
 function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  if (settles_at_dest(a, dest, s)) {
+    return dest_join_diags(a, dest, s, out);
+  }
   let misfit = open_misfit_diags(a, dest, s);
   if (misfit.len() > 0) {
     return util.append_diags(out, misfit);
   }
   return array_mix_diags(a, s, out);
+}
+
+// settles_at_dest is true when dest is a known element type and an element
+// of the array a is an open value. Then each open element takes the type
+// dest before the elements join.
+function settles_at_dest(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): boolean {
+  if (type_contains_unknown(dest) || is_type_variable(dest)) {
+    return false;
+  }
+  for element in a.elements {
+    if (open_value_type(element, s).1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// element_at_dest is the type of the array element e at the element type
+// dest. An open value takes dest when it fits dest.
+function element_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (!open_value_type(e, s).1) {
+    return type_at(e, dest, s);
+  }
+  if (open_value_fits(e, dest, s)) {
+    return dest;
+  }
+  return t_unknown(OPEN_MISFIT);
+}
+
+// dest_join_diags are the diagnostics of the elements of the array a at
+// the element type dest, when an open element takes dest first. The first
+// element is the anchor. Each element that does not fit it has an E034.
+function dest_join_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let anchor_t = element_at_dest(a.elements[0], dest, s);
+  if (is_unknown(anchor_t)) {
+    return out;
+  }
+  for k in 1..a.elements.len() {
+    let element = a.elements[k];
+    let t = element_at_dest(element, dest, s);
+    let fits = if (open_value_type(element, s).1) { coercible(t, anchor_t, s) } else { init_fits(element, type_at(element, anchor_t, s), anchor_t, s) };
+    if (!is_unknown(t) && !fits) {
+      out = out.append(dg_at("E034", "array element: expected " + type_label(anchor_t) + ", got " + type_label(t), expr_line(element), expr_col(element)));
+    }
+  }
+  return out;
+}
+
+// array_join_failed is true when e is an array literal whose elements do
+// not join at the element type elem.
+function array_join_failed(e: ast.Expr, elem: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprArray(a) = e else {
+    return false;
+  };
+  let none: util.Diag[] = [];
+  return joined_element_diags(a, elem, s, none).len() > 0;
 }
 
 // open_value_label is the label of e, a value of the type t. An open value
