@@ -124,7 +124,7 @@ function main(): i32 {
  if (name=="call-return-secondary") {returned=1;}
  if (name=="call-return-third") {returned=2;}
  if (returned>=0) {result=array_type();}
- let m=physicalbody.Metadata {contracts:[ssasem.Contract {name:"triple",params:[],modes:[],result:triple_type()},ssasem.Contract {name:"case",params:params,modes:modes,result:result}],records:semrecords.no_records(),enums:[],finalizers:[]};
+ let m=physicalbody.Metadata {contracts:[ssasem.Contract {name:"triple",params:[],modes:[],result:triple_type()},ssasem.Contract {name:"case",params:params,modes:modes,result:result}],records:semrecords.no_records(),enums:[],finalizers:[],lent:[]};
  let abis=physicalbody.abis(physicalbody.Collection {producers:[m],rows:[]});let abi=abis.lookup("triple");
  if (!abi.known || !abi.pair_first || abi.pair_second!= -1 || abi.split_second!= -1 || abi.split_third!= -1 || !abi.result_unit) {print("invalid triple metadata");return 91;}
  if (name=="triple-metadata") {print("findings=0 unproved=0 failed=");return 0;}

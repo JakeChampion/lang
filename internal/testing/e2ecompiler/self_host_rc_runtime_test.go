@@ -245,9 +245,9 @@ func TestSelfHostRcMoveOnReturnX86_64(t *testing.T) {
 	})
 	t.Run("emits-inc-when-not-moved", func(t *testing.T) {
 		asm := cli.emit(t, "x86-64-linux",
-			"struct H { items: i32[] } function get(h: H): i32[] { return h.items; } function main(): i32 { let hh: H = H { items: [4, 5, 6] }; let ys = get(hh); return ys[0]; }")
+			"struct H { items: i32[] } @noinline function get(h: H): i32[] { return h.items; } @noinline function keep(h: H): H { return H { items: get(h) }; } function main(): i32 { let hh: H = H { items: [4, 5, 6] }; let k = keep(hh); return k.items[0] + hh.items[1]; }")
 		if rcIncSites(asm) == 0 {
-			t.Errorf("returning a non-local array expression should still emit the retain inc")
+			t.Errorf("a lent array stored in a returned record must still be retained")
 		}
 	})
 }
