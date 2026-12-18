@@ -19,6 +19,7 @@ import "./ssa";
 import "./ssalive";
 import "./ssadeps";
 import "./ssafixed";
+import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
@@ -7541,6 +7542,12 @@ function ssa_read_fixed_mask(ins: ssa.SInst, imm: ssa.Imms): i32 {
 }
 
 function ssa_fixed_registers(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, extra: boolean, clobbers: i32[], words: i32[], deny: i64): ssafixed.Table {
+  return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(6, 3, ssa_fixed_masks(f, imm, no_spills, extra, words)), 0, ssa_nregs(), clobbers), deny);
+}
+
+// For each position, the registers from rcx that no value live there can
+// hold: bit 0 is rcx, bit 1 is rdx and bit 2 is r11.
+function ssa_fixed_masks(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, extra: boolean, words: i32[]): i32[] {
   let masks: i32[] = [];
   for b in f.blocks {
     for ins in b.insts {
@@ -7555,7 +7562,25 @@ function ssa_fixed_registers(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, ex
     }
     masks = masks.append(7);
   }
-  return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(6, 3, masks), 0, ssa_nregs(), clobbers), deny);
+  return masks;
+}
+
+// Stops the compile when the allocation of `f` fails the check of
+// ssaalloccheck. The rules are those of the emitter for this allocation: an
+// allocation with no slot can hold r11 where no instruction writes it.
+function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[], alloc: ssa.Alloc, carry: i32[], ops: ir.Op[], label_name: string, s: asmcore.EmitState): void {
+  let no_spills = ssa.spill_count(alloc.reg_of) == 0 && ssa_can_borrow_r11(f, imm, floats);
+  let rules = ssaalloccheck.Rules {
+    nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: 0, abi_reg: 0,
+    before_first: 6, before: ssa_fixed_masks(f, imm, no_spills, true, ssa.result_word_masks(f, ops)),
+    clobber_first: 0, clobbers: ssa_cold_clobbers(alloc.cold, ssa_kernel_clobbers(f, ops, s)), deny: s.ssa_deny,
+    cold: alloc.cold, no_home: ssa_homeless(f, imm), floats: floats, carry: carry,
+  };
+  let why = ssaalloccheck.check(f, alloc.reg_of, rules);
+  if (why != "") {
+    eprint("SSA allocation check: " + label_name + ": " + why);
+    exit(3);
+  }
 }
 
 // Result word n is in rdx, rcx or r11: bit 1, 0 or 2 of the table from rcx.
@@ -13378,6 +13403,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let uses = ssa.use_counts(f);
   let carry = ssa.carry_roles(f, uses);
   let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_right_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
+  if (util.verify_on()) {
+    ssa_check_allocation(f, imm, floats, alloc, fr.carry, prepared.lowered.ops, label_name, s);
+  }
   let early_homes = ssa_early_homes(f, reg_of, s);
   let split = if (bare) { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
   // An early block returns with no frame to take down.

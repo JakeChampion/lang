@@ -20,6 +20,7 @@ import "./ssa";
 import "./ssalive";
 import "./ssadeps";
 import "./ssafixed";
+import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
@@ -1911,6 +1912,11 @@ const COLD_CLOBBERS: i32 = 1 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12;
 const COLD_SLOTS: i32 = 8;
 
 function ssa_cold_fixed(f: ssa.SFunc, r: irtables.Lowered, cold: i32[], deny: i64): ssafixed.Table {
+  return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(0, ssa_nregs(), ssa_word_masks(f, r)), 0, ssa_nregs(), ssa_cold_clobbers(cold)), deny);
+}
+
+// For each position, the caller registers that a cold call there changes.
+function ssa_cold_clobbers(cold: i32[]): i32[] {
   let masks: i32[] = [];
   for kind in cold {
     let mask = 0;
@@ -1919,7 +1925,23 @@ function ssa_cold_fixed(f: ssa.SFunc, r: irtables.Lowered, cold: i32[], deny: i6
     }
     masks = masks.append(mask);
   }
-  return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(0, ssa_nregs(), ssa_word_masks(f, r)), 0, ssa_nregs(), masks), deny);
+  return masks;
+}
+
+// Stops the compile when the allocation of `f` fails the check of
+// ssaalloccheck.
+function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocated, carry: i32[], label_name: string, s: asmcore.EmitState): void {
+  let rules = ssaalloccheck.Rules {
+    nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: ssa_nfsaved(), abi_reg: -1,
+    before_first: 0, before: ssa_word_masks(f, r),
+    clobber_first: 0, clobbers: ssa_cold_clobbers(picked.call_kinds), deny: s.ssa_deny,
+    cold: picked.call_kinds, no_home: ssa_homeless(f, picked.imm), floats: picked.floats, carry: carry,
+  };
+  let why = ssaalloccheck.check(f, picked.alloc.reg_of, rules);
+  if (why != "") {
+    eprint("SSA allocation check: " + label_name + ": " + why);
+    exit(3);
+  }
 }
 
 // Word n of a result is in x(n+1), which the allocator holds at index 8 + n.
@@ -6250,6 +6272,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
   let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
+  if (util.verify_on()) {
+    ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
+  }
   let order = ssa_emit_order(f, fr_plain, reg_of);
   let fr = SsaFrame { ...fr_plain, emit_at: ssa_emit_starts(f, order) };
   let fusions: ssaprepare.Fusion[] = [];
