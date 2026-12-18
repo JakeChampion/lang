@@ -1,0 +1,10 @@
+// A typed use settles an integer literal local. After it, the local is an
+// integer value, and an array cannot join it with a float.
+function main(): void {
+  let v = 5;
+  let k: i32 = v;
+  let c = [Some(v + 1), Some(0.5)];
+  let d = [Some(Some(v)), Some(Some(1.5))];
+  print(k);
+  print(c.len() + d.len());
+}

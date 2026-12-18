@@ -1,0 +1,2 @@
+main.fern:6:29: error[E034]: array element: expected Option[i32], got Option[f64]
+main.fern:7:31: error[E034]: array element: expected Option[Option[i32]], got Option[Option[f64]]

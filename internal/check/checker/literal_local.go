@@ -1702,9 +1702,10 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litArraySteps = nil
 }
 
-// floatPartHoldsInteger is true when an integer literal gives the float part
-// ll of a composite local, such as the 2 of `idt([2])` beside `[2.5]`. The
-// default of the part makes that literal a float.
+// floatPartHoldsInteger is true when an integer literal, or an integer
+// literal local, gives the float part ll of a composite local, such as the 2
+// of `idt([2])` beside `[2.5]`. The default of the part makes that literal a
+// float, and reads that local as a float.
 func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 	path := ll.path
 	if path == nil && ll.arg >= 0 {
@@ -1714,7 +1715,7 @@ func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 		return false
 	}
 	for _, part := range c.litInitParts(ll.decl.Init, path) {
-		if c.intLiteralTree(part) {
+		if c.intLiteralTree(part) || c.readsIntLitLocal(part) {
 			return true
 		}
 	}
@@ -3288,102 +3289,18 @@ func paramAt(ft *ast.FuncType, i int) ast.Type {
 	return nil
 }
 
-// floatArmsType is the type t of a value if or match. A float part of t that
-// a branch fills with an integer literal local is an f64. A part is t itself,
-// a tuple element or an enum payload.
+// floatArmsType is the type t of a value if or match. A float value that a
+// branch fills with an integer literal local is an f64. A float part of a
+// tuple or an enum value keeps its width open.
 func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
-	switch tt := t.(type) {
-	case ast.FloatType:
-		if !tt.Polymorphic {
-			return t
-		}
+	if tt, ok := t.(ast.FloatType); ok && tt.Polymorphic {
 		for _, arm := range arms {
 			if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
 				return ast.FloatType{Width: 64}
 			}
 		}
-	case ast.TupleType:
-		elems := make([]ast.Type, len(tt.Elems))
-		for i, el := range tt.Elems {
-			elems[i] = c.floatArmsType(el, c.armParts(arms, func(e ast.Expr) []ast.Expr {
-				if tl, ok := e.(*ast.TupleLit); ok && len(tl.Elems) == len(tt.Elems) {
-					return []ast.Expr{tl.Elems[i]}
-				}
-				if id, _ := c.litPlacePath(e); id != nil {
-					return []ast.Expr{&ast.FieldAccess{P: e.Pos(), Target: e, Field: strconv.Itoa(i)}}
-				}
-				return nil
-			})...)
-		}
-		return ast.TupleType{Elems: elems}
-	case ast.EnumType:
-		ed := c.info.Enums[tt.Name]
-		if ed == nil || len(ed.TypeParams) != len(tt.Args) {
-			return t
-		}
-		args := make([]ast.Type, len(tt.Args))
-		for i, a := range tt.Args {
-			args[i] = c.floatArmsType(a, c.armParts(arms, func(e ast.Expr) []ast.Expr {
-				return c.payloadsOfParam(e, ed, ed.TypeParams[i])
-			})...)
-			for _, arm := range c.armParts(arms, func(e ast.Expr) []ast.Expr { return []ast.Expr{e} }) {
-				if id, ok := arm.(*ast.Ident); ok {
-					args[i] = c.floatLitParts(args[i], c.litCompositeReads[id], []int{i})
-				}
-			}
-		}
-		return ast.EnumType{Name: tt.Name, Args: args}
 	}
 	return t
-}
-
-// floatLitParts is t, the part at path of the type of the enum local decl,
-// with each open float part that holds an integer literal of decl an f64.
-func (c *checker) floatLitParts(t ast.Type, decl *ast.Var, path []int) ast.Type {
-	if decl == nil {
-		return t
-	}
-	switch tt := t.(type) {
-	case ast.FloatType:
-		ll := c.litPartAt(decl, path)
-		if tt.Polymorphic && ll != nil && !ll.float {
-			return ast.FloatType{Width: 64}
-		}
-	case ast.TupleType:
-		elems := make([]ast.Type, len(tt.Elems))
-		for i, el := range tt.Elems {
-			elems[i] = c.floatLitParts(el, decl, append(slices.Clone(path), i))
-		}
-		return ast.TupleType{Elems: elems}
-	}
-	return t
-}
-
-// armParts gives the parts that part takes from each branch in arms. It looks
-// through a block tail and the branches of a nested if or match.
-func (c *checker) armParts(arms []ast.Expr, part func(ast.Expr) []ast.Expr) []ast.Expr {
-	var out []ast.Expr
-	for _, arm := range arms {
-		switch x := arm.(type) {
-		case *ast.BlockExpr:
-			if x.Tail != nil {
-				out = append(out, c.armParts([]ast.Expr{x.Tail}, part)...)
-			}
-		case *ast.IfExpr:
-			if x.Then != nil && x.Else != nil {
-				out = append(out, c.armParts([]ast.Expr{x.Then, x.Else}, part)...)
-			}
-		case *ast.MatchExpr:
-			for _, a := range x.Arms {
-				if a != nil {
-					out = append(out, c.armParts([]ast.Expr{a.Body}, part)...)
-				}
-			}
-		default:
-			out = append(out, part(arm)...)
-		}
-	}
-	return out
 }
 
 // payloadsOfParam gives the payloads of the enum construction e whose
@@ -3442,12 +3359,15 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 
 // settleArm settles a branch of a value if or match to hint.
 func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
+	join := c.branchJoin
+	c.branchJoin = nil
 	if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {
 		c.settleFloatArm(e, hf)
 		return
 	}
 	if block, ok := e.(*ast.BlockExpr); ok {
 		if block.Tail != nil {
+			c.branchJoin = join
 			c.settleArm(block.Tail, hint)
 		}
 		return
@@ -3470,6 +3390,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		}
 	}
 	c.branchValue = true
+	c.branchJoin = join
 	c.settleNumeric(e, hint)
 }
 

@@ -1,0 +1,13 @@
+// The enum elements of an array join as the branches of a value `if` do.
+// An element that does not join with the elements before it is an error.
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function main(): void {
+  let n: u8 = 3;
+  let a = [Two.Has(Some(4), 3), Two.Has(None, "x")];
+  let b = [Some(1), None, Some("s")];
+  let c = [Some(1), Some("a"), Some(true)];
+  let d = [Ok(1), Err("x"), Ok("s")];
+  let e = [Some(n), Some(1.5)];
+  let f = [Two.Nil, Two.Has(None, 1), Two.Has(Some("s"), 2)];
+}

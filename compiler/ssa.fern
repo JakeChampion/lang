@@ -4151,6 +4151,15 @@ pub function successor_id(t: STerm, which: i32): i32 {
 
 // The first edge of a terminator that reaches block `id`, or -1.
 pub function edge_to(t: STerm, id: i32): i32 {
+  if (t.kind_tag == TERM_BR) {
+    return if (t.target == id) { 0 } else { -1 };
+  }
+  if (t.kind_tag == TERM_BRIF) {
+    if (t.t == id) {
+      return 0;
+    }
+    return if (t.f == id) { 1 } else { -1 };
+  }
   for e in 0..edge_count(t) {
     if (successor_id(t, e) == id) {
       return e;
@@ -4196,6 +4205,13 @@ pub function successors(t: STerm): i32[] {
 
 // The number of distinct blocks a terminator can jump to.
 pub function successor_count(t: STerm): i32 {
+  if (t.kind_tag == TERM_BR) {
+    return if (t.target >= 0) { 1 } else { 0 };
+  }
+  if (t.kind_tag == TERM_BRIF) {
+    let second = if (t.f >= 0 && t.f != t.t) { 1 } else { 0 };
+    return if (t.t >= 0) { second + 1 } else { second };
+  }
   let n = 0;
   for e in 0..edge_count(t) {
     if (distinct_successor(t, e) >= 0) {
@@ -4207,6 +4223,19 @@ pub function successor_count(t: STerm): i32 {
 
 // The distinct successor `n` of a terminator, for n below `successor_count`.
 pub function nth_successor(t: STerm, n: i32): i32 {
+  if (t.kind_tag == TERM_BR) {
+    return if (n == 0) { t.target } else { -1 };
+  }
+  if (t.kind_tag == TERM_BRIF) {
+    let second = if (t.f != t.t) { t.f } else { -1 };
+    if (t.t < 0) {
+      return if (n == 0) { second } else { -1 };
+    }
+    if (n == 0) {
+      return t.t;
+    }
+    return if (n == 1) { second } else { -1 };
+  }
   let left = n;
   for e in 0..edge_count(t) {
     let id = distinct_successor(t, e);

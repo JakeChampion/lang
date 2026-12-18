@@ -211,7 +211,10 @@ for a caller that gives the receiver away (`TestSelfHostOwnsARecordItCanReuse`).
 value is taken apart, or on another path, is no reason to consume it. A part
 that leaves the frame consumes the parameter it was read from only while
 that slot is eager (below). A part is a field, an element or a payload read,
-with copies and casts between (`ownership.carry_out`). A caller that keeps the
+with copies and casts between (`ownership.carry_out`). In a loop that
+`ssasem.tail_recursion` made, the phi of a slot stands for the parameter of
+that slot. Thus a fold that puts a part of its node into a local array
+borrows the node (`rec_total` in `TestSelfHostOwnershipInference`). A caller that keeps the
 parameter keeps its count, so the frame cannot take the part, and a count of
 the parameter only adds a retain and a release for each call
 (`TestSelfHostPartOfAKeptParameterBorrows`). A caller that keeps such a value pays a
@@ -271,6 +274,13 @@ value that borrows from the join. No operation takes a unit of the join or
 of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
+
+A join with no held value is lent before that test (`ssaunits.phi_ownership`).
+Each value that enters it is a borrowed parameter, a string constant, a
+static box or a lent phi, or a part of one. A static box is immortal, so it
+gives the join no unit. An accessor can return a static record or an
+element of a borrowed array. Spliced into a caller, it then counts nothing
+(`TestSelfHostStaticJoinLends`).
 
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
@@ -382,7 +392,11 @@ reads (`units_of`):
   nulled (`op_opt_set_payload` for the builtin Option layout) and the read
   owns the unit; shared, the read is retained as a borrow would be. A take
   out of a box nobody else sees (`sole_box`) nulls nothing and releases the
-  box as a shell (`shell_root`). Pinned by `TestSelfHostPayloadTakeIR`, the
+  box as a shell (`shell_root`). The shell release goes wherever the box
+  dies after the take in its block (`shell_box`), and such a box gives no
+  memory to a reuse. A taken view no longer depends on its box, so the box
+  can die at the take. A read of a static box borrows, because the box keeps
+  its parts for ever. Pinned by `TestSelfHostPayloadTakeIR`, the
   payload rows of `TestSelfHostSSAPhysicalRC` and
   `TestSelfHostRecordPathAllocs`.
 - **Tuple take** (`tuple_takes`, `takeable_root`): the untested form, for a
@@ -471,7 +485,11 @@ reads (`units_of`):
   brackets the call (`ssarc.bracket_take` / `bracket_give`): it takes the
   buffer's unit before the call and gives it back after, so the callee's
   append finds a unique buffer. A caller whose read ends at the call hands the
-  buffer unbracketed (`Step.hand_roots`). A view of the buffer in another
+  buffer unbracketed (`Step.hand_roots`). A caller can hand on a field of a
+  borrowed parameter. Then, if the parameter is shared, the caller brackets
+  the field. It does this only where the callee has a grow row at that
+  position (`ssaunits.grows_handed`). A callee that only reads the field
+  cannot write a shared buffer. A view of the buffer in another
   argument of the same call reads the buffer during the call, so that call
   brackets it (`ssaunits.lends_view_of`, `view_beside_its_array_in_a_call`). The table is a fixpoint over the
   module. A call through a function value or a dyn receiver names no body:

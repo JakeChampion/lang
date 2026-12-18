@@ -1,0 +1,100 @@
+import "std/string";
+
+enum Box { Full(str), Empty }
+
+enum Held[T] { Some(T), Nothing }
+
+enum Two { Pair(str, i32), Neither }
+
+enum Side { Left(str), Right(str) }
+
+function side(n: i32, s: str): Side {
+  if (n > 0) {
+    return Side.Right(s);
+  }
+  return Side.Left(s);
+}
+
+function main(): i32 {
+  // A box of a literal view folds to a static aggregate.
+  let lit: str = "abc";
+  let q = Box.Full(lit);
+  match (q) {
+    Box.Full(a) => {
+      print(a);
+    },
+    Box.Empty => {}
+  }
+  match (q) {
+    Box.Full(_) => {
+      print(1);
+    },
+    Box.Empty => {}
+  }
+  let g: Held[str] = Held.Some(lit);
+  if let Held.Some(a) = g {
+    print(a.len());
+  }
+
+  // A box of a view of a string that the function makes.
+  let o = "de".to_owned() + "f";
+  let s: str = o;
+  let b = Box.Full(s);
+  match (b) {
+    Box.Full(a) => {
+      print(a);
+    },
+    Box.Empty => {}
+  }
+  let r = Two.Pair(s, 4);
+  match (r) {
+    Two.Pair(a, n) => {
+      print(a);
+      print(n);
+    },
+    Two.Neither => {}
+  }
+  let t = Two.Pair(s, 5);
+  match (t) {
+    Two.Pair(_, n) => {
+      print(n);
+    },
+    Two.Neither => {}
+  }
+  let l = Side.Left(s);
+  match (l) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(_) => {
+      print(0);
+    }
+  }
+  match (side(1, s)) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(a) => {
+      print(a.len());
+    }
+  }
+  let named = side(1, s);
+  match (named) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(_) => {
+      print(2);
+    }
+  }
+  let both = Side.Right(s);
+  match (both) {
+    Side.Left(a) => {
+      print(a);
+    },
+    Side.Right(a) => {
+      print(a.len());
+    }
+  }
+  return 0;
+}

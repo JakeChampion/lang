@@ -1,0 +1,2 @@
+main.fern:18:24: error[E036]: variant R payload 1 type str, expected string
+main.fern:19:23: error[E036]: variant Two payload 1 type i32, expected string

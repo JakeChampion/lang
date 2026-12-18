@@ -1,0 +1,21 @@
+// A payload other than a bare T settles its type parameter for good. A later
+// str payload cannot change a string from an array payload. Two payload
+// types that do not join are an error at the second payload.
+enum Rev[T] {
+  R(T[], T),
+  Q,
+}
+
+enum Pair[T] {
+  Two(T, T),
+  Zero,
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let owned: string[] = [s];
+  let r = Rev.R(owned, t);
+  let p = Pair.Two(s, 5);
+  return 0;
+}

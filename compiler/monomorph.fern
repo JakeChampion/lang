@@ -776,14 +776,38 @@ function mono_struct_tparams(funcs: parser.MFns, base: string): string[] {
 }
 
 function literal_binds(s: ast.ExprStructLit, tparams: string[], env: parser.MEnv, funcs: parser.MFns): parser.MEnv {
-  let binds = parser.MEnv { mnames: [], mtypes: [] };
+  let lb = LitBinds { binds: parser.MEnv { mnames: [], mtypes: [] }, blocked: [] };
   for k in 0..s.field_values.len() {
     let actual = literal_field_type(s.field_values[k], env, funcs);
     if (actual.len() > 0) {
-      binds = parser.bind_unify(parser.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, binds, funcs);
+      lb = lit_field_binds(lb, parser.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, funcs);
     }
   }
-  return binds;
+  return lb.binds;
+}
+
+// LitBinds holds the type parameters that the fields of a struct literal
+// bind. blocked holds each one that a field other than a bare T of an owned
+// string settled.
+struct LitBinds { binds: parser.MEnv, blocked: string[] }
+
+// lit_field_binds binds the type parameters of the field spelled spelling
+// from its value of type actual. A str joins an unblocked string to str, as
+// in the checker, which also reads the fields in the order of the literal.
+function lit_field_binds(lb: LitBinds, spelling: string, actual: string, tparams: string[], funcs: parser.MFns): LitBinds {
+  let fresh = parser.bind_unify(spelling, actual, tparams, parser.MEnv { mnames: [], mtypes: [] }, funcs);
+  let binds = parser.bind_unify(spelling, actual, tparams, lb.binds, funcs);
+  let blocked = lb.blocked;
+  for k in 0..fresh.mnames.len() {
+    let name = fresh.mnames[k];
+    if (!util.has_str(blocked, name) && binds.elook(name) == "string" && fresh.mtypes[k] == "str") {
+      binds = binds.erebind(name, "str");
+    }
+    if (spelling != name || actual != "string") {
+      blocked = blocked.append(name);
+    }
+  }
+  return LitBinds { binds: binds, blocked: blocked };
 }
 
 function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): Option[RExpr] {
@@ -2290,21 +2314,21 @@ function to_concrete_struct_ty_list(list: string[], base: string, mang: string, 
 }
 
 function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], env: parser.MEnv, funcs: parser.MFns): string {
-  let binds = parser.MEnv { mnames: [], mtypes: [] };
-  for fi in 0..gd.fields.len() {
-    let fname = gd.fields[fi].name;
-    for vi in 0..fnames.len() {
-      if (fnames[vi] == fname) {
+  let lb = LitBinds { binds: parser.MEnv { mnames: [], mtypes: [] }, blocked: [] };
+  for vi in 0..fnames.len() {
+    for fi in 0..gd.fields.len() {
+      if (fnames[vi] == gd.fields[fi].name) {
         let ct = parser.mono_infer(fvals[vi], env, funcs);
         if (ct.len() == 0) {
           ct = parser.open_variant_type(fvals[vi], env, funcs);
         }
         if (ct.len() > 0) {
-          binds = parser.bind_unify(parser.field_spelling(gd.fields[fi]), ct, gd.type_params, binds, funcs);
+          lb = lit_field_binds(lb, parser.field_spelling(gd.fields[fi]), ct, gd.type_params, funcs);
         }
       }
     }
   }
+  let binds = lb.binds;
   let key = "";
   for k in 0..gd.type_params.len() {
     let b = binds.elook(gd.type_params[k]);

@@ -474,7 +474,7 @@ func TestSelfHostOwnershipInference(t *testing.T) {
 		if exit != 0 {
 			t.Fatalf("exit = %d, want 0\n%s", exit, stderr)
 		}
-		censusWithin(t, "modes-program", stderr, 26)
+		censusWithin(t, "modes-program", stderr, 27)
 	})
 }
 
@@ -591,6 +591,22 @@ function trimmed_keep(r: Rec, k: i32): Rec {
     if (r.text.trim().len() > k) { return r; }
     return Rec { text: "w" + "", n: k };
 }
+enum Chain { End, Link(Rec, Chain) }
+@noinline
+function rec_total(c: Chain, acc: i32): i32 {
+    match (c) {
+        End => { return acc; },
+        Link(r, rest) => {
+            let n: i32 = acc;
+            for p in [r] { n = n + p.n; }
+            return rec_total(rest, n);
+        }
+    }
+}
+@noinline
+function chain_rest(own c: Chain): Chain {
+    match (c) { End => { return End; }, Link(_, rest) => { return rest; } }
+}
 struct Slot { tab: Cell[i32[]], n: i32 }
 @noinline
 function slot_push(s: Slot, k: i32): i32 {
@@ -651,6 +667,8 @@ function main(): i32 {
     q = trimmed_keep(q, 0);
     q = trimmed_keep(q, 3);
     if (q.text != "w" || q.n != 3) { return 16; }
+    let ch: Chain = Link(Rec { text: "a" + "", n: 2 }, Link(Rec { text: "b" + "", n: 3 }, End));
+    if (rec_total(ch, 0) != 5 || rec_total(ch, 1) != 6 || rec_total(chain_rest(ch), 0) != 3) { return 17; }
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }
@@ -788,6 +806,21 @@ func assertInferredModes(t *testing.T, runner []string, fernBin, stdlibRoot stri
 	}
 	if releases(names, treeDrop) {
 		t.Errorf("names_of calls %s: a recursive walk whose result cannot hold the tree was inferred COUNTED through its own recursive call", treeDrop)
+	}
+	const boxFree = "__fern_box_free"
+	rest, ok := asmWholeFunc(string(asm), "chain_rest")
+	if !ok {
+		t.Fatal("no __fn_chain_rest in the emitted code")
+	}
+	if !strings.Contains(rest, boxFree) {
+		t.Fatalf("chain_rest does not call %s — the marker this reads is gone, so the loop-slot assertion below proves nothing", boxFree)
+	}
+	total, ok := asmWholeFunc(string(asm), "rec_total")
+	if !ok {
+		t.Fatal("no __fn_rec_total in the emitted code")
+	}
+	if strings.Contains(total, boxFree) {
+		t.Errorf("rec_total calls %s: a tail-recursive walk that puts a part of its loop slot into a local array was inferred COUNTED", boxFree)
 	}
 	const sealerDrop = "__sem_release_Sealer"
 	fresh, ok := asmWholeFunc(string(asm), "sealer_or_new")
