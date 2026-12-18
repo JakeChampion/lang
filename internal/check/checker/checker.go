@@ -15622,7 +15622,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isFloat(lt) && isFloat(rt) {
 						c.errfCode(n.P, "E009", "operator %q requires both operands to share a float type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
 					}
-					return ast.FloatType{}
+					return nil
 				}
 				c.settleNumeric(n.Left, common)
 				c.settleNumeric(n.Right, common)
@@ -17724,22 +17724,56 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 }
 
 func unsettledNumericShape(e ast.Expr) bool {
+	return numericShapeKind(e) != shapeNone
+}
+
+const (
+	shapeNone = iota
+	shapeInt
+	shapeFloat
+	shapeMixed
+)
+
+// numericShapeKind classifies a number literal tree with no width. An
+// operator with an integer and a float literal operand is an error (E009),
+// so it is not a literal tree. An if expression can join the two kinds.
+func numericShapeKind(e ast.Expr) int {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return x.Width == 0 && !x.IsFloat
+		if x.Width == 0 && !x.IsFloat {
+			return shapeInt
+		}
 	case *ast.FloatLit:
-		return x.Width == 0
+		if x.Width == 0 {
+			return shapeFloat
+		}
 	case *ast.Unary:
-		return (x.Op == "-" || x.Op == "+") && unsettledNumericShape(x.Operand)
+		if x.Op == "-" || x.Op == "+" {
+			return numericShapeKind(x.Operand)
+		}
 	case *ast.Binary:
 		if x.IntWidth != 0 || x.FloatWidth != 0 || x.IsStringConcat {
-			return false
+			return shapeNone
 		}
-		return unsettledNumericShape(x.Left) && unsettledNumericShape(x.Right)
+		l, r := numericShapeKind(x.Left), numericShapeKind(x.Right)
+		if l == shapeNone || r == shapeNone || l != r && l != shapeMixed && r != shapeMixed {
+			return shapeNone
+		}
+		return max(l, r)
 	case *ast.IfExpr:
-		return x.Then != nil && x.Else != nil && unsettledNumericShape(x.Then) && unsettledNumericShape(x.Else)
+		if x.Then == nil || x.Else == nil {
+			return shapeNone
+		}
+		l, r := numericShapeKind(x.Then), numericShapeKind(x.Else)
+		if l == shapeNone || r == shapeNone {
+			return shapeNone
+		}
+		if l != r {
+			return shapeMixed
+		}
+		return l
 	}
-	return false
+	return shapeNone
 }
 
 func (c *checker) elemSettleable(have, want ast.Type) bool {

@@ -206,3 +206,38 @@ function pair[U](): (U, U) { return pair(); }
 		}
 	}
 }
+
+// A value with a type error has no type, so it does not settle an open call
+// beside it. The open call keeps its E040 (#20671).
+func TestABadValueDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := `struct Box[T] { v: T }
+function text[M](s: string): Option[M] { return None; }
+function first[M](xs: Option[M][]): Option[M] { return xs[0]; }
+function boxed[U](): Box[U] { return boxed(); }
+function mk[T](): T { return mk(); }
+`
+	for _, body := range []string{
+		`let a = first([text("a"), Some(1 + 2.5)]);`,
+		`let a = [text("a"), Some(1 + 2.5)];`,
+		`let a = text("a"); a = Some(1 + 2.5);`,
+		`let a = [boxed(), Box { v: 1 + 2.5 }];`,
+		`let a = [mk(), [1 + 2.5]];`,
+		`let a = first([text("a"), Some(true + 1)]);`,
+		`let a = [boxed(), Box { v: true + 1 }];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if codes := errCodes(err); codes != "E040,E009" && codes != "E009,E040" {
+			t.Errorf("%s: want one E040 and one E009, got: %v", body, err)
+		}
+	}
+	// An operator with an integer and a float literal has no type and is not
+	// a literal tree. Option[_] settles mk.
+	for _, body := range []string{
+		`let w: boolean = 1 + 2.5;`,
+		`let a = [mk(), Some(-1 * 2.5)];`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); errCodes(err) != "E009" {
+			t.Errorf("%s: want only the E009, got: %v", body, err)
+		}
+	}
+}
