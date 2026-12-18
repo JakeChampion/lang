@@ -159,8 +159,7 @@ func (c *checker) notATryTypeMsg(t ast.Type) string {
 }
 
 func (c *checker) registerTryShape(ed *ast.EnumDecl) {
-	builtin := (ed.Name == "Option" || ed.Name == "Result") && ed.P == (ast.Position{})
-	if !ed.Try && !builtin {
+	if !ed.Try && !builtinEnumDecl(ed) {
 		return
 	}
 	if len(ed.Variants) != 2 {
@@ -212,6 +211,11 @@ func IsReservedName(name string) bool {
 		}
 	}
 	return false
+}
+
+// builtinEnumDecl is true for the Option and Result that no program declares.
+func builtinEnumDecl(ed *ast.EnumDecl) bool {
+	return (ed.Name == "Option" || ed.Name == "Result") && ed.P == (ast.Position{})
 }
 
 func builtinEnumDecls() []*ast.EnumDecl {
@@ -14646,21 +14650,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				var destSub map[string]ast.Type
+				// The destination gives each type argument of a declared enum that it settles.
+				seeded := map[string]bool{}
 				if ed != nil {
 					if da := destEnumArgs(callExpected, vr.enumName, len(ed.TypeParams)); da != nil {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
-							// A payload can lend to a view only when the view is known first.
-							if _, view := da[i].(ast.StrType); view {
+							if !builtinEnumDecl(ed) && !unboundEnumArg(da[i]) && !containsParamType(da[i]) && !holdsPolymorphicNumeric(da[i]) {
 								sub[p] = da[i]
+								seeded[p] = true
 							}
 						}
 					}
 				}
-				// blocked holds each type parameter that a payload other than a bare
-				// T of an owned string settled. Only an unblocked one can join to str.
-				blocked := map[string]bool{}
+				// blocked holds each type parameter that the destination or a payload
+				// other than a bare T of an owned string settled. Only an unblocked one
+				// can join to str.
+				blocked := maps.Clone(seeded)
 				var tps []string
 				if ed != nil {
 					tps = ed.TypeParams
@@ -14697,12 +14704,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					want := substituteType(vr.payloads[i], sub)
-					_, wantsView := want.(ast.StrType)
-					_, ownsString := at.(ast.StringType)
-					// A payload lends a view of a string, as a struct field does.
-					lent := wantsView && ownsString
-					fits := c.unifyType(vr.payloads[i], at, sub) || dynPayloadOK || lent ||
+					c.seededParams = seeded
+					fits := c.unifyType(vr.payloads[i], at, sub)
+					c.seededParams = nil
+					fits = fits || dynPayloadOK ||
 						c.joinStringParamToStr(vr.payloads[i], at, sub, tps, blocked) ||
 						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
 					blockSettledParams(vr.payloads[i], at, tps, blocked)

@@ -1,0 +1,40 @@
+// The destination type gives the type argument of a generic variant
+// constructor or variant literal, so a payload that does not fit it is
+// refused.
+enum Pair[T] { Two(T, T), Zero }
+
+enum Chain[T] { Cons(T, Chain[T]), End }
+
+enum Link[T] { Node { head: T, tail: Link[T] }, Nil }
+
+trait Area {
+  function (s: Self) area(): i32;
+}
+
+struct Sq {
+  side: i32,
+}
+
+impl Area for Sq {
+  function (s: Self) area(): i32 {
+    return s.side * s.side;
+  }
+}
+
+function take(p: Pair[str]): i32 {
+  return 0;
+}
+
+function chain_of(n: i32): Chain[str] {
+  return Chain.Cons(n, Chain.End);
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let p: Pair[str] = Pair.Two(true, s);
+  let n = take(Pair.Two(s, 'x'));
+  let c: Chain[str] = Chain.Cons(s, Chain.Cons(1.5, Chain.End));
+  let l: Link[str] = Link.Node { head: s, tail: Link.Node { head: true, tail: Link.Nil } };
+  let d: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, 3);
+  return n;
+}
