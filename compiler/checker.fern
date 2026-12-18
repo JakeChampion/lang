@@ -5989,7 +5989,7 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // of. It is also a tuple, array, variant or struct literal that holds one at
 // a type parameter of its type, as `Some(1)` (#20659).
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
-  if (numeric_literal_kind(e) != 0 || unsettled_tree(e, s.lit_locals)) {
+  if (numeric_literal_kind(e) != 0 || unsettled_tree(e, s.lit_locals) || number_if_value(e)) {
     return true;
   }
   if let ast.ExprTuple(t) = e {
@@ -6039,6 +6039,27 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
     }
   }
   return false;
+}
+
+// number_if_value is true for a value `if` whose results are all number
+// literal trees, also of an integer and a float literal (#20634).
+function number_if_value(e: ast.Expr): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return false;
+  };
+  if (c.args.len() > 0 || lm.origin != parser.ORIGIN_IF_EXPR) {
+    return false;
+  }
+  let results = mx_body_result_exprs(lm.body);
+  for r in results {
+    if (numeric_literal_kind(r) == 0) {
+      return false;
+    }
+  }
+  return results.len() > 0;
 }
 
 function any_untyped_number_value(es: ast.Expr[], s: Scope): boolean {
