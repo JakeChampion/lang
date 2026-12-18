@@ -1,0 +1,53 @@
+// Some values hold a number literal at a type parameter of their type. In
+// an array argument of a generic call, such a value does not settle an open
+// value beside it. The open value has an E040. A value whose type is fixed
+// still settles the open value (#20655). The same holds in a let (#20659).
+struct Box[T] {
+  v: T,
+}
+
+function text[M](s: string): Option[M] {
+  return None;
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function boxed[U](): Box[U] {
+  return boxed();
+}
+
+function first_box[U](xs: Box[U][]): Box[U] {
+  return xs[0];
+}
+
+function pair[U](): (U, U) {
+  return pair();
+}
+
+function first_pair[U](xs: (U, U)[]): (U, U) {
+  return xs[0];
+}
+
+function main(): void {
+  let a = first([text("a"), Some(1)]);
+  let b = first([Some(1), text("b")]);
+  let c = first([text("c"), Some(1), Some(2)]);
+  let d = first([text("d"), Some(1), 5]);
+  let e = first([Some(1), text("e"), 5]);
+  let f = first([text("f"), Some(1.5)]);
+  let g = first([text("g"), Some(-1)]);
+  let h = first([text("h"), Some(Some(1))]);
+  let i = first([text("i"), Some((1, true))]);
+  let j = first_box([boxed(), Box { v: 1 }]);
+  let k = first_pair([pair(), (1, 2)]);
+  let x: i32 = 3;
+  let o: Option[i32] = Some(4);
+  let typed = first([text("m"), Some(true)]);
+  let fixed = first([text("n"), Some(x)]);
+  let cast = first([text("p"), Some(1 as u8)]);
+  let local = first([text("q"), o]);
+  let joined = [text("r"), Some(1)];
+  print(joined.len());
+}

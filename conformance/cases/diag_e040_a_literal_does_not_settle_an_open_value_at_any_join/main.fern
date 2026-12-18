@@ -1,0 +1,53 @@
+// A literal does not settle an open generic call beside it, at any join: an
+// array literal, an if or match value, a generic argument and an
+// assignment. Such a literal is a number literal tree, or a composite
+// literal that holds one at a type parameter of its type. The open call has
+// an E040. A value whose type is fixed still settles the open call. A later
+// typed use of an open call local also settles it (#20659).
+struct Box[T] {
+  v: T,
+}
+
+function text[M](s: string): Option[M] {
+  return None;
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function boxed[U](): Box[U] {
+  return boxed();
+}
+
+function pair[U](): (U, U) {
+  return pair();
+}
+
+function main(): void {
+  let k = 2;
+  let a = [text("a"), Some(1)];
+  let b = [Some(1), text("b")];
+  let c = if (k > 1) { text("c") } else { Some(1) };
+  let d = match (k) {
+    1 => Some(1),
+    _ => text("d"),
+  };
+  let e = [boxed(), Box { v: 1 }];
+  let f = [pair(), (1, 2)];
+  let g = text("g");
+  g = Some(1);
+  let h = first([text("h"), Some(1), Some(true)]);
+  let i = first([text("i"), Some(1), Some(true), Some(2)]);
+  let j = first([text("j"), Some(1), Some(true), 5]);
+  let x: i32 = 3;
+  let typed = [text("l"), Some(true)];
+  let fixed = if (k > 1) { text("m") } else { Some(x) };
+  let cast = [text("n"), Some(1 as u8)];
+  let stored = text("o");
+  stored = Some(true);
+  let later = text("p");
+  later = Some(4);
+  let used: Option[u8] = later;
+  print(typed.len() + cast.len());
+}

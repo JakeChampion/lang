@@ -1,0 +1,12 @@
+main.fern:29:16: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:30:25: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:31:28: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:34:14: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:36:17: error[E040]: could not infer type parameter U for boxed — supply it explicitly at the call site (e.g. boxed[i32](...)) or annotate the binding
+main.fern:37:16: error[E040]: could not infer type parameter U for pair — supply it explicitly at the call site (e.g. pair[i32](...)) or annotate the binding
+main.fern:38:15: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:40:33: error[E034]: array element: expected Option[boolean], got Option[i32]
+main.fern:41:33: error[E034]: array element: expected Option[boolean], got Option[i32]
+main.fern:41:54: error[E034]: array element: expected Option[boolean], got Option[i32]
+main.fern:42:33: error[E034]: array element: expected Option[boolean], got Option[i32]
+main.fern:42:50: error[E034]: array element: expected Option[boolean], got i32
