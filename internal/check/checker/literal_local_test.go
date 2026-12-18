@@ -164,34 +164,42 @@ func TestAppendOnAnEmptyArrayLiteralIsOneDiagnostic(t *testing.T) {
 	}
 }
 
-// An integer literal that does not fit in i32 widens the narrower value
-// before it in an array literal. A typed value after the literal settles it,
-// and the literal must fit that type (#20592).
-func TestArrayLiteralWideIntegerLiteralWidensTheValueBesideIt(t *testing.T) {
+// A typed value of an array literal settles each integer literal in it,
+// before or after the value. The literal must fit that type (#20603). A typed
+// destination settles the literals, and the typed values widen to it.
+func TestArrayLiteralTypedValueSettlesAWideIntegerLiteral(t *testing.T) {
 	const head = "function main(): i32 {\nlet i: i32 = 1; let u: u32 = 2; let w: u64 = 3;\n"
 	cases := []struct {
 		name string
 		body string
 		want string
 	}{
-		{"an i32 value before the literal", "let ms = [i, 5000000000]; let k: i64 = ms[0];", ""},
+		{"an i32 value before the literal", "let ms = [i, 5000000000];", "literal 5000000000 does not fit in i32"},
 		{"an i32 value after the literal", "let ms = [5000000000, i];", "literal 5000000000 does not fit in i32"},
 		{"a u64 value after the literal", "let ms = [5000000000, w]; let k: u64 = ms[0];", ""},
 		{"a u64 payload after the literal", "let ms = [Some(5000000000), Some(w)]; let k: Option[u64] = ms[0];", ""},
 		{"a u32 payload after the literal", "let ms = [Some(5000000000), Some(u)];", "literal 5000000000 does not fit in u32"},
+		{"a u32 payload before the literal", "let ms = [Some(u), Some(5000000000)];", "literal 5000000000 does not fit in u32"},
 		{"an i32 tuple part after the literal", "let ms = [(5000000000, 1), (i, 2)];", "literal 5000000000 does not fit in i32"},
+		{"an i32 tuple part before the literal", "let ms = [(i, 1), (5000000000, 2)];", "literal 5000000000 does not fit in i32"},
 		{"an inner i32 value after the literal", "let ms = [[5000000000], [i]];", "literal 5000000000 does not fit in i32"},
+		{"an inner i32 value before the literal", "let ms = [[i], [5000000000]];", "literal 5000000000 does not fit in i32"},
+		{"three levels", "let ms = [[[i]], [[5000000000]]];", "literal 5000000000 does not fit in i32"},
 		{"a literal before the literal", "let ms = [1, 5000000000, i];", "literal 5000000000 does not fit in i32"},
-		{"a literal that fits between them", "let ms = [i, 1, 5000000000]; let k: i64 = ms[1];", ""},
-		{"a negative literal beside a u32 value", "let ms = [u, -5000000000]; let k: i64 = ms[0];", ""},
-		{"a typed destination", "let ms: i64[] = [i, 5000000000];", ""},
+		{"a literal that fits between them", "let ms = [i, 1, 5000000000];", "literal 5000000000 does not fit in i32"},
+		{"a negative literal after a u32 value", "let ms = [u, -5000000000];", "literal -5000000000 does not fit in u32: unsigned types have no negative values"},
+		{"a negative literal before a u32 value", "let ms = [-5000000000, u];", "literal -5000000000 does not fit in u32: unsigned types have no negative values"},
 		{"a u64 value keeps its type", "let ms = [w, 5000000000]; let k: u64 = ms[1];", ""},
 		{"a literal that fits in u32 keeps u32", "let ms = [u, 4000000000]; let k: u32 = ms[1];", ""},
-		{"two inner literals", "let ms = [[i], [5000000000]]; let k: i64 = ms[0][0];", ""},
-		{"three levels", "let ms = [[[i]], [[5000000000]]]; let k: i64 = ms[0][0][0];", ""},
-		{"the element type is i64", "let ms = [i, 5000000000]; let k: i32 = ms[0];", "expected i32, got i64"},
-		{"the nested element type is i64", "let ms = [[i], [5000000000]]; let k: i32 = ms[0][0];", "expected i32, got i64"},
 		{"a literal that fits keeps i32", "let ms = [i, 5]; let k: i32 = ms[1];", ""},
+		{"literals alone take i64", "let ms = [1, 5000000000]; let k: i64 = ms[0];", ""},
+		{"inner literals alone take i64", "let ms = [[1], [5000000000]]; let k: i64 = ms[0][0];", ""},
+		{"a typed destination before the literal", "let ms: i64[] = [i, 5000000000];", ""},
+		{"a typed destination after the literal", "let ms: i64[] = [5000000000, i];", ""},
+		{"an assigned typed destination", "let ms: i64[] = []; ms = [5000000000, i];", ""},
+		{"a nested typed destination", "let ms: i64[][] = [[5000000000], [i]];", ""},
+		{"the destination element type is i64", "let ms: i64[] = [i, 5000000000]; let k: i32 = ms[0];", "expected i32, got i64"},
+		{"the nested destination element type is i64", "let ms: i64[][] = [[i], [5000000000]]; let k: i32 = ms[0][0];", "expected i32, got i64"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

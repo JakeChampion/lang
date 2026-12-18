@@ -105,30 +105,6 @@ var (
 	i64Type = ast.NumberType{Width: 64, Signed: true}
 )
 
-// wideLiteralElem gives an unsettled integer type in t the type i64 when a
-// literal of es fits in neither i32 nor the narrower integer type that
-// beside has there. The join of the two types then widens the value beside
-// the literal.
-func (c *checker) wideLiteralElem(t, beside ast.Type, es ...ast.Expr) ast.Type {
-	switch tt := t.(type) {
-	case ast.NumberType:
-		bn, ok := beside.(ast.NumberType)
-		if !ok || !tt.Polymorphic || !losslessNumericWiden(bn, i64Type) {
-			return t
-		}
-		for _, e := range es {
-			if c.unsettledIntLitExceeds(e, false, i32Type) && c.unsettledIntLitExceeds(e, false, bn) {
-				return i64Type
-			}
-		}
-	case ast.ArrayType:
-		if bt, ok := beside.(ast.ArrayType); ok {
-			return ast.ArrayType{Elem: c.wideLiteralElem(tt.Elem, bt.Elem, arrayElemExprs(es)...)}
-		}
-	}
-	return t
-}
-
 // joinHoldsFloats is true when join, the type that the elements of an array
 // literal agree on, holds each float part of want. The elements are then
 // branches of a join, and an integer literal local in them reads as a float.

@@ -8420,7 +8420,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = a.elements[i];
       continue;
     }
-    if (!is_unknown(scalar) && (element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1 || wide_literal_widens(a.elements[i], et, first))) {
+    if (!is_unknown(scalar) && element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1) {
       first = scalar;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
@@ -8432,6 +8432,11 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_lit = lit;
       first_expr = a.elements[i];
     }
+  }
+  // A typed destination settles the literals, and the typed values widen to it.
+  let dest = if (a.elem_ty.len() > 0) { s.resolve_type(a.elem_ty) } else { first };
+  if (typeinfo.lossless_widen(first, dest)) {
+    first = dest;
   }
   return whole_open_call(t_array(first));
 }
@@ -57811,15 +57816,23 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
 function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_expr: ast.Expr, first: typeinfo.Type, first_lit: i32, s: Scope): boolean {
   return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !struct_lit_yields(e, t, first, s, true)
     && (type_eq(t, first) || literal_gives_way(first_lit, t))
-    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_takes(e, first);
+    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first);
 }
 
-// literal_array_takes is true when the array literal e holds only integer literals, and each one takes the innermost element type of to.
-function literal_array_takes(e: ast.Expr, to: typeinfo.Type): boolean {
+// literal_array_settled is true when e is an array literal of integer
+// literals, and first_expr, which gave the type first, holds a typed value.
+// The literals of e then take the type first.
+function literal_array_settled(e: ast.Expr, first_expr: ast.Expr, first: typeinfo.Type): boolean {
+  return int_literal_array(e, first) && !int_literal_array(first_expr, first);
+}
+
+// int_literal_array is true when e is an array literal of integer literals,
+// down to the innermost element type of to.
+function int_literal_array(e: ast.Expr, to: typeinfo.Type): boolean {
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(ta) = to {
       for element in a.elements {
-        if (!literal_array_takes(element, ta.elem)) {
+        if (!int_literal_array(element, ta.elem)) {
           return false;
         }
       }
@@ -57827,7 +57840,7 @@ function literal_array_takes(e: ast.Expr, to: typeinfo.Type): boolean {
     }
     return false;
   }
-  return int_literal_tree(e) && is_integer(to) && !wide_literal_widens(e, typeinfo.t_i64(), to);
+  return int_literal_tree(e) && is_integer(to);
 }
 
 function nested_array_gives_way(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {

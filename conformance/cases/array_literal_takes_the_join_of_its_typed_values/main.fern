@@ -6,12 +6,8 @@ function main(): i32 {
     let x: i64 = 5000000000;
     let after_a_literal = [1, i, x];
     print(after_a_literal[0] + after_a_literal[2]);
-    let wide_literal = [1, i, 5000000000];
-    print(wide_literal[1] + wide_literal[2]);
     let nested = [[1], [i], [x]];
     print(nested[0][0] + nested[2][0]);
-    let nested_wide = [[1], [i], [5000000000]];
-    print(nested_wide[1][0] + nested_wide[2][0]);
     let narrow: u8[][] = [[b], [3]];
     print(narrow[0][0] + narrow[1][0]);
     let narrow_then_wide = [[b], [3], [i]];

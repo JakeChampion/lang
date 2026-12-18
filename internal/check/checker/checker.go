@@ -14259,7 +14259,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var prefix litPrefixScan
 		var litLead ast.Type
 		for i, el := range n.Elems[1:] {
-			t := c.wideLiteralElem(checkElem(el), elemT, el)
+			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
 			if t == nil || elemT == nil || holdsOpenCallResult(t) {
 				continue
@@ -14326,6 +14326,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.ElemType = refused.Elem
 				return refused
 			}
+		}
+		// A typed destination settles the literals, and the typed values widen to it.
+		if losslessNumericWiden(elemT, elemExpected) && c.joinExpects(elemExpected) {
+			elemT = elemExpected
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
