@@ -1,0 +1,1 @@
+main.fern:16:38: error[E036]: variant Node field "tail" type Chain[str], expected Link[string]
