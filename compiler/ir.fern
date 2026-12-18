@@ -2432,6 +2432,13 @@ pub function const_struct_type(packed: string): string {
   return slice_unchecked(packed, 0, i).to_owned();
 }
 
+// Whether the type name of packed is name, which holds no `|`. It makes no
+// copy of the name.
+pub function const_struct_type_is(packed: string, name: string): boolean {
+  let n = name.len();
+  return packed.len() >= n && (packed.len() == n || packed[n] == 124) && packed.starts_with(name);
+}
+
 pub function const_struct_payload(packed: string): string {
   let i = 0;
   while (i < packed.len() && packed[i] != 124 as u8) {
@@ -2484,7 +2491,7 @@ function hex_text(text: string): string {
 }
 
 pub function const_struct_is_str(packed: string): boolean {
-  return const_struct_type(packed) == "&str";
+  return const_struct_type_is(packed, "&str");
 }
 
 pub function const_str_text(packed: string): string {
@@ -2536,30 +2543,33 @@ pub function const_option_ref(tag: i32): string {
 }
 
 pub function const_struct_is_option(packed: string): boolean {
-  return const_struct_type(packed) == "&opt";
+  return const_struct_type_is(packed, "&opt");
 }
 
 pub function const_struct_is_bytes(packed: string): boolean {
-  return const_struct_type(packed) == "&bytes";
+  return const_struct_type_is(packed, "&bytes");
 }
 
 pub function const_struct_is_array(packed: string): boolean {
-  return const_struct_type(packed) == "&arr" || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed);
+  return const_struct_type_is(packed, "&arr") || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed);
 }
 
 pub function const_struct_is_compact_array(packed: string): boolean {
-  return const_struct_type(packed) == "&arr32";
+  return const_struct_type_is(packed, "&arr32");
 }
 
 pub function const_struct_is_half_array(packed: string): boolean {
-  return const_struct_type(packed) == "&arr16";
+  return const_struct_type_is(packed, "&arr16");
 }
 
 pub function const_struct_is_wide_array(packed: string): boolean {
-  return const_struct_type(packed) == "&arr64";
+  return const_struct_type_is(packed, "&arr64");
 }
 
 pub function const_struct_fn_body(packed: string): string {
+  if (!packed.starts_with("&fn:")) {
+    return "";
+  }
   let t = const_struct_type(packed);
   if (t.len() <= 4 || !t.starts_with("&fn:")) {
     return "";

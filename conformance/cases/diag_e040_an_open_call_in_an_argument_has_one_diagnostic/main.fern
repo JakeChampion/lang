@@ -1,7 +1,7 @@
 // A generic call whose argument is an open generic call has the E040 of the
 // innermost open call when no use settles it. A use beside a literal does
-// not settle it. The result has no type, so the use adds no diagnostic. A
-// typed sibling of a join settles only a direct open call.
+// not settle it. The result has no type, so the use adds no diagnostic. Only
+// a typed value beside the outer call in a join settles the two calls.
 
 struct Two[T] {
   v: T[],
@@ -30,8 +30,5 @@ function main(): i32 {
   print(c + 1);
   let d = both(of2([]), of2([]));
   print(d < 3);
-  let x: u8 = 3;
-  let e = [get2(of2([])), x];
-  print(e.len());
   return 0;
 }

@@ -1,0 +1,87 @@
+// The destination type gives the type argument of a generic variant
+// constructor or variant literal, also to a nested one. Payloads of two
+// types box into one dyn type, and a string payload lends to a str payload.
+enum Pair[T] { Two(T, T), Zero }
+
+enum Chain[T] { Cons(T, Chain[T]), End }
+
+enum Link[T] { Node { head: T, tail: Link[T] }, Nil }
+
+trait Area {
+  function (s: Self) area(): i32;
+}
+
+struct Sq {
+  side: i32,
+}
+
+struct Rect {
+  w: i32,
+  h: i32,
+}
+
+impl Area for Sq {
+  function (s: Self) area(): i32 {
+    return s.side * s.side;
+  }
+}
+
+impl Area for Rect {
+  function (s: Self) area(): i32 {
+    return s.w * s.h;
+  }
+}
+
+function total(p: Pair[dyn Area]): i32 {
+  match (p) {
+    Pair.Two(a, b) => {
+      return a.area() + b.area();
+    },
+    Pair.Zero => {
+      return 0;
+    }
+  }
+}
+
+function joined(c: Chain[str]): string {
+  match (c) {
+    Chain.Cons(head, rest) => {
+      return head + joined(rest);
+    },
+    Chain.End => {
+      return "";
+    }
+  }
+}
+
+function linked(l: Link[str]): string {
+  match (l) {
+    Link.Node { head, tail } => {
+      return head + "-" + linked(tail);
+    },
+    Link.Nil => {
+      return ".";
+    }
+  }
+}
+
+function chain_of(s: string, rest: Chain[str]): Chain[str] {
+  return Chain.Cons(s, rest);
+}
+
+function main(): i32 {
+  let s = "a" + "b";
+  let t: str = "c";
+  let shapes: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, Rect { w: 2, h: 3 });
+  print(total(shapes));
+  print(total(Pair.Two(Rect { w: 1, h: 5 }, Sq { side: 3 })));
+  let longer: Chain[str] = Chain.Cons(t, Chain.Cons(s, Chain.Cons(t, Chain.End)));
+  print(joined(longer));
+  print(joined(chain_of(s, longer)));
+  let nil: Link[str] = Link.Nil;
+  let l: Link[str] = Link.Node { head: s, tail: nil };
+  print(linked(l));
+  print(linked(Link.Node { head: t, tail: Link.Node { head: s, tail: Link.Nil } }));
+  print(s);
+  return 0;
+}

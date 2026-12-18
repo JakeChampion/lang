@@ -3021,7 +3021,13 @@ function live_of(w: Walk, takes: Takes): Live {
   return live_edges(w, live_rows(w, fl, takes));
 }
 
-struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[] }
+struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[], slots: i32[], row_at: i32, row_n: i32 }
+
+// The slot `j` of the row of the block in work. A slot outside that row holds
+// no state.
+function row_slot(p: Progress, j: i32): i32 {
+  return p.slots[p.row_at + j];
+}
 
 function filled(n: i32, v: i32): i32[] {
   let out = __alloc_i32(n);
@@ -4711,7 +4717,8 @@ function forget_tokens(own p: Progress, w: Walk, b: ssa.SBlock): Progress {
 }
 
 function flatten_key(own p: Progress, t: i32): Progress {
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     if (is_twin(p.state[k]) && twin_key(p.state[k]) == t) {
       p = Progress { ...p, state: p.state.with(k, flat(p.state[k])) };
     }
@@ -4721,7 +4728,8 @@ function flatten_key(own p: Progress, t: i32): Progress {
 
 // The twins keyed on `from` take the key `to`.
 function move_key(own p: Progress, from: i32, to: i32): Progress {
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
     if (is_twin(s) && twin_key(s) == from) {
       p = Progress { ...p, state: p.state.with(k, twin(to, twin_same(s), twin_apart(s))) };
@@ -4764,18 +4772,21 @@ function cond_key(own p: Progress, c: i32): Progress {
 }
 
 // The value that is the box `r` on this path: a twin of `r` with one side,
-// the side where it is that box. -1 if no value is.
+// the side where it is that box. -1 if no value is. Of several, the lowest
+// slot.
 function named_box(p: Progress, r: i32): i32 {
   if (r < 0 || r >= p.keyed.len() || !p.keyed[r]) {
     return -1;
   }
-  for k in 0..p.state.len() {
+  let out = -1;
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
-    if (is_twin(s) && twin_key(s) == r && twin_apart(s) == no_side() && twin_same(s) < cap()) {
-      return k;
+    if ((out < 0 || k < out) && is_twin(s) && twin_key(s) == r && twin_apart(s) == no_side() && twin_same(s) < cap()) {
+      out = k;
     }
   }
-  return -1;
+  return out;
 }
 
 // The root of a token whose box is `r` and whose slot holds a state, or -1.
@@ -4808,7 +4819,8 @@ function token_side_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progre
     return p;
   }
   let is_box = sid == t.t == ts.on_true;
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
     if (is_twin(s) && twin_key(s) == tok) {
       if (is_box) {
@@ -5166,6 +5178,7 @@ function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
 
 function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes): RoundResult {
   let b = w.f.blocks[bi];
+  p = Progress { ...p, row_at: lv.row_at[bi], row_n: lv.row_n[bi] };
   if (!reached(p, w, bi)) {
     let r = kill_edges(p, w, lv, bi);
     p = r.p;
@@ -5488,7 +5501,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
+  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0 };
 }
 
 struct Settled { p: Progress, changed: boolean, rounds: i32 }
