@@ -189,7 +189,7 @@ function credit(f: ssa.SFunc): ssa.SFunc {
 pub function run(source: string, target: string): void {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let g = match (ircore.gate_program(ircore.sub_lifted(driven.sub, driven.full), driven.sub)) { Some(g) => g, None => { exit(97); } };
-  let cache = ircore.inline_tiny_leaves(g.im, g.cache);
+  let cache = ircore.inline_tiny_leaves(g.im, g.cache, driven.sub.physical_lent);
   let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache, ssa_lift.kind_table()).leaves;
   let fs: ssa.SFunc[] = [];
   for r in cache {

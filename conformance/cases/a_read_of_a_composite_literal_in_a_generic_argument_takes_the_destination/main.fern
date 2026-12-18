@@ -1,0 +1,40 @@
+struct B[T] { v: T }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function two[T](a: T, b: T): T {
+  return b;
+}
+
+function fst[T](xs: T[]): T {
+  return xs[0];
+}
+
+function third(): usize {
+  return id([5, 3][1]);
+}
+
+function main(): void {
+  let a: u8 = id([5, 250][1]);
+  print(a);
+  let b: u64 = id((4294967296, 3).0);
+  print(b);
+  let c: u8 = fst([[240, 3]][0]);
+  print(c);
+  let d: u16 = id([[7, 60000]][0][1]);
+  print(d);
+  let e: u8 = two(4, (9, 230).1);
+  print(e);
+  let f: f32 = id([1, 2][1]);
+  print(f);
+  let g: usize = fst(B { v: [6, 3] }.v);
+  print(g);
+  let h = id([5, 3][1]);
+  let i: u8 = h;
+  print(i);
+  let j: usize[] = id([[8, 3]][0]);
+  print(j[0]);
+  print(third());
+}

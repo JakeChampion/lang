@@ -8,10 +8,10 @@ func nestedConcatBumpSrc(n string) string {
 	return `function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "longer_string_one_here";
-    let b: string = "longer_string_two_here";
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < ` + n + `) {
+        let b: string = "longer_string_two_her" + (i % 10).to_string();
         acc = acc + (a + b + a + b).len();
         i = i + 1;
     }

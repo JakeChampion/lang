@@ -8,9 +8,9 @@ func stringConcatBumpSrc(n string) string {
 	return `function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "hello";
-    let b: string = "world";
     let i: i32 = 0;
     while (i < ` + n + `) {
+        let b: string = "worl" + (i % 10).to_string();
         let s: string = a + b;
         i = i + 1;
     }

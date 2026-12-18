@@ -8,10 +8,10 @@ func lenRecvBumpSrc(n string) string {
 	return `function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "hello there friend, ";
-    let b: string = "general kenobi!!!";
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < ` + n + `) {
+        let b: string = "general kenobi!!" + (i % 10).to_string();
         acc = acc + (a + b).len();
         i = i + 1;
     }
@@ -70,7 +70,7 @@ const lenCallRecvRawTail = `    print(g.to_string());
 
 func lenCallRecvStrBumpSrc(n, tail string) string {
 	return `function f(k: i32): string {
-    let p: string = "abcdefgh";
+    let p: string = "abcdefg" + (k % 10).to_string();
     return "(func $x" + p + " (param i32) (result i32)" + p + " local.get 0" + p + " i32.const 1" + p + " i32.add)" + p;
 }
 function main(): i32 {

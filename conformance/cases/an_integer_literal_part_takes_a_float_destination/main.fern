@@ -1,0 +1,32 @@
+struct B[T] { v: T }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function fst[T](xs: T[]): T {
+  return xs[0];
+}
+
+function first[T](p: (T, i32)): T {
+  return p.0;
+}
+
+function unbox[T](b: B[T]): T {
+  return b.v;
+}
+
+function main(): void {
+  let a: f32 = fst([1, 2]);
+  print(a / 4.0);
+  let b: f64 = first((3, 2));
+  print(b / 2.0);
+  let c: f32 = unbox(B { v: 5 });
+  print(c / 2.0);
+  let d: f32 = fst([id(7), 2]);
+  print(d / 2.0);
+  let e: f32 = fst([[9, 2]][0]);
+  print(e / 2.0);
+  let f: f64 = fst([1.5, 2]);
+  print(f);
+}
