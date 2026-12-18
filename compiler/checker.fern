@@ -8698,11 +8698,11 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
               continue;
             }
             let es = struct_param_exprs(sig, sig.type_params[k], lit, s);
-            if (es.len() == 0 || !is_integer(ts.args[k]) && !(to_float && is_float(ts.args[k]))) {
+            if (es.len() == 0) {
               return false;
             }
             for pe in es {
-              if (!int_literal_tree(pe) && !(to_float && is_float(ts.args[k]) && float_literal_tree(pe))) {
+              if (!literal_yields(pe, ts.args[k], s, to_float)) {
                 return false;
               }
             }
@@ -8714,6 +8714,64 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
     }
   }
   return false;
+}
+
+// literal_yields is true when the literal e, at a type parameter of a struct
+// literal or a variant, can take the type to: a number literal tree at a
+// number type, or a generic struct literal or variant that yields to to.
+function literal_yields(e: ast.Expr, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  if (is_integer(to) || to_float && is_float(to)) {
+    return int_literal_tree(e) || to_float && is_float(to) && float_literal_tree(e);
+  }
+  return generic_lit_yields(e, check_expr(e, s), to, s, to_float);
+}
+
+// generic_lit_yields is true when e, a generic struct literal or variant
+// constructor call of the type from, yields to the type to.
+function generic_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  return struct_lit_yields(e, from, to, s, to_float) || variant_lit_yields(e, from, to, s, to_float);
+}
+
+// variant_lit_yields is struct_lit_yields for a variant constructor call: each
+// type argument of from that differs from to comes from a payload that yields
+// to the type argument of to.
+function variant_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let typeinfo.TypeUnion(fu) = from else {
+    return false;
+  };
+  let typeinfo.TypeUnion(tu) = to else {
+    return false;
+  };
+  if (c.type_args.len() > 0 || !lit_variant_ctor(c, s) || fu.name != tu.name || fu.args.len() != tu.args.len()) {
+    return false;
+  }
+  let vname = ctor_variant_name(c);
+  let yielded: boolean[] = [];
+  for _ in tu.args {
+    yielded = yielded.append(false);
+  }
+  for j in 0..c.args.len() {
+    let slot = ctor_payload_slot(s, tu.name, vname, j);
+    if (slot >= 0 && slot < tu.args.len() && typeinfo.spelling(fu.args[slot]) != typeinfo.spelling(tu.args[slot])) {
+      if (!literal_yields(c.args[j], tu.args[slot], s, to_float)) {
+        return false;
+      }
+      yielded = yielded.with(slot, true);
+    }
+  }
+  let differs = false;
+  for k in 0..tu.args.len() {
+    if (typeinfo.spelling(fu.args[k]) != typeinfo.spelling(tu.args[k])) {
+      if (!yielded[k]) {
+        return false;
+      }
+      differs = true;
+    }
+  }
+  return differs;
 }
 
 function check_index_expr(x: ast.ExprIndex, s: Scope): typeinfo.Type {
@@ -19809,6 +19867,7 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 // union_mix joins the enum elements of a as the branches of a value `if`
 // join, and reports each element that does not join with the elements before it.
 function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let anchor_expr = a.elements[0];
   for k in 1..a.elements.len() {
     let element = a.elements[k];
     let ty = check_expr(element, s);
@@ -19818,6 +19877,9 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
     let joined = join_result_types(anchor, ty);
     if (union_type(joined)) {
       anchor = joined;
+    } else if (generic_lit_yields(anchor_expr, anchor, ty, s, true)) {
+      anchor = ty;
+      anchor_expr = element;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
     }
@@ -20066,7 +20128,7 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
     }
   }
   if (nominal_args_clash(have, want, s.unions.unions)) {
-    return struct_lit_yields(e, have, want, s, true);
+    return generic_lit_yields(e, have, want, s, true);
   }
   return array_element_settles(e, want, s);
 }
@@ -58624,9 +58686,9 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
 }
 
 function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_expr: ast.Expr, first: typeinfo.Type, first_lit: i32, s: Scope): boolean {
-  return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !struct_lit_yields(e, t, first, s, true)
+  return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !generic_lit_yields(e, t, first, s, true)
     && (type_eq(t, first) || literal_gives_way(first_lit, t))
-    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first)
+    || generic_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first)
     || literal_array_yields(first_expr, e, t, s);
 }
 
