@@ -1260,14 +1260,15 @@ func checkTwice(t *testing.T, src string) error {
 
 // An assignment is a use of an open call local at the type of the value. The
 // literals of the value have their default types. An open call in the value
-// settles with the local (#20435).
+// settles with the local (#20435). A literal value does not settle the local,
+// and a later use can (#20659).
 func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 	for _, src := range []string{
 		`let o = of0(); o = of2([1]);`,
 		`let o = of0(); o = of2([1]); o = of2([2, 3]);`,
 		`let o = of0(); o = of2([1]); let m: Two[i32] = o;`,
 		`let o = of0(); o = of2([1.5]); let m: Two[f64] = o;`,
-		`let o = of0(); o = Two { v: [1] };`,
+		`let o = of0(); o = Two { v: [1] }; let m: Two[u8] = o;`,
 		`let o = of0(); o = idt(of2([1]));`,
 		`let o = of0(); if (true) { o = of2([1]); }`,
 		`let o = of0(); o = of0(); let m: Two[u8] = o;`,
@@ -1284,6 +1285,7 @@ func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 		{`let z: i64 = 4; let o = of0(); o = of2([1]); o = of2([z]);`, `variable "o": expected Two[i32], got Two[i64]`},
 		{`let k = 3; let o = of0(); o = of2([k]);`, "could not infer type parameter T for of0"},
 		{`let o = of0(); o = of0();`, "could not infer type parameter T for of0"},
+		{`let o = of0(); o = Two { v: [1] };`, "could not infer type parameter T for of0"},
 		{`let o = of0(); let p = of0(); p = o; o = of2([2]);`, "could not infer type parameter T for of0"},
 	} {
 		err := checkSource(t, openCallLocalDecls+"function main(): i32 { "+tc.src+" return 0; }")
@@ -1753,7 +1755,6 @@ func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 		`let x: i64 = 5; let m = Map { "a": none(), "b": Some(x) };`,
 		`let x: i64 = 5; let m = Map { empty(): 1, [x]: 2 };`,
 		`let x: i64 = 5; let m = Map { "a": empty(), "b": [x], "c": empty() };`,
-		`let m = Map { "a": none(), "b": Some(3) };`,
 	}
 	for _, src := range accepted {
 		if err := checkSource(t, decls+"function main(): i32 { "+src+" return m.len(); }"); err != nil {
@@ -1767,6 +1768,7 @@ func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 		{`let m = Map { "a": empty() };`, 1},
 		{`let m = Map { "a": empty(), "b": empty() };`, 2},
 		{`let m = Map { empty(): 1, empty(): 2 };`, 2},
+		{`let m = Map { "a": none(), "b": Some(3) };`, 1},
 	}
 	for _, c := range rejected {
 		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return m.len(); }")

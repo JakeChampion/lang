@@ -1,0 +1,32 @@
+// An array literal that holds an open call settles at the return type of
+// its function, as it settles at the written type of a let.
+function empty[T](): T[] {
+  return [];
+}
+
+function none[T](): Option[T] {
+  return None;
+}
+
+function grid(): i32[][] {
+  return [empty()];
+}
+
+function cube(): i32[][][] {
+  return [[empty()], [[1, 2]]];
+}
+
+function options(): Option[string][] {
+  return [none()];
+}
+
+function main(): void {
+  print(grid().len());
+  print(grid()[0].len());
+  print(cube()[1][0][1]);
+  let label = match (options()[0]) {
+    Some(s) => s,
+    None => "none",
+  };
+  print(label);
+}

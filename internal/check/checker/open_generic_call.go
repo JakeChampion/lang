@@ -783,7 +783,7 @@ func (c *checker) errInnermostOpenCall(call *ast.Call, inScope map[string]bool) 
 		_, nested := n.(*ast.FuncDecl)
 		return !nested
 	})
-	if c.failedExprs[inner] || c.anyFailed(inner.Args) {
+	if c.failedExprs[inner] || c.anyFailed(inner.Args) || c.typedJoinCalls[inner] {
 		return
 	}
 	fn := c.genericCallOf(inner)
@@ -1175,6 +1175,45 @@ func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type
 	return settled
 }
 
+// typedBesideOpen reports a join of the type result with an open value and
+// a value that has a type of its own, not a literal. types holds the type of
+// each value. A type is open when it names a type parameter of a call around
+// the join. The typed value settles the open values when result is not open.
+func (c *checker) typedBesideOpen(values []ast.Expr, types []ast.Type, result ast.Type) bool {
+	inScope := c.typeParamsInScope()
+	if _, names := paramTypeNotIn(result, inScope); result == nil || names || holdsOpenCallResult(result) {
+		return false
+	}
+	open, typed := false, false
+	for i, v := range values {
+		_, names := paramTypeNotIn(types[i], inScope)
+		switch {
+		case types[i] == nil:
+		case holdsOpenCallResult(types[i]) || names:
+			open = true
+		case c.typedJoinValue(v):
+			typed = true
+		}
+	}
+	return open && typed
+}
+
+// markTypedJoinCalls records each generic call of the open values of a
+// join that a typed value settles. errInnermostOpenCall gives them no E040.
+func (c *checker) markTypedJoinCalls(open openValues) {
+	if c.typedJoinCalls == nil {
+		c.typedJoinCalls = map[*ast.Call]bool{}
+	}
+	for _, call := range open.calls {
+		ast.Walk(call, func(n ast.Node) bool {
+			if x, ok := n.(*ast.Call); ok {
+				c.typedJoinCalls[x] = true
+			}
+			return true
+		})
+	}
+}
+
 // endOpenCallLocal gives the open call of decl its E040 now. Outside a let,
 // the default of a literal settles a join. But a literal does not settle a
 // type parameter, as for the call written in place.
@@ -1185,9 +1224,10 @@ func (c *checker) endOpenCallLocal(decl *ast.Var) {
 	oc.errUnbound(c)
 }
 
-// typedJoinValue reports a value of a join that has a type of its own: not a
-// literal tree, not an array literal of them, and not a call or a local that
-// left type parameters open.
+// typedJoinValue reports a value of a join that has a type of its own. Only
+// such a value settles an open value beside it. It is not an
+// untypedNumberValue, not an array literal with no typed element, and not a
+// call or a local that left type parameters open.
 func (c *checker) typedJoinValue(v ast.Expr) bool {
 	switch tail := joinTail(v).(type) {
 	case *ast.ArrayLit:
@@ -1201,5 +1241,61 @@ func (c *checker) typedJoinValue(v ast.Expr) bool {
 			return false
 		}
 	}
-	return !unsettledNumericShape(joinTail(v)) && !c.literalArg(joinTail(v))
+	return !c.untypedNumberValue(joinTail(v))
+}
+
+// untypedNumberValue reports a value with a number part that no type fixes:
+// a literal tree, or a tuple, array, variant or struct literal that holds one
+// at a type parameter of its type, as Some(1) (#20659).
+func (c *checker) untypedNumberValue(e ast.Expr) bool {
+	if unsettledNumericShape(e) || c.literalArg(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		return slices.ContainsFunc(x.Elems, c.untypedNumberValue)
+	case *ast.ArrayLit:
+		return len(x.Elems) > 0 && !slices.ContainsFunc(x.Elems, func(el ast.Expr) bool { return !c.untypedNumberValue(el) })
+	case *ast.Call:
+		if x.IsVariantCall {
+			return c.untypedVariantCall(x)
+		}
+	case *ast.StructLit:
+		return c.untypedStructLit(x)
+	}
+	return false
+}
+
+// untypedVariantCall reports a variant constructor call with an
+// untypedNumberValue payload at a type parameter of the enum.
+func (c *checker) untypedVariantCall(call *ast.Call) bool {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	vr, ok, _ := c.resolveVariant(id.Name, id.EnumName)
+	if !ok {
+		return false
+	}
+	for i, a := range call.Args {
+		if i < len(vr.payloads) && containsParamType(vr.payloads[i]) && c.untypedNumberValue(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// untypedStructLit reports a struct literal with an untypedNumberValue field
+// at a type parameter of the struct.
+func (c *checker) untypedStructLit(sl *ast.StructLit) bool {
+	sd, ok := c.info.Structs[sl.TypeName]
+	if !ok || sl.TypeArgsWritten || len(sd.TypeParams) == 0 {
+		return false
+	}
+	for _, f := range sl.Fields {
+		if ft := structFieldDeclType(sd, f.Name); ft != nil && containsParamType(ft) && c.untypedNumberValue(f.Value) {
+			return true
+		}
+	}
+	return false
 }

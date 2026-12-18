@@ -1,6 +1,7 @@
 // An assignment is a use of an open call local at the type of the value. The
 // literals of the value have their default types. An open call in the value
-// settles with the local.
+// settles with the local. A literal value, such as a struct literal of number
+// literals, does not settle the local, so `c` has a type argument (#20659).
 struct Two[T] {
   v: T[],
 }
@@ -25,7 +26,7 @@ function main(): i32 {
   b = of2([1.5, 2.5]);
   let fb: Two[f64] = b;
   print(fb.v[1]);
-  let c = of0();
+  let c = of0[i32]();
   c = Two { v: [1, 2, 3] };
   print(c.v.len());
   let d = of0();

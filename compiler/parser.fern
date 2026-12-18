@@ -15316,15 +15316,21 @@ function module_value_names(mod: Module): string[] {
 function tvar_respellings(vars: string[], written: boolean): string[] {
   let out: string[] = [];
   for v in vars {
-    if (!written) {
-      out = out.append(tvar_spelling(v));
-    } else if (looks_type_var(v)) {
-      out = out.append(slice_unchecked(v, 2, v.len()).to_owned());
+    if (written) {
+      out = out.append(written_type_var(v));
     } else {
-      out = out.append(v);
+      out = out.append(tvar_spelling(v));
     }
   }
   return out;
+}
+
+// written_type_var is the type variable v as the source writes it.
+pub function written_type_var(v: string): string {
+  if (looks_type_var(v)) {
+    return slice_unchecked(v, 2, v.len()).to_owned();
+  }
+  return v;
 }
 
 function add_tvars(acc: string[], vars: string[]): string[] {

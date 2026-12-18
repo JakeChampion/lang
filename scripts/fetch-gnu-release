@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# fetch-gnu-release PACKAGE VERSION — download PACKAGE-VERSION.tar.xz into the
+# current directory, and check it against scripts/gnu-release.sha256.
+#
+# ftp.gnu.org is the first host. If it fails, ftpmirror.gnu.org (which sends
+# the request to a near mirror) and mirrors.kernel.org are next. The pinned
+# digest makes the file from a mirror the same as the file from the origin.
+set -euo pipefail
+
+if [ $# -ne 2 ]; then
+  echo "usage: fetch-gnu-release PACKAGE VERSION" >&2
+  exit 2
+fi
+pkg=$1
+ver=$2
+file="$pkg-$ver.tar.xz"
+sums="$(cd "$(dirname "$0")" && pwd)/gnu-release.sha256"
+
+want=$(awk -v f="$file" '$1 !~ /^#/ && $2 == f { print $1 }' "$sums")
+if [ -z "$want" ]; then
+  echo "fetch-gnu-release: $file has no digest in $sums; add its row" >&2
+  exit 1
+fi
+
+digest() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+
+for base in https://ftp.gnu.org/gnu https://ftpmirror.gnu.org https://mirrors.kernel.org/gnu; do
+  url="$base/$pkg/$file"
+  rm -f "$file"
+  if ! curl -fsSL --connect-timeout 30 --max-time 600 --retry 2 --retry-all-errors -o "$file" "$url"; then
+    echo "fetch-gnu-release: $url failed; trying the next host" >&2
+    continue
+  fi
+  got=$(digest "$file")
+  if [ "$got" = "$want" ]; then
+    echo "fetch-gnu-release: $file from $base"
+    exit 0
+  fi
+  echo "fetch-gnu-release: $url has SHA-256 $got, not $want; trying the next host" >&2
+done
+rm -f "$file"
+echo "fetch-gnu-release: no host gave $file with the pinned digest" >&2
+exit 1

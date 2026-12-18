@@ -6138,6 +6138,9 @@ type checker struct {
 	// typedJoinLocals holds the open call locals that a join puts beside a
 	// typed value. The default of a literal part of that value settles them.
 	typedJoinLocals map[*ast.Var]bool
+	// typedJoinCalls holds each generic call of an open value that a typed
+	// value of a join settles, when a bad element of the join fails it.
+	typedJoinCalls map[*ast.Call]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -14258,6 +14261,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
 		var litLead ast.Type
+		var beside []int
 		for i, el := range n.Elems[1:] {
 			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
@@ -14302,19 +14306,35 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			inScope := c.typeParamsInScope()
 			if fitsOpen(t, elemT, inScope) {
 				if holdsPolymorphicNumeric(elemT) {
+					for j, et := range elemTypes[:i+1] {
+						if holdsPolymorphicNumeric(et) {
+							beside = append(beside, j)
+						}
+					}
 					elemT = t
 				}
 				continue
 			}
 			if fitsOpen(elemT, t, inScope) {
-				if !holdsPolymorphicNumeric(t) {
-					elemT = t
+				if holdsPolymorphicNumeric(t) {
+					beside = append(beside, i+1)
+					continue
 				}
+				elemT = t
+				// The literals beside the open value take the type of the typed value.
+				for _, j := range beside {
+					if unifyIfArms(elemT, elemTypes[j]) == nil {
+						c.errfCode(n.Elems[j].Pos(), "E034", "array element: expected %s, got %s", elemT, elemTypes[j])
+						invalid = true
+					}
+				}
+				beside = nil
 				continue
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 			invalid = true
 		}
+		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
@@ -14326,9 +14346,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			refused = c.litLocalsInFloatDest(n, elemTypes, floatDest)
 		}
 		if elemT == nil {
+			if invalid && typedJoin {
+				c.markTypedJoinCalls(joined)
+			}
 			return nil
 		}
 		if invalid && elemExpected != nil && settleable {
+			if typedJoin {
+				c.markTypedJoinCalls(joined)
+			}
 			if w, ok := elemT.(ast.NumberType); ok && !w.Polymorphic {
 				// The typed elements settle the literal locals, as they
 				// settle the literals.
@@ -15596,7 +15622,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isFloat(lt) && isFloat(rt) {
 						c.errfCode(n.P, "E009", "operator %q requires both operands to share a float type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
 					}
-					return ast.FloatType{}
+					return nil
 				}
 				c.settleNumeric(n.Left, common)
 				c.settleNumeric(n.Right, common)
@@ -15987,7 +16013,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A store of a typed value gives the open local its type.
 			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
 			lt, _ = s.lookup(id.Name)
-		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) {
+		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) && c.typedJoinValue(n.Value) {
 			// The literals of the value have their default types, as in a
 			// `let` with no type.
 			c.settleOpenEnumLocal(openCallTarget, settledLiteralParts(rt))
@@ -17698,22 +17724,56 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 }
 
 func unsettledNumericShape(e ast.Expr) bool {
+	return numericShapeKind(e) != shapeNone
+}
+
+const (
+	shapeNone = iota
+	shapeInt
+	shapeFloat
+	shapeMixed
+)
+
+// numericShapeKind classifies a number literal tree with no width. An
+// operator with an integer and a float literal operand is an error (E009),
+// so it is not a literal tree. An if expression can join the two kinds.
+func numericShapeKind(e ast.Expr) int {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return x.Width == 0 && !x.IsFloat
+		if x.Width == 0 && !x.IsFloat {
+			return shapeInt
+		}
 	case *ast.FloatLit:
-		return x.Width == 0
+		if x.Width == 0 {
+			return shapeFloat
+		}
 	case *ast.Unary:
-		return (x.Op == "-" || x.Op == "+") && unsettledNumericShape(x.Operand)
+		if x.Op == "-" || x.Op == "+" {
+			return numericShapeKind(x.Operand)
+		}
 	case *ast.Binary:
 		if x.IntWidth != 0 || x.FloatWidth != 0 || x.IsStringConcat {
-			return false
+			return shapeNone
 		}
-		return unsettledNumericShape(x.Left) && unsettledNumericShape(x.Right)
+		l, r := numericShapeKind(x.Left), numericShapeKind(x.Right)
+		if l == shapeNone || r == shapeNone || l != r && l != shapeMixed && r != shapeMixed {
+			return shapeNone
+		}
+		return max(l, r)
 	case *ast.IfExpr:
-		return x.Then != nil && x.Else != nil && unsettledNumericShape(x.Then) && unsettledNumericShape(x.Else)
+		if x.Then == nil || x.Else == nil {
+			return shapeNone
+		}
+		l, r := numericShapeKind(x.Then), numericShapeKind(x.Else)
+		if l == shapeNone || r == shapeNone {
+			return shapeNone
+		}
+		if l != r {
+			return shapeMixed
+		}
+		return l
 	}
-	return false
+	return shapeNone
 }
 
 func (c *checker) elemSettleable(have, want ast.Type) bool {

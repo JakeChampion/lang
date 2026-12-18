@@ -1,0 +1,10 @@
+main.fern:27:26: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:27:33: error[E034]: array element: expected El[M], got i32
+main.fern:28:30: error[E034]: array element: expected i32, got El[M]
+main.fern:28:30: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:29:25: error[E040]: could not infer type parameter M for maybe — supply it explicitly at the call site (e.g. maybe[i32](...)) or annotate the binding
+main.fern:29:32: error[E034]: array element: expected Option[M], got i32
+main.fern:30:34: error[E034]: array element: expected i32, got Option[M]
+main.fern:30:34: error[E040]: could not infer type parameter M for maybe — supply it explicitly at the call site (e.g. maybe[i32](...)) or annotate the binding
+main.fern:31:31: error[E034]: array element: expected Option[i32], got i32
+main.fern:32:35: error[E034]: array element: expected i32, got Option[i32]

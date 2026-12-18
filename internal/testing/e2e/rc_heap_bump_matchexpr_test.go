@@ -7,9 +7,10 @@ import (
 func matchExprBumpSrc(n string) string {
 	return `function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
-    let a: string = "hello there "; let b: string = "world friend ";
+    let b: string = "world friend ";
     let i: i32 = 0; let acc: i32 = 0;
     while (i < ` + n + `) {
+        let a: string = "hello there" + (i % 10).to_string();
         let s: string = match (i % 2) { 0 => a + b, _ => b + a };
         acc = acc + s.len();
         i = i + 1;

@@ -1,0 +1,34 @@
+// In an array argument of a generic call, the elements join. An element
+// that an open value and a typed value cannot share has the E034, and the
+// array has no type, so the call has no E038. The label of an open value
+// names the type parameters that it leaves open (#20639).
+struct El[M] {
+  tap: Option[M],
+  label: string,
+}
+
+function text[M](s: string): El[M] {
+  return El { tap: None, label: s };
+}
+
+function maybe[M](s: string): Option[M] {
+  return None;
+}
+
+function column[M](xs: El[M][]): El[M] {
+  return xs[0];
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function main(): void {
+  let arr = [column([text("a"), 5])];
+  let after = column([5, text("b")]);
+  let opt = first([maybe("c"), 5]);
+  let opt_after = first([5, maybe("d")]);
+  let typed = first([Some(1), 5]);
+  let typed_after = first([5, Some(1)]);
+  print(arr.len());
+}

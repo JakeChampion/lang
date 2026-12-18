@@ -16,8 +16,10 @@ const interpDriverMod = "import \"std/io\";\n" +
 	"    let src: string = \"\";\n" +
 	"    match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }\n" +
 	"    let mod: parser.Module = parser.parse_module(lexer.tokenize(src));\n" +
-	"    let (is_status, status) = interp.exit_status(interp.eval_module(mod));\n" +
+	"    let v = interp.eval_module(mod);\n" +
+	"    let (is_status, status) = interp.exit_status(v);\n" +
 	"    if (is_status) { return status; }\n" +
+	"    match (v) { interp.VErr(e) => { eprint(e.msg); }, _ => {} }\n" +
 	"    return 254;\n" +
 	"}\n"
 
@@ -366,6 +368,53 @@ func interpDriverFiles(t *testing.T) map[string]string {
 	return files
 }
 
+// interpErrorProgs stop the interpreter with an error value. The driver
+// prints its message, and the message holds msg. The checker gives each one a
+// diagnostic, but eval_module runs the module without the checker gate.
+var interpErrorProgs = []struct {
+	name string
+	src  string
+	msg  string
+}{
+	{"unbound-type-parameter-static-call", `trait Make { function make(): Self; }
+enum Msg { A, B }
+impl Make for Msg { function make(): Msg { return Msg.B; } }
+function pick[M: Make](): M { return M.make(); }
+function main(): i32 { let m = pick(); return 7; }`, "internal: the type parameter M of pick has no type argument at M.make()"},
+	{"unbound-type-parameter-static-call-in-lambda", `trait Make { function make(): Self; }
+enum Msg { A, B }
+impl Make for Msg { function make(): Msg { return Msg.B; } }
+function pick[M: Make](): M { let f = (): M => M.make(); return f(); }
+function main(): i32 { let m = pick(); return 7; }`, "internal: the type parameter M of pick has no type argument at M.make()"},
+	{"variant-constructor-static-call", `enum Shape { Dot, Box(i32) }
+function size[M](m: M): i32 { let s = Shape.Box(5); match (s) { Box(n) => { return n; }, Dot => { return 0; } } }
+function main(): i32 { return size(1); }`, ""},
+}
+
+// runInterpErrorProgs runs each program of interpErrorProgs with cmd. A
+// program with no msg must exit with its own status, 5.
+func runInterpErrorProgs(t *testing.T, cmd func() *exec.Cmd) {
+	for _, tc := range interpErrorProgs {
+		t.Run(tc.name, func(t *testing.T) {
+			c := cmd()
+			c.Stdin = bytes.NewReader([]byte(tc.src))
+			var stderr bytes.Buffer
+			c.Stderr = &stderr
+			_ = c.Run()
+			code := c.ProcessState.ExitCode()
+			if tc.msg == "" {
+				if code != 5 {
+					t.Errorf("interp(%q) exited %d, want 5; stderr: %s", tc.name, code, stderr.String())
+				}
+				return
+			}
+			if code != 254 || !bytes.Contains(stderr.Bytes(), []byte(tc.msg)) {
+				t.Errorf("interp(%q) exited %d with stderr %q, want 254 and %q", tc.name, code, stderr.String(), tc.msg)
+			}
+		})
+	}
+}
+
 func TestSelfHostInterpDriverX86_64(t *testing.T) {
 	gcc, runner, driverBin := buildModloadDriverX86(t)
 	files := interpDriverFiles(t)
@@ -390,6 +439,12 @@ func TestSelfHostInterpDriverX86_64(t *testing.T) {
 			}
 		})
 	}
+	runInterpErrorProgs(t, func() *exec.Cmd {
+		if len(runner) == 0 {
+			return exec.Command(interpBin)
+		}
+		return exec.Command(runner[0], append(runner[1:], interpBin)...)
+	})
 }
 
 func TestSelfHostInterpDriverArm64(t *testing.T) {
@@ -409,4 +464,5 @@ func TestSelfHostInterpDriverArm64(t *testing.T) {
 			}
 		})
 	}
+	runInterpErrorProgs(t, func() *exec.Cmd { return runArm64Bin(qemu, interpBin) })
 }

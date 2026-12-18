@@ -12,7 +12,8 @@ function main(): i32 {
     let acc: i32 = 0;
     let stem: string = "alpha";
     while (i < ` + n + `) {
-        let w: Wrap[string] = W([stem + "x", stem + "yy", stem + "zzz"]);
+        let d: string = (i % 10).to_string();
+        let w: Wrap[string] = W([stem + d, stem + "y" + d, stem + "zz" + d]);
         match (w) {
             W(xs) => { acc = acc + xs.len(); },
             Empty => {},

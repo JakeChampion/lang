@@ -1,0 +1,111 @@
+// A generic call that only its place settles takes the type arguments of
+// that place: an argument of a call with written type arguments, a let, a
+// parameter, a struct field, a tuple part, a payload, an array element and
+// a return value. In a generic body the place can name a type parameter of
+// the body. Each inner call calls a trait method of its type argument, so
+// each one makes a Msg.B (#20638).
+trait Make {
+  function make(): Self;
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+impl Make for Msg {
+  function make(): Msg {
+    return Msg.B;
+  }
+}
+
+struct El[M] {
+  tap: Option[M],
+  label: string,
+}
+
+struct Box {
+  e: El[Msg],
+}
+
+struct Pair[T] {
+  a: T,
+  n: i32,
+}
+
+function text[M: Make](s: string): El[M] {
+  return El { tap: Some(M.make()), label: s };
+}
+
+function column[M](xs: El[M][]): El[M] {
+  return xs[0];
+}
+
+function same(e: El[Msg]): El[Msg] {
+  return e;
+}
+
+function all(es: El[Msg][]): El[Msg] {
+  return es[0];
+}
+
+function first(p: Pair[El[Msg]]): El[Msg] {
+  return p.a;
+}
+
+function listed(): El[Msg][] {
+  return [text("listed")];
+}
+
+function written[T: Make](): El[T] {
+  return column[T]([text("written in a body")]);
+}
+
+function element[T: Make](): El[T] {
+  let xs: El[T][] = [text("element in a body")];
+  return xs[0];
+}
+
+function payload[T: Make](k: i32): El[T] {
+  let o: Option[El[T]] = if (k > 0) { Some(text("payload in a body")) } else { None };
+  let t: (El[T], i32) = (text("tuple in a body"), k);
+  let Some(x) = o else {
+    return t.0;
+  };
+  return x;
+}
+
+function show(e: El[Msg]): string {
+  let tap = match (e.tap) {
+    Some(Msg.A) => "A",
+    Some(Msg.B) => "B",
+    None => "none",
+  };
+  return tap + " " + e.label;
+}
+
+function main(): void {
+  print(show(column[Msg]([text("written")])));
+  let e: El[Msg] = column([text("let")]);
+  print(show(e));
+  print(show(same(text("parameter"))));
+  print(show(all([text("array parameter")])));
+  let b = Box { e: text("field") };
+  print(show(b.e));
+  let p: Pair[El[Msg]] = Pair { a: text("generic field"), n: 1 };
+  print(show(p.a));
+  print(show(first(Pair { a: text("generic field argument"), n: 2 })));
+  let t: (El[Msg], i32) = (text("tuple"), 2);
+  print(show(t.0));
+  let o: Option[El[Msg]] = Some(text("payload"));
+  if let Some(x) = o {
+    print(show(x));
+  }
+  let xs: El[Msg][] = [text("element")];
+  print(show(xs[0]));
+  print(show(listed()[0]));
+  print(show(written[Msg]()));
+  print(show(element[Msg]()));
+  print(show(payload[Msg](1)));
+  print(show(payload[Msg](0)));
+}

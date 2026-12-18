@@ -1,0 +1,44 @@
+// At a typed destination, an open value takes the destination element type
+// before the elements join. The first element is the anchor, and each
+// element that does not fit it has an E034. A typed element settles an open
+// value beside it, so a bad element leaves no E040 (#20651).
+function empty[T](): T[] {
+  return [];
+}
+
+function text[M](s: string): Option[M] {
+  return None;
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function anchored(): i32 {
+  let x: i32[][] = ["x", empty()];
+  return x.len();
+}
+
+function open_anchor(): i32 {
+  let x: i32[][] = [empty(), [true]];
+  return x.len();
+}
+
+function settled(): i32 {
+  let y = first([text("c"), Some(true), 5]);
+  return 0;
+}
+
+function closed(): i32 {
+  let y = first([None, 5]);
+  return 0;
+}
+
+function each(): i32 {
+  let y = first([text("c"), true, 5]);
+  return 0;
+}
+
+function main(): void {
+  print(anchored() + open_anchor() + settled() + closed() + each());
+}
