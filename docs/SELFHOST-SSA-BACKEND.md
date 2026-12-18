@@ -706,6 +706,9 @@ give it a register in a part of the function.
 - When one loop reads the value and other code reads it too, a copy at the
   end of the block before the loop loads it. The reads in the loop read the
   copy (`ssa.entry_homes`, #16418). This split does not allocate again.
+  When that block ends in a test that only its branch reads, the copy goes
+  before the test (`ssa.branch_tail`). The test and the branch then stay
+  one compare and jump.
 
 The entry split takes the loop where the copy ranks highest by the cost of
 the allocator. That rank is the weight of the reads it saves, squared, over
