@@ -5026,13 +5026,14 @@ pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.D
   }
   let links = links_of(f, p, idx);
   let vr = variant_reads(f, p, dom);
-  let carry = carried_pairs(f, p, idx, links, off, vr);
+  let local = local_pairs(f, p, idx, vr, off);
+  let carry = carried_pairs(f, p, idx, links, off, vr, local);
   let uses = p.analysis.uses;
   let pairs: ReusePairs[] = [];
   let keeps: Keeps[] = [];
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    let pr = reuse_pairs(f, p, idx, vr, b, off, carry);
+    let pr = if (off) { reuse_pairs(f, p, idx, vr, b, true, carry) } else { pairs_under(f, p, idx, vr, b, local[bi], carry) };
     keeps = keeps.append(block_keeps(f, p, idx, b, bi, pr, carry, links, uses));
     pairs = pairs.append(pr);
   }
@@ -5427,23 +5428,46 @@ function kept_fields(r: FieldReads, ins: ssa.SInst): i32 {
 
 struct Routes { targets: i32[], ways: i32[][], nulls: i32[][] }
 
-struct RouteGraph { at: i32[], claims: i32[][], dies: i32[][], reads: VariantReads }
+// `local` has the reuse pairs of each block with no carried token.
+struct RouteGraph { at: i32[], claims: i32[][], dies: i32[][], reads: VariantReads, local: ReusePairs[] }
 
-function route_graph(f: ssasem.Func, p: Plan, idx: i32[][], dying: Dying[], vr: VariantReads, carried: Carry): RouteGraph {
+function route_graph(f: ssasem.Func, p: Plan, idx: i32[][], dying: Dying[], vr: VariantReads, carried: Carry, local: ReusePairs[]): RouteGraph {
   let claims: i32[][] = [];
   let dies: i32[][] = [];
   for k in 0..f.graph.blocks.len() {
-    claims = claims.append(open_claims(f, p, idx, vr, f.graph.blocks[k], carried));
+    let b = f.graph.blocks[k];
+    claims = claims.append(open_claims(f, p, b, pairs_under(f, p, idx, vr, b, local[k], carried)));
     dies = dies.append(dying[k].values);
   }
-  return RouteGraph { at: vr.at, claims: claims, dies: dies, reads: vr };
+  return RouteGraph { at: vr.at, claims: claims, dies: dies, reads: vr, local: local };
 }
 
-// The slot counts of the constructions of b that no value dying in b and no
-// token of `carried` supplies. Another token has no use in a block that
-// supplies each of its constructions, so a route goes through such a block.
-function open_claims(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b: ssa.SBlock, carried: Carry): i32[] {
-  let own_pairs = reuse_pairs(f, p, idx, vr, b, false, carried);
+// The reuse pairs of each block with no carried token, or none when reuse is
+// off.
+function local_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, off: boolean): ReusePairs[] {
+  let out: ReusePairs[] = [];
+  if (off) {
+    return out;
+  }
+  for b in f.graph.blocks {
+    out = out.append(reuse_pairs(f, p, idx, vr, b, false, no_carry()));
+  }
+  return out;
+}
+
+// The reuse pairs of b under `carry`. Only a block that a carried token
+// builds into has pairs other than `local`.
+function pairs_under(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b: ssa.SBlock, local: ReusePairs, carry: Carry): ReusePairs {
+  if (util.index_of_i32(carry.to, b.id) < 0) {
+    return local;
+  }
+  return reuse_pairs(f, p, idx, vr, b, false, carry);
+}
+
+// The slot counts of the constructions of b that `own_pairs`, the reuse pairs
+// of b, do not supply. Another token has no use in a block that supplies each
+// of its constructions, so a route goes through such a block.
+function open_claims(f: ssasem.Func, p: Plan, b: ssa.SBlock, own_pairs: ReusePairs): i32[] {
   let out: i32[] = [];
   for pos in 0..b.insts.len() {
     let c = recipient_slots(f, p, b.insts[pos]);
@@ -5663,7 +5687,7 @@ function can_hold(b: ssa.SBlock): boolean {
   return ssa.successor_count(b.term) > 0;
 }
 
-function carried_pairs(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], off: boolean, vr: VariantReads): Carry {
+function carried_pairs(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], off: boolean, vr: VariantReads, local: ReusePairs[]): Carry {
   let c = no_carry();
   if (off) {
     return c;
@@ -5678,7 +5702,7 @@ function carried_pairs(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], off:
   // A token that the first round carried supplies its construction, so the
   // second round can take another token past that block.
   for round in 0..2 {
-    let g = route_graph(f, p, idx, dying, vr, c);
+    let g = route_graph(f, p, idx, dying, vr, c, local);
     let served = c.to.len();
     for bi in 0..dying.len() {
       let b = f.graph.blocks[bi];
@@ -5721,7 +5745,7 @@ function served_by(f: ssasem.Func, p: Plan, idx: i32[][], g: RouteGraph, own c: 
     let to = f.graph.blocks[g.at[r.targets[k]]];
     let at_build = best_claim_of(f, p, to, h.slots, d);
     if (util.index_of_i32(c.to, to.id) < 0 && util.index_of_i32(to.insts[at_build].args, d) < 0
-      && !served_in_block(f, p, idx, g.reads, to, at_build, h.slots)) {
+      && !served_in_block(f, p, to, g.local[g.at[r.targets[k]]], at_build, h.slots)) {
       targets = targets.append(to.id);
       builds = builds.append(at_build);
       c = with_null_edges(c, r.nulls[k], to.id, d);
@@ -5767,8 +5791,7 @@ function served_by(f: ssasem.Func, p: Plan, idx: i32[][], g: RouteGraph, own c: 
 
 // When values that die in the block already serve every construction of the
 // slot count from at on, a carried token would only take one's place.
-function served_in_block(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b: ssa.SBlock, at: i32, slots: i32): boolean {
-  let local = reuse_pairs(f, p, idx, vr, b, false, no_carry());
+function served_in_block(f: ssasem.Func, p: Plan, b: ssa.SBlock, local: ReusePairs, at: i32, slots: i32): boolean {
   for pos in at..b.insts.len() {
     let ins = b.insts[pos];
     if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI && recipient_slots(f, p, ins) == slots && local.builds[pos] < 0 && local.selfs[pos] < 0) {
