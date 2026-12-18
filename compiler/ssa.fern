@@ -11215,13 +11215,14 @@ pub function fold_sum_access(f: SFunc): Formed {
       }
     }
   }
-  let changed = false;
+  let copying = false;
   let nblocks: SBlock[] = [];
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     let ninsts: SInst[] = [];
-    for ins0 in blk.insts {
-      let ins = ins0;
+    let changed = false;
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
       let read = sum_read(ins, integer, uses);
       if (ins.kind_tag == LD_SUM && ins.str == "" && ins.imm == 0 || ins.kind_tag == ST_BYTE) {
         let zero = def_of(defs, ins.args[1]);
@@ -11253,13 +11254,26 @@ pub function fold_sum_access(f: SFunc): Formed {
         } else {
           ins = SInst { op: 0, ir_kind: 0, kind_tag: LD_SUM, result: ins.result, args: [a, b], imm: imm, str: read.str, counted: false };
         }
-        changed = true;
+        if (!changed) {
+          ninsts = insts_before(blk.insts, k);
+          changed = true;
+        }
       }
-      ninsts = ninsts.append(ins);
+      if (changed) {
+        ninsts = ninsts.append(ins);
+      }
     }
-    nblocks = nblocks.append(SBlock { ...blk, insts: ninsts });
+    if (changed && !copying) {
+      nblocks = blocks_before(f.blocks, bi);
+      copying = true;
+    }
+    if (changed) {
+      nblocks = nblocks.append(SBlock { ...blk, insts: ninsts });
+    } else if (copying) {
+      nblocks = nblocks.append(blk);
+    }
   }
-  if (!changed) {
+  if (!copying) {
     return Formed { f: f, repl: [] };
   }
   return Formed { f: SFunc { ...f, blocks: nblocks }, repl: identity_repl(f.nvals) };

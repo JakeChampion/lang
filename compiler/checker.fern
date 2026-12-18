@@ -5524,7 +5524,7 @@ function desugared_lambda(e: ast.Expr): boolean {
   return false;
 }
 
-function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinfo.Type, boolean) {
+function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: ArgWalk): (typeinfo.Type, boolean) {
   let (wn, wt) = written_type_bindings(sig, c, s);
   let wi = util.index_of_str(wn, sig.ret_type_name);
   if (wi >= 0) {
@@ -5534,7 +5534,6 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope): (typeinf
   let bound = false;
   let empty = rt;
   let has_empty = false;
-  let walk = walk_call_bindings(sig, c, s);
   let wi0 = util.index_of_str(walk.names, sig.ret_type_name);
   if (wi0 >= 0 && walk.tiers[wi0] == 0 && first_typed_binder_nested(sig, c, walk, s)) {
     return (walk.types[wi0], true);
@@ -6380,13 +6379,22 @@ function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, dest: typein
     let (bn, bt) = with_bindings(cn, ct, fnames, ftypes);
     return type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names());
   }
-  if (sig.all_type_params.len() > 0 && is_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
-    let (rtv, rtv_bound) = ret_typevar_arg_type(sig, c, s);
+  let generic = sig.all_type_params.len() > 0 && is_unknown(sig.ret_type) && sig.ret_type_name.len() > 0;
+  let inferred = type_contains_unknown(sig.ret_type) && sig.ret_type_name.len() > 0;
+  if (!generic && !inferred) {
+    return sig.ret_type;
+  }
+  let walk = walk_call_bindings(sig, c, s);
+  if (generic) {
+    let (rtv, rtv_bound) = ret_typevar_arg_type(sig, c, s, walk);
     if (rtv_bound && !mentions_foreign_type_variable(rtv, s)) {
       return rtv;
     }
   }
-  return inferred_sig_ret(sig, c, dest, s);
+  if (!inferred) {
+    return sig.ret_type;
+  }
+  return inferred_sig_ret(sig, c, dest, s, walk);
 }
 
 // float_dest_bindings gives each type parameter of sig that the destination
@@ -6504,35 +6512,34 @@ function with_bindings(bn: string[], bt: typeinfo.Type[], names: string[], types
   return (bn, bt);
 }
 
-function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (type_contains_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
-    if (holds_open_argument(c, s) && open_value_parts(ast.ExprCall(c), s).2) {
-      return held_call_ret(sig, c, dest, s);
-    }
-    let (cn, ct) = call_type_bindings(sig, c, s);
-    let bn = cn;
-    let bt = ct;
-    for tp in sig.type_params {
-      if (util.index_of_str(bn, tp) < 0) {
-        bn = bn.append(tp);
-        bt = bt.append(t_var(tp, true));
-      }
-    }
-    if (bn.len() > 0 && util.contains(sig.ret_type_name, "::")) {
-      let pty = projected_ret(sig.ret_type_name, bn, bt, s);
-      if (!type_contains_unknown(pty)) {
-        return pty;
-      }
-    }
-    if (bn.len() > 0) {
-      let gsubst = type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names());
-      if (!type_contains_unknown(gsubst)) {
-        return gsubst;
-      }
-    }
-    return open_sig_ret(sig, c, dest, s, cn, ct);
+// The result type of sig for the call c, whose return type holds an unknown
+// part. walk is the walk of the bindings of c.
+function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope, walk: ArgWalk): typeinfo.Type {
+  if (holds_open_argument(c, s) && open_value_parts(ast.ExprCall(c), s).2) {
+    return held_call_ret(sig, c, dest, s);
   }
-  return sig.ret_type;
+  let (cn, ct) = walked_type_bindings(walk, sig, c, s);
+  let bn = cn;
+  let bt = ct;
+  for tp in sig.type_params {
+    if (util.index_of_str(bn, tp) < 0) {
+      bn = bn.append(tp);
+      bt = bt.append(t_var(tp, true));
+    }
+  }
+  if (bn.len() > 0 && util.contains(sig.ret_type_name, "::")) {
+    let pty = projected_ret(sig.ret_type_name, bn, bt, s);
+    if (!type_contains_unknown(pty)) {
+      return pty;
+    }
+  }
+  if (bn.len() > 0) {
+    let gsubst = type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names());
+    if (!type_contains_unknown(gsubst)) {
+      return gsubst;
+    }
+  }
+  return open_sig_ret(sig, c, dest, s, cn, ct);
 }
 
 // held_call_ret is the result type of sig for the call c, an open value with
@@ -7018,7 +7025,11 @@ function arg_accepted(e: ast.Expr, want: typeinfo.Type, own: boolean, s: Scope):
 }
 
 function call_type_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
-  let (bn, bt) = call_bindings(sig, c, s);
+  return walked_type_bindings(walk_call_bindings(sig, c, s), sig, c, s);
+}
+
+function walked_type_bindings(w: ArgWalk, sig: FuncSig, c: ast.ExprCall, s: Scope): (string[], typeinfo.Type[]) {
+  let (bn, bt) = w.settled(sig, s);
   return (bn, call_literal_binding_types(sig, c, s, bn, bt));
 }
 

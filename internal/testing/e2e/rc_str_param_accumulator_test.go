@@ -22,10 +22,13 @@ const strParamReassignNoAppendSrc = `function f(a: string, s: string): i32 {
     return a.len();
 }
 function main(): i32 {
-    let base: string = "abcdefgh" + "ijklmnop";
     let t: i32 = 0;
     let i: i32 = 0;
-    while (i < 512) { t = t + f(base, "12345678"); i = i + 1; }
+    while (i < 512) {
+        let base: string = "abcdefgh" + "ijklmno" + (i % 10).to_string();
+        t = t + f(base, "1234567" + (i % 10).to_string());
+        i = i + 1;
+    }
     if (t != 512 * 16) { return 2; }
     return 0;
 }`
