@@ -18,8 +18,12 @@ type VCLStart func(args ...string) *exec.Cmd
 
 func CheckVCLProxyServesAndCaches(t *testing.T, startOrigin, startProxy VCLStart) {
 	t.Helper()
-	originPort := vclFreePort(t)
-	proxyPort := vclFreePort(t)
+	// Each child adopts a listener that the test holds, so no other process
+	// can take its port between the choice and the bind.
+	originLn := ListenInherited(t)
+	proxyLn := ListenInherited(t)
+	originPort := originLn.Port
+	proxyPort := proxyLn.Port
 
 	policy := fmt.Sprintf(`vcl 4.1;
 
@@ -57,21 +61,10 @@ sub vcl_deliver {
 		t.Fatalf("write policy: %v", err)
 	}
 
-	origin := startOrigin(fmt.Sprintf("%d", originPort))
-	originOut := vclCaptureOutput(origin)
-	if err := origin.Start(); err != nil {
-		t.Fatalf("start origin: %v", err)
-	}
-	defer func() { _ = origin.Process.Kill(); _ = origin.Wait() }()
-	vclWaitForPort(t, originPort, "origin", origin, originOut)
-
-	proxy := startProxy(policyPath, fmt.Sprintf("%d", proxyPort))
-	proxyOut := vclCaptureOutput(proxy)
-	if err := proxy.Start(); err != nil {
-		t.Fatalf("start proxy: %v", err)
-	}
-	defer func() { _ = proxy.Process.Kill(); _ = proxy.Wait() }()
-	vclWaitForPort(t, proxyPort, "proxy", proxy, proxyOut)
+	origin := vclStartOn(t, originLn, startOrigin(fmt.Sprintf("%d", originPort)), "origin")
+	defer vclStop(origin)
+	proxy := vclStartOn(t, proxyLn, startProxy(policyPath, fmt.Sprintf("%d", proxyPort)), "proxy")
+	defer vclStop(proxy)
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", proxyPort)
 
@@ -161,21 +154,28 @@ func vclCaptureOutput(cmd *exec.Cmd) *bytes.Buffer {
 	return out
 }
 
-func vclWaitForPort(t *testing.T, port int, what string, cmd *exec.Cmd, out *bytes.Buffer) {
+// vclStartOn starts cmd on the listener ln. A failed test logs the output of
+// cmd after vclStop has ended it.
+func vclStartOn(t *testing.T, ln *InheritedListener, cmd *exec.Cmd, what string) *exec.Cmd {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 200*time.Millisecond)
-		if err == nil {
-			c.Close()
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
+	out := vclCaptureOutput(cmd)
+	ln.Hand(cmd)
+	err := cmd.Start()
+	ln.Close()
+	if err != nil {
+		t.Fatalf("start %s: %v", what, err)
 	}
-	// The output is safe to read only after the process has ended.
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("%s output:\n%s", what, out.String())
+		}
+	})
+	return cmd
+}
+
+func vclStop(cmd *exec.Cmd) {
 	_ = cmd.Process.Kill()
-	state := cmd.Wait()
-	t.Fatalf("%s never came up on port %d (%v); its output:\n%s", what, port, state, out.String())
+	_ = cmd.Wait()
 }
 
 func vclGet(t *testing.T, url string) (string, http.Header) {
