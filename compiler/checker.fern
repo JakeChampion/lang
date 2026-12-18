@@ -5893,7 +5893,8 @@ function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 
 // direct_open_call is true when e is a generic call that leaves a type
 // parameter open and no argument of e holds an open call, or a method call on
-// such a call. A typed value of a join settles only such a call.
+// such a call that keeps it open. A typed value of a join settles only such a
+// call.
 function direct_open_call(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
@@ -5904,8 +5905,8 @@ function direct_open_call(e: ast.Expr, s: Scope): boolean {
     }
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    if let ast.ExprCall(_) = fa.obj {
-      return open_call(check_expr(fa.obj, s)) && direct_open_call(fa.obj, s);
+    if (!direct_open_call(fa.obj, s)) {
+      return false;
     }
   }
   return open_call_type(e, s).1;
@@ -20820,9 +20821,6 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
       return none;
     };
     return s.receiver_want(lsig, receiver);
-  }
-  if (is_unknown(dest)) {
-    return none;
   }
   let ast.ExprCall(_) = mfa.obj else {
     return none;
@@ -45217,7 +45215,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         ct = joined;
       }
       let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if (parser.is_value_block(c) && generic_call_value(e, s)) {
+      if (parser.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s)) {
         call = stamped_at_dest(call, ct, s);
       }
       if let typeinfo.TypeMap(wm) = joined {
@@ -45361,12 +45359,9 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    if let ast.ExprCall(_) = fa.obj {
-      let receiver = check_expr(fa.obj, s);
-      if (open_call(receiver)) {
-        let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, receiver, dest, s), s);
-        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
-      }
+    if (open_call_receiver(c, s)) {
+      let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
+      return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
   }
   if (!held_open_call_type(e, s).1) {
@@ -45384,8 +45379,18 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   return ast.ExprCall(ast.ExprCall { ...c, type_args: spelled });
 }
 
+// open_call_receiver is true when c is a method call on a generic call that
+// leaves a type parameter open.
+function open_call_receiver(c: ast.ExprCall, s: Scope): boolean {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return false;
+  };
+  return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1;
+}
+
 // generic_call_value is true when e, an element of e or a value that the
-// value block e gives is a call of a generic function with no type arguments.
+// value block e gives is a call of a generic function with no type arguments,
+// or a method call on an open call.
 function generic_call_value(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     for element in a.elements {
@@ -45408,6 +45413,9 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
       }
     }
     return false;
+  }
+  if (open_call_receiver(c, s)) {
+    return true;
   }
   let ast.ExprIdent(id) = c.callee else {
     return false;
@@ -48232,6 +48240,9 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return open_chain_type(c, fa, s, open_args_bind);
+  }
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
   };
@@ -48259,6 +48270,48 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
     return (none, false);
   }
   return (type_from_ref_subst(sig_ret_ref(sig), bn, bt, s.type_names()), true);
+}
+
+// open_chain_type is open_call_type for a method call on an open call, such as
+// `text("b").wide()`. No argument of the receiver can hold an open call.
+// The method must keep each type parameter of the receiver, and no argument
+// of c can bind one.
+function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, open_args_bind: boolean): (typeinfo.Type, boolean) {
+  let none = t_unknown("not an open call");
+  let (receiver, found) = open_call_type_with(fa.obj, s, open_args_bind);
+  if (!found || holds_open_argument(fa.obj, s)) {
+    return (none, false);
+  }
+  let Some(msig) = s.scoped_method(fa.field, nominal_name(receiver)) else {
+    return (none, false);
+  };
+  let vars = ref_type_vars(parser.parse_type_ref(msig.receiver_type), parser.type_str_vars(msig.receiver_type, []), s, []);
+  let ret = parser.parse_type_ref(msig.ret_type_name);
+  if (vars.len() == 0 || receiver_vars_from_args(c, msig, vars, s).0.len() > 0) {
+    return (none, false);
+  }
+  let open: typeinfo.Type[] = [];
+  for v in vars {
+    if (!type_ref_names_any(ret, [v])) {
+      return (none, false);
+    }
+    open = open.append(t_unbound(v));
+  }
+  return (type_from_ref_subst(ret, vars, open, s.type_names()), true);
+}
+
+// holds_open_argument is true when an argument of the call e is or holds a
+// generic call that leaves a type parameter open.
+function holds_open_argument(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  for arg in c.args {
+    if (open_call_type(arg, s).1 || holds_open_element(arg, s)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_open_marker is the type of open enum local k. It keeps the name of the

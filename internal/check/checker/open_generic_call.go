@@ -20,6 +20,9 @@ type openCall struct {
 	// stores holds the open calls that assignments give the local. Each one
 	// settles to the type of the local.
 	stores []*openCall
+	// chain holds the methods of a chain on the call, as in
+	// `text("b").wide()`. A settled type is the type of the chain.
+	chain []*ast.FuncType
 }
 
 // A heldArg is an open call in argument i of an open call. It settles when
@@ -239,13 +242,15 @@ func (c *checker) errUninferredParams(call *ast.Call, fn *ast.FuncDecl, sub map[
 	}
 }
 
-// beginOpenGenericCall ties the open call of decl's value to decl.
-func (c *checker) beginOpenGenericCall(decl *ast.Var) {
+// beginOpenGenericCall ties the open call of decl's value to decl. The
+// call is root, the root of the chain of methods chain.
+func (c *checker) beginOpenGenericCall(decl *ast.Var, root *ast.Call, chain []*ast.FuncType) {
 	oc := c.pendingOpenCall
 	c.pendingOpenCall = nil
-	if oc == nil || oc.call != decl.Init {
+	if oc == nil || oc.call != root {
 		return
 	}
+	oc.chain = chain
 	if c.openEnumLocals[decl] == nil {
 		oc.errUnbound(c)
 		return
@@ -271,13 +276,15 @@ func (c *checker) openCallTarget(target ast.Expr, open bool, s *scope) *ast.Var 
 }
 
 // holdStoredOpenCall ties an open call that a store gives to the open call
-// local decl to the open call of decl, as for the same call in a `let`.
-func (c *checker) holdStoredOpenCall(decl *ast.Var, value ast.Expr) {
+// local decl to the open call of decl, as for the same call in a `let`. The
+// call is root, the root of the chain of methods chain.
+func (c *checker) holdStoredOpenCall(decl *ast.Var, root *ast.Call, chain []*ast.FuncType) {
 	oc := c.pendingOpenCall
 	c.pendingOpenCall = nil
-	if oc == nil || oc.call != value {
+	if oc == nil || oc.call != root {
 		return
 	}
+	oc.chain = chain
 	if own := c.openGenericCalls[decl]; own != nil {
 		own.stores = append(own.stores, oc)
 	} else if c.holdsOpenEnum(decl.Type) {
@@ -324,6 +331,7 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	for _, st := range oc.stores {
 		st.settle(c, filled)
 	}
+	filled = chainReceiver(oc.chain, filled)
 	tpSet := make(map[string]bool, len(oc.fn.TypeParams))
 	sub := make(map[string]ast.Type, len(oc.sub))
 	for _, tp := range oc.fn.TypeParams {
@@ -350,6 +358,11 @@ func (oc *openCall) settle(c *checker, filled ast.Type) bool {
 	}
 	c.checkTypeArgBounds(oc.fn, args, sub, tpSet, oc.call.P)
 	oc.call.TypeArgs = args
+	if len(oc.chain) > 0 {
+		// The methods of the chain took no type arguments from the open
+		// receiver. The next check gives them.
+		c.info.recheckOpenLocals = true
+	}
 	c.followLitArgs(oc.call, oc.fn, false, sub)
 	for _, h := range oc.held {
 		h.oc.settle(c, substituteType(oc.ft.Params[h.i], sub))
@@ -544,9 +557,8 @@ func bindOpenParams(pattern, got ast.Type, tpSet map[string]bool, sub map[string
 
 // receiverExpected gives the type that a call in receiver position must
 // have: the result type of the method binds the type parameters of its
-// receiver from expected. Where expected names a type parameter of the call
-// that it is an argument of, the arguments of the method bind them. It is
-// nil when they do not all bind.
+// receiver from expected. Where expected does not bind them all, the
+// arguments of the method bind them. It is nil when they do not all bind.
 func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected ast.Type, s *scope) ast.Type {
 	if _, ok := fa.Target.(*ast.Call); !ok {
 		return nil
@@ -581,7 +593,7 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 			return want
 		}
 	}
-	if open == "" || expected == nil {
+	if open == "" {
 		return nil
 	}
 	fromArgs := map[string]ast.Type{}
@@ -937,9 +949,118 @@ type openValues struct {
 	held   []*ast.Var
 }
 
+// An openChain is a chain of method calls on a generic call, such as
+// `text("b").wide()`. Each method keeps the type parameters of its receiver
+// in its result, and no argument binds them. So the chain leaves open what
+// the call at its root leaves open. fts holds the methods, outermost first.
+type openChain struct {
+	root *ast.Call
+	fts  []*ast.FuncType
+}
+
+// openChainOf gives the open chain that call is. It is false when call is
+// not a method call on a generic call, when a method of it does not keep
+// the type parameters of its receiver, or when an argument of the root holds
+// an open call.
+func (c *checker) openChainOf(call *ast.Call, s *scope) (openChain, bool) {
+	var ch openChain
+	for {
+		fa, isMethod := call.Callee.(*ast.FieldAccess)
+		if !isMethod {
+			ch.root = call
+			return ch, len(ch.fts) > 0 && !c.holdsOpenArg(call, s)
+		}
+		recv, ok := fa.Target.(*ast.Call)
+		if !ok {
+			return ch, false
+		}
+		name := c.callNominal(recv, false, s)
+		ft := c.info.FuncSigs[c.info.Methods[name+"."+fa.Field]]
+		if name == "" || ft == nil || len(ft.Params) != len(call.Args)+1 || !c.keepsReceiverParams(ft, call.Args, s) {
+			return ch, false
+		}
+		ch.fts = append(ch.fts, ft)
+		call = recv
+	}
+}
+
+// holdsOpenArg reports an argument of call that holds a generic call that
+// leaves a type parameter open.
+func (c *checker) holdsOpenArg(call *ast.Call, s *scope) bool {
+	found := false
+	for _, a := range call.Args {
+		ast.Walk(a, func(n ast.Node) bool {
+			if x, ok := n.(*ast.Call); ok && c.leavesTypeParamOpen(x, s) {
+				found = true
+			}
+			_, nested := n.(*ast.Lambda)
+			return !found && !nested
+		})
+	}
+	return found
+}
+
+// keepsReceiverParams reports a method ft whose result names each type
+// parameter of its receiver, and whose arguments args bind none of them.
+func (c *checker) keepsReceiverParams(ft *ast.FuncType, args []ast.Expr, s *scope) bool {
+	_, recvArgs, ok := nominalParts(ft.Params[0])
+	if !ok || len(recvArgs) == 0 {
+		return false
+	}
+	tpSet := map[string]bool{}
+	for _, a := range recvArgs {
+		p, ok := a.(ast.ParamType)
+		if !ok || !typeMentionsParam(ft.Result, p.Name) {
+			return false
+		}
+		tpSet[p.Name] = true
+	}
+	for i, a := range args {
+		if typeMentionsAny(ft.Params[i+1], tpSet) && c.bindsTypeParam(a, s) {
+			return false
+		}
+	}
+	return true
+}
+
+// chainReceiver gives the type of the root receiver of a chain of the
+// methods fts whose result has the type filled. It is nil when filled does
+// not give each type parameter of a receiver.
+func chainReceiver(fts []*ast.FuncType, filled ast.Type) ast.Type {
+	for _, ft := range fts {
+		_, recvArgs, _ := nominalParts(ft.Params[0])
+		tpSet := map[string]bool{}
+		for _, a := range recvArgs {
+			tpSet[a.(ast.ParamType).Name] = true
+		}
+		sub := map[string]ast.Type{}
+		bindOpenParams(ft.Result, filled, tpSet, sub)
+		if len(sub) != len(tpSet) {
+			return nil
+		}
+		filled = substituteType(ft.Params[0], sub)
+	}
+	return filled
+}
+
+// openValueCall gives the call that leaves type parameters open in the value
+// e: e itself, or the root of an open chain. A named chain acts as the same
+// chain in place (#20368).
+func (c *checker) openValueCall(e ast.Expr, s *scope) (*ast.Call, []*ast.FuncType) {
+	call, ok := e.(*ast.Call)
+	if !ok {
+		return nil, nil
+	}
+	if ch, ok := c.openChainOf(call, s); ok {
+		return ch.root, ch.fts
+	}
+	return call, nil
+}
+
 // openJoin finds the open values of a join, such as an array literal or an
-// if. Each call that is a value can leave type parameters open. A typed value
-// beside an open value settles it (#20351).
+// if. Each call that is a value can leave type parameters open, and so can a
+// method chain on such a call. A typed value beside an open value settles it
+// (#20351).
 func (c *checker) openJoin(values []ast.Expr, s *scope) openValues {
 	var open openValues
 	for _, v := range values {
@@ -948,7 +1069,14 @@ func (c *checker) openJoin(values []ast.Expr, s *scope) openValues {
 			if c.joinCalls == nil {
 				c.joinCalls = map[*ast.Call]*openCall{}
 			}
-			c.joinCalls[x] = nil
+			root, chain := c.openValueCall(x, s)
+			if chain != nil {
+				if c.joinChains == nil {
+					c.joinChains = map[*ast.Call]openChain{}
+				}
+				c.joinChains[x] = openChain{root: root, fts: chain}
+			}
+			c.joinCalls[root] = nil
 			open.calls = append(open.calls, x)
 		case *ast.Ident:
 			if decl := s.lookupVarDecl(x.Name); decl != nil && c.openGenericCalls[decl] != nil {
@@ -965,6 +1093,15 @@ func (c *checker) openJoin(values []ast.Expr, s *scope) openValues {
 		}
 	}
 	return open
+}
+
+// joinRoot gives the call that leaves type parameters open in call, a value
+// of a join: the root of its open chain, or call itself.
+func (c *checker) joinRoot(call *ast.Call) *ast.Call {
+	if ch, ok := c.joinChains[call]; ok {
+		return ch.root
+	}
+	return call
 }
 
 // defaultJoinedFloatParts gives each float part of the let n its default when
@@ -1021,11 +1158,15 @@ func (c *checker) settleJoin(open openValues, values []ast.Expr, result ast.Type
 	}
 	settled := true
 	for _, call := range open.calls {
-		oc := c.joinCalls[call]
-		delete(c.joinCalls, call)
+		root := c.joinRoot(call)
+		chain := c.joinChains[call].fts
+		delete(c.joinChains, call)
+		oc := c.joinCalls[root]
+		delete(c.joinCalls, root)
 		if oc == nil {
 			continue
 		}
+		oc.chain = chain
 		if !typed {
 			oc.errUnbound(c)
 			settled = false
@@ -1060,7 +1201,7 @@ func (c *checker) typedJoinValue(v ast.Expr) bool {
 	case *ast.ArrayLit:
 		return slices.ContainsFunc(tail.Elems, c.typedJoinValue)
 	case *ast.Call:
-		if c.joinCalls[tail] != nil {
+		if c.joinCalls[c.joinRoot(tail)] != nil {
 			return false
 		}
 	case *ast.Ident:

@@ -6127,7 +6127,9 @@ type checker struct {
 	openGenericCalls map[*ast.Var]*openCall
 	// joinCalls holds the calls that a value of a join can leave open, and
 	// the open call of each one that does.
-	joinCalls  map[*ast.Call]*openCall
+	joinCalls map[*ast.Call]*openCall
+	// joinChains holds each value of a join that is an open chain.
+	joinChains map[*ast.Call]openChain
 	joinLocals map[*ast.Ident]bool
 	// typedJoinLocals holds the open call locals that a join puts beside a
 	// typed value. The default of a literal part of that value settles them.
@@ -11106,8 +11108,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		stampLambdaResult(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
 		c.expectedType = n.Type
-		if call, ok := n.Init.(*ast.Call); ok && unannotated {
-			c.openCallLet = call
+		var openRoot *ast.Call
+		var openChain []*ast.FuncType
+		if unannotated {
+			openRoot, openChain = c.openValueCall(n.Init, s)
+			c.openCallLet = openRoot
 		}
 		if sl, ok := n.Init.(*ast.StructLit); ok && unannotated && !n.WasAnnotated {
 			c.openStructLet = sl
@@ -11200,7 +11205,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if unannotated {
 			c.beginOpenEnumLocal(n, s)
-			c.beginOpenGenericCall(n)
+			c.beginOpenGenericCall(n, openRoot, openChain)
 		}
 	case *ast.Destructure:
 		if n.Header {
@@ -15914,8 +15919,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		openCallTarget := c.openCallTarget(n.Target, openTarget, s)
 		prevLet, prevStructLet := c.openCallLet, c.openStructLet
-		if call, ok := n.Value.(*ast.Call); ok && openCallTarget != nil {
-			c.openCallLet = call
+		var openRoot *ast.Call
+		var openChain []*ast.FuncType
+		if openCallTarget != nil {
+			openRoot, openChain = c.openValueCall(n.Value, s)
+			c.openCallLet = openRoot
 		}
 		// A later use of an open local gives the stored struct literal the
 		// type arguments that its fields leave open.
@@ -15926,7 +15934,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		rt := c.checkExpr(n.Value, s)
 		c.openCallLet, c.openStructLet = prevLet, prevStructLet
 		if openCallTarget != nil {
-			c.holdStoredOpenCall(openCallTarget, n.Value)
+			c.holdStoredOpenCall(openCallTarget, openRoot, openChain)
 		}
 		if st, ok := rt.(ast.StructType); ok && storedLit != nil && openTarget && c.holdsOpenEnum(rt) {
 			c.holdStoredOpenLit(s.lookupVarDecl(n.Target.(*ast.Ident).Name), storedLit, st)
