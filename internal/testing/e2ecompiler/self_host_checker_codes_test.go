@@ -326,6 +326,9 @@ var exitResolutionCases = []struct {
 
 // openBesideBadPrelude holds the functions of the #20651, #20655, #20659 and
 // #20672 cases.
+// boxOpenPrelude holds the functions of the #20677 to #20681 cases.
+const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\n"
+
 const openBesideBadPrelude = "function empty[T](): T[] { return []; }\nfunction text[M](s: string): Option[M] { return None; }\nfunction first[M](xs: Option[M][]): Option[M] { return xs[0]; }\n"
 
 func TestSelfHostCheckerCodesX86_64(t *testing.T) {
@@ -1046,6 +1049,8 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"typed-element-settles-a-wide-payload-in-a-generic-argument", openBesideBadPrelude + "function main(): i32 { let y = first([Some(300), Some(1 as u8)]); return 0; }\n", []string{"E047"}},
 		{"typed-element-settles-a-wide-payload-before-it-in-a-generic-argument", openBesideBadPrelude + "function main(): i32 { let y = first([Some(1 as u8), Some(-1)]); return 0; }\n", []string{"E047"}},
 		{"type-argument-settles-a-wide-payload-in-an-argument", openBesideBadPrelude + "function main(): i32 { let y = first[u8]([Some(300)]); return 0; }\n", []string{"E047"}},
+		{"struct-literal-with-a-bad-field-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), Box { v: true + 1 }]; return 0; }\n", []string{"E009", "E040"}},
+		{"struct-literal-with-a-bad-field-has-no-type", boxOpenPrelude + "function main(): i32 { let d: boolean = Box { v: 1 + 2.5 }; return 0; }\n", []string{"E009"}},
 		{"array-two-instantiations-locals", "struct Box[T] { v: T }\nfunction main(): i32 { let a: Box[i32] = Box { v: 1 }; let b: Box[string] = Box { v: \"s\" }; let xs = [a, b]; return 0; }\n", []string{"E034"}},
 		{"array-instantiation-literal-gives-way-to-float", "struct Box[T] { v: T }\nfunction main(): i32 { let xs = [Box { v: 1.5 }, Box { v: 2 }]; let ys = [Box { v: 2 }, Box { v: 1.5 }]; return 0; }\n", nil},
 		{"nested-generic-struct-literal-clash", "struct Box[T] { v: T }\nstruct Two[T] { b: Box[T], c: T }\nfunction main(): i32 { let o = Two { b: Box { v: 1 }, c: \"x\" }; return 0; }\n", []string{"E043"}},

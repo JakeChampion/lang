@@ -8051,6 +8051,27 @@ function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typ
   return "";
 }
 
+// lit_fault_unbound is true when a field value of the literal sl has no type
+// for a fault, and the fields leave a type parameter unbound. The literal
+// then has no type.
+function lit_fault_unbound(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], vts: typeinfo.Type[], s: Scope): boolean {
+  let fault = false;
+  for vt in vts {
+    if let typeinfo.TypeUnknown(_) = vt {
+      fault = true;
+    }
+  }
+  if (!fault) {
+    return false;
+  }
+  for i in 0..args.len() {
+    if (unbound_enum_argument(args[i]) && !lit_open_param(sl, ssig, args, i, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function lit_field_clash(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], vts: typeinfo.Type[], s: Scope): Option[i32] {
   for i in 0..sl.field_names.len() {
     let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
@@ -8797,6 +8818,9 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Sc
   }
   if (lit_field_clash(sl, ssig, largs, vts, s).is_some()) {
     return t_unknown("struct " + sl.type_name + " fields disagree on a type argument");
+  }
+  if (lit_fault_unbound(sl, ssig, largs, vts, s)) {
+    return t_unknown("struct " + sl.type_name + " has a field with no type and a type argument nothing binds");
   }
   return typeinfo.TypeStruct(typeinfo.TypeStruct { name: sl.type_name, args: largs });
 }
@@ -10575,6 +10599,21 @@ function name_with_args_label(name: string, args: typeinfo.Type[]): string {
   return out + "]";
 }
 
+// no_payload_pins is true for the type arguments args of a constructor call
+// whose payloads give no type argument, and a payload has no type for a
+// fault. The label of its type is the bare enum, as for `None`.
+function no_payload_pins(args: typeinfo.Type[]): boolean {
+  let fault = false;
+  for a in args {
+    if let typeinfo.TypeUnknown(_) = a {
+      fault = true;
+    } else if (!unbound_enum_argument(a)) {
+      return false;
+    }
+  }
+  return fault;
+}
+
 // part_label is the label of a part of a type. An open part is `_`.
 function part_label(t: typeinfo.Type): string {
   if (is_unknown(t)) {
@@ -10622,6 +10661,9 @@ pub function type_label(t: typeinfo.Type): string {
       return "Map[" + part_label(m.key) + ", " + part_label(m.value) + "]";
     },
     typeinfo.TypeUnion(u) => {
+      if (no_payload_pins(u.args)) {
+        return u.name;
+      }
       return name_with_args_label(u.name, u.args);
     },
     typeinfo.TypeDyn(d) => {

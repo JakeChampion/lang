@@ -1,0 +1,29 @@
+// A field value with a type error has no type. Thus a generic struct
+// literal has no type when only that field can give its type argument. It
+// does not settle an open call beside it. It has no E003 of its own. A
+// constructor call whose payloads give no type argument has the bare enum
+// type, as `Option` (#20677).
+struct Box[T] {
+  v: T,
+}
+
+function mk[T](): T {
+  return mk();
+}
+
+function boxed[T](): Box[T] {
+  return boxed();
+}
+
+function firstb[T](xs: Box[T][]): Box[T] {
+  return xs[0];
+}
+
+function main(): void {
+  let a = [mk(), Box { v: true + 1 }];
+  let b = [mk(), Box { v: 1 + 2.5 }];
+  let c = firstb([boxed(), Box { v: true + 1 }]);
+  let d: boolean = Box { v: true + 1 };
+  let e: i32 = Some(1 + 2.5);
+  let f: i32 = Err(true + 1);
+}
