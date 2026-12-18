@@ -52026,10 +52026,11 @@ function gcall_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   return None;
 }
 
-// gcall_view is the call c of a method of a generic struct or enum with the
-// receiver as its last argument, such as `get(b)` for `b.get()`, so that the
-// receiver binds the type parameters of the method as an argument does. It
-// is c for any other call, and for a call that is already such a view.
+// gcall_view is the call c of a method of an array or a generic struct or
+// enum with the receiver as its last argument, such as `get(b)` for
+// `b.get()`, so that the receiver binds the type parameters of the method as
+// an argument does. It is c for any other call, and for a call that is
+// already such a view.
 function gcall_view(c: ast.ExprCall, s: Scope): ast.ExprCall {
   let ast.ExprFieldAccess(fa) = c.callee else {
     return c;
@@ -52043,11 +52044,15 @@ function gcall_view(c: ast.ExprCall, s: Scope): ast.ExprCall {
   return ast.ExprCall { ...c, args: c.args.append(fa.obj) };
 }
 
-// gcall_method is the method that fa names on a generic struct or enum.
+// gcall_method is the method that fa names on an array or on a generic
+// struct or enum.
 function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   let t = lit_place_type(fa.obj, s);
   if (is_unknown(t)) {
     t = check_expr(fa.obj, s);
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return array_method_sig(s, fa.field, a.view);
   }
   let (name, _) = lit_struct_of(t);
   if (name.len() == 0) {

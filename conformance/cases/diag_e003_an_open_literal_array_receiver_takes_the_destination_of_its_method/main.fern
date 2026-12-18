@@ -1,0 +1,11 @@
+// The method result settles the receiver at its first typed use. A later
+// use of a different type is an error.
+import "std/array";
+
+function main(): void {
+  let a = [5, 3];
+  let t: usize = a.sum();
+  let u: u8 = a[0];
+  print(t);
+  print(u);
+}
