@@ -1,0 +1,29 @@
+// A generic enum with a Some variant is not visible from std/string, so a
+// bare Some there is still the variant of Option.
+import "std/string";
+
+enum Held[T] { Some(T), Nothing }
+
+function main(): i32 {
+  let h: Held[i32] = Held.Some(1);
+  if let Held.Some(v) = h {
+    print(v);
+  }
+  match (string.index_of("abc", "b")) {
+    Some(i) => {
+      print(i);
+    },
+    None => {
+      print(-1);
+    }
+  }
+  match (string.strip_prefix("xyz", "x")) {
+    Some(rest) => {
+      print(rest);
+    },
+    None => {
+      print("none");
+    }
+  }
+  return 0;
+}

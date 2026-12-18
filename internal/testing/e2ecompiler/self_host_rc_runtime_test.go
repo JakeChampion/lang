@@ -42,6 +42,9 @@ func TestSelfHostRcRuntimeArm64(t *testing.T) {
 const (
 	rcAliasUpdateSrc = "@noinline\nfunction mk(n: i32): i32[] { return [n, n + 1]; }\n@noinline\nfunction first(a: i32[]): i32 { return a[0]; }\n" +
 		"function main(): i32 { let xs: i32[] = mk(1); let ys = xs; xs = xs.with(0, 5); return first(ys) + xs[0] + __rc_underflow_count(); }"
+	rcFieldAliasSrc = "@noinline\nfunction mk(n: i32): i32[] { return [n, n + 1]; }\n@noinline\nfunction first(a: i32[]): i32 { return a[0]; }\n" +
+		"struct H { items: i32[] }\n@noinline\nfunction keep(own h: H): H { return h; }\n" +
+		"function main(): i32 { let h: H = H { items: mk(1) }; let y = h.items; let k = keep(h); return first(y) + k.items[1] + __rc_underflow_count(); }"
 	rcReassignUpdateSrc = "@noinline\nfunction mk(n: i32): i32[] { return [n, n + 1]; }\n@noinline\nfunction first(a: i32[]): i32 { return a[0]; }\n" +
 		"function main(): i32 { let xs: i32[] = mk(1); let ys: i32[] = mk(3); ys = xs; xs = xs.with(0, 5); return first(ys) + xs[0] + __rc_underflow_count(); }"
 )
@@ -94,9 +97,24 @@ func TestSelfHostRcAliasIncX86_64(t *testing.T) {
 	})
 
 	t.Run("emits-retain-at-field-alias", func(t *testing.T) {
-		asm := cli.emit(t, "x86-64-linux", "struct H { items: i32[] } function main(): i32 { let h: H = H { items: [1, 2] }; let y = h.items; return y[0]; }")
+		asm := cli.emit(t, "x86-64-linux", rcFieldAliasSrc)
 		if rcIncSites(asm) == 0 {
-			t.Errorf("expected a retain (__fern_rc_inc) at the struct-field array alias; not found in emitted asm")
+			t.Errorf("expected a retain (__fern_rc_inc) at the struct-field array alias that outlives its struct; not found in emitted asm")
+		}
+		stderr, code := hevRun(t, cli.runner, buildBin(t, cli.gcc, t.TempDir(), "field", cli.emit(t, "x86-64-linux", rcFieldAliasSrc, "FERN_LEAKCHECK=1")))
+		if code != 3 {
+			t.Errorf("leakcheck build exited %d, want 3", code)
+		}
+		allocs, frees, live := parseLeakcheck(t, "emits-retain-at-field-alias", stderr)
+		if allocs == 0 || allocs != frees || live != 0 {
+			t.Errorf("allocs=%d frees=%d live_bytes=%d, want allocs == frees and live_bytes 0", allocs, frees, live)
+		}
+	})
+
+	t.Run("elides-retain-at-static-field-alias", func(t *testing.T) {
+		asm := cli.emit(t, "x86-64-linux", "struct H { items: i32[] } function main(): i32 { let h: H = H { items: [1, 2] }; let y = h.items; return y[0]; }")
+		if rcIncSites(asm) > 0 {
+			t.Errorf("expected NO retain at a field alias of a static struct (a read of a static box borrows); found __fern_rc_inc in emitted asm")
 		}
 	})
 }
@@ -312,9 +330,26 @@ func TestSelfHostRcConstructX86_64(t *testing.T) {
 		})
 	}
 	t.Run("emits-retain-at-field-init", func(t *testing.T) {
-		asm := cli.emit(t, "x86-64-linux", "struct H { items: i32[] } function main(): i32 { let xs: i32[] = [1, 2]; let h: H = H { items: xs }; return h.items[0] + xs[1]; }")
+		const src = "@noinline\nfunction mk(n: i32): i32[] { return [n, n + 1]; }\nstruct H { items: i32[] }\n@noinline\nfunction keep(own h: H): H { return h; }\n" +
+			"function main(): i32 { let xs: i32[] = mk(1); let k = keep(H { items: xs }); return k.items[0] + xs[1] + __rc_underflow_count(); }"
+		asm := cli.emit(t, "x86-64-linux", src)
 		if rcIncSites(asm) == 0 {
-			t.Errorf("expected a retain (__fern_rc_inc) at the struct field init of an aliased local")
+			t.Errorf("expected a retain (__fern_rc_inc) at the field init of a local that outlives its struct")
+		}
+		stderr, code := hevRun(t, cli.runner, buildBin(t, cli.gcc, t.TempDir(), "field-init", cli.emit(t, "x86-64-linux", src, "FERN_LEAKCHECK=1")))
+		if code != 3 {
+			t.Errorf("leakcheck build exited %d, want 3", code)
+		}
+		allocs, frees, live := parseLeakcheck(t, "emits-retain-at-field-init", stderr)
+		if allocs == 0 || allocs != frees || live != 0 {
+			t.Errorf("allocs=%d frees=%d live_bytes=%d, want allocs == frees and live_bytes 0", allocs, frees, live)
+		}
+	})
+
+	t.Run("elides-retain-at-static-field-init", func(t *testing.T) {
+		asm := cli.emit(t, "x86-64-linux", "struct H { items: i32[] } function main(): i32 { let xs: i32[] = [1, 2]; let h: H = H { items: xs }; return h.items[0] + xs[1]; }")
+		if rcIncSites(asm) > 0 {
+			t.Errorf("expected NO retain at the field init of a static array (a read of a static box borrows); found __fern_rc_inc in emitted asm")
 		}
 	})
 

@@ -67,6 +67,7 @@ func TestDestinationBindsACallInsideItsValue(t *testing.T) {
 		{"call with no argument after the first element", "function view(): i32 { let xs = [button(\"+\", Inc), space()]; return xs.len(); }"},
 		{"call with no argument in an array argument", "function view(): i32 { let e = column([button(\"+\", Inc), space(), button(\"-\", Dec)]).padded(1.0); return 0; }"},
 		{"call with no argument before the first element with arguments", "function view(): i32 { let e = column([space(), space(), button(\"+\", Inc)]).padded(1.0); return 0; }"},
+		{"method argument binds the receiver with no destination", "function view(): i32 { let e = text(\"a\").on(Inc); return 0; }"},
 		{"method argument binds the receiver", "function view(): i32 { let e = column([text(\"a\").on(Inc)]); return 0; }"},
 		{"function argument binds the receiver of a chain", "function view(): i32 { let e = column([text(\"a\").made((s: string): Msg => Dec).on(Inc)]).padded(1.0); return 0; }"},
 		{"tuple element", "function view(): El[Msg] { let p: (El[Msg], i32) = (text(\"a\").padded(5.0), 1); return p.0; }"},
@@ -78,7 +79,6 @@ func TestDestinationBindsACallInsideItsValue(t *testing.T) {
 	}
 	bad := []struct{ name, body, want string }{
 		{"receiver with no destination", "function view(): i32 { let e = text(\"a\").padded(1.0); return 0; }", "could not infer type parameter M for text"},
-		{"method argument with no destination", "function view(): i32 { let e = text(\"a\").on(Inc); return 0; }", "could not infer type parameter M for text"},
 		{"array with no destination", "function view(): i32 { let e = [text(\"a\")]; return 0; }", "could not infer type parameter M for text"},
 	}
 	for _, c := range bad {
