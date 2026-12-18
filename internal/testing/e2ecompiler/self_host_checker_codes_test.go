@@ -324,11 +324,12 @@ var exitResolutionCases = []struct {
 	{"value-branch-nested-module-exit", "function exit(c: i32): void {}\nfunction f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { return 3; } }; return v; }\nfunction main(): i32 { return f(1); }\n", []string{"E061"}},
 }
 
+// boxOpenPrelude holds the functions of the #20677 to #20681 cases and of
+// the #20698 to #20704 cases.
+const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\nfunction idg[T](x: T): T { return x; }\nfunction tagged[T](x: (T, string)): T { return x.0; }\nstruct Pt { x: i32 }\nfunction (p: Pt) gen[T](x: T): T { return x; }\n"
+
 // openBesideBadPrelude holds the functions of the #20651, #20655, #20659 and
 // #20672 cases.
-// boxOpenPrelude holds the functions of the #20677 to #20681 cases.
-const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\n"
-
 const openBesideBadPrelude = "function empty[T](): T[] { return []; }\nfunction text[M](s: string): Option[M] { return None; }\nfunction first[M](xs: Option[M][]): Option[M] { return xs[0]; }\n"
 
 func TestSelfHostCheckerCodesX86_64(t *testing.T) {
@@ -1061,6 +1062,12 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"partly-typed-argument-takes-the-rest-from-a-variant-literal-array", "function pick[T](xs: T[], y: T): T { return y; }\nfunction main(): i32 { let m = pick([Ok(3), Err(5)], Ok(1 as u8)); return 0; }\n", nil},
 		{"typed-element-settles-a-wide-struct-field-in-a-let-array", boxOpenPrelude + "function main(): i32 { let a = [Box { v: 300 }, Box { v: 1 as u8 }]; return 0; }\n", []string{"E047"}},
 		{"typed-element-settles-a-negative-struct-field-after-it", boxOpenPrelude + "function main(): i32 { let a = [Box { v: 1 as u8 }, Box { v: -1 }]; return 0; }\n", []string{"E047"}},
+		{"generic-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), idg(1) + 1]; return 0; }\n", []string{"E040"}},
+		{"generic-call-of-literal-parts-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [tagged((1, \"a\")), mk()]; return 0; }\n", []string{"E040"}},
+		{"local-of-a-generic-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let n = idg(1); let a = [mk(), n]; return 0; }\n", []string{"E040"}},
+		{"generic-method-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let p = Pt { x: 1 }; let a = [mk(), p.gen(1)]; return 0; }\n", []string{"E040"}},
+		{"generic-call-with-too-many-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), idg(1, 2)]; return 0; }\n", []string{"E004", "E040"}},
+		{"generic-call-of-a-typed-value-settles-an-open-call", boxOpenPrelude + "function main(): i32 { let x: u8 = 1; let a = [mk(), idg(x)]; return 0; }\n", nil},
 		{"array-two-instantiations-locals", "struct Box[T] { v: T }\nfunction main(): i32 { let a: Box[i32] = Box { v: 1 }; let b: Box[string] = Box { v: \"s\" }; let xs = [a, b]; return 0; }\n", []string{"E034"}},
 		{"array-instantiation-literal-gives-way-to-float", "struct Box[T] { v: T }\nfunction main(): i32 { let xs = [Box { v: 1.5 }, Box { v: 2 }]; let ys = [Box { v: 2 }, Box { v: 1.5 }]; return 0; }\n", nil},
 		{"nested-generic-struct-literal-clash", "struct Box[T] { v: T }\nstruct Two[T] { b: Box[T], c: T }\nfunction main(): i32 { let o = Two { b: Box { v: 1 }, c: \"x\" }; return 0; }\n", []string{"E043"}},

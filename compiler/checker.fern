@@ -2742,7 +2742,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   // Read s before the bind, so that the bind is the last use of s and grows
   // its arrays in place.
-  let unsettled = is_integer(t) && unsettled_tree(v.init, s.lit_locals);
+  let unsettled = is_integer(t) && untyped_int_tree(v.init, s);
   let b = s.bind(v.name, t);
   if (unsettled) {
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
@@ -6014,7 +6014,7 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // of. It is also a tuple, array, variant or struct literal that holds one at
 // a type parameter of its type, as `Some(1)` (#20659).
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
-  if (numeric_literal_kind(e) != 0 || unsettled_tree(e, s.lit_locals) || number_if_value(e)) {
+  if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s) || number_if_value(e)) {
     return true;
   }
   if let ast.ExprTuple(t) = e {
@@ -6064,6 +6064,143 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
     }
   }
   return false;
+}
+
+// untyped_int_tree is unsettled_tree that also takes a number_call_value as
+// a leaf, such as `id(1) + 1`.
+function untyped_int_tree(e: ast.Expr, s: Scope): boolean {
+  if (unsettled_tree(e, s.lit_locals)) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && untyped_int_tree(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return ast.int_literal_code(b.code) && untyped_int_tree(b.left, s) && untyped_int_tree(b.right, s);
+  }
+  if let ast.ExprCall(c) = e {
+    return number_call_value(c, s);
+  }
+  return false;
+}
+
+// number_call_value is true for a generic call that returns its type
+// parameter T when only integer literal trees give T, such as `id(1)` or
+// `first((1, "a"))` (#20701).
+function number_call_value(c: ast.ExprCall, s: Scope): boolean {
+  if (c.type_args.len() > 0 || c.args.len() == 0) {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let Some(m) = called_method(fa.field, check_expr(fa.obj, s), s) else {
+      return false;
+    };
+    if (type_ref_names_any(parser.parse_type_ref(m.receiver_type), [m.ret_type_name])) {
+      return false;
+    }
+    return number_call_args(c, m.all_type_params, m.ret_type_name, m.param_type_names, s);
+  }
+  let ast.ExprIdent(_) = c.callee else {
+    return false;
+  };
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  return number_call_args(c, sig_type_params(sig), sig.ret_type_name, sig.param_type_names, s);
+}
+
+// number_call_args is number_call_value for a callee with the type
+// parameters tparams, the result spelling tp and the parameter spellings
+// params.
+function number_call_args(c: ast.ExprCall, tparams: string[], tp: string, params: string[], s: Scope): boolean {
+  if (!util.has_str(tparams, tp)) {
+    return false;
+  }
+  let found = false;
+  for k in 0..params.len() {
+    let r = parser.parse_type_ref(params[k]);
+    if (!type_ref_names_any(r, [tp])) {
+      continue;
+    }
+    if (parser.ref_is_fn_value(r) || k < c.args.len() && !int_parts_at(r, tp, c.args[k], s)) {
+      return false;
+    }
+    found = found || k < c.args.len();
+  }
+  return found;
+}
+
+// int_parts_at is true when each part of the argument e at the type
+// parameter tp in its parameter type r is an untyped_int_tree.
+function int_parts_at(r: parser.TypeRef, tp: string, e: ast.Expr, s: Scope): boolean {
+  if (!type_ref_names_any(r, [tp])) {
+    return true;
+  }
+  if (r.array_depth > 0) {
+    let ast.ExprArray(a) = e else {
+      return false;
+    };
+    let er = parser.elem_type_ref(r);
+    for element in a.elements {
+      if (!int_parts_at(er, tp, element, s)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (r.is_tuple) {
+    let ast.ExprTuple(t) = e else {
+      return false;
+    };
+    if (t.elements.len() != r.args.len()) {
+      return false;
+    }
+    for i in 0..r.args.len() {
+      if (!int_parts_at(r.args[i], tp, t.elements[i], s)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (r.args.len() > 0) {
+    return int_leaves(e, s);
+  }
+  return untyped_int_tree(e, s);
+}
+
+// int_leaves is true for a variant or struct literal whose number parts are
+// all untyped_int_tree values.
+function int_leaves(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprString(_) = e {
+    return true;
+  }
+  if let ast.ExprBool(_) = e {
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    return all_int_leaves(t.elements, s);
+  }
+  if let ast.ExprArray(a) = e {
+    return all_int_leaves(a.elements, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return !sl.has_base && all_int_leaves(sl.field_values, s);
+  }
+  if let ast.ExprCall(c) = e {
+    if (variant_shaped_callee(c.callee)) {
+      return all_int_leaves(c.args, s);
+    }
+  }
+  return untyped_int_tree(e, s);
+}
+
+function all_int_leaves(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (!int_leaves(e, s)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // number_if_value is true for a value `if` whose results are all number
