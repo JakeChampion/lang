@@ -1365,6 +1365,10 @@ func (c *checker) litCompositeType(id *ast.Ident) ast.Type {
 }
 
 func (c *checker) noteLitIdent(id *ast.Ident, t ast.Type, decl *ast.Var) {
+	if _, open := c.openBinders[decl]; open {
+		c.openBinderReads[id] = decl
+		return
+	}
 	if decl == nil || c.litLocalOf == nil && c.litCompositeOf == nil && c.litNestedOf == nil && c.openEnumLocals == nil {
 		return
 	}
@@ -1465,6 +1469,24 @@ func (c *checker) lookupLitDecl(name string, s *scope) *ast.Var {
 	return decl
 }
 
+// noteLitDefault notes that the default of a literal types the local or the
+// literal n, so that a recheck can give n no type again.
+func (c *checker) noteLitDefault(n ast.Node) {
+	if !c.litDefaulting {
+		return
+	}
+	switch x := n.(type) {
+	case *ast.Var:
+		c.info.litDefaults = append(c.info.litDefaults, func() { x.Type = nil })
+	case *ast.NumberLit:
+		was := *x
+		c.info.litDefaults = append(c.info.litDefaults, func() { *x = was })
+	case *ast.FloatLit:
+		was := *x
+		c.info.litDefaults = append(c.info.litDefaults, func() { *x = was })
+	}
+}
+
 func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) {
 	w = ast.NumberType{Width: w.Width, Signed: w.Signed}
 	if ll.fixed {
@@ -1493,6 +1515,7 @@ func (c *checker) fixLitLocal(ll *litLocal, w ast.NumberType, pos ast.Position) 
 			c.fixLitStructArg(ll, w)
 		}
 	} else {
+		c.noteLitDefault(ll.decl)
 		ll.decl.Type = w
 		c.info.VarTypes[ll.decl] = w
 		if ll.scope.vars[ll.decl.Name] == ll.decl {
@@ -1642,7 +1665,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		c.propagateLitLocals(body)
 		var open *litLocal
 		for _, ll := range c.litLocals {
-			if !ll.fixed && (!ll.float || len(ll.onFloatFix) > 0) {
+			if !ll.fixed && (!ll.float || len(ll.onFloatFix) > 0 || c.floatPartHoldsInteger(ll)) {
 				open = ll
 				break
 			}
@@ -1677,6 +1700,25 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litRecvCalls = nil
 	c.litFollowCalls = nil
 	c.litArraySteps = nil
+}
+
+// floatPartHoldsInteger is true when an integer literal gives the float part
+// ll of a composite local, such as the 2 of `idt([2])` beside `[2.5]`. The
+// default of the part makes that literal a float.
+func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
+	path := ll.path
+	if path == nil && ll.arg >= 0 {
+		path = []int{ll.arg}
+	}
+	if ll.decl == nil || ll.decl.Init == nil || path == nil {
+		return false
+	}
+	for _, part := range c.litInitParts(ll.decl.Init, path) {
+		if c.intLiteralTree(part) {
+			return true
+		}
+	}
+	return false
 }
 
 // stampLitArraySteps gives each append or with call on a literal array
@@ -2160,7 +2202,7 @@ func (c *checker) literalArg(e ast.Expr) bool {
 // from want only in number parts that literals and literal locals give. Each
 // argument of the type parameter tp must give each such part from a literal.
 func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) bool {
-	if !isCompositeType(have) || ast.Equal(have, want) {
+	if !isCompositeType(have) || ast.Equal(have, want) && !settlesOpenPart(have, want) {
 		return false
 	}
 	parts, ok := typeParamArgParts(fn, call, tp)
@@ -2177,10 +2219,13 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 			continue
 		}
 		for _, path := range paths {
+			// An integer literal becomes a float, and an integer local does not.
+			_, ints := typeAt(have, path).(ast.NumberType)
+			toFloat := ints && isFloat(typeAt(want, path))
 			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 				switch {
 				case len(rest) == 0:
-					open = open && (unsettledNumericShape(e) || c.literalArg(e))
+					open = open && (unsettledNumericShape(e) || !toFloat && c.literalArg(e))
 				default:
 					open = open && c.litReadPart(e, rest) != nil
 				}
@@ -2188,6 +2233,40 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 		}
 	}
 	return open
+}
+
+// settlesOpenPart is true when want has a settled float where have has an
+// open float. ast.Equal does not see it: an open float is f64.
+func settlesOpenPart(have, want ast.Type) bool {
+	switch h := have.(type) {
+	case ast.FloatType:
+		return h.Polymorphic && !isPolymorphicNumeric(want)
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		return ok && settlesOpenPart(h.Elem, w.Elem)
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		return ok && settlesOpenPartAll(h.Elems, w.Elems)
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		return ok && settlesOpenPartAll(h.Args, w.Args)
+	case ast.EnumType:
+		w, ok := want.(ast.EnumType)
+		return ok && settlesOpenPartAll(h.Args, w.Args)
+	}
+	return false
+}
+
+func settlesOpenPartAll(have, want []ast.Type) bool {
+	if len(have) != len(want) {
+		return false
+	}
+	for i := range have {
+		if settlesOpenPart(have[i], want[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // settleCompositeTypeArg gives each part of an argument at a place of the
@@ -2239,14 +2318,9 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 }
 
 // settleLitStore gives the value of a store to a literal composite local the
-// type of the local once each literal part of the local is fixed. A value
-// whose store gave an E003, which sets *refused, takes no type.
-func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr, refused *bool) {
-	settle := func() {
-		if !*refused {
-			c.settleNumeric(value, decl.Type)
-		}
-	}
+// type of the local once each literal part of the local is fixed.
+func (c *checker) settleLitStore(decl *ast.Var, value ast.Expr) {
+	settle := func() { c.settleNumeric(value, decl.Type) }
 	for _, ll := range append(slices.Clone(c.litNestedOf[decl]), c.litCompositeOf[decl]...) {
 		switch {
 		case ll == nil:
@@ -2831,7 +2905,7 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		if _, k := c.literalCallArgs(x); k < 0 {
 			return nil
 		}
-	case *ast.Binary, *ast.Unary:
+	case *ast.Binary, *ast.Unary, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 	default:
 		return nil
 	}
@@ -2873,27 +2947,7 @@ func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
 // struct or enum receiver, a literal local, once a use settles a part of
 // that receiver. An append or a with step follows its result instead.
 func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
-	id, base, tmpl, owner := c.litPlace(recv)
-	if id == nil {
-		return
-	}
-	decl := c.litCompositeReads[id]
-	if decl == nil {
-		return
-	}
-	retarget := func() {
-		t := typeAt(decl.Type, base)
-		if tmpl != nil {
-			_, args := literalNominalArgs(t)
-			if len(args) != len(owner) {
-				return
-			}
-			sub := map[string]ast.Type{}
-			for k, tp := range owner {
-				sub[tp] = args[k]
-			}
-			t = substituteType(tmpl, sub)
-		}
+	c.followLitPlace(recv, func(t ast.Type) {
 		switch t := t.(type) {
 		case ast.ArrayType:
 			c.retargetReceiver(call, t, []ast.Type{t.Elem})
@@ -2902,11 +2956,88 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 		case ast.EnumType:
 			c.retargetReceiver(call, t, t.Args)
 		}
+	})
+}
+
+// followLitArgs gives the generic call n each type argument that the literal
+// part of an argument binds, once a use fixes that part. The argument reads a
+// literal composite local, as `p` in `keep(p, "s")`. The receiver of a method
+// call follows with followLitReceiver.
+func (c *checker) followLitArgs(n *ast.Call, fn *ast.FuncDecl, recvIsArg0 bool, sub map[string]ast.Type) {
+	if len(n.TypeArgs) != len(fn.TypeParams) {
+		return
 	}
+	open := make([]bool, len(fn.TypeParams))
+	for k, tp := range fn.TypeParams {
+		open[k] = holdsPolymorphicNumeric(sub[tp])
+	}
+	for i, arg := range n.Args {
+		if recvIsArg0 && i == 0 || i >= len(fn.Params) || !containsParamType(fn.Params[i].Type) {
+			continue
+		}
+		param := fn.Params[i].Type
+		now := c.followLitPlace(arg, func(t ast.Type) {
+			got := map[string]ast.Type{}
+			if !c.unifyType(param, t, got) {
+				return
+			}
+			for k, tp := range fn.TypeParams {
+				if a, ok := got[tp]; ok && open[k] && !holdsPolymorphicNumeric(a) {
+					n.TypeArgs[k] = a
+					open[k] = false
+				}
+			}
+		})
+		// A float type argument stays open while a literal part gives it.
+		got := map[string]ast.Type{}
+		if now != nil && c.unifyType(param, now, got) {
+			for k, tp := range fn.TypeParams {
+				if a, ok := got[tp].(ast.FloatType); ok && a.Polymorphic && open[k] {
+					n.TypeArgs[k] = a
+				}
+			}
+		}
+	}
+}
+
+// followLitPlace runs retargetTo with the type of the place that e reads in a
+// literal composite local, each time a use fixes a literal part of it. It
+// returns the type of the place now, or nil when no literal part is open.
+func (c *checker) followLitPlace(e ast.Expr, retargetTo func(ast.Type)) ast.Type {
+	id, base, tmpl, owner := c.litPlace(e)
+	if id == nil {
+		return nil
+	}
+	decl := c.litCompositeReads[id]
+	if decl == nil {
+		return nil
+	}
+	place := func() ast.Type {
+		t := typeAt(decl.Type, base)
+		if tmpl != nil {
+			_, args := literalNominalArgs(t)
+			if len(args) != len(owner) {
+				return nil
+			}
+			sub := map[string]ast.Type{}
+			for k, tp := range owner {
+				sub[tp] = args[k]
+			}
+			t = substituteType(tmpl, sub)
+		}
+		return t
+	}
+	retarget := func() {
+		if t := place(); t != nil {
+			retargetTo(t)
+		}
+	}
+	followed := false
 	follow := func(ll *litLocal, path []int) {
 		if ll == nil || ll.fixed || len(path) <= len(base) || !slices.Equal(path[:len(base)], base) {
 			return
 		}
+		followed = true
 		if ll.float {
 			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { retarget() })
 		} else {
@@ -2919,6 +3050,10 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 	for _, ll := range c.litNestedOf[decl] {
 		follow(ll, ll.path)
 	}
+	if !followed {
+		return nil
+	}
+	return place()
 }
 
 // retargetReceiver gives the method call recv as its receiver. Each argument
@@ -3334,6 +3469,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 			return
 		}
 	}
+	c.branchValue = true
 	c.settleNumeric(e, hint)
 }
 
@@ -3512,6 +3648,12 @@ func emptyArrayRooted(e ast.Expr) bool {
 
 // holdsOpenArray is true when t is, or holds in a tuple or array part, an
 // array with no element type.
+// elemlessArray reports the type of an empty array literal.
+func elemlessArray(t ast.Type) bool {
+	at, ok := t.(ast.ArrayType)
+	return ok && at.Elem == nil
+}
+
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:

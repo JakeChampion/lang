@@ -1,0 +1,14 @@
+// A str is a view. The decoder cannot return a view of the text that it
+// parsed, so FromJson does not decode a str field.
+
+import "std/json";
+
+@derive(json.FromJson)
+struct Person {
+  name: str,
+  age: i32,
+}
+
+function main(): i32 {
+  return 0;
+}

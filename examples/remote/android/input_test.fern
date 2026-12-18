@@ -71,6 +71,33 @@ function test_a_drag_past_the_slop(): test.TestOutcome {
   return test.assert_eq(names(drag) + "| " + names(moved) + "| " + names(second), "p2@33098,33436 p1@44351,33436 | p1@33098,33436 | p1@33098,33436 p3@33098,33436 ");
 }
 
+function drag_name(p: input.Pad): string {
+  match (p.drag()) {
+    Some((x, y)) => {
+      return "drag " + (x as i32).to_string() + "," + (y as i32).to_string() + " ";
+    },
+    None => {
+      return "no drag ";
+    }
+  }
+}
+
+// A drag has the last position of the finger. When the box of the picture
+// changes below the finger, `held` moves the pointer of the host to the
+// finger. With no drag, `held` gives no message.
+function test_a_drag_holds_its_finger(): test.TestOutcome {
+  let wide = screen.Place { x: -90, y: 20, width: 200, height: 50 };
+  let (p1, _) = input.pad().touch(place(), 0, 60.0f32, 45.0f32);
+  let (_, none) = p1.held(wide);
+  let (p2, _) = p1.touch(place(), 2, 77.0f32, 45.0f32);
+  let (p3, _) = p2.touch(place(), 2, 80.0f32, 40.0f32);
+  let (p4, moved) = p3.held(wide);
+  let (p5, _) = p4.touch(wide, 1, 80.0f32, 40.0f32);
+  let (_, after) = p5.held(wide);
+  let trackpad = input.pad().with_trackpad(true).touch(place(), 0, 60.0f32, 45.0f32).0;
+  return test.assert_eq(drag_name(p1) + names(none) + "| " + drag_name(p2) + drag_name(p3) + names(moved) + "| " + drag_name(p5) + names(after) + drag_name(trackpad), "no drag | drag 77,45 drag 80,40 p1@55984,26748 | no drag no drag ");
+}
+
 // A finger that moves off the picture keeps the pointer at the edge. A
 // cancelled drag releases the button. A cancelled tap gives no message.
 function test_a_drag_off_the_picture(): test.TestOutcome {
@@ -382,6 +409,7 @@ function main(): i32 {
   r = r.it("a move inside the slop stays a tap", test_a_move_inside_the_slop);
   r = r.it("a move past the slop drags", test_a_drag_past_the_slop);
   r = r.it("a drag off the picture stays at the edge", test_a_drag_off_the_picture);
+  r = r.it("a drag holds its finger when the picture moves", test_a_drag_holds_its_finger);
   r = r.it("touches with no effect", test_touches_with_no_effect);
   r = r.it("two fingers scroll", test_two_fingers_scroll);
   r = r.it("a tap of two fingers clicks only the secondary button", test_a_two_finger_tap);

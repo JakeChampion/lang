@@ -1,0 +1,15 @@
+function call(g: (i64) => (i64) => i64): i64 {
+  return g(2)(3);
+}
+
+function main(): i32 {
+  print(call((n: i64) => {
+    let f = (m: i64) => n + m;
+    return f;
+  }));
+  print(call((n: i64) => {
+    let d = n * 10;
+    return (m: i64) => d + m;
+  }));
+  return 0;
+}

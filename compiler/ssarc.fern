@@ -5499,6 +5499,9 @@ function routed_column_read(own r: irtables.LowerState, elem: typeinfo.Type, off
   if (ssasem.is_u8(elem)) {
     return emit(r, ir.op_call_direct("__map_u8_column", 2));
   }
+  if (half_elem(elem)) {
+    return emit(r, ir.op_call_direct("__map_u16_column", 2));
+  }
   if (cell_column(elem) && ssasem.is_f32(elem)) {
     return emit(r, ir.op_call_direct("__map_cell_f32_column", 2));
   }

@@ -1,0 +1,36 @@
+// The typed destination of a match value is the first typed use of the open
+// part that an arm binds. A later store at another type has an E003. A
+// literal sibling, or the method of a literal value, gives the part no type,
+// so the method call has an E040.
+
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) { Two.Has(_, y) => y, Two.Nil => d };
+}
+
+function main(): i32 {
+  let o = None;
+  let s: string = match (o) { Some(x) => x, None => "d" };
+  print(s);
+  o = Some(true);
+
+  let r = Err("e");
+  match (r) {
+    Ok(v) => { let t: u8 = v; print(t); },
+    Err(e) => { print(e); }
+  }
+  r = Ok(300);
+
+  let p = Two.Has(None, 2);
+  let k = match (p) { Two.Has(Some(x), _) => x, _ => 5 };
+  print(k);
+  let q: u8 = p.right(0);
+  print(q);
+
+  let m = Two.Has(None, 2);
+  print(match (m) { Two.Has(Some(x), _) => x, _ => 5 });
+  let n: u8 = m.right(0);
+  print(n);
+  return 0;
+}

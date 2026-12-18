@@ -122,6 +122,50 @@ pub function (v: View) showing(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32)
   return viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y);
 }
 
+// The width of the band at each edge of the window that moves the view.
+const BAND: i32 = 64;
+
+// The largest move of the picture for one push, in pixels.
+const PUSH: f32 = 24.0f32;
+
+// The move of the picture for a finger at `at` in a window of `room`
+// pixels. The move is larger when the finger is nearer to the edge.
+function push(at: f32, room: i32): f32 {
+  let band = BAND.min(room / 4) as f32;
+  if (band <= 0.0f32) {
+    return 0.0f32;
+  }
+  let far = room as f32 - at;
+  if (at < band) {
+    return PUSH * (if (at < 0.0f32) { 1.0f32 } else { (band - at) / band });
+  }
+  if (far < band) {
+    return 0.0f32 - PUSH * (if (far < 0.0f32) { 1.0f32 } else { (band - far) / band });
+  }
+  return 0.0f32;
+}
+
+// The view after a finger that drags at `x`, `y` in the window pushes it
+// one time. A finger near an edge of the window moves the picture away
+// from that edge, so the window shows more of the picture there. A view
+// that cannot move does not change.
+pub function (v: View) pushed(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32): View {
+  let p = placed(w0, h0, w, h, v);
+  if (p.width == 0) {
+    return v;
+  }
+  let next = viewed(w0, h0, w, h, v.zoom, p.x as f32 + push(x, w), p.y as f32 + push(y, h));
+  let q = placed(w0, h0, w, h, next);
+  if (q.x == p.x && q.y == p.y) {
+    return v;
+  }
+  return next;
+}
+
+pub function (v: View) same(o: View): boolean {
+  return v.zoom == o.zoom && v.x == o.x && v.y == o.y;
+}
+
 // The part of the box `p` that the room `r` shows. The two boxes are boxes of
 // one window.
 pub function visible(p: Place, r: Place): Place {

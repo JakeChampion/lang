@@ -53,6 +53,7 @@ import "./dexer";
 import "./ircore";
 import "./emitforms";
 import "./semarrayreport";
+import "./phasereport";
 import "./semlower";
 import "./cover";
 import "./lsp";
@@ -2641,6 +2642,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-size", "", "build for size over speed (default FERN_SIZE)"),
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
+      cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
       mode_flag("-cover-report", "", "summarise a saved -cover run's stderr (FILE, or - for stdin)"),
       sub_flag("-lcov", "", ["-cover-report"], "with -cover-report: an lcov tracefile instead of the summary"),
     ] },
@@ -7318,6 +7320,7 @@ struct CliFlags {
   remap_specs: string[],
   cover_on: boolean,
   array_report: i32,
+  phase_report: boolean,
   have_entry: boolean,
   target_given: boolean,
   prog_sep: boolean,
@@ -7328,7 +7331,7 @@ const CLI_FLAGS_1: string[] = ["-check"];
 
 const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace"];
 
-const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix"];
+const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report"];
 
 const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-keygen", "-key", "-shared", "-export"];
 
@@ -7403,6 +7406,9 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-remap-path-prefix") {
     return CliFlags { ...o, remap_specs: o.remap_specs.append(f.value) };
+  }
+  if (f.name == "-phase-report") {
+    return CliFlags { ...o, phase_report: f.on };
   }
   return o;
 }
@@ -7569,6 +7575,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     remap_specs: [],
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
+    phase_report: false,
     have_entry: false,
     target_given: false,
     prog_sep: false,
@@ -7647,16 +7654,20 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
 }
 
 function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
-  return run_gated(av, embedded_root, fetcher, gate, true);
+  return run_gated(av, embedded_root, fetcher, gate, true, phasereport.off());
 }
 
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
-function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult, lean: boolean): i32 {
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult, lean: boolean, clock: phasereport.Clock): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if (o.status >= 0) {
     return o.status;
+  }
+  let pc = clock;
+  if (!pc.on) {
+    pc = phasereport.start(o.phase_report);
   }
   let entry_path = o.entry_path;
   let out_path = o.out_path;
@@ -7924,6 +7935,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
   let ld = load_checked(srcs, root, target, embed_dir);
+  pc = phasereport.mark(phasereport.with_sources(pc, ld.b.srcs), "load");
   if (eprint_findings(st, ld.refused, entry_path, ld.b.files, ld.b.maps)) {
     return 1;
   }
@@ -7946,7 +7958,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
 
   if (mode_check) {
-    return report_checked(st, check_bundle(b, entry_path, target, target_given));
+    let checked = check_bundle(b, entry_path, target, target_given);
+    phasereport.finish(pc, "check");
+    return report_checked(st, checked);
   }
 
   if (mode_interp) {
@@ -7972,6 +7986,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
   let unread_at = treeshake.source_keys(merged, unread);
   let gate_result = gate(merged, util.path_base(entry_display(entry_path)), unread);
+  pc = phasereport.mark(pc, "check");
   if (eprint_findings(st, errors_of(gate_result.diags), entry_path, b.files, b.maps)) {
     return 1;
   }
@@ -8014,7 +8029,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
 
   merged = treeshake.treeshake(merged);
   if (treeshake.first_at(merged, unread_at).len() > 0) {
-    return run_gated(av, embedded_root, fetcher, gate, false);
+    return run_gated(av, embedded_root, fetcher, gate, false, phasereport.mark(pc, "prepare"));
   }
   let reached_bad = reached_native_refusal(merged, target, shared);
   if (reached_bad.len() > 0) {
@@ -8027,8 +8042,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
+  pc = phasereport.mark(pc, "prepare");
   let debug_lines = emit_syms && (target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-android" || target == "arm64-darwin");
   let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(debug_lines, size, true, array_report)), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged) } };
+  pc = phasereport.mark(pc, "plan");
   if (array_report == semarrayreport.to_stdout()) {
     return 0;
   }
@@ -8041,6 +8058,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if (target == "arm64-linux") {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
+    pc = phasereport.mark(pc, "emit");
     util.arr_push_cliff_report("arm64:emitted", 0);
     if (out_asm.len() == 0) {
       return 2;
@@ -8069,6 +8087,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else if (target == "arm64-kernel") {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() == 0) {
       return 2;
     }
@@ -8087,6 +8106,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else if (target == "x86-64-kernel") {
     let recs = word_buf(emit_text);
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, recs);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() == 0) {
       return 2;
     }
@@ -8098,6 +8118,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   } else if (target == "arm64-freestanding") {
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() == 0) {
       return 2;
     }
@@ -8105,6 +8126,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else if (target == "arm64-android") {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() == 0) {
       return 2;
     }
@@ -8131,6 +8153,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else if (target == "arm64-darwin") {
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
     util.arr_push_cliff_report("darwin:emitted", 0);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() > 0) {
       out_asm = executable_entries(merged, true, false, true) + import_entries(merged, target) + out_asm;
     }
@@ -8184,10 +8207,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   } else if (target == "wasm32-wasi" && emit_text) {
     out_asm = wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub);
+    pc = phasereport.mark(pc, "emit");
   } else if (target == "wasm32-wasi" && emit == "core-module") {
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub)), sub.switches));
+    let wat = wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub);
+    pc = phasereport.mark(pc, "emit");
+    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wat), sub.switches));
   } else if (target == "wasm32-wasi") {
     let comp = emitforms.wasm_component(full, sub, world);
+    pc = phasereport.mark(pc, "emit");
     if (comp.bytes.len() == 0) {
       if (comp.refused.len() > 0) {
         eprint(comp.refused);
@@ -8197,14 +8224,17 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     image = util.to_u8(comp.bytes);
   } else if (target == "wasm32-wasi-http" && emit_text) {
     out_asm = emitforms.wasm_http_core(full, sub);
+    pc = phasereport.mark(pc, "emit");
   } else if (target == "wasm32-wasi-http" && emit == "core-module") {
     let hwat = emitforms.wasm_http_core(full, sub);
+    pc = phasereport.mark(pc, "emit");
     if (hwat.len() == 0) {
       return 2;
     }
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(hwat), sub.switches));
   } else if (target == "wasm32-wasi-http") {
     let hc = emitforms.wasm_http_component(full, sub);
+    pc = phasereport.mark(pc, "emit");
     if (hc.bytes.len() == 0) {
       if (hc.refused.len() > 0) {
         eprint(emitforms.http_refused(hc.refused));
@@ -8214,6 +8244,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     image = util.to_u8(hc.bytes);
   } else if (target == "x86-64-freestanding") {
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
+    pc = phasereport.mark(pc, "emit");
     if (out_asm.len() == 0) {
       return 2;
     }
@@ -8221,6 +8252,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   } else {
     let recs = word_buf(emit_text);
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, recs);
+    pc = phasereport.mark(pc, "emit");
     if (debug_lines && out_asm.len() > 0) {
       out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
     }
@@ -8241,6 +8273,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       }
     }
   }
+  pc = phasereport.mark(pc, "link");
   if (out_path.len() > 0) {
     match (write_output(out_path, out_asm, image, target, emit)) {
       Err(e) => {
@@ -8262,6 +8295,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     eprint("fern: " + java_bad);
     return 1;
   }
+  phasereport.finish(pc, "write");
   if (tf.run_it) {
     return run_and_clean(target, out_path, run_dir, prog_args, tf.qemu);
   }

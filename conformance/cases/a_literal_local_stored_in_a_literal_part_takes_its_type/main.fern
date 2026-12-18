@@ -1,0 +1,35 @@
+// A literal or a literal local that a store gives the literal part of a
+// struct local takes the type of the first typed use of that part.
+
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function main(): i32 {
+  let n: i64 = 5;
+  let x = 3;
+  let p = Pair { a: Some(n), b: 2 };
+  p = Pair { a: Some(n), b: x };
+  let q: u8 = p.b;
+  print(q + 250);
+  let y = 4;
+  let z = y;
+  let r = Pair { a: Some(n), b: 2 };
+  r = Pair { a: Some(n), b: z };
+  let t: u8 = r.b;
+  print(t + 250);
+  let w = 6;
+  let u = Pair { a: None, b: 2 };
+  u = Pair { a: Some("s"), b: w };
+  let v: u8 = u.b;
+  print(v + 249);
+  print(u.first("t"));
+  let c = 7;
+  let d = Pair { a: None, b: c };
+  print(d.first("e"));
+  let e: u8 = c;
+  print(e + 248);
+  return 0;
+}

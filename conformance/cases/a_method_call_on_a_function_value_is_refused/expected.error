@@ -1,0 +1,2 @@
+main.fern:14:10: error[E043]: field access on non-struct value of type (i32) => i32
+main.fern:15:12: error[E043]: field access on non-struct value of type (i32) => i32

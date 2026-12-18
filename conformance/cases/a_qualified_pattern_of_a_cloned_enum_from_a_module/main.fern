@@ -1,0 +1,12 @@
+import "./two";
+
+function main(): void {
+  let n: u8 = 7;
+  let o: two.Two[string, u8] = two.Two.Has(None, n);
+  print(o.right(0));
+  print(match (o) {
+    two.Two.Has(Some(s), _) => s,
+    two.Two.Has(_, y) => "none " + y.to_string(),
+    two.Two.Nil => "nil",
+  });
+}

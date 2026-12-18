@@ -1,0 +1,27 @@
+// A store to a local of integer literals does not settle it. The literals of
+// the stored value take the type of the first typed use of the local, as the
+// literals of its initializer do.
+function idt[T](t: T): T {
+  return t;
+}
+
+function main(): i32 {
+  let a = [1];
+  a = idt([200]);
+  let b: u8[] = a;
+  print((b[0] + 55).to_string());
+  let c = [1];
+  c = [60000];
+  let d: u16[] = c;
+  print((d[0] + 5535).to_string());
+  let e = [[1]];
+  e = [[2], [250]];
+  let f: u8[][] = e;
+  print((f[1][0] + 5).to_string());
+  let g = [1];
+  let h = [60000];
+  g = h;
+  let k: u16[] = g;
+  print((k[0] + 5535).to_string());
+  return 0;
+}

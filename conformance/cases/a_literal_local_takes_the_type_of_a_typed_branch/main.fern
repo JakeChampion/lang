@@ -1,0 +1,50 @@
+// A literal local that is a branch of a value `if` or `match` takes the type
+// of a typed branch beside it.
+function show(v: u8): void {
+  print(v);
+}
+
+function main(): void {
+  let c = true;
+  let a = 1;
+  let y: u8 = 2;
+  let r = if (c) { a } else { y };
+  print(r);
+  show(r);
+  let b = 3;
+  let r2 = if (c) { y } else { b };
+  let s = r2 + 1;
+  print(s);
+  let d = 4;
+  let w: u16 = 60000;
+  let r3 = match (c) { true => d, false => w };
+  print(r3 + 1);
+  let e = -5;
+  let h: i16 = 7;
+  let r4 = match (c) { false => h, true => e };
+  print(r4);
+  let f = 6;
+  let u: u32 = 4000000000;
+  print(if (c) { f } else { u });
+  let g = 8;
+  let l: i64 = 9000000000;
+  let r5 = if (c) { g } else { l };
+  print(r5 + 9000000000);
+  let x = 1.5;
+  let z: f32 = 0.25;
+  let r6 = if (c) { x } else { z };
+  print(r6 + z);
+  let n = 1;
+  let m: u8 = 250;
+  let r7 = if (c) { n } else { m };
+  print(n + 255);
+  print(r7);
+  let p = 2;
+  let q = 3;
+  let r8 = match (c) { true => p, false => if (c) { q } else { m } };
+  print(r8);
+  let o: Option[u16] = Some(65535);
+  let t = 4;
+  let r9 = if let Some(v) = o { v } else { t };
+  print(r9 + 1);
+}

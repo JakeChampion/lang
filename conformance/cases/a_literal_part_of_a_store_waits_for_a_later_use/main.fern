@@ -1,0 +1,21 @@
+// The typed part of a store gives the open local that part. A literal part
+// waits for a later use. A use at a type that the literal does not fit has an
+// E047. A literal part that no use gives a type leaves the store an E003.
+
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) { Two.Has(_, y) => y, Two.Nil => d };
+}
+
+function main(): i32 {
+  let n: i64 = 5;
+  let o = Two.Nil;
+  o = Two.Has(Some(n), 300);
+  let q: u8 = o.right(0);
+  print(q);
+
+  let p = Two.Nil;
+  p = Two.Has(Some(n), 3);
+  return 0;
+}

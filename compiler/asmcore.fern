@@ -4759,7 +4759,7 @@ function display_named(label: string): boolean {
   return true;
 }
 
-function display_arg_errs(e: ast.Expr, st: EmitState): util.Diag[] {
+function display_arg_errs(e: ast.Expr): util.Diag[] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -4767,15 +4767,9 @@ function display_arg_errs(e: ast.Expr, st: EmitState): util.Diag[] {
           if ((id.name == "print" || id.name == "write" || id.name == "eprint")
             && c.args.len() == 1) {
             let an = util.demangle(ast.expr_ty(c.args[0]));
-            if (an == "string" || display_is_dyn(an)) {
+            // An argument with no type is one that the checker accepted without a type.
+            if (an.len() == 0 || an == "string" || display_is_dyn(an)) {
               return [];
-            }
-            if (an.len() == 0) {
-              let at = infer_expr_type(c.args[0], st);
-              if (ty_is_unknown(at) || ty_is_string(at)) {
-                return [];
-              }
-              an = util.demangle(ty_friendly(at));
             }
             let tn = an;
             if (!display_named(an)) {
@@ -4805,33 +4799,24 @@ function display_arg_errs(e: ast.Expr, st: EmitState): util.Diag[] {
   }
 }
 
-pub function display_errs_module(mod: parser.Module, s: EmitState): util.Diag[] {
+pub function display_errs_module(mod: parser.Module): util.Diag[] {
   let out: util.Diag[] = [];
-  for fi in 0..mod.funcs.len() {
-    let fd = mod.funcs[fi];
-    let ctx = DisplayCtx { st: s, diags: [] };
-    for si in 0..fd.body.len() {
-      ctx = astwalk.fold_stmt(fd.body[si], ctx, display_fold);
+  for fd in mod.funcs {
+    for st in fd.body {
+      out = astwalk.fold_stmt(st, out, display_fold);
     }
-    out = util.append_diags(out, ctx.diags);
   }
   return out;
 }
 
-struct DisplayCtx { st: EmitState, diags: util.Diag[] }
-
-function display_fold(e: ast.Expr, own acc: DisplayCtx): DisplayCtx {
-  let errs = display_arg_errs(e, acc.st);
-  if (errs.len() == 0) {
-    return acc;
-  }
-  return DisplayCtx { st: acc.st, diags: util.append_diags(acc.diags, errs) };
+function display_fold(e: ast.Expr, own acc: util.Diag[]): util.Diag[] {
+  return util.append_diags(acc, display_arg_errs(e));
 }
 
 pub function check_stmt(st: ast.Stmt, want: Ty, ctx: CheckCtx): CheckCtx {
   match (st) {
     ast.StmtExpr(ex) => {
-      return CheckCtx { st: ctx.st, diags: util.append_diags(ctx.diags, display_arg_errs(ex.value, ctx.st)) };
+      return CheckCtx { st: ctx.st, diags: util.append_diags(ctx.diags, display_arg_errs(ex.value)) };
     },
     ast.StmtReturn(r) => {
       let got = infer_expr_type(r.value, ctx.st);

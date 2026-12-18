@@ -129,12 +129,29 @@ func (c *checker) wideLiteralElem(t, beside ast.Type, es ...ast.Expr) ast.Type {
 	return t
 }
 
+// joinHoldsFloats is true when join, the type that the elements of an array
+// literal agree on, holds each float part of want. The elements are then
+// branches of a join, and an integer literal local in them reads as a float.
+func joinHoldsFloats(join, want ast.Type) bool {
+	paths, ok := numberPartPaths(join, want, nil)
+	if !ok {
+		return false
+	}
+	for _, path := range paths {
+		if isFloat(typeAt(want, path)) && !isFloat(typeAt(join, path)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 	if !c.elemSettleable(al.ElemType, want) {
 		return
 	}
+	branch := joinHoldsFloats(al.ElemType, want)
 	for _, el := range al.Elems {
-		c.settleNumeric(el, want)
+		c.settlePart(el, want, branch)
 		if got := c.postSettleType(el, al.ElemType); got != nil && !c.assignable(want, got) {
 			return
 		}

@@ -14672,7 +14672,7 @@ pub function emit_module_ir_unit_prepared(mod: parser.Module, is_entry: boolean,
   let s = asmcore.new_state();
   s = asmcore.EmitState { ...s, retain_prepared: retain, memo: irverifygate.open_memo("x86-64") };
   s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs }, sw), mod), all_funcs);
-  let derrs = asmcore.display_errs_module(mod, s);
+  let derrs = asmcore.display_errs_module(mod);
   if (derrs.len() > 0) {
     eprint(util.format_diags(derrs));
     exit(1);

@@ -3463,7 +3463,7 @@ function push_twin(own p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.Sig, oper
   if (!s.known || s.effect != rcsigs.effect_none() || s.result != rcsigs.result_unknown()) {
     return p;
   }
-  if (first_on_shared_arm(w, block, r, ins.result)) {
+  if (literal(w, r) || first_on_shared_arm(w, block, r, ins.result)) {
     return Progress { ...p, state: p.state.with(kr, 1) };
   }
   let target = -1;
@@ -4155,8 +4155,8 @@ function same_box_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress
 
 // The push is the first call of the arm where `__fern_rc_is_unique` found
 // that the box `root` has more than one holder. The push copies such a box.
-// A box with a negative count stays in place, and no retain or release
-// changes it, so the result counts as a new box on both paths.
+// A box with a negative count, such as a literal, stays in place. No retain
+// or release changes it, so the result counts as a new box on both paths.
 function first_on_shared_arm(w: Walk, block: i32, root: i32, result: i32): boolean {
   let bi = w.at[block];
   if (bi < 0 || w.f.blocks[bi].preds.len() != 1) {

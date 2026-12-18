@@ -1,0 +1,2 @@
+main.fern:5:14: error[E047]: literal 4294967296 does not fit in i32
+main.fern:6:15: error[E047]: literal -2147483649 does not fit in i32
