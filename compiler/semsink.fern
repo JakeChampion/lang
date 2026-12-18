@@ -9,7 +9,8 @@ import "./util";
 
 pub struct Sunk { f: ssasem.Func, reread: i32 }
 
-struct Reads { dom: ssadeps.Dom, par: i32[], at: i32[], flow: ssalive.Flow, pos: i32[], spent: i32[][], strict: i32[][], kids: i32[][], grown: i32[][], updated: i32[][], first: i32[], field: i32[], types: typeinfo.Type[] }
+// `strict` holds the spends of each argument when `lent`. It is built at its first use.
+struct Reads { dom: ssadeps.Dom, par: i32[], at: i32[], flow: ssalive.Flow, pos: i32[], spent: i32[][], lent: boolean, strict: Cell[Option[i32[][]]], src: ssasem.Func, parent: boolean[], kids: i32[][], grown: i32[][], updated: i32[][], first: i32[], field: i32[], types: typeinfo.Type[] }
 
 struct PhiEdit { block: i32, phi: i32, slot: i32, value: i32 }
 
@@ -533,10 +534,7 @@ struct Tree { par: i32[], parent: boolean[], kids: i32[][], first: i32[], field:
 // argument in strict.
 function reads_of(f: ssasem.Func, at: i32[], lent: boolean, facts: ssadeps.Facts): Reads {
   let g = f.graph;
-  let deps: i32[][] = [];
-  while (deps.len() < f.values.len()) {
-    deps = deps.append([]);
-  }
+  let deps = empty_lists(f.values.len());
   let t = projection_tree(g, f.values, deps);
   let pos = facts.at;
   let dom = facts.dom;
@@ -546,11 +544,7 @@ function reads_of(f: ssasem.Func, at: i32[], lent: boolean, facts: ssadeps.Facts
     dom = ssadeps.dominates_at(g, pos);
     sites = ssa.def_sites_of(g);
   }
-  let strict: i32[][] = [];
-  if (lent) {
-    strict = spent_by(f, false, t.parent, deps, pos);
-  }
-  return Reads { dom: dom, par: t.par, at: at, flow: ssalive.compute_kept_with_sites(g, deps, t.parent, pos, sites), pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), strict: strict, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values };
+  return Reads { dom: dom, par: t.par, at: at, flow: ssalive.compute_kept_with_sites(g, deps, t.parent, pos, sites), pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), lent: lent, strict: cell_new(None), src: f, parent: t.parent, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values };
 }
 
 function projection_tree(g: ssa.SFunc, values: typeinfo.Type[], deps: i32[][]): Tree {
@@ -919,7 +913,24 @@ function read_above(rd: Reads, bi: i32, v: i32): boolean {
   if (child_kept_across(rd, bi, v) || twin_kept_across(rd, bi, v) || updated_elsewhere(rd, bi, v)) {
     return false;
   }
-  return rd.strict.len() == 0 || !read_above_for(rd, rd.strict, bi, v, v);
+  return !rd.lent || !read_above_for(rd, strict_spends(rd), bi, v, v);
+}
+
+function strict_spends(rd: Reads): i32[][] {
+  if let Some(s) = rd.strict.get() {
+    return s;
+  }
+  let s = spent_by(rd.src, false, rd.parent, empty_lists(rd.types.len()), rd.pos);
+  rd.strict.set(Some(s));
+  return s;
+}
+
+function empty_lists(n: i32): i32[][] {
+  let out: i32[][] = [];
+  for _ in 0..n {
+    out = out.append([]);
+  }
+  return out;
 }
 
 // updated_elsewhere says another block rebuilds the record that v first
