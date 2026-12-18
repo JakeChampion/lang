@@ -88,7 +88,7 @@ function run_target(target: string): void {
     i += 1;
   }
   require(i == g.cache.len(), 172);
-  let tiny = ircore.Gated { ...g, cache: ircore.inline_tiny_leaves(g.im, g.cache) };
+  let tiny = ircore.Gated { ...g, cache: ircore.inline_tiny_leaves(g.im, g.cache, d.sub.physical_lent) };
   require(tiny.cache.len() == g.physical.rows.len(), 183);
   selected(tiny, ircore.split_units(tiny, parts(g), 1));
   let bare = match (ircore.gate(g.im, ircore.Sub { ...d.sub, physical_origins: physicalbody.no_origins() })) { Some(g) => g, None => { exit(184); } };

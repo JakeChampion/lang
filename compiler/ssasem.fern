@@ -204,7 +204,16 @@ pub struct Analysis {
   anchored: Anchored,
   facts: ssadeps.Facts,
   lends: Lends,
+  // The argument that each value is the lent result of, or -1. Empty when no
+  // call in the function lends.
+  lent: i32[],
+  // Each lent result, with the slots of its argument that it can be a part
+  // of.
+  lent_parts: LentPart[],
 }
+
+// slots is [-1] when the result can be a part of any slot.
+pub struct LentPart { value: i32, slots: i32[] }
 
 // For each function of the module, by name, the slots of each record
 // parameter that it reads, or -1 when it can read any slot or keep the record.
@@ -797,7 +806,7 @@ pub function refused_analysis(why: string): Analysis {
 }
 
 function failed(why: string): Analysis {
-  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends() };
+  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [] };
 }
 
 pub function is_i32(t: typeinfo.Type): boolean {
@@ -5076,6 +5085,10 @@ function chain_of(ps: i32[], derived: i32[][]): i32[] {
 }
 
 function analyze_parents(f: Func, parents: i32[][], g: ssadeps.Facts): Analysis {
+  return analyze_uses(f, parents, g, uses_of(f));
+}
+
+function analyze_uses(f: Func, parents: i32[][], g: ssadeps.Facts, uses: Uses): Analysis {
   let c = closure(parents);
   if (!c.ok) {
     return failed("cyclic semantic projection");
@@ -5084,7 +5097,7 @@ function analyze_parents(f: Func, parents: i32[][], g: ssadeps.Facts): Analysis 
   if (!flow.ok) {
     return failed(flow.why);
   }
-  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses_of(f), anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends() };
+  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses, anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends(), lent: [], lent_parts: [] };
 }
 
 pub function called_names(f: Func): string[] {
@@ -5120,6 +5133,101 @@ pub function analyze(f: Func): Analysis {
     return failed(why);
   }
   return analyze_parents(f, borrow_parents(f), g);
+}
+
+// For each function of the module, by name, the parameter that its result is
+// a part of, or -1. Such a function lends its result: it returns the part
+// with no count of its own, and its caller borrows the result from the
+// argument at that parameter (`ssaunits.lend_rows`).
+// For each function, the parameter that its result is a part of, or -1, and
+// the slots of that parameter that the result can be a part of, or [-1] for
+// any slot.
+pub struct Lenders { rows: util.NameIndex, params: i32[], slots: i32[][] }
+
+pub function no_lenders(): Lenders {
+  let none: string[] = [];
+  return Lenders { rows: util.name_index(none), params: [], slots: [] };
+}
+
+// The parameter that the function at row k lends its result from, or -1.
+pub function lent_at(t: Lenders, k: i32): i32 {
+  if (k < 0 || k >= t.params.len()) {
+    return -1;
+  }
+  return t.params[k];
+}
+
+pub function lent_param(t: Lenders, name: string): i32 {
+  let row = t.rows.find(name);
+  if (row < 0 || row >= t.params.len()) {
+    return -1;
+  }
+  return t.params[row];
+}
+
+// The argument that the call `ins` lends its result from, or -1.
+pub function lent_arg(t: Lenders, ins: ssa.SInst): i32 {
+  if (ins.kind_tag != call() || t.params.len() == 0) {
+    return -1;
+  }
+  let k = lent_param(t, ins.str);
+  if (k < 0 || k >= ins.args.len()) {
+    return -1;
+  }
+  return ins.args[k];
+}
+
+// a with each result of a call that lends a part of that call's argument.
+pub function with_lent_parents(f: Func, a: Analysis, t: Lenders): Analysis {
+  if (!a.ok || t.params.len() == 0) {
+    return a;
+  }
+  let parents = a.parents;
+  let lent: i32[] = [];
+  let parts: LentPart[] = [];
+  let changed = false;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      let arg = lent_arg(t, ins);
+      if (arg >= 0 && ins.result >= 0) {
+        if (lent.len() == 0) {
+          lent = util.minus_ones(f.graph.nvals);
+        }
+        lent = lent.with(ins.result, arg);
+        parts = parts.append(LentPart { value: ins.result, slots: lent_row_slots(t, ins.str) });
+        if (!(parents[ins.result].len() == 1 && parents[ins.result][0] == arg)) {
+          parents = parents.with(ins.result, [arg]);
+          changed = true;
+        }
+      }
+    }
+  }
+  if (!changed) {
+    return Analysis { ...a, lent: lent, lent_parts: parts };
+  }
+  return Analysis { ...analyze_uses(f, parents, a.facts, a.uses), lends: a.lends, lent: lent, lent_parts: parts };
+}
+
+pub function lent_row_slots(t: Lenders, name: string): i32[] {
+  let row = t.rows.find(name);
+  if (row < 0 || row >= t.slots.len()) {
+    return [-1];
+  }
+  return t.slots[row];
+}
+
+// Whether the lent result p is a part of root that can be a part of root's
+// slot `slot`.
+pub function lent_part_of(a: Analysis, p: LentPart, root: i32, slot: i32): boolean {
+  return lent_of(a, p.value) == root && (util.has_i32(p.slots, -1) || util.has_i32(p.slots, slot));
+}
+
+// The argument that v is the lent result of, or -1.
+pub function lent_of(a: Analysis, v: i32): i32 {
+  if (v < 0 || v >= a.lent.len()) {
+    return -1;
+  }
+  return a.lent[v];
 }
 
 pub function view_copy(first: i32, v: i32): ssa.SInst[] {
