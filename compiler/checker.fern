@@ -49686,6 +49686,8 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (util.has_i32(st.ospent, k)) {
     return st;
   }
+  // A literal part of want takes the type of the part of the local beside it.
+  st = lit_type_link(st.oparts[k], want, st);
   if (!is_unknown(st.ofills[k])) {
     if (holds_lit_marker(st.ofills[k])) {
       return lit_type_demand(st.ofills[k], want, st);
@@ -55754,6 +55756,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
   let (elem, linked) = lit_float_parts(lead, floats, next);
   st = linked;
   let open_lead = direct_open_call(es[0], s);
+  let opens: typeinfo.Type[] = [];
   for i in 1..es.len() {
     let (part, more, found) = lit_join_value(es[i], typed, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
@@ -55781,8 +55784,21 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
       ty = joined;
     }
+    // An open local takes the join of all the values, not the values before it.
+    if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
+      opens = opens.append(ty);
+      continue;
+    }
+    if (lit_open_id(elem) >= 0 && lit_open_id(ty) < 0) {
+      opens = opens.append(elem);
+      elem = ty;
+      continue;
+    }
     st = lit_type_link(elem, ty, st);
     elem = lit_open_settled(lit_bound_args(elem, ty), ty);
+  }
+  for o in opens {
+    st = lit_type_link(o, elem, st);
   }
   return (elem, st, any || !is_unknown(floats), true);
 }
