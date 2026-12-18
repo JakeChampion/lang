@@ -50167,10 +50167,40 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
     let tag = typeinfo.spelling(payload[i]);
     if (lit_ctor_literal(c.args[i], s)) {
       st = lit_ctor_dest_literals(c.args[i], payload[i], s, st);
+    } else if (lit_composite(c.args[i]) && settled_type(payload[i])) {
+      st = lit_part_ctor_dests(c.args[i], payload[i], s, st);
+      st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, i)), ptypes: st.ptypes.append(payload[i]) };
     } else if ((lit_arg_literal(c.args[i]) || float_literal_tree(c.args[i])) && (tag == "i32" || is_float(payload[i]) && !is_poly_float(payload[i]) || lit_suffix_spelled(tag))) {
       st = LitInfer { ...st, cargs: st.cargs.append(lit_arg_site(c, i)), ctags: st.ctags.append(tag) };
     } else {
       st = lit_demand(c.args[i], payload[i], s, st);
+    }
+  }
+  return st;
+}
+
+// lit_part_ctor_dests gives each constructor call of literals in the array or
+// tuple literal e the part of want at its place, as lit_ctor_dest_literals
+// does for a whole argument.
+function lit_part_ctor_dests(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (lit_ctor_literal(e, s)) {
+    if (!settled_type(want)) {
+      return st;
+    }
+    return lit_ctor_dest_literals(e, want, s, st);
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = want {
+      for el in a.elements {
+        st = lit_part_ctor_dests(el, at.elem, s, st);
+      }
+    }
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = want {
+      for i in 0..t.elements.len().min(tt.elements.len()) {
+        st = lit_part_ctor_dests(t.elements[i], tt.elements[i], s, st);
+      }
     }
   }
   return st;
@@ -53402,6 +53432,9 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
   if (lit_part_param(sig, k, tp) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
+  if (lit_part_param(sig, k, tp) && lit_composite(e)) {
+    st = lit_part_ctor_dests(e, want, s, st);
+  }
   if (lit_part_param(sig, k, tp) && lit_composite(e) && settled_type(want)) {
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
@@ -53778,6 +53811,7 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
   }
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_whole_literal(c.args[k])) {
+      st = lit_part_ctor_dests(c.args[k], w, s, st);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
     } else if (sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s)) {
       st = lit_ctor_dest_literals(c.args[k], w, s, st);

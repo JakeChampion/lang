@@ -1,0 +1,46 @@
+function mx[T](xs: T[]): T {
+  return xs[0];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function pair[T](p: (T, T)): T {
+  return p.1;
+}
+
+function show(o: Option[u8]): string {
+  match (o) {
+    Some(v) => {
+      return v.to_string();
+    },
+    None => {
+      return "none";
+    },
+  }
+}
+
+function main(): i32 {
+  let a: Option[u8] = mx([Some(200), None]);
+  let b: Option[u8] = pair((None, Some(7)));
+  let c: Option[Option[u8]] = mx([Some(Some(255))]);
+  let d: Option[(u8, i64)] = id(Some((250, 5000000000)));
+  let e: Option[u8][] = mx([[Some(9)], [None]]);
+  print(show(a));
+  print(show(b));
+  match (c) {
+    Some(inner) => {
+      print(show(inner));
+    },
+    None => {},
+  }
+  match (d) {
+    Some(t) => {
+      print(t.0.to_string() + " " + t.1.to_string());
+    },
+    None => {},
+  }
+  print(show(e[0]));
+  return 0;
+}
