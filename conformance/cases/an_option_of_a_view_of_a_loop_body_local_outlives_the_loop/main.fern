@@ -1,0 +1,44 @@
+function grow(n: i32): string {
+  let s: string = "ab";
+  let i: i32 = 0;
+  while (i < n) {
+    s = s + "c";
+    i = i + 1;
+  }
+  return s;
+}
+
+function last_head(n: i32): string {
+  let o: Option[str] = None;
+  let i: i32 = 0;
+  while (i < n) {
+    let s: string = grow(i + 1);
+    o = Some(slice_unchecked(s, i, i + 2));
+    i = i + 1;
+  }
+  match (o) {
+    Some(v) => { return "" + v; },
+    None => { return "-"; }
+  }
+}
+
+function pair_head(n: i32): string {
+  let p: (Option[str], i32) = (None, 0);
+  let i: i32 = 0;
+  while (i < n) {
+    let s: string = grow(i);
+    p = (Some(slice_unchecked(s, 0, i + 1)), i);
+    i = i + 1;
+  }
+  match (p.0) {
+    Some(v) => { return v + ":" + p.1.to_string(); },
+    None => { return "-"; }
+  }
+}
+
+function main(): i32 {
+  print(last_head(0));
+  print(last_head(3));
+  print(pair_head(2));
+  return 0;
+}
