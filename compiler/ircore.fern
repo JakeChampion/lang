@@ -508,6 +508,7 @@ pub struct Sub {
   physical_records: semrecords.Records,
   physical_enums: semrecords.Enum[],
   physical_finalizers: ssasem.Finalizer[],
+  physical_lent: string[],
   physical_origins: physicalbody.Origins,
   rt_lower: (parser.Module) => physicalbody.Lowered,
   lifted: parser.Module,
@@ -520,7 +521,7 @@ pub struct Sub {
 
 pub function no_sub(): Sub {
   let none = parser.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: [], physical_finalizers: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
+  return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: [], physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
 }
 
 pub function sub_lifted(sub: Sub, annotated: parser.Module): parser.Module {
@@ -821,14 +822,18 @@ function inline_leaf_ops(): i32 {
   return 16;
 }
 
-pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[]): irtables.LowerResult[] {
+// A function that lends its result stays a call: the certifier reads the
+// call by its contract, and a spliced body hands it a join of the argument
+// that holds no unit.
+pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[], lent: string[]): irtables.LowerResult[] {
   let names: string[] = [];
   let at: i32[] = [];
   let unit = 0;
+  let lenders = util.name_index(lent);
   let i = 0;
   while (i < cache.len() && i < mod.funcs.len()) {
     unit += cache[i].ops.len();
-    if (inline_leaf(mod.funcs[i], cache[i])) {
+    if (inline_leaf(mod.funcs[i], cache[i]) && !lenders.has(parser.decl_key(mod.funcs[i]))) {
       names = names.append(parser.decl_key(mod.funcs[i]));
       at = at.append(i);
     }

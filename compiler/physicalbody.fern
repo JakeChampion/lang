@@ -1,4 +1,5 @@
 import "./irtables";
+import "./util";
 import "./ssasem";
 import "./semrecords";
 import "./typeinfo";
@@ -6,7 +7,8 @@ import "./rccertify";
 import "./semscalarreturn";
 import "./sempair";
 
-pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[] }
+// lent names the functions that lend their result (`ssaunits.lend_rows`).
+pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], lent: string[] }
 
 pub struct Helper { ty: typeinfo.Type, children_only: boolean }
 
@@ -65,14 +67,15 @@ pub struct Lowered {
   records: semrecords.Records,
   enums: semrecords.Enum[],
   finalizers: ssasem.Finalizer[],
+  lent: string[],
 }
 
 pub function empty(): Lowered {
-  return Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: [], finalizers: [] };
+  return Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: [], finalizers: [], lent: [] };
 }
 
 pub function metadata(lowered: Lowered): Metadata {
-  return Metadata { contracts: lowered.contracts, records: lowered.records, enums: lowered.enums, finalizers: lowered.finalizers };
+  return Metadata { contracts: lowered.contracts, records: lowered.records, enums: lowered.enums, finalizers: lowered.finalizers, lent: lowered.lent };
 }
 
 pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
@@ -95,18 +98,21 @@ pub function abis(c: Collection): rccertify.Abis {
   let seconds: i32[] = [];
   let splits: i32[][] = [];
   let words: boolean[] = [];
+  let lenders: string[] = [];
   for m in c.producers {
+    lenders = util.append_all(lenders, m.lent);
+    let lent = util.name_index(m.lent);
     for k in m.contracts {
       names = names.append(k.name);
       modes = modes.append(counted_modes(m, k));
-      results = results.append(ssasem.counted_in(m.enums, m.finalizers, k.result));
+      results = results.append(ssasem.counted_in(m.enums, m.finalizers, k.result) && !lent.has(k.name));
       firsts = firsts.append(pair_first(m, k.result));
       seconds = seconds.append(pair_second(m, k.result));
       splits = splits.append([split_word(m, k.result, 0), split_word(m, k.result, 1)]);
       words = words.append(ssasem.is_usize(k.result));
     }
   }
-  return rccertify.abis_of(names, modes, results, firsts, seconds, splits, words);
+  return rccertify.lending(rccertify.abis_of(names, modes, results, firsts, seconds, splits, words), lenders);
 }
 
 // A parameter that holds no count passes as a word, whatever its declared mode.

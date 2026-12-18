@@ -11,7 +11,7 @@ func heapBumpStrLiteralAccumSrc(n string) string {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) {
-        s = p + "!";
+        s = p + (i % 10).to_string();
         i = i + 1;
     }
     print(((__heap_bump_bytes() as i32) - before).to_string());

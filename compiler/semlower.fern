@@ -42,6 +42,7 @@ struct Rows {
   writes: ssaunits.WriteRows,
   fresh: ssaunits.FreshRows,
   loans: ssaunits.LoanRows,
+  lenders: ssasem.Lenders,
   pure: util.NameIndex,
   susp: suspend.Set,
   plans: ssaunits.Plan[],
@@ -181,7 +182,7 @@ function produced_at(built: semsource.Built, mod: parser.Module, i: i32): semsou
 
 function no_reuse(): Rows {
   let no_names: string[] = [];
-  return Rows { body: [], n1: [], n2: [], keep: [], grows: ssaunits.no_grows(), writes: ssaunits.no_writes(), fresh: ssaunits.no_fresh(), loans: ssaunits.no_loans(), pure: util.name_index(no_names), susp: suspend.none(), plans: [], why: [] };
+  return Rows { body: [], n1: [], n2: [], keep: [], grows: ssaunits.no_grows(), writes: ssaunits.no_writes(), fresh: ssaunits.no_fresh(), loans: ssaunits.no_loans(), lenders: ssasem.no_lenders(), pure: util.name_index(no_names), susp: suspend.none(), plans: [], why: [] };
 }
 
 function plan_reusable(prev: Rows, changed: boolean[], i: i32): boolean {
@@ -193,15 +194,17 @@ function plan_reusable(prev: Rows, changed: boolean[], i: i32): boolean {
 
 struct Planned { r: Rows, views: ssaunits.SchemaView[] }
 
-function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, changed: boolean[]): Planned {
+function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, changed: boolean[], lend: boolean): Planned {
   let r = no_reuse();
   let keys: string[] = [];
   let funcs: ssasem.Func[] = [];
+  let modes: i32[][] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
     let fd = mod.funcs[i];
     keys = keys.append(parser.decl_key(fd));
     funcs = funcs.append(built.decls[i].func);
+    modes = modes.append(built.decls[i].modes);
     r = Rows { ...r, n1: r.n1.append(fd.name), n2: r.n2.append(parser.decl_key(fd)) };
     i += 1;
   }
@@ -210,38 +213,112 @@ function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, ch
     let name = built.names[at];
     keys = keys.append(name);
     funcs = funcs.append(p.func);
+    modes = modes.append(p.modes);
     r = Rows { ...r, n1: r.n1.append(name), n2: r.n2.append("") };
     at += 1;
   }
+  let running = running_bodies(mod, built, keys);
   let writes = ssaunits.write_rows(keys, funcs);
-  let loans = ssaunits.loan_rows(keys, funcs, running_bodies(mod, built, keys));
-  let views = ssarc.schema_views(keys, funcs, writes, loans);
-  let plans: ssaunits.Plan[] = [];
+  let loans = ssaunits.loan_rows(keys, funcs, running);
+  let schema = ssarc.schema_views(keys, funcs, writes, loans);
   let tables_agree = ssaunits.write_tables_agree(prev.writes, writes);
   let dump = util.debug_env("FERN_DEBUG_SEM_DUMP", "FERN_SEM_DUMP");
-  i = 0;
-  while (i < funcs.len()) {
-    plans = plans.append(base_plan(prev, changed, i, produced_at(built, mod, i), views[i], tables_agree, dump));
-    i += 1;
-  }
-  let fresh = ssaunits.fresh_rows(keys, funcs, plans, loans);
-  for i in 0..funcs.len() {
-    plans = plans.with(i, ssaunits.with_fresh(plans[i], funcs[i], fresh, loans));
-  }
-  let grows = ssaunits.grow_table(keys, funcs, plans);
-  let held = false;
-  for k in 0..funcs.len() {
-    let forced = ssaunits.grow_holds(funcs[k], plans[k], grows);
-    if (ssaunits.count_true(forced) > 0) {
-      plans = plans.with(k, ssaunits.with_fresh(held_plan(produced_at(built, mod, k), views[k], forced), funcs[k], fresh, loans));
-      held = true;
+  let open = lend_open(mod, built, keys, funcs, modes, running, lend);
+  // A lender whose plan holds a unit in its result is closed, and the rows
+  // are made again. Only a plan whose lend rows changed is made again.
+  let out = Planned { r: r, views: schema };
+  let bases: ssaunits.Plan[] = [];
+  let planned_for = ssasem.no_lenders();
+  let settled = false;
+  while (!settled) {
+    let lenders = ssaunits.lend_rows(keys, funcs, modes, open, schema);
+    let views = with_lenders(schema, lenders);
+    let plans: ssaunits.Plan[] = [];
+    for k in 0..funcs.len() {
+      let p = produced_at(built, mod, k);
+      if (k < bases.len() && ssasem.lent_at(planned_for, k) == ssasem.lent_at(lenders, k) && ssaunits.lend_rows_agree(planned_for, lenders, ssaunits.grow_callees(p.func))) {
+        plans = plans.append(bases[k]);
+      } else {
+        plans = plans.append(base_plan(prev, changed, k, p, views[k], tables_agree, dump));
+      }
+    }
+    bases = plans;
+    planned_for = lenders;
+    let fresh = ssaunits.fresh_rows(keys, funcs, plans, loans);
+    for k in 0..funcs.len() {
+      plans = plans.with(k, ssaunits.with_fresh(plans[k], funcs[k], fresh, loans));
+    }
+    let grows = ssaunits.grow_table(keys, funcs, plans);
+    let held = false;
+    for k in 0..funcs.len() {
+      let forced = ssaunits.grow_holds(funcs[k], plans[k], grows);
+      if (ssaunits.count_true(forced) > 0) {
+        plans = plans.with(k, ssaunits.with_fresh(held_plan(produced_at(built, mod, k), views[k], forced), funcs[k], fresh, loans));
+        held = true;
+      }
+    }
+    let refused = false;
+    for k in 0..plans.len() {
+      if (!plans[k].ok && plans[k].why == ssaunits.lent_refusal()) {
+        open = open.with(k, false);
+        refused = true;
+      }
+    }
+    if (!refused) {
+      if (held) {
+        grows = ssaunits.grow_table(keys, funcs, plans);
+      }
+      out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views };
+      settled = true;
     }
   }
-  if (held) {
-    grows = ssaunits.grow_table(keys, funcs, plans);
+  return out;
+}
+
+function lent_names(lenders: ssasem.Lenders): string[] {
+  let out: string[] = [];
+  for k in 0..lenders.params.len() {
+    if (lenders.params[k] >= 0) {
+      out = out.append(lenders.rows.names[k]);
+    }
   }
-  r = Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans };
-  return Planned { r: r, views: views };
+  return out;
+}
+
+function with_lenders(views: ssaunits.SchemaView[], lenders: ssasem.Lenders): ssaunits.SchemaView[] {
+  for k in 0..views.len() {
+    views = views.with(k, ssaunits.SchemaView { ...views[k], lenders: lenders, lent: ssasem.lent_at(lenders, k) });
+  }
+  return views;
+}
+
+// The functions that may lend their result: only direct calls in the module
+// reach them (no dispatch, finalizer, function value, export or emitted
+// text), and their signature can lend (`ssaunits.may_lend`).
+function lend_open(mod: parser.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: i32[][], running: boolean[], lend: boolean): boolean[] {
+  let out = __alloc_bool(funcs.len());
+  if (!lend || util.debug_flag("FERN_DEBUG_NO_LEND", "FERN_NO_LEND")) {
+    return out;
+  }
+  let closed = built.dyn_arms;
+  for fin in built.finalizers {
+    closed = closed.append(fin.symbol);
+  }
+  for f in funcs {
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag == ssasem.closure_new() && ins.str != "") {
+          closed = closed.append(ins.str);
+        }
+      }
+    }
+  }
+  let closed_ix = util.name_index(closed);
+  for k in 0..funcs.len() {
+    let outside = k < mod.funcs.len() && parser.named_outside(mod, mod.funcs[k].name);
+    out = out.with(k, running[k] && !outside && !closed_ix.has(keys[k]) && !keys[k].starts_with("__") && keys[k] != "main" && ssaunits.may_lend(funcs[k], modes[k]));
+  }
+  return out;
 }
 
 function running_bodies(mod: parser.Module, built: semsource.Built, keys: string[]): boolean[] {
@@ -266,7 +343,8 @@ function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: boo
 
 function base_plan(prev: Rows, changed: boolean[], i: i32, p: semsource.Produced, view: ssaunits.SchemaView, tables_agree: boolean, dump: Option[string]): ssaunits.Plan {
   let callees = ssaunits.grow_callees(p.func);
-  if (plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)) {
+  if (plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)
+    && prev.plans[i].lent == view.lent && ssaunits.lend_rows_agree(prev.lenders, view.lenders, callees)) {
     return prev.plans[i];
   }
   return produced_plan(p, view, dump);
@@ -278,7 +356,8 @@ function relowered(built: semsource.Built, mod: parser.Module, inferred: Planned
   for i in 0..inferred.r.plans.len() {
     let p = produced_at(built, mod, i);
     let callees = ssaunits.grow_callees(p.func);
-    out = out.append(!plan_reusable(prev, changed, i) || !ssaunits.grow_rows_agree(prev.grows, inferred.r.grows, callees) || !ssaunits.fresh_rows_agree(prev.fresh, inferred.r.fresh, callees)
+    out = out.append(!plan_reusable(prev, changed, i) || prev.plans[i].lent != inferred.r.plans[i].lent || !ssaunits.lend_rows_agree(prev.lenders, inferred.r.lenders, callees)
+      || !ssaunits.grow_rows_agree(prev.grows, inferred.r.grows, callees) || !ssaunits.fresh_rows_agree(prev.fresh, inferred.r.fresh, callees)
       || !tables_agree || !ssaunits.written_rows_agree(prev.writes, inferred.r.writes, callees) || !ssaunits.loan_rows_agree(prev.loans, inferred.r.loans, callees));
   }
   return out;
@@ -413,7 +492,7 @@ function plans_ok(plans: ssaunits.Plan[]): boolean[] {
   return out;
 }
 
-function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Planned, structs: irtables.StructTab): Inference {
+function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Planned, structs: irtables.StructTab, lend: boolean): Inference {
   let resunk = semsource.with_lent_rereads(semsource.with_inferred_modes(built));
   let widened = resunk.built;
   let changed = semsource.changed_rows(built, widened);
@@ -427,7 +506,7 @@ function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Pla
     if (!sem_reuse_on()) {
       prev = no_reuse();
     }
-    let inferred = rows_planned(mod, widened, prev, changed);
+    let inferred = rows_planned(mod, widened, prev, changed, lend);
     let r = rows_lowered(mod, structs, built, declared, widened, inferred, relowered(widened, mod, inferred, prev, changed));
     if (lowers_whole_module(widened, r.keep)) {
       return Inference { built: widened, rows: r, records: [], structs: structs };
@@ -436,17 +515,19 @@ function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Pla
   return Inference { built: built, rows: rows_lowered(mod, structs, built, declared, built, declared, []), records: [], structs: structs };
 }
 
-function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): Inference {
+// lend says the module is a whole program, so that a function may lend its
+// result (`ssaunits.lend_rows`).
+function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: boolean): Inference {
   let built = semsource.with_analyses(semsource.build_module_with(mod, opts));
   util.arr_push_cliff_report("sem:built", 0);
   let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
   if (records.len() > 0) {
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
-  let declared = rows_planned(mod, built, no_reuse(), []);
+  let declared = rows_planned(mod, built, no_reuse(), [], lend);
   let inf = Inference { built: built, rows: no_reuse(), records: records, structs: structs };
   if (lowers_whole_module(built, plans_ok(declared.r.plans))) {
-    inf = Inference { ...inferred_rows(mod, built, declared, structs), records: records };
+    inf = Inference { ...inferred_rows(mod, built, declared, structs, lend), records: records };
   } else {
     inf = Inference { ...inf, rows: rows_lowered(mod, structs, built, declared, built, declared, []) };
   }
@@ -643,7 +724,7 @@ function instance_bodies(built: semsource.Built, r: Rows, helpers: ssarc.Helpers
 }
 
 pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): ircore.Sub {
-  let inf = produced_rows(mod, structs, opts);
+  let inf = produced_rows(mod, structs, opts, true);
   let built = inf.built;
   let r = inf.rows;
   let decl = declaration_bodies(built, r, inf.structs);
@@ -674,7 +755,7 @@ pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts:
     + util.i32_to_string(instances.len() + unspliced) + " of "
     + util.i32_to_string(built.instances.len()) + " instances");
   let bodies = collected_bodies(decl.bodies);
-  let selected = selected_helpers(built, helpers);
+  let selected = selected_helpers(built, helpers, lent_names(r.lenders));
   let merged = ssarc.merge_helpers_mapped(collected_bodies(instances), selected.rows);
   let extra_origins = util.append_all(instance_origins, physicalbody.select_origins(selected.origins, merged.helper_indices));
   let kept = semndprune.unused_adapter_mapped(mod, bodies, merged.bodies);
@@ -685,7 +766,7 @@ pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts:
     declarations = declarations.append(built.names[i]);
   }
   let origins = physicalbody.Origins { producers: selected.producers, declarations: physicalbody.named_origins(declarations, 0), extra: physicalbody.select_origins(kept_origins, reached.indices) };
-  return ircore.Sub { ...ircore.no_sub(), bodies: kept.result.bodies, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) };
+  return ircore.Sub { ...ircore.no_sub(), bodies: kept.result.bodies, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_lent: selected.producers[0].lent, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) };
 }
 
 // An instance of a generic function has no row in the table, which holds the
@@ -750,7 +831,7 @@ function helper_origins(helpers: ssarc.Helpers): physicalbody.Origin[] {
   return out;
 }
 
-function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers): SelectedHelpers {
+function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers, lent: string[]): SelectedHelpers {
   let rows = helpers.rows;
   let keys: typeinfo.Type[] = [];
   for d in built.decls {
@@ -759,7 +840,7 @@ function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers): Selec
   for p in built.instances {
     keys = structural_keys(keys, p.func);
   }
-  let app = physicalbody.Metadata { contracts: physical_contracts(built), records: built.records, enums: built.enums, finalizers: built.finalizers };
+  let app = physicalbody.Metadata { contracts: physical_contracts(built), records: built.records, enums: built.enums, finalizers: built.finalizers, lent: lent };
   let producers: physicalbody.Metadata[] = [app];
   let origins = helper_origins(helpers);
   if (keys.len() > 0) {
@@ -891,7 +972,7 @@ pub function runtime_module_lowering(source: parser.Module): physicalbody.Lowere
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
   let im = gated_module(checker.annotate_module(mod));
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   if (inf.built.instances.len() > 0) {
     return runtime_refused(first_name(im), "instantiates a generic");
   }
@@ -937,7 +1018,7 @@ pub function runtime_module_lowering(source: parser.Module): physicalbody.Lowere
       declarations = declarations.append(inf.built.names[i]);
     }
   }
-  return physicalbody.Lowered { bodies: completed.bodies, declarations: declarations, helper_types: helper_types, contracts: physical_contracts(inf.built), records: inf.built.records, enums: inf.built.enums, finalizers: inf.built.finalizers };
+  return physicalbody.Lowered { bodies: completed.bodies, declarations: declarations, helper_types: helper_types, contracts: physical_contracts(inf.built), records: inf.built.records, enums: inf.built.enums, finalizers: inf.built.finalizers, lent: [] };
 }
 
 function runtime_refused(name: string, why: string): physicalbody.Lowered {
@@ -1043,7 +1124,7 @@ pub function verdict_ok(mod: parser.Module, target: string): boolean {
     return false;
   }
   let im = verdict_module(t.mod, target);
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   for i in 0..inf.rows.keep.len() {
     if (!inf.rows.keep[i] && inf.rows.why[i].len() > 0) {
       return false;
@@ -1065,7 +1146,7 @@ pub function verdict_annotated(annotated: parser.Module, target: string): Verdic
     return Verdict { ok: false, errors: t.errs, rows: [] };
   }
   let im = verdict_module(t.mod, target);
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build());
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   let rows: VerdictRow[] = [];
   let ok = true;
   for i in 0..inf.rows.keep.len() {

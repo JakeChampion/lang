@@ -11,7 +11,7 @@ import (
 const bodyCollectionContractHook = `
 pub function contract_body_collections(): i32 {
   let mod = parser.parse_module(lexer.tokenize("function live(x: i64): i64 { return x; }"));
-  let inf = produced_rows(mod, irtables.struct_tab_empty(), semsource.plain_build());
+  let inf = produced_rows(mod, irtables.struct_tab_empty(), semsource.plain_build(), true);
   let proto = inf.built.decls[0];
   let data = match (inf.rows.body[0]) { Ok(body) => match (body) { Some(r) => r, None => { exit(1); } }, Err(_) => { exit(2); } };
   let partial = Err(declined_state("body refusal"));
