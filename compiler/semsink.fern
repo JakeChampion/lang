@@ -65,7 +65,7 @@ function any_sinkable(f: ssasem.Func): boolean {
 
 function sink_to_uses_once(f: ssasem.Func, pos: i32[], dom: ssadeps.Dom): Sunk {
   let g = f.graph;
-  let uses = use_blocks(g, pos, f.values.len());
+  let uses = use_blocks(g, pos, f.values.len(), asked_uses(f));
   let def = util.minus_ones(f.values.len());
   for bi in 0..g.blocks.len() {
     for ins in g.blocks[bi].insts {
@@ -151,9 +151,27 @@ function leading(insts: ssa.SInst[]): i32 {
   return insts.len();
 }
 
-// use_blocks is, per value, the block of each of its uses. A phi uses its
-// operand at the end of the predecessor that its slot names.
-function use_blocks(g: ssa.SFunc, pos: i32[], n: i32): i32[][] {
+// The values whose uses sink_to_uses_once reads: the result and the source
+// of each sinkable projection.
+function asked_uses(f: ssasem.Func): boolean[] {
+  let asked = __alloc_bool(f.values.len());
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (sinkable(ins, f.values)) {
+        for v in [ins.result, ins.args[0]] {
+          if (v >= 0 && v < asked.len()) {
+            asked = asked.with(v, true);
+          }
+        }
+      }
+    }
+  }
+  return asked;
+}
+
+// use_blocks is, per value that `asked` names, the block of each of its uses.
+// A phi uses its operand at the end of the predecessor that its slot names.
+function use_blocks(g: ssa.SFunc, pos: i32[], n: i32, asked: boolean[]): i32[][] {
   let uses: i32[][] = [];
   while (uses.len() < n) {
     uses = uses.append([]);
@@ -167,16 +185,16 @@ function use_blocks(g: ssa.SFunc, pos: i32[], n: i32): i32[][] {
         if (ins.kind_tag == ssa.PHI && slot < b.preds.len()) {
           at = pos[b.preds[slot]];
         }
-        if (a >= 0 && a < n) {
+        if (a >= 0 && a < n && asked[a]) {
           uses = uses.with(a, uses[a].append(at));
         }
       }
     }
     let t = b.term;
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && t.cond < n) {
+    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && t.cond < n && asked[t.cond]) {
       uses = uses.with(t.cond, uses[t.cond].append(bi));
     }
-    if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < n) {
+    if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < n && asked[t.value]) {
       uses = uses.with(t.value, uses[t.value].append(bi));
     }
   }

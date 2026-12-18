@@ -25645,7 +25645,7 @@ function lu_typed(ctx: OwnCtx): ast.FuncDecl {
   return lu.typed_fn;
 }
 
-struct OwnCtx { factories: OclFactoryState, result_body: ast.Stmt[], ret_own: boolean, value_proofs: Cell[OwnDataProofs], owned: string[], borrowed: string[], ofuncs: OwnFuncs, structs: ast.StructDecl[], enums: parser.EnumDecl[], snames: util.NameIndex, decls: OwnDecls, admit: string, admit_fields: string[], fresh: util.NameIndex, fresh_methods: util.NameIndex, fresh_scrut: util.NameIndex, bound: util.NameIndex, scope: Scope, last_use: Cell[LastUses], returns: Cell[OwnReturns], deferred: Cell[MovedEntry[]], in_loop: boolean, noret: util.NameIndex, loops: string[], jumps: Cell[OwnJump[]], replaced: OwnRead[], sends: string[], lends: Cell[OwnLends] }
+struct OwnCtx { factories: OclFactoryState, result_body: ast.Stmt[], ret_own: boolean, value_proofs: Cell[OwnDataProofs], owned: string[], borrowed: string[], ofuncs: OwnFuncs, structs: ast.StructDecl[], enums: parser.EnumDecl[], snames: util.NameIndex, decls: OwnDecls, admit: string, admit_fields: string[], fresh: util.NameIndex, fresh_methods: util.NameIndex, fresh_scrut: util.NameIndex, bound: util.NameIndex, scope: Scope, last_use: Cell[LastUses], returns: Cell[OwnReturns], deferred: Cell[MovedEntry[]], in_loop: boolean, noret: util.NameIndex, loops: string[], jumps: Cell[OwnJump[]], replaced: Cell[OwnReplaced], sends: string[], lends: Cell[OwnLends] }
 
 // The state of the loans of locals for one function. Each row has a position
 // of a consume. takers names a local that took the consumed value.
@@ -26576,6 +26576,18 @@ function ow_target_update_borrows(a: ast.StmtAssign, ctx: OwnCtx): boolean {
 // takes what b held there: it is owned when b is.
 struct OwnRead { line: i32, col: i32, field: string, base: ast.Expr }
 
+// The replaced reads of the function's body, found at the first question.
+struct OwnReplaced { known: boolean, body: ast.Stmt[], reads: OwnRead[] }
+
+function ow_replaced(ctx: OwnCtx): OwnRead[] {
+  let r = ctx.replaced.get();
+  if (!r.known) {
+    r = OwnReplaced { known: true, body: [], reads: ow_replaced_reads(r.body) };
+    ctx.replaced.set(r);
+  }
+  return r.reads;
+}
+
 function ow_replaced_base(reads: OwnRead[], fa: ast.ExprFieldAccess): Option[ast.Expr] {
   for r in reads {
     if (r.line == fa.line && r.col == fa.col && r.field == fa.field) {
@@ -26827,7 +26839,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
           return true;
         }
       }
-      if let Some(base) = ow_replaced_base(ctx.replaced, fa) {
+      if let Some(base) = ow_replaced_base(ow_replaced(ctx), fa) {
         if (ow_is_owned_expr(base, ctx)) {
           return true;
         }
@@ -39334,7 +39346,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
         borrowed = borrowed.append(param.name);
       }
     }
-    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_index(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: ow_replaced_reads(fn.body), sends: send_params(fn), lends: ow_fresh_lends() };
+    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_index(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: cell_new(OwnReplaced { known: false, body: fn.body, reads: [] }), sends: send_params(fn), lends: ow_fresh_lends() };
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
@@ -43833,11 +43845,12 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       e065_sums = e065_sums.with(si, ViewSum { key: cur_sum.key, flags: next_flags, fresh: e065_fresh });
     }
   }
-  for xfn in mod.funcs {
+  for xi in 0..mod.funcs.len() {
+    let xfn = mod.funcs[xi];
     if (!in_focus(focus, xfn)) {
       continue;
     }
-    let xsc = build_func_scope(xfn, st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
+    let xsc = slc_functions[xi].scope;
     for param in xfn.params {
       let (pl, pc) = param_pos(param, xfn.line, xfn.col);
       body_diags = util.append_diags(body_diags, e045_annot_diags(param.type_name, pl, pc, xsc));
