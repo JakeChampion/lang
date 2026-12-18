@@ -522,6 +522,7 @@ struct Walk {
   self_abi: Abi,
   abis: Abis,
   sigs: rcsigs.Table,
+  places: i32[],
   ops: rcsigs.OpTable,
   paired: boolean,
   // Whether the function returns a two-word payload in three words.
@@ -645,7 +646,7 @@ function cursor_step(c: i32): boolean {
   return c % 8 == 0;
 }
 
-function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, ins: ssa.SInst): Alias {
+function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: i32[], ins: ssa.SInst): Alias {
   if (ins.kind_tag == ssa.COPY && ins.args.len() == 1) {
     return Alias { of: 0, derived: false };
   }
@@ -653,7 +654,7 @@ function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, ins: ssa
     return arith_alias(f, defs, ins);
   }
   if (ins.kind_tag == ssa.CALL && ins.args.len() > 0) {
-    let sg = sigs.lookup(ins.str);
+    let sg = sigs.at(places[ins.result]);
     if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < ins.args.len()) {
       return Alias { of: sg.arg, derived: false };
     }
@@ -666,7 +667,32 @@ function is_zero_const(ins: ssa.SInst): boolean {
 }
 
 function roots(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table): Roots {
-  return roots_over(f, defs, sigs, own_roots(f.nvals));
+  return roots_over(f, defs, sigs, sig_places(f, sigs), own_roots(f.nvals));
+}
+
+// The place in `sigs` of the sig of each value that a call defines.
+function sig_places(f: ssa.SFunc, sigs: rcsigs.Table): i32[] {
+  let places = __alloc_i32(f.nvals);
+  for v in 0..f.nvals {
+    places = places.with(v, rcsigs.no_place());
+  }
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.CALL && ins.result >= 0 && ins.result < f.nvals) {
+        places = places.with(ins.result, sigs.place(ins.str));
+      }
+    }
+  }
+  return places;
+}
+
+// The sig of the call `ins`. The walk keeps the place of the sig of each
+// value that a call defines.
+function sig_of(w: Walk, ins: ssa.SInst): rcsigs.Sig {
+  if (ins.kind_tag == ssa.CALL && ins.result >= 0 && ins.result < w.places.len() && w.places[ins.result] != rcsigs.no_place()) {
+    return w.sigs.at(w.places[ins.result]);
+  }
+  return w.sigs.lookup(ins.str);
 }
 
 function own_roots(n: i32): Roots {
@@ -677,7 +703,7 @@ function own_roots(n: i32): Roots {
   return Roots { root: root, derived: __alloc_bool(n) };
 }
 
-function roots_over(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, start: Roots): Roots {
+function roots_over(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: i32[], start: Roots): Roots {
   let derived = start.derived;
   let root = start.root;
   let zero = -1;
@@ -686,7 +712,7 @@ function roots_over(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, start:
       if (ins.result < 0 || ins.result >= f.nvals) {
         continue;
       }
-      let a = alias_of(f, defs, sigs, ins);
+      let a = alias_of(f, defs, sigs, places, ins);
       if (a.of >= 0) {
         root = root.with(ins.result, root[ins.args[a.of]]);
         derived = derived.with(ins.result, a.derived || derived[ins.args[a.of]]);
@@ -1290,7 +1316,7 @@ function result_origin(result: i32): i32 {
 }
 
 function call_origin(w: Walk, ins: ssa.SInst): i32 {
-  let s = w.sigs.lookup(ins.str);
+  let s = sig_of(w, ins);
   if (s.known) {
     if (s.result == rcsigs.result_operand()) {
       return org_none();
@@ -1410,7 +1436,7 @@ function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Fo
 }
 
 function call_origin_at(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
-  if (paired_call(w, w.f.blocks[bi], pos) && !w.sigs.lookup(ins.str).known) {
+  if (paired_call(w, w.f.blocks[bi], pos) && !sig_of(w, ins).known) {
     return plain(word_origin(w.abis.lookup(ins.str), false));
   }
   return plain(call_origin(w, ins));
@@ -1656,7 +1682,7 @@ function index_key(w: Walk, v: i32): i32 {
 // the same offset share a key, and `j - 1` and `j` have two keys. Equal
 // constants share a key: a non-negative one below -1, and a negative one above
 // every value.
-function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, nvals: i32): i32[] {
+function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: i32[], nvals: i32): i32[] {
   let keys = __alloc_i32(nvals);
   // Each base heads a list of the offsets met on it and the first value with each.
   let heads = util.minus_ones(nvals);
@@ -1666,11 +1692,11 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, nvals: i
   for v in 0..nvals {
     let base = v;
     let off = 0;
-    let step = offset_step(insts, sigs, base);
+    let step = offset_step(insts, sigs, places, base);
     while (step.base >= 0 && step.base != base) {
       base = step.base;
       off += step.offset;
-      step = offset_step(insts, sigs, base);
+      step = offset_step(insts, sigs, places, base);
     }
     base = root[base];
     let key = base;
@@ -1706,13 +1732,13 @@ struct OffsetStep { base: i32, offset: i32 }
 
 // The value that v copies, returns from an identity call, or adds a constant
 // to, and that constant.
-function offset_step(insts: ssa.SInst[], sigs: rcsigs.Table, v: i32): OffsetStep {
+function offset_step(insts: ssa.SInst[], sigs: rcsigs.Table, places: i32[], v: i32): OffsetStep {
   let kind = kind_at(insts, v);
   if (kind == ssa.COPY && insts[v].args.len() == 1) {
     return OffsetStep { base: insts[v].args[0], offset: 0 };
   }
   if (kind == ssa.CALL && insts[v].args.len() > 0) {
-    let sg = sigs.lookup(insts[v].str);
+    let sg = sigs.at(places[v]);
     if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < insts[v].args.len()) {
       return OffsetStep { base: insts[v].args[sg.arg], offset: 0 };
     }
@@ -2218,7 +2244,7 @@ function touch_sig(own t: Touch, w: Walk, ins: ssa.SInst, sg: rcsigs.Sig): Touch
 }
 
 function touch_call(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
-  let sg = w.sigs.lookup(ins.str);
+  let sg = sig_of(w, ins);
   if (sg.known) {
     return touch_sig(t, w, ins, sg);
   }
@@ -3287,7 +3313,7 @@ function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effe
 }
 
 function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
-  let s = w.sigs.lookup(ins.str);
+  let s = sig_of(w, ins);
   if (s.known) {
     let before = kept_operand_state(p, w, ins, s);
     p = apply_sig(p, w, ins, block, s);
@@ -4257,7 +4283,7 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
   if (d.kind_tag != ssa.CALL || result < 0 || operand < 0) {
     return p;
   }
-  let s = w.sigs.lookup(d.str);
+  let s = sig_of(w, d);
   if (!s.known || s.effect != rcsigs.effect_kept_or_same() || s.arg < 0 || s.arg >= d.args.len() || d.args[s.arg] < 0 || w.root[d.args[s.arg]] != w.root[operand]) {
     return p;
   }
@@ -5224,7 +5250,8 @@ struct Started { w: Walk, st: Stores, hold: Hold, base: Base }
 function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: boolean[], hold: Hold, base: Base): Started {
   let defs = ssa.def_sites_of(f);
   let local = region_values(f, base.on);
-  let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, starting_roots(f, local, base)));
+  let places = sig_places(f, sigs);
+  let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, places, starting_roots(f, local, base)));
   let uses = base.uses;
   let paired = base.paired;
   let three = base.three;
@@ -5234,7 +5261,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], slots: slot_keys(insts, rt.root, sigs, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);

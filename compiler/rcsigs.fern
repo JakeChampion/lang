@@ -224,24 +224,67 @@ pub function is_children_drop(name: string): boolean {
 }
 
 pub function (t: Table) lookup(name: string): Sig {
+  return t.at(t.place(name));
+}
+
+// The place of the sig of `name`: its index in `sigs`, or a shared sig below 0.
+pub function (t: Table) place(name: string): i32 {
   let at = t.names.find(name);
   if (at >= 0) {
-    return t.sigs[at];
+    return at;
   }
   // Each generated name starts with `__`.
   if (!name.starts_with("__")) {
-    return t.unknown;
+    return place_unknown();
   }
   if (is_generated_release(name)) {
-    return t.release;
+    return place_release();
   }
   if (is_children_drop(name)) {
-    return t.inspect;
+    return place_inspect();
   }
   if (ssasem.is_send_helper(name) || ssasem.is_send_part(name)) {
+    return place_fresh();
+  }
+  return place_unknown();
+}
+
+// The sig at a place that `place` gives.
+pub function (t: Table) at(place: i32): Sig {
+  if (place >= 0) {
+    return t.sigs[place];
+  }
+  if (place == place_release()) {
+    return t.release;
+  }
+  if (place == place_inspect()) {
+    return t.inspect;
+  }
+  if (place == place_fresh()) {
     return t.fresh;
   }
   return t.unknown;
+}
+
+function place_unknown(): i32 {
+  return -1;
+}
+
+function place_release(): i32 {
+  return -2;
+}
+
+function place_inspect(): i32 {
+  return -3;
+}
+
+function place_fresh(): i32 {
+  return -4;
+}
+
+// No place: a value that no call defines.
+pub function no_place(): i32 {
+  return -5;
 }
 
 function fresh_ops(): string[] {
