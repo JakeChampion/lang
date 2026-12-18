@@ -1,0 +1,83 @@
+// An array of variant literals gives one argument of an enum type
+// parameter, and the variant beside it gives the other one (#20697).
+function pick[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function shown(r: Result[i32, u8]): i32 {
+  return match (r) {
+    Ok(v) => v,
+    Err(e) => e as i32,
+  };
+}
+
+function main(): void {
+  let a = pick([Ok(3)], Err(1 as u8));
+  print(shown(a));
+  let b = pick([Ok(4)], Err("x"));
+  match (b) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let c = pick([Ok(5)], Err(6));
+  match (c) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  match (pick([Err(7)], Ok(8 as u8))) {
+    Ok(v) => {
+      print(v as i32);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  pick([Ok(9)], Err(1 as u8));
+  let d = pick([Ok(1.5)], Err(1 as u8));
+  match (d) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e as i32);
+    }
+  }
+  let e = pick([Ok(10)], Err(1 as u8));
+  let f: Result[i64, u8] = e;
+  match (f) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(x) => {
+      print(x as i32);
+    }
+  }
+  let g = pick([Ok(11)], Ok(1));
+  let h: Result[i64, u8] = g;
+  match (h) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(x) => {
+      print(x as i32);
+    }
+  }
+  let i = pick([Ok(12 as u8)], Err(1));
+  let j: Result[u8, i64] = i;
+  match (j) {
+    Ok(v) => {
+      print(v as i32);
+    },
+    Err(x) => {
+      print(x);
+    }
+  }
+}

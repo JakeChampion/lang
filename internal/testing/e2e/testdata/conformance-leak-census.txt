@@ -254,6 +254,7 @@ a_value_if_of_literals_takes_the_typed_operand 0
 a_value_if_of_literals_takes_the_typed_value_beside_it 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
 a_variant_constructor_argument_follows_its_use       0
+a_variant_literal_array_and_a_variant_give_a_type_parameter_together 0
 a_variant_may_share_its_name_with_a_struct_of_its_module 0
 a_variant_pattern_names_the_scrutinees_enum          0
 a_variant_with_a_tuple_payload_of_an_enum            0
