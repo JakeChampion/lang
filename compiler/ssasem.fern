@@ -304,6 +304,70 @@ pub function string_append(f: Func, ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && is_string(f.values[ins.args[0]]);
 }
 
+pub struct ConcatFold { f: Func, changed: boolean }
+
+// f with each `+` of two string constants replaced by one constant, such as
+// `prefix() + ":"` once the call to `prefix` is spliced.
+pub function folded_concats(f: Func): ConcatFold {
+  if (!has_constant_concat(f)) {
+    return ConcatFold { f: f, changed: false };
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let blocks = f.graph.blocks;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for bi in 0..blocks.len() {
+      let insts = blocks[bi].insts;
+      let edited = false;
+      for k in 0..insts.len() {
+        let ins = insts[k];
+        if (constant_concat(f, defs, ins)) {
+          let made = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_STR, result: ins.result, args: [], imm: 0, str: defs[ins.args[0]].str + defs[ins.args[1]].str, counted: false };
+          insts = insts.with(k, made);
+          defs = defs.with(ins.result, made);
+          edited = true;
+        }
+      }
+      if (edited) {
+        blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+        changed = true;
+      }
+    }
+  }
+  return ConcatFold { f: Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: true };
+}
+
+// Whether f joins two strings and holds a string constant.
+function has_constant_concat(f: Func): boolean {
+  let joins = false;
+  let constant = false;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.CONST_STR) {
+        constant = true;
+      } else if (ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && ins.result >= 0 && ins.result < f.values.len() && is_string(f.values[ins.result])) {
+        joins = true;
+      }
+      if (joins && constant) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): boolean {
+  if (ins.kind_tag != ssa.BINARY || ins.op != ast.OP_ADD || ins.args.len() != 2 || ins.result < 0 || ins.result >= defs.len()) {
+    return false;
+  }
+  let a = ins.args[0];
+  let b = ins.args[1];
+  return a >= 0 && b >= 0 && a < defs.len() && b < defs.len()
+    && defs[a].kind_tag == ssa.CONST_STR && defs[b].kind_tag == ssa.CONST_STR
+    && is_string(f.values[a]) && is_string(f.values[b]) && is_string(f.values[ins.result]);
+}
+
 // `s + ""`: a string append whose right operand is the empty literal. It does not grow s.
 pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): boolean {
   if (ins.kind_tag != ssa.BINARY || ins.args.len() < 2) {
