@@ -6932,7 +6932,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   if (type_contains_unknown(want)) {
     return none;
   }
-  let out = int_dest_range_diags(c.args[ai], want, s);
+  let out = dest_value_diags(c.args[ai], want, s);
   if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) {
     let label = refused_label;
     if (label.len() == 0) {
