@@ -18351,6 +18351,14 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 	changed := false
 	composite := map[int]bool{}
 	for i, tp := range fn.TypeParams {
+		if !holdsPolymorphicNumeric(call.TypeArgs[i]) {
+			continue
+		}
+		if w := c.widenBareGenericArgs(call, fn, tp); w != nil {
+			call.TypeArgs[i] = w
+			changed = true
+			continue
+		}
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
@@ -18401,6 +18409,36 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
 	}
 	return c.resolveProj(substituteType(fn.ReturnType, sub))
+}
+
+// widenBareGenericArgs widens a generic value that is a bare tp argument of
+// call, such as `twice(4294967296)` in `twice(twice(4294967296))`. The widened
+// type is the type argument, and the open literals of the other bare tp
+// arguments settle to it. It is nil when no bare tp argument widens.
+func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string) ast.Type {
+	var widened ast.Type
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
+			if w := c.widenGenericValue(call.Args[j], nil); w != nil && widened == nil {
+				widened = w
+			}
+		}
+	}
+	if widened == nil {
+		return nil
+	}
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp && unsettledNumericShape(call.Args[j]) {
+			c.settleNumeric(call.Args[j], widened)
+		}
+	}
+	return widened
 }
 
 // paramBoundParts is the parts of the argument e that the type parameter tp
