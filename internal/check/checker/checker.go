@@ -3608,6 +3608,7 @@ func (c *checker) currentModule() string {
 
 func (c *checker) setElemHintFor(e ast.Expr, dst ast.Type) {
 	c.elemHint = nil
+	c.elemHintFromDest = false
 	if _, ok := e.(*ast.ArrayLit); !ok {
 		return
 	}
@@ -6188,6 +6189,8 @@ type checker struct {
 	shadowedGenericCalls map[*ast.Call]bool
 
 	elemHint ast.Type
+	// elemHintFromDest is true when only the destination of a call gives elemHint.
+	elemHintFromDest bool
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -8527,6 +8530,25 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 		}
 	}
 	return nil
+}
+
+// joinTypes joins ts as the branches of an `if` join. It is nil when a type is
+// nil or when two types do not join.
+func joinTypes(ts []ast.Type) ast.Type {
+	var join ast.Type
+	for i, t := range ts {
+		if t == nil {
+			return nil
+		}
+		if i == 0 {
+			join = t
+			continue
+		}
+		if join = unifyIfArms(join, t); join == nil {
+			return nil
+		}
+	}
+	return join
 }
 
 func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
@@ -14183,7 +14205,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return nil
 	case *ast.ArrayLit:
 		hint := c.elemHint
+		hintFromDest := c.elemHintFromDest
 		c.elemHint = nil
+		c.elemHintFromDest = false
 		var elemExpected ast.Type
 		if at, ok := c.expectedType.(ast.ArrayType); ok {
 			elemExpected = at.Elem
@@ -14228,15 +14252,29 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// The elements join as branches do. Where they agree on a float,
 			// an integer literal local reads as a float.
 			branch := join != nil && joinHoldsFloats(join, eu)
+			settled := make([]ast.Type, len(n.Elems))
+			var misfits []int
 			for i, el := range n.Elems {
 				et := types[i]
 				if et != nil && !c.assignable(eu, et) {
 					c.settlePart(el, eu, branch)
 					et = c.postSettleType(el, et)
 				}
+				settled[i] = et
 				if et != nil && !c.assignable(eu, et) {
-					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", eu, et)
+					misfits = append(misfits, i)
 				}
+			}
+			// A typed element keeps its own type when only the destination of
+			// the call gives eu. The call then does not fit that destination (#20711).
+			if hintFromDest && len(misfits) > 0 {
+				if own := joinTypes(settled); own != nil {
+					n.ElemType = own
+					return ast.ArrayType{Elem: own}
+				}
+			}
+			for _, i := range misfits {
+				c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, settled[i])
 			}
 			n.ElemType = eu
 			return ast.ArrayType{Elem: eu}
@@ -15212,6 +15250,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				hp := c.argHint(ft.Params[i], genericFn, hintSub)
 				if !containsParamType(hp) {
 					c.setElemHintFor(n.Args[i], hp)
+					c.elemHintFromDest = c.elemHint != nil && containsParamType(c.argHint(ft.Params[i], genericFn, sub))
 				} else {
 					c.elemHint = nil
 				}
