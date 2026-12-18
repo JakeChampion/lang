@@ -27061,7 +27061,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
 // mentions has the names of facts.occ in their order.
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: LuFlow, body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -27122,7 +27122,7 @@ function lu_escapes_at(fx: LuFn, name: string, at: ast.ExprIdent): boolean {
   }
   let place = lu_place(at.line, at.col);
   for h in fx.facts.holders {
-    if (h.name == name && (h.line == 0 || lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, lu_place(h.line, h.col)), place))) {
+    if (h.name == name && (h.line == 0 || lu_flow_reaches(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(h.line, h.col)), place))) {
       return true;
     }
   }
@@ -27871,7 +27871,7 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
 // block assigns the name again, and no statement from the read to that
 // assignment names it again or leaves the block.
 function lu_replaced_after(fx: LuFn, src: ast.ExprIdent): boolean {
-  let fl = fx.flow;
+  let fl = lu_flow_of(fx);
   let n = lu_flow_node(fl, lu_place(src.line, src.col));
   while (n >= 0 && fl.yields[fl.block[n]]) {
     n = fl.owner[fl.block[n]];
@@ -27886,12 +27886,13 @@ function lu_replaced_after(fx: LuFn, src: ast.ExprIdent): boolean {
 
 // The statements of block `b` of the flow.
 function lu_flow_stmts(fx: LuFn, b: i32): ast.Stmt[] {
-  let o = fx.flow.owner[b];
+  let fl = lu_flow_of(fx);
+  let o = fl.owner[b];
   if (o < 0) {
     return fx.body;
   }
-  let kids = fx.flow.kids[o];
-  let st = lu_flow_stmts(fx, fx.flow.block[o])[fx.flow.slot[o]];
+  let kids = fl.kids[o];
+  let st = lu_flow_stmts(fx, fl.block[o])[fl.slot[o]];
   let bodies = util.append_all(lu_bodies(st), lu_value_bodies(st));
   for i in 0..kids.len() {
     if (kids[i] == b) {
@@ -27945,7 +27946,7 @@ function lu_binding_depth(fx: LuFn, name: string): i32 {
 }
 
 function lu_loops_around(fx: LuFn, line: i32, col: i32): i32 {
-  return lu_loops_from(fx.flow, lu_flow_node(fx.flow, lu_place(line, col)));
+  return lu_loops_from(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(line, col)));
 }
 
 // A run that goes on after statement `n` comes to the end of the body of a
@@ -30130,14 +30131,15 @@ function lu_given_name(fx: LuFn, e: ast.Expr): boolean {
 // The statement that holds `id` has no other mention of its name. Another
 // mention can take the value, and a literal takes its base after its fields.
 function lu_alone_in_statement(fx: LuFn, id: ast.ExprIdent): boolean {
-  let n = lu_flow_node(fx.flow, lu_place(id.line, id.col));
+  let fl = lu_flow_of(fx);
+  let n = lu_flow_node(fl, lu_place(id.line, id.col));
   if (n < 0) {
     return false;
   }
   let mentions = 0;
   for o in fx.facts.occ {
     let p = lu_place(o.line, o.col);
-    if (o.name == id.name && p >= fx.flow.first[n] && p <= fx.flow.last[n]) {
+    if (o.name == id.name && p >= fl.first[n] && p <= fl.last[n]) {
       mentions += 1;
     }
   }
@@ -30164,9 +30166,9 @@ function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): boolean
         continue;
       }
       if (n == -2) {
-        n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+        n = lu_flow_node(lu_flow_of(fx), lu_place(q.line, q.col));
       }
-      if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      if (lu_flow_reaches(lu_flow_of(fx), n, lu_place(o.line, o.col))) {
         return true;
       }
     }
@@ -30245,15 +30247,16 @@ function lu_unpack_expr_in(fx: LuFn, init: ast.Expr, seen: string[]): boolean {
 // binding of q: one of them runs the read again on the same value.
 function lu_read_repeats(fx: LuFn, q: ast.ExprIdent, depth: i32): boolean {
   let left = depth;
-  let n = lu_flow_node(fx.flow, lu_place(q.line, q.col));
+  let fl = lu_flow_of(fx);
+  let n = lu_flow_node(fl, lu_place(q.line, q.col));
   while (n >= 0) {
-    if (fx.flow.looping[n]) {
+    if (fl.looping[n]) {
       if (left == 0) {
         return true;
       }
       left -= 1;
     }
-    n = fx.flow.owner[fx.flow.block[n]];
+    n = fl.owner[fl.block[n]];
   }
   return false;
 }
@@ -30298,9 +30301,10 @@ function lu_path_spread_taken(fx: LuFn, sl: ast.ExprStructLit, path: ast.ExprFie
       return false;
     }
   }
-  let n = lu_flow_node(fx.flow, lu_place(reads.line, reads.col));
+  let fl = lu_flow_of(fx);
+  let n = lu_flow_node(fl, lu_place(reads.line, reads.col));
   for sel in fx.facts.sels {
-    if (sel.obj == q.name && sel.field == path.field && (sel.line > reads.line || sel.line == reads.line && sel.col > reads.col) && lu_flow_reaches(fx.flow, n, lu_place(sel.line, sel.col))) {
+    if (sel.obj == q.name && sel.field == path.field && (sel.line > reads.line || sel.line == reads.line && sel.col > reads.col) && lu_flow_reaches(fl, n, lu_place(sel.line, sel.col))) {
       return false;
     }
   }
@@ -30372,14 +30376,14 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
     }
     if (o.line > q.line || o.line == q.line && o.col > q.col) {
       if (n == -2) {
-        n = lu_flow_node(fx.flow, at);
+        n = lu_flow_node(lu_flow_of(fx), at);
       }
-      if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      if (lu_flow_reaches(lu_flow_of(fx), n, lu_place(o.line, o.col))) {
         return false;
       }
       continue;
     }
-    if (!lu_flow_reaches(fx.flow, lu_flow_node(fx.flow, lu_place(o.line, o.col)), at)) {
+    if (!lu_flow_reaches(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(o.line, o.col)), at)) {
       continue;
     }
     if (lu_has_selection(fx.facts.scalar_sels, o.line, o.col)) {
@@ -30405,7 +30409,7 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
       }
       continue;
     }
-    if (lu_place_index(late.in_defer, place) >= 0 && !lu_defer_ran(fx.flow, lu_place(o.line, o.col), at)) {
+    if (lu_place_index(late.in_defer, place) >= 0 && !lu_defer_ran(lu_flow_of(fx), lu_place(o.line, o.col), at)) {
       return false;
     }
     if (!lu_mention_in(lent, o)) {
@@ -30508,7 +30512,8 @@ function lu_lambda_done(fx: LuFn, lm: ast.ExprLambda, q: ast.ExprIdent): boolean
     calls = astwalk.fold_stmt_pruned(st, calls, lu_calls_at, lu_runs_in_place);
   }
   let at = lu_place(q.line, q.col);
-  let n = lu_flow_node(fx.flow, at);
+  let fl = lu_flow_of(fx);
+  let n = lu_flow_node(fl, at);
   for o in fx.facts.occ {
     if (o.name != holder) {
       continue;
@@ -30524,7 +30529,7 @@ function lu_lambda_done(fx: LuFn, lm: ast.ExprLambda, q: ast.ExprIdent): boolean
     if (!direct) {
       return false;
     }
-    if ((o.line > q.line || o.line == q.line && o.col > q.col) && lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+    if ((o.line > q.line || o.line == q.line && o.col > q.col) && lu_flow_reaches(fl, n, lu_place(o.line, o.col))) {
       return false;
     }
   }
@@ -31075,9 +31080,9 @@ function lu_read_after(fx: LuFn, name: string, line: i32, col: i32): boolean {
     let o = fx.facts.occ[i];
     if (o.line > line || o.line == line && o.col > col) {
       if (n == -2) {
-        n = lu_flow_node(fx.flow, lu_place(line, col));
+        n = lu_flow_node(lu_flow_of(fx), lu_place(line, col));
       }
-      if (lu_flow_reaches(fx.flow, n, lu_place(o.line, o.col))) {
+      if (lu_flow_reaches(lu_flow_of(fx), n, lu_place(o.line, o.col))) {
         return true;
       }
     }
@@ -31114,9 +31119,21 @@ function lu_body_facts(body: ast.Stmt[]): (LuFacts, LuSpan[]) {
   return (facts, spans);
 }
 
-function lu_flow(body: ast.Stmt[], spans: LuSpan[], noret: util.NameIndex): LuFlow {
-  let f = LuFlow { first: [], last: [], ends: [], looping: [], kids: [], block: [], slot: [], blocks: [], owner: [], inline: [], yields: [] };
-  return lu_flow_block(body, -1, false, f, spans, noret);
+function lu_no_flow(): LuFlow {
+  return LuFlow { first: [], last: [], ends: [], looping: [], kids: [], block: [], slot: [], blocks: [], owner: [], inline: [], yields: [] };
+}
+
+// The flow of the function, built at its first read. Many functions have
+// no question that needs it.
+struct LuFlowCache { known: boolean, flow: LuFlow }
+
+function lu_flow_of(fx: LuFn): LuFlow {
+  let c = fx.flow.get();
+  if (!c.known) {
+    c = LuFlowCache { known: true, flow: lu_flow_block(fx.body, -1, false, lu_no_flow(), fx.spans, fx.noret) };
+    fx.flow.set(c);
+  }
+  return c.flow;
 }
 
 function lu_flow_block(stmts: ast.Stmt[], owner: i32, inline: boolean, own f: LuFlow, spans: LuSpan[], noret: util.NameIndex): LuFlow {
@@ -32951,7 +32968,7 @@ function lu_owner_ends(fx: LuFn, site: LuSite, st: ast.Stmt, names: string[], ca
   if (in_call > 0) {
     return !lu_live_after(fx, site, call, lu_last_mention(call, ast.ExprIdent { ...at, name: owner, line: 0, col: 0 }));
   }
-  return assigns || !lu_flow_turns(fx.flow, lu_flow_node(fx.flow, lu_place(at.line, at.col)), lu_binding_depth(fx, owner)) && !lu_read_after(fx, owner, at.line, at.col);
+  return assigns || !lu_flow_turns(lu_flow_of(fx), lu_flow_node(lu_flow_of(fx), lu_place(at.line, at.col)), lu_binding_depth(fx, owner)) && !lu_read_after(fx, owner, at.line, at.col);
 }
 
 // `q.f` passed to an own parameter moves the field out of q when q is a
@@ -33882,11 +33899,11 @@ function lu_once_capture_moves(fx: LuFn, lm: ast.ExprLambda, name: string): bool
   if (inside.len() == 0) {
     return false;
   }
-  let n = lu_flow_node(fx.flow, inside[0]);
+  let n = lu_flow_node(lu_flow_of(fx), inside[0]);
   if (n < 0 || lu_read_beside_lambda(fx, lm, name, inside, n)) {
     return false;
   }
-  let depth = lu_loops_from(fx.flow, n);
+  let depth = lu_loops_from(lu_flow_of(fx), n);
   if (util.has_str(fx.owned, name)) {
     return depth == 0;
   }
@@ -33913,7 +33930,7 @@ function lu_read_beside_lambda(fx: LuFn, lm: ast.ExprLambda, name: string, insid
     if (o.name != name || lu_place_index(inside, at) >= 0) {
       continue;
     }
-    if (lu_holds(fx.flow, n, at) || (o.line > lm.line || o.line == lm.line && o.col > lm.col) && lu_flow_reaches(fx.flow, n, at)) {
+    if (lu_holds(lu_flow_of(fx), n, at) || (o.line > lm.line || o.line == lm.line && o.col > lm.col) && lu_flow_reaches(lu_flow_of(fx), n, at)) {
       return true;
     }
   }
@@ -34360,7 +34377,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
     mentions = mentions.append(o.name);
   }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: lu_flow(fn.body, spans, noret), body: fn.body, proofs: proofs };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), spans: spans, body: fn.body, proofs: proofs };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
