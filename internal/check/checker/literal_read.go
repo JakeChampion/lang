@@ -34,6 +34,13 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	c.settledReads[e] = want
 }
 
+// openLitRead reports whether e reads an integer literal out of a composite
+// literal, such as `[1, 2][1]`.
+func (c *checker) openLitRead(e ast.Expr) bool {
+	parts := c.litReadParts(e)
+	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) })
+}
+
 // retypeLitStructs gives each generic struct literal under the read e the
 // type argument that its settled field now has. The outer read reaches the
 // inner struct literal, so it goes first.

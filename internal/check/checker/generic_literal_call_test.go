@@ -57,3 +57,32 @@ func TestGenericLiteralCallPartSharesItsFirstUse(t *testing.T) {
 		})
 	}
 }
+
+// A read of a composite literal that is the argument of a generic call takes
+// the destination of the call, as a plain literal argument does.
+func TestGenericCallOfALiteralReadTakesTheDestination(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function two[T](a: T, b: T): T { return b; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"index at u8", "let v: u8 = id([5, 3][1]);", ""},
+		{"tuple field at u64", "let v: u64 = id((5, 3).0);", ""},
+		{"nested index", "let v: u64 = id([[7, 3]][0][0]);", ""},
+		{"beside a literal", "let v: u8 = two(4, (9, 7).1);", ""},
+		{"index at f32", "let v: f32 = id([1, 2][1]);", ""},
+		{"tuple field at f32", "let v: f32 = id((1, 2).1);", ""},
+		{"negated part at f64", "let v: f64 = two([-1, 2][0], 3);", ""},
+		{"array part", "let v: u8 = fst([[5, 3]][0]);", ""},
+		{"part out of range", "let v: u8 = id([5, 300][1]);", "E047"},
+		{"float part at u8", "let v: u8 = id([5, 3.5][1]);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

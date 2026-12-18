@@ -18734,7 +18734,7 @@ func integersAsF64(t ast.Type) ast.Type {
 // openNumericArg reports an argument whose type is still open: a literal
 // tree, an open generic call, or arithmetic over them, such as `-id(2.5)`.
 func (c *checker) openNumericArg(e ast.Expr) bool {
-	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) {
+	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) || c.openLitRead(e) {
 		return true
 	}
 	switch x := e.(type) {

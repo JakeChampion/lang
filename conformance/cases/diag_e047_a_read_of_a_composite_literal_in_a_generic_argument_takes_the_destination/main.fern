@@ -1,0 +1,10 @@
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let a: u8 = id([5, 3][1]);
+  print(a);
+  let b: u8 = id([5, 300][1]);
+  print(b);
+}
