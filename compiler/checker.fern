@@ -5504,9 +5504,6 @@ function call_through_fn_value(c: ast.ExprCall, s: Scope): typeinfo.Type {
       if (!tf.params_known) {
         return tf.ret_type;
       }
-      if (c.args.len() != tf.param_types.len()) {
-        return t_unknown("arity mismatch calling function value");
-      }
       return tf.ret_type;
     },
     _ => {}
@@ -6301,9 +6298,6 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       if (map_source_receiver_missing(source_recv_ty, msig)) {
         return t_unknown("method receiver lacks map columns");
       }
-      if (c.args.len() != msig.param_types.len()) {
-        return t_unknown("arity mismatch calling method `" + name + "`");
-      }
       if (!type_contains_unknown(msig.ret_type)) {
         return msig.ret_type;
       }
@@ -6318,9 +6312,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
       return generic_method_ret(msig, MethodBinding { ...mb, names: dn, types: dt }, s);
     } else {
       if let typeinfo.TypeFunc(bm) = builtin_method_sig(recv_type_name, name) {
-        if (bm.param_types.len() == c.args.len()) {
-          return bm.ret_type;
-        }
+        return bm.ret_type;
       }
       if let typeinfo.TypeStruct(cfsn) = recv_ty {
         if let typeinfo.TypeFunc(cff) = struct_field_type(cfsn, name, s) {
@@ -6336,9 +6328,6 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
     if let typeinfo.TypeFunc(tf) = s.types[bound_at] {
       if (!tf.params_known) {
         return tf.ret_type;
-      }
-      if (c.args.len() != tf.param_types.len()) {
-        return t_unknown("arity mismatch calling closure `" + name + "`");
       }
       return tf.ret_type;
     }
@@ -6370,9 +6359,6 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
 }
 
 function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (c.args.len() != sig.param_types.len()) {
-    return t_unknown("arity mismatch calling `" + name + "`");
-  }
   let (fnames, ftypes) = float_dest_bindings(sig, c, dest, s);
   if (fnames.len() > 0) {
     let (cn, ct) = call_type_bindings(sig, c, s);

@@ -1,0 +1,9 @@
+main.fern:21:21: error[E004]: function "one" takes 1 argument but was given 2
+main.fern:22:3: error[E003]: variable "b": expected boolean, got i32
+main.fern:22:23: error[E004]: function "one" takes 1 argument but was given 0
+main.fern:24:3: error[E003]: variable "c": expected boolean, got i32
+main.fern:24:25: error[E004]: method "get" takes 1 argument but was given 2
+main.fern:26:3: error[E003]: variable "d": expected boolean, got i32
+main.fern:26:21: error[E004]: function "f" takes 1 argument but was given 2
+main.fern:28:3: error[E003]: variable "e": expected boolean, got i32
+main.fern:28:25: error[E004]: method "len" takes 0 arguments but was given 1
