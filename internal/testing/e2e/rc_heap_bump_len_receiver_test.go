@@ -8,10 +8,10 @@ func lenRecvBumpSrc(n string) string {
 	return `function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "hello there friend, ";
-    let b: string = "general kenobi!!!";
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < ` + n + `) {
+        let b: string = "general kenobi!!" + (i % 10).to_string();
         acc = acc + (a + b).len();
         i = i + 1;
     }

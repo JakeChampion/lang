@@ -3,6 +3,7 @@ import "./ir";
 import "./rtbytecopy";
 import "./ssa";
 import "./sempair";
+import "./semscalarreturn";
 import "./ssasem";
 import "./ssarawflow";
 import "./ssadeps";
@@ -54,7 +55,7 @@ pub struct Supply { value: i32, slot: i32, mode: i32 }
 
 pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops: i32[], hand_roots: i32[], hand_fields: i32[] }
 
-pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: i32[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[] }
+pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: i32[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[], lenders: ssasem.Lenders, lent: i32 }
 
 struct Ledger { ok: boolean, why: string, bits: boolean[], held: i32 }
 
@@ -397,7 +398,7 @@ function plan_callers(kix: util.NameIndex, funcs: ssasem.Func[], plans: Plan[], 
 }
 
 function bad(why: string): Plan {
-  return Plan { ok: false, why: why, steps: [], owned: [], literal: [], grows: [], grow_fields: [], grow_tops: [], takes: [], held: [], payloads: [], likely: [], kept: [], entry_kept: [], frame_views: [], constants: [], text_lens: [], appended: [], analysis: ssasem.refused_analysis(why), defs: [], modes: [], unit_analysis: ssasem.refused_analysis(why), unique_receivers: [], linked_receivers: [], fresh_seeded: false, checked_writes: [], links: [], chained: [], reuse: no_reuse(), forced: [] };
+  return Plan { ok: false, why: why, steps: [], owned: [], literal: [], grows: [], grow_fields: [], grow_tops: [], takes: [], held: [], payloads: [], likely: [], kept: [], entry_kept: [], frame_views: [], constants: [], text_lens: [], appended: [], analysis: ssasem.refused_analysis(why), defs: [], modes: [], unit_analysis: ssasem.refused_analysis(why), unique_receivers: [], linked_receivers: [], fresh_seeded: false, checked_writes: [], links: [], chained: [], reuse: no_reuse(), forced: [], lenders: ssasem.no_lenders(), lent: -1 };
 }
 
 pub function refused(why: string): Plan {
@@ -517,11 +518,12 @@ function call_contract_error(c: ssasem.Contract, f: ssasem.Func): string {
   return mode_error(c.params, c.modes);
 }
 
-pub struct SchemaView { rec_unit: boolean[], rec_walk: boolean[], enum_unit: boolean[], enum_walk: boolean[], writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean }
+// lent is the parameter that the function lends its result from, or -1.
+pub struct SchemaView { rec_unit: boolean[], rec_walk: boolean[], enum_unit: boolean[], enum_walk: boolean[], writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
 
 pub function no_view(): SchemaView {
   let none: boolean[] = [];
-  return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false };
+  return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
 }
 
 // A view under which a raw write can reach every value, so the plan builds
@@ -705,7 +707,7 @@ function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], consts: s
         owns = modes[ins.imm] == counted_mode() && ssasem.counted(f, f.values[ins.result]);
       }
       if (ins.kind_tag != ssa.PHI && fresh_unit(ins.kind_tag)) {
-        owns = ssasem.counted(f, f.values[ins.result]) && !(ins.kind_tag == ssasem.cell_get() && ssasem.cell_borrowed(cells, ins.result));
+        owns = ssasem.counted(f, f.values[ins.result]) && !(ins.kind_tag == ssasem.cell_get() && ssasem.cell_borrowed(cells, ins.result)) && ssasem.lent_of(a, ins.result) < 0;
       }
       out = out.with(ins.result, owns);
     }
@@ -1103,8 +1105,9 @@ function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
   return out;
 }
 
-function return_supplies(f: ssasem.Func, b: ssa.SBlock): Supply[] {
-  if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
+// A function that lends its result returns it with no unit.
+function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: boolean): Supply[] {
+  if (!lent && b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
     return [Supply { value: b.term.value, slot: 0, mode: 0 }];
   }
   return [];
@@ -2061,7 +2064,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
     i += 1;
   }
   let takes = tuple_takes(f, a, owned, defs);
-  let flows = Flows { direct: ssalive.compute_checked(f.graph, a.parents), bare: ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), retainable_reads(f, defs)), firm: [] };
+  let flows = Flows { direct: ssalive.compute_checked(f.graph, a.parents), bare: ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), retainable_reads(f, a, defs)), firm: [] };
   let held = held_elements(f, a, owned, defs, sup, flows);
   let asked = twin_holds(f, a, defs, owned, held, flows.bare);
   let past = takes_past_holds(f, a, owned, asked, defs, consts);
@@ -2188,7 +2191,7 @@ function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bare: 
   let k = a.anchored.start[first];
   while (k < a.anchored.start[first + 1]) {
     let w = a.anchored.at[k];
-    if (w != r && !out[w] && retainable_read(f, defs, w) && (ssalive.live_out_has(bare, bi, w) || ssasem.read_after(a.uses, bi, pos, w))) {
+    if (w != r && !out[w] && retainable_read(f, a, defs, w) && (ssalive.live_out_has(bare, bi, w) || ssasem.read_after(a.uses, bi, pos, w))) {
       out = out.with(w, true);
     }
     k += 1;
@@ -2275,9 +2278,9 @@ function units_analysis(f: ssasem.Func, a: ssasem.Analysis, units: Units): ssase
   return ssasem.Analysis { ...a, ok: flow.ok, why: flow.why, parents: units.parents, dependencies: units.deps, flow: flow, anchored: ssasem.anchored_of(units.deps, f.graph.nvals) };
 }
 
-function retainable_read(f: ssasem.Func, defs: ssa.SInst[], w: i32): boolean {
+function retainable_read(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], w: i32): boolean {
   let k = defs[w].kind_tag;
-  if (k != ssasem.array_get() && k != ssasem.record_get() && k != ssasem.tuple_get() && !boxed_payload_read(f, defs, w)) {
+  if (k != ssasem.array_get() && k != ssasem.record_get() && k != ssasem.tuple_get() && !boxed_payload_read(f, defs, w) && ssasem.lent_of(a, w) < 0) {
     return false;
   }
   let t = f.values[w];
@@ -2291,10 +2294,10 @@ function boxed_payload_read(f: ssasem.Func, defs: ssa.SInst[], w: i32): boolean 
   return d.kind_tag == ssasem.variant_get() && d.args.len() == 1 && d.args[0] >= 0 && !member_union(f, f.values[d.args[0]]);
 }
 
-function retainable_reads(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
+function retainable_reads(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[]): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   for w in 0..f.graph.nvals {
-    if (retainable_read(f, defs, w)) {
+    if (retainable_read(f, a, defs, w)) {
       out = out.with(w, true);
     }
   }
@@ -2306,7 +2309,7 @@ function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned:
   let k = a.anchored.start[s];
   while (k < a.anchored.start[s + 1]) {
     let w = a.anchored.at[k];
-    if (w != s && !held[w] && !owned[w] && retainable_read(f, defs, w)) {
+    if (w != s && !held[w] && !owned[w] && retainable_read(f, a, defs, w)) {
       let live = false;
       if (flows.firm.len() > 0) {
         live = in_hand(a, flows, w, bi, pos, si) || si < 0 && (util.has_i32(args, w) || lends_view_of(f, a, args, w)) && !ssasem.used_after(a, bi, pos, s);
@@ -2416,14 +2419,38 @@ function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: F
       }
     }
   }
+  if (a.lent_parts.len() > 0) {
+    let k = 0;
+    for u in ins.args {
+      let grown = k == 0 && (box_update(ins) || ssasem.string_append(f, ins));
+      if (u >= 0 && defs[u].kind_tag == ssasem.record_get() && (grown || supplied(supplies, u))) {
+        out = hold_lent_parts(a, out, defs[u], bi, pos);
+      }
+      k += 1;
+    }
+  }
   for v in dying_reads(f, a, flows.direct, owned, out, supplies, bi, pos) {
     if (v == donor) {
       continue;
     }
+    // A lent result can be a part of any part of its root, so a held lent
+    // result lets the root give up the parts that are consumed.
+    let lent_wanted = a.lent.len() > 0 && wanted(a.anchored, consumed, v);
     for w in outliving(f, a, defs, owned, out, flows, v, bi, pos, -1, []) {
-      if (wanted(a.anchored, consumed, w)) {
+      if (wanted(a.anchored, consumed, w) || lent_wanted && ssasem.lent_of(a, w) >= 0) {
         out = out.with(w, true);
       }
+    }
+  }
+  return out;
+}
+
+// A take of a slot does not wait for the lent results that can be parts of
+// that slot: they are held at the take.
+function hold_lent_parts(a: ssasem.Analysis, own out: boolean[], get: ssa.SInst, bi: i32, pos: i32): boolean[] {
+  for p in a.lent_parts {
+    if (ssasem.lent_part_of(a, p, get.args[0], get.imm) && ssasem.used_after(a, bi, pos, p.value)) {
+      out = out.with(p.value, true);
     }
   }
   return out;
@@ -2774,6 +2801,9 @@ function reaches_root(a: ssasem.Analysis, defs: ssa.SInst[], take: ssa.SInst, ro
     prev = dep;
   }
   if (!found || through_take && hop == take.result) {
+    return false;
+  }
+  if (take.kind_tag == ssasem.record_get() && ssasem.lent_of(a, hop) == root) {
     return false;
   }
   return hop < 0 || !other_slot_get(defs[hop], take);
@@ -3295,6 +3325,10 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   if (!semantic.ok) {
     return bad(semantic.why);
   }
+  semantic = ssasem.with_lent_parents(f, semantic, view.lenders);
+  if (!semantic.ok) {
+    return bad(semantic.why);
+  }
   let analysis = ssasem.Analysis { ...semantic, lends: ssasem.Lends { rows: view.loans.rows, reads: view.loans.reads } };
   let why = contract_error(f, modes, view);
   if (why != "") {
@@ -3396,7 +3430,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
       }
       steps = steps.append(choose_ids(step(b.id, entry_point(), -1), [], entry_dead, owned, ids, []));
       if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
-        steps = steps.append(choose_ids(step(b.id, return_point(), -1), return_supplies(f, b), term_uses, owned, ids, []));
+        steps = steps.append(choose_ids(step(b.id, return_point(), -1), return_supplies(f, b, view.lent >= 0), term_uses, owned, ids, []));
       }
       for which in 0..ssa.successor_count(b.term) {
         let target = ssa.nth_successor(b.term, which);
@@ -3413,7 +3447,11 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
     return bad(why);
   }
   let receivers = receivers_of(f, steps, consts, no_fresh(), view.loans, defs, owned, kept);
-  return Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced };
+  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
+  if (view.lent >= 0 && !lends_unowned(f, planned)) {
+    return bad(lent_refusal());
+  }
+  return planned;
 }
 
 // A frame view is a record in the stack frame of its function. A function
@@ -4025,6 +4063,260 @@ pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): boole
   return true;
 }
 
+// The source of the values that a function returns when it is not a
+// parameter: a string constant, a call whose lending is not known yet, or
+// a value that cannot lend.
+function lend_constant(): i32 {
+  return -2;
+}
+
+function lend_waiting(): i32 {
+  return -3;
+}
+
+function lend_none(): i32 {
+  return -1;
+}
+
+function lend_join(a: i32, b: i32): i32 {
+  if (a == lend_none() || b == lend_none()) {
+    return lend_none();
+  }
+  if (a == lend_waiting() || b == lend_waiting()) {
+    return lend_waiting();
+  }
+  if (a == lend_constant() || a == b) {
+    return b;
+  }
+  if (b == lend_constant()) {
+    return a;
+  }
+  return lend_none();
+}
+
+struct LendWalk { source: i32, values: i32[], slots: i32[] }
+
+// What the values that f returns are parts of, the slots of that parameter
+// that they can be parts of, and the values on the way. A part read, a copy,
+// a join and a call that lends lead to the value that they read. A string
+// constant and a static box end the walk. statics marks
+// the static boxes; when it is empty, the plan checks them
+// (`lends_unowned`). undecided marks the functions whose lending is not
+// known yet.
+function lend_walk(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], t: ssasem.Lenders, undecided: boolean[], statics: boolean[]): LendWalk {
+  let seen = __alloc_bool(f.graph.nvals);
+  let work: i32[] = [];
+  for b in f.graph.blocks {
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && !seen[b.term.value]) {
+      seen = seen.with(b.term.value, true);
+      work = work.append(b.term.value);
+    }
+  }
+  let source = lend_constant();
+  let values: i32[] = [];
+  let slots: i32[] = [];
+  while (work.len() > 0 && source != lend_none()) {
+    let v = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    values = values.append(v);
+    let ty = f.values[v];
+    let d = defs[v];
+    let up: i32[] = [];
+    if (!ssasem.counted(f, ty) || ssasem.holds_view(f, ty) || ssasem.is_map(ty)) {
+      source = lend_none();
+    } else if (d.kind_tag == ssa.PARAM) {
+      source = lend_join(source, lent_source(modes, d));
+      slots = [-1];
+    } else if (d.kind_tag == ssa.PHI) {
+      up = d.args;
+    } else if ((part_read(d.kind_tag) || d.kind_tag == ssa.COPY) && d.args.len() > 0) {
+      if (d.kind_tag == ssasem.record_get() && d.args[0] >= 0 && defs[d.args[0]].kind_tag == ssa.PARAM) {
+        source = lend_join(source, lent_source(modes, defs[d.args[0]]));
+        slots = with_slots(slots, [d.imm]);
+      } else {
+        up = [d.args[0]];
+      }
+    } else if (d.kind_tag == ssasem.call()) {
+      let arg = ssasem.lent_arg(t, d);
+      let row = t.rows.find(d.str);
+      if (arg >= 0 && defs[arg].kind_tag == ssa.PARAM) {
+        source = lend_join(source, lent_source(modes, defs[arg]));
+        slots = with_slots(slots, ssasem.lent_row_slots(t, d.str));
+      } else if (arg >= 0) {
+        up = [arg];
+      } else {
+        source = lend_join(source, if (row >= 0 && row < undecided.len() && undecided[row]) { lend_waiting() } else { lend_none() });
+      }
+    } else if (construction(d.kind_tag)) {
+      if (statics.len() > 0 && !statics[v]) {
+        source = lend_none();
+      }
+    } else if (d.kind_tag != ssa.CONST_STR) {
+      source = lend_none();
+    }
+    for a in up {
+      if (a < 0) {
+        source = lend_none();
+      } else if (!seen[a]) {
+        seen = seen.with(a, true);
+        work = work.append(a);
+      }
+    }
+  }
+  return LendWalk { source: source, values: values, slots: slots };
+}
+
+function lent_source(modes: i32[], param: ssa.SInst): i32 {
+  if (param.imm < modes.len() && modes[param.imm] == borrow_mode()) {
+    return param.imm;
+  }
+  return lend_none();
+}
+
+function with_slots(own slots: i32[], more: i32[]): i32[] {
+  for slot in more {
+    if (util.has_i32(slots, -1)) {
+      return slots;
+    }
+    if (slot < 0) {
+      return [-1];
+    }
+    if (!util.has_i32(slots, slot)) {
+      slots = slots.append(slot);
+    }
+  }
+  return slots;
+}
+
+// lend_rows is a least fixpoint. A function lends once each value that it
+// returns is a part of one borrowed parameter or a constant, and each call
+// on the way lends. open marks the functions that can lend: their
+// callers are all in the module and call them directly.
+pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: i32[][], open: boolean[], views: SchemaView[]): ssasem.Lenders {
+  let t = ssasem.Lenders { rows: util.name_index(keys), params: util.minus_ones(funcs.len()), slots: util.empty_i32_lists(funcs.len()) };
+  let none: ssa.SInst[] = [];
+  let defs: ssa.SInst[][] = [];
+  let statics: boolean[][] = [];
+  for i in 0..funcs.len() {
+    defs = defs.append(if (open[i]) { ssa.inst_defs(funcs[i].graph) } else { none });
+    statics = statics.append([]);
+  }
+  let undecided = open;
+  let any = false;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for i in 0..funcs.len() {
+      if (!undecided[i]) {
+        continue;
+      }
+      let w = lend_walk(funcs[i], modes[i], defs[i], t, undecided, statics[i]);
+      if (statics[i].len() == 0 && w.source != lend_none() && walks_construction(defs[i], w.values)) {
+        statics = statics.with(i, static_values(funcs[i], defs[i], views[i]));
+        w = lend_walk(funcs[i], modes[i], defs[i], t, undecided, statics[i]);
+      }
+      if (w.source != lend_waiting()) {
+        undecided = undecided.with(i, false);
+        changed = true;
+        if (w.source >= 0) {
+          t = ssasem.Lenders { ...t, params: t.params.with(i, w.source), slots: t.slots.with(i, w.slots) };
+          any = true;
+        }
+      }
+    }
+  }
+  if (!any) {
+    return ssasem.no_lenders();
+  }
+  return t;
+}
+
+// Whether a function may lend its result by its signature: the result is a
+// counted value with no view, and a parameter that the frame borrows can
+// hold it.
+pub function may_lend(f: ssasem.Func, modes: i32[]): boolean {
+  if (!ssasem.counted(f, f.result) || ssasem.holds_view(f, f.result) || ssasem.is_map(f.result) || modes.len() != f.params.len()) {
+    return false;
+  }
+  if let typeinfo.TypeTuple(_) = f.result {
+    return false;
+  }
+  if (splits_result(f)) {
+    return false;
+  }
+  for i in 0..modes.len() {
+    if (modes[i] == borrow_mode() && ssasem.counted(f, f.params[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether f returns words beside its result: a pair or scalar words that
+// sempair or semscalarreturn split out.
+function splits_result(f: ssasem.Func): boolean {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssasem.call() && (sempair.pair_set_slot(ins.str) >= 0 || ins.str.starts_with(semscalarreturn.set_prefix()))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function walks_construction(defs: ssa.SInst[], values: i32[]): boolean {
+  for v in values {
+    if (construction(defs[v].kind_tag)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The values that the plan makes static boxes (`constants`).
+function static_values(f: ssasem.Func, defs: ssa.SInst[], view: SchemaView): boolean[] {
+  let out = __alloc_bool(f.graph.nvals);
+  let c = constants(f, defs, view);
+  for v in 0..c.len() {
+    if (c[v] != "") {
+      out = out.with(v, true);
+    }
+  }
+  return out;
+}
+
+pub function lent_refusal(): string {
+  return "a lent result holds a unit";
+}
+
+// Whether no value that the lent result of p is made of holds a unit,
+// except a static box, whose drop the lowering removes.
+function lends_unowned(f: ssasem.Func, p: Plan): boolean {
+  let w = lend_walk(f, p.modes, p.defs, p.lenders, [], []);
+  if (w.source != p.lent) {
+    return false;
+  }
+  for v in w.values {
+    if (v < p.owned.len() && p.owned[v] && !static_box(p, v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, names: string[]): boolean {
+  if (a.params.len() == 0 && b.params.len() == 0) {
+    return true;
+  }
+  for n in names {
+    if (ssasem.lent_param(a, n) != ssasem.lent_param(b, n) || !util.same_i32s(ssasem.lent_row_slots(a, n), ssasem.lent_row_slots(b, n))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function read_rows(t: LoanRows, name: string): i32[][] {
   let i = t.rows.find(name);
   if (i < 0 || i >= t.reads.len()) {
@@ -4534,7 +4826,7 @@ function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex,
   if (at < 0) {
     return "missing or duplicate return step";
   }
-  let why = replay_error(state, p.steps[at], return_supplies(f, b), -1, owned, ids, deps);
+  let why = replay_error(state, p.steps[at], return_supplies(f, b, p.lent >= 0), -1, owned, ids, deps);
   if (why != "") {
     return why;
   }
@@ -4636,6 +4928,9 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
     return "missing successful unit plan";
   }
   let analysis = ssasem.Analysis { ...semantic, lends: p.analysis.lends };
+  if (whole) {
+    analysis = ssasem.with_lent_parents(f, analysis, p.lenders);
+  }
   if (!analysis.ok) {
     return analysis.why;
   }

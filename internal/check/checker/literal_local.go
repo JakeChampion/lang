@@ -1863,6 +1863,13 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(x.Base, path, visit)
 		}
 		return
+	case *ast.Index, *ast.FieldAccess:
+		if parts := c.litCompositeReadParts(e); len(parts) > 0 {
+			for _, part := range parts {
+				c.walkLitInitParts(part, path, visit)
+			}
+			return
+		}
 	case *ast.Call:
 		if construction, ok := c.info.EnumConstructions[x]; ok {
 			c.walkLitPayloadParts(x, construction, path, visit)
@@ -3381,6 +3388,7 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 			if x.FloatWidth == 0 && x.IntWidth == 0 && !x.IsStringConcat {
 				c.settleFloatArm(x.Left, hf)
 				c.settleFloatArm(x.Right, hf)
+				x.IsFloat = true
 				x.FloatWidth = hf.NormalWidth()
 				return
 			}

@@ -1,0 +1,29 @@
+struct B[T] { v: T }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let p = [(4, 250)][0];
+  let q: u8 = p.1;
+  print(q);
+  let r: usize = p.0;
+  print(r);
+  let s = [B { v: 4000000000 }, B { v: 1 }][1];
+  let t: i64 = s.v;
+  print(t);
+  let u = (B { v: 7 }, 1).0;
+  let w: u16 = u.v;
+  print(w);
+  let x = [[60000, 1]][0];
+  let y: u16[] = x;
+  print(y[0]);
+  let z = id([B { v: 8 }][0]);
+  let zz: usize = z.v;
+  print(zz);
+  let a: B[u8] = [B { v: 200 }][0];
+  print(a.v);
+  let b: (usize, i32) = [(9, -1)][0];
+  print(b.0);
+}
