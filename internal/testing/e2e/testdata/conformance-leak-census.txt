@@ -248,6 +248,7 @@ a_wide_literal_branch_takes_a_float_place            0
 a_wide_literal_tree_takes_the_type_of_its_destination 0
 a_written_tuple_type_argument_names_a_type_parameter 0
 a_written_type_argument_makes_an_instance_for_a_type_parameter_only_the_body_names 0
+a_written_type_argument_settles_a_number_literal_field 0
 ackermann                                            0
 add_sub_pair                                         0
 aead_in_place_refuses_overlapping_additional_data    0
@@ -311,6 +312,7 @@ an_integer_literal_stored_to_a_float_literal_local_is_a_float 0
 an_integer_literal_takes_a_float_literal_local       0
 an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
+an_option_of_a_view_of_a_loop_body_local_outlives_the_loop 0
 an_open_argument_call_takes_a_type_parameter_of_the_enclosing_function 0
 an_open_call_argument_takes_its_parameter_type 0
 an_open_call_at_a_bare_type_parameter_takes_a_typed_sibling 0
