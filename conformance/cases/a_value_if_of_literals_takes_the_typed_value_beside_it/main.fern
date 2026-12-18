@@ -1,0 +1,19 @@
+// A value `if` or `match` whose results are all literals is a literal in an
+// array literal. A typed value beside it gives it its type.
+function main(): i32 {
+  let b: u8 = 250;
+  let c = b > 1;
+  let after = [b, if (c) { 3 } else { 1 }];
+  let k: u8 = after[1];
+  print(k +| after[0]);
+  let before = [match (c) { true => 4, false => 1 }, b];
+  let m: u8 = before[0];
+  print(m +| before[1]);
+  let inner = [[b], [if (c) { 5 } else { 1 }]];
+  let n: u8 = inner[1][0];
+  print(n +| inner[0][0]);
+  let wide = [if (c) { 1 } else { 2 }, 5000000000];
+  let w: i64 = wide[0];
+  print(w + wide[1]);
+  return 0;
+}

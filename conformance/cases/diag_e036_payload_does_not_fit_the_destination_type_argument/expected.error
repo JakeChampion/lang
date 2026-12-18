@@ -1,0 +1,6 @@
+variant Cons payload 0 type i32, expected str
+variant Two payload 0 type boolean, expected str
+variant Two payload 1 type char, expected str
+variant Cons payload 0 type f64, expected str
+variant Node field "head" type boolean, expected str
+variant Two payload 1 type i32, expected dyn Area

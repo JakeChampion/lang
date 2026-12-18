@@ -1,0 +1,8 @@
+array element: expected i32, got string
+array element: expected i32, got string
+variable "w1": expected string, got i32
+array element: expected u64, got string
+variable "w2": expected string, got i32
+variable "h": expected u64[], got i32[]
+variable "m": expected u64[], got i32[]
+array element: expected i32, got string

@@ -1815,6 +1815,9 @@ function scrutinee_reads_all(out: Inlined): Inlined {
 
 function scrutinee_reads(f: ssasem.Func): ssasem.Func {
   let narrowed = narrowings(f);
+  if (narrowed.len() == 0) {
+    return f;
+  }
   let changed = false;
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
@@ -1837,16 +1840,19 @@ function scrutinee_reads(f: ssasem.Func): ssasem.Func {
 }
 
 // For each value that narrows a struct-union to a member, its definition;
-// a definition with no result for every other value.
+// a definition with no result for every other value. Empty when no value
+// narrows.
 function narrowings(f: ssasem.Func): ssa.SInst[] {
-  let none = ssa.no_inst();
   let out: ssa.SInst[] = [];
-  while (out.len() < f.graph.nvals) {
-    out = out.append(none);
-  }
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.variant_as() && ins.args.len() == 1 && ins.args[0] >= 0 && ins.result >= 0 && ins.result < out.len() && member_read(f, ins)) {
+      if (ins.kind_tag == ssasem.variant_as() && ins.args.len() == 1 && ins.args[0] >= 0 && ins.result >= 0 && ins.result < f.graph.nvals && member_read(f, ins)) {
+        if (out.len() == 0) {
+          let none = ssa.no_inst();
+          while (out.len() < f.graph.nvals) {
+            out = out.append(none);
+          }
+        }
         out = out.with(ins.result, ins);
       }
     }

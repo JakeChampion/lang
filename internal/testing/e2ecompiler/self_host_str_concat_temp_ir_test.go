@@ -14,12 +14,12 @@ var strConcatTempIRCases = []struct {
 }{
 	{"two-literals",
 		`function main(): i32 { let r: string = "hi" + "!"; return r.len(); }`,
-		3, -1, ""},
+		3, 0, ""},
 	{"chain-intermediate",
-		`function main(): i32 { let a: string = "x"; let b: string = "yy"; let c: string = "zzz"; let r: string = a + b + c; return r.len(); }`,
+		`@noinline function join(a: string, b: string, c: string): i32 { let r: string = a + b + c; return r.len(); } function main(): i32 { return join("x", "yy", "zzz"); }`,
 		6, -1, ""},
 	{"chain-churn-safe",
-		`function main(): i32 { let pre: string = "aa"; let suf: string = "bb"; let t: i32 = 0; let k: i32 = 0; while (k < 5000000) { let r: string = pre + "x" + suf; t = (t + r.len()) % 7; k = k + 1; } return 0; }`,
+		`@noinline function churn(pre: string, suf: string): i32 { let t: i32 = 0; let k: i32 = 0; while (k < 5000000) { let r: string = pre + "x" + suf; t = (t + r.len()) % 7; k = k + 1; } return t; } function main(): i32 { if (churn("aa", "bb") < 0) { return 1; } return 0; }`,
 		0, -1, ""},
 	{"ident-operands-result-only",
 		`@noinline function f(a: string, b: string): i32 { return (a + b).len() + a.len() + b.len(); } function main(): i32 { return f("ab", "cde"); }`,
@@ -82,22 +82,22 @@ function main(): i32 {
 		0, -1, ""},
 	{"arith-tostring-string-operand-alias-safe",
 		`import "std/i32";
-function main(): i32 {
-    let s: string = "abcd";
+@noinline function check(s: string): i32 {
     if (("x" + ("a" + s).to_string()).len() != 6) { return 97; }
     if (s.len() != 4) { return 96; }
     if (__rc_underflow_count() != 0) { return 95; }
     return 0;
-}`,
+}
+function main(): i32 { return check("abcd"); }`,
 		0, -1, ""},
 	{"tostring-string-recv-alias-safe",
 		`import "std/i32";
-function main(): i32 {
-    let s: string = "abcd";
+@noinline function check(s: string): i32 {
     if (("x" + s.to_string()).len() != 5) { return 97; }
     if (s.len() != 4) { return 96; }
     return 0;
-}`,
+}
+function main(): i32 { return check("abcd"); }`,
 		0, 1, ""},
 }
 

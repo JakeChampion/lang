@@ -65,6 +65,10 @@ function f(): Option[i64] { let None: Option[i64] = Option.None; let value = Som
 			[]string{"Option[T]/Some(T)"}},
 		{"checked arithmetic rewrite", `function f(a: i64, b: i64): Option[i64] { return a +? b; }`,
 			[]string{"Option[i64]/Some(i64)", "Option[i64]/None()"}},
+		{"destination gives the argument to each payload", `enum Pair[T] { Two(T, T), Zero } enum Chain[T] { Cons(T, Chain[T]), End }
+function take(p: Pair[str]): i32 { return 0; }
+function f(s: string, t: str, rest: Chain[str]): i32 { let p: Pair[str] = Pair.Two(s, t); let c: Chain[str] = Chain.Cons(s, rest); return take(Pair.Two(s, t)); }`,
+			[]string{"Pair[str]/Two(str, str)", "Pair[str]/Two(str, str)", "Chain[str]/Cons(str, Chain[str])"}},
 		{"uninferred constructor remains incomplete", `function f(): i32 { let x = Ok(1); let n = None; return 0; }`,
 			[]string{"Result[i32, _]/Ok(i32)", "Option/None()"}},
 	}
@@ -141,5 +145,42 @@ func TestEnumConstructionContextDoesNotSettleOrdinaryCallArguments(t *testing.T)
 	})
 	if calls != 2 {
 		t.Fatalf("checked %d calls, want 2", calls)
+	}
+}
+
+// Each type argument that the destination settles is the type argument of the
+// variant constructor, also of a nested one. With no destination, the first
+// payload settles it (#20620).
+func TestVariantPayloadTakesTheDestinationTypeArgument(t *testing.T) {
+	const decls = "enum Pair[T] { Two(T, T), Zero }\nenum Chain[T] { Cons(T, Chain[T]), End }\nenum Link[T] { Node { head: T, tail: Link[T] }, Nil }\nfunction take(p: Pair[str]): i32 { return 0; }\n" +
+		"trait Area { function (s: Self) area(): i32; }\nstruct Sq { side: i32 }\nstruct Rect { w: i32, h: i32 }\n" +
+		"impl Area for Sq { function (s: Self) area(): i32 { return s.side; } }\nimpl Area for Rect { function (s: Self) area(): i32 { return s.w; } }\n"
+	for _, tc := range []struct{ name, body, msg string }{
+		{"let", "let p: Pair[str] = Pair.Two(s, t);", ""},
+		{"argument", "let n = take(Pair.Two(s, t));", ""},
+		{"payload of the enum", "let c: Chain[str] = Chain.Cons(s, rest);", ""},
+		{"nested", "let c: Chain[str] = Chain.Cons(t, Chain.Cons(s, Chain.End));", ""},
+		{"variant literal", "let nil: Link[str] = Link.Nil; let l: Link[str] = Link.Node { head: s, tail: nil };", ""},
+		{"dyn payloads of two types", "let d: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, Rect { w: 2, h: 3 });", ""},
+		{"payload that does not fit", "let p: Pair[str] = Pair.Two(true, s);", "variant Two payload 0 type boolean, expected str"},
+		{"nested payload that does not fit", "let c: Chain[str] = Chain.Cons(s, Chain.Cons(1.5, Chain.End));", "variant Cons payload 0 type f64, expected str"},
+		{"dyn payload that does not box", "let d: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, 3);", "variant Two payload 1 type i32, expected dyn Area"},
+		{"variant literal field that does not fit", "let l: Link[str] = Link.Node { head: true, tail: Link.Nil };", "variant Node field \"head\" type boolean, expected str"},
+		{"nested variant literal field that does not fit", "let l: Link[str] = Link.Node { head: s, tail: Link.Node { head: true, tail: Link.Nil } };", "variant Node field \"head\" type boolean, expected str"},
+		{"no destination", "let w: i32 = 3; let r: Chain[i64] = Chain.End; let c = Chain.Cons(w, r);", "variant Cons payload 1 type Chain[i64], expected Chain[i32]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := decls + "function main(): i32 { let s = \"a\" + \"b\"; let t: str = \"c\"; let rest: Chain[str] = Chain.End; " + tc.body + " return 0; }"
+			errs := checkErrors(t, src)
+			if tc.msg == "" {
+				if len(errs) != 0 {
+					t.Fatalf("%s: rejected, want accepted: %v", tc.body, errs)
+				}
+				return
+			}
+			if len(errs) != 1 || errs[0].ErrCode != "E036" || errs[0].Msg != tc.msg {
+				t.Fatalf("%s: got %v, want one E036 %q", tc.body, errs, tc.msg)
+			}
+		})
 	}
 }

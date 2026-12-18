@@ -944,15 +944,30 @@ function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): boolean {
 
 struct Spliced { r: irtables.LowerResult, changed: boolean, budget: i32 }
 
+// A direct call from `self` to a leaf of `reg`.
+function leaf_call(o: ir.Op, self: string, reg: irtables.SigReg): boolean {
+  return o.kind_tag == ir.K_CALL_DIRECT && o.str != self && irtables.sig_reg_has_exact(reg, o.str);
+}
+
 function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigReg, names: string[], at: i32[], cache: irtables.LowerResult[], budget: i32): Spliced {
-  let k_calld = ir.K_CALL_DIRECT;
-  let out: ir.Op[] = [];
+  let first = r.ops.len();
+  for j in 0..r.ops.len() {
+    if (leaf_call(r.ops[j], self, reg)) {
+      first = j;
+      break;
+    }
+  }
+  if (first == r.ops.len()) {
+    return Spliced { r: r, changed: false, budget: budget };
+  }
+  let out = r.ops.slice(0, first);
   let n_locals = r.n_locals;
   let changed = false;
   let words: i32[] = [-1, -1];
   let scalar_words: i32[] = [-1, -1, -1];
   let after_leaf = false;
-  for o in r.ops {
+  for j in first..r.ops.len() {
+    let o = r.ops[j];
     if (after_leaf && o.kind_tag == ir.K_CALL_WORD) {
       out = out.append(leaf_word(o, captured_leaf_word(o, words, scalar_words)));
       if (o.width == 64) {
@@ -962,7 +977,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
       }
       continue;
     }
-    if (o.kind_tag != k_calld || o.str == self || !irtables.sig_reg_has_exact(reg, o.str)) {
+    if (!leaf_call(o, self, reg)) {
       after_leaf = after_leaf && !word_call(o.kind_tag);
       out = out.append(o);
       continue;

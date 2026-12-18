@@ -1,0 +1,14 @@
+// A typed value of an array literal settles each integer literal after it.
+// The literal must fit the type of that value.
+function main(): i32 {
+  let m: u16 = 7;
+  let i: i32 = 7;
+  let u: u32 = 7;
+  let payloads = [Some(m), Some(3000000001)];
+  let plain = [i, 3000000002];
+  let lead = [i, 1, 3000000003];
+  let pairs = [(i, 1), (3000000004, 2)];
+  let inner = [[i], [3000000005]];
+  let negative = [u, -3000000006];
+  return payloads.len() + plain.len() + lead.len() + pairs.len() + inner.len() + negative.len();
+}
