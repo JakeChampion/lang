@@ -5848,6 +5848,7 @@ function call_type_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.
 }
 
 const OPEN_CALL: string = "open call";
+const OPEN_MISFIT: string = "an open element does not fit the typed element";
 
 function open_call(t: typeinfo.Type): boolean {
   return unknown_with_reason(t, OPEN_CALL);
@@ -8433,9 +8434,15 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     let et = types[i];
     // An element that holds an open call takes the type of the other elements.
     if (unbound_enum_argument(et) || open_join_value(a.elements[i], et, s)) {
+      if (!first_open && !unbound_enum_argument(first) && !open_value_fits(a.elements[i], first, s)) {
+        return t_unknown(OPEN_MISFIT);
+      }
       continue;
     }
     if (unbound_enum_argument(first) || first_open) {
+      if (!open_value_fits(first_expr, et, s)) {
+        return t_unknown(OPEN_MISFIT);
+      }
       first_open = false;
       first = et;
       first_lit = element_literal_kind(a.elements[i], gives);
@@ -18662,8 +18669,9 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     cbn = fbn;
     cbt = fbt;
   }
+  let dests: typeinfo.Type[] = [];
   if (check_args) {
-    let dests = variant_payload_dests(c, dest, s, sig.param_types);
+    dests = variant_payload_dests(c, dest, s, sig.param_types);
     if (bind_dests) {
       dests = argument_dests_from_bindings(sig, c, dest, s, dests, cbn, cbt);
     }
@@ -18703,7 +18711,8 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       if (!bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai], param_owned(sig.param_own, ai)) && !coercible(at, sig.param_types[ai], s)) {
         out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
       }
-      out = util.append_diags(out, array_elem_check(array_elem_type_of(sig.param_types[ai]), c.args[ai], s));
+      let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
+      out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), c.args[ai], joined, s));
       let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
       if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s))) {
         refused = parser.type_str_vars(sig.param_type_names[ai], refused);
@@ -20456,10 +20465,112 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
   }
   for t in types {
     if (!holds_open_call(t)) {
+      if (!open_elements_fit(arr, t, s)) {
+        return t_unknown(OPEN_MISFIT);
+      }
       return t_array(t);
     }
   }
   return t_unknown(OPEN_CALL);
+}
+
+// open_elements_fit is true when each element of a that is an open value
+// can take the type t.
+function open_elements_fit(a: ast.ExprArray, t: typeinfo.Type, s: Scope): boolean {
+  for element in a.elements {
+    if (!open_value_fits(element, t, s)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// open_value_fits is true when e is not an open value, or when its type,
+// with each type parameter that it leaves open, can take the type t.
+function open_value_fits(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
+  let (open, found) = open_value_type(e, s);
+  return !found || is_unknown(open) || type_assignable(open, t, s.unions.unions);
+}
+
+// open_misfit_diags is the diagnostic of the first element of the array a
+// that an open value and a typed value cannot share. The first element is
+// the anchor. A typed element takes the place of an open anchor that it
+// fits. dest is the element type of the destination of a.
+function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (a.elements.len() < 2) {
+    return out;
+  }
+  let anchor = a.elements[0];
+  let anchor_t = check_expr(anchor, s);
+  for k in 1..a.elements.len() {
+    let element = a.elements[k];
+    let t = check_expr(element, s);
+    let anchor_open = open_value_type(anchor, s).1;
+    let open = open_value_type(element, s).1;
+    if (anchor_open && !open && !is_unknown(t)) {
+      if (!open_value_fits(anchor, t, s)) {
+        return out.append(dg_at("E034", "array element: expected " + open_value_label(anchor, anchor_t, dest, s) + ", got " + type_label(t), expr_line(element), expr_col(element)));
+      }
+      anchor = element;
+      anchor_t = t;
+    } else if (open && !anchor_open && !is_unknown(anchor_t) && !open_value_fits(element, anchor_t, s)) {
+      return out.append(dg_at("E034", "array element: expected " + type_label(anchor_t) + ", got " + open_value_label(element, t, dest, s), expr_line(element), expr_col(element)));
+    }
+  }
+  return out;
+}
+
+// generic_array_arg_diags are the element diagnostics of the argument e
+// at a parameter of the element type elem. When elem holds a type parameter
+// of the call, the elements join, and the first element that does not join
+// has the diagnostic. joined is true when dest_call_diags joined them.
+function generic_array_arg_diags(elem: typeinfo.Type, e: ast.Expr, joined: boolean, s: Scope): util.Diag[] {
+  let none: util.Diag[] = [];
+  if (!checks_array_element(elem) || !type_contains_unknown(elem)) {
+    return array_elem_check(elem, e, s);
+  }
+  if (joined) {
+    return none;
+  }
+  let ast.ExprArray(a) = e else {
+    return none;
+  };
+  return joined_element_diags(a, elem, s, none);
+}
+
+// joined_element_diags are the diagnostics of the elements of the array a
+// as they join at the element type dest. An open value that does not fit
+// has the only one.
+function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let misfit = open_misfit_diags(a, dest, s);
+  if (misfit.len() > 0) {
+    return util.append_diags(out, misfit);
+  }
+  return array_mix_diags(a, s, out);
+}
+
+// open_value_label is the label of e, a value of the type t. An open value
+// has the label of the destination type dest when it fits dest. Else it
+// names the type parameters that it leaves open.
+function open_value_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): string {
+  let (open, found) = open_value_type(e, s);
+  if (!found) {
+    return type_label(t);
+  }
+  if (!type_contains_unknown(dest) && open_value_fits(e, dest, s)) {
+    return type_label(dest);
+  }
+  return type_label(parts_mapped(open, unbound_named));
+}
+
+// unbound_named is t, or the type that has the name of t when t is a type
+// parameter that a call leaves open.
+function unbound_named(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeUnbound(u) = t {
+    return typeinfo.TypeErased(typeinfo.TypeErased { name: u.param });
+  }
+  return t;
 }
 
 // open_call_at is the type of e. When e holds an open call, it is the type
@@ -21242,8 +21353,8 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
   if (!is_unknown(elem) && !is_primitive_type(elem)) {
     if let ast.ExprArray(a) = e {
       let out: util.Diag[] = [];
-      if (!checks_array_element(elem)) {
-        out = array_mix_diags(a, s, out);
+      if (!checks_array_element(elem) || type_contains_unknown(elem)) {
+        out = joined_element_diags(a, elem, s, out);
       }
       if (out.len() == 0 && !init_fits(e, type_at(e, dest, s), dest, s)) {
         out = typed_element_ranges(a, check_expr(e, s), s, out);
