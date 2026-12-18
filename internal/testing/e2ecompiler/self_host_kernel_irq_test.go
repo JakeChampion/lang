@@ -454,7 +454,7 @@ func bootQemuFor(t *testing.T, limit time.Duration, qemu string, args ...string)
 }
 
 func qemuVirtArgs(kernel string) []string {
-	return []string{"-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "128M",
+	return []string{"-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "128M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", kernel}
 }
 
@@ -524,7 +524,7 @@ func TestSelfHostKernelX86TicksOnQemu(t *testing.T) {
 			if msg, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("build: %v\n%s", err, msg)
 			}
-			console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", "max", "-m", "128M",
+			console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 				"-nodefaults", "-no-user-config", "-nographic", "-no-reboot", "-serial", "stdio",
 				"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out)
 			var exit *exec.ExitError

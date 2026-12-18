@@ -53,7 +53,6 @@ func TestSelfHostArm64ExtraCallerRegisters(t *testing.T) {
 
 	t.Run("link-register-home-instrumented", func(t *testing.T) {
 		_, qemu := arm64Tooling(t)
-		t.Setenv("QEMU_CPU", "max")
 		for _, mode := range []string{"", "cpu", "alloc"} {
 			for _, harden := range []bool{false, true} {
 				label := mode

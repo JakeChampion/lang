@@ -226,7 +226,7 @@ func TestSelfHostKernelBootsOnQemu(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, qemu, "-M", "virt", "-cpu", "cortex-a76", "-m", c.mem,
+			cmd := exec.CommandContext(ctx, qemu, "-M", "virt", "-cpu", e2eharness.Arm64BaselineCPU, "-m", c.mem,
 				"-nographic", "-monitor", "none", "-nic", "none", "-kernel", out)
 			console, err := cmd.CombinedOutput()
 			if ctx.Err() != nil {

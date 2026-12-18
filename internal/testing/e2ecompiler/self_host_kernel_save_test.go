@@ -179,7 +179,7 @@ func TestSelfHostKernelSavesItsRootOnQemu(t *testing.T) {
 	}
 	boot := func(want []string) {
 		t.Helper()
-		args := []string{"-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "256M",
+		args := []string{"-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "256M",
 			"-nographic", "-monitor", "none", "-nic", "none", "-kernel", kernel, "-initrd", archive}
 		out, err := bootQemu(t, qemu, append(args, blkDiskArgs(disk)...)...)
 		console := string(out)

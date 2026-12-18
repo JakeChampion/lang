@@ -65,7 +65,6 @@ func TestSelfHostPprof(t *testing.T) {
 			var qemu string
 			if target == "arm64-linux" {
 				_, qemu = arm64Tooling(t)
-				t.Setenv("QEMU_CPU", "max")
 			}
 			for _, mode := range []string{"cpu-pprof", "alloc-pprof"} {
 				for _, harden := range []bool{false, true} {

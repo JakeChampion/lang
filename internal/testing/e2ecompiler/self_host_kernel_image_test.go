@@ -207,7 +207,7 @@ func TestSelfHostKernelLinuxImageOnQemu(t *testing.T) {
 	if err := os.WriteFile(archive, newcArchive(files), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", "cortex-a76", "-m", "256M",
+	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "256M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", out, "-initrd", archive)
 	if err != nil {
 		t.Fatalf("qemu: %v; console:\n%s", err, console)

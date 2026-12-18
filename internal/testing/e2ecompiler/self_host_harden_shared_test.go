@@ -137,7 +137,9 @@ func TestSelfHostHardenShared(t *testing.T) {
 		run := func(so, off string) *exec.Cmd {
 			cmd := runArm64Bin(qemu, bin, so, off)
 			if qemu != "" {
-				cmd.Env = append(os.Environ(), "QEMU_LD_PREFIX=/usr/aarch64-linux-gnu")
+				// The host is a C program, and the fault controls need
+				// BTI and PAC, which only the max model has.
+				cmd.Env = append(os.Environ(), "QEMU_LD_PREFIX=/usr/aarch64-linux-gnu", "QEMU_CPU=max")
 			}
 			return cmd
 		}

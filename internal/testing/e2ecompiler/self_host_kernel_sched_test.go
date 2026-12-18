@@ -151,7 +151,7 @@ func TestSelfHostKernelSchedulerOnQemu(t *testing.T) {
 	if msg, err := cli.compileCmd("arm64-kernel", kernel, src, "-ram", imageRAM, "-emit", "image").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	out, err := bootQemu(t, qemu, "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "256M",
+	out, err := bootQemu(t, qemu, "-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "256M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", kernel, "-initrd", archive)
 	console := string(out)
 	if err != nil {
@@ -368,7 +368,7 @@ func TestSelfHostKernelTwoCoreSchedulerOnQemu(t *testing.T) {
 	if msg, err := cli.compileCmd("arm64-kernel", kernel, src, "-ram", imageRAM, "-emit", "image").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	out, err := bootQemu(t, qemu, "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-smp", "2", "-m", "256M",
+	out, err := bootQemu(t, qemu, "-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-smp", "2", "-m", "256M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", kernel, "-initrd", archive)
 	console := string(out)
 	if err != nil {

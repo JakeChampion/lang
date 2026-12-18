@@ -283,7 +283,7 @@ func bootProcessX86(t *testing.T, cli *selfHostCLI, dir, main, archive string, d
 	if msg, err := cli.compileCmd("x86-64-kernel", kernel, writeTickProgram(t, processX86BoardSrc, main), "-ram", processX86RAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	args := []string{"-M", "microvm,acpi=off", "-cpu", "max", "-m", "1280M",
+	args := []string{"-M", "microvm,acpi=off", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "1280M",
 		"-nodefaults", "-no-user-config", "-nographic", "-no-reboot", "-serial", "stdio",
 		"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", kernel, "-append", "fern=pvh", "-initrd", archive}
 	console, err := bootQemu(t, qemu, append(args, devices...)...)

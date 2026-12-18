@@ -91,7 +91,7 @@ func RunArm64Bin(qemu, binPath string, args ...string) *exec.Cmd {
 	if qemu == "" {
 		return WithoutCoreDump(exec.Command(binPath, args...))
 	}
-	return WithoutCoreDump(exec.Command(qemu, append([]string{binPath}, args...)...))
+	return WithoutCoreDump(exec.Command(qemu, append(append(arm64CPUFlags(binPath), binPath), args...)...))
 }
 
 func CompileAndRunArm64(t *testing.T, src string) (stdout string, exitCode int) {

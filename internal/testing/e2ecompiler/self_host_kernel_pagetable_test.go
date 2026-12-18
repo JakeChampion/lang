@@ -631,7 +631,7 @@ func TestSelfHostKernelX86MapsOnQemu(t *testing.T) {
 			if msg, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("build: %v\n%s", err, msg)
 			}
-			console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", "max", "-m", "128M",
+			console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 				"-nodefaults", "-no-user-config", "-nographic", "-no-reboot", "-serial", "stdio",
 				"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out, "-append", c.append)
 			var exit *exec.ExitError

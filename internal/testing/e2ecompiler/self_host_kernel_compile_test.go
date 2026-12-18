@@ -152,7 +152,7 @@ func bootCompile(t *testing.T, cli *selfHostCLI, files []cpioFile, kernelSrc str
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	start := time.Now()
-	out, err := bootQemuFor(t, limit, qemu, "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", memory,
+	out, err := bootQemuFor(t, limit, qemu, "-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", memory,
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", kernel, "-initrd", archive,
 		"-global", "virtio-mmio.force-legacy=false", "-device", "virtio-rng-device")
 	console := string(out)

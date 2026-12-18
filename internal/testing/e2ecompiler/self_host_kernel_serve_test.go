@@ -270,7 +270,7 @@ func TestSelfHostKernelServeMatchesHostedOnQemu(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	port := freeTCPPort(t)
-	args := []string{"-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "128M",
+	args := []string{"-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "128M",
 		"-nographic", "-monitor", "none", "-kernel", out,
 		"-global", "virtio-mmio.force-legacy=false",
 		"-netdev", fmt.Sprintf("user,id=n0,hostfwd=tcp:127.0.0.1:%d-10.0.2.15:80", port),
@@ -293,7 +293,7 @@ func TestSelfHostKernelX86ServeMatchesHostedOnQemu(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	port := freeTCPPort(t)
-	args := []string{"-M", "microvm,acpi=off", "-cpu", "max", "-m", "128M",
+	args := []string{"-M", "microvm,acpi=off", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 		"-nodefaults", "-no-user-config", "-nographic", "-no-reboot", "-serial", "stdio",
 		"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out, "-append", "fern=pvh",
 		"-global", "virtio-mmio.force-legacy=false",

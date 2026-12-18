@@ -284,7 +284,7 @@ func TestSelfHostKernelX86BootsOnQemu(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, qemu, "-M", "microvm", "-cpu", "max", "-m", "128M",
+	cmd := exec.CommandContext(ctx, qemu, "-M", "microvm", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 		"-nodefaults", "-no-user-config", "-nographic", "-serial", "stdio",
 		"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out, "-append", "fern=pvh")
 	console, err := cmd.CombinedOutput()
