@@ -6014,7 +6014,7 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // of. It is also a tuple, array, variant or struct literal that holds one at
 // a type parameter of its type, as `Some(1)` (#20659).
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
-  if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s) || number_if_value(e)) {
+  if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s)) {
     return true;
   }
   if let ast.ExprTuple(t) = e {
@@ -6201,27 +6201,6 @@ function all_int_leaves(es: ast.Expr[], s: Scope): boolean {
     }
   }
   return true;
-}
-
-// number_if_value is true for a value `if` whose results are all number
-// literal trees, also of an integer and a float literal (#20634).
-function number_if_value(e: ast.Expr): boolean {
-  let ast.ExprCall(c) = e else {
-    return false;
-  };
-  let ast.ExprLambda(lm) = c.callee else {
-    return false;
-  };
-  if (c.args.len() > 0 || lm.origin != parser.ORIGIN_IF_EXPR) {
-    return false;
-  }
-  let results = mx_body_result_exprs(lm.body);
-  for r in results {
-    if (numeric_literal_kind(r) == 0) {
-      return false;
-    }
-  }
-  return results.len() > 0;
 }
 
 function any_untyped_number_value(es: ast.Expr[], s: Scope): boolean {
@@ -16699,18 +16678,31 @@ function float_settled_tree(e: ast.Expr): boolean {
   return false;
 }
 
-function numeric_literal_kind(e: ast.Expr): i32 {
+pub function numeric_literal_kind(e: ast.Expr): i32 {
   if (int_literal_tree(e) || float_settled_tree(e)) {
     return 1;
   }
   if (float_literal_tree(e)) {
     return 2;
   }
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return numeric_literal_kind(u.operand);
+    }
+    return 0;
+  }
+  if let ast.ExprBinary(b) = e {
+    if (!ast.int_literal_code(b.code)) {
+      return 0;
+    }
+    return arms_literal_kind([b.left, b.right]);
+  }
   return arms_literal_kind(value_if_results(e));
 }
 
 // arms_literal_kind is the numeric_literal_kind of a value `if` or `match`
-// whose results are all number literals: a float result makes it a float.
+// whose results are all number literals, or of an operator on two number
+// literals: a float part makes it a float.
 function arms_literal_kind(arms: ast.Expr[]): i32 {
   let kind = 0;
   for arm in arms {
@@ -21386,6 +21378,11 @@ function settle_float_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   }
   if let ast.ExprUnary(u) = e {
     return ast.ExprUnary(ast.rebuild_unary(u, settle_float_side(u.operand, t, s), u.line, u.col, tag));
+  }
+  if let ast.ExprCall(c) = e {
+    if (parser.is_value_block(c) && numeric_literal_kind(e) != 0) {
+      return settle_at(e, t, s);
+    }
   }
   return settle_lit_read(e, t, s);
 }
@@ -45888,6 +45885,8 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       els = els.append(literals.settle_int_tree(element, tag));
     } else if (int_literal_side(element, s) && !util.has_str(["f32", "f64"], tag)) {
       els = els.append(settle_int_side(element, tag_t, s));
+    } else if (is_float(tag_t) && numeric_literal_kind(element) != 0) {
+      els = els.append(settle_float_side(element, tag_t, s));
     } else {
       els = els.append(element);
     }
@@ -45927,7 +45926,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   if (lit_read_settles(e, t, s)) {
     return settle_lit_read_at(e, t, s);
   }
-  if (is_float(t) && settled_number(t) && float_literal_side(e, s)) {
+  if (is_float(t) && settled_number(t) && (float_literal_side(e, s) || numeric_literal_kind(e) != 0)) {
     return settle_float_side(e, t, s);
   }
   if (is_float(t)) {
