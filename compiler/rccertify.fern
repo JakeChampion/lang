@@ -26,29 +26,36 @@ pub function children_mode(): i32 {
 
 // split_second and split_third: the masks of the two pair words of a callee
 // that returns a two-word payload in three words.
-pub struct Abi { known: boolean, modes: i32[], result_unit: boolean, pair_first: boolean, pair_second: i32, split_second: i32, split_third: i32, result_word: boolean }
+// result_lent: the result is a part of an argument and holds no unit.
+pub struct Abi { known: boolean, modes: i32[], result_unit: boolean, pair_first: boolean, pair_second: i32, split_second: i32, split_third: i32, result_word: boolean, result_lent: boolean }
 
 pub function unknown_abi(): Abi {
-  return Abi { known: false, modes: [], result_unit: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false };
+  return Abi { known: false, modes: [], result_unit: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
 }
 
 pub function abi(modes: i32[], result_unit: boolean): Abi {
-  return Abi { known: true, modes: modes, result_unit: result_unit, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false };
+  return Abi { known: true, modes: modes, result_unit: result_unit, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
 }
 
 function second_holds(pair_second: i32): boolean {
   return pair_second == -1 || pair_second > 0;
 }
 
-pub struct Abis { names: util.NameIndex, modes: i32[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[] }
+pub struct Abis { names: util.NameIndex, modes: i32[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[], lent: util.NameIndex }
 
 pub function no_abis(): Abis {
   let none: string[] = [];
-  return Abis { names: util.name_index(none), modes: [], results: [], firsts: [], seconds: [], splits: [], words: [] };
+  return Abis { names: util.name_index(none), modes: [], results: [], firsts: [], seconds: [], splits: [], words: [], lent: util.name_index(none) };
 }
 
 pub function abis_of(names: string[], modes: i32[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[]): Abis {
-  return Abis { names: util.name_index(names), modes: modes, results: results, firsts: firsts, seconds: seconds, splits: splits, words: words };
+  let none: string[] = [];
+  return Abis { names: util.name_index(names), modes: modes, results: results, firsts: firsts, seconds: seconds, splits: splits, words: words, lent: util.name_index(none) };
+}
+
+// `a` where the functions that `names` lists lend their results.
+pub function lending(a: Abis, names: string[]): Abis {
+  return Abis { ...a, lent: util.name_index(names) };
 }
 
 function env_abi(name: string): Abi {
@@ -81,7 +88,7 @@ function view_abi(name: string): Abi {
 pub function (a: Abis) lookup(name: string): Abi {
   let at = a.names.find(name);
   if (at >= 0) {
-    return Abi { known: true, modes: a.modes[at], result_unit: a.results[at], pair_first: a.firsts[at], pair_second: a.seconds[at], split_second: a.splits[at][0], split_third: a.splits[at][1], result_word: a.words[at] };
+    return Abi { known: true, modes: a.modes[at], result_unit: a.results[at], pair_first: a.firsts[at], pair_second: a.seconds[at], split_second: a.splits[at][0], split_third: a.splits[at][1], result_word: a.words[at], result_lent: a.lent.has(name) };
   }
   if (rcsigs.is_children_drop(name)) {
     return abi([children_mode()], false);
@@ -1340,6 +1347,9 @@ function call_origin(w: Walk, ins: ssa.SInst): i32 {
   }
   if (a.result_unit) {
     return org_fresh();
+  }
+  if (a.result_lent) {
+    return org_borrowed();
   }
   return org_none();
 }

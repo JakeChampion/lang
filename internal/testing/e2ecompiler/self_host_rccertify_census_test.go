@@ -1053,7 +1053,7 @@ import "./irtables";
 function main(): i32 {
   let m = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
   let c: irtables.LowerResult[] = [];
-  return ircore.inline_tiny_leaves(m, c).len();
+  return ircore.inline_tiny_leaves(m, c, []).len();
 }
 `
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {

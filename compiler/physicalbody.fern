@@ -98,7 +98,9 @@ pub function abis(c: Collection): rccertify.Abis {
   let seconds: i32[] = [];
   let splits: i32[][] = [];
   let words: boolean[] = [];
+  let lenders: string[] = [];
   for m in c.producers {
+    lenders = util.append_all(lenders, m.lent);
     let lent = util.name_index(m.lent);
     for k in m.contracts {
       names = names.append(k.name);
@@ -110,7 +112,7 @@ pub function abis(c: Collection): rccertify.Abis {
       words = words.append(ssasem.is_usize(k.result));
     }
   }
-  return rccertify.abis_of(names, modes, results, firsts, seconds, splits, words);
+  return rccertify.lending(rccertify.abis_of(names, modes, results, firsts, seconds, splits, words), lenders);
 }
 
 // A parameter that holds no count passes as a word, whatever its declared mode.

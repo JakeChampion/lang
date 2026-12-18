@@ -255,7 +255,7 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
   let out = util.roll_words(util.roll_flag(d, a.known), a.modes);
   out = util.roll_flag(util.roll_flag(out, a.result_unit), a.pair_first);
   out = util.roll(util.roll(util.roll(out, a.pair_second), a.split_second), a.split_third);
-  return util.roll_flag(out, a.result_word);
+  return util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent);
 }
 
 pub function hit(m: Memo, k: string): boolean {

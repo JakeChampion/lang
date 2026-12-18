@@ -476,9 +476,13 @@ reads (`units_of`):
   take of a slot of the argument. The plan holds the result at the take when
   the result can be a part of that slot (`hold_lent_parts`). A lender whose plan holds a unit
   in its result is closed, and the rows are made again (`lends_unowned`). The
-  ABI marks the result as not counted (`physicalbody.Metadata.lent`), and the
-  certifier reads that mark. `FERN_DEBUG_NO_LEND=1` turns this off. Pinned
-  by `TestSelfHostLentReturns`.
+  ABI marks the result as not counted (`physicalbody.Metadata.lent`). The
+  certifier reads the result of a call to a lender as a borrow, as it reads a
+  load (`Abi.result_lent`). A lender stays a call: the splice of tiny
+  functions skips it (`ircore.inline_tiny_leaves`). A spliced lender gives
+  the certifier a join of the argument that holds no unit, and the certifier
+  reads a join input as a move. `FERN_DEBUG_NO_LEND=1` turns this off. Pinned
+  by `TestSelfHostLentReturns` and `TestSelfHostLentLeafStaysCall`.
 - **Grow rows and brackets** (`grow_rows`, `grow_table`, `Plan.grows`): per
   callee, the borrowed parameter positions whose buffer the callee may grow or
   write in place; a caller that hands such a buffer on while it still reads it

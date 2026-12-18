@@ -232,3 +232,84 @@ func TestSelfHostLentReturns(t *testing.T) {
 		}
 	}
 }
+
+// dest_path lends its parameter itself or a constant. keep is too large for
+// the semantic inliner, so the call reaches the IR splice of tiny functions.
+// A spliced lender hands the certifier a join of the argument that holds no
+// unit, so the splice leaves a lender as a call. keep owns d and retains the
+// lent result on one path.
+func lentLeafProg() string {
+	var b strings.Builder
+	b.WriteString(`function dest_path(dest: string): string {
+  if (dest.len() == 0) {
+    return ".";
+  }
+  return dest;
+}
+
+@noinline
+function mix(a: i32, b: i32): i32 {
+  return a * 31 + b;
+}
+
+@noinline
+function take(own s: string): i32 {
+  return s.len();
+}
+
+@noinline
+function keep(own d: string, n: i32): i32 {
+  let acc = n;
+`)
+	for i := 0; i < 400; i++ {
+		b.WriteString("  acc = mix(acc, " + strconv.Itoa(i) + ");\n")
+	}
+	b.WriteString(`  let p = dest_path(d);
+  let r = 0;
+  if (acc != 0) {
+    r = take(p);
+  }
+  let q = dest_path(d).len();
+  return r + q + take(d);
+}
+
+function main(): i32 {
+  let d = "c" + mix(0, 7).to_string();
+  print(keep(d, 3).to_string());
+  print(keep("", 3).to_string());
+  return 0;
+}
+`)
+	return b.String()
+}
+
+func TestSelfHostLentLeafStaysCall(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "lent_leaf.fern")
+	if err := os.WriteFile(src, []byte(lentLeafProg()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		build := exec.Command(h.cli, "-target", tg.target, "-o", bin, src, h.stdlib)
+		build.Env = append(os.Environ(), "FERN_LEAKCHECK=1")
+		if combined, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("%s: building: %v\n%s", tg.target, err, combined)
+		}
+		cmd := exec.Command(bin)
+		if len(tg.runner) > 0 {
+			cmd = exec.Command(tg.runner[0], append(tg.runner[1:], bin)...)
+		}
+		var stdout, stderr strings.Builder
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s: run: %v\n%s%s", tg.target, err, stdout.String(), stderr.String())
+		}
+		if got := strings.TrimSpace(stdout.String()); got != "6\n2" {
+			t.Errorf("%s: printed %q, want \"6\\n2\"", tg.target, got)
+		}
+		assertBalancedCensus(t, stderr.String())
+	}
+}
