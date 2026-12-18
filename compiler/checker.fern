@@ -19779,23 +19779,10 @@ function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Di
 // typed_element_ranges checks each integer literal of the array literal a
 // against t, the type that the typed elements of a give it.
 function typed_element_ranges(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
-  if (!holds_typed_value(ast.ExprArray(a))) {
+  if (untyped_number_value(ast.ExprArray(a), s)) {
     return out;
   }
   return util.append_diags(out, dest_value_diags(ast.ExprArray(a), t, s));
-}
-
-// holds_typed_value is true when an element of the array literal e, at any depth, is not a numeric literal.
-function holds_typed_value(e: ast.Expr): boolean {
-  if let ast.ExprArray(a) = e {
-    for element in a.elements {
-      if (holds_typed_value(element)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  return numeric_literal_kind(e) == 0;
 }
 
 function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
