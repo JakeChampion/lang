@@ -763,6 +763,11 @@ function unfolded(ins: ssa.SInst): Folded {
   return Folded { ins: ins, known: false, value: 0 };
 }
 
+// The kinds that fold can make known or replace.
+function may_fold(kind: i32): boolean {
+  return kind == ssa.CONST_INT || kind == ssa.COPY || kind == ssa.PHI || kind == ssa.UNARY || kind == ssa.BINARY;
+}
+
 // Folds an i32 comparison, or a negation, sum, difference or product that
 // does not overflow, when its operands are constants. A copy or a phi of
 // constants is known, and the instructions that read it can fold.
@@ -906,6 +911,9 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
       insts = insts.with(ii, re);
       touched = true;
       st = Fold { ...st, folded: st.folded + 1, changed: true };
+      continue;
+    }
+    if (!may_fold(ins.kind_tag)) {
       continue;
     }
     let fo = fold(f, ins, st.known, st.konst);
