@@ -1076,6 +1076,12 @@ function main(): i32 {
 `
 }
 
+// The end of the first finding of a case: the reason a value was spent.
+var spendReasons = map[string]string{
+	"double-release":        "in b0: released by __fern_rc_dec",
+	"stored-without-retain": "in b0: stored into a box",
+}
+
 func TestSelfHostRcCertifyCases(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := copySelfHostTree(t)
@@ -1240,6 +1246,10 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 			}
 			if tc.name == "borrow-phi-released" && !strings.Contains(lines[len(lines)-1], " at=v4 ") {
 				t.Errorf("want the unproved value v4 named, got %q", lines[len(lines)-1])
+			}
+			// A finding names the call that spent the value, or the place.
+			if why, ok := spendReasons[tc.name]; ok && !strings.HasSuffix(findings[0], why) {
+				t.Errorf("want the finding to end %q, got %q", why, findings[0])
 			}
 		})
 	}

@@ -1,0 +1,91 @@
+// A generic call whose type parameters only open values bind is an open
+// value too, at any depth. A typed value beside it in a join settles it, in
+// a generic argument and in a let. The inner calls take the type arguments,
+// so each one makes a Msg (#20601).
+import "core/map";
+
+trait Make {
+  function make(): Self;
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+impl Make for Msg {
+  function make(): Msg {
+    return Msg.B;
+  }
+}
+
+struct El[M] {
+  tap: Option[M],
+  label: string,
+}
+
+struct Two[T] {
+  v: T[],
+}
+
+function text[M: Make](s: string): El[M] {
+  return El { tap: Some(M.make()), label: s };
+}
+
+function row[M](xs: El[M][]): El[M] {
+  return xs[xs.len() - 1];
+}
+
+function column[M](xs: El[M][]): El[M] {
+  return xs[0];
+}
+
+function (e: El[M]) wide(): El[M] {
+  return e;
+}
+
+function of2[T](xs: T[]): Two[T] {
+  return Two { v: xs };
+}
+
+function wrap[T](t: Two[T]): Two[T] {
+  return t;
+}
+
+function show(e: El[Msg]): string {
+  let tap = match (e.tap) {
+    Some(Msg.A) => "A",
+    Some(Msg.B) => "B",
+    None => "none",
+  };
+  return tap + " " + e.label;
+}
+
+function main(): void {
+  let cover: El[Msg] = El { tap: Some(Msg.A), label: "cover" };
+  print(show(column([column([text("a")]), cover])));
+  print(show(column([row([row([text("b")])]), cover])));
+  print(show(row([cover, column([text("c")]).wide()])));
+  let arr = [column([text("d")]), cover];
+  print(show(arr[0]));
+  let deep = [cover, row([row([text("e")])])];
+  print(show(deep[1]));
+  let chained = [column([text("f")]).wide(), cover];
+  print(show(chained[0]));
+  let named = column([text("g")]).wide();
+  let beside = [named, cover];
+  print(show(beside[0]));
+  let k = cover.label.len();
+  let branch = if (k > 0) { column([text("h")]) } else { cover };
+  print(show(branch));
+  let arm = match (k) {
+    0 => cover,
+    _ => column([text("i")]),
+  };
+  print(show(arm));
+  let m = Map { "j": column([text("j")]), "k": cover };
+  print(show(m.get_or("j", cover)));
+  let x: u8 = 7;
+  let two = [wrap(of2([])), Two { v: [x] }];
+  print(two[0].v.len() + two[1].v.len());
+}

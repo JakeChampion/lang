@@ -1,0 +1,23 @@
+// A typed element of an array literal settles the literals beside it. Where
+// those literals could take the destination, a bad element has the only
+// diagnostic. Without a typed element, the destination settles the literals.
+// An integer literal local first in a float destination keeps the type i32.
+function f(x: i32, xs: i32[], s: string, y: i64): void {
+  let a: f64[][] = [[5], xs, s];
+  let b: f64[][] = [[5], xs];
+  let c: f64[] = [5, s];
+  let d: u64[] = [5, 6, s];
+  let q = 1;
+  let r: u64[] = [q, x, s];
+  let h = 1;
+  let e: f64[] = [h, 2.5, s];
+  let k = 1;
+  let g: f64[] = [2.5, k, s];
+  let m: i32[] = [x, y, s];
+  let n = 1;
+  let p: f64[] = [x, n];
+}
+
+function main(): i32 {
+  return 0;
+}

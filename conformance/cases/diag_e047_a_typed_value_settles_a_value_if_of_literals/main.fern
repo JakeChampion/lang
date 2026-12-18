@@ -1,0 +1,11 @@
+// A typed value of an array literal settles a value `if` or `match` whose
+// results are all literals. Each literal must fit the type of that value.
+function main(): i32 {
+  let b: u8 = 2;
+  let c = b > 1;
+  let after = [b, if (c) { 301 } else { 1 }];
+  let before = [if (c) { 302 } else { 1 }, b];
+  let matched = [b, match (c) { true => 303, false => 1 }];
+  let inner = [[b], [if (c) { 304 } else { 1 }]];
+  return after.len() + before.len() + matched.len() + inner.len();
+}

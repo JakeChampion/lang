@@ -1,0 +1,50 @@
+// An open value beside a typed element that it cannot fit makes the
+// array unknown. At a typed destination, each element is then examined
+// at the element type, and E034 names the element that does not fit.
+trait Make {
+  function make(): Self;
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+impl Make for Msg {
+  function make(): Msg {
+    return Msg.B;
+  }
+}
+
+struct El[M] {
+  tap: Option[M],
+  label: string,
+}
+
+function text[M: Make](s: string): El[M] {
+  return El { tap: Some(M.make()), label: s };
+}
+
+function empty[T](): T[] {
+  return [];
+}
+
+function grid(): i32[][] {
+  return [empty(), "x"];
+}
+
+function els(): El[Msg][] {
+  return [text("c"), 5];
+}
+
+function rows(): i32[][] {
+  let x = [empty(), "y"];
+  return x;
+}
+
+function main(): void {
+  let a: i32[][] = [empty(), "z"];
+  let b: El[Msg][] = [text("d"), 5];
+  let c: El[Msg][] = [5, text("e")];
+  print(a.len() + b.len() + c.len() + grid().len() + els().len() + rows().len());
+}

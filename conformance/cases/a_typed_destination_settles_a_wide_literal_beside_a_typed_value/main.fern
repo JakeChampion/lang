@@ -1,0 +1,25 @@
+// A typed destination of an array literal settles each integer literal in
+// it, and the narrower typed values widen to the destination. Without a
+// destination, an array of integer literals alone takes i64 when one does
+// not fit in i32.
+function first(xs: i64[]): i64 {
+  return xs[0];
+}
+
+function main(): i32 {
+  let i: i32 = 1;
+  let after: i64[] = [i, 5000000000];
+  print(after[0] + after[1]);
+  let before: i64[] = [5000000000, i];
+  print(before[0] + before[1]);
+  let nested: i64[][] = [[5000000000], [i]];
+  print(nested[0][0] + nested[1][0]);
+  print(first([5000000000, i]));
+  let assigned: i64[] = [];
+  assigned = [5000000000, i];
+  print(assigned[0] + assigned[1]);
+  let alone = [[1], [5000000000]];
+  let k: i64 = alone[0][0];
+  print(k + alone[1][0]);
+  return 0;
+}

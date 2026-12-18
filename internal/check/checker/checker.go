@@ -159,8 +159,7 @@ func (c *checker) notATryTypeMsg(t ast.Type) string {
 }
 
 func (c *checker) registerTryShape(ed *ast.EnumDecl) {
-	builtin := (ed.Name == "Option" || ed.Name == "Result") && ed.P == (ast.Position{})
-	if !ed.Try && !builtin {
+	if !ed.Try && !builtinEnumDecl(ed) {
 		return
 	}
 	if len(ed.Variants) != 2 {
@@ -212,6 +211,11 @@ func IsReservedName(name string) bool {
 		}
 	}
 	return false
+}
+
+// builtinEnumDecl is true for the Option and Result that no program declares.
+func builtinEnumDecl(ed *ast.EnumDecl) bool {
+	return (ed.Name == "Option" || ed.Name == "Result") && ed.P == (ast.Position{})
 }
 
 func builtinEnumDecls() []*ast.EnumDecl {
@@ -6134,6 +6138,9 @@ type checker struct {
 	// typedJoinLocals holds the open call locals that a join puts beside a
 	// typed value. The default of a literal part of that value settles them.
 	typedJoinLocals map[*ast.Var]bool
+	// typedJoinCalls holds each generic call of an open value that a typed
+	// value of a join settles, when a bad element of the join fails it.
+	typedJoinCalls map[*ast.Call]bool
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -14254,8 +14261,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
 		var litLead ast.Type
+		var beside []int
 		for i, el := range n.Elems[1:] {
-			t := c.wideLiteralElem(checkElem(el), elemT, el)
+			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
 			if t == nil || elemT == nil || holdsOpenCallResult(t) {
 				continue
@@ -14264,11 +14272,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				elemT = t
 				continue
 			}
-			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil && !toFloat {
-				want, got := elemT, t
-				c.afterLitFix(ll, func() {
-					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
-				})
+			if ll := c.intLitLocalBesideFloat(&prefix, n.Elems[:i+1], el, elemT, t); ll != nil {
+				// At a float destination, litLocalsInFloatDest reports the element.
+				if !toFloat {
+					want, got := elemT, t
+					c.afterLitFix(ll, func() {
+						c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
+					})
+				}
 				continue
 			}
 			if ast.Equal(t, elemT) {
@@ -14295,33 +14306,70 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			inScope := c.typeParamsInScope()
 			if fitsOpen(t, elemT, inScope) {
 				if holdsPolymorphicNumeric(elemT) {
+					for j, et := range elemTypes[:i+1] {
+						if holdsPolymorphicNumeric(et) {
+							beside = append(beside, j)
+						}
+					}
 					elemT = t
 				}
 				continue
 			}
 			if fitsOpen(elemT, t, inScope) {
-				if !holdsPolymorphicNumeric(t) {
-					elemT = t
+				if holdsPolymorphicNumeric(t) {
+					beside = append(beside, i+1)
+					continue
 				}
+				elemT = t
+				// The literals beside the open value take the type of the typed value.
+				for _, j := range beside {
+					if unifyIfArms(elemT, elemTypes[j]) == nil {
+						c.errfCode(n.Elems[j].Pos(), "E034", "array element: expected %s, got %s", elemT, elemTypes[j])
+						invalid = true
+					}
+				}
+				beside = nil
 				continue
 			}
-			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemT, t)
+			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 			invalid = true
 		}
+		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
 		// Where the literals before the typed value could take the expected
 		// type, the bad element has the only diagnostic.
 		settleable := c.elemSettleable(elemT, elemExpected) || litLead != nil && c.elemSettleable(litLead, elemExpected)
-		if elemT == nil || invalid && elemExpected != nil && settleable {
+		var refused ast.Type
+		if toFloat && elemT != nil {
+			refused = c.litLocalsInFloatDest(n, elemTypes, floatDest)
+		}
+		if elemT == nil {
+			if invalid && typedJoin {
+				c.markTypedJoinCalls(joined)
+			}
 			return nil
 		}
-		if toFloat {
-			if refused, ok := c.litLocalsInFloatDest(n, elemTypes, floatDest).(ast.ArrayType); ok {
-				n.ElemType = refused.Elem
-				return refused
+		if invalid && elemExpected != nil && settleable {
+			if typedJoin {
+				c.markTypedJoinCalls(joined)
 			}
+			if w, ok := elemT.(ast.NumberType); ok && !w.Polymorphic {
+				// The typed elements settle the literal locals, as they
+				// settle the literals.
+				c.fixElemLitLocals(n.Elems, w)
+				n.ElemType = w
+			}
+			return nil
+		}
+		if at, ok := refused.(ast.ArrayType); ok {
+			n.ElemType = at.Elem
+			return at
+		}
+		// A typed destination settles the literals, and the typed values widen to it.
+		if c.joinExpects(elemExpected) {
+			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
@@ -14646,21 +14694,24 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				var destSub map[string]ast.Type
+				// The destination gives each type argument of a declared enum that it settles.
+				seeded := map[string]bool{}
 				if ed != nil {
 					if da := destEnumArgs(callExpected, vr.enumName, len(ed.TypeParams)); da != nil {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
-							// A payload can lend to a view only when the view is known first.
-							if _, view := da[i].(ast.StrType); view {
+							if !builtinEnumDecl(ed) && !unboundEnumArg(da[i]) && !containsParamType(da[i]) && !holdsPolymorphicNumeric(da[i]) {
 								sub[p] = da[i]
+								seeded[p] = true
 							}
 						}
 					}
 				}
-				// blocked holds each type parameter that a payload other than a bare
-				// T of an owned string settled. Only an unblocked one can join to str.
-				blocked := map[string]bool{}
+				// blocked holds each type parameter that the destination or a payload
+				// other than a bare T of an owned string settled. Only an unblocked one
+				// can join to str.
+				blocked := maps.Clone(seeded)
 				var tps []string
 				if ed != nil {
 					tps = ed.TypeParams
@@ -14697,12 +14748,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					want := substituteType(vr.payloads[i], sub)
-					_, wantsView := want.(ast.StrType)
-					_, ownsString := at.(ast.StringType)
-					// A payload lends a view of a string, as a struct field does.
-					lent := wantsView && ownsString
-					fits := c.unifyType(vr.payloads[i], at, sub) || dynPayloadOK || lent ||
+					c.seededParams = seeded
+					fits := c.unifyType(vr.payloads[i], at, sub)
+					c.seededParams = nil
+					fits = fits || dynPayloadOK ||
 						c.joinStringParamToStr(vr.payloads[i], at, sub, tps, blocked) ||
 						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
 					blockSettledParams(vr.payloads[i], at, tps, blocked)
@@ -15202,7 +15251,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
 				argCall, holds := n.Args[i].(*ast.Call)
-				holds = holds && openArg && c.holdsArgs(n) && c.leavesTypeParamOpen(argCall, s)
+				holds = holds && openArg && c.leavesTypeParamOpen(argCall, s)
 				if holds {
 					if c.argCalls == nil {
 						c.argCalls = map[*ast.Call]*openCall{}
@@ -15323,7 +15372,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.passOverOpenLocal(c.litCompositeReads[n.Args[0].(*ast.Ident)])
 				}
 			}
-			if _, held := c.argCalls[n]; held && callExpected != nil && sub != nil {
+			// A bare type parameter of an outer call gives no shape to a value
+			// of a join. The join settles such a value.
+			_, held := c.argCalls[n]
+			_, joined := c.joinCalls[n]
+			_, bare := callExpected.(ast.ParamType)
+			if (held || joined && bare) && callExpected != nil && sub != nil {
 				c.unifyOutsideHints(ft.Result, callExpected, sub)
 			} else if callExpected != nil && sub != nil {
 				before := maps.Clone(sub)
@@ -15386,9 +15440,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			// An open enum receiver settles at the call, so the result is not open.
-			// A typed value beside it in a join settles only a direct open call.
-			_, isArgCall := c.argCalls[n]
-			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(methodRecv && c.openEnumReceiver(n.Args[0])) && (c.openCallLet == n || isArgCall || !anyUnbound(openParams, sub)) {
+			if c.mayStayOpen(n) && !recvRefused && len(refusedParams) == 0 && !(methodRecv && c.openEnumReceiver(n.Args[0])) {
 				if result, open := c.openGenericResult(n, genericFn, ft, sub, opened, heldArgs); open {
 					return result
 				}
@@ -15572,7 +15624,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isFloat(lt) && isFloat(rt) {
 						c.errfCode(n.P, "E009", "operator %q requires both operands to share a float type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
 					}
-					return ast.FloatType{}
+					return nil
 				}
 				c.settleNumeric(n.Left, common)
 				c.settleNumeric(n.Right, common)
@@ -15963,7 +16015,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A store of a typed value gives the open local its type.
 			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
 			lt, _ = s.lookup(id.Name)
-		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) {
+		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) && c.typedJoinValue(n.Value) {
 			// The literals of the value have their default types, as in a
 			// `let` with no type.
 			c.settleOpenEnumLocal(openCallTarget, settledLiteralParts(rt))
@@ -17674,22 +17726,59 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 }
 
 func unsettledNumericShape(e ast.Expr) bool {
+	return numericShapeKind(e) != shapeNone
+}
+
+const (
+	shapeNone = iota
+	shapeInt
+	shapeFloat
+	shapeMixed
+)
+
+// numericShapeKind classifies a number literal tree with no width. An
+// operator with an integer and a float literal operand is an error (E009),
+// so it is not a literal tree. An if expression can join the two kinds.
+func numericShapeKind(e ast.Expr) int {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return x.Width == 0 && (!x.IsFloat || x.FloatWidth == 0)
+		if x.Width == 0 && !x.IsFloat {
+			return shapeInt
+		}
+		if x.Width == 0 && x.FloatWidth == 0 {
+			return shapeFloat
+		}
 	case *ast.FloatLit:
-		return x.Width == 0
+		if x.Width == 0 {
+			return shapeFloat
+		}
 	case *ast.Unary:
-		return (x.Op == "-" || x.Op == "+") && unsettledNumericShape(x.Operand)
+		if x.Op == "-" || x.Op == "+" {
+			return numericShapeKind(x.Operand)
+		}
 	case *ast.Binary:
 		if x.IntWidth != 0 || x.FloatWidth != 0 || x.IsStringConcat {
-			return false
+			return shapeNone
 		}
-		return unsettledNumericShape(x.Left) && unsettledNumericShape(x.Right)
+		l, r := numericShapeKind(x.Left), numericShapeKind(x.Right)
+		if l == shapeNone || r == shapeNone || l != r && l != shapeMixed && r != shapeMixed {
+			return shapeNone
+		}
+		return max(l, r)
 	case *ast.IfExpr:
-		return x.Then != nil && x.Else != nil && unsettledNumericShape(x.Then) && unsettledNumericShape(x.Else)
+		if x.Then == nil || x.Else == nil {
+			return shapeNone
+		}
+		l, r := numericShapeKind(x.Then), numericShapeKind(x.Else)
+		if l == shapeNone || r == shapeNone {
+			return shapeNone
+		}
+		if l != r {
+			return shapeMixed
+		}
+		return l
 	}
-	return false
+	return shapeNone
 }
 
 func (c *checker) elemSettleable(have, want ast.Type) bool {
@@ -18060,7 +18149,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Unary:
 		return c.postSettleType(x.Operand, prior)
 	case *ast.ArrayLit:
-		if x.ElemType != nil {
+		if x.ElemType != nil && !c.failedExprs[x] {
 			return ast.ArrayType{Elem: x.ElemType}
 		}
 	case *ast.TupleLit:

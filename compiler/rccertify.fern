@@ -3021,7 +3021,13 @@ function live_of(w: Walk, takes: Takes): Live {
   return live_edges(w, live_rows(w, fl, takes));
 }
 
-struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[] }
+struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[], slots: i32[], row_at: i32, row_n: i32 }
+
+// The slot `j` of the row of the block in work. A slot outside that row holds
+// no state.
+function row_slot(p: Progress, j: i32): i32 {
+  return p.slots[p.row_at + j];
+}
 
 function filled(n: i32, v: i32): i32[] {
   let out = __alloc_i32(n);
@@ -3062,16 +3068,16 @@ function found(own p: Progress, w: Walk, kind: string, root: i32, block: i32, me
   return Progress { ...p, findings: p.findings.append(x) };
 }
 
-function spend(own p: Progress, w: Walk, v: i32, block: i32, what: string): Progress {
+function spend(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let k = w.idx[w.root[v]];
   if (k < 0) {
     return p;
   }
   let before = p.state[k];
-  return one_sided(spend_count(p, w, v, block, what), k, before);
+  return one_sided(spend_count(p, w, v, block, what, callee), k, before);
 }
 
-function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string): Progress {
+function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let r = w.root[v];
   let k = w.idx[r];
   if (k < 0) {
@@ -3098,26 +3104,26 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string)
     if (in_debt(w, r) || is_null_or(s)) {
       return Progress { ...p, state: p.state.with(k, maybe()) };
     }
-    return found(p, w, "spent without a unit", r, block, what);
+    return found(p, w, "spent without a unit", r, block, what + callee);
   }
   if (s == 0 && in_debt(w, r)) {
     return Progress { ...p, state: p.state.with(k, owed()) };
   }
   if (s == 0 || s == owed()) {
-    return found(p, w, "spent without a unit", r, block, what);
+    return found(p, w, "spent without a unit", r, block, what + callee);
   }
   return Progress { ...p, state: p.state.with(k, s - 1) };
 }
 
-function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string): Progress {
+function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let r = w.root[v];
   if (w.idx[r] < 0 && w.origin[r] == org_none() && r >= w.f.nparams) {
     let k = def_in(w, r).kind_tag;
     if (is_named_op(k)) {
-      return found(p, w, "spent a word nothing counts", r, block, what);
+      return found(p, w, "spent a word nothing counts", r, block, what + callee);
     }
   }
-  return spend(p, w, v, block, what);
+  return spend(p, w, v, block, what, callee);
 }
 
 function spend_if_held(own p: Progress, w: Walk, v: i32): Progress {
@@ -3285,7 +3291,7 @@ function apply_sig(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsi
   }
   for i in s.also {
     if (i < ins.args.len()) {
-      p = spend(p, w, ins.args[i], block, "moved into " + ins.str);
+      p = spend(p, w, ins.args[i], block, "moved into ", ins.str);
     }
   }
   for i in s.unsure {
@@ -3301,7 +3307,7 @@ function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effe
     return retain(p, w, v, ins.result);
   }
   if (effect == rcsigs.effect_release() || effect == rcsigs.effect_move()) {
-    return spend_counted(p, w, v, block, "released by " + ins.str);
+    return spend_counted(p, w, v, block, "released by ", ins.str);
   }
   if (effect == rcsigs.effect_move_if_held()) {
     return spend_if_held(p, w, v);
@@ -3329,7 +3335,7 @@ function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progr
   let i = 0;
   while (i < ins.args.len() && i < a.modes.len()) {
     if (a.modes[i] == counted_mode()) {
-      p = spend(p, w, ins.args[i], block, "moved into " + ins.str);
+      p = spend(p, w, ins.args[i], block, "moved into ", ins.str);
     }
     i += 1;
   }
@@ -3338,7 +3344,7 @@ function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progr
 
 function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
   if (counted_lane(w, ins)) {
-    return spend(p, w, ins.args[0], block, "returned in a counted lane");
+    return spend(p, w, ins.args[0], block, "returned in a counted lane", "");
   }
   let mask = word_mask(w.self_abi, word_slot(w, ins), w.three);
   let tag = returned_tag(w, block);
@@ -3346,7 +3352,7 @@ function apply_ret_word(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
     return p;
   }
   if (second_holds(mask)) {
-    return spend(p, w, ins.args[0], block, "returned as a pair word");
+    return spend(p, w, ins.args[0], block, "returned as a pair word", "");
   }
   if (mask == -2) {
     return spend_if_held(p, w, ins.args[0]);
@@ -3374,16 +3380,16 @@ function returned_tag(w: Walk, block: i32): i32 {
 function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsigs.Sig): Progress {
   if (rcsigs.boxes_operands(ins.str)) {
     for a in ins.args {
-      p = spend_moved(p, w, a, block, "boxed by " + ins.str);
+      p = spend_moved(p, w, a, block, "boxed by ", ins.str);
     }
   } else if (rcsigs.pushes_element(ins.str) && ins.args.len() > 0) {
-    p = spend_moved(p, w, ins.args[ins.args.len() - 1], block, "pushed by " + ins.str);
+    p = spend_moved(p, w, ins.args[ins.args.len() - 1], block, "pushed by ", ins.str);
   }
   if (s.arg < 0 || s.arg >= ins.args.len()) {
     return p;
   }
   if (s.effect == rcsigs.effect_release() || s.effect == rcsigs.effect_move()) {
-    return spend_counted(p, w, ins.args[s.arg], block, "consumed by " + ins.str);
+    return spend_counted(p, w, ins.args[s.arg], block, "consumed by ", ins.str);
   }
   if (s.effect == rcsigs.effect_move_if_held()) {
     return spend_if_held(p, w, ins.args[s.arg]);
@@ -3396,7 +3402,7 @@ function apply_named_op(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
     return apply_ret_word(p, w, ins, block);
   }
   if (ins.str == "area_set" && ins.args.len() == 2 && counted_area(w, ins)) {
-    p = spend(p, w, ins.args[1], block, "written to a counted word of an area");
+    p = spend(p, w, ins.args[1], block, "written to a counted word of an area", "");
     return define(p, w, ins.result, block);
   }
   let s = w.ops.op_lookup(ins.str);
@@ -3555,7 +3561,7 @@ function apply_store(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, taken
     }
     return p;
   }
-  return spend_moved(p, w, val, block, "stored into a box");
+  return spend_moved(p, w, val, block, "stored into a box", "");
 }
 
 function put_back(w: Walk, st: ssa.SInst, val: i32): boolean {
@@ -3642,7 +3648,7 @@ function apply_indirect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
     let bit = 1 << i - 1;
     let handed = units & bit;
     if (handed != 0) {
-      p = spend(p, w, ins.args[i], block, "moved into a call through a function value");
+      p = spend(p, w, ins.args[i], block, "moved into a call through a function value", "");
     }
   }
   return define(p, w, ins.result, block);
@@ -4336,11 +4342,11 @@ function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progres
 
 // A move of `v` into a box. A pair word that a test of its tag left with no
 // unit on this path is not a box in that variant, so it hands on no unit.
-function spend_moved(own p: Progress, w: Walk, v: i32, block: i32, what: string): Progress {
+function spend_moved(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   if (emptied_pair_word(p, w, v)) {
     return p;
   }
-  return spend(p, w, v, block, what);
+  return spend(p, w, v, block, what, callee);
 }
 
 function emptied_pair_word(p: Progress, w: Walk, v: i32): boolean {
@@ -4711,7 +4717,8 @@ function forget_tokens(own p: Progress, w: Walk, b: ssa.SBlock): Progress {
 }
 
 function flatten_key(own p: Progress, t: i32): Progress {
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     if (is_twin(p.state[k]) && twin_key(p.state[k]) == t) {
       p = Progress { ...p, state: p.state.with(k, flat(p.state[k])) };
     }
@@ -4721,7 +4728,8 @@ function flatten_key(own p: Progress, t: i32): Progress {
 
 // The twins keyed on `from` take the key `to`.
 function move_key(own p: Progress, from: i32, to: i32): Progress {
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
     if (is_twin(s) && twin_key(s) == from) {
       p = Progress { ...p, state: p.state.with(k, twin(to, twin_same(s), twin_apart(s))) };
@@ -4764,18 +4772,21 @@ function cond_key(own p: Progress, c: i32): Progress {
 }
 
 // The value that is the box `r` on this path: a twin of `r` with one side,
-// the side where it is that box. -1 if no value is.
+// the side where it is that box. -1 if no value is. Of several, the lowest
+// slot.
 function named_box(p: Progress, r: i32): i32 {
   if (r < 0 || r >= p.keyed.len() || !p.keyed[r]) {
     return -1;
   }
-  for k in 0..p.state.len() {
+  let out = -1;
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
-    if (is_twin(s) && twin_key(s) == r && twin_apart(s) == no_side() && twin_same(s) < cap()) {
-      return k;
+    if ((out < 0 || k < out) && is_twin(s) && twin_key(s) == r && twin_apart(s) == no_side() && twin_same(s) < cap()) {
+      out = k;
     }
   }
-  return -1;
+  return out;
 }
 
 // The root of a token whose box is `r` and whose slot holds a state, or -1.
@@ -4808,7 +4819,8 @@ function token_side_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progre
     return p;
   }
   let is_box = sid == t.t == ts.on_true;
-  for k in 0..p.state.len() {
+  for j in 0..p.row_n {
+    let k = row_slot(p, j);
     let s = p.state[k];
     if (is_twin(s) && twin_key(s) == tok) {
       if (is_box) {
@@ -4876,7 +4888,7 @@ function apply_return(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
       word = !w.self_abi.known;
     }
     if (unit) {
-      p = spend(p, w, t.value, b.id, "returned");
+      p = spend(p, w, t.value, b.id, "returned", "");
     } else if (word) {
       p = spend_if_held(p, w, t.value);
     }
@@ -5166,6 +5178,7 @@ function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
 
 function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes): RoundResult {
   let b = w.f.blocks[bi];
+  p = Progress { ...p, row_at: lv.row_at[bi], row_n: lv.row_n[bi] };
   if (!reached(p, w, bi)) {
     let r = kill_edges(p, w, lv, bi);
     p = r.p;
@@ -5488,7 +5501,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals) };
+  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0 };
 }
 
 struct Settled { p: Progress, changed: boolean, rounds: i32 }

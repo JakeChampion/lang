@@ -5763,7 +5763,7 @@ pub function emit_const_agg_refs(s: EmitState): EmitState {
   let i = 0;
   while (i < s.const_aggs.len()) {
     let e = s.const_aggs[i];
-    if (const_agg_kind(e) == 2 || ir.const_struct_type(e) == "0") {
+    if (const_agg_kind(e) == 2 || ir.const_struct_type_is(e, "0")) {
       let vals = ir.const_struct_values(e);
       for vi in 0..vals.len() {
         if (const_agg_holds_box(vals[vi])) {

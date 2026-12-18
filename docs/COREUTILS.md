@@ -263,8 +263,13 @@ script. Run it one time on a new machine, then set
 `FERN_GNU_COREUTILS="$HOME/gnu-coreutils/bin:/usr/bin"`. With the older
 coreutils of a distribution, rows of the corpus fail on a clean tree: on
 2026-11-29, 39 rows of `uniq`, `expand`, `unexpand` and `join` failed against
-coreutils 9.4. The script downloads from `ftp.gnu.org`, so the network policy
-of the machine must allow that host.
+coreutils 9.4.
+
+The script downloads with `scripts/fetch-gnu-release`. It tries
+`ftp.gnu.org`, then `ftpmirror.gnu.org` and `mirrors.kernel.org`, so the
+network policy of the machine must allow one of these hosts. The script
+checks each tarball against `scripts/gnu-release.sha256`. Add a row there when
+you raise a pin.
 
 A case may also ask for a working directory of its own — a fresh one per
 SIDE, seeded by a function it names — and the TREE it leaves behind is then

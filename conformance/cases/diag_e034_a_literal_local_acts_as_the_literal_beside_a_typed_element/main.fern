@@ -1,0 +1,24 @@
+// An integer literal local acts as the literal does. Where a typed element
+// and a bad element are in the array, the typed element settles the local,
+// and the bad element has the only diagnostic. A use of the local before
+// the array settles it first.
+function main(): i32 {
+  let x: i32 = 7;
+  let s = "s";
+  let d = 1;
+  let a: u64[] = [d, x, s];
+  let z: i64 = d;
+  let e = 1;
+  let b: i64[] = [e, x, s];
+  let w1: string = e;
+  let f = 1;
+  let c: u64[] = [f, s, x];
+  let w2: string = f;
+  let g = 1;
+  let h: u64[] = [g, x];
+  let y: i64 = g;
+  let k = 1;
+  let n: i32 = k;
+  let m: u64[] = [k, x, s];
+  return 0;
+}

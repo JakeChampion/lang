@@ -463,15 +463,12 @@ function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom
   let n = f.values.len();
   let none = ssa.no_inst();
   let defs: ssa.SInst[] = [];
-  let home: i32[] = [];
-  let i32s: boolean[] = [];
-  let i64s: boolean[] = [];
-  let unsigned_max: i64[] = [];
+  let home = util.minus_ones(n);
+  let i32s = __alloc_bool(n);
+  let i64s = __alloc_bool(n);
+  let unsigned_max = __alloc_i64(n);
   for v in 0..n {
     defs = defs.append(none);
-    home = home.append(-1);
-    i32s = i32s.append(ssasem.is_i32(f.values[v]));
-    i64s = i64s.append(ssasem.is_i64(f.values[v]));
     let upper = -1i64;
     if let typeinfo.TypeI32(t) = f.values[v] {
       if (t.unsigned && t.width == 32) {
@@ -483,8 +480,12 @@ function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom
       if (t.unsigned && t.width == 16) {
         upper = 65535i64;
       }
+      if (!t.unsigned && !t.is_char) {
+        i32s = i32s.with(v, t.width == 32);
+        i64s = i64s.with(v, t.width == 64);
+      }
     }
-    unsigned_max = unsigned_max.append(upper);
+    unsigned_max = unsigned_max.with(v, upper);
   }
   let widens = __alloc_i32(n);
   let sure = __alloc_bool(n);
@@ -3013,8 +3014,7 @@ function field_lens(funcs: ssasem.Func[], known: Known, host: boolean[]): FieldL
       continue;
     }
     let f = funcs[c];
-    let g = defs_graph(f, known);
-    let ranged = false;
+    let ranged: Option[Graph] = None;
     for blk in f.graph.blocks {
       for ins in blk.insts {
         if (ins.kind_tag == ssasem.hole_fill() && (ins.args.len() < 3 || !has_value(f, ins.args[2]) || typeinfo.is_array(f.values[ins.args[2]]))) {
@@ -3029,11 +3029,12 @@ function field_lens(funcs: ssasem.Func[], known: Known, host: boolean[]): FieldL
             if (!has_value(f, ins.args[k])) {
               lost = record_names(t, lost, 16);
             } else if (typeinfo.is_array(f.values[ins.args[k]])) {
-              if (!ranged) {
-                g = graph_with(f, ParamFacts { ...no_facts(), known: known });
-                ranged = true;
+              if (ranged.is_none()) {
+                ranged = Some(graph_with(f, ParamFacts { ...no_facts(), known: known }));
               }
-              rows = stored(rows, t, k, len_bound(g, ins.args[k], t, k, [], 24), elems(g, ins.args[k], t, k, [], 24, true));
+              if let Some(g) = ranged {
+                rows = stored(rows, t, k, len_bound(g, ins.args[k], t, k, [], 24), elems(g, ins.args[k], t, k, [], 24, true));
+              }
             }
           }
         } else if (ins.kind_tag == ssa.PARAM && host[c] || !carries(ins, ix, bodies, f.shadows)) {

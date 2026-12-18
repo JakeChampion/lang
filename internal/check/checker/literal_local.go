@@ -596,10 +596,14 @@ func litWidthIn(t ast.Type, w ast.NumberType) ast.Type {
 // the array, or nil when no element reads such a local.
 func (c *checker) litLocalsInFloatDest(lit *ast.ArrayLit, types []ast.Type, want ast.FloatType) ast.Type {
 	first := c.intLitLocalIn(lit.Elems[0], want)
+	if first == nil && !floatPlace(types[0]) {
+		return nil
+	}
 	mixed := false
 	for i, el := range lit.Elems[1:] {
 		ll := c.intLitLocalIn(el, want)
 		switch {
+		case ll == nil && !floatPlace(types[i+1]):
 		case first == nil && ll != nil:
 			c.afterLitFix(ll, func() {
 				c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", want, ll.width)
@@ -624,6 +628,39 @@ func (c *checker) litLocalsInFloatDest(lit *ast.ArrayLit, types []ast.Type, want
 		return ast.ArrayType{Elem: want}
 	}
 	return nil
+}
+
+// literalJoinAt is the type that the E034 of a bad array element names when
+// the elements before it join to join. The destination want settles a join
+// of literals, but an integer literal local first in a float destination
+// keeps its integer type.
+func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, toFloat bool, floatDest ast.FloatType) ast.Type {
+	if !holdsPolymorphicNumeric(join) || !c.joinExpects(want) || !c.elemSettleable(join, want) {
+		return join
+	}
+	if toFloat && c.intLitLocalIn(lit.Elems[0], floatDest) != nil {
+		return join
+	}
+	return want
+}
+
+// fixElemLitLocals gives the type w to each open literal local that an
+// element of es reads.
+func (c *checker) fixElemLitLocals(es []ast.Expr, w ast.NumberType) {
+	for _, el := range es {
+		if id, ok := el.(*ast.Ident); ok {
+			if ll := c.litIdents[id]; ll != nil && !ll.fixed {
+				c.fixLitLocal(ll, w, el.Pos())
+			}
+		}
+	}
+}
+
+// floatPlace is true for a float type and for an open number, which a float
+// destination makes a float.
+func floatPlace(t ast.Type) bool {
+	_, float := t.(ast.FloatType)
+	return float || isPolymorphicNumeric(t)
 }
 
 // afterLitFix runs f when ll has its width.

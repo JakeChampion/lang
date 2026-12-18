@@ -1,0 +1,62 @@
+// A value block gives its destination type to the value of each arm, so a
+// payload that does not fit the type argument of the destination is refused
+// at the payload.
+enum Inner { Data(string), Empty }
+
+enum Outer { Wrapped(Inner), Other }
+
+enum Box[T] { Boxed(T), Vacant }
+
+function take(b: Box[string]): i32 {
+  return 0;
+}
+
+function nested_pattern(v: Outer): Box[string] {
+  return match (v) {
+    Outer.Wrapped(Inner.Data(s)) => Boxed(7),
+    _ => Box.Vacant,
+  };
+}
+
+function annotated_local(v: Outer): Box[string] {
+  let b: Box[string] = match (v) {
+    Outer.Wrapped(Inner.Data(s)) => Box.Boxed(true),
+    _ => Box.Vacant,
+  };
+  return b;
+}
+
+function argument(v: Outer): i32 {
+  return take(match (v) {
+    Outer.Wrapped(Inner.Data(s)) => Boxed(2.5),
+    _ => Box.Vacant,
+  });
+}
+
+function nested_match(v: Outer, w: Outer): Box[string] {
+  return match (v) {
+    Outer.Wrapped(Inner.Data(s)) => match (w) {
+      Outer.Other => Boxed('c'),
+      _ => Box.Vacant,
+    },
+    _ => Box.Vacant,
+  };
+}
+
+function tuple_match(v: Outer, w: Outer): Box[string] {
+  return match ((v, w)) {
+    (Outer.Other, Outer.Other) => Boxed(3u8),
+    _ => Box.Vacant,
+  };
+}
+
+function block(n: i64): Box[string] {
+  return {
+    let m = n + 1;
+    Boxed(m)
+  };
+}
+
+function main(): i32 {
+  return 0;
+}

@@ -2,4 +2,3 @@ main.fern:27:19: error[E040]: could not infer type parameter T for of2 — suppl
 main.fern:29:24: error[E040]: could not infer type parameter T for of2 — supply it explicitly at the call site (e.g. of2[i32](...)) or annotate the binding
 main.fern:31:19: error[E040]: could not infer type parameter T for of2 — supply it explicitly at the call site (e.g. of2[i32](...)) or annotate the binding
 main.fern:31:28: error[E040]: could not infer type parameter T for of2 — supply it explicitly at the call site (e.g. of2[i32](...)) or annotate the binding
-main.fern:34:20: error[E040]: could not infer type parameter T for of2 — supply it explicitly at the call site (e.g. of2[i32](...)) or annotate the binding

@@ -73,11 +73,11 @@ pub function e_call_at(callee: ast.Expr, args: ast.Expr[], line: i32, col: i32):
 }
 
 pub function e_array(elements: ast.Expr[]): ast.Expr {
-  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: 0, col: 0 });
+  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: 0, col: 0, lit_reads: [] });
 }
 
 pub function e_array_at(elements: ast.Expr[], line: i32, col: i32): ast.Expr {
-  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: line, col: col });
+  return ast.ExprArray(ast.ExprArray { elements: elements, elem_ty: "", line: line, col: col, lit_reads: [] });
 }
 
 pub function e_tuple_at(elements: ast.Expr[], line: i32, col: i32): ast.Expr {

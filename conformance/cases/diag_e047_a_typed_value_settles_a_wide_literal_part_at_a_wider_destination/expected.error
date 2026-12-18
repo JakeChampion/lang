@@ -1,0 +1,10 @@
+variable "q": expected (i64, i32)[], got (i32, i32)[]
+literal 5000000000 does not fit in i32
+variable "r": expected (i64, i32)[], got (i32, i32)[]
+literal 5000000001 does not fit in i32
+variable "u": expected i64[][], got i32[][]
+literal 5000000002 does not fit in i32
+variable "v": expected i64[][], got i32[][]
+literal 5000000003 does not fit in i32
+variable "n": expected ((i64, i32), i32)[], got ((i32, i32), i32)[]
+literal 5000000004 does not fit in i32

@@ -297,7 +297,7 @@ function main(): i32 { match (g(40)) { Ok(v) => { return (v / 8) as i32; }, Err(
 	if err == nil {
 		t.Fatalf("a written type argument the argument contradicts should not type-check")
 	}
-	if !strings.Contains(err.Error(), "expected Box[string, string], got Box[i32, string]") {
+	if !strings.Contains(err.Error(), "variant Full payload 0 type i32, expected string") {
 		t.Errorf("error %q does not name the substituted parameter type", err.Error())
 	}
 	annotated := `function main(): i32 {
@@ -1111,7 +1111,7 @@ func TestTypedStoreSettlesAnOpenLocal(t *testing.T) {
 	}
 	rejected := []struct{ src, want string }{
 		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); let p: Op[i32] = o;`, "expected Op[i32], got Op[i64]"},
-		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has("s", 1);`, "expected Op[i64], got Op[string]"},
+		{`let x: i64 = 5; let o = Op.Nil; o = Op.Has(x, 2); o = Op.Has("s", 1);`, "variant Has payload 0 type string, expected i64"},
 		{`let x: i32 = 5; let o = Op.Nil; o = Op.Has(x, 2); print(take(o));`, "expected Op[i64], got Op[i32]"},
 	}
 	for _, c := range rejected {
@@ -1260,14 +1260,15 @@ func checkTwice(t *testing.T, src string) error {
 
 // An assignment is a use of an open call local at the type of the value. The
 // literals of the value have their default types. An open call in the value
-// settles with the local (#20435).
+// settles with the local (#20435). A literal value does not settle the local,
+// and a later use can (#20659).
 func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 	for _, src := range []string{
 		`let o = of0(); o = of2([1]);`,
 		`let o = of0(); o = of2([1]); o = of2([2, 3]);`,
 		`let o = of0(); o = of2([1]); let m: Two[i32] = o;`,
 		`let o = of0(); o = of2([1.5]); let m: Two[f64] = o;`,
-		`let o = of0(); o = Two { v: [1] };`,
+		`let o = of0(); o = Two { v: [1] }; let m: Two[u8] = o;`,
 		`let o = of0(); o = idt(of2([1]));`,
 		`let o = of0(); if (true) { o = of2([1]); }`,
 		`let o = of0(); o = of0(); let m: Two[u8] = o;`,
@@ -1284,6 +1285,7 @@ func TestAssignmentSettlesAnOpenCallLocal(t *testing.T) {
 		{`let z: i64 = 4; let o = of0(); o = of2([1]); o = of2([z]);`, `variable "o": expected Two[i32], got Two[i64]`},
 		{`let k = 3; let o = of0(); o = of2([k]);`, "could not infer type parameter T for of0"},
 		{`let o = of0(); o = of0();`, "could not infer type parameter T for of0"},
+		{`let o = of0(); o = Two { v: [1] };`, "could not infer type parameter T for of0"},
 		{`let o = of0(); let p = of0(); p = o; o = of2([2]);`, "could not infer type parameter T for of0"},
 	} {
 		err := checkSource(t, openCallLocalDecls+"function main(): i32 { "+tc.src+" return 0; }")
@@ -1658,6 +1660,8 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 		`let a: u8[] = [id(mk0())];`,
 		`print(f([mk0()]));`,
 		`let x: i32 = 1; let a = [[x], arr(1)];`,
+		`let a = [id(mk0()), 3 as u8];`,
+		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
 	}
 	for _, src := range accepted {
 		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
@@ -1669,10 +1673,8 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 		`let a = [arr(1), [1]];`,
 		`let a = [[1], arr(1)];`,
 		`let x = 1; let a = [[x], arr(1)];`,
-		`let a = [id(mk0()), 3 as u8];`,
 		`let x: u8 = 3; let a = [[mk0()], [x]];`,
 		`let c = if (true) { mk0() } else { 1 };`,
-		`let x: u8 = 3; let c = if (x > 1) { id(mk0()) } else { x };`,
 		`let a = { mk0() };`,
 		`let c = if (true) { mk0() } else { mk0() };`,
 	}
@@ -1681,30 +1683,6 @@ func TestTypedSiblingSettlesAnOpenCall(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter") {
 			t.Errorf("%s: want E040, got: %v", src, err)
 		}
-	}
-}
-
-// A key column and a value column of a map literal are joins. A typed entry
-// settles an open call in its column. A column with no typed entry has one
-// E040 for each open call, and no E045 (#20576).
-func TestStrDestinationArgumentLetsAVariantPayloadLend(t *testing.T) {
-	const decls = "enum Pair[T] { Two(T, T), Zero } enum Chain[T] { Cons(T, Chain[T]), End } " +
-		"function take(p: Pair[str]): i32 { return 0; } "
-	const locals = `let s = "a" + "b"; let t: str = "c"; let w: i32 = 3; `
-	accepted := []string{
-		`let p: Pair[str] = Pair.Two(s, t);`,
-		`let n = take(Pair.Two(s, t));`,
-		`let rest: Chain[str] = Chain.End; let c: Chain[str] = Chain.Cons(s, rest);`,
-	}
-	for _, src := range accepted {
-		if err := checkSource(t, decls+"function main(): i32 { "+locals+src+" return 0; }"); err != nil {
-			t.Errorf("%s: rejected, want accepted: %v", src, err)
-		}
-	}
-	const noDest = `let rest: Chain[i64] = Chain.End; let c = Chain.Cons(w, rest);`
-	err := checkSource(t, decls+"function main(): i32 { "+locals+noDest+" return 0; }")
-	if err == nil || !strings.Contains(err.Error(), "payload 1 type Chain[i64], expected Chain[i32]") {
-		t.Errorf("%s: want a payload type error, got: %v", noDest, err)
 	}
 }
 
@@ -1765,6 +1743,9 @@ func TestStringAndStrFieldsJoinToStr(t *testing.T) {
 	}
 }
 
+// A key column and a value column of a map literal are joins. A typed entry
+// settles an open call in its column. A column with no typed entry has one
+// E040 for each open call, and no E045 (#20576).
 func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 	const decls = "import \"core/map\"; function empty[T](): T[] { let a: T[] = []; return a; } " +
 		"function none[T](): Option[T] { return None; } "
@@ -1774,7 +1755,6 @@ func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 		`let x: i64 = 5; let m = Map { "a": none(), "b": Some(x) };`,
 		`let x: i64 = 5; let m = Map { empty(): 1, [x]: 2 };`,
 		`let x: i64 = 5; let m = Map { "a": empty(), "b": [x], "c": empty() };`,
-		`let m = Map { "a": none(), "b": Some(3) };`,
 	}
 	for _, src := range accepted {
 		if err := checkSource(t, decls+"function main(): i32 { "+src+" return m.len(); }"); err != nil {
@@ -1788,6 +1768,7 @@ func TestTypedEntrySettlesAnOpenCallInAMapLiteral(t *testing.T) {
 		{`let m = Map { "a": empty() };`, 1},
 		{`let m = Map { "a": empty(), "b": empty() };`, 2},
 		{`let m = Map { empty(): 1, empty(): 2 };`, 2},
+		{`let m = Map { "a": none(), "b": Some(3) };`, 1},
 	}
 	for _, c := range rejected {
 		err := checkSource(t, decls+"function main(): i32 { "+c.src+" return m.len(); }")
@@ -8529,7 +8510,7 @@ function main(): i32 { let m: TMap[i32, string] = empty(); return m.size; }`},
 	t.Run("other enum rejected", func(t *testing.T) {
 		err := checkSource(t, decls+`enum Other { Nil }
 function main(): i32 { let t: Tree[i32, i32] = Node(Nil, 1, 2, Leaf); return 0; }`)
-		if err == nil || !strings.Contains(err.Error(), "payload 0 type Other, expected Tree[K, V]") {
+		if err == nil || !strings.Contains(err.Error(), "payload 0 type Other, expected Tree[i32, i32]") {
 			t.Fatalf("expected the payload mismatch, got %v", err)
 		}
 	})

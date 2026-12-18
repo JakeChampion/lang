@@ -243,7 +243,7 @@ jobs:
           ver="$GNU_COREUTILS_VERSION"
           work="$(mktemp -d)"
           cd "$work"
-          curl -fsSLO "https://ftp.gnu.org/gnu/coreutils/coreutils-$ver.tar.xz"
+          "$GITHUB_WORKSPACE/scripts/fetch-gnu-release" coreutils "$ver"
           tar xf "coreutils-$ver.tar.xz"
           cd "coreutils-$ver"
           # ac_cv_header_stdckdint_h=no is not a workaround for the build,
