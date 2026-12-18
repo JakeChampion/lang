@@ -644,6 +644,18 @@ func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, toFloat 
 	return want
 }
 
+// fixElemLitLocals gives the type w to each open literal local that an
+// element of es reads.
+func (c *checker) fixElemLitLocals(es []ast.Expr, w ast.NumberType) {
+	for _, el := range es {
+		if id, ok := el.(*ast.Ident); ok {
+			if ll := c.litIdents[id]; ll != nil && !ll.fixed {
+				c.fixLitLocal(ll, w, el.Pos())
+			}
+		}
+	}
+}
+
 // floatPlace is true for a float type and for an open number, which a float
 // destination makes a float.
 func floatPlace(t ast.Type) bool {

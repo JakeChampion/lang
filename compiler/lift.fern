@@ -3323,7 +3323,7 @@ function wcaps_join(a: WCaps, b: WCaps): WCaps {
 
 function wcap_cell_decl(c: string, ty: string): ast.Stmt {
   let src: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: c, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray(ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0 }), line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray(ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0, lit_reads: [] }), line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 function wcap_cell_read(c: string, ty: string): ast.Stmt {

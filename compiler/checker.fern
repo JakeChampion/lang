@@ -16455,6 +16455,17 @@ function any_number_part(es: ast.Expr[]): boolean {
 }
 
 // element_literal_kind is numeric_literal_kind for an array element. When gives is true, an integer literal that a float destination reads stays an integer literal.
+// array_literal_kind is element_literal_kind for the element e of a. A
+// literal local whose type a settles is an integer literal.
+function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: boolean): i32 {
+  if let ast.ExprIdent(id) = e {
+    if (util.has_str(a.lit_reads, id.name)) {
+      return 1;
+    }
+  }
+  return element_literal_kind(e, gives);
+}
+
 function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
   if (float_read_int_tree(e)) {
     return if (gives) { 1 } else { 2 };
@@ -16854,13 +16865,13 @@ function mixed_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool
 // the elements before it. Then the joined elements must take elem, or the
 // literals before a typed value of their default type must take elem.
 function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): boolean {
-  let joined = literal_marked(a.elements[0], s);
+  let joined = element_marked(a, a.elements[0], s);
   let typed_first = !holds_poly_literal(joined);
   let lead = joined;
   let settled = false;
   let bad = false;
   for k in 1..a.elements.len() {
-    let t = literal_marked(a.elements[k], s);
+    let t = element_marked(a, a.elements[k], s);
     if (type_contains_unknown(t) || holds_poly_literal(t)) {
       continue;
     }
@@ -16913,6 +16924,17 @@ function literal_default_is(lit: typeinfo.Type, t: typeinfo.Type): boolean {
     return false;
   }
   return type_eq(lit, t);
+}
+
+// element_marked is literal_marked for the element e of a. A literal local
+// whose type a settles reads as a literal.
+function element_marked(a: ast.ExprArray, e: ast.Expr, s: Scope): typeinfo.Type {
+  if let ast.ExprIdent(id) = e {
+    if (util.has_str(a.lit_reads, id.name)) {
+      return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
+    }
+  }
+  return literal_marked(e, s);
 }
 
 // literal_marked is the type of e, with each numeric literal part
@@ -19651,7 +19673,7 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
 
 function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let gives = !reads_lit_local(ast.ExprArray(a), s);
-  let anchor_lit = element_literal_kind(a.elements[0], gives);
+  let anchor_lit = array_literal_kind(a, a.elements[0], gives);
   // A typed destination settles the literals before a typed element.
   if (anchor_lit != 0 && a.elem_ty.len() > 0 && literal_gives_way(anchor_lit, s.resolve_type(a.elem_ty))) {
     anchor = s.resolve_type(a.elem_ty);
@@ -19660,13 +19682,13 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
   while (k < a.elements.len()) {
     let etk = check_expr(a.elements[k], s);
     let scalar = scalar_numeric_join(anchor, etk);
-    if (!is_unknown(scalar) && anchor_lit == 0 && element_literal_kind(a.elements[k], gives) == 0) {
+    if (!is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives) == 0) {
       anchor = scalar;
       anchor_lit = 0;
       k += 1;
       continue;
     }
-    let lit = element_literal_kind(a.elements[k], gives);
+    let lit = array_literal_kind(a, a.elements[k], gives);
     if (array_of_elemless(etk) && !type_contains_unknown(anchor) && !typeinfo.is_array(anchor)) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
     } else if (!type_contains_unknown(etk) && !literal_gives_way(lit, anchor)) {
@@ -48286,9 +48308,9 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   return -1;
 }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[] }
 
-struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[] }
+struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
 const PENDING_LOCAL: i32 = 0;
 
@@ -52020,7 +52042,10 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     if (arr.elements.len() > 1 && lit_join_holds_floats(lit_float_join(arr.elements, lit_typed_scope(s, out)), wa.elem)) {
       out = lit_float_reads(arr.elements, wa.elem, s, out);
     }
-    let held = typed_element_refused(arr, wa.elem, s, out);
+    let lead = typed_lead(arr, wa.elem, s, out);
+    if (!is_unknown(lead)) {
+      out = lit_lead_reads(arr, s, out);
+    }
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
@@ -52030,10 +52055,12 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      if (held) {
-        out = lit_expr(el, s, out);
-      } else {
+      if (is_unknown(lead)) {
         out = lit_demand(el, wa.elem, s, out);
+      } else if let ast.ExprIdent(_) = el {
+        out = lit_demand(el, lead, s, out);
+      } else {
+        out = lit_expr(el, s, out);
       }
     }
     return out;
@@ -52049,22 +52076,69 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   return lit_other_demand(e, typeinfo.TypeArray(wa), s, st);
 }
 
-// typed_element_refused is true when the first typed element of the array
-// literal arr is an integer that does not widen to the integer element type
-// elem without loss. The array is then an error, and its literals take no
-// type from elem.
-function typed_element_refused(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitInfer): boolean {
+// typed_lead is the join of the typed integer elements of the array literal
+// arr, when the join does not widen to the integer element type elem without
+// loss or another element is bad. The array is then an error, and its
+// literal locals take the join. In each other case, the result is unknown.
+function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  let join = t_unknown("no typed element");
   if (!is_integer(elem)) {
-    return false;
+    return join;
   }
+  let bad = false;
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
-    if (!seed) {
-      let t = lit_sibling_type(el, s);
-      return is_integer(t) && !type_eq(t, elem) && !typeinfo.lossless_widen(t, elem);
+    if (seed) {
+      continue;
+    }
+    let t = lit_sibling_type(el, s);
+    if (type_contains_unknown(t) || is_integer(t) && !settled_number(t)) {
+      continue;
+    }
+    let next = if (is_unknown(join)) { t } else { scalar_numeric_join(join, t) };
+    if (!is_integer(t) || is_unknown(next)) {
+      bad = true;
+    } else {
+      join = next;
     }
   }
-  return false;
+  if (is_unknown(join) || !bad && (type_eq(join, elem) || typeinfo.lossless_widen(join, elem))) {
+    return t_unknown("the destination settles the literals");
+  }
+  return join;
+}
+
+// lit_lead_reads records each literal local that an element of arr reads,
+// when no use before arr gave it a type. typed_lead gives it its type, and
+// it reads as a literal in arr.
+function lit_lead_reads(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
+  let out = st;
+  for el in arr.elements {
+    let ast.ExprIdent(id) = el else {
+      continue;
+    };
+    let (seed, ids, _) = lit_tree_at(el, s, out);
+    let open = seed && ids.len() > 0;
+    for k in ids {
+      open = open && k != LIT_WIDE && out.width[lit_find(out, k)] == LIT_OPEN_WIDTH;
+    }
+    if (open) {
+      out = LitInfer { ...out, leads: out.leads.append(source_position(arr.line, arr.col)), lead_names: out.lead_names.append(id.name) };
+    }
+  }
+  return out;
+}
+
+// lit_lead_names are the literal locals that lit_lead_reads recorded for arr.
+function lit_lead_names(rw: LitRewrite, arr: ast.ExprArray): string[] {
+  let at = source_position(arr.line, arr.col);
+  let out: string[] = [];
+  for i in 0..rw.leads.len() {
+    if (rw.leads[i] == at && !util.has_str(out, rw.lead_names[i])) {
+      out = out.append(rw.lead_names[i]);
+    }
+  }
+  return out;
 }
 
 function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
@@ -57271,7 +57345,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   }
   if (st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0 && st.rkeys.len() == 0) {
     let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
-    return LitRewrite { has_exprs: lambdas, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: [], pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs };
+    return LitRewrite { has_exprs: lambdas || st.leads.len() > 0, keys: bindings, tags: ot, cargs: empty, ctags: st.ctags, fkeys: empty, ftags: [], pargs: empty, ptypes: st.ptypes, xkeys: empty, xexprs: st.xexprs, leads: st.leads, lead_names: st.lead_names };
   }
   let call_keys = st.cargs;
   let call_tags = st.ctags;
@@ -57300,7 +57374,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   for pt in st.ptypes {
     ptypes = ptypes.append(lit_typed_type(pt, st, false));
   }
-  return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || xkeys.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(xkeys), xexprs: xexprs };
+  return LitRewrite { has_exprs: lambdas || ck.sites.len() > 0 || fk.sites.len() > 0 || st.pargs.len() > 0 || xkeys.len() > 0 || st.leads.len() > 0, keys: bindings, tags: ot, cargs: ck, ctags: ct, fkeys: fk, ftags: ft, pargs: lit_expr_index(st.pargs), ptypes: ptypes, xkeys: lit_expr_index(xkeys), xexprs: xexprs, leads: st.leads, lead_names: st.lead_names };
 }
 
 // The tag of an argument in a float group of open width. Its integer
@@ -57402,6 +57476,17 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
 function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, boolean) {
   if (!rw.has_exprs) {
     return (e, rw, false);
+  }
+  if let ast.ExprArray(arr) = e {
+    let names = if (rw.leads.len() > 0) { lit_lead_names(rw, arr) } else { [] };
+    if (names.len() > 0) {
+      let els: ast.Expr[] = [];
+      for el in arr.elements {
+        let (ee, ea, eh) = astwalk.map_expr_where(el, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+        els = els.append(ee);
+      }
+      return (ast.ExprArray(ast.ExprArray { ...arr, elements: els, lit_reads: names }), rw, true);
+    }
   }
   if (rw.xkeys.sites.len() > 0) {
     let key = lit_float_site(e);
@@ -57874,7 +57959,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [] }))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [] }))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);

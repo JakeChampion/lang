@@ -14325,7 +14325,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if toFloat && elemT != nil {
 			refused = c.litLocalsInFloatDest(n, elemTypes, floatDest)
 		}
-		if elemT == nil || invalid && elemExpected != nil && settleable {
+		if elemT == nil {
+			return nil
+		}
+		if invalid && elemExpected != nil && settleable {
+			if w, ok := elemT.(ast.NumberType); ok && !w.Polymorphic {
+				// The typed elements settle the literal locals, as they
+				// settle the literals.
+				c.fixElemLitLocals(n.Elems, w)
+				n.ElemType = w
+			}
 			return nil
 		}
 		if at, ok := refused.(ast.ArrayType); ok {
@@ -18062,7 +18071,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Unary:
 		return c.postSettleType(x.Operand, prior)
 	case *ast.ArrayLit:
-		if x.ElemType != nil {
+		if x.ElemType != nil && !c.failedExprs[x] {
 			return ast.ArrayType{Elem: x.ElemType}
 		}
 	case *ast.TupleLit:
