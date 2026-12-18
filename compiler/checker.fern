@@ -25580,6 +25580,15 @@ function ow_callback_capture_diags(value: ast.Expr, moved: MovedEntry[], ctx: Ow
   return ow_capture_diags(value, moved, ctx, false);
 }
 
+// A function type that has a spelling: the type whose spelling
+// parser.spelling_is_fn_value accepts.
+function spelled_fn(ty: typeinfo.Type, spelling: string): boolean {
+  if let typeinfo.TypeFunc(_) = ty {
+    return spelling.len() > 0;
+  }
+  return false;
+}
+
 // A call argument that holds a callback, such as a record with a callback
 // field, takes the loans of that callback into the callee.
 function ow_capture_diags(value: ast.Expr, moved: MovedEntry[], ctx: OwnCtx, holder: boolean): util.Diag[] {
@@ -25588,7 +25597,7 @@ function ow_capture_diags(value: ast.Expr, moved: MovedEntry[], ctx: OwnCtx, hol
   }
   let ty = check_expr(value, ctx.scope);
   let spelling = typeinfo.spelling(ty);
-  let callback = parser.spelling_is_fn_value(spelling) || util.has_str(ctx.scope.tparams, spelling);
+  let callback = spelled_fn(ty, spelling) || util.has_str(ctx.scope.tparams, spelling);
   if (!callback && !holder) {
     if let ast.ExprIdent(id) = value {
       return ow_lent_diags(id, spelling, moved, ctx);
