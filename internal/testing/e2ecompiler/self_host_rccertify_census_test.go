@@ -1195,3 +1195,34 @@ function main(): i32 {
 		t.Fatalf("mutants of inherited: want none missed:\n%s", out)
 	}
 }
+
+// The only release of f is on the path to exit, where the certifier ends each
+// obligation. A deletion of it changes no run, so it is not a mutant. The
+// doubled release is still one.
+func TestSelfHostRcCertifyNoDeletionMutantOnAPathToExit(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `@noinline
+function f(own s: string, n: i32): string {
+  if (n > 100) {
+    exit(3);
+  }
+  return s;
+}
+
+function main(): i32 {
+  let t = f("a" + "b", 1);
+  return t.len();
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants f refuted=1 weakened=0 missed=0$`).MatchString(out) {
+		t.Fatalf("mutants of f: want only the doubled release, refuted:\n%s", out)
+	}
+}
