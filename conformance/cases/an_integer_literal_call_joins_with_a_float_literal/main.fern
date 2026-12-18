@@ -1,0 +1,31 @@
+function id[T](x: T): T {
+  return x;
+}
+
+function fst[T](xs: T[]): T {
+  return xs[0];
+}
+
+function pick(c: boolean): f32 {
+  let v = if (c) { id(1) } else { 0.5 };
+  let w: f32 = v;
+  return w;
+}
+
+function main(): i32 {
+  let a: f32 = if (true) { id(1) } else { 0.5 };
+  let b: f32 = match (2) {
+    1 => id(1),
+    _ => 2.5,
+  };
+  let c: f64 = if (false) { fst([3]) } else { 0.25 };
+  let d = [id(4), 0.5];
+  let e: f32[] = d;
+  print(a);
+  print(b);
+  print(c);
+  print(e[0] + e[1]);
+  print(pick(true));
+  print(pick(false));
+  return 0;
+}

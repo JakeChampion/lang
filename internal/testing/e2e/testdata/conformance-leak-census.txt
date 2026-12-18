@@ -317,6 +317,7 @@ an_integer_array_local_keeps_its_element_type        0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_integer_literal_assigned_to_an_open_float_local   0
 an_integer_literal_binds_a_type_parameter_last       0
+an_integer_literal_call_joins_with_a_float_literal 0
 an_integer_literal_local_reads_as_a_float_in_a_float_branch 0
 an_integer_literal_of_any_width_beside_a_float_takes_the_float_type 0
 an_integer_literal_local_reads_as_a_float_in_an_array_join 0

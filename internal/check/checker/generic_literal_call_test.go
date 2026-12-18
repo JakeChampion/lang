@@ -160,3 +160,30 @@ func TestLiteralCallBesideAFloatIsItsLiteral(t *testing.T) {
 		})
 	}
 }
+
+// An open call of integer literals in a join with a float literal acts as an
+// integer literal there: the join is a float, and it follows its destination
+// or the first use of its local.
+func TestLiteralCallInAFloatJoinIsItsLiteral(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if at f32", "let v: f32 = if (true) { id(1) } else { 0.5 };", ""},
+		{"if with the call last", "let v: f32 = if (true) { 0.5 } else { id(1) };", ""},
+		{"match at f32", "let v: f32 = match (1) { 1 => id(1), _ => 0.5 };", ""},
+		{"array call at f32", "let v: f32 = if (true) { fst([1]) } else { 0.5 };", ""},
+		{"if local with a later use", "let v = if (true) { id(1) } else { 0.5 }; let w: f32 = v;", ""},
+		{"array local with a later use", "let v = [id(1), 0.5]; let w: f32[] = v;", ""},
+		{"integer join stays an integer", "let v = [id(1), id(2)]; let w: f32[] = v;", "E003"},
+		{"tuple parts do not join", "let v = (id(1), 0.5); let w: (f32, f32) = v;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

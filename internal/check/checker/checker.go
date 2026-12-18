@@ -17676,7 +17676,7 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 func unsettledNumericShape(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return x.Width == 0 && !x.IsFloat
+		return x.Width == 0 && (!x.IsFloat || x.FloatWidth == 0)
 	case *ast.FloatLit:
 		return x.Width == 0
 	case *ast.Unary:
@@ -17915,6 +17915,18 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
 		if c.openFloatCall(x) || c.litCalls[x] != nil || slices.ContainsFunc(x.TypeArgs, openComposite) {
+			return
+		}
+		// A call that only integer literals bind acts as its literals, so it becomes such a float call.
+		if parts, k := c.literalCallArgs(x); k >= 0 && !isFloat(x.TypeArgs[k]) {
+			for _, p := range parts {
+				c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
+					if len(rest) == 0 {
+						c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
+					}
+				})
+			}
+			x.TypeArgs[k] = ast.FloatType{Width: 64}
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))

@@ -50033,7 +50033,7 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
   if (!value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s))) {
     return false;
   }
-  if (value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s) && !lit_opened_float(st, x, s))) {
+  if (lit_call_beside_float(st, e, s)) {
     return true;
   }
   for k in ids {
@@ -50042,6 +50042,19 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
     }
   }
   return false;
+}
+
+// lit_call_beside_float is true when arithmetic in e has a float leaf beside
+// a call that is not a float leaf. An arm of a value block is no operand, so
+// a call there joins with a float arm.
+function lit_call_beside_float(st: LitInfer, e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lm) = c.callee {
+      return c.args.len() == 0 && body_leaf_any(lm.body, (x: ast.Expr) => lit_call_beside_float(st, x, s));
+    }
+    return false;
+  }
+  return value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s) && !lit_opened_float(st, x, s));
 }
 
 // float_value_leaf is true for a float literal tree, and for a generic call
@@ -53747,10 +53760,11 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   if (is_unknown(want) || is_float(want) && !stored_float) {
     let checked = check_expr(ast.ExprCall(c), lit_typed_scope(s, st));
     // An open place gives an integer block no type, so a generic call in a
-    // branch stays open. A join of literal parts gives them no type.
-    if (!is_unknown(want)) {
+    // branch stays open. A join of literal parts gives them no type. An open
+    // float join keeps the float type of the destination.
+    if (!is_unknown(want) && !is_poly_float(checked)) {
       want = checked;
-    } else if (!is_integer(checked)) {
+    } else if (is_unknown(want) && !is_integer(checked)) {
       want = lit_open_int_parts(checked);
     }
   }
