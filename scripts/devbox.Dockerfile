@@ -67,10 +67,11 @@ RUN apt-get update \
 # `make` in full rather than a named target: a target skips the gnulib header
 # generation the build depends on and dies on a missing stdckdint.h.
 ARG GNU_COREUTILS_VERSION=9.12
+COPY scripts/fetch-gnu-release scripts/gnu-release.sha256 /opt/fetch-gnu/
 RUN set -eux; \
     ver="$GNU_COREUTILS_VERSION"; \
     cd /tmp; \
-    curl -fsSLO "https://ftp.gnu.org/gnu/coreutils/coreutils-$ver.tar.xz"; \
+    /opt/fetch-gnu/fetch-gnu-release coreutils "$ver"; \
     tar xf "coreutils-$ver.tar.xz"; \
     cd "coreutils-$ver"; \
     FORCE_UNSAFE_CONFIGURE=1 ./configure --quiet --disable-nls --without-selinux \
