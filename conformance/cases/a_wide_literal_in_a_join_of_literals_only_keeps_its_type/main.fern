@@ -1,0 +1,18 @@
+// With no typed value in a join, a wide literal part keeps the type i64,
+// and the literals beside it join to i64.
+struct B[T] { v: T }
+
+function main(): void {
+  let s = [B { v: 4000000000 }, B { v: 1 }];
+  print(s[1].v);
+  print(s[0].v);
+  let r = [B { v: 4000000000 }, B { v: 2 }][1];
+  print(r.v);
+  let t = [B { v: 3 }, B { v: 5000000000 }][1];
+  let u: i64 = t.v;
+  print(u);
+  let p = [(6000000000, 4), (5, 6)];
+  print(p[1].0);
+  let n = [[7000000000], [6]];
+  print(n[1][0]);
+}

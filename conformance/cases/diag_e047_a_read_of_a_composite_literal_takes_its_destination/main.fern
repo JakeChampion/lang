@@ -1,0 +1,6 @@
+function main(): void {
+  let a: u8[] = [[4, 3]][0];
+  print(a[0]);
+  let b: u8[] = [[4, 300]][0];
+  print(b[0]);
+}

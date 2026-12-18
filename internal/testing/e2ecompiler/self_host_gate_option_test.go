@@ -27,7 +27,7 @@ function main(): i32 {
   };
   let row = irtables.lower_result(state);
   let helper = irtables.LowerResult { ...row, name: "helper", ops: [ir.op_const_i64(17i64), ir.op_return()] };
-  let meta = physicalbody.Metadata { contracts: [], records: semrecords.no_records(), enums: [], finalizers: [] };
+  let meta = physicalbody.Metadata { contracts: [], records: semrecords.no_records(), enums: [], finalizers: [], lent: [] };
   let origins = physicalbody.Origins { producers: [meta], declarations: physicalbody.named_origins(["declared_name"], 0), extra: physicalbody.named_origins(["helper"], 0) };
   let sub = ircore.Sub { ...ircore.no_sub(), bodies: [row], extra: [helper], physical_origins: origins };
   if (mode == 1 || mode == 2) {

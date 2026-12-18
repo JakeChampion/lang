@@ -167,7 +167,7 @@ pub function run(source: string, target: string, exiting: boolean): void {
     }
   }
   let g = match (ircore.gate_program(ircore.sub_lifted(sub, driven.full), sub)) { Some(g) => g, None => { exit(105); } };
-  let cache = ircore.inline_tiny_leaves(g.im, g.cache);
+  let cache = ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent);
   let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache, ssa_lift.kind_table()).leaves;
   let final: ssa.SFunc[] = [];
   let position = 0;

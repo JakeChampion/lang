@@ -75,7 +75,7 @@ function main(): i32 {
  let params: typeinfo.Type[] = []; let modes: i32[] = []; let result: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
  if (in_callee) { params = [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })]; modes = [ssasem.counted_mode(), ssasem.counted_mode(), ssasem.value_mode()]; result = triple_type(); }
  if (name == "call-return-primary" || name == "call-return-secondary") { result = array_type(); }
- let m = physicalbody.Metadata { contracts: [ssasem.Contract { name: "triple", params: [], modes: [], result: triple_type() }, ssasem.Contract { name: "quad", params: [], modes: [], result: quad_type() }, ssasem.Contract { name: "case", params: params, modes: modes, result: result }], records: semrecords.no_records(), enums: [], finalizers: [] };
+ let m = physicalbody.Metadata { contracts: [ssasem.Contract { name: "triple", params: [], modes: [], result: triple_type() }, ssasem.Contract { name: "quad", params: [], modes: [], result: quad_type() }, ssasem.Contract { name: "case", params: params, modes: modes, result: result }], records: semrecords.no_records(), enums: [], finalizers: [], lent: [] };
  let abis = physicalbody.abis(physicalbody.Collection { producers: [m], rows: [] });
  let abi = abis.lookup("triple");
  if (!abi.known || !abi.pair_first || abi.pair_second != -1 || !abi.result_unit) { print("invalid metadata"); return 91; }
