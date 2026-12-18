@@ -52,6 +52,23 @@ function execute(f: ssa.SFunc, a: ssa.Alloc, first: i32, masks: i32[]): i32 {
   if (masks[pos] != 0) { memory = memory.with(first, -999); }
   return memory[address(a.reg_of[f.blocks[0].term.value])];
 }
+// Whether the rows of a three-register table give, for each register and
+// interval, the answer of a scan of the masks.
+function rows_agree(masks: i32[]): boolean {
+  let t = ssafixed.table(0, 3, masks);
+  for reg in 0..3 {
+    for lo in 0..masks.len() {
+      for hi in lo..masks.len() {
+        let marked = false;
+        for p in lo..hi + 1 {
+          if ((masks[p] >> reg & 1) != 0) { marked = true; }
+        }
+        if (ssafixed.allows(t, reg, lo, hi) == marked) { return false; }
+      }
+    }
+  }
+  return true;
+}
 function main(): i32 {
   let f = graph();
   let av = args();
@@ -93,6 +110,7 @@ function main(): i32 {
   let a = ssa.regalloc_linear_fixed(pressure, 2, 0, 0, false, [], [1, 0, 1, 0], [], 0, 0, fixed, [], []);
   if (execute(pressure, a, 1, masks) != 40) { return 3; }
   count = count + 1;
+  if (!rows_agree([3, 0, 1, 3, 4]) || !rows_agree([3, 0, 3, 0]) || !rows_agree([5, 5, 0, 5])) { return 4; }
   print("fixed-register allocation: " + util.i32_to_string(count) + " executions agree");
   return 0;
 }`
