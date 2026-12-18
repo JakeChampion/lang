@@ -50975,23 +50975,19 @@ function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type
 // untyped literal does not count: the caller links its literal marker.
 function lit_open_join_want(es: ast.Expr[], s: Scope, poly: boolean): typeinfo.Type {
   let none = t_unknown("no open join");
-  let open = false;
-  let typed = none;
+  if (!any_reads_open(es, s)) {
+    return none;
+  }
   for e in es {
-    if (lit_reads_open(e, s)) {
-      open = true;
-    } else if (is_unknown(typed)) {
+    if (!lit_reads_open(e, s)) {
       let t = check_expr(e, s);
       let untyped = holds_poly_literal(t) || untyped_value(e, s);
       if (!holds_any_unknown(t) && !type_contains_unknown(t) && !holds_open_enum(t, s) && (poly || !untyped)) {
-        typed = t;
+        return t;
       }
     }
   }
-  if (!open) {
-    return none;
-  }
-  return typed;
+  return none;
 }
 
 // lit_open_join gives each value of es that reads an open local the type of
@@ -51015,6 +51011,10 @@ function lit_open_join(es: ast.Expr[], s: Scope, poly: boolean, st: LitInfer): L
 // E040, as in place. An array literal in es is a join of its own. Tuple
 // literals join each place.
 function lit_spend_open_calls(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  // An open local read in a nested literal is read in es too.
+  if (!any_reads_open(es, s)) {
+    return st;
+  }
   for e in es {
     if let ast.ExprArray(a) = e {
       st = lit_spend_open_calls(a.elements, s, st);
