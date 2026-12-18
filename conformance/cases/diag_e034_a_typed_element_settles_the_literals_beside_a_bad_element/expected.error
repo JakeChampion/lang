@@ -1,0 +1,12 @@
+array element: expected i32[], got string
+variable "b": expected f64[][], got i32[][]
+array element: expected f64, got string
+array element: expected u64, got string
+array element: expected i32, got string
+array element: expected i32, got f64
+array element: expected i32, got string
+array element: expected f64, got i32
+array element: expected f64, got string
+variable "m": expected i32[], got i64[]
+array element: expected i64, got string
+variable "p": expected f64[], got i32[]

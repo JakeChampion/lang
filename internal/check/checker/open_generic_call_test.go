@@ -170,8 +170,8 @@ func TestOpenCallInAnArgumentBindsNothing(t *testing.T) {
 
 // A local that holds a nested open call settles at its first typed use: a
 // bare type parameter of the outer call, or an element of an array beside a
-// typed element. A typed sibling of a join settles only a direct open call,
-// so a nested open call in a join keeps its E040 (#20368).
+// typed element. A typed sibling of a join settles a nested open call in
+// place too (#20368, #20601).
 func TestFirstTypedUseSettlesANestedOpenCallLocal(t *testing.T) {
 	const decls = "struct Two[T] { v: T[] }\n" +
 		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
@@ -187,18 +187,11 @@ func TestFirstTypedUseSettlesANestedOpenCallLocal(t *testing.T) {
 		"let x: u8 = 3; let o = id(mk0()); let d = [o, x];",
 		"let h = row([leaf()]); let t = row([h, El { kids: [], tap: Some(Msg.A) }]);",
 		"let t = row([El { kids: [], tap: Some(Msg.A) }, row([leaf()])]);",
+		"let x: u8 = 3; let d = [get2(of2([])), x];",
+		"let x: u8 = 3; let d = [id(mk0()), x];",
 	} {
 		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
-		}
-	}
-	for _, c := range []struct{ body, want string }{
-		{"let x: u8 = 3; let d = [get2(of2([])), x];", "10:57: could not infer type parameter T for of2"},
-		{"let x: u8 = 3; let d = [id(mk0()), x];", "10:55: could not infer type parameter U for mk0"},
-	} {
-		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
-		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: want only %q, got: %v", c.body, c.want, err)
 		}
 	}
 }
@@ -233,7 +226,7 @@ func TestOuterCallBindsAnOpenCallInItsArgument(t *testing.T) {
 // call when the parameter of the argument is still open. The outer call
 // settles it when the outer call binds that parameter, or when a use settles
 // the outer call. When nothing settles it, the held call has the only E040.
-// A typed value beside a join value settles only a direct open call.
+// A typed value beside the outer call in a join settles the two calls.
 func TestOpenCallHeldInAnArgument(t *testing.T) {
 	const decls = "struct Two[T] { v: T[] }\n" +
 		"function of2[T](xs: T[]): Two[T] { return Two { v: xs }; }\n" +
@@ -251,6 +244,7 @@ func TestOpenCallHeldInAnArgument(t *testing.T) {
 		"let o = id2(of2([]), of2([])); let n: Two[u8] = o;",
 		"let o = id(of2([])); let n = take(o);",
 		"let x: u8 = 1; let o = id2(none(), [x]);",
+		"let x: Two[u8] = of2([]); let d = [id(of2([])), x];",
 	} {
 		if err := checkSource(t, decls+"function main(): void { "+body+" }\n"); err != nil {
 			t.Errorf("%s: %v", body, err)
@@ -260,7 +254,6 @@ func TestOpenCallHeldInAnArgument(t *testing.T) {
 		{"let o = id(of2([]));", "8:39: could not infer type parameter T for of2"},
 		{"let o = id(of2([])); let n: u8 = o;", "8:39: could not infer type parameter T for of2"},
 		{"print(get2(id(of2([]))) + 1);", "8:42: could not infer type parameter T for of2"},
-		{"let x: Two[u8] = of2([]); let d = [id(of2([])), x];", "8:66: could not infer type parameter T for of2"},
 	} {
 		err := checkSource(t, decls+"function main(): void { "+c.body+" }\n")
 		if err == nil || diagCount(err) != 1 || !strings.Contains(err.Error(), c.want) {

@@ -32,8 +32,7 @@ function row[M](kids: El[M][]): El[M] { return kids[0]; }
 
 // A method chain on an open generic call takes part in a join as the call
 // itself does, in place or named. A chain that its argument settles is a
-// typed value. A chain on a call that holds an open call is not settled by
-// a typed sibling (#20406).
+// typed value (#20406).
 func TestMethodChainOnAnOpenCallTakesPartInAJoin(t *testing.T) {
 	decls := `enum Msg { A, B } struct El[M] { tap: Option[M] }
 function space[M](): El[M] { return El { tap: None }; }
@@ -58,6 +57,8 @@ function first[M](kids: M[]): M { return kids[0]; }
 		`let f = [space(), text("t").on_tap(Msg.B)];`,
 		`let t = text("t").on_tap(Msg.B);`,
 		`let r = row([row([text("a")]).wide(), mine("b")]);`,
+		`let x = [row([text("a")]).wide(), mine("b")];`,
+		`let t = row([text("a")]).wide(); let x = [t, mine("b")];`,
 	} {
 		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); err != nil {
 			t.Errorf("%s: %v", body, err)
@@ -67,10 +68,52 @@ function first[M](kids: M[]): M { return kids[0]; }
 		`let t = text("b").wide();`,
 		`let x = [text("a").wide(), text("b").wide()];`,
 		`let t = text("b").wide(); let x = [5, t];`,
-		`let x = [row([text("a")]).wide(), mine("b")];`,
-		`let t = row([text("a")]).wide(); let x = [t, mine("b")];`,
 	} {
 		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter M for text") {
+			t.Errorf("%s: want E040 for text, got: %v", body, err)
+		}
+	}
+}
+
+// A generic call whose type parameters only open values bind is an open
+// value too, at any depth. A typed value beside it in a join settles it, in
+// a generic argument or in place. An argument that binds the parameter makes
+// the call a typed value (#20601).
+func TestNestedOpenCallTakesPartInAJoin(t *testing.T) {
+	decls := `enum Msg { A, B } struct El[M] { tap: Option[M] }
+function text[M](s: string): El[M] { return El { tap: None }; }
+function icon(m: Msg): El[Msg] { return El { tap: Some(m) }; }
+function (e: El[M]) wide(): El[M] { return e; }
+function row[M](kids: El[M][]): El[M] { return kids[0]; }
+function column[M](kids: El[M][]): El[M] { return kids[0]; }
+function same[T](x: T): T { return x; }
+function first[M](kids: M[]): M { return kids[0]; }
+`
+	const cover = `let cover = icon(Msg.A); let k = 1; `
+	for _, body := range []string{
+		`let r = row([column([text("c")]), cover]);`,
+		`let r = row([row([row([text("c")])]), cover]);`,
+		`let arr = [column([text("c")]), cover];`,
+		`let arr = [cover, row([row([text("c")])])];`,
+		`let arr = [column([text("c")]).wide(), cover];`,
+		`let v = if (k > 0) { column([text("c")]) } else { cover };`,
+		`let v = match (k) { 1 => cover, _ => column([text("c")]) };`,
+		`let arr = [column([text("c"), cover]), icon(Msg.B)];`,
+		`let e = first([same(text("c")), cover]);`,
+		`let e = first([cover, same(column([text("c")]))]);`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+cover+body+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let arr = [column([text("c")])];`,
+		`let arr = [column([text("c")]), text("d")];`,
+		`let arr = [column([text("c")]).wide(), row([text("d")])];`,
+		`let e = first([same(text("c"))]);`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+cover+body+` return 0; }`)
 		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter M for text") {
 			t.Errorf("%s: want E040 for text, got: %v", body, err)
 		}

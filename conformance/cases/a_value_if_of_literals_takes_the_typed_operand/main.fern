@@ -1,0 +1,22 @@
+// A value `if` or `match` of integer literals takes the type of the typed
+// operand beside it.
+function main(): i32 {
+  let c = true;
+  let d = false;
+  let b: u8 = 250;
+  let x = b + (if (c) { 3 } else { 1 });
+  let y = (if (d) { 3 } else { 5 }) + b;
+  print(x);
+  print(y);
+  let w: i64 = 1;
+  let p = w + (if (c) { 5000000000 } else { 1 });
+  let q = (if (d) { 5000000000 } else { 7 }) * w;
+  print(p);
+  print(q);
+  let n = 2;
+  let m = w + match (n) { 1 => 1, 2 => 6000000000, _ => 0 };
+  print(m);
+  let u = b - match (n) { 1 => 1, _ => 251 };
+  print(u);
+  return 0;
+}

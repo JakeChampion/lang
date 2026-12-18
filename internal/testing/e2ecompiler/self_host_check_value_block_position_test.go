@@ -21,7 +21,7 @@ func TestSelfHostCheckValueBlockPosition(t *testing.T) {
 		{"match", "function f(k: i32, n: i64): i32 { return get(match (k) { 0 => Full(n), _ => Full(1) }); }\n"},
 		{"block", "function f(n: i64): i32 { return get({ let m: i64 = n; Full(m) }); }\n"},
 	}
-	lead := regexp.MustCompile(`(?m)^[^\s:]+:(\d+):(\d+): error\[E038\]`)
+	lead := regexp.MustCompile(`(?m)^[^\s:]+:(\d+):(\d+): error\[E036\]`)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -33,11 +33,11 @@ func TestSelfHostCheckValueBlockPosition(t *testing.T) {
 			shOut, _ := exec.Command(cli, "-check", p, root).CombinedOutput()
 			want := lead.FindStringSubmatch(string(goOut))
 			if want == nil {
-				t.Fatalf("the Go checker drew no positioned E038\n%s", goOut)
+				t.Fatalf("the Go checker drew no positioned E036\n%s", goOut)
 			}
 			got := lead.FindStringSubmatch(string(shOut))
 			if got == nil || got[1] != want[1] || got[2] != want[2] {
-				t.Errorf("self-host E038 not at the Go checker's %s:%s\n--- Go ---\n%s--- self-host ---\n%s", want[1], want[2], goOut, shOut)
+				t.Errorf("self-host E036 not at the Go checker's %s:%s\n--- Go ---\n%s--- self-host ---\n%s", want[1], want[2], goOut, shOut)
 			}
 		})
 	}

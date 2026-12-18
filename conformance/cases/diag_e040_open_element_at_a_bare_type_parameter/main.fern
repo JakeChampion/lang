@@ -1,6 +1,6 @@
 // An array literal is the argument of a generic call whose parameter is an
-// array of a bare type parameter. A typed element does not settle an open
-// call in the argument of an element.
+// array of a bare type parameter. With no typed element, an open call in the
+// argument of an element stays open.
 
 function same[T](x: T): T {
   return x;
@@ -15,8 +15,7 @@ function first[M](kids: M[]): M {
 }
 
 function main(): i32 {
-  let w: u8[] = [1];
-  let b = first([w, same(zero())]);
+  let b = first([same(zero())]);
   print(b.len());
   return 0;
 }

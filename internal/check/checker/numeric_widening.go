@@ -105,28 +105,34 @@ var (
 	i64Type = ast.NumberType{Width: 64, Signed: true}
 )
 
-// wideLiteralElem gives an unsettled integer type in t the type i64 when a
-// literal of es fits in neither i32 nor the narrower integer type that
-// beside has there. The join of the two types then widens the value beside
-// the literal.
-func (c *checker) wideLiteralElem(t, beside ast.Type, es ...ast.Expr) ast.Type {
-	switch tt := t.(type) {
-	case ast.NumberType:
-		bn, ok := beside.(ast.NumberType)
-		if !ok || !tt.Polymorphic || !losslessNumericWiden(bn, i64Type) {
-			return t
+// destElemType is the element type that the destination want gives an array
+// literal whose elements es join to join. A scalar widens to want without
+// loss. A part of a tuple literal widens in the same way, but a typed tuple
+// value keeps its type.
+func destElemType(join, want ast.Type, es []ast.Expr) ast.Type {
+	if losslessNumericWiden(join, want) {
+		return want
+	}
+	jt, ok := join.(ast.TupleType)
+	wt, wok := want.(ast.TupleType)
+	if !ok || !wok || len(jt.Elems) != len(wt.Elems) {
+		return join
+	}
+	cols := make([][]ast.Expr, len(jt.Elems))
+	for _, e := range es {
+		tl, ok := e.(*ast.TupleLit)
+		if !ok || len(tl.Elems) != len(cols) {
+			return join
 		}
-		for _, e := range es {
-			if c.unsettledIntLitExceeds(e, false, i32Type) && c.unsettledIntLitExceeds(e, false, bn) {
-				return i64Type
-			}
-		}
-	case ast.ArrayType:
-		if bt, ok := beside.(ast.ArrayType); ok {
-			return ast.ArrayType{Elem: c.wideLiteralElem(tt.Elem, bt.Elem, arrayElemExprs(es)...)}
+		for k, part := range tl.Elems {
+			cols[k] = append(cols[k], part)
 		}
 	}
-	return t
+	parts := make([]ast.Type, len(cols))
+	for k := range cols {
+		parts[k] = destElemType(jt.Elems[k], wt.Elems[k], cols[k])
+	}
+	return ast.TupleType{Elems: parts}
 }
 
 // joinHoldsFloats is true when join, the type that the elements of an array

@@ -1,1 +1,1 @@
-main.fern:19:30: error[E040]: could not infer type parameter U for zero — supply it explicitly at the call site (e.g. zero[i32](...)) or annotate the binding
+main.fern:18:27: error[E040]: could not infer type parameter U for zero — supply it explicitly at the call site (e.g. zero[i32](...)) or annotate the binding

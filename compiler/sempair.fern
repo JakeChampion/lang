@@ -583,7 +583,7 @@ function payloads_whole(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, pg: Pair
       }
     }
     if (b.term.kind_tag == ssa.TERM_RET && returns_whole) {
-      inner = marked_all(inner, [b.term.value]);
+      inner = marked(inner, b.term.value);
     }
   }
   return through_joins(defs, inner);
@@ -730,15 +730,15 @@ function seeded(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, ok: boolean[], s
         whole = marked_all(whole, ins.args);
       }
       if (ins.kind_tag == ssa.PHI && !joins_apart(f, ins, defs, ix, ok, split)) {
-        whole = marked_all(whole, [ins.result]);
+        whole = marked(whole, ins.result);
       }
       let donor = ssasem.update_base(ins);
       if (donor >= 0) {
-        whole = marked_all(whole, [donor]);
+        whole = marked(whole, donor);
       }
     }
     if (b.term.kind_tag == ssa.TERM_RET && !paired) {
-      whole = marked_all(whole, [b.term.value]);
+      whole = marked(whole, b.term.value);
     }
   }
   return whole;
@@ -748,7 +748,7 @@ function through_joins(defs: ssa.SInst[], whole0: boolean[]): boolean[] {
   let whole = whole0;
   let work: i32[] = [];
   for v in 0..whole.len() {
-    if (whole[v]) {
+    if (whole[v] && joins_on(defs, v)) {
       work = work.append(v);
     }
   }
@@ -756,17 +756,12 @@ function through_joins(defs: ssa.SInst[], whole0: boolean[]): boolean[] {
   while (k < work.len()) {
     let w = work[k];
     k += 1;
-    if (w >= defs.len()) {
-      continue;
-    }
-    let ins = defs[w];
-    if (ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI) {
-      continue;
-    }
-    for a in ins.args {
+    for a in defs[w].args {
       if (a >= 0 && a < whole.len() && !whole[a]) {
         whole = whole.with(a, true);
-        work = work.append(a);
+        if (joins_on(defs, a)) {
+          work = work.append(a);
+        }
       }
     }
   }
@@ -805,6 +800,18 @@ function split_payload(f: ssasem.Func, d: ssa.SInst, defs: ssa.SInst[], ix: Call
     }
   }
   return called;
+}
+
+// Whether v is a copy or a phi, whose arguments a whole v keeps whole.
+function joins_on(defs: ssa.SInst[], v: i32): boolean {
+  return v < defs.len() && (defs[v].kind_tag == ssa.COPY || defs[v].kind_tag == ssa.PHI);
+}
+
+function marked(own flags: boolean[], v: i32): boolean[] {
+  if (v >= 0 && v < flags.len()) {
+    return flags.with(v, true);
+  }
+  return flags;
 }
 
 function marked_all(own flags: boolean[], vs: i32[]): boolean[] {

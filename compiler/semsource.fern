@@ -10485,7 +10485,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(without_unnamed(inlined.all, names, inlined.spliced, mod), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if (opts.passes.range_proofs) {
       all = sign_tested_reads(all);
     }
@@ -10747,6 +10747,22 @@ function sign_tested_reads(all: Produced[]): Produced[] {
       let r = ssabounds.sign_tested_reads(p.func);
       if (r.changed && optbisect.allowed_by(sw, "sign-test", p.func.graph.name)) {
         p = Produced { ...p, func: r.func, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
+function folded_concats(all: Produced[]): Produced[] {
+  let out: Produced[] = [];
+  let sw = optbisect.switches();
+  for old in all {
+    let p = old;
+    if (p.ok && !p.template) {
+      let r = ssasem.folded_concats(p.func);
+      if (r.changed && optbisect.allowed_by(sw, "concat-fold", p.func.graph.name)) {
+        p = Produced { ...p, func: r.f, analysis: None };
       }
     }
     out = out.append(p);
