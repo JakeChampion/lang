@@ -2016,7 +2016,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
       rewritten = rewritten.append(fd);
     } else {
       let env = parser.env_from_decl(fd);
-      let rb = mono_stmts(fd.body, env, fns, ins, parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
+      let rb = mono_stmts(fd.body, env, parser.mfns_in(fns, fd), ins, parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
       ins = rb.rins3;
       rewritten = rewritten.append(ast.FuncDecl { ...fd, body: rb.rstmts });
     }
@@ -2041,7 +2041,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: [astbuild.s_while(astbuild.e_bool(true), [])] });
       } else {
         let cenv = parser.env_from_params(cl.params);
-        let crb = mono_stmts(cl.body, cenv, instance_fns(fns, ct), ins, parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
+        let crb = mono_stmts(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
         ins = crb.rins3;
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: crb.rstmts });
       }
@@ -3368,7 +3368,7 @@ function ms_clone_method(mm: ast.FuncDecl, key: string, gstructs: ast.StructDecl
   let cr = clone_struct_method(mm, parser.strip_struct_base(mm.receiver_type), key, gstructs, mod, sfns, ins);
   let clm = cr.ffn;
   let menv = parser.env_from_decl(clm);
-  let mr = mono_stmts(clm.body, menv, sfns, cr.fins, parser.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
+  let mr = mono_stmts(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, parser.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
   let br2 = ms_stmts(mr.rstmts, menv, gstructs, sfns, mr.rins3, clm.ret_type);
   return FRes { ffn: ast.FuncDecl { ...clm, body: br2.rstmts }, fins: br2.rins3 };
 }
@@ -3649,7 +3649,7 @@ function ms_module(mod: parser.Module): parser.Module {
       let bgi = parser.bg_find(sfns, base);
       if (bgi >= 0 && !has_func_named(mod.funcs, nfuncs, parser.instance_name(base, key))) {
         let bcl = clone_bg(sfns.decls[bgi], key, mod.impls, mod.trait_reqs, sfns);
-        let bcr = mono_stmts(bcl.body, parser.env_from_params(bcl.params), instance_fns(sfns, key), ins, parser.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
+        let bcr = mono_stmts(bcl.body, parser.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, parser.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
         ins = bcr.rins3;
         let bfr = ms_func(ast.FuncDecl { ...bcl, body: bcr.rstmts }, gstructs, sfns, ins);
         ins = bfr.fins;
@@ -4058,7 +4058,7 @@ function variant_ctor_spelling(callee: ast.Expr, args: ast.Expr[], env: parser.M
   if (vname.len() == 0) {
     return "";
   }
-  let owner = parser.genum_owner_of_ctor(funcs.enums, callee, vname);
+  let owner = parser.genum_owner_of_ctor(funcs.enums, callee, vname, funcs.from);
   if (owner < 0) {
     return "";
   }
@@ -4145,14 +4145,14 @@ function me_called_name(funcs: parser.MFns, fname: string, ins: parser.Insts): s
 
 // The generic enum of a constructor. A bare variant that two generic enums
 // declare names the enum of its expected type.
-function ctor_owner(enums: parser.EnumDecl[], callee: ast.Expr, vname: string, expected: string): i32 {
+function ctor_owner(enums: parser.EnumDecl[], callee: ast.Expr, vname: string, expected: string, from: Option[string]): i32 {
   if let ast.ExprIdent(_) = callee {
     let at = parser.genum_index(enums, parser.strip_struct_base(parser.spelling_without_own(expected)));
     if (at >= 0 && util.has_str(enums[at].variant_names, vname)) {
       return at;
     }
   }
-  return parser.genum_owner_of_ctor(enums, callee, vname);
+  return parser.genum_owner_of_ctor(enums, callee, vname, from);
 }
 
 function variant_is_shared(enums: parser.EnumDecl[], owner: i32, vname: string): boolean {
@@ -4180,7 +4180,7 @@ function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: 
   if (parser.first_bracket(id.name) > 0 && parser.genum_index(enums, parser.strip_struct_base(id.name)) >= 0) {
     return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }), rins: me_collect_anno(id.name, enums, ins) };
   }
-  let owner = ctor_owner(enums, ast.ExprIdent(id), id.name, expected);
+  let owner = ctor_owner(enums, ast.ExprIdent(id), id.name, expected, funcs.from);
   if (owner >= 0 && !util.has_str(env.mnames, id.name) && funcs.free_at(id.name) < 0) {
     let key = genum_key_from_anno(expected, enums[owner].name, enums);
     if (key.len() > 0) {
@@ -4215,7 +4215,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       let vname = parser.ctor_variant_name(c.callee, enums, env, funcs);
       let owner: i32 = -1;
       if (vname.len() > 0) {
-        owner = ctor_owner(enums, c.callee, vname, expected);
+        owner = ctor_owner(enums, c.callee, vname, expected, funcs.from);
       }
       let key = "";
       let carg = "";
@@ -4329,7 +4329,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       match (fa.obj) {
         ast.ExprIdent(oid) => {
           if (!util.has_str(env.mnames, oid.name) && parser.genum_index(enums, oid.name) >= 0) {
-            let owner = parser.genum_owner_of_ctor(enums, e, fa.field);
+            let owner = parser.genum_owner_of_ctor(enums, e, fa.field, funcs.from);
             if (owner >= 0) {
               let key = genum_key_from_anno(expected, enums[owner].name, enums);
               if (key.len() > 0) {
@@ -4409,7 +4409,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       let vgn = parser.ctor_variant_name(c.callee, enums, env, funcs);
       let vgo: i32 = -1;
       if (vgn.len() > 0) {
-        vgo = parser.genum_owner_of_ctor(enums, c.callee, vgn);
+        vgo = parser.genum_owner_of_ctor(enums, c.callee, vgn, funcs.from);
       }
       if (vgo >= 0 && me_infer_variant_key(enums[vgo], vgn, c.args, "", env, enums, structs, funcs).len() > 0) {
         return parser.bound_spelling(enums[vgo].name, enums[vgo].type_params, parser.me_variant_binds(enums[vgo], vgn, c.args, env, structs, funcs));
@@ -4763,8 +4763,9 @@ function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], 
   if (m.receiver_name.len() > 0) {
     menv = menv.ebind(m.receiver_name, recv);
   }
-  let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, efns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
-  let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, efns, mb.rins3);
+  let mfns = parser.mfns_in(efns, m);
+  let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
+  let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, mfns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
     ...m, receiver_type: mname, type_params: notp, all_type_params: own_erased_params(m, tps), bound_traits: [],
@@ -4879,8 +4880,9 @@ function me_bg_step(gidx: i32, base: string, key: string, mod: parser.Module, ef
 function me_clone_bg(fd: ast.FuncDecl, key: string, mod: parser.Module, efns: parser.MFns, ins: parser.Insts): FRes {
   let cl = clone_bg(fd, key, mod.impls, mod.trait_reqs, efns);
   let ret = parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types);
-  let mb = mono_stmts(cl.body, parser.env_from_params(cl.params), efns, ins, ret);
-  let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, efns, mb.rins3);
+  let clfns = parser.mfns_in(efns, cl);
+  let mb = mono_stmts(cl.body, parser.env_from_params(cl.params), clfns, ins, ret);
+  let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
   let cur = me_collect_anno(cl.ret_type, mod.enums, rb.rins3);
   for p in cl.params {
     cur = me_collect_slot(p.type_name, p.fn_ret, p.fn_param_types, mod.enums, cur);
@@ -5045,7 +5047,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
     if (fn.receiver_name.len() > 0) {
       env = env.ebind(fn.receiver_name, fn.receiver_type);
     }
-    let rb = me_stmts(fn.body, env, fn.ret_type, menums, mod.structs, efns, ins);
+    let rb = me_stmts(fn.body, env, fn.ret_type, menums, mod.structs, parser.mfns_in(efns, fn), ins);
     ins = rb.rins3;
     ins = me_collect_slot(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types, menums, ins);
     for fp in fn.params {

@@ -1,0 +1,4 @@
+main.fern:17:19: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:18:19: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:18:37: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:19:19: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
