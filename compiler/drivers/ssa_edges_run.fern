@@ -65,6 +65,7 @@ function main(): i32 {
   failures = agrees(switch_of([7, 8], 9), [7, 8, 9], [7, 8, 9], "a switch with distinct targets", failures);
   failures = agrees(back(), [], [], "a return", failures);
   failures = agrees(ssa.t_unreachable(), [], [], "an unreachable end", failures);
+  failures = check(ssa.edge_to(jump(4), 4) == 0 && ssa.edge_to(jump(4), 3) == -1, "edge_to finds the target of a jump", failures);
   let two = branch(1, 2);
   failures = check(ssa.edge_to(two, 1) == 0 && ssa.edge_to(two, 2) == 1 && ssa.edge_to(two, 5) == -1, "edge_to finds each target of a branch", failures);
   failures = check(ssa.branches_to(two, 2) && !ssa.branches_to(two, 0), "branches_to reads the targets", failures);
