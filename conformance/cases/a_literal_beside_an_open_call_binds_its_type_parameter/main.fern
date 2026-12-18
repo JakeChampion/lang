@@ -1,0 +1,49 @@
+function text[M](s: string): Option[M] {
+  return None;
+}
+
+function empty[U](): U[] {
+  return [];
+}
+
+function two[T](a: T, b: T): T {
+  return b;
+}
+
+function pair[T](p: (T, T)): T {
+  return p.1;
+}
+
+function show(o: Option[u8]): string {
+  match (o) {
+    Some(v) => {
+      return v.to_string();
+    },
+    None => {
+      return "none";
+    },
+  }
+}
+
+function main(): i32 {
+  let a: Option[u8] = two(text("c"), Some(200));
+  let b: Option[u8] = pair((text("d"), Some(7)));
+  let c: u8[] = two(empty(), [250, 5]);
+  let d = two(empty(), [1.5, 2.5]);
+  let e = two(empty(), [300, 2]);
+  let g = two(text("e"), Some(3000000000));
+  print(show(a));
+  print(show(b));
+  print(c[0] + c[1]);
+  print(d[0] + d[1]);
+  print(e[0] + e[1]);
+  match (g) {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print(0);
+    },
+  }
+  return 0;
+}

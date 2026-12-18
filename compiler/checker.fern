@@ -5554,8 +5554,8 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
     for k in 0..sig.param_type_names.len() {
       if (sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k], s) == tier && !walk.refused(k) && !binds_nothing(c.args[k], s)) {
         let kt = check_expr(c.args[k], s);
-        // An open value binds no type parameter, as in arg_bindings.
-        if (open_value(kt)) {
+        // An open value or an open call binds no type parameter, as in arg_bindings.
+        if (open_value(kt) || open_call(kt) || open_call_arg(c.args[k], kt, s)) {
           continue;
         }
         if (elemless_array(kt)) {
@@ -6545,13 +6545,10 @@ function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s:
 // held_call_ret is the result type of sig for the call c, an open value with
 // an open value in an argument. That argument binds nothing, so the
 // destination dest gives each type parameter that the other arguments leave
-// open. Without one, the call has no type in the reporting walk, as an open
-// call has none (#20601).
+// open. When a type parameter stays open, the call has no type in the
+// reporting walk, as an open call has none (#20601).
 function held_call_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let open = if (s.reporting) { t_unknown(OPEN_CALL) } else { sig.ret_type };
-  if (is_unknown(dest)) {
-    return open;
-  }
   let (wn, wt) = walk_call_bindings_with(sig, c, s, false).settled(sig, s);
   let (names, types) = bindings_from_result(sig, dest, s, wn, wt);
   for tp in sig.all_type_params {
@@ -6714,7 +6711,7 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
     let label = "";
     if (!binds_nothing(c.args[i], s)) {
       let pref = sig_param_ref(sig, i);
-      let at = open_call_at(c.args[i], sig.param_types[i], s);
+      let at = open_parts_unbound(c.args[i], open_call_at(c.args[i], sig.param_types[i], s), s);
       let skip = open_call_arg(c.args[i], at, s) || !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
       if (!skip) {
         let tier = literal_tier(c.args[i], s);
@@ -7309,6 +7306,30 @@ function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): bool
   let (bound, types) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
   let k = util.index_of_str(bound, tp);
   return k < 0 || open_arg && mentions_foreign_type_variable(types[k], s);
+}
+
+// open_parts_unbound is the type at of the argument e, with no type for each
+// part of a tuple literal that open_call_arg reports. Such a part binds
+// nothing, as an argument that is an open call binds nothing.
+function open_parts_unbound(e: ast.Expr, at: typeinfo.Type, s: Scope): typeinfo.Type {
+  let ast.ExprTuple(te) = e else {
+    return at;
+  };
+  let typeinfo.TypeTuple(tt) = at else {
+    return at;
+  };
+  if (te.elements.len() != tt.elements.len()) {
+    return at;
+  }
+  let parts: typeinfo.Type[] = [];
+  for k in 0..te.elements.len() {
+    if (open_call_arg(te.elements[k], tt.elements[k], s)) {
+      parts = parts.append(t_unknown("open call part"));
+    } else {
+      parts = parts.append(open_parts_unbound(te.elements[k], tt.elements[k], s));
+    }
+  }
+  return t_tuple(parts);
 }
 
 // open_call_arg reports an argument e of type at that is an open call outside
@@ -49931,6 +49952,9 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
       let float = true;
       let parts = false;
       for p in 0..sig.param_type_names.len().min(c.args.len()) {
+        if (sig.param_type_names[p] == tp && lit_open_call_arg(c.args[p], s)) {
+          continue;
+        }
         if (sig.param_type_names[p] == tp) {
           let (_, aids) = lit_seed_tree(c.args[p], s, ids);
           ids = aids;
@@ -50355,6 +50379,9 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
   }
   let out = ids;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == tp && lit_open_call_arg(c.args[k], s)) {
+      continue;
+    }
     if (sig.param_type_names[k] == tp) {
       let (seed, aids) = lit_seed_tree(c.args[k], s, out);
       if (!seed) {
@@ -53340,6 +53367,9 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
       continue;
     }
     if (sig.param_type_names[k] == tp) {
+      if (lit_open_call_arg(c.args[k], s)) {
+        continue;
+      }
       if (!lit_open_arg(c.args[k], s)) {
         return false;
       }
@@ -53488,6 +53518,13 @@ function sig_type_params(sig: FuncSig): string[] {
 // `b: Box[T]`.
 function lit_part_param(sig: FuncSig, k: i32, tp: string): boolean {
   return k < sig.param_type_names.len() && sig.param_type_names[k] != tp && !lit_func_param(sig, k, tp) && type_ref_names_any(sig_param_ref(sig, k), [tp]);
+}
+
+// lit_open_call_arg is true for an argument that is a generic call with an
+// open result. It binds nothing, so a literal beside it binds the type
+// parameter.
+function lit_open_call_arg(e: ast.Expr, s: Scope): boolean {
+  return open_call_type(e, s).1;
 }
 
 // lit_open_arg is true for an argument whose type is still open: a literal
