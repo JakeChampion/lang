@@ -13537,7 +13537,7 @@ pub function ctor_variant_name(callee: ast.Expr, enums: EnumDecl[], env: MEnv, f
         return "";
       }
       if (genum_owner_of_variant(enums, cid.name) >= 0 || cid.name == "Some" || cid.name == "Ok" || cid.name == "Err") {
-        if (declares_func(cid.name, funcs.decls)) {
+        if (funcs.free_at(cid.name) >= 0) {
           return "";
         }
       }
@@ -14397,15 +14397,6 @@ pub function default_nonconst_reason(e: ast.Expr): (string, boolean) {
       return ("", false);
     }
   }
-}
-
-pub function declares_func(name: string, funcs: ast.FuncDecl[]): boolean {
-  for fd in funcs {
-    if (fd.receiver_type.len() == 0 && fd.name == name) {
-      return true;
-    }
-  }
-  return false;
 }
 
 pub function retag_type_arg_indexes(mod: Module): Module {
