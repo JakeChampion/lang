@@ -1,0 +1,30 @@
+// `None` pins no type argument, so it does not settle an open call such as
+// `text("c")` beside it. The innermost open call has the E040. A struct
+// literal of an open call also has an E040 of its own.
+struct Box[T] {
+  v: T,
+}
+
+function mk[T](): T {
+  return mk();
+}
+
+function text[M](s: string): Option[M] {
+  return None;
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function main(): void {
+  let a = first([text("c"), None]);
+  let b = first([None, text("c")]);
+  let c = first([mk(), None]);
+  let d: boolean = [text("c"), None];
+  let e = [text("c"), None];
+  let f: Option[u8][] = e;
+  let g = first([Some(zz)]);
+  let h: boolean = Box { v: mk() };
+  let i = [mk(), None];
+}

@@ -5981,17 +5981,20 @@ function open_value_parts(e: ast.Expr, s: Scope): (typeinfo.Type, boolean, boole
 }
 
 // open_argument is true when e is an open value, or an array literal of open
-// values.
+// values. A value such as `None`, which binds nothing, can be beside them.
 function open_argument(e: ast.Expr, s: Scope): boolean {
   let ast.ExprArray(a) = e else {
     return direct_open_call(e, s);
   };
+  let open = false;
   for element in a.elements {
-    if (!open_argument(element, s)) {
+    if (open_argument(element, s)) {
+      open = true;
+    } else if (!binds_nothing(element, s)) {
       return false;
     }
   }
-  return a.elements.len() > 0;
+  return open;
 }
 
 // typed_join_value is true when the value e of a join has a type of its own.
@@ -7243,7 +7246,7 @@ function nothing_binds(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope, bn: 
 
 function no_argument_binds(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope, bn: string[], bt: typeinfo.Type[]): boolean {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s)) {
+    if (k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && (open_argument(c.args[k], s) || !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s))) {
       return false;
     }
   }
@@ -7448,13 +7451,26 @@ function leaves_open(e: ast.Expr, r: parser.TypeRef, tp: string, s: Scope): bool
     }
   }
   let open_arg = open_call_arg(e, at, s);
-  if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_arg) {
+  let faulty = holds_pinless_enum(at);
+  if (!holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_arg && !faulty) {
     return false;
   }
   let no_types: typeinfo.Type[] = [];
   let (bound, types) = gc_bind_param(r, at, [tp], s.type_names(), [], no_types);
   let k = util.index_of_str(bound, tp);
-  return k < 0 || open_arg && mentions_foreign_type_variable(types[k], s);
+  return k < 0 || open_arg && mentions_foreign_type_variable(types[k], s) || faulty && is_unknown(types[k]);
+}
+
+// holds_pinless_enum is true when t holds an enum value whose payloads pin
+// none of its type arguments, such as the type of `Some(zz)` with an
+// unknown `zz`.
+function holds_pinless_enum(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnion(u) = t {
+    if (no_payload_pins(u.args)) {
+      return true;
+    }
+  }
+  return typeinfo.any_child(t, holds_pinless_enum);
 }
 
 // open_call_arg reports an argument e of type at that is an open call outside
@@ -8129,6 +8145,22 @@ function open_unit_value(v: ast.Expr, s: Scope): boolean {
 
 // nested_lit_names is true when a field that names tp holds a struct literal.
 // That literal reports the type parameter that it leaves open.
+// open_call_fields is true when each field of sl whose type names tp is a
+// call that leaves its type parameter open, such as `mk()` in
+// `Box { v: mk() }` (#20700).
+function open_call_fields(sl: ast.ExprStructLit, spellings: string[], tp: string, s: Scope): boolean {
+  let named = false;
+  for k in 0..spellings.len().min(sl.field_values.len()) {
+    if (spellings[k].len() > 0 && type_ref_names_any(parser.parse_type_ref(spellings[k]), [tp])) {
+      if (!direct_open_call(sl.field_values[k], s)) {
+        return false;
+      }
+      named = true;
+    }
+  }
+  return named;
+}
+
 function nested_lit_names(spellings: string[], values: ast.Expr[], tp: string): boolean {
   for k in 0..spellings.len().min(values.len()) {
     if let ast.ExprStructLit(_) = values[k] {
@@ -8184,7 +8216,7 @@ function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typ
     if (is_unknown(args[i])) {
       let tp = ssig.type_params[i];
       let spellings = lit_spellings(sl, ssig);
-      if (!spellings_name(spellings, tp) || lit_open_param(sl, ssig, args, i, s) && !nested_lit_names(spellings, sl.field_values, tp)) {
+      if (!spellings_name(spellings, tp) || lit_open_param(sl, ssig, args, i, s) && !nested_lit_names(spellings, sl.field_values, tp) || open_call_fields(sl, spellings, tp, s)) {
         return tp;
       }
       let (named, all_empty) = empty_array_positions(spellings, sl.field_values, tp, s);
@@ -8682,6 +8714,15 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       if (!first_open && !unbound_enum_argument(first) && !open_value_fits(a.elements[i], first, s)) {
         return t_unknown(OPEN_MISFIT);
       }
+      if (!first_open && pins_no_argument_of(first, open_value_type(a.elements[i], s).0)) {
+        first_open = true;
+        first = et;
+        first_lit = 0;
+        first_expr = a.elements[i];
+      }
+      continue;
+    }
+    if (first_open && pins_no_argument_of(et, open_value_type(first_expr, s).0)) {
       continue;
     }
     if (unbound_enum_argument(first) || first_open) {
@@ -8760,6 +8801,28 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     first = dest;
   }
   return whole_open_call(t_array(first));
+}
+
+// pins_no_argument_of is true when t, such as the type of `None`, is the
+// enum of open, the type of an open value, and pins none of its type
+// arguments. Such a value does not settle an open value such as
+// `text("c")` (#20700).
+function pins_no_argument_of(t: typeinfo.Type, open: typeinfo.Type): boolean {
+  let typeinfo.TypeUnion(tu) = t else {
+    return false;
+  };
+  let typeinfo.TypeUnion(ou) = open else {
+    return false;
+  };
+  if (tu.name != ou.name || ou.args.len() == 0) {
+    return false;
+  }
+  for arg in tu.args {
+    if (!unbound_enum_argument(arg)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // open_elements_typed is false when an element of the array literal a holds
