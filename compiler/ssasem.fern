@@ -4447,6 +4447,10 @@ function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): bool
   if (d.kind_tag == str_as() && d.args.len() == 1) {
     return !is_view(f.values[d.args[0]]);
   }
+  // A member layout keeps its payload in place, so the payload carries the count.
+  if (d.kind_tag == variant_up() && d.args.len() == 1) {
+    return counted_view(f, defs, d.args[0], seen.with(v, true));
+  }
   if (d.kind_tag != ssa.PHI) {
     return false;
   }
