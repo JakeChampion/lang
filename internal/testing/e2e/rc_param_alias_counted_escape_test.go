@@ -4,12 +4,12 @@ import "testing"
 
 func TestBorrowedParamAliasWithACountedEscape(t *testing.T) {
 	const main = `
-function mkstr(a: string): string { return a + "!"; }
+function mkstr(a: string, i: i32): string { return a + (i % 10).to_string(); }
 function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let line: string = mkstr("a string long enough to defeat the small-string optimisation");
+        let line: string = mkstr("a string long enough to defeat the small-string optimisation", i);
         acc = acc + tag(line, i);
         i = i + 1;
     }

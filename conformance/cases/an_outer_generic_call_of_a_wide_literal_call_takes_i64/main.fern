@@ -1,0 +1,39 @@
+// An outer generic call takes its type argument from an inner generic call
+// of a literal that does not fit in i32. Each instance is an i64 instance.
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function twice[T](x: T): P[T, T] {
+  return P { a: x, b: x };
+}
+
+function wrap[T](x: T): T[] {
+  return [x];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function both[T](x: T, y: T): T[] {
+  return [x, y];
+}
+
+function main(): void {
+  let a = twice(twice(4294967296));
+  print(a.a.b);
+  let b = wrap(wrap(4294967296));
+  print(b[0][0]);
+  let c = wrap(id(4294967296));
+  print(c[0]);
+  let d = both(5, id(4294967296));
+  print(d[0] + d[1]);
+  let e = both(id(-2147483649), 0);
+  print(e[0]);
+  let f = both([7], wrap(4294967296));
+  print(f[0][0] + f[1][0]);
+  let g = id(id(id(wrap(4294967296))));
+  print(g[0]);
+}
