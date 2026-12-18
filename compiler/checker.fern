@@ -10116,6 +10116,9 @@ function gc_bind_param(r: parser.TypeRef, at: typeinfo.Type, tparams: string[], 
     nargs = typeinfo.lane_vec_args(at);
   }
   if (r.args.len() > 0 && nargs.len() == r.args.len()) {
+    if (names_other_nominal(r, at, tn)) {
+      return (ns, ts);
+    }
     for ni in 0..r.args.len() {
       let (nn2, nt2) = gc_bind_param(r.args[ni], nargs[ni], tparams, tn, ns, ts);
       ns = nn2;
@@ -10140,6 +10143,15 @@ function gc_bind_param(r: parser.TypeRef, at: typeinfo.Type, tparams: string[], 
     }
   }
   return (ns, ts);
+}
+
+// A written struct or enum binds no argument from a value of another struct or enum.
+function names_other_nominal(r: parser.TypeRef, at: typeinfo.Type, tn: TypeNames): boolean {
+  let name = nominal_name(at);
+  if (name.len() == 0 || name == r.base) {
+    return false;
+  }
+  return tn.structs.has(r.base) || tn.unions.has(r.base) || parser.is_reserved_enum_name(r.base);
 }
 
 function declared_union_names(mod: parser.Module): string[] {
