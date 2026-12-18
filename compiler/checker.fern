@@ -5148,6 +5148,9 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
     }
     return out;
   }
+  if let ast.ExprStructLit(sl) = e {
+    return struct_field_dest_diags(sl, to, s);
+  }
   let args: typeinfo.Type[] = [];
   let owner = "";
   if let typeinfo.TypeUnion(u) = to {
@@ -5175,6 +5178,28 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
           }
         }
       }
+    }
+  }
+  return out;
+}
+
+// struct_field_dest_diags checks each field value of the generic struct
+// literal sl at a type parameter, at its type in the struct type to.
+function struct_field_dest_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  let typeinfo.TypeStruct(ts) = to else {
+    return out;
+  };
+  let Some(ssig) = s.literal_struct(sl) else {
+    return out;
+  };
+  if (sl.has_base || sl.written.len() > 0 || ts.name != sl.type_name || ts.args.len() != ssig.type_params.len()) {
+    return out;
+  }
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+    if (fi >= 0 && fi < ssig.field_type_names.len() && type_ref_names_any(parser.parse_type_ref(ssig.field_type_names[fi]), ssig.type_params)) {
+      out = util.append_diags(out, dest_value_diags(sl.field_values[i], lit_field_type(ssig, fi, ts.args, s), s));
     }
   }
   return out;
