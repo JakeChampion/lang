@@ -5973,9 +5973,9 @@ function open_argument(e: ast.Expr, s: Scope): boolean {
   return a.elements.len() > 0;
 }
 
-// typed_join_value is true when the value e of a join has a type of its own:
-// it is not a number literal tree, which literal locals can be part of, and
-// not an array literal of such trees.
+// typed_join_value is true when the value e of a join has a type of its own.
+// Only such a value settles an open value beside it. It is false for an
+// untyped_number_value, and for an array literal with no typed element.
 function typed_join_value(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     for element in a.elements {
@@ -5985,35 +5985,27 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
     }
     return false;
   }
-  return numeric_literal_kind(e) == 0 && !unsettled_tree(e, s.lit_locals);
+  return !untyped_number_value(e, s);
 }
 
 // untyped_number_value is true when no type fixes a number part of the value
-// e: a number literal tree, or a tuple, array, variant or struct literal that
-// holds one at a type parameter of its type, as `Some(1)`. Such a value does
-// not settle an open value beside it in a generic argument (#20655).
+// e. Such a value is a number literal tree, which literal locals can be part
+// of. It is also a tuple, array, variant or struct literal that holds one at
+// a type parameter of its type, as `Some(1)` (#20659).
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
-  if (!typed_join_value(e, s)) {
+  if (numeric_literal_kind(e) != 0 || unsettled_tree(e, s.lit_locals)) {
     return true;
   }
   if let ast.ExprTuple(t) = e {
-    for element in t.elements {
-      if (untyped_number_value(element, s)) {
-        return true;
-      }
-    }
-    return false;
+    return any_untyped_number_value(t.elements, s);
   }
   if let ast.ExprArray(a) = e {
-    if (a.elem_ty.len() > 0 || a.elements.len() == 0) {
-      return false;
-    }
     for element in a.elements {
       if (!untyped_number_value(element, s)) {
         return false;
       }
     }
-    return true;
+    return a.elements.len() > 0;
   }
   if let ast.ExprCall(c) = e {
     if (!lit_variant_ctor(c, s)) {
@@ -6048,6 +6040,15 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
       if (fi >= 0 && fi < sig.field_type_names.len() && type_ref_names_any(parser.parse_type_ref(sig.field_type_names[fi]), sig.type_params) && untyped_number_value(sl.field_values[i], s)) {
         return true;
       }
+    }
+  }
+  return false;
+}
+
+function any_untyped_number_value(es: ast.Expr[], s: Scope): boolean {
+  for e in es {
+    if (untyped_number_value(e, s)) {
+      return true;
     }
   }
   return false;
@@ -20517,7 +20518,7 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_array(anchor);
   }
   let plain = check_expr(e, s);
-  if (!open_call(plain) && !untyped_beside_open(e, s)) {
+  if (!open_call(plain)) {
     return plain;
   }
   let types: typeinfo.Type[] = [];
@@ -20537,7 +20538,7 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_unknown(OPEN_CALL);
   }
   for i in 0..types.len() {
-    if (!holds_open_call(types[i]) && !untyped_number_value(arr.elements[i], s)) {
+    if (!holds_open_call(types[i]) && typed_join_value(arr.elements[i], s)) {
       if (!open_elements_fit(arr, types[i], s)) {
         return t_unknown(OPEN_MISFIT);
       }
@@ -20545,23 +20546,6 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     }
   }
   return t_unknown(OPEN_CALL);
-}
-
-// untyped_beside_open is true when e is an array literal with an open value,
-// and no element has a type of its own to give it.
-function untyped_beside_open(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprArray(a) = e else {
-    return false;
-  };
-  let open = false;
-  for element in a.elements {
-    if (direct_open_call(element, s)) {
-      open = true;
-    } else if (!untyped_number_value(element, s)) {
-      return false;
-    }
-  }
-  return open;
 }
 
 // open_elements_fit is true when each element of a that is an open value
@@ -20585,9 +20569,10 @@ function open_value_fits(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 // open_misfit_diags are the diagnostics of the elements of the array a
 // that an open value and a typed value cannot share. The first element is
 // the anchor. A typed element takes the place of an open anchor that it
-// fits. An open element takes the place of an untyped number anchor that it
-// fits. Each element that does not fit the anchor has an E034. dest is the
-// element type of the destination of a.
+// fits. An open element takes the place of a literal anchor that it fits.
+// Each element that does not fit the anchor has an E034. A literal beside an
+// open anchor gets its E034 when a typed element takes the place of the
+// anchor. dest is the element type of the destination of a.
 function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   if (a.elements.len() < 2) {
@@ -20595,30 +20580,54 @@ function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): uti
   }
   let anchor = a.elements[0];
   let anchor_t = check_expr(anchor, s);
+  let beside: ast.Expr[] = [];
+  let settled = false;
   for k in 1..a.elements.len() {
     let element = a.elements[k];
     let t = check_expr(element, s);
     let anchor_open = open_value_type(anchor, s).1;
     let open = open_value_type(element, s).1;
     if (anchor_open && !open && !is_unknown(t)) {
-      if (open_value_fits(anchor, t, s)) {
-        if (!untyped_number_value(element, s)) {
-          anchor = element;
-          anchor_t = t;
-        }
-      } else {
+      if (!open_value_fits(anchor, t, s)) {
         out = out.append(dg_at("E034", "array element: expected " + open_value_label(anchor, anchor_t, dest, s) + ", got " + type_label(t), expr_line(element), expr_col(element)));
+      } else if (typed_join_value(element, s)) {
+        anchor = element;
+        anchor_t = t;
+        settled = true;
+        for lit in beside {
+          out = anchor_misfit_diags(lit, anchor_t, s, out);
+        }
+        beside = [];
+      } else {
+        beside = beside.append(element);
       }
     } else if (open && !anchor_open && !is_unknown(anchor_t)) {
       if (!open_value_fits(element, anchor_t, s)) {
         out = out.append(dg_at("E034", "array element: expected " + type_label(anchor_t) + ", got " + open_value_label(element, t, dest, s), expr_line(element), expr_col(element)));
-      } else if (untyped_number_value(anchor, s)) {
+      } else if (!typed_join_value(anchor, s)) {
+        for j in 0..k {
+          if (!typed_join_value(a.elements[j], s)) {
+            beside = beside.append(a.elements[j]);
+          }
+        }
         anchor = element;
         anchor_t = t;
       }
+    } else if (settled && !open && !anchor_open) {
+      out = anchor_misfit_diags(element, anchor_t, s, out);
     }
   }
   return out;
+}
+
+// anchor_misfit_diags adds the E034 of the array element e when it cannot
+// take the type anchor of the element before it.
+function anchor_misfit_diags(e: ast.Expr, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let t = check_expr(e, s);
+  if (type_contains_unknown(t) || init_fits(e, type_at(e, anchor, s), anchor, s)) {
+    return out;
+  }
+  return out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(t), expr_line(e), expr_col(e)));
 }
 
 // generic_array_arg_diags are the element diagnostics of the argument e
@@ -20736,7 +20745,7 @@ function unbound_named(t: typeinfo.Type): typeinfo.Type {
 // of e at the destination type dest.
 function open_call_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let plain = check_expr(e, s);
-  if (!open_call(plain) && !untyped_beside_open(e, s)) {
+  if (!open_call(plain)) {
     return plain;
   }
   return type_at(e, dest, s);
@@ -57112,18 +57121,26 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   if (tk < 0) {
     let o = lit_open_entry(target_type);
     if (o >= 0) {
-      let stored = lit_stored_type(a.value, o, s, st);
-      st = lit_typed_store_parts(st, o, stored);
-      if (open_shaped(st.otypes[o])) {
-        if (!open_call_type(st.oinits[o], st.oscopes[o]).1) {
-          stored = literal_holes(a.value, stored, s);
-        }
-        st = lit_open_part_fill(st, o, lit_store_part(st, o, stored));
+      let open_call = open_call_type(st.oinits[o], st.oscopes[o]).1;
+      if (open_call && !typed_join_value(a.value, s)) {
+        // A literal does not settle an open call local. A later use can.
         if (is_unknown(st.ofills[o])) {
           st = LitInfer { ...st, ostores: st.ostores.append(a.value), ostore_of: st.ostore_of.append(o), ostore_scopes: st.ostore_scopes.append(s) };
         }
       } else {
-        st = lit_typed_store(target_type, stored, s, st);
+        let stored = lit_stored_type(a.value, o, s, st);
+        st = lit_typed_store_parts(st, o, stored);
+        if (open_shaped(st.otypes[o])) {
+          if (!open_call) {
+            stored = literal_holes(a.value, stored, s);
+          }
+          st = lit_open_part_fill(st, o, lit_store_part(st, o, stored));
+          if (is_unknown(st.ofills[o])) {
+            st = LitInfer { ...st, ostores: st.ostores.append(a.value), ostore_of: st.ostore_of.append(o), ostore_scopes: st.ostore_scopes.append(s) };
+          }
+        } else {
+          st = lit_typed_store(target_type, stored, s, st);
+        }
       }
       if (!is_unknown(st.ofills[o])) {
         return lit_demand(a.value, st.ofills[o], s, st);

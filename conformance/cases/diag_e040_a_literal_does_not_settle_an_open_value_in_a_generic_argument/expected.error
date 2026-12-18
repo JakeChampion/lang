@@ -1,13 +1,14 @@
-main.fern:35:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
-main.fern:36:31: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:34:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:35:31: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:36:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
 main.fern:37:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
-main.fern:38:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
+main.fern:37:38: error[E034]: array element: expected Option[M], got i32
+main.fern:38:31: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
 main.fern:38:38: error[E034]: array element: expected Option[M], got i32
-main.fern:39:31: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
-main.fern:39:38: error[E034]: array element: expected Option[M], got i32
+main.fern:39:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
 main.fern:40:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
 main.fern:41:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
 main.fern:42:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
-main.fern:43:22: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding
-main.fern:44:27: error[E040]: could not infer type parameter U for boxed — supply it explicitly at the call site (e.g. boxed[i32](...)) or annotate the binding
-main.fern:45:27: error[E040]: could not infer type parameter U for pair — supply it explicitly at the call site (e.g. pair[i32](...)) or annotate the binding
+main.fern:43:27: error[E040]: could not infer type parameter U for boxed — supply it explicitly at the call site (e.g. boxed[i32](...)) or annotate the binding
+main.fern:44:27: error[E040]: could not infer type parameter U for pair — supply it explicitly at the call site (e.g. pair[i32](...)) or annotate the binding
+main.fern:51:21: error[E040]: could not infer type parameter M for text — supply it explicitly at the call site (e.g. text[i32](...)) or annotate the binding

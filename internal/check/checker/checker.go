@@ -14261,6 +14261,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
 		var litLead ast.Type
+		var beside []int
 		for i, el := range n.Elems[1:] {
 			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
@@ -14305,14 +14306,29 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			inScope := c.typeParamsInScope()
 			if fitsOpen(t, elemT, inScope) {
 				if holdsPolymorphicNumeric(elemT) {
+					for j, et := range elemTypes[:i+1] {
+						if holdsPolymorphicNumeric(et) {
+							beside = append(beside, j)
+						}
+					}
 					elemT = t
 				}
 				continue
 			}
 			if fitsOpen(elemT, t, inScope) {
-				if !holdsPolymorphicNumeric(t) {
-					elemT = t
+				if holdsPolymorphicNumeric(t) {
+					beside = append(beside, i+1)
+					continue
 				}
+				elemT = t
+				// The literals beside the open value take the type of the typed value.
+				for _, j := range beside {
+					if unifyIfArms(elemT, elemTypes[j]) == nil {
+						c.errfCode(n.Elems[j].Pos(), "E034", "array element: expected %s, got %s", elemT, elemTypes[j])
+						invalid = true
+					}
+				}
+				beside = nil
 				continue
 			}
 			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
@@ -15997,7 +16013,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// A store of a typed value gives the open local its type.
 			c.settleOpenEnumLocal(s.lookupVarDecl(id.Name), rt)
 			lt, _ = s.lookup(id.Name)
-		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) {
+		} else if openCallTarget != nil && rt != nil && !c.holdsOpenEnum(rt) && !c.readsLitLocal(n.Value) && c.typedJoinValue(n.Value) {
 			// The literals of the value have their default types, as in a
 			// `let` with no type.
 			c.settleOpenEnumLocal(openCallTarget, settledLiteralParts(rt))

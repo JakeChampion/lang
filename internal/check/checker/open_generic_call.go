@@ -1191,7 +1191,7 @@ func (c *checker) typedBesideOpen(values []ast.Expr, types []ast.Type, result as
 		case types[i] == nil:
 		case holdsOpenCallResult(types[i]) || names:
 			open = true
-		case !unsettledNumericShape(joinTail(v)) && !c.literalArg(joinTail(v)):
+		case c.typedJoinValue(v):
 			typed = true
 		}
 	}
@@ -1224,9 +1224,10 @@ func (c *checker) endOpenCallLocal(decl *ast.Var) {
 	oc.errUnbound(c)
 }
 
-// typedJoinValue reports a value of a join that has a type of its own: not a
-// literal tree, not an array literal of them, and not a call or a local that
-// left type parameters open.
+// typedJoinValue reports a value of a join that has a type of its own. Only
+// such a value settles an open value beside it. It is not an
+// untypedNumberValue, not an array literal with no typed element, and not a
+// call or a local that left type parameters open.
 func (c *checker) typedJoinValue(v ast.Expr) bool {
 	switch tail := joinTail(v).(type) {
 	case *ast.ArrayLit:
@@ -1240,5 +1241,61 @@ func (c *checker) typedJoinValue(v ast.Expr) bool {
 			return false
 		}
 	}
-	return !unsettledNumericShape(joinTail(v)) && !c.literalArg(joinTail(v))
+	return !c.untypedNumberValue(joinTail(v))
+}
+
+// untypedNumberValue reports a value with a number part that no type fixes:
+// a literal tree, or a tuple, array, variant or struct literal that holds one
+// at a type parameter of its type, as Some(1) (#20659).
+func (c *checker) untypedNumberValue(e ast.Expr) bool {
+	if unsettledNumericShape(e) || c.literalArg(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		return slices.ContainsFunc(x.Elems, c.untypedNumberValue)
+	case *ast.ArrayLit:
+		return len(x.Elems) > 0 && !slices.ContainsFunc(x.Elems, func(el ast.Expr) bool { return !c.untypedNumberValue(el) })
+	case *ast.Call:
+		if x.IsVariantCall {
+			return c.untypedVariantCall(x)
+		}
+	case *ast.StructLit:
+		return c.untypedStructLit(x)
+	}
+	return false
+}
+
+// untypedVariantCall reports a variant constructor call with an
+// untypedNumberValue payload at a type parameter of the enum.
+func (c *checker) untypedVariantCall(call *ast.Call) bool {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	vr, ok, _ := c.resolveVariant(id.Name, id.EnumName)
+	if !ok {
+		return false
+	}
+	for i, a := range call.Args {
+		if i < len(vr.payloads) && containsParamType(vr.payloads[i]) && c.untypedNumberValue(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// untypedStructLit reports a struct literal with an untypedNumberValue field
+// at a type parameter of the struct.
+func (c *checker) untypedStructLit(sl *ast.StructLit) bool {
+	sd, ok := c.info.Structs[sl.TypeName]
+	if !ok || sl.TypeArgsWritten || len(sd.TypeParams) == 0 {
+		return false
+	}
+	for _, f := range sl.Fields {
+		if ft := structFieldDeclType(sd, f.Name); ft != nil && containsParamType(ft) && c.untypedNumberValue(f.Value) {
+			return true
+		}
+	}
+	return false
 }

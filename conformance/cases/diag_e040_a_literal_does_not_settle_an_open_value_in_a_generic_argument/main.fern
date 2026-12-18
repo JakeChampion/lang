@@ -1,8 +1,7 @@
 // Some values hold a number literal at a type parameter of their type. In
 // an array argument of a generic call, such a value does not settle an open
 // value beside it. The open value has an E040. A value whose type is fixed
-// still settles the open value. In a let, the elements join as before
-// (#20655).
+// still settles the open value (#20655). The same holds in a let (#20659).
 struct Box[T] {
   v: T,
 }

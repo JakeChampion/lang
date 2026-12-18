@@ -324,7 +324,8 @@ var exitResolutionCases = []struct {
 	{"value-branch-nested-module-exit", "function exit(c: i32): void {}\nfunction f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { return 3; } }; return v; }\nfunction main(): i32 { return f(1); }\n", []string{"E061"}},
 }
 
-// openBesideBadPrelude holds the functions of the #20651 and #20655 cases.
+// openBesideBadPrelude holds the functions of the #20651, #20655 and #20659
+// cases.
 const openBesideBadPrelude = "function empty[T](): T[] { return []; }\nfunction text[M](s: string): Option[M] { return None; }\nfunction first[M](xs: Option[M][]): Option[M] { return xs[0]; }\n"
 
 func TestSelfHostCheckerCodesX86_64(t *testing.T) {
@@ -1037,6 +1038,11 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"two-literals-beside-open-argument-element", openBesideBadPrelude + "function main(): i32 { let y = first([text(\"c\"), Some(1), Some(2)]); return 0; }\n", []string{"E040"}},
 		{"open-argument-element-stays-the-anchor-past-a-literal", openBesideBadPrelude + "function main(): i32 { let y = first([text(\"c\"), Some(1), 5]); return 0; }\n", []string{"E034", "E040"}},
 		{"open-argument-element-takes-the-anchor-from-a-literal", openBesideBadPrelude + "function main(): i32 { let y = first([Some(1), text(\"c\"), 5]); return 0; }\n", []string{"E034", "E040"}},
+		{"literal-does-not-settle-open-let-element", openBesideBadPrelude + "function main(): i32 { let a = [text(\"c\"), Some(1)]; return 0; }\n", []string{"E040"}},
+		{"literal-does-not-settle-open-if-branch", openBesideBadPrelude + "function main(): i32 { let a = if (true) { Some(1) } else { text(\"c\") }; return 0; }\n", []string{"E040"}},
+		{"literal-store-does-not-settle-open-call-local", openBesideBadPrelude + "function main(): i32 { let a = text(\"c\"); a = Some(1); return 0; }\n", []string{"E040"}},
+		{"later-use-settles-open-call-local-after-literal-store", openBesideBadPrelude + "function main(): i32 { let a = text(\"c\"); a = Some(1); let b: Option[u8] = a; return 0; }\n", nil},
+		{"typed-element-reports-the-literal-before-it", openBesideBadPrelude + "function main(): i32 { let y = first([text(\"c\"), Some(1), Some(true), Some(2)]); return 0; }\n", []string{"E034"}},
 		{"array-two-instantiations-locals", "struct Box[T] { v: T }\nfunction main(): i32 { let a: Box[i32] = Box { v: 1 }; let b: Box[string] = Box { v: \"s\" }; let xs = [a, b]; return 0; }\n", []string{"E034"}},
 		{"array-instantiation-literal-gives-way-to-float", "struct Box[T] { v: T }\nfunction main(): i32 { let xs = [Box { v: 1.5 }, Box { v: 2 }]; let ys = [Box { v: 2 }, Box { v: 1.5 }]; return 0; }\n", nil},
 		{"nested-generic-struct-literal-clash", "struct Box[T] { v: T }\nstruct Two[T] { b: Box[T], c: T }\nfunction main(): i32 { let o = Two { b: Box { v: 1 }, c: \"x\" }; return 0; }\n", []string{"E043"}},
