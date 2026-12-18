@@ -70,7 +70,7 @@ const lenCallRecvRawTail = `    print(g.to_string());
 
 func lenCallRecvStrBumpSrc(n, tail string) string {
 	return `function f(k: i32): string {
-    let p: string = "abcdefgh";
+    let p: string = "abcdefg" + (k % 10).to_string();
     return "(func $x" + p + " (param i32) (result i32)" + p + " local.get 0" + p + " i32.const 1" + p + " i32.add)" + p;
 }
 function main(): i32 {
