@@ -1,0 +1,10 @@
+// A branch reads an integer local as a float only beside a float branch. With
+// no float branch, a typed float place does not make the local a float.
+function main(): void {
+  let z = 2;
+  let t: (f64, i32) = if (z > 1) { (z, 1) } else { (2, 2) };
+  let w = 3;
+  let o: Option[f64] = if (w > 1) { Some(w) } else { Some(2) };
+  let v = 4;
+  let m: (f64, i32) = match (v) { 1 => (v, 1), _ => (2, 2) };
+}
