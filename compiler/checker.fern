@@ -5583,7 +5583,7 @@ function call_binds_elsewhere(sig: FuncSig, c: ast.ExprCall, s: Scope): boolean 
 }
 
 function shared_literal_typevar_width(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): (typeinfo.Type, boolean) {
-  let wt = t_unknown("no literal argument binds " + tp);
+  let wt = t_unknown("");
   if (c.type_args.len() > 0) {
     return (wt, false);
   }
@@ -25820,10 +25820,10 @@ function ow_common_ended_loans(out: MovedEntry[], paths: MovedEntry[][]): MovedE
 
 // The loan facts of the old value of holder: its stale loans and its ended loans.
 function ow_drop_stale_loans(moved: MovedEntry[], holder: string): MovedEntry[] {
-  let head = holder + "#";
+  let n = holder.len();
   let out: MovedEntry[] = [];
   for elem in ow_drop_ended_loans(moved, holder) {
-    if (!elem.mname.starts_with(head)) {
+    if (!(elem.mname.len() > n && elem.mname[n] == b'#' && elem.mname.starts_with(holder))) {
       out = out.append(elem);
     }
   }
@@ -37256,7 +37256,7 @@ function ow_scalar_spelling(tn: string): boolean {
       continue;
     }
     if (start >= 0) {
-      let name = slice_unchecked(tn, start, i).to_owned();
+      let name = slice_unchecked(tn, start, i);
       if (!typeinfo.is_scalar_type_name(name) && name != "string" && name != "str" && name != "Option" && name != "Result") {
         return false;
       }

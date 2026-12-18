@@ -15,7 +15,7 @@ pub function is_primitive_type_name(t: string): boolean {
 }
 
 // The name of an integer type, a float type, `boolean` or `char`.
-pub function is_scalar_type_name(t: string): boolean {
+pub function is_scalar_type_name(t: str): boolean {
   let n = t.len();
   if (n < 2 || n > 7) {
     return false;
