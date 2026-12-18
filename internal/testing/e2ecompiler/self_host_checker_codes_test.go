@@ -328,6 +328,9 @@ var exitResolutionCases = []struct {
 // #20672 cases.
 const openBesideBadPrelude = "function empty[T](): T[] { return []; }\nfunction text[M](s: string): Option[M] { return None; }\nfunction first[M](xs: Option[M][]): Option[M] { return xs[0]; }\n"
 
+// arityPrelude holds the functions of the #20678 cases.
+const arityPrelude = "function mk[T](): T { return mk(); }\nfunction id[T](x: T): T { return x; }\nfunction pair[T](x: T, y: T): T { return x; }\nfunction one(a: i32): i32 { return a; }\nstruct P { a: i32 }\nfunction mkp(): P { return P { a: 1 }; }\n"
+
 func TestSelfHostCheckerCodesX86_64(t *testing.T) {
 	checkerBin, runner, dir := buildCheckerCodesBin(t)
 	const loopPayloadPrefix = `struct Box { data: u8[] }
@@ -1037,6 +1040,18 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"literal-before-open-argument-element", openBesideBadPrelude + "function main(): i32 { let y = first([Some(1), text(\"c\")]); return 0; }\n", []string{"E040"}},
 		{"two-literals-beside-open-argument-element", openBesideBadPrelude + "function main(): i32 { let y = first([text(\"c\"), Some(1), Some(2)]); return 0; }\n", []string{"E040"}},
 		{"open-argument-element-stays-the-anchor-past-a-literal", openBesideBadPrelude + "function main(): i32 { let y = first([text(\"c\"), Some(1), 5]); return 0; }\n", []string{"E034", "E040"}},
+		{"call-of-a-literal-does-not-settle-an-open-element", arityPrelude + "function main(): i32 { let a = [mk(), id(1)]; return 0; }\n", []string{"E040"}},
+		{"call-of-a-literal-local-does-not-settle-an-open-element", arityPrelude + "function main(): i32 { let n = 1; let a = [id(n), mk()]; return 0; }\n", []string{"E040"}},
+		{"call-of-a-literal-array-does-not-settle-an-open-element", arityPrelude + "function fst[T](xs: T[]): T { return xs[0]; }\nfunction main(): i32 { let a = [mk(), fst([1, 2])]; let b = [mk(), id(id(1))]; return 0; }\n", []string{"E040"}},
+		{"call-of-a-typed-local-settles-an-open-element", arityPrelude + "function main(): i32 { let u: u8 = 1; let a = [mk(), id(u)]; let b: boolean = a; return 0; }\n", []string{"E003"}},
+		{"destination-settles-an-open-element-beside-a-call-of-a-literal", arityPrelude + "function main(): i32 { let a: u8[] = [mk(), id(1)]; return 0; }\n", nil},
+		{"wrong-arity-call-keeps-its-result-type", arityPrelude + "function main(): i32 { let x: boolean = one(1, 2); let y: boolean = one(); return 0; }\n", []string{"E003", "E004"}},
+		{"wrong-arity-call-settles-an-open-element", arityPrelude + "function main(): i32 { let a = [mk(), one(1, 2)]; return 0; }\n", []string{"E004"}},
+		{"wrong-arity-call-field-has-a-type", arityPrelude + "function main(): i32 { let y = mkp(1).a; let x: boolean = y; return 0; }\n", []string{"E003", "E004"}},
+		{"wrong-arity-generic-call-binds-from-its-arguments", arityPrelude + "function main(): i32 { let x: boolean = pair(1); let y: boolean = id(1, 2); return 0; }\n", []string{"E003", "E004"}},
+		{"wrong-arity-generic-call-with-no-binding-has-no-type", arityPrelude + "function main(): i32 { let x: boolean = id(); return 0; }\n", []string{"E004"}},
+		{"wrong-arity-call-of-a-literal-does-not-settle-an-open-element", arityPrelude + "function main(): i32 { let a = [mk(), id(1, 2)]; return 0; }\n", []string{"E004", "E040"}},
+		{"wrong-arity-call-is-an-operand", arityPrelude + "function main(): i32 { let y = one(1, 2) + 1.5; return 0; }\n", []string{"E004", "E009"}},
 		{"open-argument-element-takes-the-anchor-from-a-literal", openBesideBadPrelude + "function main(): i32 { let y = first([Some(1), text(\"c\"), 5]); return 0; }\n", []string{"E034", "E040"}},
 		{"literal-does-not-settle-open-let-element", openBesideBadPrelude + "function main(): i32 { let a = [text(\"c\"), Some(1)]; return 0; }\n", []string{"E040"}},
 		{"literal-does-not-settle-open-if-branch", openBesideBadPrelude + "function main(): i32 { let a = if (true) { Some(1) } else { text(\"c\") }; return 0; }\n", []string{"E040"}},

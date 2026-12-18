@@ -5990,7 +5990,8 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // untyped_number_value is true when no type fixes a number part of the value
 // e. Such a value is a number literal tree, which literal locals can be part
 // of. It is also a tuple, array, variant or struct literal that holds one at
-// a type parameter of its type, as `Some(1)` (#20659).
+// a type parameter of its type, as `Some(1)` (#20659), and a generic call
+// whose result type parameter only such values bind, as `id(1)`.
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   if (numeric_literal_kind(e) != 0 || unsettled_tree(e, s.lit_locals)) {
     return true;
@@ -6008,7 +6009,7 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = e {
     if (!lit_variant_ctor(c, s)) {
-      return false;
+      return untyped_number_call(c, s);
     }
     let vname = ctor_variant_name(c);
     let owner = scope_variant_owner(vname, s);
@@ -6042,6 +6043,33 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
     }
   }
   return false;
+}
+
+// untyped_number_call is true when c is a generic call that returns its type
+// parameter and each argument at a parameter that names that type parameter
+// is an untyped_number_value, as `id(1)` and `fst([1, 2])`.
+function untyped_number_call(c: ast.ExprCall, s: Scope): boolean {
+  if (c.type_args.len() > 0) {
+    return false;
+  }
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let tp = sig.ret_type_name;
+  if (!util.has_str(sig.all_type_params, tp)) {
+    return false;
+  }
+  let found = false;
+  for k in 0..sig.param_type_names.len().min(v.args.len()) {
+    if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      if (!untyped_number_value(v.args[k], s)) {
+        return false;
+      }
+      found = true;
+    }
+  }
+  return found;
 }
 
 function any_untyped_number_value(es: ast.Expr[], s: Scope): boolean {
@@ -6156,7 +6184,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
           if (ah.ret.len() == 0) {
             if let ast.ExprIdent(aoid) = fa.obj {
               if let Some(asig) = s.lookup_assoc_sig(aoid.name, fa.field) {
-                return sig_call_type(asig, fa.field, c, dest, s);
+                return sig_call_type(asig, c, dest, s);
               }
             }
           }
@@ -6366,13 +6394,10 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   if (at < 0) {
     return undeclared_call_type(name, s, c.args);
   }
-  return sig_call_type(s.sigs.sigs[at], name, c, dest, s);
+  return sig_call_type(s.sigs.sigs[at], c, dest, s);
 }
 
-function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (c.args.len() != sig.param_types.len()) {
-    return t_unknown("arity mismatch calling `" + name + "`");
-  }
+function sig_call_type(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let (fnames, ftypes) = float_dest_bindings(sig, c, dest, s);
   if (fnames.len() > 0) {
     let (cn, ct) = call_type_bindings(sig, c, s);
