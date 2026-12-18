@@ -18147,6 +18147,7 @@ func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 }
 
 func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type {
+	es = c.readSources(es)
 	switch tt := t.(type) {
 	case ast.NumberType:
 		if !tt.Polymorphic {

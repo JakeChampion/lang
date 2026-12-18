@@ -20555,10 +20555,11 @@ function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, as
   return (false, e, want);
 }
 
-// lit_read_settles is true when the read e of a composite literal takes the
-// number type want, because the literal settles to the matching composite type.
+// lit_read_settles is true when the read e of a composite literal takes
+// want, because the literal settles to the matching composite type. Want is a
+// number type, or a composite type when e yields composite literals.
 function lit_read_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
-  if (!is_integer(want) && !is_float(want)) {
+  if (!is_integer(want) && !is_float(want) && lit_composite_read_parts(e).len() == 0) {
     return false;
   }
   return lit_read_composite(e, want, s);
@@ -50414,6 +50415,18 @@ function lit_width_intern(types: typeinfo.Type[], w: typeinfo.Type): (typeinfo.T
   return (types.append(w), types.len());
 }
 
+// lit_open_as_float makes each open group of ids a group of float literals.
+function lit_open_as_float(st: LitInfer, ids: i32[]): LitInfer {
+  let out = st;
+  for k in ids {
+    let r = lit_find(out, k);
+    if (out.width[r] == LIT_OPEN_WIDTH) {
+      out = LitInfer { ...out, width: out.width.with(r, LIT_FLOAT_LITERAL_WIDTH) };
+    }
+  }
+  return out;
+}
+
 function lit_fix(st: LitInfer, ids: i32[], w: typeinfo.Type): LitInfer {
   let integer = is_integer(w);
   if (!integer && !is_float(w)) {
@@ -52773,6 +52786,10 @@ function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Typ
       }
       let (lids, next) = lit_part_literal_ids(c, sig, k, tp, s, out);
       if (lids.len() > 0) {
+        // An integer literal part takes a float, as a whole literal argument does.
+        if (is_float(w)) {
+          next = lit_open_as_float(next, lids);
+        }
         out = lit_fix(next, lids, w);
       }
       out = lit_part_demand(c, sig, k, tp, w, s, out);
@@ -54413,6 +54430,9 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
 // lit_composite_local_of is lit_composite_local, where vt, vst and branches
 // are the result of lit_value_composite for e.
 function lit_composite_local_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (lit_composite_read_parts(e).len() > 0) {
+    return lit_composite_local(e, s, st);
+  }
   let (t, next, found) = lit_composite_part_of(e, vt, vst, branches, s, st);
   if (holds_open_marker(t)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
@@ -56078,7 +56098,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
           return (s.bind(v.name, marked), open_state);
         }
-        if (!open_composite && !open_join && (lit_composite(v.init) || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s))) {
+        if (!open_composite && !open_join && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s))) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
@@ -57430,6 +57450,11 @@ function widened_array_tag(ea: ast.ExprArray, s: Scope): string {
 function lit_holds_int_literal(e: ast.Expr): boolean {
   if (int_literal_tree(e) || float_literal_tree(e) || lit_read_tree(e)) {
     return true;
+  }
+  for part in lit_composite_read_parts(e) {
+    if (lit_holds_int_literal(part)) {
+      return true;
+    }
   }
   if let ast.ExprArray(ea) = e {
     return lit_holds_any(ea.elements);

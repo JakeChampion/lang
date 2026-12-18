@@ -12,6 +12,14 @@ import (
 // array literal, or a field of a tuple literal or of a generic struct literal.
 // A part that is not an unsettled number literal leaves the read as it is.
 func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
+	if parts := c.litCompositeReadParts(e); len(parts) > 0 && isCompositeType(want) {
+		for _, p := range parts {
+			c.settleNumeric(p, want)
+		}
+		c.retypeLitStructs(e)
+		c.noteSettledRead(e, want)
+		return
+	}
 	if !settledNumeric(want) {
 		return
 	}
@@ -28,10 +36,56 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 		c.settleNumeric(p, want)
 	}
 	c.retypeLitStructs(e)
+	c.noteSettledRead(e, want)
+}
+
+func (c *checker) noteSettledRead(e ast.Expr, want ast.Type) {
 	if c.settledReads == nil {
 		c.settledReads = make(map[ast.Expr]ast.Type)
 	}
 	c.settledReads[e] = want
+}
+
+// litCompositeReadParts gives the composite literals that the read e of a
+// composite literal can yield, such as `[1, 2]` for `[[1, 2]][0]`. It is
+// empty when a part is not a composite literal.
+func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
+	parts := c.litReadParts(e)
+	for _, p := range parts {
+		switch x := p.(type) {
+		case *ast.ArrayLit, *ast.TupleLit:
+		case *ast.StructLit:
+			if x.Base != nil {
+				return nil
+			}
+		default:
+			return nil
+		}
+	}
+	return parts
+}
+
+// readSources gives es with each read of a composite literal that yields
+// composite literals in place of those literals.
+func (c *checker) readSources(es []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for i, e := range es {
+		parts := c.litCompositeReadParts(e)
+		if len(parts) == 0 {
+			if out != nil {
+				out = append(out, e)
+			}
+			continue
+		}
+		if out == nil {
+			out = append([]ast.Expr(nil), es[:i]...)
+		}
+		out = append(out, parts...)
+	}
+	if out == nil {
+		return es
+	}
+	return out
 }
 
 // openLitRead reports whether e reads an integer literal out of a composite

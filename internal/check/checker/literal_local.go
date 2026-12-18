@@ -1826,6 +1826,13 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(x.Base, path, visit)
 		}
 		return
+	case *ast.Index, *ast.FieldAccess:
+		if parts := c.litCompositeReadParts(e); len(parts) > 0 {
+			for _, part := range parts {
+				c.walkLitInitParts(part, path, visit)
+			}
+			return
+		}
 	case *ast.Call:
 		if construction, ok := c.info.EnumConstructions[x]; ok {
 			c.walkLitPayloadParts(x, construction, path, visit)

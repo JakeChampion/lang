@@ -86,3 +86,36 @@ func TestGenericCallOfALiteralReadTakesTheDestination(t *testing.T) {
 		})
 	}
 }
+
+// An integer literal part of a generic argument takes a float destination,
+// and a read that yields a composite literal takes the destination of its
+// local or its call.
+func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n" +
+		"struct B[T] { v: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array part read at f32", "let v: f32 = fst([[1, 2]][0]);", ""},
+		{"tuple part read at f32", "let v: f32 = fst(([1, 2], 3).0);", ""},
+		{"struct field part at usize", "let v: usize = fst(B { v: [5, 3] }.v);", ""},
+		{"typed array read", "let p: usize[] = [[4, 1]][0];", ""},
+		{"typed tuple read", "let p: (usize, i32) = [(4, 1)][0];", ""},
+		{"typed struct read", "let p: B[usize] = [B { v: 4 }][0];", ""},
+		{"tuple read local", "let p = [(4, 1)][0]; let q: u8 = p.1; let r: usize = p.0;", ""},
+		{"struct read local", "let p = [B { v: 4 }][0]; let q: usize = p.v;", ""},
+		{"struct read local of a call", "let p = id([B { v: 4 }][0]); let q: usize = p.v;", ""},
+		{"read local fixed twice", "let p = [(4, 1)][0]; let q: i64 = p.0; let r: usize = p.0;", "E003"},
+		{"wide read local", "let p = [(4000000000, 1)][0]; let q: i64 = p.0;", ""},
+		{"wide read local at u64", "let p = [B { v: 4000000000 }, B { v: 1 }][1]; let q: u64 = p.v;", "E003"},
+		{"part out of range", "let p: u8[] = [[4, 300]][0];", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
