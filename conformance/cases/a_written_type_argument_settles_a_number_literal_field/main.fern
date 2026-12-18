@@ -1,0 +1,27 @@
+struct Box[T] {
+  v: T,
+}
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+function wrap[T](t: T): Box[T] {
+  return Box[T] { v: t };
+}
+
+function main(): void {
+  let f = Box[f64] { v: 2 };
+  print(f.v / 4.0);
+  let g = Box[f32] { v: 3 };
+  print(g.v / 2.0);
+  let n = Box[u8] { v: 250 };
+  print(n.v + 10);
+  let p = Pair[i32, f64] { a: 7, b: 1 };
+  print(p.b / 4.0 + p.a as f64);
+  let q = Box[f64] { ...f, v: 5 };
+  print(q.v / 2.0);
+  let w = wrap(Box[f64] { v: 6 });
+  print(w.v.v / 4.0);
+}
