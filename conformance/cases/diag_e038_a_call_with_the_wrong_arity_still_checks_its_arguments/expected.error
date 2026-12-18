@@ -1,0 +1,13 @@
+main.fern:27:14: error[E004]: function "one" takes 1 argument but was given 2
+main.fern:27:15: error[E038]: argument 1 to "one": expected i32, got boolean
+main.fern:28:14: error[E004]: function "idg" takes 1 argument but was given 0
+main.fern:28:14: error[E040]: could not infer type parameter T for idg — supply it explicitly at the call site (e.g. idg[i32](...)) or annotate the binding
+main.fern:29:18: error[E004]: function "idg" takes 1 argument but was given 0
+main.fern:31:16: error[E004]: method "get" takes 1 argument but was given 2
+main.fern:31:17: error[E038]: argument 1 to "get": expected i32, got boolean
+main.fern:32:16: error[E004]: method "gen" takes 1 argument but was given 0
+main.fern:32:16: error[E040]: could not infer type parameter T for Pt.gen — supply it explicitly at the call site (e.g. .gen[i32](...)) or annotate the binding
+main.fern:34:12: error[E004]: function "f" takes 1 argument but was given 2
+main.fern:34:13: error[E038]: argument 1 to "f": expected i32, got boolean
+main.fern:36:16: error[E004]: method "get" takes 1 argument but was given 2
+main.fern:36:17: error[E038]: argument 1 to "get": expected i32, got boolean

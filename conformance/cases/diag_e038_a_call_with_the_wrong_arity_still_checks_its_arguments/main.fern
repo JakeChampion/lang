@@ -1,0 +1,37 @@
+// A call with the wrong number of arguments has an E004. Each argument that
+// has a parameter is still checked, and a type parameter that no argument
+// gives still has an E040.
+import "core/map";
+
+struct Pt {
+  x: i32,
+}
+
+function (p: Pt) get(k: i32): i32 {
+  return p.x + k;
+}
+
+function (p: Pt) gen[T](x: T): T {
+  return x;
+}
+
+function one(a: i32): i32 {
+  return a;
+}
+
+function idg[T](x: T): T {
+  return x;
+}
+
+function main(): void {
+  let a = one(true, 2);
+  let b = idg();
+  let c: u8 = idg();
+  let p = Pt { x: 1 };
+  let d = p.get(true, 2);
+  let e = p.gen();
+  let f = (x: i32): i32 => x;
+  let g = f(true, 2);
+  let m = Map { 1: 2 };
+  let h = m.get(true, 2);
+}
