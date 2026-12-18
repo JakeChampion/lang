@@ -357,9 +357,10 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
 // FERN_RC_CERTIFY=mutate: three mutants of a function the certifier passes.
 // The first loses its middle release, the second its middle retain, and the
 // third does its middle release twice. A retain or a release of a literal is
-// not a candidate. A mutant is refuted when the certifier has a finding on it,
-// weakened when it leaves more values unproved or cannot decide it, and missed
-// when it passes as the function did.
+// not a candidate. A release on a path to exit is not a candidate to delete. A
+// mutant is refuted when the certifier has a finding on it, weakened when it
+// leaves more values unproved or cannot decide it, and missed when it passes
+// as the function did.
 function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccertify.Report): void {
   let outcomes: string[] = [];
   for kind in 0..3 {
@@ -389,12 +390,14 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
     want = rcsigs.effect_retain();
   }
   let lits = literal_values(f);
+  let dies = only_to_exit(f);
   let at_block: i32[] = [];
   let at_inst: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
+    let kept = kind != 0 || !dies[bi];
     for ii in 0..insts.len() {
-      if (counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0])) {
+      if (kept && counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0])) {
         at_block = at_block.append(bi);
         at_inst = at_inst.append(ii);
       }
@@ -420,6 +423,48 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
     }
   }
   return ssa.SFunc { ...f, blocks: f.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) };
+}
+
+// The blocks from which each path calls exit with no loop on the way. The
+// certifier ends every obligation at exit, so a release deleted in one changes
+// no run. A loop can run on, so a release in one stays a candidate.
+function only_to_exit(f: ssa.SFunc): boolean[] {
+  let pos = ssa.block_positions(f);
+  let dies: boolean[] = [];
+  for b in f.blocks {
+    dies = dies.append(calls_exit(b));
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for bi in 0..f.blocks.len() {
+      let t = f.blocks[bi].term;
+      if (!dies[bi] && ssa.edge_count(t) > 0 && all_die(t, pos, dies)) {
+        dies = dies.with(bi, true);
+        changed = true;
+      }
+    }
+  }
+  return dies;
+}
+
+function all_die(t: ssa.STerm, pos: i32[], dies: boolean[]): boolean {
+  for e in 0..ssa.edge_count(t) {
+    let at = ssa.block_index(pos, ssa.successor_id(t, e));
+    if (at < 0 || !dies[at]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function calls_exit(b: ssa.SBlock): boolean {
+  for ins in b.insts {
+    if (ins.kind_tag == ssa.RT_CALL && ins.str == "exit") {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The string and aggregate literals of f, and the phis of only them. A retain

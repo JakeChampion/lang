@@ -1,0 +1,82 @@
+// A method chain on an open generic call takes part in a join as the call
+// itself does (#20406). A typed sibling settles it, in place or named. A
+// chain that its own argument settles is a typed value.
+struct El[M] {
+  tap: Option[M],
+}
+
+enum Msg {
+  A,
+  B,
+}
+
+function space[M](): El[M] {
+  return El { tap: None };
+}
+
+function text[M](s: string): El[M] {
+  return El { tap: None };
+}
+
+function mine(n: i32): El[i32] {
+  return El { tap: Some(n) };
+}
+
+function icon(m: Msg): El[Msg] {
+  return El { tap: Some(m) };
+}
+
+function (e: El[M]) on_tap(m: M): El[M] {
+  return El { tap: Some(m) };
+}
+
+function (e: El[M]) wide(): El[M] {
+  return e;
+}
+
+function row[M](xs: El[M][]): El[M] {
+  return xs[xs.len() - 1];
+}
+
+function first[M](kids: M[]): M {
+  return kids[0];
+}
+
+function taps(xs: El[i32][]): i32 {
+  let n = 0;
+  for x in xs {
+    if let Some(v) = x.tap {
+      n = n + v;
+    }
+  }
+  return n;
+}
+
+function msg(e: El[Msg]): string {
+  return match (e.tap) {
+    Some(Msg.A) => "A",
+    Some(Msg.B) => "B",
+    None => "none",
+  };
+}
+
+function main(): void {
+  let in_place = [mine(4), text("b").wide()];
+  print(taps(in_place));
+  let named = text("b").wide();
+  let beside = [mine(5), named];
+  print(taps(beside));
+  let held = text("c").wide().wide();
+  print(taps([held, mine(6)]));
+  print(taps([row([mine(7), text("d").wide()])]));
+  let r = text("e").wide();
+  print(taps([row([mine(8), r])]));
+  print(taps([first([mine(9), text("f").wide()])]));
+  print(taps([first([mine(10), text("g")])]));
+  print(msg(row([space(), text("h").on_tap(Msg.B)])));
+  let tapped = [space(), text("i").on_tap(Msg.A)];
+  print(msg(tapped[1]));
+  let alone = text("j").on_tap(Msg.B);
+  print(msg(alone));
+  print(msg(row([text("k").wide(), icon(Msg.A)])));
+}

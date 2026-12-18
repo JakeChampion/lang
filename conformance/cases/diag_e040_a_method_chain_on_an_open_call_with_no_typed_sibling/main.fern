@@ -1,0 +1,22 @@
+// A method chain on an open generic call needs a typed sibling in a join, as
+// the call itself does. A literal or another open chain does not settle it
+// (#20406).
+struct El[M] {
+  tap: Option[M],
+}
+
+function text[M](s: string): El[M] {
+  return El { tap: None };
+}
+
+function (e: El[M]) wide(): El[M] {
+  return e;
+}
+
+function main(): void {
+  let alone = text("a").wide();
+  let both = [text("b").wide(), text("c").wide()];
+  let named = text("d").wide();
+  let beside = [5, named];
+  print(both.len() + beside.len());
+}
