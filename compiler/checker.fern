@@ -52209,12 +52209,12 @@ function any_open_call_value(es: ast.Expr[], s: Scope): boolean {
   return false;
 }
 
-// open_values tells if a value of es leaves a type parameter open, and if each
-// such value is a direct open call.
+// open_values tells if a value of es, or a part of a composite literal in it,
+// leaves a type parameter open, and if each such value is a direct open call.
 function open_values(es: ast.Expr[], s: Scope): (boolean, boolean) {
   let open = false;
   for e in es {
-    if (open_call_type(e, s).1 || holds_open_element(e, s)) {
+    if (open_call_type(e, s).1 || holds_open_element(e, s) || holds_open_value(e, s)) {
       if (!direct_open_call(e, s)) {
         return (true, false);
       }
