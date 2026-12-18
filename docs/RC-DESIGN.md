@@ -446,6 +446,25 @@ reads (`units_of`):
   parameter around a cycle of calls. The rows are a greatest fixpoint over
   the module: each flag starts set, and a pass clears it. Pinned by
   `TestSelfHostUniqueLoop` and `TestSelfHostSetArgs`.
+- **Lent results** (`lend_rows`, `ssasem.Lenders`, `Plan.lent`): a function
+  lends its result when each value that it returns is a part of one borrowed
+  parameter, a constant, or a lent result. Such a function returns the part
+  with no count. The rows are a least fixpoint over the module. Only a
+  function that direct calls in the module reach can lend
+  (`semlower.lend_open`). A result that sempair or semscalarreturn splits is
+  always counted (`splits_result`). Each row also records the slots of the
+  parameter that the result can be a part of (`Lenders.slots`).
+- **Lent results in the caller**: the result of a call to a lender is a part
+  of the argument (`ssasem.with_lent_parents`). Thus the plan keeps the
+  argument while the frame reads the result. The plan holds the result where
+  it leaves the frame. It also holds the result where the argument dies and
+  the frame consumes a part of the argument. A lent result does not stop a
+  take of a slot of the argument. The plan holds the result at the take when
+  the result can be a part of that slot (`hold_lent_parts`). A lender whose plan holds a unit
+  in its result is closed, and the rows are made again (`lends_unowned`). The
+  ABI marks the result as not counted (`physicalbody.Metadata.lent`), and the
+  certifier reads that mark. `FERN_DEBUG_NO_LEND=1` turns this off. Pinned
+  by `TestSelfHostLentReturns`.
 - **Grow rows and brackets** (`grow_rows`, `grow_table`, `Plan.grows`): per
   callee, the borrowed parameter positions whose buffer the callee may grow or
   write in place; a caller that hands such a buffer on while it still reads it
