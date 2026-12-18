@@ -14253,6 +14253,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		floatDest, toFloat := elemExpected.(ast.FloatType)
 		toFloat = toFloat && !floatDest.Polymorphic
 		var prefix litPrefixScan
+		var litLead ast.Type
 		for i, el := range n.Elems[1:] {
 			t := c.wideLiteralElem(checkElem(el), elemT, el)
 			elemTypes = append(elemTypes, t)
@@ -14273,6 +14274,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if ast.Equal(t, elemT) {
 				// A typed value settles the literal parts before it.
 				if holdsPolymorphicNumeric(elemT) {
+					litLead = elemT
 					elemT = unifyIfArms(elemT, t)
 				}
 				continue
@@ -14309,7 +14311,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !c.settleJoin(joined, n.Elems, elemT) {
 			return nil
 		}
-		if elemT == nil || invalid && elemExpected != nil && c.elemSettleable(elemT, elemExpected) {
+		// Where the literals before the typed value could take the expected
+		// type, the bad element has the only diagnostic.
+		settleable := c.elemSettleable(elemT, elemExpected) || litLead != nil && c.elemSettleable(litLead, elemExpected)
+		if elemT == nil || invalid && elemExpected != nil && settleable {
 			return nil
 		}
 		if toFloat {

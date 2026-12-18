@@ -209,6 +209,20 @@ func TestArrayLiteralWideIntegerLiteralWidensTheValueBesideIt(t *testing.T) {
 	}
 }
 
+// A bad element after a typed value that settled the literals before it has
+// the only diagnostic. The array adds no E003 at its destination (#20592).
+func TestBadElementAfterASettledLiteralHasTheOnlyDiagnostic(t *testing.T) {
+	for _, body := range []string{
+		"let a: f64[] = [5, x, s];",
+		"let a: u8[] = [5, x, s];",
+	} {
+		err := checkSource(t, "function f(x: i32, s: string): void { "+body+" }\nfunction main(): i32 { return 0; }\n")
+		if err == nil || !strings.Contains(err.Error(), "array element: expected i32, got string") || strings.Contains(err.Error(), `variable "a"`) {
+			t.Errorf("%s: want only the E034 of the element, got: %v", body, err)
+		}
+	}
+}
+
 // A typed destination of a nested part of a literal local gives that part
 // its type. A tuple literal in an array literal takes a typed destination.
 func TestLiteralCompositeTakesTheTypeOfANestedPart(t *testing.T) {
