@@ -586,7 +586,7 @@ function short_pipe(e: ast.Expr): ast.Expr {
     if (b.op == "|>") {
       if let ast.ExprCall(c) = b.right {
         if (c.args.len() == 0 && c.type_args.len() == 0) {
-          return ast.ExprBinary(ast.ExprBinary { ...b, right: c.callee });
+          return ast.binary(b.op, b.left, c.callee, b.line, b.col, b.ty);
         }
       }
     }
