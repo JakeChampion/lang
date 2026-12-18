@@ -276,7 +276,7 @@ function main(): i32 {
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < 500) {
-        let sfx: string = "s";
+        let sfx: string = (i % 10).to_string();
         match (mk(i, sfx)) {
             Some(it) => { acc = acc + it.v + it.name.len(); },
             None => {},
@@ -293,7 +293,7 @@ function main(): i32 {
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < 500) {
-        let stem: string = "tag";
+        let stem: string = "ta" + (i % 10).to_string();
         let o: Outer = Outer { inner: Inner { data: [1, 2, 3], tag: stem + "-of-this-inner" }, id: i };
         acc = acc + o.inner.data.len() + o.inner.tag.len();
         i = i + 1;
