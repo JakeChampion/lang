@@ -323,6 +323,7 @@ pub function folded_concats(f: Func): ConcatFold {
   }
   let defs = ssa.inst_defs(f.graph);
   let blocks = f.graph.blocks;
+  let folded = false;
   let changed = true;
   while (changed) {
     changed = false;
@@ -341,8 +342,12 @@ pub function folded_concats(f: Func): ConcatFold {
       if (edited) {
         blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
         changed = true;
+        folded = true;
       }
     }
+  }
+  if (!folded) {
+    return ConcatFold { f: f, changed: false };
   }
   return ConcatFold { f: Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: true };
 }
