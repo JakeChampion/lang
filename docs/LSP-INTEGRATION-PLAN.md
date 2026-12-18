@@ -33,9 +33,8 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
 - **Formatting is `-fmt`'s** (`format_text`: a `.fern.md` document's chunk
   bodies, or the whole source). A `.fern` document that does not parse gets
   no edit; its published diagnostics carry the parse errors `-fmt` reports.
-  The server refuses an edit under `-fmt -w`'s rule, `fmt_output_is_readable`:
-  no edit when the formatted text would not parse, would not come back through
-  the formatter as itself, or loses a comment or a declaration of the source.
+  The server gives no edit when the check of `-fmt` finds a difference
+  (`fmt_difference`, `docs/FMT-CHECK.md`).
 - **Hover and go-to-definition** (`compiler/lspquery.fern`) answer from what
   the document's last check loaded, kept on the server: the bundle and each
   module's text. The first request after a check builds the checker's view of
