@@ -1,0 +1,33 @@
+// The elements of an array literal of enum values join as the branches of a
+// value `if` do. An argument that one element leaves open takes the argument
+// of the other elements, in any order. The literal parts settle at their
+// first use.
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function (o: Two[A, B]) right(d: B): B {
+  return match (o) {
+    Two.Has(_, y) => y,
+    Two.Nil => d,
+  };
+}
+
+function main(): void {
+  let d = [Two.Has(Some(4), 3), Two.Has(None, 2)];
+  let e: u8 = d[1].right(0);
+  print(e);
+  let f = [Two.Has(Some(4), 250), Two.Nil];
+  let g: u8 = f[0].right(0);
+  print(g);
+  let h = [Two.Nil, Two.Has(None, 5), Two.Has(Some(1), 6)];
+  let k: u16 = h[2].right(0);
+  print(k);
+  let b = [Some(Some(4)), Some(None)];
+  match (b[0]) {
+    Some(Some(x)) => {
+      print(x + 1);
+    },
+    _ => {
+      print("none");
+    }
+  }
+}

@@ -361,3 +361,41 @@ func TestMatchOnAPartOfALiteralLocalFollowsItsUseInRecheck(t *testing.T) {
 		})
 	}
 }
+
+// A generic call takes the type argument that a literal part of an argument
+// local gets from a later use, as a method call on the local does (#20483).
+func TestGenericCallFollowsTheLiteralPartOfItsArgumentInRecheck(t *testing.T) {
+	const pre = "struct Pair[A, B] { a: Option[A], b: B }\n" +
+		"struct Bx[T] { v: T }\n" +
+		"function (p: Pair[A, B]) first(d: A): A { return match (p.a) { Some(x) => x, None => d }; }\n" +
+		"function keep[A, B](p: Pair[A, B], d: A): A { return match (p.a) { Some(x) => x, None => d }; }\n" +
+		"function getb[A, B](p: Pair[A, B], d: A): B { return p.b; }\n" +
+		"function kb[T](b: Bx[T]): T { return b.v; }\n" +
+		"function kt[A, B](t: (A, B), d: A): A { return d; }\n"
+	for _, tc := range []struct{ name, body string }{
+		{"open struct local", `let p = Pair { a: None, b: 2 }; print(keep(p, "s")); let q: u8 = p.b; print(q);`},
+		{"typed open part", `let n: i64 = 4; let p = Pair { a: Some(n), b: 2 }; print(keep(p, 9)); let q: u8 = p.b; print(q);`},
+		{"result of the literal part", `let p = Pair { a: None, b: 2 }; let r = getb(p, "s"); let q: u8 = p.b; print(q); print(r);`},
+		{"two calls", `let p = Pair { a: None, b: 2 }; print(keep(p, "s")); print(keep(p, "t")); let q: u8 = p.b; print(q);`},
+		{"method call first", `let p = Pair { a: None, b: 2 }; print(p.first("s")); print(keep(p, "t")); let q: u8 = p.b; print(q);`},
+		{"struct literal local", `let b = Bx { v: 2 }; print(kb(b)); let q: u8 = b.v; print(q);`},
+		{"tuple local", `let t = ("s", 2); print(kt(t, "x")); let q: u8 = t.1; print(q);`},
+		{"float part", `let p = Pair { a: None, b: 2.5 }; print(keep(p, "s")); let q: f32 = p.b; print(q);`},
+		{"float part of a printed call", `let b = Bx { v: 2.5 }; print(kb(b)); let q: f32 = b.v; print(q);`},
+		{"float part of a tuple", `let t = ("s", 2.5); print(kt(t, "x")); let q: f32 = t.1; print(q);`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := parser.Parse(pre + "function main(): void { " + tc.body + " }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := checker.Check(prog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := monomorph.Run(prog, info); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

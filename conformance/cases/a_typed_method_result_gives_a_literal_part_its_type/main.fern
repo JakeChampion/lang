@@ -1,0 +1,20 @@
+// The destination of a method call result gives the literal part of an open
+// struct local its type. A literal argument does not give the part a type.
+
+struct Pair[A, B] { a: Option[A], b: B }
+
+function (p: Pair[A, B]) first(d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function (p: Pair[A, B]) second(d: B): B {
+  return p.b;
+}
+
+function main(): i32 {
+  let p = Pair { a: None, b: 2 };
+  let q: u8 = p.second(0);
+  print(p.first("s"));
+  print(q + 250);
+  return 0;
+}

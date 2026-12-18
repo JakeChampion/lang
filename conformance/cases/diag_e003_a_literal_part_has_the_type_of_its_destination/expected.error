@@ -1,0 +1,6 @@
+main.fern:14:3: error[E002]: return value: expected Two[i64, u8], got Two[string, u8]
+main.fern:20:5: error[E003]: variable "o": expected Two[i64, u8], got Two[string, u8]
+main.fern:21:23: error[E038]: argument 1 to "take": expected Two[i64, u8], got Two[boolean, u8]
+main.fern:22:3: error[E003]: variable "p": expected (string, u8), got (i32, u8)
+main.fern:23:3: error[E003]: variable "q": expected Result[(string, u8), string], got Result[(i32, u8), string]
+main.fern:24:3: error[E003]: variable "r": expected ((string, u8), i64), got ((i32, u8), i64)

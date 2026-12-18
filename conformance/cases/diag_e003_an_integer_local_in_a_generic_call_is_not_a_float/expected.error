@@ -1,0 +1,2 @@
+main.fern:9:5: error[E003]: variable "x": expected f64[], got i32[]
+main.fern:11:5: error[E003]: variable "t": expected (f64, i32), got (i32, i32)

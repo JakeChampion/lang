@@ -1,0 +1,1 @@
+main.fern:7:11: error[E040]: could not infer type parameter T for struct B — supply it explicitly at the construction site (e.g. B[i32] { ... }) or annotate the binding (e.g. let x: B[i32] = ...)

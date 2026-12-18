@@ -1,0 +1,45 @@
+import "core/map";
+
+function main(): void {
+  let a: Map[u16, string] = map_new(8);
+  a = a.insert(300, "a");
+  a = a.insert(65535, "b");
+  let ak: u16[] = a.keys();
+  print(ak[0] as i32 + ak[1] as i32);
+  let b: Map[i16, i16] = map_new(8);
+  b = b.insert(-5, -32768);
+  b = b.insert(7, 32767);
+  let bk: i16[] = b.keys();
+  let bv: i16[] = b.values();
+  print(bk[0] + bk[1]);
+  print(bv[0] as i32 + bv[1] as i32);
+  let c: Map[string, u16] = map_new(8);
+  c = c.insert("x", 40000);
+  let cv: u16[] = c.values();
+  print(cv[0]);
+  let total = 0;
+  for (k, v) in b {
+    total = total + k as i32 + v as i32;
+  }
+  print(total);
+  let d: Map[u32, u8] = map_new(8);
+  d = d.insert(4000000000, 255);
+  print(d.keys()[0]);
+  print(d.values()[0]);
+  let e: Map[i64, u64] = map_new(8);
+  e = e.insert(-9000000000, 18000000000000000000);
+  print(e.keys()[0]);
+  print(e.values()[0]);
+  let f: Map[usize, f32] = map_new(8);
+  f = f.insert(12, 1.5);
+  print(f.keys()[0]);
+  print(f.values()[0]);
+  let g: Map[char, f64] = map_new(8);
+  g = g.insert('z', 2.25);
+  print(g.keys()[0]);
+  print(g.values()[0]);
+  let h: Map[boolean, i32] = map_new(8);
+  h = h.insert(true, -3);
+  print(h.keys()[0]);
+  print(h.values()[0]);
+}

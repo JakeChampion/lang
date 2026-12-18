@@ -1,0 +1,260 @@
+struct H { n: i64 }
+
+function main(): i32 {
+  let o0 = None;
+  match (o0) {
+    Some(e) => {
+      let r = e;
+      let w = r;
+    },
+    _ => {
+      print(0);
+    }
+  }
+  let o1 = None;
+  match (o1) {
+    Some(e) => {
+      let q: string = e;
+    },
+    _ => {
+      print(1);
+    }
+  }
+  let o2 = None;
+  match (o2) {
+    Some(e) => {
+      let q: i32 = 0;
+      q = e;
+    },
+    _ => {
+      print(2);
+    }
+  }
+  let o3 = None;
+  match (o3) {
+    Some(e) => {
+      return e;
+    },
+    _ => {
+      print(3);
+    }
+  }
+  let o4 = None;
+  match (o4) {
+    Some(e) => {
+      let r = e - e;
+    },
+    _ => {
+      print(4);
+    }
+  }
+  let o5 = None;
+  match (o5) {
+    Some(e) => {
+      let r = ~e;
+    },
+    _ => {
+      print(5);
+    }
+  }
+  let o6 = None;
+  match (o6) {
+    Some(e) => {
+      let r = -e;
+    },
+    _ => {
+      print(6);
+    }
+  }
+  let o7 = None;
+  match (o7) {
+    Some(e) => {
+      let r = e +| 1;
+    },
+    _ => {
+      print(7);
+    }
+  }
+  let o8 = None;
+  match (o8) {
+    Some(e) => {
+      let r: i64 = e * 2;
+    },
+    _ => {
+      print(8);
+    }
+  }
+  let o9 = None;
+  match (o9) {
+    Some(e) => {
+      let r = e - (e +| e);
+    },
+    _ => {
+      print(9);
+    }
+  }
+  let o10 = None;
+  match (o10) {
+    Some(e) => {
+      if (e) {
+        print(1);
+      }
+    },
+    _ => {
+      print(10);
+    }
+  }
+  let o11 = None;
+  match (o11) {
+    Some(e) => {
+      while (e) {
+        print(2);
+      }
+    },
+    _ => {
+      print(11);
+    }
+  }
+  let o12 = None;
+  match (o12) {
+    Some(e) => {
+      let b = !e && true;
+    },
+    _ => {
+      print(12);
+    }
+  }
+  let o13 = None;
+  match (o13) {
+    Some(e) => {
+      if (e == 1) {
+        print(3);
+      }
+    },
+    _ => {
+      print(13);
+    }
+  }
+  let o14 = None;
+  match (o14) {
+    Some(e) => {
+      let b = e < 1;
+      let c: string = b;
+    },
+    _ => {
+      print(14);
+    }
+  }
+  let o15 = None;
+  match (o15) {
+    Some(e) => {
+      let r = e.n;
+    },
+    _ => {
+      print(15);
+    }
+  }
+  let o16 = None;
+  match (o16) {
+    Some(e) => {
+      let r = e[0];
+    },
+    _ => {
+      print(16);
+    }
+  }
+  let o17 = None;
+  match (o17) {
+    Some(e) => {
+      let r = e as i64;
+    },
+    _ => {
+      print(17);
+    }
+  }
+  let o18 = None;
+  match (o18) {
+    Some(e) => {
+      match (e) {
+        Some(y) => {
+          print(y);
+        },
+        _ => {}
+      }
+    },
+    _ => {
+      print(18);
+    }
+  }
+  let o19 = None;
+  match (o19) {
+    Some(e) => {
+      for z in e {
+        print(z);
+      }
+    },
+    _ => {
+      print(19);
+    }
+  }
+  let o20 = None;
+  match (o20) {
+    Some(e) => {
+      let (a, b) = e;
+    },
+    _ => {
+      print(20);
+    }
+  }
+  let o21 = None;
+  match (o21) {
+    Some(e) => {
+      let H { n } = e;
+    },
+    _ => {
+      print(21);
+    }
+  }
+  let o22 = None;
+  match (o22) {
+    Some(e) => {
+      let r = e.len();
+    },
+    _ => {
+      print(22);
+    }
+  }
+  let o23 = None;
+  match (o23) {
+    Some(e) => {
+      let r = e(1);
+    },
+    _ => {
+      print(23);
+    }
+  }
+  let o24 = None;
+  match (o24) {
+    Some(e) => {
+      let s = "a" + e;
+    },
+    _ => {
+      print(24);
+    }
+  }
+  let o25 = None;
+  match (o25) {
+    Some(e) => {
+      let r = e;
+      r = 5;
+    },
+    _ => {
+      print(25);
+    }
+  }
+  let p = None;
+  let x = match (p) { Some(e) => e - e, _ => 7 };
+  let y = match (p) { Some(e) => -e +| 1, _ => 7 };
+  print(x + y);
+  return 0;
+}

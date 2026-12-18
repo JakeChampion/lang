@@ -1,0 +1,42 @@
+struct Pair[A, B] { a: Option[A], b: B }
+struct Bx[T] { v: T }
+
+function keep[A, B](p: Pair[A, B], d: A): A {
+  return match (p.a) { Some(x) => x, None => d };
+}
+
+function kb[T](b: Bx[T]): T {
+  return b.v;
+}
+
+function kt[A, B](t: (A, B), d: A): A {
+  return d;
+}
+
+function main(): void {
+  let p = Pair { a: None, b: 2 };
+  print(keep(p, "s"));
+  let q: u8 = p.b;
+  print(q);
+
+  let n: i64 = 4;
+  let r = Pair { a: Some(n), b: 200 };
+  print(keep(r, 9));
+  let s: u8 = r.b;
+  print(s + 50);
+
+  let f = Pair { a: None, b: 2.5 };
+  print(keep(f, "t"));
+  let g: f32 = f.b;
+  print(g);
+
+  let b = Bx { v: 1.5 };
+  print(kb(b));
+  let h: f32 = b.v;
+  print(h);
+
+  let t = ("u", 250);
+  print(kt(t, "x"));
+  let k: u8 = t.1;
+  print(k + 5);
+}

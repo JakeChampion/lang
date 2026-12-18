@@ -1,0 +1,5 @@
+pub enum Two[A, B] { Nil, Has(Option[A], B) }
+
+pub function (o: Two[A, B]) right(d: B): B {
+  return match (o) { Two.Has(_, y) => y, Two.Nil => d };
+}

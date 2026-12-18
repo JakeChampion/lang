@@ -1,0 +1,31 @@
+// A Map and a Cell have no fields. A struct pattern of either type that
+// ends in `..` binds no field and matches each value.
+import "core/map";
+
+function size(m: Map[string, i32]): i32 {
+  return match (m) {
+    Map { .. } => m.len(),
+  };
+}
+
+function main(): i32 {
+  let m: Map[string, i32] = map_new(4);
+  m = m.insert("a", 1);
+  print(size(m));
+  let c: Cell[i32] = cell_new(5);
+  match (c) {
+    Cell { .. } => {
+      print(c.get());
+    }
+  }
+  let o: Option[Cell[i32]] = Some(c);
+  match (o) {
+    Some(Cell { .. }) => {
+      print(1);
+    },
+    None => {
+      print(2);
+    }
+  }
+  return 0;
+}

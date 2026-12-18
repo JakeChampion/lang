@@ -1,0 +1,6 @@
+main.fern:7:46: error[E047]: literal 300 does not fit in u8
+main.fern:8:47: error[E047]: literal 256 does not fit in u8
+main.fern:9:52: error[E047]: literal 999 does not fit in u8
+main.fern:10:42: error[E047]: literal 400 does not fit in u8
+main.fern:11:62: error[E047]: literal 500 does not fit in u8
+main.fern:12:32: error[E047]: literal 600 does not fit in u8

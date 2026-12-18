@@ -1,0 +1,2 @@
+main.fern:14:24: error[E047]: literal 300 does not fit in u8
+main.fern:19:5: error[E003]: variable "p": expected Two, got Two[i64, i32]

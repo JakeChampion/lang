@@ -1,0 +1,4 @@
+main.fern:9:4: error[E043]: no method "nosuch" on Map[string, i32] (it has: cleared, contains, contains_value, entries, filter, fold, for_each, get, get_or, get_or_insert, insert, is_empty, iter, keys, len, map_values, merge, remove, update, values)
+main.fern:11:4: error[E043]: no method "nosuch" on Cell[i32] (it has: get, replace, set)
+main.fern:12:10: error[E043]: no method "size" on Map[string, i32] (it has: cleared, contains, contains_value, entries, filter, fold, for_each, get, get_or, get_or_insert, insert, is_empty, iter, keys, len, map_values, merge, remove, update, values)
+main.fern:14:4: error[E043]: no method "nosuch" on string, and no stdlib module declares one (it has: as_bytes, cmp, cmp_prefix, cmp_shared, eq, hash, len, to_debug, to_string)

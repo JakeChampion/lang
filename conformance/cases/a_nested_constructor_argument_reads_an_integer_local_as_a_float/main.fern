@@ -1,0 +1,55 @@
+// A branch of a value `if` or `match` reads an integer literal local as a
+// float in a constructor argument nested in another payload, where the
+// other branch has a float there.
+enum One[A] { Nil, Has(Option[A]) }
+
+enum Bare[A] { Nil, Has(A) }
+
+enum Two[A, B] { Nil, Has(Option[A], B) }
+
+function main(): i32 {
+  let f = 2;
+  let l = if (true) { One.Has(Some(f)) } else { One.Has(Some(1.5)) };
+  match (l) {
+    One.Has(Some(x)) => {
+      print(x + 0.25);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let b = if (f > 1) { Bare.Has(f) } else { Bare.Has(1.5) };
+  match (b) {
+    Bare.Has(x) => {
+      print(x + 0.5);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let d = if (f > 1) { Some(Some((f, 1))) } else { Some(Some((0.5, 2))) };
+  match (d) {
+    Some(Some(p)) => {
+      print(p.0 + 0.75);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let e = match (f) {
+    2 => Two.Has(Some(f), 3),
+    _ => Two.Has(Some(1.5), 4),
+  };
+  match (e) {
+    Two.Has(Some(x), y) => {
+      print(x + 1.25);
+      print(y);
+    },
+    _ => {
+      print("none");
+    }
+  }
+  let k: i32 = f;
+  print(k);
+  return 0;
+}

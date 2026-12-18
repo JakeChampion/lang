@@ -1,0 +1,9 @@
+function sum(g: (i64) => (i64) => i64): i64 {
+  let add = g(100);
+  return add(1) + add(2) + add(3);
+}
+
+function main(): i32 {
+  print(sum((n: i64) => (m: i64) => n * m));
+  return 0;
+}

@@ -1,0 +1,16 @@
+// A print or a method call of a match or if value is not a typed use of the
+// literal local in an arm. The local takes its type from the later let.
+function main(): i32 {
+  let z: u8 = 1;
+  let j = 6;
+  print(match (z) {
+    1 => j,
+    _ => 7,
+  });
+  let k = 200;
+  print((if (z == 1) { k } else { 7 }).to_string());
+  let y: u8 = j;
+  let w: u8 = k;
+  print(y + w);
+  return 0;
+}

@@ -1,0 +1,260 @@
+struct H { n: i64 }
+
+function main(): i32 {
+  let o0 = Ok(0);
+  match (o0) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e;
+      let w = r;
+    }
+  }
+  let o1 = Ok(1);
+  match (o1) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let q: string = e;
+    }
+  }
+  let o2 = Ok(2);
+  match (o2) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let q: i32 = 0;
+      q = e;
+    }
+  }
+  let o3 = Ok(3);
+  match (o3) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      return e;
+    }
+  }
+  let o4 = Ok(4);
+  match (o4) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e - e;
+    }
+  }
+  let o5 = Ok(5);
+  match (o5) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = ~e;
+    }
+  }
+  let o6 = Ok(6);
+  match (o6) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = -e;
+    }
+  }
+  let o7 = Ok(7);
+  match (o7) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e +| 1;
+    }
+  }
+  let o8 = Ok(8);
+  match (o8) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r: i64 = e * 2;
+    }
+  }
+  let o9 = Ok(9);
+  match (o9) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e - (e +| e);
+    }
+  }
+  let o10 = Ok(10);
+  match (o10) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      if (e) {
+        print(1);
+      }
+    }
+  }
+  let o11 = Ok(11);
+  match (o11) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      while (e) {
+        print(2);
+      }
+    }
+  }
+  let o12 = Ok(12);
+  match (o12) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let b = !e && true;
+    }
+  }
+  let o13 = Ok(13);
+  match (o13) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      if (e == 1) {
+        print(3);
+      }
+    }
+  }
+  let o14 = Ok(14);
+  match (o14) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let b = e < 1;
+      let c: string = b;
+    }
+  }
+  let o15 = Ok(15);
+  match (o15) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e.n;
+    }
+  }
+  let o16 = Ok(16);
+  match (o16) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e[0];
+    }
+  }
+  let o17 = Ok(17);
+  match (o17) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e as i64;
+    }
+  }
+  let o18 = Ok(18);
+  match (o18) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      match (e) {
+        Some(y) => {
+          print(y);
+        },
+        _ => {}
+      }
+    }
+  }
+  let o19 = Ok(19);
+  match (o19) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      for z in e {
+        print(z);
+      }
+    }
+  }
+  let o20 = Ok(20);
+  match (o20) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let (a, b) = e;
+    }
+  }
+  let o21 = Ok(21);
+  match (o21) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let H { n } = e;
+    }
+  }
+  let o22 = Ok(22);
+  match (o22) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e.len();
+    }
+  }
+  let o23 = Ok(23);
+  match (o23) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e(1);
+    }
+  }
+  let o24 = Ok(24);
+  match (o24) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let s = "a" + e;
+    }
+  }
+  let o25 = Ok(25);
+  match (o25) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      let r = e;
+      r = 5;
+    }
+  }
+  let p = Ok(7);
+  let x = match (p) { Ok(v) => v, Err(e) => e - e };
+  let y = match (p) { Ok(v) => v, Err(e) => ~e * 2 };
+  print(x + y);
+  return 0;
+}

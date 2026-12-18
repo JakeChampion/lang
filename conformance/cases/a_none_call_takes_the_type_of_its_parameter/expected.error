@@ -1,0 +1,2 @@
+main.fern:18:11: error[E038]: argument 1 to "id": expected string, got Option
+main.fern:19:22: error[E038]: argument 1 to "id": expected string, got Option

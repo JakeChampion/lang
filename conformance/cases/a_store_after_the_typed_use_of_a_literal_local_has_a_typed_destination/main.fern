@@ -1,0 +1,15 @@
+// After its first typed use, a local of literals has that type. A store to it
+// then has a typed destination, so a float literal argument is refused at the
+// argument, as it is for a declared local.
+function idt[T](t: T): T {
+  return t;
+}
+
+function main(): i32 {
+  let x = [1];
+  let y: i32[] = x;
+  x = idt([1.5]);
+  let z: i32[] = [1];
+  z = idt([2.5]);
+  return y[0] + z[0];
+}
