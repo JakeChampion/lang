@@ -825,16 +825,6 @@ func (c *checker) argHint(pt ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type
 	return substituteType(pt, hint)
 }
 
-// anyUnbound reports a type parameter in params that sub does not bind.
-func anyUnbound(params map[string]bool, sub map[string]ast.Type) bool {
-	for tp := range params {
-		if _, ok := sub[tp]; !ok {
-			return true
-		}
-	}
-	return false
-}
-
 // hintNames gives the name that the hint of an argument uses for each type
 // parameter of fn that hintSub leaves unbound.
 func (c *checker) hintNames(fn *ast.FuncDecl, hintSub map[string]ast.Type) map[string]string {
