@@ -13,6 +13,9 @@ pub function none(): Set {
 }
 
 pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
+  if (!any_park(funcs)) {
+    return none();
+  }
   let rows = util.name_index(keys);
   let marks: boolean[] = [];
   let dyn_calls: boolean[] = [];
@@ -84,6 +87,21 @@ pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
     }
   }
   return Set { rows: util.name_index(names), classes: classes, indirect: any_closure, on: names.len() > 0 };
+}
+
+// Whether a function calls __task_park or __task_park_until. Without such a
+// call no function suspends.
+function any_park(funcs: ssasem.Func[]): boolean {
+  for f in funcs {
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag == ssasem.call() && (ins.str == "__task_park" || ins.str == "__task_park_until")) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // The signatures of the closures that a suspending function is made as. A
