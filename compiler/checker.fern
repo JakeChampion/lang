@@ -54847,12 +54847,14 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 // that is not a number.
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type, float_reads: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
   let st0 = st;
-  let (lead, next, any) = lit_join_value(es[0], joined, s, st);
+  // A join of literals only has no typed value to settle a wide literal part.
+  let typed = if (all_literal_only(es)) { t_unknown("a join of literals only") } else { joined };
+  let (lead, next, any) = lit_join_value(es[0], typed, s, st);
   let (elem, linked) = lit_float_parts(lead, floats, next);
   st = linked;
   let open_lead = direct_open_call(es[0], s);
   for i in 1..es.len() {
-    let (part, more, found) = lit_join_value(es[i], joined, s, st);
+    let (part, more, found) = lit_join_value(es[i], typed, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
     if (open_lead) {
@@ -55051,9 +55053,9 @@ function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
 // lit_join_value is lit_join_part for a value of a join whose values share
 // the type joined. A wide literal part takes its type from joined, so a
 // typed value beside it settles it. In an outer join or a generic call
-// argument, the part stays open for the outer value to settle.
+// argument, or when joined is unknown, the part stays open.
 function lit_join_value(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  if (st.open_wide) {
+  if (st.open_wide || is_unknown(joined)) {
     return lit_join_part(e, s, st);
   }
   let first = st.wides.len();
