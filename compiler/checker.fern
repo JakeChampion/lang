@@ -8950,7 +8950,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       }
       if (is_unknown(t)) {
         let (ret_block, is_block) = value_block_body(r.value);
-        if (is_block && vb_settles(ret_block, s.ret_type, s) || (generic_fn_value_arg(r.value, s) || dest_bound_result(r.value, s) || is_struct_lit(r.value)) && settles_to(r.value, s.ret_type, s)) {
+        if (is_block && vb_settles(ret_block, s.ret_type, s) || (generic_fn_value_arg(r.value, s) || dest_bound_result(r.value, s) || is_struct_lit(r.value) || generic_call_value(r.value, s)) && settles_to(r.value, s.ret_type, s)) {
           return CheckResult { scope: s, ty: s.ret_type };
         }
         return CheckResult { scope: s, ty: t };
