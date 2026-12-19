@@ -7381,6 +7381,52 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
   return typeinfo.spelling(lit) == typeinfo.spelling(t);
 }
 
+// number_parts_only reports that have, the type that the arguments give a
+// type parameter, and want differ only in number parts. Only then can the
+// destination give the type parameter want.
+function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): boolean {
+  if (undecided_part(have) || undecided_part(want) || typeinfo.spelling(have) == typeinfo.spelling(want)) {
+    return true;
+  }
+  if (is_integer(have) || is_float(have)) {
+    return is_integer(want) || is_float(want);
+  }
+  if let typeinfo.TypeArray(ha) = have {
+    if let typeinfo.TypeArray(wa) = want {
+      return ha.view == wa.view && number_parts_only(ha.elem, wa.elem);
+    }
+    return false;
+  }
+  if let typeinfo.TypeTuple(ht) = have {
+    if let typeinfo.TypeTuple(wt) = want {
+      return number_parts_only_all(ht.elements, wt.elements);
+    }
+    return false;
+  }
+  return same_nominal(have, want) && number_parts_only_all(nominal_args(have), nominal_args(want));
+}
+
+// undecided_part is true for a part that neither type decides: an unknown,
+// unbound or pending part, or a type variable.
+function undecided_part(t: typeinfo.Type): boolean {
+  if let typeinfo.TypePending(_) = t {
+    return true;
+  }
+  return is_unknown(t) || unbound_enum_argument(t) || is_type_variable(t);
+}
+
+function number_parts_only_all(have: typeinfo.Type[], want: typeinfo.Type[]): boolean {
+  if (have.len() != want.len()) {
+    return false;
+  }
+  for i in 0..have.len() {
+    if (!number_parts_only(have[i], want[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // arg_refused reports an argument of the type at that cannot have the type
 // of its generic parameter under the bindings wn and wt.
 function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
@@ -55140,9 +55186,14 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       return st;
     };
     let (bn, bt) = gc_bind_param(sig_ret_ref(sig), lifted, sig.typevars, s.type_names(), [], []);
+    let (hn, ht) = call_type_bindings(sig, c, s);
     let out = lit_seed_lambda_args(ce, s, st);
     s = lit_keyed(s, out);
     for i in 0..bn.len() {
+      let hi = util.index_of_str(hn, bn[i]);
+      if (hi >= 0 && !number_parts_only(ht[hi], bt[i])) {
+        continue;
+      }
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
       }

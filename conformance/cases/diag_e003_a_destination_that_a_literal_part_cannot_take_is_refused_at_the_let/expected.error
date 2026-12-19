@@ -1,0 +1,2 @@
+main.fern:9:3: error[E003]: variable "a": expected (u8, boolean), got (f64, i32)
+main.fern:10:3: error[E003]: variable "b": expected (u8, u8), got (f64, boolean)
