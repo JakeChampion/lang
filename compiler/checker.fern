@@ -7153,7 +7153,19 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
   if (sig.param_type_names.len() < count) {
     count = sig.param_type_names.len();
   }
+  // An array argument whose elements do not join binds only what no other argument binds.
+  let order: i32[] = [];
+  let failed: i32[] = [];
+  let labels: string[] = [];
   for i in 0..count {
+    if (join_failed_arg(sig, c, i, s)) {
+      failed = failed.append(i);
+    } else {
+      order = order.append(i);
+    }
+    labels = labels.append("");
+  }
+  for i in order.concat(failed) {
     let label = "";
     if (!binds_nothing(c.args[i], s)) {
       let pref = sig_param_ref(sig, i);
@@ -7172,9 +7184,9 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
         w = whole;
       }
     }
-    w = ArgWalk { ...w, labels: w.labels.append(label) };
+    labels = labels.with(i, label);
   }
-  return w;
+  return ArgWalk { ...w, labels: labels };
 }
 
 // bind_whole_arg binds from each part of an argument. A typed argument
@@ -7416,7 +7428,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     return none;
   }
   let out = dest_value_diags(c.args[ai], want, s);
-  if (out.len() == 0 && (literal || !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) && !array_join_failed(c.args[ai], array_elem_type_of(sig.param_types[ai]), s)) {
+  if (out.len() == 0 && (literal || !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) && !join_failed_arg(sig, c, ai, s)) {
     let label = refused_label;
     if (label.len() == 0) {
       label = type_label(want);
@@ -19517,7 +19529,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       }
     }
     let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
-    if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || array_join_failed(c.args[ai], array_elem_type_of(sig.param_types[ai]), s))) {
+    if (ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || join_failed_arg(sig, c, ai, s))) {
       refused = parser.type_str_vars(sig.param_type_names[ai], refused);
     }
   }
@@ -21533,6 +21545,12 @@ function dest_join_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, out: u
     }
   }
   return out;
+}
+
+// join_failed_arg is true when argument k of c is an array literal whose
+// elements do not join. Such an argument has no type of its own.
+function join_failed_arg(sig: FuncSig, c: ast.ExprCall, k: i32, s: Scope): boolean {
+  return k < sig.param_types.len() && array_join_failed(c.args[k], array_elem_type_of(sig.param_types[k]), s);
 }
 
 // array_join_failed is true when e is an array literal whose elements do
@@ -54621,8 +54639,9 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
       found = true;
     } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
       found = true;
-    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s)) {
-      // A part that pins no type, such as `None`, leaves tp open for any type.
+    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
+      // A part that pins no type, such as `None`, or an array whose elements
+      // do not join, leaves tp open for any type.
       return false;
     }
   }
