@@ -488,7 +488,7 @@ no boot loader.
   GDT take seven pages below the 1 MiB stack, outside the heap.
 - It enables SSE, AVX and XSAVE, because the x86-64-v3 baseline uses AVX2. Then
   it enables long mode and returns far to the 64-bit code. A VM must give the
-  guest a CPU with AVX2, for example `-cpu max` on qemu.
+  guest a CPU with AVX2, for example `-cpu EPYC-v1` on qemu.
 - The 64-bit code saves `%ebx` for `__boot_info`, sets the stack, clears
   `.bss`, gives the heap the RAM up to the tables, and calls `main`. After `main`
   it halts.

@@ -416,7 +416,7 @@ func TestSelfHostKernelVirtioBlkOnQemu(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	_, disk, sectors, want := blkImage(t)
-	args := []string{"-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "128M",
+	args := []string{"-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "128M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", out}
 	console, err := bootQemu(t, qemu, append(args, blkDiskArgs(disk)...)...)
 	if err != nil {
@@ -438,7 +438,7 @@ func TestSelfHostKernelX86VirtioBlkOnQemu(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	archive, disk, sectors, want := blkImage(t)
-	args := []string{"-M", "microvm,acpi=off", "-cpu", "max", "-m", "128M",
+	args := []string{"-M", "microvm,acpi=off", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 		"-nodefaults", "-no-user-config", "-nographic", "-no-reboot", "-serial", "stdio",
 		"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out, "-append", "fern=pvh", "-initrd", archive}
 	console, err := bootQemu(t, qemu, append(args, blkDiskArgs(disk)...)...)

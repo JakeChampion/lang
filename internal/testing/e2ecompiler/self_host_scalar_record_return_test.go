@@ -191,7 +191,6 @@ func TestSelfHostScalarRecordReturnsInstrumented(t *testing.T) {
 			}
 		})
 	}
-	t.Setenv("QEMU_CPU", "max")
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		for _, mode := range []string{"cpu", "alloc"} {
 			harden := []bool{false}

@@ -247,7 +247,7 @@ func TestSelfHostKernelAtomicsOnQemu(t *testing.T) {
 	if msg, err := cli.compileCmd("arm64-kernel", out, src, "-ram", kernelRAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", "cortex-a76", "-m", "128M",
+	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "128M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", out)
 	if err != nil {
 		t.Fatalf("qemu: %v; console:\n%s", err, console)
@@ -266,7 +266,7 @@ func TestSelfHostKernelX86AtomicsOnQemu(t *testing.T) {
 	if msg, err := cli.compileCmd("x86-64-kernel", out, src, "-ram", kernelX86RAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", "max", "-m", "128M",
+	console, err := bootQemu(t, qemu, "-M", "microvm", "-cpu", e2eharness.X86_64BaselineCPU, "-m", "128M",
 		"-nodefaults", "-no-user-config", "-nographic", "-serial", "stdio",
 		"-device", "isa-debug-exit,iobase=0xf4,iosize=4", "-kernel", out, "-append", "fern=pvh")
 	var exit *exec.ExitError
