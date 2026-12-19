@@ -14689,7 +14689,7 @@ pub function emit_module_or_error_sub(mod: parser.Module, sub: ircore.Sub, recs:
 
 pub function emit_module_ir_gated_sub(mod: parser.Module, sub: ircore.Sub, recs: usize): string {
   let g = match (ircore.gate_program(mod, sub)) { Some(g) => g, None => { return ""; } };
-  return emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache), g.physical, sub.rt_lower, recs, sub.switches);
+  return emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches);
 }
 
 pub function emit_module_ir_unit_flat(mod: parser.Module, is_entry: boolean, globl_defs: boolean, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {

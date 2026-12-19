@@ -1,0 +1,42 @@
+// A typed destination settles an open literal array receiver of a generic
+// method, as it settles an argument of a generic function.
+import "std/array";
+
+function (xs: T[]) head(): T {
+  return xs[0];
+}
+
+function total(): usize {
+  let a = [5, 3];
+  return a.sum();
+}
+
+function first(): u8 {
+  return [200, 3].head();
+}
+
+function largest(): u64 {
+  let a = [7, 9];
+  let m = a.max();
+  match (m) {
+    Some(x) => {
+      return x;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function main(): void {
+  print(total());
+  print(first());
+  print(largest());
+  let a = [4000000, 1000];
+  let t: u64 = a.sum();
+  print(t * t);
+  let b = [2, 3];
+  let h = b.head();
+  let w: i64 = h;
+  print(w);
+}

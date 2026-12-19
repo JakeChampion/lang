@@ -57,3 +57,65 @@ func TestGenericLiteralCallPartSharesItsFirstUse(t *testing.T) {
 		})
 	}
 }
+
+// A read of a composite literal that is the argument of a generic call takes
+// the destination of the call, as a plain literal argument does.
+func TestGenericCallOfALiteralReadTakesTheDestination(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function two[T](a: T, b: T): T { return b; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"index at u8", "let v: u8 = id([5, 3][1]);", ""},
+		{"tuple field at u64", "let v: u64 = id((5, 3).0);", ""},
+		{"nested index", "let v: u64 = id([[7, 3]][0][0]);", ""},
+		{"beside a literal", "let v: u8 = two(4, (9, 7).1);", ""},
+		{"index at f32", "let v: f32 = id([1, 2][1]);", ""},
+		{"tuple field at f32", "let v: f32 = id((1, 2).1);", ""},
+		{"negated part at f64", "let v: f64 = two([-1, 2][0], 3);", ""},
+		{"array part", "let v: u8 = fst([[5, 3]][0]);", ""},
+		{"part out of range", "let v: u8 = id([5, 300][1]);", "E047"},
+		{"float part at u8", "let v: u8 = id([5, 3.5][1]);", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// An integer literal part of a generic argument takes a float destination,
+// and a read that yields a composite literal takes the destination of its
+// local or its call.
+func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n" +
+		"struct B[T] { v: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array part read at f32", "let v: f32 = fst([[1, 2]][0]);", ""},
+		{"tuple part read at f32", "let v: f32 = fst(([1, 2], 3).0);", ""},
+		{"struct field part at usize", "let v: usize = fst(B { v: [5, 3] }.v);", ""},
+		{"typed array read", "let p: usize[] = [[4, 1]][0];", ""},
+		{"typed tuple read", "let p: (usize, i32) = [(4, 1)][0];", ""},
+		{"typed struct read", "let p: B[usize] = [B { v: 4 }][0];", ""},
+		{"tuple read local", "let p = [(4, 1)][0]; let q: u8 = p.1; let r: usize = p.0;", ""},
+		{"struct read local", "let p = [B { v: 4 }][0]; let q: usize = p.v;", ""},
+		{"struct read local of a call", "let p = id([B { v: 4 }][0]); let q: usize = p.v;", ""},
+		{"read local fixed twice", "let p = [(4, 1)][0]; let q: i64 = p.0; let r: usize = p.0;", "E003"},
+		{"wide read local", "let p = [(4000000000, 1)][0]; let q: i64 = p.0;", ""},
+		{"wide read local at u64", "let p = [B { v: 4000000000 }, B { v: 1 }][1]; let q: u64 = p.v;", "E003"},
+		{"part out of range", "let p: u8[] = [[4, 300]][0];", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
