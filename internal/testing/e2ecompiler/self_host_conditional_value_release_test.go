@@ -31,7 +31,8 @@ function main(): i32 {
 `
 
 const condStrReleaseSrc = `function slen(s: string): i32 { return s.len(); }
-function tail(): string { return "xyz"; }
+@noinline function rt(s: string): string { return s; }
+function tail(): string { return rt("xyz"); }
 function mks(j: i32): string { if (j > 0) { return "kk" + tail(); } return "k" + tail(); }
 function main(): i32 {
     let s = "abc" + tail();
@@ -131,7 +132,8 @@ function main(): i32 {
 `
 
 const condAliasStrSrc = `function slen(s: string): i32 { return s.len(); }
-function tail(): string { return "xyz"; }
+@noinline function rt(s: string): string { return s; }
+function tail(): string { return rt("xyz"); }
 function rets(j: i32): string { let s = "r" + tail(); return if (j > 1) { s } else { s + "q" }; }
 function retm(j: i32): string { let s = "r" + tail(); return match (j) { 0 => s + "m", _ => s }; }
 function main(): i32 {
@@ -216,7 +218,8 @@ function main(): i32 {
 const condAliasOutlivesSrc = `struct P { x: i32, y: i32 }
 function slen(s: string): i32 { return s.len(); }
 function px(p: P): i32 { return p.x; }
-function tail(): string { return "xyz"; }
+@noinline function rt(s: string): string { return s; }
+function tail(): string { return rt("xyz"); }
 function mkp(j: i32): P { return P { x: j, y: 4 }; }
 function viap(a: P, j: i32): i32 { return px(if (j > 1) { a } else { mkp(j) }); }
 function main(): i32 {

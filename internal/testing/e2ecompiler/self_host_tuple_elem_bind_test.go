@@ -40,7 +40,8 @@ func tupleElemBindCases() []tupleElemBindCase {
 		},
 		{
 			name: "string_elem_bound",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: (i32, string) = (i, w("ab"));
     let e: string = t.1;
@@ -60,7 +61,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "three_elem_tuple_one_bound",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: (i32, i32[], string) = (i, [i, i + 1], w("ab"));
     let e: i32[] = t.1;
