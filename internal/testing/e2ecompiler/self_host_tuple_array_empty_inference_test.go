@@ -71,6 +71,13 @@ func TestSelfHostTupleArrayEmptyRejectsMixedElements(t *testing.T) {
 		{"generic-records", `struct Box[T] { value:T }`, "", `[([],0),([Box {value:1}],1),([Box {value:"wrong"}],2)]`},
 		{"owned-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[([],0),(borrowed,1)]`},
 		{"unknown-call", "", "", `[([],0),(missing(),1)]`},
+		{"filled-owned-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[([1],0),(borrowed,1)]`},
+		{"nested-owned-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[(([],1),0),((borrowed,1),1)]`},
+		{"unknown-element", "", "", `[([],0),missing()]`},
+		{"unknown-after-empty-array", "", "", `[[],missing()]`},
+		{"unknown-after-empty-payload", "", "", `[Some([]),missing()]`},
+		{"unknown-between-empty-tuples", "", "", `[([],0),missing(),([],2)]`},
+		{"unknown-beside-none", "", "", `[(None,0),missing()]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")
