@@ -46,7 +46,7 @@ function elem_width(t: typeinfo.Type): i32 {
   if (ssasem.is_wide(t) || ssasem.is_float(t)) {
     return 64;
   }
-  if (ssasem.is_u8(t)) {
+  if (ssasem.is_byte_elem(t)) {
     return 8;
   }
   return ir.width_ptr();
@@ -180,7 +180,7 @@ function arr_push_op(elem: typeinfo.Type): ir.Op {
   if (ssasem.is_float(elem)) {
     return ir.op_arr_push_owned_f64();
   }
-  if (ssasem.is_u8(elem)) {
+  if (ssasem.is_byte_elem(elem)) {
     return ir.packed(ir.op_arr_push_owned());
   }
   return ir.op_arr_push_owned();
@@ -199,7 +199,7 @@ function arr_push_borrowed_op(elem: typeinfo.Type): ir.Op {
   if (ssasem.is_float(elem)) {
     return ir.op_arr_push_f64();
   }
-  if (ssasem.is_u8(elem)) {
+  if (ssasem.is_byte_elem(elem)) {
     return ir.packed(ir.op_arr_push());
   }
   return ir.op_arr_push();
@@ -5940,7 +5940,7 @@ function static_box(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
 
 // The constant shape of an array whose elements have this type.
 function array_shape(elem: typeinfo.Type): string {
-  if (ssasem.is_u8(elem)) {
+  if (ssasem.is_byte_elem(elem)) {
     return "&bytes";
   }
   if (half_elem(elem)) {
@@ -6639,7 +6639,7 @@ function array_unique(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pl
   r = emit(r, ir.op_store_local(res));
   r = emit(r, ir.op_else());
   let elem = typeinfo.array_elem(f.values[ins.args[0]]);
-  if (ssasem.is_u8(elem)) {
+  if (ssasem.is_byte_elem(elem)) {
     r = emit(r, ir.op_load_local(ins.args[0]));
     r = emit(r, ir.op_call_direct("__fern_bytes_owned", 1));
     r = emit(r, ir.op_store_local(res));
@@ -8859,7 +8859,7 @@ function raw_memory_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     return Lowered { found: true, r: emit(r, ir.op_alloc_slots(64)) };
   }
   if (ins.str == "__alloc_bool") {
-    return Lowered { found: true, r: emit(r, ir.op_alloc_slots(1)) };
+    return Lowered { found: true, r: emit(r, ir.op_alloc_slots(8)) };
   }
   if (ins.str == "__free") {
     return Lowered { found: true, r: emit(r, ir.op_free()) };
