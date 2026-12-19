@@ -6193,6 +6193,8 @@ type checker struct {
 	// such array that waits for the call to bind the element type.
 	openArrayArg *ast.ArrayLit
 	heldElemErrs map[*ast.ArrayLit][]heldElemErr
+	// joinFailedArrays holds each array literal whose elements do not join.
+	joinFailedArrays map[*ast.ArrayLit]bool
 	// unknownTypeVars holds each let whose written type names an unknown
 	// type. Its binding has no type.
 	unknownTypeVars map[*ast.Var]bool
@@ -14414,6 +14416,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return nil
 		}
+		if invalid {
+			if c.joinFailedArrays == nil {
+				c.joinFailedArrays = map[*ast.ArrayLit]bool{}
+			}
+			c.joinFailedArrays[n] = true
+		} else {
+			delete(c.joinFailedArrays, n)
+		}
 		if invalid && elemExpected != nil && settleable {
 			if typedJoin {
 				c.markTypedJoinCalls(joined)
@@ -15266,6 +15276,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var deferredArgs []deferredEmptyArg
 		var heldArgs []heldArg
+		type failedArrayArg struct{ expected, got ast.Type }
+		var failedArrays []failedArrayArg
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
@@ -15427,6 +15439,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
+					} else if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && c.joinFailedArrays[al] && containsParamType(expected) {
+						// Its E034 is the report, and it binds only what no other argument binds.
+						failedArrays = append(failedArrays, failedArrayArg{expected, at})
 					} else if c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
 						// The hint binds nothing unless the call can stay open for a use, or an outer call can still bind it.
 						if c.mayStayOpen(n) || c.openArgDepth == 0 {
@@ -15448,6 +15463,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if !ok {
 						c.errArgMismatch(n, i, recvIsArg0, expected, at)
 					}
+				}
+			}
+		}
+		for _, f := range failedArrays {
+			bound := map[string]ast.Type{}
+			c.unifyType(f.expected, f.got, bound)
+			for tp, t := range bound {
+				if _, ok := sub[tp]; !ok {
+					sub[tp] = t
 				}
 			}
 		}
