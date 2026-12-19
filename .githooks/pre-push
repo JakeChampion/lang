@@ -46,7 +46,7 @@ fmt_gate() {
   echo "make fmt-check SINCE='$1 $2'"
 }
 
-gates=("go build ./..." "go vet ./..." "make gofmt-check")
+gates=("go vet ./..." "make gofmt-check")
 if [ "${#ranges[@]}" -eq 0 ]; then
   gates+=("make fmt-check")
 else
@@ -56,7 +56,9 @@ else
     [ -z "$gate" ] || gates+=("$gate")
   done
 fi
-gates+=("make actionlint" "make testnames" "go test ./internal/testing/sourcelint/")
+# The two skipped tests check CI's own workflow files and take most of the
+# package's time. CI's Lint lane runs them.
+gates+=("make actionlint" "make testnames" "go test ./internal/testing/sourcelint/ -skip 'TestMacOSLaneFilterCoversWhatTheLaneBuilds|TestAptInstallKillsUnresponsiveInstall'")
 
 status=0
 for gate in "${gates[@]}"; do
