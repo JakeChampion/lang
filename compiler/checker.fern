@@ -58281,16 +58281,24 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     out = next;
     let int_local = lit_int_local(first, out);
     let float = float_literal_tree(es[0]) || lit_float_marker(first, out);
+    let float_part = first;
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
       int_local = int_local || lit_int_local(ty, more);
-      float = float || float_literal_tree(es[j]) || lit_float_marker(ty, more);
+      if (!float && (float_literal_tree(es[j]) || lit_float_marker(ty, more))) {
+        float = true;
+        float_part = ty;
+      }
       out = lit_type_link(first, ty, more);
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
     if (found && !(int_local && float)) {
       args = args.with(ti, first);
+      any = true;
+    } else if (int_local && float && lit_id(float_part) >= 0) {
+      // Beside an integer local, the float part gives T.
+      args = args.with(ti, float_part);
       any = true;
     }
   }
