@@ -8628,6 +8628,13 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
         first = filled;
         continue;
       }
+      filled = prior_elements_take(a, i, et, s);
+      if (union_type(filled)) {
+        first = filled;
+        first_lit = 0;
+        first_expr = a.elements[i];
+        continue;
+      }
     }
     if (typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && (type_contains_unknown(first) || type_contains_unknown(et))) {
       let joined = vb_join(VbStore { t: first, e: first_expr }, VbStore { t: et, e: a.elements[i] });
@@ -14287,7 +14294,9 @@ function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.
 }
 
 // A struct literal arm whose differing type arguments only unsuffixed literals
-// bind takes the type of the destination or of a sibling arm.
+// bind takes the type of the destination or of a sibling arm. A variant arm of
+// such literals takes the type of a sibling arm only: its destination widens it
+// in a later check.
 function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, s: Scope): typeinfo.Type[] {
   if (types.len() != exprs.len()) {
     return types;
@@ -14308,97 +14317,44 @@ function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.T
     return t;
   }
   for i in 0..targets.len() {
-    if (composite_lit_yields(e, t, targets[i], s) && (i == 0 || composite_lits_fit(e, targets[i], s))) {
+    if (composite_lit_yields(e, t, targets[i], i > 0, s)) {
       return targets[i];
     }
   }
   return t;
 }
 
-// composite_lits_fit is false when an integer literal field of a struct
-// literal in e does not fit the integer type that `to` gives the field.
-function composite_lits_fit(e: ast.Expr, to: typeinfo.Type, s: Scope): boolean {
+// composite_lit_yields is true when the generic struct literals in e, an
+// array or a tuple of them, settle to `to`, and at least one of them differs
+// from it. With variants, a variant constructor of literals settles too.
+function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, variants: boolean, s: Scope): boolean {
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(ta) = to {
-      for el in a.elements {
-        if (!composite_lits_fit(el, ta.elem, s)) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-  if let ast.ExprTuple(t) = e {
-    if let typeinfo.TypeTuple(tt) = to {
-      if (t.elements.len() == tt.elements.len()) {
-        for i in 0..t.elements.len() {
-          if (!composite_lits_fit(t.elements[i], tt.elements[i], s)) {
-            return false;
-          }
-        }
-      }
-    }
-    return true;
-  }
-  let ast.ExprStructLit(sl) = e else {
-    return true;
-  };
-  let typeinfo.TypeStruct(ts) = to else {
-    return true;
-  };
-  return struct_lit_fits(sl, ts, s);
-}
-
-function struct_lit_fits(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct, s: Scope): boolean {
-  let e: ast.Expr = ast.ExprStructLit(sl);
-  let Some(sig) = s.literal_struct(sl) else {
-    return true;
-  };
-  if (sig.type_params.len() != ts.args.len()) {
-    return true;
-  }
-  for k in 0..ts.args.len() {
-    if (is_integer(ts.args[k])) {
-      for pe in struct_param_exprs(sig, sig.type_params[k], [e], s) {
-        if (int_literal_tree(pe) && int_range_diags(pe, type_to_irtag(ts.args[k]), false).len() > 0) {
-          return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-// composite_lit_yields is true when the struct literals in e, an array or a
-// tuple of them, settle to `to`, and at least one of them differs from it.
-function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
-  if let ast.ExprArray(a) = e {
-    if let typeinfo.TypeArray(ta) = to {
-      let (ok, differs) = composite_parts_yield(a.elements, [], [ta.elem], s);
+      let (ok, differs) = composite_parts_yield(a.elements, [], [ta.elem], variants, s);
       return ok && differs;
     }
   }
   if let ast.ExprTuple(t) = e {
     if let typeinfo.TypeTuple(tt) = to {
       if (t.elements.len() == tt.elements.len()) {
-        let (ok, differs) = composite_parts_yield(t.elements, tt.elements, [], s);
+        let (ok, differs) = composite_parts_yield(t.elements, tt.elements, [], variants, s);
         return ok && differs;
       }
     }
   }
-  return struct_lit_yields(e, from, to, s, true);
+  return struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true);
 }
 
 // composite_parts_yield applies composite_lit_yields to each part of es. A
 // part goes to the type at its index in each, or else to the type in all.
 // The second result is true when a part differs from its type.
-function composite_parts_yield(es: ast.Expr[], each: typeinfo.Type[], all: typeinfo.Type[], s: Scope): (boolean, boolean) {
+function composite_parts_yield(es: ast.Expr[], each: typeinfo.Type[], all: typeinfo.Type[], variants: boolean, s: Scope): (boolean, boolean) {
   let differs = false;
   for i in 0..es.len() {
     let want = if (each.len() > 0) { each[i] } else { all[0] };
     let have = check_expr(es[i], s);
     if (!type_eq(have, want)) {
-      if (!composite_lit_yields(es[i], have, want, s)) {
+      if (!composite_lit_yields(es[i], have, want, variants, s)) {
         return (false, false);
       }
       differs = true;
@@ -14726,8 +14682,10 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
         }
+        let settled = mx_arm_types(mts, arms, want, s);
+        out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, s));
         if let typeinfo.TypeStruct(_) = whole {
-          let fold = mx_fold_arms(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, true);
+          let fold = mx_fold_arms(settled, arms, unions, enums, false, true);
           if (!fold.ok) {
             let bad = arms[fold.bad_index];
             let (line, col) = arm_position(m.arms, expr_line(bad), expr_col(bad));
@@ -14735,15 +14693,33 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
           }
           return util.append_diags(out, vb_pinned_ranges(mts, arms, s));
         }
-        out = util.append_diags(out, mx_e031(mx_arm_types(mts, arms, want, s), arms, unions, enums, false, !enum_match));
+        out = util.append_diags(out, mx_e031(settled, arms, unions, enums, false, !enum_match));
         out = util.append_diags(out, vb_pinned_ranges(mts, arms, s));
       },
       ast.StmtIf(f) => {
         let fts = mx_if_branch_types(f, want, s);
-        out = util.append_diags(out, mx_if_diags(f, mx_arm_types(fts, arms, want, s), arms, unions, enums, lm.origin, c.line, c.col));
+        let settled = mx_arm_types(fts, arms, want, s);
+        out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, s));
+        out = util.append_diags(out, mx_if_diags(f, settled, arms, unions, enums, lm.origin, c.line, c.col));
         out = util.append_diags(out, vb_pinned_ranges(fts, arms, s));
       },
       _ => {}
+    }
+  }
+  return out;
+}
+
+// mx_sibling_ranges checks the literals of each arm that takes the type of a
+// sibling arm, as `Box { v: 300 }` beside `Box { v: 1 as u8 }`. A destination
+// checks the arms itself.
+function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arms: ast.Expr[], want: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (!is_unknown(want) || types.len() != settled.len() || types.len() != arms.len()) {
+    return out;
+  }
+  for i in 0..arms.len() {
+    if (!type_eq(types[i], settled[i])) {
+      out = util.append_diags(out, dest_value_diags(arms[i], settled[i], s));
     }
   }
   return out;
@@ -19915,7 +19891,6 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 // union_mix joins the enum elements of a as the branches of a value `if`
 // join, and reports each element that does not join with the elements before it.
 function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
-  let anchor_expr = a.elements[0];
   for k in 1..a.elements.len() {
     let element = a.elements[k];
     let ty = check_expr(element, s);
@@ -19923,14 +19898,37 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
       continue;
     }
     let joined = join_result_types(anchor, ty);
+    if (!union_type(joined)) {
+      joined = prior_elements_take(a, k, ty, s);
+    }
     if (union_type(joined)) {
       anchor = joined;
-    } else if (generic_lit_yields(anchor_expr, anchor, ty, s, true)) {
-      anchor = ty;
-      anchor_expr = element;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
     }
+  }
+  return out;
+}
+
+// prior_elements_take is the type of element k, with its open parts filled
+// from the elements before it, when each of those elements joins with it or
+// is a generic literal that takes it. Otherwise it is an unknown type.
+function prior_elements_take(a: ast.ExprArray, k: i32, ty: typeinfo.Type, s: Scope): typeinfo.Type {
+  let out = ty;
+  let yields = false;
+  for i in 0..k {
+    let ti = check_expr(a.elements[i], s);
+    let joined = join_result_types(out, ti);
+    if (union_type(joined)) {
+      out = joined;
+    } else if (generic_lit_yields(a.elements[i], ti, ty, s, true)) {
+      yields = true;
+    } else {
+      return t_unknown("an element does not take the type");
+    }
+  }
+  if (!yields) {
+    return t_unknown("no element takes the type");
   }
   return out;
 }
