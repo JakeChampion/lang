@@ -9029,21 +9029,30 @@ function pins_no_argument_of(t: typeinfo.Type, open: typeinfo.Type): boolean {
 
 // open_elements_typed is false when an element of the array literal a holds
 // an open call and no element has a type of its own to give it. types holds
-// the type of each element.
+// the type of each element. An element such as `None` gives only its enum, so
+// it gives no type when a literal element needs one.
 function open_elements_typed(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): boolean {
   let open = false;
   let typed = false;
+  let enum_only = false;
+  let literal = false;
   for i in 0..a.elements.len() {
     if (open_join_value(a.elements[i], types[i], s)) {
       if (!direct_open_call(a.elements[i], s)) {
         return false;
       }
       open = true;
-    } else if (!is_unknown(types[i]) && typed_join_value(a.elements[i], s)) {
+    } else if (is_unknown(types[i])) {
+      continue;
+    } else if (!typed_join_value(a.elements[i], s)) {
+      literal = true;
+    } else if (binds_nothing(a.elements[i], s)) {
+      enum_only = true;
+    } else {
       typed = true;
     }
   }
-  return !open || typed;
+  return !open || typed || (enum_only && !literal);
 }
 
 // wide_literal_widens is true when the integer literal e of the type et fits in neither i32 nor the narrower type beside.
@@ -21173,8 +21182,8 @@ function open_value_fits(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
 
 // open_misfit_diags are the diagnostics of the elements of the array a
 // that an open value and a typed value cannot share. The first element is
-// the anchor. A typed element takes the place of an open anchor that it
-// fits. An open element takes the place of a literal anchor that it fits.
+// the anchor. A typed element that binds a type argument takes the place of
+// an open anchor that it fits. An open element takes the place of a literal anchor that it fits.
 // Each element that does not fit the anchor has an E034. A literal beside an
 // open anchor gets its E034 when a typed element takes the place of the
 // anchor. dest is the element type of the destination of a.
@@ -21195,7 +21204,7 @@ function open_misfit_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): uti
     if (anchor_open && !open && !is_unknown(t)) {
       if (!open_value_fits(anchor, t, s)) {
         out = out.append(dg_at("E034", "array element: expected " + open_value_label(anchor, anchor_t, dest, s) + ", got " + type_label(t), expr_line(element), expr_col(element)));
-      } else if (typed_join_value(element, s)) {
+      } else if (typed_join_value(element, s) && !binds_nothing(element, s)) {
         anchor = element;
         anchor_t = t;
         settled = true;

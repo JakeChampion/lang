@@ -253,6 +253,7 @@ a_typed_store_settles_an_open_local                  0
 a_typed_struct_element_settles_the_literal_struct_elements_beside_it 0
 a_typed_use_of_one_part_waits_for_the_open_part 0
 a_typed_value_settles_a_wide_literal_before_it 0
+a_typed_variant_past_none_settles_an_open_call 0
 a_use_after_a_none_argument_gives_the_type_parameter_its_type 0
 a_use_gives_an_open_part_of_an_enum_or_tuple_local_its_type 0
 a_use_gives_one_open_part_while_another_stays_open 0
