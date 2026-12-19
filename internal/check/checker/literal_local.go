@@ -2302,6 +2302,17 @@ func (c *checker) literalArg(e ast.Expr) bool {
 	return ok && len(locals) > 0
 }
 
+// openLiteralTree reports a literal tree that reads no fixed literal local.
+// A tree that reads a fixed local has the type of that local.
+func (c *checker) openLiteralTree(e ast.Expr) bool {
+	fixed := func(ll *litLocal) bool { return ll.fixed }
+	if locals, ok := c.litTreeLocals(e, nil); ok {
+		return !slices.ContainsFunc(locals, fixed)
+	}
+	locals, ok := c.litFloatTreeLocals(e, nil)
+	return ok && len(locals) > 0 && !slices.ContainsFunc(locals, fixed)
+}
+
 // openCompositeTypeArg reports a composite type argument of call that differs
 // from want only in number parts that literals and literal locals give. Each
 // argument of the type parameter tp must give each such part from a literal.

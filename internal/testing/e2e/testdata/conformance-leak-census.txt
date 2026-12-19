@@ -81,6 +81,7 @@ a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_a_literal_variant_with_an_unbound_part_runs 0
 a_generic_call_of_an_open_method_result_follows_its_use 0
+a_generic_call_of_literals_takes_a_plain_parameter_type 0
 a_generic_call_on_a_composite_of_literals_follows_its_destination 0
 a_generic_call_reads_an_open_call_local_before_the_use_that_settles_it 0
 a_generic_call_settles_a_literal_part_of_its_argument 0
@@ -203,6 +204,7 @@ a_rest_pattern_matches_a_map_or_a_cell 0
 a_return_or_a_call_destination_binds_the_type_argument_of_a_struct_literal 0
 a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
 a_returned_value_match_returns_from_each_arm         0
+a_settled_literal_part_settles_an_open_call          0
 a_some_variant_of_a_generic_enum_leaves_an_imported_some                0
 a_specialised_callee_keeps_its_record_update_donor                      0
 a_store_gives_an_open_local_its_typed_parts          0
@@ -258,6 +260,7 @@ a_typed_store_settles_an_open_local                  0
 a_typed_struct_element_settles_the_literal_struct_elements_beside_it 0
 a_typed_use_of_one_part_waits_for_the_open_part 0
 a_typed_value_settles_a_wide_literal_before_it 0
+a_typed_variant_array_settles_a_variant_literal_array 0
 a_typed_variant_past_none_settles_an_open_call 0
 a_use_after_a_none_argument_gives_the_type_parameter_its_type 0
 a_use_gives_an_open_part_of_an_enum_or_tuple_local_its_type 0

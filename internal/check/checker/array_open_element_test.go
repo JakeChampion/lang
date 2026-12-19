@@ -318,3 +318,35 @@ func TestADestinationHintKeepsATypedElementOfAnArrayArgument(t *testing.T) {
 		t.Errorf("a destination settles the literal payload: %v", err)
 	}
 }
+
+// A read of a literal local, or of a part of one, is a literal at a join
+// until a use before it settles that part. A read of a part of a composite
+// literal is a literal too.
+func TestAReadOfALiteralLocalDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\n"
+	for _, body := range []string{
+		`let t = (1, 2); let a = [mk(), t];`,
+		`let xs = [1, 2]; let a = [mk(), xs];`,
+		`let b = Box { v: 1 }; let a = [mk(), b];`,
+		`let o = Some(1); let a = [mk(), o];`,
+		`let t = ((1, 2), 3); let a = [mk(), t.0];`,
+		`let a = [mk(), (1, 2).0];`,
+		`let a = [mk(), [1, 2][0]];`,
+		`let t = (1, 2); let a = [mk(), t.0]; let y: u8 = t.0;`,
+		`let t = (1, 2); let y: u8 = t.0; let a = [mk(), t];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if errCodes(err) != "E040" || diagCount(err) != 1 {
+			t.Errorf("%s: want one E040, got: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let t = (1, 2); let y: u8 = t.0; let a = [mk(), t.0];`,
+		`let xs = [1, 2]; let y: u8[] = xs; let a = [mk(), xs[0]];`,
+		`let t = (1, 2); let y: (u8, u8) = t; let a = [mk(), t];`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}

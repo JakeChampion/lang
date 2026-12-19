@@ -868,7 +868,9 @@ pub function destr_names(d: Destr): string[] {
 // declare its names again.
 // The parser numbers ordinary let declarations and for loops from one within each module.
 // Fresh pattern and generated bindings have ID zero. Copies keep the ID.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: boolean }
+// lit_until is set when the literal pass gave the type: a read before that
+// source position reads the local as a literal. It is 0 otherwise.
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: boolean, lit_until: i64 }
 
 pub function destructures(v: StmtVar): boolean {
   return v.destr.binds.len() > 0;

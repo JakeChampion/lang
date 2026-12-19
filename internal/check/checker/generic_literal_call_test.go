@@ -219,6 +219,9 @@ func TestATypedArgumentSettlesALiteralInsideAVariant(t *testing.T) {
 		{"let a = h(Some([Some(1)]), [Some(1 as u8)]);", ""},
 		{"let a = h(Some([Some(300)]), [Some(1 as u8)]);", "E047"},
 		{"let a = h(Some([1]), [1 as u8]);", ""},
+		{"let a = h(Some([Ok(1)]), [Ok(1 as u8), Err(2)]);", ""},
+		{"let a = h(Some([Ok(300)]), [Ok(1 as u8), Err(2)]);", "E047"},
+		{"let a = idg2([[Ok(1)]], [Ok(1 as u8), Err(2)]);", ""},
 	} {
 		t.Run(test.body, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")

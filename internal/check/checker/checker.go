@@ -19224,7 +19224,8 @@ func openPartsTake(have, want ast.Type) bool {
 			return false
 		}
 		for i := range h.Args {
-			if !openPartsTake(h.Args[i], w.Args[i]) {
+			// A part that the literal leaves unbound takes any type.
+			if !unboundEnumArg(h.Args[i]) && !openPartsTake(h.Args[i], w.Args[i]) {
 				return false
 			}
 		}

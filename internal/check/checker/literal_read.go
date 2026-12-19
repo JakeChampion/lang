@@ -98,6 +98,23 @@ func (c *checker) openLitRead(e ast.Expr) bool {
 	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) })
 }
 
+// openCompositeRead reports a read of a literal composite local, or of a part
+// of one, that still holds an open number, such as `t` or `t.0` after
+// `let t = (1, 2);`.
+func (c *checker) openCompositeRead(e ast.Expr) bool {
+	if fa, ok := e.(*ast.FieldAccess); ok {
+		if t := c.litStructFieldType(fa); t != nil {
+			return holdsPolymorphicNumeric(t)
+		}
+	}
+	id, path := c.litPlacePath(e)
+	if id == nil {
+		return false
+	}
+	decl := c.litCompositeReads[id]
+	return decl != nil && pathIn(decl.Type, path) && holdsPolymorphicNumeric(typeAt(decl.Type, path))
+}
+
 // retypeLitStructs gives each generic struct literal under the read e the
 // type argument that its settled field now has. The outer read reaches the
 // inner struct literal, so it goes first.
