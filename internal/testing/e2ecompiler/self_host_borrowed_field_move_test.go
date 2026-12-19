@@ -5,14 +5,15 @@ import (
 	"testing"
 )
 
-const borrowedFieldMoveSrc = `struct Frame { key: string, n: i32 }
+const borrowedFieldMoveSrc = `@noinline function rt(s: string): string { return s; }
+struct Frame { key: string, n: i32 }
 struct Acc { fr: Frame, k: i32 }
 function node(own st: Acc): Acc {
     let fr: Frame = st.fr;
     return Acc { fr: fr, k: st.k + 1 };
 }
 function main(): i32 {
-    let f: Frame = Frame { key: "k" + "x", n: 1 };
+    let f: Frame = Frame { key: rt("k") + "x", n: 1 };
     let acc: Acc = Acc { fr: f, k: 0 };
     let i: i32 = 0;
     while (i < 5) { acc = node(acc); i = i + 1; }

@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-const voidKernelProg = `function main(): i32 {
-    let a: string = "abc";
+const voidKernelProg = `@noinline function rt(s: string): string { return s; }
+function main(): i32 {
+    let a: string = rt("abc");
     let b: string = a + "defgh";
     return b.len();
 }
