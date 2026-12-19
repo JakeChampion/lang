@@ -52,6 +52,9 @@ func (c *checker) noteSettledRead(e ast.Expr, want ast.Type) {
 func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
 	parts := c.litReadParts(e)
 	for _, p := range parts {
+		if _, ok := c.info.EnumConstructions[p]; ok {
+			continue
+		}
 		switch x := p.(type) {
 		case *ast.ArrayLit, *ast.TupleLit:
 		case *ast.StructLit:
@@ -164,7 +167,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !litReadRoot(el) {
+				if !unsettledNumericShape(el) && !c.litReadRoot(el) {
 					return nil
 				}
 				out = append(out, el)
@@ -198,8 +201,12 @@ func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
 }
 
 // litReadRoot is true for a composite literal, or a read of one, that a read
-// can settle.
-func litReadRoot(e ast.Expr) bool {
+// can settle. A variant construction, such as `Ok(300)` or `None`, is a
+// composite literal.
+func (c *checker) litReadRoot(e ast.Expr) bool {
+	if _, ok := c.info.EnumConstructions[e]; ok {
+		return true
+	}
 	switch x := e.(type) {
 	case *ast.ArrayLit:
 		return len(x.Elems) > 0
@@ -208,9 +215,9 @@ func litReadRoot(e ast.Expr) bool {
 	case *ast.StructLit:
 		return x.Base == nil && !x.TypeArgsWritten
 	case *ast.Index:
-		return !x.IsString && !x.IsSlice && litReadRoot(x.Array)
+		return !x.IsString && !x.IsSlice && c.litReadRoot(x.Array)
 	case *ast.FieldAccess:
-		return litReadRoot(x.Target)
+		return c.litReadRoot(x.Target)
 	}
 	return false
 }

@@ -63,3 +63,23 @@ func TestLiteralTupleRejectsAnOverflowingIndex(t *testing.T) {
 		})
 	}
 }
+
+// A use of a local of a read of an array of variants settles the literal
+// payloads of the variants (#20734).
+func TestReadOfVariantArrayTakesTheTypeOfItsUse(t *testing.T) {
+	bad := []struct{ name, src string }{
+		{"typed variant after", "function main(): i32 { let a = [Ok(300), Err(1 as u8)][0]; let b: Result[u8, u8] = a; return 0; }\n"},
+		{"literal variants only", "function main(): i32 { let a = [Ok(300), Ok(4)][0]; let b: Result[u8, u8] = a; return 0; }\n"},
+		{"unit variant beside", "function main(): i32 { let a = [Some(300), None][0]; let b: Option[u8] = a; return 0; }\n"},
+		{"tuple field", "function main(): i32 { let a = (Ok(300), 1 as u8).0; let b: Result[u8, u8] = a; return 0; }\n"},
+	}
+	for _, c := range bad {
+		if err := checkSource(t, c.src); errCodes(err) != "E047" {
+			t.Errorf("%s: want E047, got %v", c.name, err)
+		}
+	}
+	src := "function main(): i32 { let a = [None, Some(250)][1]; let b: Option[u8] = a; return 0; }\n"
+	if err := checkSource(t, src); err != nil {
+		t.Errorf("a literal that fits the use: %v", err)
+	}
+}

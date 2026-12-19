@@ -8817,9 +8817,9 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = joined.e;
       continue;
     }
-    let tuple_join = tuple_literal_join(a, i, first, et, s);
-    if (!is_unknown(tuple_join)) {
-      first = tuple_join;
+    let composite_join = composite_literal_join(a, i, first, et, s);
+    if (!is_unknown(composite_join)) {
+      first = composite_join;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
@@ -20142,7 +20142,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
         anchor = etk;
         anchor_lit = lit;
       } else {
-        let joined = tuple_literal_join(a, k, anchor, etk, s);
+        let joined = composite_literal_join(a, k, anchor, etk, s);
         if (is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, k, etk, s)) {
           anchor = etk;
           anchor_lit = 0;
@@ -20173,10 +20173,11 @@ function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: S
   return true;
 }
 
-// tuple_literal_join is the tuple type that element k and each element before it can take, or an unknown type.
-function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (!typeinfo.is_tuple(anchor) || !typeinfo.is_tuple(etk)) {
-    return t_unknown("not two tuples");
+// composite_literal_join is the tuple or struct type that element k and each
+// element before it can take, or an unknown type.
+function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (!(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk)) {
+    return t_unknown("not two tuples or structs");
   }
   let lead = VbStore { t: anchor, e: a.elements[0] };
   let next = VbStore { t: etk, e: a.elements[k] };
@@ -20185,7 +20186,7 @@ function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk
     lead = int_read_store(lead, s);
     next = int_read_store(next, s);
   }
-  let joined = vb_join(lead, next);
+  let joined = if (same_struct(anchor, etk)) { struct_literal_join(lead, next, s) } else { vb_join(lead, next) };
   if (is_unknown(joined.t)) {
     return joined.t;
   }
@@ -20199,6 +20200,60 @@ function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk
     }
   }
   return joined.t;
+}
+
+// struct_literal_join joins two struct values of a join argument by
+// argument, as vb_join joins two tuples. The field values that bind an
+// argument tell a literal part from a typed part.
+function struct_literal_join(a: VbStore, b: VbStore, s: Scope): VbStore {
+  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  let typeinfo.TypeStruct(sa) = a.t else {
+    return VbStore { t: t_unknown("not a struct"), e: none };
+  };
+  let typeinfo.TypeStruct(sb) = b.t else {
+    return VbStore { t: t_unknown("not a struct"), e: none };
+  };
+  if (sa.args.len() != sb.args.len()) {
+    return VbStore { t: t_unknown("struct arities differ"), e: none };
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..sa.args.len() {
+    let j = vb_join(VbStore { t: sa.args[i], e: struct_arg_expr(a.e, i, s) }, VbStore { t: sb.args[i], e: struct_arg_expr(b.e, i, s) });
+    if (is_unknown(j.t)) {
+      return j;
+    }
+    args = args.append(j.t);
+  }
+  return VbStore { t: typeinfo.TypeStruct(typeinfo.TypeStruct { ...sa, args: args }), e: none };
+}
+
+// struct_arg_expr is the one field value of the struct literal e that binds
+// its type argument i, or an unknown expression.
+function struct_arg_expr(e: ast.Expr, i: i32, s: Scope): ast.Expr {
+  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  let ast.ExprStructLit(sl) = e else {
+    return none;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return none;
+  };
+  if (sl.has_base || i >= sig.type_params.len()) {
+    return none;
+  }
+  let es = struct_param_exprs(sig, sig.type_params[i], [e], s);
+  if (es.len() != 1) {
+    return none;
+  }
+  return es[0];
+}
+
+function same_struct(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name;
+    }
+  }
+  return false;
 }
 
 // int_read_store is v with each integer literal that a float destination reads as an integer literal again.
@@ -46366,7 +46421,7 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
     return c.type_args;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
-  let spelled = spelled_type_args(sig, bn, unreturned_widths_fixed(sig, bn, bt));
+  let spelled = spelled_type_args(sig, bn, unbound_widths_fixed(unreturned_widths_fixed(sig, bn, bt)));
   if (spelled.len() == 0) {
     return c.type_args;
   }
@@ -46380,6 +46435,18 @@ function unreturned_widths_fixed(sig: FuncSig, bn: string[], bt: typeinfo.Type[]
   let ret = sig_ret_ref(sig);
   for i in 0..bn.len() {
     if (!type_ref_names_any(ret, [bn[i]])) {
+      bt = bt.with(i, parts_mapped(bt[i], fixed_width));
+    }
+  }
+  return bt;
+}
+
+// unbound_widths_fixed gives each literal width in a binding with an
+// unbound part its default, as in `first([Ok(2)])`. Only a destination
+// settles such a binding, and it replaces the binding (#20719).
+function unbound_widths_fixed(bt: typeinfo.Type[]): typeinfo.Type[] {
+  for i in 0..bt.len() {
+    if (holds_unbound_argument(bt[i])) {
       bt = bt.with(i, parts_mapped(bt[i], fixed_width));
     }
   }
@@ -50002,6 +50069,22 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
       }
     }
   }
+  if let ast.ExprArray(ae) = e {
+    if let typeinfo.TypeArray(ta) = t {
+      if (ae.elements.len() > 0) {
+        let elem = literal_holes(ae.elements[0], ta.elem, s);
+        for i in 1..ae.elements.len() {
+          elem = joined_holes(elem, literal_holes(ae.elements[i], ta.elem, s));
+        }
+        return t_array(elem);
+      }
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if (lit_variant_ctor(c, s)) {
+      return ctor_literal_holes(e, t, s);
+    }
+  }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ts) = t {
       let Some(sig) = s.literal_struct(sl) else {
@@ -50027,6 +50110,82 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
     }
   }
   return t;
+}
+
+// ctor_literal_holes is literal_holes for the variant construction e, such as
+// `Ok(3)`. An argument that only literals give is a hole. An argument that e
+// does not give stays unbound.
+function ctor_literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
+  let typeinfo.TypeUnion(u) = t else {
+    return t;
+  };
+  let typeinfo.TypeUnion(own) = check_expr(e, s) else {
+    return t;
+  };
+  if (own.name != u.name || own.args.len() != u.args.len()) {
+    return t;
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..u.args.len() {
+    if (literal_number(own.args[i])) {
+      args = args.append(t_unbound("literal"));
+    } else if (unbound_enum_argument(own.args[i])) {
+      args = args.append(own.args[i]);
+    } else {
+      args = args.append(u.args[i]);
+    }
+  }
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
+}
+
+// joined_holes is the holes of two values of a join: a part is a hole only
+// when it is a hole in both.
+function joined_holes(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (unbound_enum_argument(a)) {
+    return b;
+  }
+  if (unbound_enum_argument(b)) {
+    return a;
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      if (ua.name == ub.name && ua.args.len() == ub.args.len()) {
+        let args: typeinfo.Type[] = [];
+        for i in 0..ua.args.len() {
+          args = args.append(joined_holes(ua.args[i], ub.args[i]));
+        }
+        return typeinfo.TypeUnion(typeinfo.TypeUnion { name: ua.name, args: args });
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      if (sa.name == sb.name && sa.args.len() == sb.args.len()) {
+        let args: typeinfo.Type[] = [];
+        for i in 0..sa.args.len() {
+          args = args.append(joined_holes(sa.args[i], sb.args[i]));
+        }
+        return typeinfo.TypeStruct(typeinfo.TypeStruct { name: sa.name, args: args });
+      }
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      if (ta.elements.len() == tb.elements.len()) {
+        let elems: typeinfo.Type[] = [];
+        for i in 0..ta.elements.len() {
+          elems = elems.append(joined_holes(ta.elements[i], tb.elements[i]));
+        }
+        return t_tuple(elems);
+      }
+    }
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ab) = b {
+      return t_array(joined_holes(aa.elem, ab.elem));
+    }
+  }
+  return a;
 }
 
 // lit_open_fill gives open local k the type want. A part that an earlier use
@@ -56126,20 +56285,15 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
   // A join of literals only has no typed value to settle a wide literal part.
   let typed = if (all_literal_only(es)) { t_unknown("a join of literals only") } else { joined };
   let (lead, next, any) = lit_join_value(es[0], typed, s, st);
-  let (elem, linked) = lit_float_parts(lead, floats, next);
+  let (elem, linked) = lit_float_parts(lit_typed_join(lead, joined), floats, next);
   st = linked;
-  let open_lead = direct_open_call(es[0], s);
   let opens: typeinfo.Type[] = [];
   for i in 1..es.len() {
     let (part, more, found) = lit_join_value(es[i], typed, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
-    if (open_lead) {
-      any = any || found;
-      open_lead = direct_open_call(es[i], s);
-    }
+    any = any || found;
     if (unit_union(ty) || unit_union(elem)) {
-      any = any || found;
       st = lit_type_link(elem, ty, st);
       elem = lit_bound_args(elem, ty);
       continue;
@@ -56154,9 +56308,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (clash || !lit_parts_agree(elem, ty)) {
       return (elem, st, any, false);
     }
-    if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
-      ty = joined;
-    }
+    ty = lit_typed_join(ty, joined);
     // An open local takes the join of all the values, not the values before it.
     if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
       opens = opens.append(ty);
@@ -56174,6 +56326,16 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     st = lit_type_link(o, elem, st);
   }
   return (elem, st, any || !is_unknown(floats), true);
+}
+
+// lit_typed_join is joined for a typed value ty of a join, so that a literal
+// part links only with the type of the whole join. A value with an unbound
+// part, such as `Err(1 as u8)`, does not settle that part.
+function lit_typed_join(ty: typeinfo.Type, joined: typeinfo.Type): typeinfo.Type {
+  if (lit_free(ty) && !holds_open_marker(ty) && !holds_unbound_argument(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
+    return joined;
+  }
+  return ty;
 }
 
 // lit_column_float_reads gives each element of es the float parts of the
@@ -56559,7 +56721,7 @@ function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
     return false;
   }
   for e in es {
-    if (!literal_only(e) && lit_holds_int_literal(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s)) {
+    if (!literal_only(e) && lit_holds_int_literal(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s) && !lit_struct_of_typed_fields(e, s)) {
       return true;
     }
   }
@@ -56649,7 +56811,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   let typeinfo.TypeStruct(ts) = whole else {
     return (whole, st, false);
   };
-  if (sl.has_base || !struct_fields_of_literals(sl, s) || sig.type_params.len() != ts.args.len()) {
+  if (sl.has_base || !struct_fields_take_literals(sl, s) || sig.type_params.len() != ts.args.len()) {
     return (whole, st, false);
   }
   let args = ts.args;
@@ -56688,6 +56850,27 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
     }
   }
   return true;
+}
+
+// struct_fields_take_literals is struct_fields_of_literals that also takes a
+// typed field, such as `2 as u8`. A typed field keeps its type, and the other
+// fields stay literal parts.
+function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): boolean {
+  for v in sl.field_values {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// lit_struct_of_typed_fields is true for a struct literal that
+// lit_struct_part takes, with a typed field beside its literal fields.
+function lit_struct_of_typed_fields(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprStructLit(sl) = e else {
+    return false;
+  };
+  return !sl.has_base && struct_fields_take_literals(sl, s);
 }
 
 // literal_only is true for a literal, and for a tuple, an array or a
@@ -56934,6 +57117,12 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         return (types.append(tt), tst, true);
       }
     }
+    if (typed_composite_literal(v, cur)) {
+      let (ct, cst, found) = lit_composite_part(v, cur, out);
+      if (found || !type_contains_unknown(ct)) {
+        return (types.append(ct), cst, true);
+      }
+    }
     return lit_composite_call(v, cur, types, st, out);
   }
   if let ast.ExprStructLit(bsl) = v {
@@ -56962,6 +57151,46 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
   }
   let (ty, rst, found) = lit_composite_local(v, cur, out);
   return (types.append(ty), rst, true);
+}
+
+// typed_composite_literal is true for a tuple, a struct literal, an array
+// literal or a variant construction whose parts are each a literal, a cast of
+// a literal or such a composite, such as `Err(1 as u8)`. Its typed parts
+// settle the literal parts of the other branches.
+function typed_composite_literal(e: ast.Expr, s: Scope): boolean {
+  let parts: ast.Expr[] = [];
+  if let ast.ExprCall(c) = e {
+    if (!lit_variant_ctor(c, s)) {
+      return false;
+    }
+    parts = c.args;
+  } else if let ast.ExprStructLit(sl) = e {
+    if (sl.has_base) {
+      return false;
+    }
+    parts = sl.field_values;
+  } else if let ast.ExprTuple(t) = e {
+    parts = t.elements;
+  } else if let ast.ExprArray(a) = e {
+    parts = a.elements;
+  }
+  if (parts.len() == 0) {
+    return false;
+  }
+  for p in parts {
+    if (!literal_only(p) && !cast_of_literal(p) && !typed_composite_literal(p, s)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// cast_of_literal is true for a cast of a number literal, such as `1 as u8`.
+function cast_of_literal(e: ast.Expr): boolean {
+  let ast.ExprUnary(u) = e else {
+    return false;
+  };
+  return u.op == ast.CAST && (int_literal_tree(u.operand) || float_literal_tree(u.operand));
 }
 
 // lit_composite_call gives the type of v, a generic call that a branch
@@ -57575,13 +57804,6 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, ft), LitInfer { ...fst, tkeys: fst.tkeys.append(lit_var_site(v)), ttypes: fst.ttypes.append(ft) });
           }
         }
-        if let ast.ExprArray(ea) = v.init {
-          let wtag = widened_array_tag(ea, s);
-          if (wtag.len() > 0) {
-            let wst = lit_expr(v.init, s, st);
-            return (bind_stmt(stmt, s), LitInfer { ...wst, wkeys: wst.wkeys.append(lit_var_site(v)), wtags: wst.wtags.append(wtag) });
-          }
-        }
         if let ast.ExprStructLit(sl) = v.init {
           let (ss, sst) = lit_struct_local(v, sl, s, lit_expr(v.init, s, st));
           if (ss.len() > 0 && !open_composite) {
@@ -57601,6 +57823,13 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
+          }
+        }
+        if let ast.ExprArray(ea) = v.init {
+          let wtag = widened_array_tag(ea, s);
+          if (wtag.len() > 0) {
+            let wst = lit_expr(v.init, s, st);
+            return (bind_stmt(stmt, s), LitInfer { ...wst, wkeys: wst.wkeys.append(lit_var_site(v)), wtags: wst.wtags.append(wtag) });
           }
         }
         let placed = lit_field_place(v.init, s, st);

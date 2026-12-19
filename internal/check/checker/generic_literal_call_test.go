@@ -119,3 +119,23 @@ func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
 		})
 	}
 }
+
+// A wide literal in a composite argument of a generic call makes its part of
+// the type argument i64. The other literal parts stay open (#20742).
+func TestGenericLiteralCallWidensAWidePart(t *testing.T) {
+	const first = "function first[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"narrow use", first + "function main(): i32 { let e = first([(5000000000, 6)]); let z: (i32, i32) = e; return 0; }\n", "E003"},
+		{"open part settles", first + "function main(): i32 { let e = first([(5000000000, 6)]); let z: (i64, u8) = e; return 0; }\n", ""},
+		{"open part out of range", first + "function main(): i32 { let e = first([(5000000000, 6), (7, 300)]); let z: (i64, u8) = e; return 0; }\n", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

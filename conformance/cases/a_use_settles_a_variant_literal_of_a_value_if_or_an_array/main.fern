@@ -1,0 +1,30 @@
+// The first use of a local settles the literal payload of a variant in a
+// value if beside a typed variant, and in an array of variant literals.
+function main(): i32 {
+  let c = true;
+  let a = if (c) { Ok(3) } else { Err(1 as u8) };
+  let b: Result[i64, u8] = a;
+  match (b) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let t = if (c) { (3, 1 as u8) } else { (4, 2 as u8) };
+  let u: (i64, u8) = t;
+  print(u.0 + 5000000000);
+  let xs = [Ok(3), Ok(4)];
+  let ys: Result[i64, u8][] = xs;
+  print(ys.len());
+  match (ys[1]) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  return 0;
+}
