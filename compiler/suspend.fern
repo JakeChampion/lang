@@ -632,48 +632,102 @@ function live_in(ops: ir.Op[], else_of: i32[], end_of: i32[], n_slots: i32): i32
   let n = ops.len();
   let w = words(n_slots);
   let f = flow(ops, else_of, end_of);
-  let live: i32[] = [];
-  let i = 0;
-  while (i < (n + 1) * w) {
-    live = live.append(0);
-    i += 1;
+  let preds = preds_of(f, n);
+  let live = __alloc_i32((n + 1) * w);
+  // The first `top` entries of `stack` are the ops to visit. Op n - 1 is on
+  // top first, so the first visits go back from the end, and a changed op
+  // puts its predecessors on top. An op is on the stack at most once.
+  let stack = __alloc_i32(n);
+  for k in 0..n {
+    stack = stack.with(k, k);
   }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    i = n - 1;
-    while (i >= 0) {
-      for j in 0..w {
-        let after = live[f.next[i] * w + j];
-        if (f.jump[i] >= 0) {
-          after |= live[f.jump[i] * w + j];
-        }
-        let v = live_word(ops[i], j, after);
-        if (v != live[i * w + j]) {
-          live = live.with(i * w + j, v);
-          changed = true;
+  let top = n;
+  let queued = __alloc_bool(n);
+  for k in 0..n {
+    queued = queued.with(k, true);
+  }
+  while (top > 0) {
+    top -= 1;
+    let i = stack[top];
+    queued = queued.with(i, false);
+    let o = ops[i];
+    let kills = o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL;
+    let kill = o.i32_imm;
+    let lo = read_lo(o);
+    let hi = lo + read_count(o);
+    let next = f.next[i] * w;
+    let jump = f.jump[i];
+    let at = i * w;
+    let changed = false;
+    for j in 0..w {
+      let v = live[next + j];
+      if (jump >= 0) {
+        v |= live[jump * w + j];
+      }
+      if (kills && kill / 32 == j) {
+        v &= -1 ^ 1 << kill % 32;
+      }
+      if (lo < hi) {
+        v = read_word(v, lo, hi, j);
+      }
+      if (v != live[at + j]) {
+        live = live.with(at + j, v);
+        changed = true;
+      }
+    }
+    if (changed) {
+      for k in preds.start[i]..preds.start[i + 1] {
+        let p = preds.at[k];
+        if (!queued[p]) {
+          queued = queued.with(p, true);
+          stack = stack.with(top, p);
+          top += 1;
         }
       }
-      i -= 1;
     }
   }
   return live;
 }
 
-function live_word(o: ir.Op, j: i32, after: i32): i32 {
-  let v = after;
-  if ((o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL) && o.i32_imm / 32 == j) {
-    v &= -1 ^ 1 << o.i32_imm % 32;
+// The ops that flow to each op: the predecessors of op i are at[start[i]]
+// up to at[start[i + 1]].
+struct Preds { start: i32[], at: i32[] }
+
+function preds_of(f: Flow, n: i32): Preds {
+  let start = __alloc_i32(n + 2);
+  for i in 0..n {
+    start = start.with(f.next[i] + 1, start[f.next[i] + 1] + 1);
+    if (f.jump[i] >= 0) {
+      start = start.with(f.jump[i] + 1, start[f.jump[i] + 1] + 1);
+    }
   }
-  let s = read_lo(o);
-  let hi = s + read_count(o);
+  for k in 0..n + 1 {
+    start = start.with(k + 1, start[k + 1] + start[k]);
+  }
+  let at = __alloc_i32(start[n + 1]);
+  let fill = start;
+  for i in 0..n {
+    at = at.with(fill[f.next[i]], i);
+    fill = fill.with(f.next[i], fill[f.next[i]] + 1);
+    if (f.jump[i] >= 0) {
+      at = at.with(fill[f.jump[i]], i);
+      fill = fill.with(f.jump[i], fill[f.jump[i]] + 1);
+    }
+  }
+  return Preds { start: start, at: at };
+}
+
+// Word j of v with the bit of each slot in [lo, hi) set.
+function read_word(v: i32, lo: i32, hi: i32, j: i32): i32 {
+  let out = v;
+  let s = lo;
   while (s < hi) {
     if (s / 32 == j) {
-      v |= 1 << s % 32;
+      out |= 1 << s % 32;
     }
     s += 1;
   }
-  return v;
+  return out;
 }
 
 struct Flow { next: i32[], jump: i32[] }
