@@ -3076,7 +3076,7 @@ function is_resolvable_value(name: string, s: Scope): boolean {
 // The parser's desugar names, the runtime's own entry points, and the
 // registered intrinsics are the only names outside the source that resolve.
 function is_resolvable_raw_name(name: string): boolean {
-  if (name == "__range" || name == "__range_incl" || name == "__set_field" || name == "__set_index") {
+  if (name == ast.RANGE_CALLEE || name == ast.RANGE_INCL_CALLEE || name == "__set_field" || name == "__set_index") {
     return true;
   }
   if (name.starts_with("__fern_")) {
@@ -3086,24 +3086,7 @@ function is_resolvable_raw_name(name: string): boolean {
 }
 
 function for_iter_is_range(iter: ast.Expr): boolean {
-  match (iter) {
-    ast.ExprCall(c) => {
-      if (c.args.len() != 2) {
-        return false;
-      }
-      match (c.callee) {
-        ast.ExprIdent(id) => {
-          return id.name == "__range" || id.name == "__range_incl";
-        },
-        _ => {
-          return false;
-        }
-      }
-    },
-    _ => {
-      return false;
-    }
-  }
+  return ast.range_call_name(iter) != "";
 }
 
 function (s: Scope) enter_loop(): Scope {
@@ -42149,10 +42132,8 @@ function e053_own_exprs(stmt: ast.Stmt, fx: E053Ctx, cur: Scope): util.Diag[] {
 function range_header_bounds(stmt: ast.Stmt): ast.Expr[] {
   if let ast.StmtFor(fr) = stmt {
     if let ast.ExprCall(c) = fr.iter {
-      if let ast.ExprIdent(id) = c.callee {
-        if ((id.name == "__range" || id.name == "__range_incl") && c.args.len() == 2) {
-          return c.args;
-        }
+      if (for_iter_is_range(fr.iter)) {
+        return c.args;
       }
     }
   }
@@ -47099,10 +47080,8 @@ function range_var_type(iter: ast.Expr, s: Scope): typeinfo.Type {
 }
 
 function range_operator(c: ast.ExprCall): string {
-  if let ast.ExprIdent(id) = c.callee {
-    if (id.name == "__range_incl") {
-      return "..=";
-    }
+  if (ast.range_call_name(ast.ExprCall(c)) == ast.RANGE_INCL_CALLEE) {
+    return "..=";
   }
   return "..";
 }

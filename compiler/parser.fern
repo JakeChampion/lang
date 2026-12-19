@@ -6439,9 +6439,9 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     let (fhi_expr, fhi_p) = parse_binary(p.with_no_struct(true), 1);
     p = fhi_p.with_no_struct(hi_saved);
     let rargs: ast.Expr[] = [fiter_expr, fhi_expr];
-    let range_fn = "__range";
+    let range_fn = ast.RANGE_CALLEE;
     if (range_punct == "..=") {
-      range_fn = "__range_incl";
+      range_fn = ast.RANGE_INCL_CALLEE;
     }
     iter_expr = astbuild.e_call(astbuild.e_ident(range_fn), rargs);
   }
