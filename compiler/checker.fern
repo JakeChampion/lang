@@ -525,10 +525,6 @@ function lambda_owns(lm: ast.ExprLambda): boolean[] {
   return owns;
 }
 
-function t_func_opaque(ret_type: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: ret_type, params_known: false, once: false });
-}
-
 function t_map(key: typeinfo.Type, value: typeinfo.Type): typeinfo.Type {
   return typeinfo.TypeMap(typeinfo.TypeMap { key: key, value: value });
 }
@@ -5625,6 +5621,9 @@ function callable_slot_open(t: typeinfo.Type): boolean {
   if let typeinfo.TypeUnknown(_) = t {
     return true;
   }
+  if let typeinfo.TypeVar(v) = t {
+    return !v.declared && !parser.looks_type_var(v.name);
+  }
   if let typeinfo.TypePending(_) = t {
     return true;
   }
@@ -10638,7 +10637,7 @@ function type_from_ref_names_part_2(r: parser.TypeRef, tn: TypeNames, name: stri
     return callable_from_ref_names(r, tn);
   }
   if (name == "fn") {
-    return t_func_opaque(t_unknown("fn result (the coarse tag records none)"));
+    return t_unknown("fn names no signature");
   }
   return type_from_ref_names_part_3(r, tn, name);
 }
@@ -10702,11 +10701,6 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
 function type_from_ref_names_part_5(r: parser.TypeRef, tn: TypeNames, name: string): typeinfo.Type {
   if (parser.is_reserved_struct_name(name) && name != "Map" && name != "Cell") {
     return t_struct(name);
-  }
-  if (!r.is_tuple && r.args.len() > 0 && r.base != "Map" && r.base != "Cell") {
-    if (!tn.structs.has(r.base) && !tn.unions.has(r.base)) {
-      return t_union(r.base);
-    }
   }
   return t_var(name, false);
 }
