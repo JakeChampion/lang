@@ -2637,6 +2637,7 @@ function flag_groups(): FlagGroup[] {
     ] },
     FlagGroup { title: "debug, size and sanitizers", flags: [
       cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers"),
+      cli_flag("-sections", "", "Linux and Android executables: a section header that gives the range of the code, so that objdump -d reads the image"),
       cli_flag("-remap-path-prefix", "FROM=TO", "with -g: write TO for the FROM prefix of each source path and the compile directory; repeatable, the last match wins"),
       cli_flag("-backtrace", "", "walk the frames under a fatal abort's cause line (default FERN_BACKTRACE)"),
       cli_flag("-size", "", "build for size over speed (default FERN_SIZE)"),
@@ -7303,6 +7304,7 @@ struct CliFlags {
   wit_path: string,
   optimize: boolean,
   emit_syms: boolean,
+  sections: boolean,
   backtrace: boolean,
   backtrace_set: boolean,
   size: boolean,
@@ -7329,7 +7331,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-check"];
 
-const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace"];
+const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
 const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report"];
 
@@ -7375,6 +7377,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-backtrace") {
     return CliFlags { ...o, backtrace: f.on, backtrace_set: true };
+  }
+  if (f.name == "-sections") {
+    return CliFlags { ...o, sections: f.on };
   }
   return o;
 }
@@ -7558,6 +7563,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     wit_path: "",
     optimize: false,
     emit_syms: false,
+    sections: false,
     backtrace: asmcore.backtrace_on(),
     backtrace_set: false,
     size: asmcore.size_on(),
@@ -7709,6 +7715,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let wit_path = o.wit_path;
   let optimize = o.optimize;
   let emit_syms = o.emit_syms;
+  let sections = o.sections;
   let backtrace = o.backtrace;
   let backtrace_set = o.backtrace_set;
   let size = o.size;
@@ -8078,7 +8085,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
+      image = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
       util.arr_push_cliff_report("arm64:image", 0);
       if (image.len() == 0) {
         return 2;
@@ -8145,7 +8152,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
+      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
       if (image.len() == 0) {
         return 2;
       }
@@ -8267,7 +8274,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
+      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
       if (image.len() == 0) {
         return 2;
       }

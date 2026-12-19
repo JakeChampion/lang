@@ -1169,6 +1169,9 @@ jobs:
   # every selected conformance/cases program with the self-host compiler and
   # runs it. Each leg measured three to five minutes, so a leg is one job
   # step and related legs share a job. The arm64-darwin leg runs in macos.yml.
+  # Each native leg also reads the instructions of each image for one above
+  # the CPU baseline. The cpu-baseline leg does that for the compiler and for
+  # the arm64-darwin corpus, which it compiles and does not run.
   # The rows of a leg's testdata/selfhost-<target>-known-divergences.txt are
   # the only cases it permits to fail.
   fixtures:
@@ -1188,23 +1191,26 @@ jobs:
           - { leg: wasm-sanitize, test: "TestFernFixturesSelfHostWasmSanitize", wasmtime: "true", qemu: "false" }
           - { leg: wasm-harden, test: "TestFernFixturesSelfHostWasmHarden", wasmtime: "true", qemu: "false" }
           - { leg: front-end, test: "TestFernFixturesSelfHostInterp|TestFernFixturesSelfHostCheck|TestGrammarDerivesSelfHostParsedSources", wasmtime: "false", qemu: "false" }
+          - { leg: cpu-baseline, test: "TestCPUBaselineOfTheCompiler|TestCPUBaselineRefusesAnInstructionAboveIt|TestCPUBaselineRefusesTheMemoryTaggingOfAHardenedProgram|TestFernFixturesSelfHostArm64DarwinBaseline|TestSectionsFlagNamesTheCodeAndKeepsTheSegments", wasmtime: "false", qemu: "true" }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
       - uses: ./.github/actions/selfhost-driver-cache
-      - name: qemu-aarch64 (the arm64 legs execute their output)
+      - name: qemu-aarch64 and objdump (the arm64 legs execute their output and read its instructions)
         if: matrix.qemu == 'true'
         uses: ./.github/actions/apt-cross-toolchain
         with:
           qemu-package: qemu-user
           cross-gcc: "false"
+          cross-binutils: "true"
       - name: run the fixture corpus through the self-host compiler
         env:
           FERN_SELFHOST_FIXTURES: "1"
           FERN_REQUIRE_WASMTIME: "${{ matrix.wasmtime == 'true' && '1' || '' }}"
           FERN_REQUIRE_ARM64_TOOLING: "${{ matrix.qemu == 'true' && '1' || '' }}"
+          FERN_REQUIRE_X86_64_TOOLING: "1"
         run: gotestsum --format standard-verbose -- ./internal/testing/e2e/ -run '^(${{ matrix.test }})$' -timeout 43m
       - name: name the failed tests as annotations
         if: failure()
