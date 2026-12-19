@@ -8817,9 +8817,9 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = joined.e;
       continue;
     }
-    let tuple_join = tuple_literal_join(a, i, first, et, s);
-    if (!is_unknown(tuple_join)) {
-      first = tuple_join;
+    let composite_join = composite_literal_join(a, i, first, et, s);
+    if (!is_unknown(composite_join)) {
+      first = composite_join;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
@@ -20142,7 +20142,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
         anchor = etk;
         anchor_lit = lit;
       } else {
-        let joined = tuple_literal_join(a, k, anchor, etk, s);
+        let joined = composite_literal_join(a, k, anchor, etk, s);
         if (is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, k, etk, s)) {
           anchor = etk;
           anchor_lit = 0;
@@ -20173,10 +20173,11 @@ function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: S
   return true;
 }
 
-// tuple_literal_join is the tuple type that element k and each element before it can take, or an unknown type.
-function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, s: Scope): typeinfo.Type {
-  if (!typeinfo.is_tuple(anchor) || !typeinfo.is_tuple(etk)) {
-    return t_unknown("not two tuples");
+// composite_literal_join is the tuple or struct type that element k and each
+// element before it can take, or an unknown type.
+function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, s: Scope): typeinfo.Type {
+  if (!(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk)) {
+    return t_unknown("not two tuples or structs");
   }
   let lead = VbStore { t: anchor, e: a.elements[0] };
   let next = VbStore { t: etk, e: a.elements[k] };
@@ -20185,7 +20186,7 @@ function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk
     lead = int_read_store(lead, s);
     next = int_read_store(next, s);
   }
-  let joined = vb_join(lead, next);
+  let joined = if (same_struct(anchor, etk)) { struct_literal_join(lead, next, s) } else { vb_join(lead, next) };
   if (is_unknown(joined.t)) {
     return joined.t;
   }
@@ -20199,6 +20200,60 @@ function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk
     }
   }
   return joined.t;
+}
+
+// struct_literal_join joins two struct values of a join argument by
+// argument, as vb_join joins two tuples. The field values that bind an
+// argument tell a literal part from a typed part.
+function struct_literal_join(a: VbStore, b: VbStore, s: Scope): VbStore {
+  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  let typeinfo.TypeStruct(sa) = a.t else {
+    return VbStore { t: t_unknown("not a struct"), e: none };
+  };
+  let typeinfo.TypeStruct(sb) = b.t else {
+    return VbStore { t: t_unknown("not a struct"), e: none };
+  };
+  if (sa.args.len() != sb.args.len()) {
+    return VbStore { t: t_unknown("struct arities differ"), e: none };
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..sa.args.len() {
+    let j = vb_join(VbStore { t: sa.args[i], e: struct_arg_expr(a.e, i, s) }, VbStore { t: sb.args[i], e: struct_arg_expr(b.e, i, s) });
+    if (is_unknown(j.t)) {
+      return j;
+    }
+    args = args.append(j.t);
+  }
+  return VbStore { t: typeinfo.TypeStruct(typeinfo.TypeStruct { ...sa, args: args }), e: none };
+}
+
+// struct_arg_expr is the one field value of the struct literal e that binds
+// its type argument i, or an unknown expression.
+function struct_arg_expr(e: ast.Expr, i: i32, s: Scope): ast.Expr {
+  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  let ast.ExprStructLit(sl) = e else {
+    return none;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return none;
+  };
+  if (sl.has_base || i >= sig.type_params.len()) {
+    return none;
+  }
+  let es = struct_param_exprs(sig, sig.type_params[i], [e], s);
+  if (es.len() != 1) {
+    return none;
+  }
+  return es[0];
+}
+
+function same_struct(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name;
+    }
+  }
+  return false;
 }
 
 // int_read_store is v with each integer literal that a float destination reads as an integer literal again.
@@ -56654,7 +56709,7 @@ function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
     return false;
   }
   for e in es {
-    if (!literal_only(e) && lit_holds_int_literal(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s)) {
+    if (!literal_only(e) && lit_holds_int_literal(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s) && !lit_struct_of_typed_fields(e, s)) {
       return true;
     }
   }
@@ -56744,7 +56799,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   let typeinfo.TypeStruct(ts) = whole else {
     return (whole, st, false);
   };
-  if (sl.has_base || !struct_fields_of_literals(sl, s) || sig.type_params.len() != ts.args.len()) {
+  if (sl.has_base || !struct_fields_take_literals(sl, s) || sig.type_params.len() != ts.args.len()) {
     return (whole, st, false);
   }
   let args = ts.args;
@@ -56783,6 +56838,27 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
     }
   }
   return true;
+}
+
+// struct_fields_take_literals is struct_fields_of_literals that also takes a
+// typed field, such as `2 as u8`. A typed field keeps its type, and the other
+// fields stay literal parts.
+function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): boolean {
+  for v in sl.field_values {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// lit_struct_of_typed_fields is true for a struct literal that
+// lit_struct_part takes, with a typed field beside its literal fields.
+function lit_struct_of_typed_fields(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprStructLit(sl) = e else {
+    return false;
+  };
+  return !sl.has_base && struct_fields_take_literals(sl, s);
 }
 
 // literal_only is true for a literal, and for a tuple, an array or a
