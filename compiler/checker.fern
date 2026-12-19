@@ -9401,6 +9401,11 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
+    // An element that joins no way leaves an empty array in the first element
+    // without a type.
+    if (holds_empty_array(first)) {
+      return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
+    }
     let lit = element_literal_kind(a.elements[i], gives);
     if (array_element_preferred(a.elements[i], et, lit, first_expr, first, first_lit, s)) {
       first = et;
@@ -20922,11 +20927,20 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
 function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): boolean {
   for i in 0..k {
     let t = check_expr(a.elements[i], s);
-    if (!type_contains_unknown(t) && !literal_parts_take(a.elements[i], t, want, s)) {
+    if (!holds_fault_or_open_part(t) && !literal_parts_take(a.elements[i], t, want, s)) {
       return false;
     }
   }
   return true;
+}
+
+// holds_fault_or_open_part is true when a part of t, at any depth, has no type
+// for a reason other than an empty array literal.
+function holds_fault_or_open_part(t: typeinfo.Type): boolean {
+  if (is_unknown(t)) {
+    return !unbound_enum_argument(t) && !unknown_with_reason(t, EMPTY_ARRAY_ELEMENT);
+  }
+  return typeinfo.any_child(t, holds_fault_or_open_part);
 }
 
 // composite_literal_join is the tuple or struct type that element k and each

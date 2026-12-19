@@ -78,6 +78,15 @@ func TestSelfHostTupleArrayEmptyRejectsMixedElements(t *testing.T) {
 		{"unknown-after-empty-payload", "", "", `[Some([]),missing()]`},
 		{"unknown-between-empty-tuples", "", "", `[([],0),missing(),([],2)]`},
 		{"unknown-beside-none", "", "", `[(None,0),missing()]`},
+		{"nested-empty-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[[]],[borrowed]]`},
+		{"empty-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[],borrowed]`},
+		{"empties-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[],[],borrowed]`},
+		{"nested-empty-tuple-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[([],0)],[(borrowed,1)]]`},
+		{"settled-before-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[[]],[[1]],[borrowed]]`},
+		{"empty-string", "", "", `[[],"a"]`},
+		{"empty-integer", "", "", `[[],1]`},
+		{"nested-empty-integers", "", "", `[[[]],[1]]`},
+		{"nested-empty-strings", "", `let words=["a"];`, `[[[]],words]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")
