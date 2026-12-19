@@ -11151,7 +11151,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				s.poisonVar(n.Name, n)
 				return
 			}
-			if widened := c.widenGenericValue(n.Init, got); widened != nil {
+			if widened := c.widenGenericBinding(n.Init, got); widened != nil {
 				got = widened
 			}
 			litLocal := false
@@ -11219,7 +11219,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			defer s.markHeaders(n)
 		}
 		got := c.checkExpr(n.Init, s)
-		if widened := c.widenGenericValue(n.Init, got); widened != nil {
+		if widened := c.widenGenericBinding(n.Init, got); widened != nil {
 			got = widened
 		}
 		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
@@ -12267,6 +12267,16 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
+// widenGenericBinding is widenGenericValue for the value that a let binds.
+// It also widens the wide literal parts of a composite type argument, such
+// as T in `first([(5000000000, 6)])`. No use of the value is checked yet.
+func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
+	if call, ok := e.(*ast.Call); ok {
+		return c.widenGenericCallByLiterals(call, true)
+	}
+	return c.widenGenericValue(e, t)
+}
+
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
 // that an element of a tuple literal e is. It gives the new type of e, or nil
@@ -12274,7 +12284,7 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	switch x := e.(type) {
 	case *ast.Call:
-		return c.widenGenericCallByLiterals(x)
+		return c.widenGenericCallByLiterals(x, false)
 	case *ast.FieldAccess:
 		if c.widenGenericValue(x.Target, nil) == nil {
 			return nil
@@ -15024,7 +15034,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			callee = c.checkExpr(n.Callee, s)
 			c.callee = prevCallee
 			if inner, ok := n.Callee.(*ast.Call); ok {
-				if widened := c.widenGenericCallByLiterals(inner); widened != nil {
+				if widened := c.widenGenericCallByLiterals(inner, false); widened != nil {
 					callee = widened
 				}
 			}
@@ -18444,7 +18454,7 @@ func arrayElemExprs(es []ast.Expr) []ast.Expr {
 	return out
 }
 
-func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
+func (c *checker) widenGenericCallByLiterals(call *ast.Call, wideParts bool) ast.Type {
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || c.shadowedGenericCalls[call] {
 		return nil
@@ -18466,6 +18476,9 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 			continue
 		}
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
+			if !wideParts {
+				continue
+			}
 			if w, binders := c.widenCompositeTypeArg(call, fn, tp, call.TypeArgs[i]); w != nil {
 				call.TypeArgs[i] = w
 				for _, j := range binders {
