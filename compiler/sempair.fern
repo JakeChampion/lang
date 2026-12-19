@@ -2570,44 +2570,114 @@ function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[
   if (!may_hold(f, f.values[r], t, 3)) {
     return true;
   }
+  let readers = readers_of(f.graph);
   let seen = __alloc_bool(f.graph.nvals).with(r, true);
   let work = [r];
   while (work.len() > 0) {
     let next: i32[] = [];
     for w in work {
       let record = semtypes.equal(f.values[w], t);
-      for b in f.graph.blocks {
-        if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == w) {
-          return false;
+      for i in readers.start[w]..readers.start[w + 1] {
+        let bi = readers.block[i];
+        let at = readers.at[i];
+        if (i > readers.start[w] && bi == readers.block[i - 1] && at == readers.at[i - 1]) {
+          continue;
         }
-        if (b.term.kind_tag == ssa.TERM_RET && b.term.value == w && (util.has_i32(path, g) || !returns_parts(f) || !callers_take_apart(funcs, ix, calls, split, g, t, path.append(g)))) {
-          return false;
-        }
-        for ins in b.insts {
-          // An update of a record of type `t` reuses its box in place, unless
-          // the record is fresh. An update of a record that holds one carries
-          // it to the result.
-          let based = ssasem.update_base(ins) == w;
-          if (based && record && !base_fresh(ssa.inst_defs(f.graph), w, [])) {
+        let b = f.graph.blocks[bi];
+        if (at < 0) {
+          if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == w) {
             return false;
           }
-          if (!based && (!util.has_i32(ins.args, w) || ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w))) {
-            continue;
-          }
-          if (!carries_apart(ins)) {
+          if (b.term.kind_tag == ssa.TERM_RET && b.term.value == w && (util.has_i32(path, g) || !returns_parts(f) || !callers_take_apart(funcs, ix, calls, split, g, t, path.append(g)))) {
             return false;
           }
-          let x = ins.result;
-          if (x >= 0 && x < seen.len() && !seen[x] && may_hold(f, f.values[x], t, 3)) {
-            seen = seen.with(x, true);
-            next = next.append(x);
-          }
+          continue;
+        }
+        let ins = b.insts[at];
+        // An update of a record of type `t` reuses its box in place, unless
+        // the record is fresh. An update of a record that holds one carries
+        // it to the result.
+        let based = ssasem.update_base(ins) == w;
+        if (based && record && !base_fresh(ssa.inst_defs(f.graph), w, [])) {
+          return false;
+        }
+        if (!based && (ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w))) {
+          continue;
+        }
+        if (!carries_apart(ins)) {
+          return false;
+        }
+        let x = ins.result;
+        if (x >= 0 && x < seen.len() && !seen[x] && may_hold(f, f.values[x], t, 3)) {
+          seen = seen.with(x, true);
+          next = next.append(x);
         }
       }
     }
     work = next;
   }
   return true;
+}
+
+// The places that read each value: the instructions that take it as an
+// argument or as the base of an update, and the terminators that take it.
+// The places of value v are start[v] up to start[v + 1]. at is -1 for the
+// terminator of the block. An instruction that reads v twice is there twice,
+// at adjacent places.
+struct Readers { start: i32[], block: i32[], at: i32[] }
+
+function readers_of(f: ssa.SFunc): Readers {
+  let n = f.nvals;
+  let count = __alloc_i32(n + 1);
+  for b in f.blocks {
+    for ins in b.insts {
+      let base = ssasem.update_base(ins);
+      if (base >= 0 && base < n) {
+        count = count.with(base + 1, count[base + 1] + 1);
+      }
+      for a in ins.args {
+        if (a >= 0 && a < n) {
+          count = count.with(a + 1, count[a + 1] + 1);
+        }
+      }
+    }
+    let t = ssa.term_operand(b.term);
+    if (t >= 0 && t < n) {
+      count = count.with(t + 1, count[t + 1] + 1);
+    }
+  }
+  for v in 0..n {
+    count = count.with(v + 1, count[v + 1] + count[v]);
+  }
+  let block = __alloc_i32(count[n]);
+  let at = __alloc_i32(count[n]);
+  let fill = count;
+  for bi in 0..f.blocks.len() {
+    let b = f.blocks[bi];
+    for ii in 0..b.insts.len() {
+      let ins = b.insts[ii];
+      let base = ssasem.update_base(ins);
+      if (base >= 0 && base < n) {
+        block = block.with(fill[base], bi);
+        at = at.with(fill[base], ii);
+        fill = fill.with(base, fill[base] + 1);
+      }
+      for a in ins.args {
+        if (a >= 0 && a < n) {
+          block = block.with(fill[a], bi);
+          at = at.with(fill[a], ii);
+          fill = fill.with(a, fill[a] + 1);
+        }
+      }
+    }
+    let t = ssa.term_operand(b.term);
+    if (t >= 0 && t < n) {
+      block = block.with(fill[t], bi);
+      at = at.with(fill[t], -1);
+      fill = fill.with(t, fill[t] + 1);
+    }
+  }
+  return Readers { start: count, block: block, at: at };
 }
 
 // A read of one part, a copy, a phi or a construction: an instruction whose
