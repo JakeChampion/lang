@@ -8813,7 +8813,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
-    if (typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && !type_eq(first, et) && prior_literals_take(a, i, et, s)) {
+    if (!is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, i, et, s)) {
       first = et;
       first_lit = 0;
       first_expr = a.elements[i];
@@ -20099,6 +20099,8 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
     let joined = join_result_types(anchor, ty);
     if (union_type(joined)) {
       anchor = joined;
+    } else if (prior_elements_settle(a, k, ty, s)) {
+      anchor = ty;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
     }
@@ -20138,7 +20140,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
         } else if (is_unknown(joined)) {
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
-          if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor)) {
+          if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
             out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
@@ -20155,7 +20157,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
 // prior_literals_take is true when each element before index k can take the type want by a change of its number literals only.
 function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): boolean {
   for i in 0..k {
-    if (!literal_parts_take(a.elements[i], check_expr(a.elements[i], s), want)) {
+    if (!literal_parts_take(a.elements[i], check_expr(a.elements[i], s), want, s)) {
       return false;
     }
   }
@@ -20183,7 +20185,7 @@ function tuple_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk
     if (reads) {
       part = int_read(part);
     }
-    if (!literal_parts_take(part, check_expr(a.elements[i], s), joined.t)) {
+    if (!literal_parts_take(part, check_expr(a.elements[i], s), joined.t, s)) {
       return t_unknown("no shared tuple type");
     }
   }
@@ -20234,7 +20236,7 @@ function int_read(e: ast.Expr): ast.Expr {
 }
 
 // literal_parts_take is true when e of the type from can take the type to, and only its number literals change type.
-function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type): boolean {
+function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
   if (type_eq(from, to)) {
     return true;
   }
@@ -20251,7 +20253,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type)
           return false;
         }
         for i in 0..te.elements.len() {
-          if (!literal_parts_take(te.elements[i], ft.elements[i], tt.elements[i])) {
+          if (!literal_parts_take(te.elements[i], ft.elements[i], tt.elements[i], s)) {
             return false;
           }
         }
@@ -20263,7 +20265,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type)
     if let typeinfo.TypeArray(fa) = from {
       if let typeinfo.TypeArray(ta) = to {
         for element in ae.elements {
-          if (!literal_parts_take(element, fa.elem, ta.elem)) {
+          if (!literal_parts_take(element, fa.elem, ta.elem, s)) {
             return false;
           }
         }
@@ -20271,29 +20273,81 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type)
       }
     }
   }
+  if let ast.ExprStructLit(sl) = e {
+    return struct_lit_parts_take(sl, from, to, s);
+  }
   if let ast.ExprCall(vc) = e {
     if (parser.is_value_block(vc)) {
-      return vb_parts_take(parser.vb_body(vc), from, to);
+      return vb_parts_take(parser.vb_body(vc), from, to, s);
     }
+    return ctor_parts_take(vc, from, to, s);
   }
   return false;
 }
 
+// struct_lit_parts_take is literal_parts_take for each field of the struct literal sl.
+function struct_lit_parts_take(sl: ast.ExprStructLit, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  let typeinfo.TypeStruct(fs) = from else {
+    return false;
+  };
+  let typeinfo.TypeStruct(ts) = to else {
+    return false;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return false;
+  };
+  if (sl.has_base || sl.written.len() > 0 || fs.name != ts.name || fs.args.len() != sig.type_params.len() || ts.args.len() != fs.args.len()) {
+    return false;
+  }
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi < 0 || !literal_parts_take(sl.field_values[i], lit_field_type(sig, fi, fs.args, s), lit_field_type(sig, fi, ts.args, s), s)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// ctor_parts_take is literal_parts_take for each payload of the variant constructor call c.
+function ctor_parts_take(c: ast.ExprCall, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  if (c.args.len() == 0 || !union_type(from) || !same_nominal(from, to) || ctor_name_taken(c, s)) {
+    return false;
+  }
+  let vname = ctor_variant_name(c);
+  let at = builtin_payload_index(vname, to);
+  if (at >= 0) {
+    let fa = nominal_args(from);
+    let ta = nominal_args(to);
+    return c.args.len() == 1 && at < fa.len() && at < ta.len() && literal_parts_take(c.args[0], fa[at], ta[at], s);
+  }
+  if (scope_variant_owner(vname, s).len() == 0) {
+    return false;
+  }
+  for i in 0..c.args.len() {
+    let have = generic_variant_payload_type(s, vname, from, i);
+    let want = generic_variant_payload_type(s, vname, to, i);
+    if (is_unknown(have) || is_unknown(want) || !literal_parts_take(c.args[i], have, want, s)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // vb_parts_take is literal_parts_take for each value that a value block can give.
-function vb_parts_take(body: ast.Stmt[], from: typeinfo.Type, to: typeinfo.Type): boolean {
+function vb_parts_take(body: ast.Stmt[], from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
   if (body.len() == 0) {
     return false;
   }
   let tail = body[body.len() - 1];
   if let ast.StmtReturn(r) = tail {
-    return literal_parts_take(r.value, from, to);
+    return literal_parts_take(r.value, from, to, s);
   }
   if let ast.StmtIf(f) = tail {
-    return vb_parts_take(f.then_body, from, to) && vb_parts_take(f.else_body, from, to);
+    return vb_parts_take(f.then_body, from, to, s) && vb_parts_take(f.else_body, from, to, s);
   }
   if let ast.StmtMatch(m) = tail {
     for arm in m.arms {
-      if (!vb_parts_take(arm.body, from, to)) {
+      if (!vb_parts_take(arm.body, from, to, s)) {
         return false;
       }
     }
@@ -20331,6 +20385,9 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
   if (!view_free_settle(e, want, s)) {
     return false;
   }
+  if (!is_primitive_type(have) && literal_parts_take(e, have, want, s)) {
+    return true;
+  }
   if let ast.ExprArray(a) = e {
     // An array of integer literals takes an integer array type, also where a
     // float destination reads the literals.
@@ -20354,14 +20411,12 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
 
 function struct_instance_mix(a: ast.ExprArray, first: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let anchor = first;
-  let anchor_expr = a.elements[0];
   for k in 1..a.elements.len() {
     let etk = check_expr(a.elements[k], s);
     if (concrete_instance(etk) && struct_name_of(etk) == struct_name_of(anchor) && typeinfo.spelling(etk) != typeinfo.spelling(anchor)) {
-      if (struct_lit_yields(anchor_expr, anchor, etk, s, true)) {
+      if (prior_elements_settle(a, k, etk, s)) {
         anchor = etk;
-        anchor_expr = a.elements[k];
-      } else if (!struct_lit_yields(a.elements[k], etk, anchor, s, true)) {
+      } else if (!array_mix_settles(a.elements[k], etk, anchor, s)) {
         out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
       }
     }
@@ -46035,6 +46090,7 @@ function all_int_literal_trees(es: ast.Expr[]): boolean {
 
 function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
+    let typed = !untyped_number_value(ast.ExprArray(a), s);
     let els: ast.Expr[] = [];
     for element in a.elements {
       let settled = element;
@@ -46044,6 +46100,11 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       // An array of integer literals keeps them open for an outer join.
       if (reads_i64(at.elem) && !all_int_literal_trees(a.elements) || reads_scalar(at.elem, true)) {
         settled = settle_struct_lit_wide(settle_wide_literals(settled, at.elem), at.elem, s);
+      }
+      // A typed element settles the number literals of the other elements.
+      let et = check_expr(element, s);
+      if (typed && !is_primitive_type(at.elem) && !type_eq(et, at.elem) && literal_parts_take(element, et, at.elem, s)) {
+        settled = settle_struct_literals(settle_at(settled, at.elem, s), at.elem);
       }
       els = els.append(settled);
     }

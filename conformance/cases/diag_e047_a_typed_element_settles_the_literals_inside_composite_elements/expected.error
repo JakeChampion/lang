@@ -1,0 +1,6 @@
+main.fern:8:26: error[E047]: literal 300 does not fit in u8
+main.fern:9:22: error[E047]: literal 300 does not fit in u8
+main.fern:10:22: error[E047]: literal 300 does not fit in u8
+main.fern:11:30: error[E047]: literal 300 does not fit in u8
+main.fern:12:26: error[E047]: literal 300 does not fit in u8
+main.fern:13:53: error[E047]: literal -1 does not fit in u8: unsigned types have no negative values
