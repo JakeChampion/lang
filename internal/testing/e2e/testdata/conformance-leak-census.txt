@@ -255,6 +255,7 @@ a_use_of_the_open_error_of_a_result_has_no_type      0
 a_use_of_the_open_payload_of_none_has_no_type        0
 a_use_settles_a_call_of_composite_literal_arrays 0
 a_use_settles_a_literal_variant_beside_a_typed_variant 0
+a_use_settles_a_variant_literal_of_a_value_if_or_an_array 0
 a_value_branch_of_literals_follows_a_generic_call    0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_if_of_literals_takes_the_typed_operand 0
