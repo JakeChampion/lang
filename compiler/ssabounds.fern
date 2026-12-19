@@ -1,5 +1,6 @@
 import "./ast";
 import "./ssa";
+import "./ssabytes";
 import "./rtbytecopy";
 import "./ssadeps";
 import "./ssasem";
@@ -2068,10 +2069,12 @@ function silent(f: ssasem.Func, ins: ssa.SInst): boolean {
   return false;
 }
 
-pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words: string[], swaps: string[]): ssasem.Func {
+pub function word_loads(f: ssasem.Func): ssasem.Func {
   if (!any_index_read(f)) {
     return f;
   }
+  let view_words = [ssabytes.word_name(2), ssabytes.word_name(4), ssabytes.word_name(8)];
+  let swaps = swap_names();
   let defs = ssa.inst_defs(f.graph);
   let values = f.values;
   let blocks: ssa.SBlock[] = [];
@@ -2108,12 +2111,45 @@ pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words
   }
   blocks = without_unused(blocks, parts, values.len());
   let calls = f.calls;
-  for c in contracts {
+  for c in word_load_contracts() {
     if (!has_contract(calls, c.name)) {
       calls = calls.append(c);
     }
   }
   return ssasem.Func { ...f, values: values, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
+}
+
+pub function word_load_contracts(): ssasem.Contract[] {
+  let v = ssasem.value_mode();
+  let b = ssasem.borrow_mode();
+  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
+  return [
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__raw_data", params: [typeinfo.t_string()], modes: [b], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__load_u16", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__load_i32", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "__load_i64", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: ssabytes.word_name(2), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: ssabytes.word_name(4), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: ssabytes.word_name(8), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
+  ];
+}
+
+function swap_names(): string[] {
+  return [ssabytes.swap_name(4), ssabytes.swap_name(8)];
+}
+
+function word_store_contracts(): ssasem.Contract[] {
+  let v = ssasem.value_mode();
+  return [
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssasem.borrow_mode()], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
+  ];
 }
 
 struct Load { insts: ssa.SInst[], values: typeinfo.Type[] }
@@ -2284,10 +2320,11 @@ function has_contract(calls: ssasem.Contract[], name: string): boolean {
 // first write of the chain stays: it makes the array unique, or copies it.
 // The word store then writes all the bytes, and the first array of the
 // chain replaces the last.
-pub function word_stores(f: ssasem.Func, contracts: ssasem.Contract[], swaps: string[]): ssasem.Func {
+pub function word_stores(f: ssasem.Func): ssasem.Func {
   if (!any_byte_run(f)) {
     return f;
   }
+  let swaps = swap_names();
   let defs = ssa.inst_defs(f.graph);
   let uses = ssa.use_counts(f.graph);
   let next = byte_write_links(f, defs, uses);
@@ -2355,7 +2392,7 @@ pub function word_stores(f: ssasem.Func, contracts: ssasem.Contract[], swaps: st
   }
   blocks = without_unused(ssasem.swapped_blocks(blocks, swap), parts, values.len());
   let calls = f.calls;
-  for c in contracts {
+  for c in word_store_contracts() {
     if (!has_contract(calls, c.name)) {
       calls = calls.append(c);
     }
