@@ -1675,7 +1675,7 @@ function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typei
   if (ast.int_literal_tree(e) && ssasem.is_integer(expected)) {
     return expected;
   }
-  if ((ast.float_literal_tree(e) || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected)) {
+  if ((checker.numeric_literal_kind(e) != 0 || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected)) {
     return expected;
   }
   let l = settled_in(types.operands[0].whole, s);

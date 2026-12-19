@@ -1,0 +1,22 @@
+// A value `if` of number literals beside an f32 value is an f32, also as
+// an operand. f32 rounds 16777217 to 16777216, and f64 does not.
+function pick(c: boolean): f32 {
+  let x: f32 = 0.5;
+  let a = [if (c) { 16777217 } else { 2.5 }, x];
+  return a[0];
+}
+
+function main(): void {
+  let x: f32 = 0.5;
+  let a = [if (true) { 16777217 } else { 2.5 }, x];
+  let b = [x, if (false) { 1.5 } else { 16777219.0 }];
+  let d = [if (true) { 16777217.0 } else { 2.5 } + 2.0, x];
+  let e: f32 = if (true) { 16777217.0 } else { 2.5 } + 2.0;
+  let w: f64 = if (true) { 16777217.0 } else { 2.5 } + 2.0;
+  print(a[0]);
+  print(b[1]);
+  print(d[0]);
+  print(e);
+  print(w);
+  print(pick(true));
+}

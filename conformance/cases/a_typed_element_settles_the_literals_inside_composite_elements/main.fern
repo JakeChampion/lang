@@ -1,0 +1,41 @@
+// A typed element settles the number literals inside the composite
+// literals of the other elements, here to u8.
+struct Box[T] {
+  v: T,
+}
+
+enum E[T] {
+  A(i32),
+  B(T),
+}
+
+function payload(o: Option[u8]): u8 {
+  return match (o) {
+    Some(n) => n,
+    None => 0,
+  };
+}
+
+function main(): void {
+  let a = [Box { v: Some(255) }, Box { v: Some(1 as u8) }];
+  print(payload(a[0].v) + 1);
+  let c = [Some(Box { v: 200 }), Some(Box { v: 2 as u8 })];
+  let cv: u8 = match (c[0]) {
+    Some(bx) => bx.v + 100,
+    None => 0,
+  };
+  print(cv);
+  let d = [Box { v: (250, 1) }, Box { v: (1 as u8, 2 as u8) }];
+  print(d[0].v.0 + 10);
+  let f = [Box { v: [7, 9] }, Box { v: [1 as u8] }];
+  print(f[0].v[1] * 30);
+  let h = [Box { v: E.B(3) }, Box { v: E.B(1 as u8) }];
+  match (h[0].v) {
+    E.B(n) => {
+      print(n - 4);
+    },
+    E.A(_) => {},
+  }
+  let t = [(Some(255), 1), (Some(1 as u8), 2)];
+  print(payload(t[0].0) + 2);
+}

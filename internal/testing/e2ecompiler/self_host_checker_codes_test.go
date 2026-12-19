@@ -324,11 +324,12 @@ var exitResolutionCases = []struct {
 	{"value-branch-nested-module-exit", "function exit(c: i32): void {}\nfunction f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { return 3; } }; return v; }\nfunction main(): i32 { return f(1); }\n", []string{"E061"}},
 }
 
+// boxOpenPrelude holds the functions of the #20677 to #20681 cases and of
+// the #20698 to #20704 cases.
+const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\nfunction idg[T](x: T): T { return x; }\nfunction tagged[T](x: (T, string)): T { return x.0; }\nstruct Pt { x: i32 }\nfunction (p: Pt) gen[T](x: T): T { return x; }\n"
+
 // openBesideBadPrelude holds the functions of the #20651, #20655, #20659 and
 // #20672 cases.
-// boxOpenPrelude holds the functions of the #20677 to #20681 cases.
-const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\n"
-
 const openBesideBadPrelude = "function empty[T](): T[] { return []; }\nfunction text[M](s: string): Option[M] { return None; }\nfunction first[M](xs: Option[M][]): Option[M] { return xs[0]; }\n"
 
 func TestSelfHostCheckerCodesX86_64(t *testing.T) {
@@ -1076,6 +1077,33 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"typed-element-settles-a-negative-struct-field-after-it", boxOpenPrelude + "function main(): i32 { let a = [Box { v: 1 as u8 }, Box { v: -1 }]; return 0; }\n", []string{"E047"}},
 		{"typed-part-settles-a-wide-two-part-struct-field-before-it", "struct P[A, B] { a: A, b: B }\nfunction main(): i32 { let a = [P { a: 300, b: 4 }, P { a: 1 as u8, b: 2 }]; return 0; }\n", []string{"E047"}},
 		{"typed-part-settles-a-wide-two-part-struct-field-after-it", "struct P[A, B] { a: A, b: B }\nfunction main(): i32 { let a = [P { a: 1 as u8, b: 2 }, P { a: 300, b: 4 }]; return 0; }\n", []string{"E047"}},
+		{"generic-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), idg(1) + 1]; return 0; }\n", []string{"E040"}},
+		{"generic-call-of-literal-parts-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [tagged((1, \"a\")), mk()]; return 0; }\n", []string{"E040"}},
+		{"local-of-a-generic-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let n = idg(1); let a = [mk(), n]; return 0; }\n", []string{"E040"}},
+		{"generic-method-call-of-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let p = Pt { x: 1 }; let a = [mk(), p.gen(1)]; return 0; }\n", []string{"E040"}},
+		{"generic-call-with-too-many-literals-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), idg(1, 2)]; return 0; }\n", []string{"E004", "E040"}},
+		{"generic-call-of-a-typed-value-settles-an-open-call", boxOpenPrelude + "function main(): i32 { let x: u8 = 1; let a = [mk(), idg(x)]; return 0; }\n", nil},
+		{"operator-on-a-float-if-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), if (true) { 1.5 } else { 2.5 } + 1.0]; return 0; }\n", []string{"E040"}},
+		{"negated-float-if-does-not-settle-an-open-call", boxOpenPrelude + "function main(): i32 { let a = [mk(), -if (true) { 1.5 } else { 2.5 }]; return 0; }\n", []string{"E040"}},
+		{"operator-on-a-float-if-takes-a-typed-float-beside-it", "function main(): i32 { let x: f32 = 1.5; let a = [if (true) { 1.5 } else { 2.5 } + 1.0, x]; return 0; }\n", nil},
+		{"operator-on-an-integer-if-takes-a-typed-float-beside-it", "function main(): i32 { let x: f32 = 1.5; let a = [if (true) { 1 } else { 2 } + 0, x]; return 0; }\n", nil},
+		{"call-with-the-wrong-arity-still-checks-its-arguments", boxOpenPrelude + "function main(): i32 { let q = one(true, 2); let f = (x: i32): i32 => x; let g = f(true, 2); return 0; }\n", []string{"E004", "E038"}},
+		{"generic-call-with-too-few-arguments-has-an-open-type-parameter", boxOpenPrelude + "function main(): i32 { let q = idg(); return 0; }\n", []string{"E004", "E040"}},
+		{"generic-method-call-with-too-few-arguments-has-an-open-type-parameter", boxOpenPrelude + "function main(): i32 { let p = Pt { x: 1 }; let q = p.gen(); return 0; }\n", []string{"E004", "E040"}},
+		{"generic-call-with-too-few-arguments-takes-the-destination-type", boxOpenPrelude + "function main(): i32 { let q: u8 = idg(); return 0; }\n", []string{"E004"}},
+		{"none-beside-an-open-call-leaves-it-open", openBesideBadPrelude + "function main(): i32 { let q: boolean = [None, text(\"c\")]; return 0; }\n", []string{"E040"}},
+		{"later-use-does-not-settle-an-open-call-beside-none", openBesideBadPrelude + "function main(): i32 { let a = [text(\"c\"), None]; let b: Option[u8][] = a; return 0; }\n", []string{"E040"}},
+		{"variant-of-an-unknown-name-binds-no-type-argument", openBesideBadPrelude + "function main(): i32 { let y = first([Some(zz)]); return 0; }\n", []string{"E001", "E040"}},
+		{"none-gives-a-bare-open-call-its-enum", boxOpenPrelude + "function main(): i32 { let a = [mk(), None]; return 0; }\n", nil},
+		{"tuple-with-a-bad-part-has-no-type", "function main(): i32 { let q: boolean = (zz, 1); let a = (zz, 1); let r: boolean = a; return 0; }\n", []string{"E001"}},
+		{"array-with-a-bad-first-element-has-no-type", "function main(): i32 { let q: boolean = [zz, 1]; return 0; }\n", []string{"E001"}},
+		{"array-with-a-bad-later-element-keeps-its-type", "function main(): i32 { let q: boolean = [1, zz]; return 0; }\n", []string{"E001", "E003"}},
+		{"struct-literal-of-a-tuple-with-a-bad-part-has-no-type", boxOpenPrelude + "function main(): i32 { let q: boolean = Box { v: (zz, 1) }; return 0; }\n", []string{"E001"}},
+		{"variant-of-an-open-call-pins-no-type-argument", boxOpenPrelude + "function main(): i32 { let q: boolean = Some(mk()); return 0; }\n", []string{"E003", "E040"}},
+		{"typed-element-settles-a-literal-in-a-variant-field", boxOpenPrelude + "function main(): i32 { let a = [Box { v: Some(300) }, Box { v: Some(1 as u8) }]; return 0; }\n", []string{"E047"}},
+		{"typed-element-settles-a-literal-in-a-struct-payload", boxOpenPrelude + "function main(): i32 { let a = [Some(Box { v: 3 }), Some(Box { v: 1 as u8 })]; let b: Option[Box[u8]] = a[0]; return 0; }\n", nil},
+		{"typed-element-settles-a-literal-in-a-tuple-or-array-field", boxOpenPrelude + "function main(): i32 { let a = [Box { v: (3, 1) }, Box { v: (1 as u8, 2 as u8) }]; let b = [Box { v: [3] }, Box { v: [1 as u8] }]; let c: Box[u8[]] = b[0]; return 0; }\n", nil},
+		{"typed-element-does-not-settle-a-typed-value-in-a-field", boxOpenPrelude + "function main(): i32 { let x: i32 = 5; let a = [Box { v: Some(x) }, Box { v: Some(1 as u8) }]; return 0; }\n", []string{"E034"}},
 		{"array-two-instantiations-locals", "struct Box[T] { v: T }\nfunction main(): i32 { let a: Box[i32] = Box { v: 1 }; let b: Box[string] = Box { v: \"s\" }; let xs = [a, b]; return 0; }\n", []string{"E034"}},
 		{"array-instantiation-literal-gives-way-to-float", "struct Box[T] { v: T }\nfunction main(): i32 { let xs = [Box { v: 1.5 }, Box { v: 2 }]; let ys = [Box { v: 2 }, Box { v: 1.5 }]; return 0; }\n", nil},
 		{"nested-generic-struct-literal-clash", "struct Box[T] { v: T }\nstruct Two[T] { b: Box[T], c: T }\nfunction main(): i32 { let o = Two { b: Box { v: 1 }, c: \"x\" }; return 0; }\n", []string{"E043"}},

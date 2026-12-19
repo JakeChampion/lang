@@ -1,0 +1,13 @@
+main.fern:23:21: error[E001]: cannot find "zz" in this scope
+main.fern:24:21: error[E001]: cannot find "zz" in this scope
+main.fern:25:3: error[E003]: variable "c": expected boolean, got i32[]
+main.fern:25:24: error[E001]: cannot find "zz" in this scope
+main.fern:26:3: error[E003]: variable "d": expected boolean, got Option
+main.fern:26:26: error[E001]: cannot find "zz" in this scope
+main.fern:27:3: error[E003]: variable "e": expected boolean, got Option
+main.fern:27:26: error[E001]: cannot find "zz" in this scope
+main.fern:28:30: error[E001]: cannot find "zz" in this scope
+main.fern:29:3: error[E003]: variable "g": expected boolean, got E
+main.fern:30:3: error[E003]: variable "h": expected boolean, got Option
+main.fern:30:27: error[E040]: could not infer type parameter T for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:31:25: error[E040]: could not infer type parameter T for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
