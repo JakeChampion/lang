@@ -9286,7 +9286,7 @@ function vaguer_than(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return false;
 }
 
-const ARRAY_TUPLE_UNRESOLVED: string = "array tuple elements disagree";
+const ARRAY_ELEMENTS_UNRESOLVED: string = "array elements leave a part without a type";
 
 const EMPTY_ARRAY_ELEMENT: string = "empty array literal";
 
@@ -9317,6 +9317,11 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   let first_open = open_join_value(first_expr, first, s);
   for i in 1..a.elements.len() {
     let et = types[i];
+    // An element with an error leaves an empty array in the first element
+    // without a type.
+    if (fault_part(et) && holds_empty_array(first)) {
+      return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
+    }
     // An element that holds an open call takes the type of the other elements.
     if (unbound_enum_argument(et) || open_join_value(a.elements[i], et, s)) {
       if (!first_open && !unbound_enum_argument(first) && !open_value_fits(a.elements[i], first, s)) {
@@ -9355,7 +9360,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     if (typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && (type_contains_unknown(first) || type_contains_unknown(et))) {
       let joined = vb_join(VbStore { t: first, e: first_expr }, VbStore { t: et, e: a.elements[i] });
       if (is_unknown(joined.t) || !array_mix_settles(first_expr, first, joined.t, s) || !array_mix_settles(a.elements[i], et, joined.t, s)) {
-        return t_unknown(ARRAY_TUPLE_UNRESOLVED);
+        return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
       }
       first = joined.t;
       first_lit = 0;
@@ -11490,6 +11495,12 @@ function pins_no_type_argument(args: typeinfo.Type[]): boolean {
 
 // fault_part is true for the unknown type of a value that has an error. The
 // type of an open call or of an empty array literal is not one.
+// holds_empty_array is true when a part of t, at any depth, is the element of
+// an empty array literal.
+function holds_empty_array(t: typeinfo.Type): boolean {
+  return unknown_with_reason(t, EMPTY_ARRAY_ELEMENT) || typeinfo.any_child(t, holds_empty_array);
+}
+
 function fault_part(t: typeinfo.Type): boolean {
   let typeinfo.TypeUnknown(_) = t else {
     return false;
@@ -20088,7 +20099,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     },
     _ => {
       // A rejected initializer does not retain an array receiver for later calls.
-      if (unknown_with_reason(recv, ARRAY_TUPLE_UNRESOLVED)) {
+      if (unknown_with_reason(recv, ARRAY_ELEMENTS_UNRESOLVED)) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
       }
       out = util.append_diags(out, type_param_method_diags(c, mfa, recv, s));
@@ -21073,6 +21084,9 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if let ast.ExprArray(ae) = e {
     if let typeinfo.TypeArray(fa) = from {
       if let typeinfo.TypeArray(ta) = to {
+        if (fa.view != ta.view) {
+          return false;
+        }
         for element in ae.elements {
           if (!literal_parts_take(element, fa.elem, ta.elem, s)) {
             return false;
