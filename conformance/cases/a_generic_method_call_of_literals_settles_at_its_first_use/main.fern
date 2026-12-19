@@ -1,0 +1,33 @@
+struct Pt {
+  x: i32,
+}
+
+enum Tag {
+  A,
+  B,
+}
+
+function (p: Pt) gen[T](v: T): T {
+  return v;
+}
+
+function (t: Tag) pick[T](a: T, b: T): T {
+  return match (t) {
+    Tag.A => a,
+    Tag.B => b,
+  };
+}
+
+function main(): i32 {
+  let p = Pt { x: 1 };
+  let n = p.gen(1);
+  let y: u8 = n;
+  print(y);
+  let m = p.gen(250) + 5;
+  let z: u8 = m;
+  print(z);
+  let k = Tag.B.pick(1, 2);
+  let w: i64 = k;
+  print(w);
+  return 0;
+}

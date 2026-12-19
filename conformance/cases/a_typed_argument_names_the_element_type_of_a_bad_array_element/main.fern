@@ -1,0 +1,13 @@
+// A typed argument settles the literals of an array argument. The error of a
+// bad array element names that settled type.
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a = idg2([1, true], 1 as u8);
+  let x: u8 = 1;
+  let b = idg2([1, 2, true], x);
+  let c = idg2([1, true], 2);
+  return 0;
+}

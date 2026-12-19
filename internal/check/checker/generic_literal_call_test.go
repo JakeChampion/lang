@@ -127,6 +127,26 @@ func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
 	}
 }
 
+// A wide literal in a composite argument of a generic call makes its part of
+// the type argument i64. The other literal parts stay open (#20742).
+func TestGenericLiteralCallWidensAWidePart(t *testing.T) {
+	const first = "function first[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"narrow use", first + "function main(): i32 { let e = first([(5000000000, 6)]); let z: (i32, i32) = e; return 0; }\n", "E003"},
+		{"open part settles", first + "function main(): i32 { let e = first([(5000000000, 6)]); let z: (i64, u8) = e; return 0; }\n", ""},
+		{"open part out of range", first + "function main(): i32 { let e = first([(5000000000, 6), (7, 300)]); let z: (i64, u8) = e; return 0; }\n", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // An open call of literals acts as its literals beside a float literal. An
 // integer literal there is E009 at any destination, and so is a call of one.
 func TestLiteralCallBesideAFloatIsItsLiteral(t *testing.T) {
@@ -154,6 +174,57 @@ func TestLiteralCallBesideAFloatIsItsLiteral(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// The first use of a local that a generic call of a variant literal with an
+// unbound part gives, such as `first([Ok(300)])`, settles the literal payload
+// (#20760).
+func TestGenericCallOfAVariantLiteralWithAnUnboundPartTakesItsFirstUse(t *testing.T) {
+	const fns = "function first[T](xs: T[]): T { return xs[0]; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		body, codes string
+	}{
+		{"let a = first([Ok(300)]); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = first([Err(300)]); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = id(Ok(300)); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = id(Ok(-1)); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = first([Ok(3)]); let b: Result[u8, u8] = a;", ""},
+		{"let a = id(Ok(300)); let b: Result[u16, u8] = a;", ""},
+		{"let a = first([Ok(3)]); let b: Result[i64, u8] = a; let c: Result[i32, u8] = a;", "E003"},
+	} {
+		t.Run(test.body, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+func TestATypedArgumentSettlesALiteralInsideAVariant(t *testing.T) {
+	const fns = "function idg2[T](xs: T[], y: T): T { return xs[0]; }\n" +
+		"function h[M](x: Option[M], y: M): M { return y; }\n"
+	for _, test := range []struct {
+		body, codes string
+	}{
+		{"let a = idg2([(Some(1), 2)], (Some(1 as u8), 2));", ""},
+		{"let a = idg2([(Some(300), 2)], (Some(1 as u8), 2));", "E047"},
+		{"let a = idg2([[Some(1)]], [Some(1 as u8)]);", ""},
+		{"let a = h(Some([Some(1)]), [Some(1 as u8)]);", ""},
+		{"let a = h(Some([Some(300)]), [Some(1 as u8)]);", "E047"},
+		{"let a = h(Some([1]), [1 as u8]);", ""},
+		{"let a = h(Some([Ok(1)]), [Ok(1 as u8), Err(2)]);", ""},
+		{"let a = h(Some([Ok(300)]), [Ok(1 as u8), Err(2)]);", "E047"},
+		{"let a = idg2([[Ok(1)]], [Ok(1 as u8), Err(2)]);", ""},
+	} {
+		t.Run(test.body, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

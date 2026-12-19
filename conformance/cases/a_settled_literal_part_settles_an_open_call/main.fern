@@ -1,0 +1,24 @@
+function nothing[T](): Option[T] {
+  return None;
+}
+
+function show(xs: Option[u8][]): void {
+  for x in xs {
+    match (x) {
+      Some(v) => print(v),
+      None => print("none"),
+    }
+  }
+}
+
+function main(): void {
+  let t = (200, 1);
+  let y: u8 = t.0;
+  let a = [nothing(), Some(t.0)];
+  show(a);
+  let n = 255;
+  let z: u8 = n;
+  let b = [Some(n), nothing()];
+  show(b);
+  print(y + z - y);
+}

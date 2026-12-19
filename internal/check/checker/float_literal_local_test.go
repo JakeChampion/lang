@@ -1327,6 +1327,29 @@ func TestIntegerLiteralPayloadTakesAFloatEnumArray(t *testing.T) {
 	}
 }
 
+// A typed argument settles the literal parts of an array argument at the same
+// type parameter, before or after it (#20724).
+func TestPartlyTypedArgumentBesideAnArrayOfLiterals(t *testing.T) {
+	const pre = "struct P[A, B] { a: A, b: B }\nfunction idg2[T](xs: T[], y: T): T { return xs[0]; }\nfunction rev[T](y: T, xs: T[]): T { return y; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"struct after", "let a = idg2([P { a: 3, b: 4 }], P { a: 1 as u8, b: 2 }); print(a.a);", ""},
+		{"struct after, wide literal", "let a = idg2([P { a: 300, b: 4 }], P { a: 1 as u8, b: 2 }); print(a.a);", "E047"},
+		{"struct after, typed clash", "let a = idg2([P { a: 3, b: 4 as u16 }], P { a: 1 as u8, b: 2 as i64 }); print(a.a);", "E043"},
+		{"variant before", "let a = rev(Ok(1 as u8), [Ok(250), Err(5)]); print(1);", ""},
+		{"variant before, wide literal", "let a = rev(Ok(1 as u8), [Ok(300), Err(5)]); print(1);", "E047"},
+		{"variant before, typed clash", "let a = rev(Ok(1 as u8), [Ok(2 as u16)]); print(1);", "E038"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 // A wide integer literal in a composite local beside a float literal is an
 // i64, as it is with no float beside it. The float part still takes the
 // width of its first use.

@@ -1,0 +1,38 @@
+// A generic call of a literal variant with an unbound part has an instance.
+// The literal part takes its default width when no use settles it, and a
+// destination still settles it.
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a = first([Ok(2)]);
+  match (a) {
+    Ok(v) => {
+      print(v + 2147483647);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let b = first([Err(3), Err(4)]);
+  match (b) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e + 1);
+    }
+  }
+  let c = first([Ok(5)]);
+  let d: Result[i64, u8] = c;
+  match (d) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  return 0;
+}
