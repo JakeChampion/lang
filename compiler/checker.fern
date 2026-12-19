@@ -50422,7 +50422,7 @@ function joined_holes(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
 // not take a float type at its first use.
 function int_holes_stay_int(holes: typeinfo.Type, plain: typeinfo.Type, filled: typeinfo.Type): typeinfo.Type {
   if (literal_hole(holes)) {
-    if (is_poly_int(plain) && is_float(filled)) {
+    if (is_integer(plain) && is_float(filled)) {
       return typeinfo.t_i32();
     }
     return filled;
