@@ -1,0 +1,8 @@
+main.fern:7:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:14:1: error[E064]: cannot find type "Missing" in this scope
+main.fern:18:20: error[E064]: cannot find type "Undef2" in this scope
+main.fern:18:31: error[E064]: cannot find type "Undef2" in this scope
+main.fern:22:3: error[E064]: cannot find type "Undef3" in this scope
+main.fern:23:3: error[E003]: variable "c": expected string, got i32
+main.fern:27:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:33:3: error[E003]: variable "a": expected string, got i32
