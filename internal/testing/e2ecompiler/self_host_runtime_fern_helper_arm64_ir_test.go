@@ -138,7 +138,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 	}
 
 	noReader := filepath.Join(t.TempDir(), "no_reader.fern")
-	if err := os.WriteFile(noReader, []byte("function main(): i32 { let s: string = \"a\" + \"b\"; print(s); return s.len(); }\n"), 0o644); err != nil {
+	if err := os.WriteFile(noReader, []byte("@noinline function rt(s: string): string { return s; }\nfunction main(): i32 { let s: string = rt(\"a\") + \"b\"; print(s); return s.len(); }\n"), 0o644); err != nil {
 		t.Fatalf("write no-reader probe: %v", err)
 	}
 	nrOut, nrErr, nrCode := runDriverAllowFail(t, x86runner, mmc, "", noReader, "-target", "arm64-linux")

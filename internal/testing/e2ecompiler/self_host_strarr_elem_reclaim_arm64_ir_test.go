@@ -21,11 +21,13 @@ function churn(n: i32): i32 { let pre: string = "ab"; let bad: i32 = 0; let i: i
 function main(): i32 { let v: i32 = churn(5000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
 		"strarr-elem-reclaim-arm64", 0)
 
-	run(t, `function churn(n: i32): i32 { let pre: string = "ab"; let bad: i32 = 0; let i: i32 = 0; while (i < n) { let xs: string[] = ["lit", pre + "x", pre + "yy"]; if (xs[1].len() + xs[2].len() != 7) { bad = 1; } i = i + 1; } return bad; }
+	run(t, `@noinline function rt(s: string): string { return s; }
+function churn(n: i32): i32 { let pre: string = "ab"; let bad: i32 = 0; let i: i32 = 0; while (i < n) { let xs: string[] = ["lit", rt(pre) + "x", rt(pre) + "yy"]; if (xs[1].len() + xs[2].len() != 7) { bad = 1; } i = i + 1; } return bad; }
 function main(): i32 { let v: i32 = churn(1000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
 		"strarr-elem-reinit-loop-arm64", 0)
 
-	run(t, `function pick(pre: string): i32 { let xs: string[] = [pre + "x", "qq"]; let t: string = xs[0]; return t.len() + xs[1].len(); }
+	run(t, `@noinline function rt(s: string): string { return s; }
+function pick(pre: string): i32 { let xs: string[] = [rt(pre) + "x", "qq"]; let t: string = xs[0]; return t.len() + xs[1].len(); }
 function churn(n: i32): i32 { let pre: string = "ab"; let bad: i32 = 0; let i: i32 = 0; while (i < n) { if (pick(pre) != 5) { bad = 1; } i = i + 1; } return bad; }
 function main(): i32 { let v: i32 = churn(1000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
 		"strarr-elem-alias-excluded-arm64", 0)

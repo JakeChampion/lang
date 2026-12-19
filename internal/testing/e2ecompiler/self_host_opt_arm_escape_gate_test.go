@@ -43,8 +43,9 @@ func TestSelfHostOptArmEscapeGateX86_64(t *testing.T) {
 	}
 
 	t.Run("escaping_arm_binding_string_is_refused", func(t *testing.T) {
-		src := `function mk(i: i32): Option[string] {
-    return Some("va" + "lue");
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Option[string] {
+    return Some(rt("va") + "lue");
 }
 function round(r: i32): i32 {
     let held: string = "";
@@ -57,7 +58,7 @@ function round(r: i32): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zzz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zzz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < held.len()) { sum = sum + (held[k] as i32); k = k + 1; }
@@ -76,8 +77,9 @@ function main(): i32 {
 	})
 
 	t.Run("escaping_arm_binding_result_ok_is_refused", func(t *testing.T) {
-		src := `function mk(i: i32): Result[string, i32] {
-    return Ok("va" + "lue");
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[string, i32] {
+    return Ok(rt("va") + "lue");
 }
 function round(r: i32): i32 {
     let held: string = "";
@@ -90,7 +92,7 @@ function round(r: i32): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zzz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zzz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < held.len()) { sum = sum + (held[k] as i32); k = k + 1; }
@@ -110,8 +112,9 @@ function main(): i32 {
 	})
 
 	t.Run("borrowing_arm_binding_still_reclaims", func(t *testing.T) {
-		src := `function mk(i: i32): Option[string] {
-    return Some("va" + "lue");
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Option[string] {
+    return Some(rt("va") + "lue");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
@@ -171,9 +174,10 @@ function main(): i32 {
 	})
 
 	t.Run("scalar_err_binding_is_not_an_escape", func(t *testing.T) {
-		src := `function mk(i: i32): Result[string, i32] {
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[string, i32] {
     if (i % 3 == 0) { return Err(i); }
-    return Ok("v" + "x");
+    return Ok(rt("v") + "x");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
