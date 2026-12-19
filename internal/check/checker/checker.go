@@ -16594,16 +16594,17 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		hint, _ := c.expectedType.(ast.TupleType)
 		c.expectedType = nil
 		elems := make([]ast.Type, len(n.Elems))
+		typed := true
 		for i, e := range n.Elems {
 			if i < len(hint.Elems) {
 				c.expectedType = hint.Elems[i]
 			}
-			t := c.checkExpr(e, s)
+			elems[i] = c.checkExpr(e, s)
 			c.expectedType = nil
-			if t == nil {
-				return nil
-			}
-			elems[i] = t
+			typed = typed && elems[i] != nil
+		}
+		if !typed {
+			return nil
 		}
 		c.lanesContained(ast.TupleType{Elems: elems}, n.P)
 		return ast.TupleType{Elems: elems}

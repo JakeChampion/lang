@@ -1,0 +1,2 @@
+main.fern:2:21: error[E001]: cannot find "zz" in this scope
+main.fern:2:25: error[E001]: cannot find "zz" in this scope
