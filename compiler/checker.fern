@@ -20496,10 +20496,30 @@ function call_diags_array(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: uti
 // typed_element_ranges checks each integer literal of the array literal a
 // against t, the type that the typed elements of a give it.
 function typed_element_ranges(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
-  if (!typed_join_value(ast.ExprArray(a), s)) {
+  if (!holds_typed_part(ast.ExprArray(a), s)) {
     return out;
   }
   return util.append_diags(out, dest_value_diags(ast.ExprArray(a), t, s));
+}
+
+// holds_typed_part is true when a part of e, at any depth, has a type of its
+// own and is not a literal.
+function holds_typed_part(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any((p: ast.Expr): boolean => holds_typed_part(p, s));
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any((p: ast.Expr): boolean => holds_typed_part(p, s));
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.has_base || sl.field_values.any((p: ast.Expr): boolean => holds_typed_part(p, s));
+  }
+  if let ast.ExprCall(c) = e {
+    if (lit_variant_ctor(c, s)) {
+      return c.args.any((p: ast.Expr): boolean => holds_typed_part(p, s));
+    }
+  }
+  return !literal_only(e) && !untyped_number_value(e, s);
 }
 
 function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
@@ -21601,7 +21621,9 @@ function settles_at_dest(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): boole
 // dest. An open value takes dest when it fits dest.
 function element_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if (!open_value_type(e, s).1) {
-    return type_at(e, dest, s);
+    let t = type_at(e, dest, s);
+    // A value such as `None` pins no type argument, so it has the type dest.
+    return if (binds_nothing(e, s) && coercible(t, dest, s)) { dest } else { t };
   }
   if (open_value_fits(e, dest, s)) {
     return dest;
@@ -57291,7 +57313,9 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
       continue;
     }
     let clash = lit_kinds_clash(elem, ty, st);
-    if (float_reads && is_unknown(floats) && (clash || lit_int_beside_float(elem, ty, st))) {
+    // The float reads see the lead with its own type, as they see each later value.
+    let near = if (i == 1) { lead } else { elem };
+    if (float_reads && is_unknown(floats) && (clash || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
       let (join, read, reads) = lit_column_float_reads(es, s, st0);
       if (reads) {
         return lit_column(es, join, join, false, s, read);

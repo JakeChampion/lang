@@ -239,9 +239,10 @@ function ts_array_tag(): string {
   return "[]";
 }
 
-// The tag that qualifies the roots of a method on `receiver`.
+// The tag that qualifies the roots of a method on `receiver`. An array and a
+// slice view share the array tag.
 function ts_recv_base(receiver: string): string {
-  if (parser.type_ends_arr(receiver)) {
+  if (parser.array_method_element(receiver).len() > 0) {
     return ts_array_tag();
   }
   return util.base_type_name(receiver);
