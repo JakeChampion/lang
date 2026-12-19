@@ -1,0 +1,35 @@
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function show(r: Result[u8, u8]): void {
+  match (r) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+}
+
+function main(): i32 {
+  let a = first([Some(3)]);
+  let b: Option[u8] = a;
+  if let Some(v) = b {
+    print(v + 250);
+  }
+  let c = [Ok(250), Ok(4)][0];
+  let d: Result[u8, u8] = c;
+  show(d);
+  let e = (Ok(7), 1 as u8).0;
+  let f: Result[u8, u8] = e;
+  show(f);
+  let g: Option[u8] = (Some(9), 1).0;
+  if let Some(v) = g {
+    print(v);
+  }
+  let h: (u8, u8) = first([(255, 1)]);
+  print(h.0);
+  return 0;
+}

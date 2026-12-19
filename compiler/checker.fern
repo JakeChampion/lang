@@ -5165,8 +5165,16 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean
 }
 
 // dest_value_diags checks a value that goes to a place of type want: each
-// integer literal in it, also in a constructor payload, must fit its place.
+// integer literal in it, also in a constructor payload or in a read of a
+// composite literal, must fit its place.
 function dest_value_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  if (lit_read_settles(e, want, s)) {
+    for part in lit_read_parts(e) {
+      out = util.append_diags(out, dest_value_diags(part, want, s));
+    }
+    return out;
+  }
   return util.append_diags(int_dest_range_diags(e, want, s), ctor_payload_diags(e, want, s));
 }
 
@@ -50227,6 +50235,16 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
       }
     }
   }
+  // A read of a composite literal, such as `[Ok(3), Ok(4)][0]`, has the holes
+  // of each part that it can yield.
+  let parts = lit_composite_read_parts(e);
+  if (parts.len() > 0) {
+    let holes = literal_holes(parts[0], t, s);
+    for i in 1..parts.len() {
+      holes = joined_holes(holes, literal_holes(parts[i], t, s));
+    }
+    return holes;
+  }
   if let ast.ExprCall(c) = e {
     if (lit_variant_ctor(c, s)) {
       return ctor_literal_holes(e, t, s);
@@ -50335,6 +50353,61 @@ function joined_holes(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   return a;
 }
 
+// int_holes_stay_int is filled with i32 in place of each float at a literal
+// hole of holes where plain has an integer literal. An integer literal does
+// not take a float type at its first use.
+function int_holes_stay_int(holes: typeinfo.Type, plain: typeinfo.Type, filled: typeinfo.Type): typeinfo.Type {
+  if (literal_hole(holes)) {
+    if (is_poly_int(plain) && is_float(filled)) {
+      return typeinfo.t_i32();
+    }
+    return filled;
+  }
+  match (holes) {
+    typeinfo.TypeUnion(h) => {
+      if let typeinfo.TypeUnion(p) = plain {
+        if let typeinfo.TypeUnion(f) = filled {
+          return typeinfo.TypeUnion(typeinfo.TypeUnion { ...f, args: int_holes_stay_int_all(h.args, p.args, f.args) });
+        }
+      }
+    },
+    typeinfo.TypeStruct(h) => {
+      if let typeinfo.TypeStruct(p) = plain {
+        if let typeinfo.TypeStruct(f) = filled {
+          return typeinfo.TypeStruct(typeinfo.TypeStruct { ...f, args: int_holes_stay_int_all(h.args, p.args, f.args) });
+        }
+      }
+    },
+    typeinfo.TypeTuple(h) => {
+      if let typeinfo.TypeTuple(p) = plain {
+        if let typeinfo.TypeTuple(f) = filled {
+          return t_tuple(int_holes_stay_int_all(h.elements, p.elements, f.elements));
+        }
+      }
+    },
+    typeinfo.TypeArray(h) => {
+      if let typeinfo.TypeArray(p) = plain {
+        if let typeinfo.TypeArray(f) = filled {
+          return typeinfo.TypeArray(typeinfo.TypeArray { ...f, elem: int_holes_stay_int(h.elem, p.elem, f.elem) });
+        }
+      }
+    },
+    _ => {}
+  }
+  return filled;
+}
+
+function int_holes_stay_int_all(holes: typeinfo.Type[], plain: typeinfo.Type[], filled: typeinfo.Type[]): typeinfo.Type[] {
+  if (holes.len() != plain.len() || holes.len() != filled.len()) {
+    return filled;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..holes.len() {
+    out = out.append(int_holes_stay_int(holes[i], plain[i], filled[i]));
+  }
+  return out;
+}
+
 // lit_open_fill gives open local k the type want. A part that an earlier use
 // gave keeps its type. Its initializer and the values stored before then take
 // that type, so an open local that they read is filled too.
@@ -50350,10 +50423,11 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
     }
     return st;
   }
-  let (filled, ok) = fill_open_enum(st.oparts[k], want);
+  let (open_filled, ok) = fill_open_enum(st.oparts[k], want);
   if (!ok) {
     return st;
   }
+  let filled = int_holes_stay_int(st.otypes[k], check_expr(st.oinits[k], st.oscopes[k]), open_filled);
   let out = lit_demand(st.oinits[k], filled, st.oscopes[k], LitInfer { ...st, ofills: st.ofills.with(k, filled) });
   for i in 0..st.ostores.len() {
     if (st.ostore_of[i] == k) {
@@ -53420,7 +53494,9 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      if (is_unknown(lead)) {
+      if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
+        out = lit_ctor_dest_literals(el, wa.elem, s, out);
+      } else if (is_unknown(lead)) {
         out = lit_demand(el, wa.elem, s, out);
       } else if let ast.ExprIdent(_) = el {
         out = lit_demand(el, lead, s, out);
@@ -54051,6 +54127,10 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
   let want = type_from_ref_subst(sig_param_ref(sig, k), [tp], [w], s.type_names());
   if (lit_part_param(sig, k, tp) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
+  }
+  if (lit_part_param(sig, k, tp) && lit_whole_literal(e)) {
+    st = lit_demand(e, want, s, st);
+    return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
   if (!lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s)) {
     return st;
