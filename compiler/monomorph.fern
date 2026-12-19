@@ -2367,7 +2367,7 @@ function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], 
     for vi in 0..fnames.len() {
       for fi in 0..gd.fields.len() {
         if (fnames[vi] == gd.fields[fi].name) {
-          let ct = parser.mono_infer(fvals[vi], env, funcs);
+          let ct = literal_field_type(fvals[vi], env, funcs);
           if (ct.len() == 0) {
             ct = parser.open_variant_type(fvals[vi], env, funcs);
           }
