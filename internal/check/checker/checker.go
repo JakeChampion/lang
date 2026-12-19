@@ -14483,7 +14483,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				continue
 			}
 			invalid = true
-			if openArg && holdsPolymorphicNumeric(elemT) {
+			if openArg && (holdsPolymorphicNumeric(elemT) || holdsPolymorphicNumeric(t)) {
 				// The call can still settle the literals, so it gives the label.
 				c.holdElemErr(n, el.Pos(), c.literalDefaults(elemT, n.Elems[:i+1]), t)
 				continue
