@@ -1036,7 +1036,7 @@ function split_round(f: ssasem.Func): Joined {
         dom = ssadeps.dominates_at(g, at);
       }
       if (dominance_allows(g, at, dom, c)) {
-        return Joined { f: split_join(f, at, dom, c), changed: 1 };
+        return Joined { f: split_join(f, at, defs, dom, c), changed: 1 };
       }
     }
   }
@@ -1348,9 +1348,8 @@ function arm_needs(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, c: Join, ti: i32):
   return out;
 }
 
-function split_join(f: ssasem.Func, at: i32[], dom: ssadeps.Dom, c: Join): ssasem.Func {
+function split_join(f: ssasem.Func, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, c: Join): ssasem.Func {
   let g = f.graph;
-  let defs = ssa.inst_defs(g);
   let jb = g.blocks[c.j];
   let is_phi = join_phis(g, c);
   let s = Split { f: f, blocks: g.blocks, val: util.minus_ones(g.nvals) };
@@ -1386,10 +1385,12 @@ function split_join(f: ssasem.Func, at: i32[], dom: ssadeps.Dom, c: Join): ssase
     if (!skipped_block(c, xi)) {
       let b = blocks[xi];
       let here = arm_of(dom, c, xi);
-      let insts: ssa.SInst[] = [];
+      let insts = b.insts;
       let changed = false;
-      for ins in b.insts {
+      for ii in 0..b.insts.len() {
+        let ins = b.insts[ii];
         let args = ins.args;
+        let read = false;
         for k in 0..args.len() {
           let a = args[k];
           if (a >= 0 && a < is_phi.len() && is_phi[a]) {
@@ -1398,10 +1399,13 @@ function split_join(f: ssasem.Func, at: i32[], dom: ssadeps.Dom, c: Join): ssase
               where = arm_of(dom, c, at[b.preds[k]]);
             }
             args = args.with(k, arm_value(val_t, val_f, c, where, a));
-            changed = true;
+            read = true;
           }
         }
-        insts = insts.append(ssa.SInst { ...ins, args: args });
+        if (read) {
+          insts = insts.with(ii, ssa.SInst { ...ins, args: args });
+          changed = true;
+        }
       }
       let term = b.term;
       let tv = ssa.term_operand(term);
