@@ -55799,20 +55799,15 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
   // A join of literals only has no typed value to settle a wide literal part.
   let typed = if (all_literal_only(es)) { t_unknown("a join of literals only") } else { joined };
   let (lead, next, any) = lit_join_value(es[0], typed, s, st);
-  let (elem, linked) = lit_float_parts(lead, floats, next);
+  let (elem, linked) = lit_float_parts(lit_typed_join(lead, joined), floats, next);
   st = linked;
-  let open_lead = direct_open_call(es[0], s);
   let opens: typeinfo.Type[] = [];
   for i in 1..es.len() {
     let (part, more, found) = lit_join_value(es[i], typed, s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
-    if (open_lead) {
-      any = any || found;
-      open_lead = direct_open_call(es[i], s);
-    }
+    any = any || found;
     if (unit_union(ty) || unit_union(elem)) {
-      any = any || found;
       st = lit_type_link(elem, ty, st);
       elem = lit_bound_args(elem, ty);
       continue;
@@ -55827,9 +55822,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (clash || !lit_parts_agree(elem, ty)) {
       return (elem, st, any, false);
     }
-    if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
-      ty = joined;
-    }
+    ty = lit_typed_join(ty, joined);
     // An open local takes the join of all the values, not the values before it.
     if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
       opens = opens.append(ty);
@@ -55847,6 +55840,16 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     st = lit_type_link(o, elem, st);
   }
   return (elem, st, any || !is_unknown(floats), true);
+}
+
+// lit_typed_join is joined for a typed value ty of a join, so that a literal
+// part links only with the type of the whole join. A value with an unbound
+// part, such as `Err(1 as u8)`, does not settle that part.
+function lit_typed_join(ty: typeinfo.Type, joined: typeinfo.Type): typeinfo.Type {
+  if (lit_free(ty) && !holds_open_marker(ty) && !holds_unbound_argument(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
+    return joined;
+  }
+  return ty;
 }
 
 // lit_column_float_reads gives each element of es the float parts of the
