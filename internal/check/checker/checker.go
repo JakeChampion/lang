@@ -18890,18 +18890,25 @@ func (c *checker) floatLitTree(e ast.Expr) bool {
 // type, as want does. It is true when it reports one.
 func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
 	args := c.floatArgs(call, fn, tp, want)
-	for _, j := range args {
-		p := fn.Params[j]
-		c.errArgMismatch(call, j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: integersAsF64(want)}))
+	for _, a := range args {
+		p := fn.Params[a.j]
+		c.errArgMismatch(call, a.j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: a.label}))
 	}
 	return len(args) > 0
 }
 
-// floatArgs gives the index of each argument of call that gives a float
-// literal where want, the type of the type parameter tp of fn, has an
-// integer type.
-func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) []int {
-	var args []int
+// floatArg is an argument j that gives a float literal where an integer
+// part of a type argument is. label is that type argument with f64 at each
+// such part.
+type floatArg struct {
+	j     int
+	label ast.Type
+}
+
+// floatArgs gives each argument of call that gives a float literal where
+// want, the type of the type parameter tp of fn, has an integer type.
+func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) []floatArg {
+	var args []floatArg
 	for j, p := range fn.Params {
 		if j >= len(call.Args) {
 			break
@@ -18910,56 +18917,43 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 		if !ok {
 			continue
 		}
-		float := false
+		label := want
 		for _, path := range paths {
 			c.walkLitInitParts(call.Args[j], path, func(e ast.Expr, rest []int) {
-				float = float || len(rest) == 0 && c.floatLitInInteger(e, want)
+				if len(rest) == 0 {
+					label = c.floatLitParts(e, want, label, nil)
+				}
 			})
 		}
-		if float {
-			args = append(args, j)
+		if !ast.Equal(label, want) {
+			args = append(args, floatArg{j, label})
 		}
 	}
 	return args
 }
 
-// floatLitInInteger reports a float literal in e at a place where want has an
-// integer type.
-func (c *checker) floatLitInInteger(e ast.Expr, want ast.Type) bool {
+// floatLitParts is label with f64 at each part at path where want, the type
+// of that part, has an integer type and e has a float literal.
+func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) ast.Type {
 	switch w := want.(type) {
 	case ast.NumberType:
-		return !w.Polymorphic && c.floatLitTree(e)
+		if !w.Polymorphic && c.floatLitTree(e) {
+			return withTypeAt(label, path, ast.FloatType{Width: 64})
+		}
 	case ast.ArrayType:
 		if a, ok := e.(*ast.ArrayLit); ok {
-			return slices.ContainsFunc(a.Elems, func(el ast.Expr) bool { return c.floatLitInInteger(el, w.Elem) })
+			for _, el := range a.Elems {
+				label = c.floatLitParts(el, w.Elem, label, append(slices.Clone(path), 0))
+			}
 		}
 	case ast.TupleType:
 		if t, ok := e.(*ast.TupleLit); ok && len(t.Elems) == len(w.Elems) {
 			for i, el := range t.Elems {
-				if c.floatLitInInteger(el, w.Elems[i]) {
-					return true
-				}
+				label = c.floatLitParts(el, w.Elems[i], label, append(slices.Clone(path), i))
 			}
 		}
 	}
-	return false
-}
-
-// integersAsF64 is t with each integer part f64.
-func integersAsF64(t ast.Type) ast.Type {
-	switch x := t.(type) {
-	case ast.NumberType:
-		return ast.FloatType{Width: 64}
-	case ast.ArrayType:
-		return ast.ArrayType{Elem: integersAsF64(x.Elem)}
-	case ast.TupleType:
-		elems := make([]ast.Type, len(x.Elems))
-		for i, el := range x.Elems {
-			elems[i] = integersAsF64(el)
-		}
-		return ast.TupleType{Elems: elems}
-	}
-	return t
+	return label
 }
 
 // openNumericArg reports an argument whose type is still open: a literal

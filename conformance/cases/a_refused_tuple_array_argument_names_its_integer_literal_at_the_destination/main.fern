@@ -1,0 +1,11 @@
+// A float literal refuses the integer part of the destination. The label of
+// the argument names each integer literal at the type of the destination.
+function firstt[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a: (u8, u8) = firstt([(1.5, 4)]);
+  let b: (u8, (u8, u8)) = firstt([(1, (2, 2.5))]);
+  return 0;
+}
