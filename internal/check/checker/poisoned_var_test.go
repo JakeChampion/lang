@@ -440,3 +440,22 @@ func TestUntypedBindingWithNoErrorKeepsItsE040(t *testing.T) {
 		})
 	}
 }
+
+// Each element of a tuple literal is checked, so each unknown name in it has
+// its own E001 (#20753).
+func TestEachUnknownNameInATupleHasAnError(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		codes string
+	}{
+		{`let q: boolean = (zz, zz);`, "E001,E001"},
+		{`let q = (zz, yy);`, "E001,E001"},
+		{`let q: (boolean, boolean) = (zz, zz);`, "E001,E001"},
+		{`let q = (zz, 1 + true);`, "E001,E009"},
+	} {
+		err := checkSource(t, `function main(): i32 { `+tc.body+` return 0; }`)
+		if got := errCodes(err); got != tc.codes {
+			t.Errorf("%s: want %s, got: %v", tc.body, tc.codes, err)
+		}
+	}
+}

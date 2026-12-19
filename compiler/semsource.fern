@@ -474,6 +474,9 @@ function argued(t: typeinfo.Type, scope: checker.Scope): typeinfo.Type {
     return t;
   }
   match (t) {
+    typeinfo.TypeUnbound(_) => {
+      return typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
+    },
     typeinfo.TypeUnion(u) => {
       return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: union_arguments(u, scope) });
     },
@@ -517,8 +520,13 @@ function argued_list(ts: typeinfo.Type[], scope: checker.Scope): typeinfo.Type[]
   return out;
 }
 
+// names_argless_enum is true when t names an enum without its arguments, as
+// `Option`, or with an unbound argument, as `Result[u8, $unbound]`.
 function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
   match (t) {
+    typeinfo.TypeUnbound(_) => {
+      return true;
+    },
     typeinfo.TypeUnion(u) => {
       if (u.args.len() == 0) {
         return checker.union_arity(scope, u.name) > 0;
@@ -1666,7 +1674,7 @@ function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typei
   if (ast.int_literal_tree(e) && ssasem.is_integer(expected)) {
     return expected;
   }
-  if ((ast.float_literal_tree(e) || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected)) {
+  if ((checker.numeric_literal_kind(e) != 0 || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected)) {
     return expected;
   }
   let l = settled_in(types.operands[0].whole, s);

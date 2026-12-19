@@ -1,0 +1,60 @@
+package checker
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/syntax/diag"
+)
+
+func errLines(err error) string {
+	es, _ := err.(diag.Errors)
+	var lines []string
+	for _, e := range es {
+		if ce, ok := e.(*Error); ok {
+			lines = append(lines, ce.ErrCode+" "+ce.Msg)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Literal arguments settle no type parameter. A destination that the literals
+// cannot meet gives the error at the let, and a typed argument or part
+// settles the literal parts that the error names.
+func TestDestinationLiteralArguments(t *testing.T) {
+	const fns = "function hh[M](x: Option[M][], y: M): M { return y; }\n" +
+		"function first[T](xs: T[]): T { return xs[0]; }\n" +
+		"function idg2[T](xs: T[], y: T): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, want string
+	}{
+		{"payload literal beside a literal", "let q: boolean = hh([Some(1)], 2);",
+			`E003 variable "q": expected boolean, got i32`},
+		{"payload literal", "let q: Option[boolean] = first([Some(1)]);",
+			`E003 variable "q": expected Option[boolean], got Option[i32]`},
+		{"typed payload", "let q: Option[boolean] = first([Some(1 as u8)]);",
+			`E003 variable "q": expected Option[boolean], got Option[u8]`},
+		{"float payload at an integer", "let a: Option[u8] = first([Some(1.5)]);",
+			`E003 variable "a": expected Option[u8], got Option[f64]`},
+		{"float part of a tuple payload", "let a: Option[(u8, u8)] = first([Some((1.5, 2))]);",
+			`E003 variable "a": expected Option[(u8, u8)], got Option[(f64, u8)]`},
+		{"float part of a tuple argument", "let a: (u8, u8) = first([(1.5, 4)]);",
+			`E038 argument 1 to "first": expected (u8, u8)[], got (f64, u8)[]`},
+		{"typed argument after the array", "let a = idg2([1, true], 1 as u8);",
+			`E034 array element: expected u8, got boolean`},
+		{"literal argument after the array", "let a = idg2([1, true], 2);",
+			`E034 array element: expected i32, got boolean`},
+		{"wide literal part beside a typed part", "let a = [(4000000000, 300.5), (1, 2 as u8)];",
+			`E034 array element: expected (i64, f64), got (i32, u8)`},
+		{"wide literal part beside a float part", "let a = [(4000000000, 300.5), (1, 2.5)];", ""},
+		{"unknown let type", "let x: i8 = 1; let a = if (true) { (1, -200) } else { (2, x) };",
+			`E064 cannot find type "i8" in this scope`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errLines(err); got != test.want {
+				t.Fatalf("want\n%s\ngot\n%s", test.want, got)
+			}
+		})
+	}
+}

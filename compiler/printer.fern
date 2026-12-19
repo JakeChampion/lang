@@ -2571,16 +2571,12 @@ function print_for_iter(e: ast.Expr, depth: i32): string {
   match (e) {
     ast.ExprCall(c) => {
       if (c.args.len() == 2) {
-        match (c.callee) {
-          ast.ExprIdent(id) => {
-            if (id.name == "__range") {
-              return print_header_expr(c.args[0], depth) + ".." + print_header_expr(c.args[1], depth);
-            }
-            if (id.name == "__range_incl") {
-              return print_header_expr(c.args[0], depth) + "..=" + print_header_expr(c.args[1], depth);
-            }
-          },
-          _ => {}
+        let range = ast.range_call_name(e);
+        if (range == ast.RANGE_CALLEE) {
+          return print_header_expr(c.args[0], depth) + ".." + print_header_expr(c.args[1], depth);
+        }
+        if (range == ast.RANGE_INCL_CALLEE) {
+          return print_header_expr(c.args[0], depth) + "..=" + print_header_expr(c.args[1], depth);
         }
         // A range value keeps its parentheses: without them the header is
         // the counted loop, a different program.

@@ -1,0 +1,4 @@
+function main(): i32 {
+  let q: boolean = (zz, zz);
+  return 0;
+}

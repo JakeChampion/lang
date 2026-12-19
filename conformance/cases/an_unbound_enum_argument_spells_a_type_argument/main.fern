@@ -1,0 +1,75 @@
+enum Two[A, B] {
+  L(A),
+  R(B),
+}
+
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function rev[T](y: T, xs: T[]): T {
+  return y;
+}
+
+function main(): i32 {
+  let a = first([Ok(2 as u8)]);
+  match (a) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let b = first([Err(3 as u8)]);
+  match (b) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let c = idg2([Ok(4 as u8)], Ok(5 as u8));
+  match (c) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(_) => {
+      print(0);
+    }
+  }
+  let d = rev(Ok(6 as u8), [Ok(7 as u8)]);
+  match (d) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(_) => {
+      print(0);
+    }
+  }
+  let e = first([Two.L(8 as u8)]);
+  match (e) {
+    Two.L(v) => {
+      print(v);
+    },
+    Two.R(r) => {
+      print(r);
+    }
+  }
+  let f = first([Ok(9 as u8)]);
+  let g: Result[u8, i64] = f;
+  match (g) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  return 0;
+}
