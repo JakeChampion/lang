@@ -5,27 +5,13 @@ import "./astbuild";
 import "./util";
 
 function iter_range_args(iter: ast.Expr): ast.Expr[] {
-  if (range_call_name(iter) == "") {
+  if (ast.range_call_name(iter) == "") {
     return [];
   }
   if let ast.ExprCall(c) = iter {
     return c.args;
   }
   return [];
-}
-
-function range_call_name(iter: ast.Expr): string {
-  if let ast.ExprCall(c) = iter {
-    if (c.args.len() != 2) {
-      return "";
-    }
-    if let ast.ExprIdent(id) = c.callee {
-      if (id.name == "__range" || id.name == "__range_incl") {
-        return id.name;
-      }
-    }
-  }
-  return "";
 }
 
 // An empty type leaves each `let` to take the type of its bound.
@@ -208,7 +194,7 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   let lovar = astbuild.s_var(lo_name, rty, rargs[0]);
   let hi_name = "$hi_" + fr.var_name;
   let hivar = astbuild.s_var(hi_name, rty, rargs[1]);
-  if (range_call_name(fr.iter) == "__range_incl") {
+  if (ast.range_call_name(fr.iter) == ast.RANGE_INCL_CALLEE) {
     return [astbuild.s_block(inclusive_range_loop(fr, dbody, lovar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), hivar, hi_name))];
   }
   let incr = astbuild.s_assign(fr.var_name, astbuild.e_binary("+", astbuild.e_ident(fr.var_name), astbuild.e_number("1", "", false)));
@@ -291,7 +277,7 @@ function has_range_for(stmts: ast.Stmt[]): boolean {
 
 function range_for_at(st: ast.Stmt, own acc: boolean): boolean {
   if let ast.StmtFor(fr) = st {
-    return acc || range_call_name(fr.iter) != "";
+    return acc || ast.range_call_name(fr.iter) != "";
   }
   return acc;
 }

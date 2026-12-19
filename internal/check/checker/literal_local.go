@@ -630,18 +630,63 @@ func (c *checker) litLocalsInFloatDest(lit *ast.ArrayLit, types []ast.Type, want
 	return nil
 }
 
+// heldElemErr is an E034 of an array element whose label waits for a call.
+type heldElemErr struct {
+	pos       ast.Position
+	join, got ast.Type
+}
+
+// holdElemErr holds the E034 of the element at pos of the array literal al,
+// where the literals before it join to join. The call that al is an argument
+// of reports it. It counts as a failure now, so al has no type.
+func (c *checker) holdElemErr(al *ast.ArrayLit, pos ast.Position, join, got ast.Type) {
+	if c.heldElemErrs == nil {
+		c.heldElemErrs = map[*ast.ArrayLit][]heldElemErr{}
+	}
+	c.heldElemErrs[al] = append(c.heldElemErrs[al], heldElemErr{pos, join, got})
+	c.failures++
+}
+
+// reportHeldElemErrs reports the held E034 of the array literal argument al
+// at the parameter type param. A typed argument of the call settles the
+// literal join, so the label is the element type that *sub binds.
+func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type) {
+	held := c.heldElemErrs[al]
+	delete(c.heldElemErrs, al)
+	var want ast.Type
+	if at, ok := substituteType(param, *sub).(ast.ArrayType); ok && !containsParamType(at.Elem) {
+		want = at.Elem
+	}
+	for _, h := range held {
+		label := h.join
+		if want != nil && c.elemSettleable(h.join, want) {
+			label = want
+		}
+		c.errfCode(h.pos, "E034", "array element: expected %s, got %s", label, h.got)
+	}
+}
+
 // literalJoinAt is the type that the E034 of a bad array element names when
-// the elements before it join to join. The destination want settles a join
+// the k elements before it join to join. The destination want settles a join
 // of literals, but an integer literal local first in a float destination
 // keeps its integer type.
-func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, toFloat bool, floatDest ast.FloatType) ast.Type {
+func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, k int, toFloat bool, floatDest ast.FloatType) ast.Type {
 	if !holdsPolymorphicNumeric(join) || !c.joinExpects(want) || !c.elemSettleable(join, want) {
-		return join
+		return c.literalDefaults(join, lit.Elems[:k])
 	}
 	if toFloat && c.intLitLocalIn(lit.Elems[0], floatDest) != nil {
 		return join
 	}
 	return want
+}
+
+// literalDefaults is join, the type of the values es, with each integer
+// literal part at i64 where a literal of es in it does not fit i32.
+func (c *checker) literalDefaults(join ast.Type, es []ast.Expr) ast.Type {
+	if w := c.widenCompositeByLiterals(join, es...); w != nil {
+		return w
+	}
+	return join
 }
 
 // fixElemLitLocals gives the type w to each open literal local that an
@@ -2253,6 +2298,17 @@ func (c *checker) literalArg(e ast.Expr) bool {
 	return ok && len(locals) > 0
 }
 
+// openLiteralTree reports a literal tree that reads no fixed literal local.
+// A tree that reads a fixed local has the type of that local.
+func (c *checker) openLiteralTree(e ast.Expr) bool {
+	fixed := func(ll *litLocal) bool { return ll.fixed }
+	if locals, ok := c.litTreeLocals(e, nil); ok {
+		return !slices.ContainsFunc(locals, fixed)
+	}
+	locals, ok := c.litFloatTreeLocals(e, nil)
+	return ok && len(locals) > 0 && !slices.ContainsFunc(locals, fixed)
+}
+
 // openCompositeTypeArg reports a composite type argument of call that differs
 // from want only in number parts that literals and literal locals give. Each
 // argument of the type parameter tp must give each such part from a literal.
@@ -2491,6 +2547,9 @@ func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
 			return [][]int{slices.Clone(path)}, true
 		}
 		return nil, false
+	case ast.UnboundType:
+		// No value gives an unbound part, so want gives it.
+		return nil, true
 	case ast.TupleType:
 		w, ok := want.(ast.TupleType)
 		if !ok || len(w.Elems) != len(h.Elems) {

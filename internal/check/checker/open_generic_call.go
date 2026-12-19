@@ -1248,8 +1248,11 @@ func (c *checker) typedJoinValue(v ast.Expr) bool {
 // a literal tree, or a tuple, array, variant or struct literal that holds one
 // at a type parameter of its type, as Some(1) (#20659).
 func (c *checker) untypedNumberValue(e ast.Expr) bool {
-	if unsettledNumericShape(e) || c.literalArg(e) {
+	if unsettledNumericShape(e) || c.openLiteralTree(e) || c.openCompositeRead(e) {
 		return true
+	}
+	if parts := c.litReadParts(e); len(parts) > 0 {
+		return !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.untypedNumberValue(p) })
 	}
 	switch x := e.(type) {
 	case *ast.TupleLit:
