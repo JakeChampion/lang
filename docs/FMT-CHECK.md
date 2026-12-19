@@ -55,6 +55,9 @@ tokens for this rule, thus three more rules apply to a comment.
 - A comment at the end of a block of one line can move to the brace that
   opens the block. `while (c) { f(); } // note` becomes `while (c) { // note`
   with the body on the next lines.
+- A comment between the modifiers of a declaration (`pub`, `unsafe`, `fip`,
+  `fbip`, `async` and each attribute) can move to the line before the first
+  modifier.
 
 The parser gives some bindings a name that contains the position of their
 source, for example `__na8_3_s`. The comparison of the trees ignores the

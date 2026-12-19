@@ -17,6 +17,8 @@ func TestVerifyAcceptsWhatTheFormatterCanChange(t *testing.T) {
 			"function f(a: i32): i32 {\n  while (a > 9) { // shrink\n    a = a - 1;\n  }\n  return a;\n}\n"},
 		{"comment after a block goes to its own line", "function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  } // end if\n  return a;\n}\n",
 			"function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  }\n  // end if\n  return a;\n}\n"},
+		{"comment between the modifiers of a declaration", "// doc\n@inline\n// why\npub\n// how\nunsafe function f(): i32 { unsafe { return 1; } }\n",
+			"// doc\n// why\n// how\n@inline\npub unsafe function f(): i32 {\n  unsafe {\n    return 1;\n  }\n}\n"},
 		{"comment stays", "// top\nfunction f(): i32 { return 1; } // end\n", "// top\nfunction f(): i32 {\n  return 1;\n} // end\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -40,6 +42,8 @@ func TestVerifyRefusesAFormatterFault(t *testing.T) {
 		{"a comment moves to a different branch", twoBranches,
 			"function f(a: i32): i32 {\n  if (a > 0) {\n    return 1;\n  } else {\n    // positive\n    return 2;\n  }\n}\n",
 			"the comment `// positive`"},
+		{"a comment moves before a word that is not a modifier", "function f(): i32 {\n  let\n  // note\n  a = 1;\n  return a;\n}\n", "function f(): i32 {\n  // note\n  let a = 1;\n  return a;\n}\n",
+			"the comment `// note`"},
 		{"a comment moves across a brace", "function f(): i32 {\n  return 1;\n  // last\n}\n", "function f(): i32 {\n  return 1;\n}\n// last\n",
 			"the output moves the comment `// last` across a brace"},
 		{"a comment moves to the end of a line of code", "function f(): i32 {\n  let a = 1;\n  // two\n  return a;\n}\n",

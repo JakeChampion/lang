@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,7 +59,7 @@ func sourceDifference(src, out string) (*Difference, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the output does not lex: %w", err)
 	}
-	if d := itemDifference(toBlockHeads(a, b), b); d != nil {
+	if d := itemDifference(toBlockHeads(beforeModifiers(a, b), b), b); d != nil {
 		return d, nil
 	}
 	pa, err := parser.Parse(src)
@@ -132,6 +133,9 @@ var (
 	colonKey = fmt.Sprintf("t%d : ", lexer.Punct)
 	openKey  = fmt.Sprintf("t%d { ", lexer.Punct)
 	closeKey = fmt.Sprintf("t%d } ", lexer.Punct)
+	lparKey  = fmt.Sprintf("t%d ( ", lexer.Punct)
+	rparKey  = fmt.Sprintf("t%d ) ", lexer.Punct)
+	atKey    = fmt.Sprintf("t%d @ ", lexer.Punct)
 )
 
 func before(a, b ast.Position) bool {
@@ -227,6 +231,70 @@ func itemDifference(a, b []item) *Difference {
 	}
 }
 
+// The formatter puts a comment that is between the modifiers of a
+// declaration before the first modifier. beforeModifiers gives a with each
+// such comment where b has it.
+func beforeModifiers(a, b []item) []item {
+	at := map[string][]int{}
+	before := 0
+	for _, it := range b {
+		if it.class == comment {
+			at[it.key] = append(at[it.key], before)
+		}
+		if it.class == content {
+			before++
+		}
+	}
+	out := append([]item(nil), a...)
+	for k := range out {
+		if out[k].class != comment {
+			continue
+		}
+		start := modifiersStart(out, k)
+		if start < 0 {
+			continue
+		}
+		before = 0
+		for _, it := range out[:start] {
+			if it.class == content {
+				before++
+			}
+		}
+		if slices.Contains(at[out[k].key], before) {
+			c := out[k]
+			copy(out[start+1:k+1], out[start:k])
+			out[start] = c
+		}
+	}
+	return out
+}
+
+// modifiersStart gives the first item of the modifiers and the attributes
+// that end just before the comment at k, or -1.
+func modifiersStart(xs []item, k int) int {
+	start := -1
+	for j := k - 1; j >= 0; {
+		switch {
+		case xs[j].key == rparKey:
+			// The arguments of `pub(package)`, of `fbip(2)` or of an attribute.
+			j = matchingOpen(xs, j, rparKey, lparKey) - 1
+		case xs[j].class == comment:
+			j--
+		case j > 0 && xs[j].key[0] == 'w' && xs[j-1].key == atKey:
+			start = j - 1
+			j -= 2
+		case slices.Contains(modifierKeys, xs[j].key):
+			start = j
+			j--
+		default:
+			return start
+		}
+	}
+	return start
+}
+
+var modifierKeys = []string{"wpub", "wunsafe", "wfip", "wfbip", "wasync"}
+
 // The formatter puts a block of one line on some lines. A comment at the end
 // of that line then goes after the brace that opens the block. toBlockHeads
 // moves each such comment of the input to where the output has it.
@@ -273,7 +341,7 @@ func headOf(xs []item, k int, contentBefore, heads []int) int {
 		if xs[j].key != closeKey {
 			continue
 		}
-		open := matchingOpen(xs, j)
+		open := matchingOpen(xs, j, closeKey, openKey)
 		if open < 0 {
 			return -1
 		}
@@ -286,7 +354,7 @@ func headOf(xs []item, k int, contentBefore, heads []int) int {
 	return -1
 }
 
-func matchingOpen(xs []item, closeAt int) int {
+func matchingOpen(xs []item, closeAt int, closeKey, openKey string) int {
 	depth := 0
 	for j := closeAt; j >= 0; j-- {
 		switch xs[j].key {
