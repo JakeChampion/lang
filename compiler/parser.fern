@@ -2482,8 +2482,10 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         base = with_written_type_args(base, pending_type_args);
       }
       base = ast.ExprCall(ast.ExprCall { callee: base, args: args, line: oline, col: ocol, type_args: pending_type_arg_list, ty: "" });
-      base = maybe_desugar_array_build(base);
-      base = maybe_desugar_map_build(base);
+      if (!p.verbatim) {
+        base = maybe_desugar_array_build(base);
+        base = maybe_desugar_map_build(base);
+      }
       pending_type_arg_list = [];
       pending_type_args = "";
     } else if (pk == "[") {
