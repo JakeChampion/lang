@@ -25027,7 +25027,7 @@ function ocl_function_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   }
   let out: OclCapture[] = [];
   for i in 0..call.args.len() {
-    if (lu_lends(lenders.rows[row], i)) {
+    if (lu_lends(ow_row(lenders, row), i)) {
       out = ocl_lent_loans(out, call.args[i], facts);
     }
   }
@@ -28937,7 +28937,7 @@ function lu_compound_call_fresh(fx: LuFn, call: ast.ExprCall): boolean {
     if (row < 0) {
       return fx.builtins.has(id.name) || lu_variant_constructor(fx, id.name);
     }
-    return lu_compound_inputs_fresh(fx, fx.lenders.rows[row], call.args);
+    return lu_compound_inputs_fresh(fx, ow_row(fx.lenders, row), call.args);
   }
   return false;
 }
@@ -29636,7 +29636,7 @@ function lu_lent_values(fx: LuFn, c: ast.ExprCall, callee: string): ast.Expr[] {
   if (row < 0) {
     return c.args;
   }
-  let lend = lu_part_row(fx.lenders, fx.lenders.rows[row], callee, lu_asked_part(fx, c));
+  let lend = lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, lu_asked_part(fx, c));
   let out: ast.Expr[] = [];
   for i in 0..c.args.len() {
     if (lu_lends(lend, i)) {
@@ -30201,7 +30201,7 @@ function lu_call_borrows_beside(fx: LuFn, c: ast.ExprCall, except: string): bool
   let callee: string = ow_ident_name(c.callee);
   let row: i32 = fx.lenders.names.find(callee);
   for i in 0..c.args.len() {
-    if (lu_arg_borrows_beside(fx, c.args[i], except) && (row < 0 || lu_lends(lu_part_row(fx.lenders, fx.lenders.rows[row], callee, part), i))) {
+    if (lu_arg_borrows_beside(fx, c.args[i], except) && (row < 0 || lu_lends(lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, part), i))) {
       return true;
     }
   }
@@ -30226,7 +30226,7 @@ function lu_result_shares(lenders: OwnLenders, c: ast.ExprCall): boolean {
     return false;
   }
   for i in 0..c.args.len() {
-    if (lu_shares(lenders.rows[row], i)) {
+    if (lu_shares(ow_row(lenders, row), i)) {
       return true;
     }
   }
@@ -30306,7 +30306,7 @@ function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
   }
   let row = lenders.names.find(ow_ident_name(c.callee));
   for i in 0..c.args.len() {
-    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(lenders.rows[row], i), row < 0 || lu_lends(lenders.rows[row], i), row >= 0, ctx)) {
+    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(ow_row(lenders, row), i), row < 0 || lu_lends(ow_row(lenders, row), i), row >= 0, ctx)) {
       return false;
     }
   }
@@ -30428,7 +30428,7 @@ function ow_callback_args_owned(c: ast.ExprCall, lu: LastUses): boolean {
   if (row < 0) {
     return false;
   }
-  let params = lu.lenders.rows[row];
+  let params = ow_row(lu.lenders, row);
   let found = false;
   for i in 0..c.args.len() {
     if (!lu_lends(params, i)) {
@@ -38132,7 +38132,15 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // no `holds` has no body to read.
 struct OwnLend { name: string, receiver: string, lend: boolean[], holds: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
 
-struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+
+// The row `row`, or the part row `part_at` when it stands for row `part_of`.
+function ow_row(lenders: OwnLenders, row: i32): OwnLend {
+  if (row == lenders.part_of) {
+    return lenders.parts[lenders.part_at];
+  }
+  return lenders.rows[row];
+}
 
 // The payloads of each variant constructor that can lend a handle to the
 // value that it makes. keys holds two names for row k: the name with its enum
@@ -38224,7 +38232,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       }
     }
   }
-  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
+  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
 }
 
 function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs): boolean {
@@ -38815,7 +38823,7 @@ function ow_callee_gives_nothing(c: ast.ExprCall, i: i32, scope: Scope, lenders:
     return false;
   }
   let row = lenders.names.find(callee);
-  return row >= 0 && !lu_row_holds(lenders.rows[row], i);
+  return row >= 0 && !lu_row_holds(ow_row(lenders, row), i);
 }
 
 // A literal holds its parts, so it borrows what a part that can hold a
@@ -38896,9 +38904,9 @@ function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], 
 // parameter `i`.
 function ow_row_skips(lenders: BorrowContext, row: i32, i: i32, handles_only: boolean): boolean {
   if (lenders.state) {
-    return !lu_row_holds(lenders.lenders.rows[row], i);
+    return !lu_row_holds(ow_row(lenders.lenders, row), i);
   }
-  return handles_only && !lu_lends(lenders.lenders.rows[row], i);
+  return handles_only && !lu_lends(ow_row(lenders.lenders, row), i);
 }
 
 // The result of the call can hold a part of the argument: a part of the type
@@ -39269,7 +39277,7 @@ function ow_call_part_rows(call: ast.ExprCall, lenders: BorrowContext): OwnPartR
     return none;
   }
   let out: OwnPartRow[] = [];
-  for part in lenders.lenders.rows[row].parts {
+  for part in ow_row(lenders.lenders, row).parts {
     let at = lenders.lenders.part_names.find(callee + "#" + part);
     if (at < 0) {
       return none;
@@ -39291,7 +39299,7 @@ function ow_args_call(call: ast.ExprCall, callee: string): boolean {
 }
 
 function ow_within_part(lenders: BorrowContext, row: i32, at: i32): BorrowContext {
-  return BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, rows: lenders.lenders.rows.with(row, lenders.lenders.parts[at]) } };
+  return BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, part_of: row, part_at: at } };
 }
 
 struct OwCellSet { cell: string, payload: ast.Expr }
@@ -39933,7 +39941,8 @@ function ow_row_within(row: OwnLend, body: OwnLenders, name: string): OwnLend {
   if (at < 0) {
     return row;
   }
-  return ow_lend_within(row, body.rows[at].lend, body.rows[at].holds, body.rows[at].shared);
+  let lend = ow_row(body, at);
+  return ow_lend_within(row, lend.lend, lend.holds, lend.shared);
 }
 
 // A parameter lends a handle when its type can and the body gives it to the
