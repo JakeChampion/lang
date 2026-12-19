@@ -1,0 +1,38 @@
+// A join with a float reads an element or a part of a local of integer
+// literals as a float, and reads a place with an effect once. The local
+// stays an integer.
+struct Box[T] { v: T }
+
+function step(n: i32): i32 {
+  print("step");
+  return n;
+}
+
+function main(): void {
+  let y: f64 = 2.5;
+  let p = [(1, 2)];
+  let a = [p[step(0)], (2.5, 3)];
+  print(a[0].0 / 2.0);
+  let b = Box { v: (3, 4) };
+  let c = if (true) { b.v } else { (y, 5) };
+  print(c.0 / 2.0);
+  let e = [Some(5)];
+  let f = [e[0], Some(y)];
+  if let Some(v) = f[0] {
+    print(v / 2.0);
+  }
+  let x = 7;
+  let g = [Some(x), Some(y)];
+  if let Some(v) = g[0] {
+    print(v / 2.0);
+  }
+  let u: u8 = p[0].0;
+  let w: u8 = b.v.0;
+  let z: u8 = x;
+  print(u / 2);
+  print(w / 2);
+  print(z / 2);
+  if let Some(v) = e[0] {
+    print(v / 2);
+  }
+}

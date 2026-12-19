@@ -51689,6 +51689,12 @@ function lit_local_beside_float(st: LitInfer, r: i32, f: i32): boolean {
   return st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_local(st, r);
 }
 
+// lit_local_beside_typed_float is true when the group r holds an integer
+// literal local. A typed float beside it does not make that local a float.
+function lit_local_beside_typed_float(st: LitInfer, r: i32): boolean {
+  return st.width[r] == LIT_OPEN_WIDTH && lit_group_holds_local(st, r);
+}
+
 // lit_float_beside_fixed_int is true when the group f is a float and the group
 // r has a fixed integer width. A float group does not take that width.
 function lit_float_beside_fixed_int(st: LitInfer, f: i32, r: i32): boolean {
@@ -51794,6 +51800,29 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     return lit_marked_field(lit_struct_marked(lit_place_type(fa.obj, s)), fa.field, s);
   }
   return t_unknown("not a literal place");
+}
+
+// lit_place_read is true when e reads a local, or an element or a part of
+// one, whose type holds the marker of an open literal.
+function lit_place_read(e: ast.Expr, s: Scope): boolean {
+  let t = lit_place_type(e, s);
+  return !is_unknown(t) && (lit_struct_of(t).0.len() > 0 || !lit_free(t));
+}
+
+// lit_float_read_part is true when e, or a part of a tuple or a call in e, is a
+// float literal tree or reads a literal local or a part of one. A join of
+// such elements can read a part as a float.
+function lit_float_read_part(e: ast.Expr, s: Scope): boolean {
+  if (float_literal_tree(e) || lit_place_read(e, s) || lit_composite_read_parts(e).len() > 0) {
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any((el: ast.Expr) => lit_float_read_part(el, s));
+  }
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && c.args.any((el: ast.Expr) => lit_float_read_part(el, s));
+  }
+  return false;
 }
 
 // lit_marked_field is the type of the field named field of the tuple or
@@ -55545,13 +55574,20 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
 }
 
 // lit_kinds_clash is true when a and b hold at one place the group of an
-// integer literal local and a float group, as `Some(v)` beside `Some(0.5)`
-// does. lit_link does not join them, so the parts have no one type.
+// integer literal local and a float group or a typed float, as `Some(v)`
+// beside `Some(0.5)` does. lit_link does not join them, so the parts have no
+// one type.
 function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
   if (lit_id(a) >= 0 && lit_id(b) >= 0) {
     let ra = lit_find(st, lit_id(a));
     let rb = lit_find(st, lit_id(b));
     return lit_local_beside_float(st, ra, rb) || lit_local_beside_float(st, rb, ra);
+  }
+  if (lit_id(a) >= 0 && is_float(b)) {
+    return lit_local_beside_typed_float(st, lit_find(st, lit_id(a)));
+  }
+  if (lit_id(b) >= 0 && is_float(a)) {
+    return lit_local_beside_typed_float(st, lit_find(st, lit_id(b)));
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
@@ -55577,13 +55613,13 @@ function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): bool
 }
 
 // lit_int_beside_float is true when a part of a or b is an integer type and
-// the same part of the other is a float literal.
+// the same part of the other is a float literal or a typed float.
 function lit_int_beside_float(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
-  if (is_integer(a) && lit_id(b) >= 0) {
-    return lit_float_group(st, [lit_id(b)]);
+  if (is_integer(a) && (is_float(b) || lit_id(b) >= 0 && lit_float_group(st, [lit_id(b)]))) {
+    return true;
   }
-  if (is_integer(b) && lit_id(a) >= 0) {
-    return lit_float_group(st, [lit_id(a)]);
+  if (is_integer(b) && (is_float(a) || lit_id(a) >= 0 && lit_float_group(st, [lit_id(a)]))) {
+    return true;
   }
   if let typeinfo.TypeTuple(ta) = a {
     if let typeinfo.TypeTuple(tb) = b {
@@ -55764,7 +55800,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     if (a.elements.len() > 0 && !mixed_literal_parts(a.elements, s)) {
       return lit_composite_array(a, s, st);
     }
-    if (a.elements.len() > 1 && a.elements.any(holds_float_part)) {
+    if (a.elements.len() > 1 && a.elements.any((el: ast.Expr) => lit_float_read_part(el, s))) {
       let (join, read, reads) = lit_column_float_reads(a.elements, s, st);
       if (reads) {
         return lit_array_column(a, join, join, false, s, read);
@@ -56090,18 +56126,6 @@ function lit_float_groups(t: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitIn
     return (t_union_g(u.name, out), st);
   }
   return (t, st);
-}
-
-// holds_float_part is true when e is a float literal tree, or a tuple or a
-// call with such a part.
-function holds_float_part(e: ast.Expr): boolean {
-  if let ast.ExprTuple(t) = e {
-    return t.elements.any(holds_float_part);
-  }
-  if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c) && c.args.any(holds_float_part);
-  }
-  return float_literal_tree(e);
 }
 
 // lit_float_join is the type that the elements of a join to, as the branches
@@ -58616,6 +58640,13 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
 }
 
 function lit_float_read(e: ast.Expr, want: parser.TypeRef): ast.Expr {
+  if (want.is_tuple && !lit_pure_place(e)) {
+    let held = astbuild.e_ident("__lft");
+    let body = [astbuild.s_var_at("__lft", "", e, expr_line(e), expr_col(e)), astbuild.s_return(lit_float_read(held, want))];
+    let no_params: ast.ParamDecl[] = [];
+    let no_args: ast.Expr[] = [];
+    return astbuild.e_call(astbuild.e_lambda_origin(no_params, parser.render_type_ref(want), body, ast.ORIGIN_BLOCK), no_args);
+  }
   if (want.is_tuple) {
     let elems: ast.Expr[] = [];
     for i in 0..want.args.len() {
@@ -58628,6 +58659,27 @@ function lit_float_read(e: ast.Expr, want: parser.TypeRef): ast.Expr {
     return e;
   }
   return lit_float_scalar(e, want.base);
+}
+
+// lit_pure_place is true when e reads a local, or a part or an element of
+// one at a literal or a local index. A read of each part of e then reads the
+// same value, and does nothing else.
+function lit_pure_place(e: ast.Expr): boolean {
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_pure_place(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    if let ast.ExprNumber(_) = ix.index {
+      return lit_pure_place(ix.array);
+    }
+    if let ast.ExprIdent(_) = ix.index {
+      return lit_pure_place(ix.array);
+    }
+  }
+  return false;
 }
 
 // Apply a known f32 or f64 width throughout a scalar literal expression.
