@@ -1,0 +1,4 @@
+main.fern:10:14: error[E040]: could not infer type parameter T for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:13:27: error[E034]: array element: expected (u16, i32), got (u8, i32)
+main.fern:20:14: error[E040]: could not infer type parameter T for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding
+main.fern:23:14: error[E040]: could not infer type parameter T for mk — supply it explicitly at the call site (e.g. mk[i32](...)) or annotate the binding

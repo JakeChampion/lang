@@ -15349,10 +15349,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if openArg {
 					c.openArgDepth++
-					if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && genericFn != nil {
-						c.openArrayArg = al
-						defer c.reportHeldElemErrs(al, ft.Params[i], &sub)
-					}
+				}
+				// The arguments, not the destination, give the label of a bad element.
+				if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, sub)) {
+					c.openArrayArg = al
+					defer c.reportHeldElemErrs(al, ft.Params[i], &sub, c.argHint(ft.Params[i], genericFn, argSub))
 				}
 				at = c.checkExpr(n.Args[i], s)
 				c.openArrayArg = nil

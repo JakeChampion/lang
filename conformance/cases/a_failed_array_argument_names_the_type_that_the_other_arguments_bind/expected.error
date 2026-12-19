@@ -1,0 +1,4 @@
+main.fern:9:20: error[E034]: array element: expected f64, got boolean
+main.fern:10:3: error[E003]: variable "d": expected u8, got u16
+main.fern:10:24: error[E034]: array element: expected u16, got boolean
+main.fern:11:25: error[E034]: array element: expected u8, got boolean

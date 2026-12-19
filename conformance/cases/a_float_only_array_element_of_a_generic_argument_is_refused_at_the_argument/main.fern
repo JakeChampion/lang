@@ -1,0 +1,19 @@
+// A float-only element at an integer place refuses the whole argument. The
+// error is at the argument, and no other literal of it takes the destination.
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let a: u8[] = first([[1], [2.5]]);
+  let b: u8[] = first([[2.5], [1]]);
+  let c: u8[] = first([[1], [2.5], [3]]);
+  let d: (u8, u8) = first([(1, 2), (2.5, 1)]);
+  let e: (u8, u8) = id((2.5, 300));
+  let f: u8[] = first([[300], [2.5]]);
+  return 0;
+}

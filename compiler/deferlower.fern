@@ -832,7 +832,7 @@ function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string[]): 
   if (!dl_zeroable(ret)) {
     return astbuild.s_var("__defret", "", astbuild.e_number("0", "", false));
   }
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false, lit_until: 0 });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
 function dl_hoistable(want: string[], src: ast.Stmt[], params: string[]): string[] {

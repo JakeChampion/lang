@@ -1,0 +1,6 @@
+main.fern:12:23: error[E038]: argument 1 to "first": expected u8[][], got f64[][]
+main.fern:13:23: error[E038]: argument 1 to "first": expected u8[][], got f64[][]
+main.fern:14:23: error[E038]: argument 1 to "first": expected u8[][], got f64[][]
+main.fern:15:27: error[E038]: argument 1 to "first": expected (u8, u8)[], got (f64, u8)[]
+main.fern:16:24: error[E038]: argument 1 to "id": expected (u8, u8), got (f64, u8)
+main.fern:17:23: error[E038]: argument 1 to "first": expected u8[][], got f64[][]
