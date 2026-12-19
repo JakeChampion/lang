@@ -4,7 +4,8 @@ import (
 	"testing"
 )
 
-const strarrRebuildDecl = `function mkstr(a: string): string { return a + "-long-enough-to-heap-allocate"; }
+const strarrRebuildDecl = `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "-long-enough-to-heap-allocate"; }
 function mkarr(i: i32): string[] { let o: string[] = []; o = o.append(mkstr("a")); o = o.append(mkstr("b")); return o; }
 function churn(i: i32): i32 { let a: string[] = mkarr(i); let b: string[] = mkarr(i + 1); return a[0].len() + b[1].len(); }
 `
@@ -30,7 +31,8 @@ func strarrRebuildCases() []arrenumShareCase {
 	return []arrenumShareCase{
 		{
 			name: "literal_rebuild",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let x: string[] = [mkstr("x")];
@@ -54,7 +56,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "rebuild_to_empty",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let x: string[] = [mkstr("x")];
@@ -102,7 +105,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "self_append_unchanged",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let x: string[] = [mkstr("x")];

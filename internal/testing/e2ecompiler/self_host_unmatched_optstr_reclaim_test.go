@@ -49,9 +49,10 @@ func TestSelfHostUnmatchedOptStrReclaimX86_64(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{
 			name: "option_string_from_a_call",
-			src: `function mk(i: i32): Option[string] {
+			src: `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Option[string] {
     if (i % 3 == 0) { return None; }
-    return Some("v" + "x");
+    return Some(rt("v") + "x");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
@@ -72,12 +73,13 @@ function main(): i32 {
 		},
 		{
 			name: "option_string_inline_concat",
-			src: `@noinline function keep(v: Option[string]): i32 { return 0; }
+			src: `@noinline function rt(s: string): string { return s; }
+@noinline function keep(v: Option[string]): i32 { return 0; }
 function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let v: Option[string] = Some("v" + "x");
+        let v: Option[string] = Some(rt("v") + "x");
         acc = acc + i + keep(v);
         i = i + 1;
     }
@@ -112,9 +114,10 @@ function main(): i32 {
 		},
 		{
 			name: "result_string_ok_scalar_err",
-			src: `function mk(i: i32): Result[string, i32] {
+			src: `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[string, i32] {
     if (i % 3 == 0) { return Err(i); }
-    return Ok("v" + "x");
+    return Ok(rt("v") + "x");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
@@ -171,9 +174,10 @@ function main(): i32 {
 	for _, tc := range []struct{ name, src string }{
 		{
 			name: "aliased_producer_payload",
-			src: `function wrap(s: string): Option[string] { return Some(s); }
+			src: `@noinline function rt(s: string): string { return s; }
+function wrap(s: string): Option[string] { return Some(s); }
 function round(r: i32): i32 {
-    let shared: string = "ab" + "cd";
+    let shared: string = rt("ab") + "cd";
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
@@ -183,7 +187,7 @@ function round(r: i32): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < shared.len()) { sum = sum + (shared[k] as i32); k = k + 1; }
@@ -198,8 +202,9 @@ function main(): i32 {
 		},
 		{
 			name: "inline_ctor_over_a_bare_local",
-			src: `function round(r: i32): i32 {
-    let base: string = "ab" + "cd";
+			src: `@noinline function rt(s: string): string { return s; }
+function round(r: i32): i32 {
+    let base: string = rt("ab") + "cd";
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
@@ -209,7 +214,7 @@ function main(): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < base.len()) { sum = sum + (base[k] as i32); k = k + 1; }
@@ -224,7 +229,8 @@ function main(): i32 {
 		},
 		{
 			name: "box_read_after_the_loop",
-			src: `function mk(i: i32): Option[string] { return Some("v" + "x"); }
+			src: `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Option[string] { return Some(rt("v") + "x"); }
 function round(r: i32): i32 {
     let acc: i32 = 0;
     let keep: Option[string] = None;
