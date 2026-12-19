@@ -38,13 +38,14 @@ var heapBumpFlatCases = []heapBumpFlatCase{
 }`
 	}},
 	{name: "len-receiver", src: func(n string) string {
-		return `function probe(): i32 {
+		return `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "hello there friend, ";
     let b: string = "general kenobi!!!";
     let i: i32 = 0;
     let acc: i32 = 0;
-    while (i < ` + n + `) { acc = acc + (a + b).len(); i = i + 1; }
+    while (i < ` + n + `) { acc = acc + (rt(a) + b).len(); i = i + 1; }
     if (acc < 0) { return 0 - 1; }
     return (__heap_bump_bytes() as i32) - before;
 }`
@@ -105,12 +106,13 @@ function probe(): i32 {
 }`
 	}},
 	{name: "replaced-field", src: func(n string) string {
-		return `struct S { name: string, n: i32 }
+		return `@noinline function rt(s: string): string { return s; }
+struct S { name: string, n: i32 }
 function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let o: S = S { name: "seed", n: 0 };
     let i: i32 = 0;
-    while (i < ` + n + `) { o = S { name: "ab" + "cd", n: i }; i = i + 1; }
+    while (i < ` + n + `) { o = S { name: rt("ab") + "cd", n: i }; i = i + 1; }
     if (o.name.len() != 4) { return 0 - 1; }
     return (__heap_bump_bytes() as i32) - before;
 }`
