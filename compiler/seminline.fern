@@ -1029,20 +1029,23 @@ function loops(g: ssa.SFunc): boolean {
 // Whether every use of v, and of each phi or copy of it, tests its variant or
 // reads a part of it.
 function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
-  let work: i32[] = [v];
+  if (v < 0 || v >= g.nvals) {
+    return false;
+  }
+  let held = __alloc_bool(g.nvals).with(v, true);
   let read = false;
-  let next = 0;
-  while (next < work.len()) {
-    let w = work[next];
-    next += 1;
+  let grew = true;
+  while (grew) {
+    grew = false;
     for b in g.blocks {
       for ins in b.insts {
-        if (!util.has_i32(ins.args, w)) {
+        if (!holds_any(held, ins.args)) {
           continue;
         }
         if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY) {
-          if (!util.has_i32(work, ins.result)) {
-            work = work.append(ins.result);
+          if (ins.result >= 0 && ins.result < held.len() && !held[ins.result]) {
+            held = held.with(ins.result, true);
+            grew = true;
           }
         } else if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1) {
           read = true;
@@ -1050,12 +1053,21 @@ function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
           return false;
         }
       }
-      if (b.term.kind_tag == ssa.TERM_RET && b.term.value == w || b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == w) {
+      if (b.term.kind_tag == ssa.TERM_RET && marked(held, b.term.value) || b.term.kind_tag == ssa.TERM_BRIF && marked(held, b.term.cond)) {
         return false;
       }
     }
   }
   return read;
+}
+
+function holds_any(held: boolean[], args: i32[]): boolean {
+  for a in args {
+    if (marked(held, a)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function shared_spliceable(f: ssasem.Func, calls: i32, cycle: i32): boolean {

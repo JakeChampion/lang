@@ -27,6 +27,13 @@ inputs:
       so it would silently un-skip a different set of tests.
     required: false
     default: "true"
+  cross-binutils:
+    description: >
+      Install binutils-aarch64-linux-gnu, for aarch64-linux-gnu-objdump. A
+      lane that reads arm64 instructions and assembles nothing sets this
+      true and keeps cross-gcc false.
+    required: false
+    default: "false"
   cross-libc:
     description: >
       Also install libc6-dev-arm64-cross, the aarch64 glibc headers and
@@ -50,6 +57,7 @@ runs:
       shell: bash
       env:
         WANT_GCC: ${{ inputs.cross-gcc }}
+        WANT_BINUTILS: ${{ inputs.cross-binutils }}
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
         QEMU_PKG: ${{ inputs.qemu-package }}
@@ -61,6 +69,9 @@ runs:
         fi
         if [ "$WANT_GCC" = "true" ]; then
           packages="gcc-aarch64-linux-gnu $packages"
+        fi
+        if [ "$WANT_BINUTILS" = "true" ]; then
+          packages="binutils-aarch64-linux-gnu $packages"
         fi
         if [ "$WANT_LIBC" = "true" ]; then
           packages="libc6-dev-arm64-cross $packages"
@@ -81,6 +92,7 @@ runs:
       shell: bash
       env:
         WANT_GCC: ${{ inputs.cross-gcc }}
+        WANT_BINUTILS: ${{ inputs.cross-binutils }}
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
         QEMU_PKG: ${{ inputs.qemu-package }}
@@ -90,6 +102,9 @@ runs:
           if [ "$WANT_GCC" = "true" ]; then
             command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || return 1
             command -v aarch64-linux-gnu-as >/dev/null 2>&1 || return 1
+          fi
+          if [ "$WANT_BINUTILS" = "true" ]; then
+            command -v aarch64-linux-gnu-objdump >/dev/null 2>&1 || return 1
           fi
           if [ "$WANT_LIBC" = "true" ]; then
             aarch64-linux-gnu-gcc -x c -fsyntax-only -include dlfcn.h - </dev/null >/dev/null 2>&1 || return 1

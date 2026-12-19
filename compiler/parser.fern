@@ -2482,8 +2482,10 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         base = with_written_type_args(base, pending_type_args);
       }
       base = ast.ExprCall(ast.ExprCall { callee: base, args: args, line: oline, col: ocol, type_args: pending_type_arg_list, ty: "" });
-      base = maybe_desugar_array_build(base);
-      base = maybe_desugar_map_build(base);
+      if (!p.verbatim) {
+        base = maybe_desugar_array_build(base);
+        base = maybe_desugar_map_build(base);
+      }
       pending_type_arg_list = [];
       pending_type_args = "";
     } else if (pk == "[") {
@@ -4807,7 +4809,7 @@ function parse_range(p: Par): (ast.Expr, Par) {
     p = right_p;
     let callee = astbuild.e_field_access_at(astbuild.e_ident_at(RANGE_MODULE, rline, rcol), fn, rline, rcol);
     let args: ast.Expr[] = [left_expr, right_expr];
-    return (astbuild.e_call(callee, args), p);
+    return (astbuild.e_call_at(callee, args, rline, rcol), p);
   }
   return (left_expr, p);
 }

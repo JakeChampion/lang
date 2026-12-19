@@ -247,3 +247,33 @@ func TestStructLiteralBranchFollowsItsLinkedLocal(t *testing.T) {
 		})
 	}
 }
+
+// The elements of an array literal join as branches do. An element reads a
+// tuple or an enum local of integer literals again with the float parts of
+// the join, and the local stays an integer. A local with an integer part
+// inside an array or a struct keeps its type, so the element does not fit.
+func TestArrayElementReadsAnIntegerLocalAsAFloat(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"tuple local before a float literal", "function main(): i32 { let t = (1, 2); let a = [t, (2.5, 3)]; let u: u8 = t.0; let z: f64 = a[0].0; return 0; }\n", ""},
+		{"tuple local after a float literal", "function main(): i32 { let t = (1, 2); let a = [(2.5, 3), t]; let u: u8 = t.0; return 0; }\n", ""},
+		{"tuple local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let t = (1, 2); let a = [t, (y, 3)]; let u: u8 = t.0; return 0; }\n", ""},
+		{"nested tuple local", "function main(): i32 { let t = (1, (2, 3)); let a = [t, (2.5, (3, 4.5))]; let u: u8 = t.1.1; return 0; }\n", ""},
+		{"enum local beside a float literal", "function main(): i32 { let o = Some(1); let a = [o, Some(2.5)]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"enum local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let o = Some(1); let a = [Some(y), o]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"array local", "function main(): i32 { let x = [1, 2]; let a = [x, [2.5]]; return 0; }\n", "E034"},
+		{"array local after a float", "function main(): i32 { let y: f64 = 2.5; let x = [1, 2]; let a = [[y], x]; return 0; }\n", "E034"},
+		{"struct local", "struct Box[T] { v: T }\nfunction main(): i32 { let x = Box { v: 1 }; let a = [x, Box { v: 2.5 }]; return 0; }\n", "E034"},
+		{"tuple local with an array part", "function main(): i32 { let m = (1, [2]); let a = [m, (1, [2.5])]; return 0; }\n", "E034"},
+		{"if branch tuple local beside a float literal", "function main(): i32 { let t = (1, 2); let j = if (true) { t } else { (2.5, 3) }; return 0; }\n", ""},
+		{"if branch enum local beside a float literal", "function main(): i32 { let o = Some(1); let j = if (true) { o } else { Some(2.5) }; return 0; }\n", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

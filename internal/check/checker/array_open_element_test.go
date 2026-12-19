@@ -241,3 +241,58 @@ function mk[T](): T { return mk(); }
 		}
 	}
 }
+
+// A destination settles an open call in a tuple argument, as it does in an
+// array argument (#20693).
+func TestADestinationSettlesAnOpenCallInATupleArgument(t *testing.T) {
+	decls := `function text[M](s: string): Option[M] { return None; }
+function pair[T](p: (T, T)): T { return p.0; }
+`
+	for _, body := range []string{
+		`let y: Option[u8] = pair((text("c"), Some(1)));`,
+		`let y: Option[u8] = pair((Some(1), text("c")));`,
+		`let y: Option[u8] = pair((text("c"), text("d")));`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let y = pair((text("c"), Some(1)));`,
+		`let y = pair((text("c"), text("d")));`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter") {
+			t.Errorf("%s: want E040, got: %v", body, err)
+		}
+	}
+	err := checkSource(t, decls+`function main(): i32 { let y: Option[u8] = pair((Some(1), Some(300))); return 0; }`)
+	if err == nil || !strings.Contains(err.Error(), "literal 300 does not fit in u8") {
+		t.Errorf("want the E047 of 300 at u8, got: %v", err)
+	}
+}
+
+func TestADestinationHintKeepsATypedElementOfAnArrayArgument(t *testing.T) {
+	decls := "function mx[T](xs: T[]): T { return xs[0]; }\n"
+	for _, body := range []string{
+		`let y: Option[u8] = mx([Some(1 as i32)]);`,
+		`let y: Option[u8] = mx([Some(1), Some(2 as i32)]);`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if err == nil || !strings.Contains(err.Error(), `variable "y": expected Option[u8], got Option[i32]`) || strings.Contains(err.Error(), "array element") {
+			t.Errorf("%s: want only the E003 of y, got: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let a: Option[u8][] = [Some(1 as i32)];`,
+		`let y: Option[u8] = mx([Some(1 as u8), Some(2 as i32)]);`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if err == nil || !strings.Contains(err.Error(), "array element: expected Option[u8], got Option[i32]") {
+			t.Errorf("%s: want E034, got: %v", body, err)
+		}
+	}
+	if err := checkSource(t, decls+`function main(): i32 { let y: Option[u8] = mx([Some(1), None]); return 0; }`); err != nil {
+		t.Errorf("a destination settles the literal payload: %v", err)
+	}
+}

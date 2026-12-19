@@ -57,6 +57,7 @@ import "./phasereport";
 import "./semlower";
 import "./cover";
 import "./lsp";
+import "./fmtcheck";
 import "./lspassist";
 import "./lspquery";
 import "./lsprefs";
@@ -74,10 +75,8 @@ import "std/clock";
 
 function blank_line_map(src: string): boolean[] {
   let out: boolean[] = [false];
-  let i = 0;
-  let n = src.len();
   let blank = true;
-  while (i < n) {
+  for i in 0..src.len() {
     let b = src[i] as i32;
     if (b == 10) {
       out = out.append(blank);
@@ -85,46 +84,43 @@ function blank_line_map(src: string): boolean[] {
     } else if (b != 32 && b != 9 && b != 13) {
       blank = false;
     }
-    i += 1;
   }
   out = out.append(blank);
   return out;
 }
 
-function fmt_output_is_readable(path: string, src: string, formatted: string): boolean {
+// The first place where formatted does not keep the program of src.
+function fmt_difference(path: string, src: string, formatted: string): fmtcheck.Difference {
   if (is_literate(path)) {
-    return literate_output_is_readable(src, formatted);
+    return literate_difference(src, formatted);
   }
   let (again, errs) = format_source(formatted);
-  return errs.len() == 0 && again == formatted && content_print(src) == content_print(formatted);
+  if (errs.len() > 0) {
+    return fmtcheck.Difference { line: 1, out_line: errs[0].diag.line, msg: "the output does not parse: " + errs[0].diag.message };
+  }
+  let d = fmtcheck.difference(src, formatted);
+  if (d.found()) {
+    return d;
+  }
+  return unstable_difference(formatted, again);
 }
 
-function content_print(src: string): string {
-  let lx = lexer.tokenize_full(src);
-  let m = parser.parse_module(lx.tokens);
-  let out: string[] = [];
-  for c in lx.comments {
-    out = out.append("//" + c.text.trim() + "\n");
+function unstable_difference(formatted: string, again: string): fmtcheck.Difference {
+  if (again == formatted) {
+    return fmtcheck.same();
   }
-  for im in m.imports {
-    out = out.append("import " + im.path + " " + im.alias + "\n");
+  let n = first_different_line(literate.split_lines(formatted), 0, literate.split_lines(again), 0, 1 << 30);
+  return fmtcheck.Difference { line: 1, out_line: n + 1, msg: "the formatter changes its own output" };
+}
+
+// The offset of the first line that differs in the count lines after a[a0] and b[b0].
+function first_different_line(a: string[], a0: i32, b: string[], b0: i32, count: i32): i32 {
+  for i in 0..count {
+    if (a0 + i >= a.len() || b0 + i >= b.len() || a[a0 + i] != b[b0 + i]) {
+      return i;
+    }
   }
-  for f in m.funcs {
-    out = out.append("function " + f.receiver_type + "." + f.name + " " + util.i32_to_string(f.body.len()) + "\n");
-  }
-  for s in m.structs {
-    out = out.append("struct " + s.name + " " + util.i32_to_string(s.fields.len()) + "\n");
-  }
-  for e in m.enums {
-    out = out.append("enum " + e.name + " " + util.i32_to_string(e.variant_names.len()) + "\n");
-  }
-  for t in m.trait_decls {
-    out = out.append("trait " + t.name + " " + util.i32_to_string(t.methods.len()) + "\n");
-  }
-  for ii in m.impls {
-    out = out.append("impl " + ii.trait_name + " " + ii.impl_type + " " + util.i32_to_string(ii.method_names.len()) + "\n");
-  }
-  return util.str_join_chunks(out);
+  return count;
 }
 
 function format_source(src: string): (string, Finding[]) {
@@ -232,50 +228,65 @@ function append_lines(parts: string[], lines: string[], from: i32, to: i32): str
   return parts;
 }
 
-function literate_output_is_readable(src: string, formatted: string): boolean {
-  if (format_literate(formatted) != formatted) {
-    return false;
-  }
+function literate_difference(src: string, formatted: string): fmtcheck.Difference {
   let a = literate.parse(src);
   let b = literate.parse(formatted);
-  if (doc_outside_bodies(a) != doc_outside_bodies(b)) {
-    return false;
-  }
+  let next_a = 0;
+  let next_b = 0;
   for i in 0..a.blocks.len() {
     let x = a.blocks[i];
+    if (i >= b.blocks.len()) {
+      return fmtcheck.Difference { line: x.line, out_line: b.lines.len(), msg: "the output loses a block" };
+    }
     let y = b.blocks[i];
-    if (formats_body(x)) {
-      let before = literate.join_range(a.lines, x.first, x.first + x.count);
-      let after = literate.join_range(b.lines, y.first, y.first + y.count);
-      if (before != after && !chunk_keeps_content(before, after)) {
-        return false;
-      }
+    if (x.kind != y.kind || x.name != y.name) {
+      return fmtcheck.Difference { line: x.line, out_line: y.line, msg: "the output has a different block" };
     }
+    if (!formats_body(x)) {
+      continue;
+    }
+    let d = prose_difference(a.lines, next_a, x.first, b.lines, next_b, y.first);
+    if (!d.found()) {
+      d = chunk_difference(literate.join_range(a.lines, x.first, x.first + x.count), literate.join_range(b.lines, y.first, y.first + y.count)).shifted(x.first, y.first);
+    }
+    if (d.found()) {
+      return d;
+    }
+    next_a = x.first + x.count;
+    next_b = y.first + y.count;
   }
-  return true;
+  if (b.blocks.len() > a.blocks.len()) {
+    return fmtcheck.Difference { line: a.lines.len(), out_line: b.blocks[a.blocks.len()].line, msg: "the output adds a block" };
+  }
+  let d = prose_difference(a.lines, next_a, a.lines.len(), b.lines, next_b, b.lines.len());
+  if (d.found()) {
+    return d;
+  }
+  return unstable_difference(formatted, format_literate(formatted));
 }
 
-function doc_outside_bodies(d: literate.Doc): string {
-  let parts: string[] = [];
-  for b in d.blocks {
-    parts = append_line(parts, util.i32_to_string(b.kind) + " " + b.name);
+// The lines of a document that are not the code of a chunk must stay as
+// they are.
+function prose_difference(a: string[], a0: i32, a1: i32, b: string[], b0: i32, b1: i32): fmtcheck.Difference {
+  let n = first_different_line(a, a0, b, b0, a1 - a0);
+  if (n == a1 - a0 && n == b1 - b0) {
+    return fmtcheck.same();
   }
-  let next = 0;
-  for b in d.blocks {
-    if (formats_body(b)) {
-      parts = append_lines(parts, d.lines, next, b.first);
-      next = b.first + b.count;
-    }
-  }
-  parts = append_lines(parts, d.lines, next, d.lines.len());
-  return util.str_join_chunks(parts);
+  return fmtcheck.Difference { line: a0 + n + 1, out_line: b0 + n + 1, msg: "the output changes a line that is not code" };
 }
 
-function chunk_keeps_content(before: string, after: string): boolean {
+// The lines of the result start at 1 for the first line of the chunk.
+function chunk_difference(before: string, after: string): fmtcheck.Difference {
+  if (before == after) {
+    return fmtcheck.same();
+  }
   if (parses_as_decls(before)) {
-    return content_print(before) == content_print(after);
+    return fmtcheck.difference(before, after);
   }
-  return content_print(fmt_wrap(before)) == content_print(fmt_wrap(after));
+  if (parses_as_decls(fmt_wrap(before))) {
+    return fmtcheck.difference(fmt_wrap(before), fmt_wrap(after)).shifted(-1, -1);
+  }
+  return fmtcheck.Difference { line: 1, out_line: 1, msg: "the output changes code that does not parse" };
 }
 
 function comma_joined(xs: string[]): string {
@@ -369,44 +380,61 @@ function fmt_file(st: DiagStyle, path: string, fmt_write: boolean, fmt_diff: boo
   if (eprint_findings(st, errs, name, no_files, [util.no_line_map()])) {
     return fmt_failure_code(fmt_diff);
   }
+  formatted = with_debug_fault(formatted);
+  let d = fmt_difference(name, esrc, formatted);
+  if (d.found()) {
+    eprint("fern: " + name + ": -fmt wrote nothing, because its output does not keep the program: " + d.text());
+    eprint("fern: this is a fault of the formatter: report it");
+    return fmt_failure_code(fmt_diff);
+  }
   if (fmt_diff) {
-    let d = printer.unified_diff(esrc, formatted, name, name);
-    if (d.len() == 0) {
+    let diff = printer.unified_diff(esrc, formatted, name, name);
+    if (diff.len() == 0) {
       return 0;
     }
-    write(d);
+    write(diff);
     return 1;
   }
+  let target = out_path;
+  let what = "output";
   if (fmt_write) {
-    return fmt_write_back(path, esrc, formatted);
+    target = path;
+    what = "back";
   }
-  if (out_path.len() > 0) {
-    match (write_file(out_path, formatted)) {
-      Err(e) => {
-        eprint("fern: cannot write output " + out_path + ": " + e.message());
-        return 1;
-      },
-      Ok(_) => {}
-    }
-  } else {
+  if (target.len() == 0) {
     write(formatted);
+    return 0;
   }
-  return 0;
-}
-
-function fmt_write_back(path: string, src: string, formatted: string): i32 {
-  if (!fmt_output_is_readable(path, src, formatted)) {
-    eprint("fern: " + path + ": refusing to write back — the formatted output does not re-parse to the same content; this is a formatter bug, please report it");
-    return 1;
-  }
-  match (write_file(path, formatted)) {
+  match (write_file(target, formatted)) {
     Err(e) => {
-      eprint("fern: cannot write back " + path + ": " + e.message());
+      eprint("fern: cannot write " + what + " " + target + ": " + e.message());
       return 1;
     },
     Ok(_) => {}
   }
   return 0;
+}
+
+// FERN_DEBUG_FMT_FAULT=OLD=>NEW puts NEW in place of the first OLD of the
+// formatted text. A test uses it to give the formatter a fault.
+function with_debug_fault(formatted: string): string {
+  match (env("FERN_DEBUG_FMT_FAULT")) {
+    Some(spec) => {
+      let cut = util.index_of_sub(spec, "=>");
+      if (cut < 1) {
+        return formatted;
+      }
+      let old = slice_unchecked(spec, 0, cut).to_owned();
+      let at = util.index_of_sub(formatted, old);
+      if (at < 0) {
+        return formatted;
+      }
+      return slice_unchecked(formatted, 0, at).to_owned() + slice_unchecked(spec, cut + 2, spec.len()).to_owned() + slice_unchecked(formatted, at + old.len(), formatted.len()).to_owned();
+    },
+    None => {
+      return formatted;
+    }
+  }
 }
 
 struct Finding { diag: util.Diag, warning: boolean, path: string }
@@ -2637,6 +2665,7 @@ function flag_groups(): FlagGroup[] {
     ] },
     FlagGroup { title: "debug, size and sanitizers", flags: [
       cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers"),
+      cli_flag("-sections", "", "Linux and Android executables: a section header that gives the range of the code, so that objdump -d reads the image"),
       cli_flag("-remap-path-prefix", "FROM=TO", "with -g: write TO for the FROM prefix of each source path and the compile directory; repeatable, the last match wins"),
       cli_flag("-backtrace", "", "walk the frames under a fatal abort's cause line (default FERN_BACKTRACE)"),
       cli_flag("-size", "", "build for size over speed (default FERN_SIZE)"),
@@ -4829,10 +4858,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: string, tar
     return check_file(st, entry, root, target, target_given, embed_dir);
   }
   let failed = 0;
-  let i = 0;
-  while (i < man.members.len()) {
-    let rel = man.members[i];
-    i += 1;
+  for rel in man.members {
     let mem = rel;
     if (!mvs.is_abs(rel)) {
       mem = mvs.join_path(mdir, rel);
@@ -5452,7 +5478,7 @@ function lsp_formatting(s: Server, uri: string): string {
   }
   let src = s.srcs[i];
   let (formatted, errs) = format_text(uri, src);
-  if (errs.len() > 0 || formatted == src || !fmt_output_is_readable(uri, src, formatted)) {
+  if (errs.len() > 0 || formatted == src || fmt_difference(uri, src, formatted).found()) {
     return "[]";
   }
   return "[" + lsp.whole_document_edit(src, formatted) + "]";
@@ -7303,6 +7329,7 @@ struct CliFlags {
   wit_path: string,
   optimize: boolean,
   emit_syms: boolean,
+  sections: boolean,
   backtrace: boolean,
   backtrace_set: boolean,
   size: boolean,
@@ -7329,7 +7356,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-check"];
 
-const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace"];
+const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
 const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report"];
 
@@ -7375,6 +7402,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-backtrace") {
     return CliFlags { ...o, backtrace: f.on, backtrace_set: true };
+  }
+  if (f.name == "-sections") {
+    return CliFlags { ...o, sections: f.on };
   }
   return o;
 }
@@ -7558,6 +7588,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     wit_path: "",
     optimize: false,
     emit_syms: false,
+    sections: false,
     backtrace: asmcore.backtrace_on(),
     backtrace_set: false,
     size: asmcore.size_on(),
@@ -7709,6 +7740,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let wit_path = o.wit_path;
   let optimize = o.optimize;
   let emit_syms = o.emit_syms;
+  let sections = o.sections;
   let backtrace = o.backtrace;
   let backtrace_set = o.backtrace_set;
   let size = o.size;
@@ -8078,7 +8110,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
+      image = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
       util.arr_push_cliff_report("arm64:image", 0);
       if (image.len() == 0) {
         return 2;
@@ -8145,7 +8177,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
+      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
       if (image.len() == 0) {
         return 2;
       }
@@ -8267,7 +8299,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     } else if (!emit_text) {
-      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
+      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
       if (image.len() == 0) {
         return 2;
       }

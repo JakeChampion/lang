@@ -22,7 +22,6 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/ast"
 	"github.com/jakechampion/lang/internal/syntax/diag"
 	"github.com/jakechampion/lang/internal/syntax/fmtsource"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/syntax/printer"
 	"github.com/jakechampion/lang/internal/tools/gates"
 	"github.com/jakechampion/lang/internal/tools/launcher"
@@ -652,6 +651,14 @@ func formatFile(srcPath string, writeBack, diffMode bool, outPath string) (int, 
 			return failure, fmt.Errorf("%s", diag.Format(name, src, err))
 		}
 	}
+	formatted = withDebugFault(formatted)
+	verify := fmtsource.Verify
+	if isLiterate(srcPath) {
+		verify = fmtsource.VerifyLiterate
+	}
+	if err := verify(src, formatted); err != nil {
+		return failure, fmt.Errorf("fern-oracle: %s: -fmt wrote nothing, because its output does not keep the program: %v\nfern-oracle: this is a fault of the formatter: report it", name, err)
+	}
 	if diffMode {
 		diff := printer.UnifiedDiff(src, formatted, name, name)
 		if diff == "" {
@@ -661,11 +668,6 @@ func formatFile(srcPath string, writeBack, diffMode bool, outPath string) (int, 
 		return 1, err
 	}
 	if writeBack {
-		if !isLiterate(srcPath) {
-			if _, err := parser.Parse(formatted); err != nil {
-				return 1, fmt.Errorf("%s: refusing to write back — the formatted output does not parse; this is a formatter bug, please report it:\n%s", srcPath, diag.Format(srcPath, formatted, err))
-			}
-		}
 		info, err := os.Stat(srcPath)
 		if err != nil {
 			return 1, err
@@ -677,6 +679,16 @@ func formatFile(srcPath string, writeBack, diffMode bool, outPath string) (int, 
 	}
 	_, err = os.Stdout.WriteString(formatted)
 	return 0, err
+}
+
+// FERN_DEBUG_FMT_FAULT=OLD=>NEW puts NEW in place of the first OLD of the
+// formatted text. A test uses it to give the formatter a fault.
+func withDebugFault(formatted string) string {
+	old, repl, ok := strings.Cut(os.Getenv("FERN_DEBUG_FMT_FAULT"), "=>")
+	if !ok || old == "" {
+		return formatted
+	}
+	return strings.Replace(formatted, old, repl, 1)
 }
 
 func runInterp(srcPath string, argv []string) (int, error) {

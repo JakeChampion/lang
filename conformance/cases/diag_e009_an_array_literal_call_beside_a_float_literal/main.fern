@@ -1,0 +1,9 @@
+function fst[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let v = 0.5 + fst([1, 2]);
+  print(v);
+  return 0;
+}

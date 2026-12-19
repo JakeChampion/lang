@@ -72,3 +72,36 @@ func TestVecRowsAreDistinct(t *testing.T) {
 		}
 	}
 }
+
+// The census of internal/testing/cpubaseline reads the feature of each
+// instruction from its row, so a row with no feature has no verdict.
+func TestEveryRowHasAFeature(t *testing.T) {
+	check := func(row string, f arm64tbl.Feature) {
+		t.Helper()
+		if f == "" {
+			t.Errorf("%s has no feature", row)
+		} else if arm64tbl.IDField[f] == "" {
+			t.Errorf("%s: feature %q has no ID register field in arm64tbl.IDField", row, f)
+		}
+	}
+	for _, fam := range arm64tbl.Scalar {
+		for _, o := range fam.Ops {
+			check(fam.Name+"/"+o.Mnemonic, fam.FeatureOf(o))
+			if o.Hint && arm64tbl.Baseline[fam.FeatureOf(o)] {
+				t.Errorf("%s: Hint is for a feature outside the baseline", o.Mnemonic)
+			}
+		}
+	}
+	for _, tbl := range arm64tbl.VecTables {
+		check(tbl.FernFn, tbl.Feature)
+		if tbl.Feature1Q != "" {
+			check(tbl.FernFn+" on .1q", tbl.Feature1Q)
+		}
+	}
+	for reg, f := range arm64tbl.SysRegs {
+		check("system register "+reg, f)
+	}
+	for f := range arm64tbl.Baseline {
+		check("the baseline", f)
+	}
+}

@@ -1,0 +1,1 @@
+main.fern:6:22: error[E009]: operator "+" requires float, got i32
