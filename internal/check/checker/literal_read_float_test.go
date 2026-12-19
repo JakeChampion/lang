@@ -34,3 +34,30 @@ func TestLiteralReadKeepsAFloatPartAFloat(t *testing.T) {
 		})
 	}
 }
+
+// A typed field gives its type argument to a read of an integer literal local,
+// in each order of the fields. Beside a float, the local keeps its integer
+// type, and the float gives the type argument.
+func TestStructLiteralSettlesAnIntegerLiteralLocal(t *testing.T) {
+	const decls = "struct Two[T] { a: T, b: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"typed field first", "let x = 1; let z: u8 = 2; let t = Two { a: z, b: x }; let q: u8 = t.b;", ""},
+		{"local first", "let x = 1; let z: u8 = 2; let t = Two { a: x, b: z }; let q: u8 = t.a;", ""},
+		{"read of the literal", "let x = 1; let z: u8 = 2; let b: u8 = Two { a: z, b: x }.b;", ""},
+		{"wide local", "let x = 300; let z: u8 = 2; let t = Two { a: z, b: x };", "E047"},
+		{"float literal", "let x = 1; let t = Two { a: x, b: 2.5 };", "E043"},
+		{"float local", "let x = 1; let y = 2.5; let t = Two { a: x, b: y };", "E043"},
+		{"typed float", "let x = 1; let z: f32 = 1.5; let t = Two { a: x, b: z };", "E043"},
+		{"integer literal", "let x = 1; let t = Two { a: x, b: 2 }; let q: u16 = t.a;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			src := decls + "function main(): i32 { " + test.body + " return 0; }\n"
+			err := checkTwice(t, src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

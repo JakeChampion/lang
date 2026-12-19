@@ -95,6 +95,14 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"float-field-before-int-field-joins-f64", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let t = Two { a: 2.5, b: 1 };\n  let k: u8 = t.b;\n  return 0;\n}\n", "E003"},
 		{"int-literal-field-beside-string-field", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let t = Two { a: 1, b: \"x\" };\n  return 0;\n}\n", "E043"},
 		{"typed-int-field-beside-float-field", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let u: u8 = 3;\n  let t = Two { a: 2.5, b: u };\n  return 0;\n}\n", "E043"},
+		{"typed-field-before-int-literal-local", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let z: u8 = 2;\n  let t = Two { a: z, b: x };\n  return 0;\n}\n", ""},
+		{"int-literal-local-before-typed-field", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let z: u8 = 2;\n  let t = Two { a: x, b: z };\n  let q: u8 = t.a;\n  return 0;\n}\n", ""},
+		{"int-literal-local-read-of-typed-struct", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let z: u8 = 2;\n  let b: u8 = Two { a: z, b: x }.b;\n  return 0;\n}\n", ""},
+		{"int-literal-local-beside-float-literal", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let t = Two { a: x, b: 2.5 };\n  return 0;\n}\n", "E043"},
+		{"int-literal-local-beside-float-local", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let y = 2.5;\n  let t = Two { a: x, b: y };\n  return 0;\n}\n", "E043"},
+		{"int-literal-local-beside-typed-float", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let z: f32 = 1.5;\n  let t = Two { a: x, b: z };\n  return 0;\n}\n", "E043"},
+		{"wide-int-literal-local-beside-u8-field", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 300;\n  let z: u8 = 2;\n  let t = Two { a: z, b: x };\n  return 0;\n}\n", "E047"},
+		{"int-literal-local-beside-int-literal", "struct Two[T] { a: T, b: T }\nstruct Pair[T, U] { a: T, b: U }\nfunction main(): i32 {\n  let x = 1;\n  let t = Two { a: x, b: 2 };\n  let q: u16 = t.a;\n  return 0;\n}\n", ""},
 		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {

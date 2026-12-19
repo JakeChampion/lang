@@ -7723,7 +7723,7 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-      let number = !int_literal_tree(sl.field_values[i]) && (is_integer(vts[i]) || is_float(vts[i]));
+      let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) || is_float(vts[i]));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if let ast.ExprArray(ea) = sl.field_values[i] {
         if (ea.elements.len() == 0) {
@@ -7732,8 +7732,9 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
       }
       if (binds) {
         let ref = parser.parse_type_ref(ssig.field_type_names[fi]);
-        let (fresh_n, fresh_t) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), [], []);
-        let (bn2, bt2) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), bn, bt);
+        let vt = unsettled_marked(vts[i], sl.field_values[i], s.lit_locals, true);
+        let (fresh_n, fresh_t) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), [], []);
+        let (bn2, bt2) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
         for k in 0..fresh_n.len() {
@@ -56625,13 +56626,17 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     }
     let (first, next, found) = lit_composite_local(es[0], s, out);
     out = next;
+    let int_local = lit_int_local(first, out);
+    let float = float_literal_tree(es[0]) || lit_float_marker(first, out);
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
+      int_local = int_local || lit_int_local(ty, more);
+      float = float || float_literal_tree(es[j]) || lit_float_marker(ty, more);
       out = lit_type_link(first, ty, more);
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
-    if (found) {
+    if (found && !(int_local && float)) {
       args = args.with(ti, first);
       any = true;
     }
@@ -56640,6 +56645,20 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     return (whole, st, false);
   }
   return (typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: args }), out, true);
+}
+
+// lit_int_local is true when t is the marker of a group that holds an integer
+// literal local. A float beside it gives the type argument, and the local
+// keeps its integer type.
+function lit_int_local(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  return k >= 0 && lit_local_beside_typed_float(st, lit_find(st, k));
+}
+
+// lit_float_marker is true when t is the marker of a float group.
+function lit_float_marker(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  return k >= 0 && lit_float_group(st, [k]);
 }
 
 // struct_fields_of_literals is true when each field of sl is literal_only, a
@@ -57105,10 +57124,15 @@ function spread_struct_args(sl: ast.ExprStructLit, sig: StructSig, largs: typein
 }
 
 // lit_field_want is the type a field of a generic struct literal demands. An
-// open enum local takes the whole field type.
+// open enum local takes the whole field type. A read of an integer literal
+// local takes a settled integer field type, and keeps its own type beside a
+// float.
 function lit_field_want(value: ast.Expr, sig: StructSig, j: i32, largs: typeinfo.Type[], s: Scope): typeinfo.Type {
-  if (lit_open_read(value, s) && largs.len() == sig.type_params.len()) {
-    return type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
+  if (largs.len() == sig.type_params.len()) {
+    let field = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
+    if (lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && lit_local_read(value, s)) {
+      return field;
+    }
   }
   return widened_field_type(sig, j, largs, s);
 }
