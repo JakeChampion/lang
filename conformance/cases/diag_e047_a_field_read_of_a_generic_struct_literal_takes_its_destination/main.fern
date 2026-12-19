@@ -1,0 +1,6 @@
+struct C[T] { v: T[] }
+
+function main(): i32 {
+  let w: u8[] = C { v: [4, 300] }.v;
+  return 0;
+}

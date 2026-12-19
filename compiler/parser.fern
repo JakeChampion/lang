@@ -4807,7 +4807,7 @@ function parse_range(p: Par): (ast.Expr, Par) {
     p = right_p;
     let callee = astbuild.e_field_access_at(astbuild.e_ident_at(RANGE_MODULE, rline, rcol), fn, rline, rcol);
     let args: ast.Expr[] = [left_expr, right_expr];
-    return (astbuild.e_call(callee, args), p);
+    return (astbuild.e_call_at(callee, args, rline, rcol), p);
   }
   return (left_expr, p);
 }
