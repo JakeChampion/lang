@@ -230,25 +230,33 @@ function newest(lines: string[]): string[] {
 // Two digests of the function from two seeds: 128 bits, so a hit that names
 // another function is not a practical risk.
 pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rccertify.Abis): string {
-  return key_from(util.digest_start(), m, fn_name, f, ops, abis) + "_" + key_from(second_seed(), m, fn_name, f, ops, abis);
+  let own = abis.lookup(fn_name);
+  let a = head(util.digest_start(), m, fn_name, f, own);
+  let b = head(second_seed(), m, fn_name, f, own);
+  for o in ops {
+    a = roll_op(a, o);
+    b = roll_op(b, o);
+    if (o.kind_tag == m.call_kind) {
+      let callee = abis.lookup(o.str);
+      a = roll_abi(a, callee);
+      b = roll_abi(b, callee);
+    }
+  }
+  return util.digest_text(a) + "_" + util.digest_text(b);
 }
 
 function second_seed(): i64 {
   return 7809847782465536322i64;
 }
 
-function key_from(seed: i64, m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rccertify.Abis): string {
-  let d = util.roll_text(util.roll_text(seed, m.stamp), fn_name);
-  d = roll_abi(d, abis.lookup(fn_name));
-  d = util.roll(util.roll(util.roll_flag(util.roll(d, f.nparams), f.takes_env), f.nvals), f.blocks.len());
-  for o in ops {
-    d = util.roll_flag(util.roll(util.roll(util.roll(util.roll(d, o.kind_tag), o.i32_imm), o.width), o.decl), o.unsigned);
-    d = util.roll_text(util.roll_wide(util.roll_wide(d, o.i64_imm), f64_bits(o.f64_imm)), o.str);
-    if (o.kind_tag == m.call_kind) {
-      d = roll_abi(d, abis.lookup(o.str));
-    }
-  }
-  return util.digest_text(d);
+function head(seed: i64, m: Memo, fn_name: string, f: ssa.SFunc, own: rccertify.Abi): i64 {
+  let d = roll_abi(util.roll_text(util.roll_text(seed, m.stamp), fn_name), own);
+  return util.roll(util.roll(util.roll_flag(util.roll(d, f.nparams), f.takes_env), f.nvals), f.blocks.len());
+}
+
+function roll_op(d: i64, o: ir.Op): i64 {
+  let out = util.roll_flag(util.roll(util.roll(util.roll(util.roll(d, o.kind_tag), o.i32_imm), o.width), o.decl), o.unsigned);
+  return util.roll_text(util.roll_wide(util.roll_wide(out, o.i64_imm), f64_bits(o.f64_imm)), o.str);
 }
 
 function roll_abi(d: i64, a: rccertify.Abi): i64 {
