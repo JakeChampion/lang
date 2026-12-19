@@ -1,5 +1,4 @@
 import "./ast";
-import "./literals";
 import "./parser";
 import "./util";
 
@@ -577,7 +576,7 @@ function scalar_width(ty: parser.TypeRef): string {
 }
 
 function literal_number(n: ast.ExprNumber): Value {
-  if (literals.float_settled_int(n)) {
+  if (ast.float_settled_int(n)) {
     return floating((util.lit_to_i64(n.text) as u64) as f64);
   }
   if (n.is_float) {
