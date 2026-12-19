@@ -1,0 +1,36 @@
+enum Opt[T] { Some(T), None }
+
+function wide(o: Opt[i64]): i64 {
+  match (o) {
+    Opt.Some(v) => { return v; },
+    Opt.None => { return -1; },
+  }
+}
+
+function main(): void {
+  // A use fills the open local before the join.
+  let a = Opt.None;
+  print(wide(a));
+  let xa = [a, Opt.Some(2000000000)];
+  match (xa[1]) {
+    Opt.Some(v) => { print(v + v); },
+    Opt.None => { print("none"); },
+  }
+  // A literal fills the open local, and a use gives that literal its type.
+  let b = Opt.None;
+  let xb = [b, Opt.Some(3)];
+  print(wide(xb[1]) + wide(b));
+  let yb = [Opt.Some(2000000001), b];
+  match (yb[0]) {
+    Opt.Some(v) => { print(v + v); },
+    Opt.None => { print("none"); },
+  }
+  // A value `if` joins as an array literal does.
+  let c = Opt.None;
+  print(wide(c));
+  let pc = if (wide(c) < 0) { Opt.Some(2000000002) } else { c };
+  match (pc) {
+    Opt.Some(v) => { print(v + v); },
+    Opt.None => { print("none"); },
+  }
+}

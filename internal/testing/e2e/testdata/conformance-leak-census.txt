@@ -62,6 +62,7 @@ a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
 a_field_of_a_scalar_literal_call_follows_a_later_use 0
 a_field_of_an_open_call_follows_a_later_use 0
+a_filled_open_local_gives_a_literal_beside_it_its_type 0
 a_first_typed_use_settles_a_nested_open_call 0
 a_float_array_or_a_tuple_element_takes_the_type_of_its_first_use 0
 a_float_call_tree_follows_its_use                    0
