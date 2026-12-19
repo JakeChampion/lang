@@ -51686,15 +51686,7 @@ function lit_float_group(st: LitInfer, ids: i32[]): boolean {
 // lit_local_beside_float is true when the group r holds an integer literal
 // local and the group f is a float. An integer local does not become a float.
 function lit_local_beside_float(st: LitInfer, r: i32, f: i32): boolean {
-  if (st.width[r] != LIT_OPEN_WIDTH || !is_float(st.width_types[st.width[f]])) {
-    return false;
-  }
-  for i in 0..st.parent.len() {
-    if (st.keys[i].kind != LIT_NO_SITE && lit_find(st, i) == r) {
-      return true;
-    }
-  }
-  return false;
+  return st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_local(st, r);
 }
 
 // lit_float_beside_fixed_int is true when the group f is a float and the group
@@ -55922,15 +55914,20 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 // float. It is false when a marker stands where another element has a type
 // that is not a number.
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type, float_reads: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean, boolean) {
+  if (!st.open_wide) {
+    // A join of literals only has no typed value to settle a wide literal part.
+    let typed = if (all_literal_only(es)) { t_unknown("a join of literals only") } else { joined };
+    let first = st.wides.len();
+    let (elem, out, any, agree) = lit_column(es, joined, floats, float_reads, s, LitInfer { ...st, open_wide: true });
+    return (elem, lit_close_wides(elem, typed, first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), any, agree);
+  }
   let st0 = st;
-  // A join of literals only has no typed value to settle a wide literal part.
-  let typed = if (all_literal_only(es)) { t_unknown("a join of literals only") } else { joined };
-  let (lead, next, any) = lit_join_value(es[0], typed, s, st);
+  let (lead, next, any) = lit_join_part(es[0], s, st);
   let (elem, linked) = lit_float_parts(lead, floats, next);
   st = linked;
   let open_lead = direct_open_call(es[0], s);
   for i in 1..es.len() {
-    let (part, more, found) = lit_join_value(es[i], typed, s, st);
+    let (part, more, found) = lit_join_part(es[i], s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
     st = linked_part;
     if (open_lead) {
@@ -55956,10 +55953,76 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
       ty = joined;
     }
-    st = lit_type_link(elem, ty, st);
+    st = lit_type_link(elem, ty, lit_join_floats(elem, ty, st));
     elem = lit_open_settled(lit_bound_args(elem, ty), ty);
   }
   return (elem, st, any || !is_unknown(floats), true);
+}
+
+// lit_join_floats gives a float part of one value of a join to the open
+// literal group at the same part of the other value. A group that holds an
+// integer local does not become a float.
+function lit_join_floats(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInfer {
+  if (lit_id(a) >= 0 && is_float(b)) {
+    return lit_float_join_group(st, lit_id(a), b);
+  }
+  if (lit_id(b) >= 0 && is_float(a)) {
+    return lit_float_join_group(st, lit_id(b), a);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return lit_join_floats(aa.elem, ba.elem, st);
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      return lit_join_floats_all(ta.elements, tb.elements, st);
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      if (ua.name == ub.name) {
+        return lit_join_floats_all(ua.args, ub.args, st);
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      if (sa.name == sb.name) {
+        return lit_join_floats_all(sa.args, sb.args, st);
+      }
+    }
+  }
+  return st;
+}
+
+function lit_join_floats_all(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): LitInfer {
+  if (a.len() != b.len()) {
+    return st;
+  }
+  for i in 0..a.len() {
+    st = lit_join_floats(a[i], b[i], st);
+  }
+  return st;
+}
+
+function lit_float_join_group(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer {
+  let r = lit_find(st, k);
+  if (st.width[r] != LIT_OPEN_WIDTH || lit_group_holds_local(st, r)) {
+    return st;
+  }
+  let (types, id) = lit_width_intern(st.width_types, w);
+  return LitInfer { ...st, width: st.width.with(r, id), width_types: types };
+}
+
+// lit_group_holds_local is true when the group r holds the group of a local.
+function lit_group_holds_local(st: LitInfer, r: i32): boolean {
+  for i in 0..st.parent.len() {
+    if (st.keys[i].kind != LIT_NO_SITE && lit_find(st, i) == r) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_column_float_reads gives each element of es the float parts of the
@@ -56127,28 +56190,22 @@ function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
   return lit_composite_part(e, s, st);
 }
 
-// lit_join_value is lit_join_part for a value of a join whose values share
-// the type joined. A wide literal part takes its type from joined, so a
-// typed value beside it settles it. In an outer join or a generic call
-// argument, or when joined is unknown, the part stays open.
-function lit_join_value(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
-  if (st.open_wide || is_unknown(joined)) {
-    return lit_join_part(e, s, st);
-  }
-  let first = st.wides.len();
-  let (ty, opened, found) = lit_join_part(e, s, LitInfer { ...st, open_wide: true });
-  let next = LitInfer { ...opened, open_wide: false, wide_seen: st.wide_seen };
-  if (opened.wides.len() == first) {
-    return (ty, next, found);
-  }
-  let settled = lit_type_link(ty, joined, next);
-  for i in first..opened.wides.len() {
-    let r = lit_find(settled, opened.wides[i]);
+// lit_close_wides settles the wide literal parts that a join of values of
+// type t opened, from the index first of st.wides. A part that the join
+// left open takes its type from joined, the type that the values share, or
+// else i64. In an outer join or a generic call argument, the part stays open.
+function lit_close_wides(t: typeinfo.Type, joined: typeinfo.Type, first: i32, st: LitInfer): LitInfer {
+  let settled = if (is_unknown(joined)) { st } else { lit_type_link(t, joined, st) };
+  for i in first..st.wides.len() {
+    let w = st.wides[i];
+    let r = lit_find(settled, w);
     if (settled.width[r] != LIT_OPEN_WIDTH) {
-      next = lit_fix(next, [opened.wides[i]], settled.width_types[settled.width[r]]);
+      let wt = settled.width_types[settled.width[r]];
+      st = if (is_float(wt)) { lit_float_join_group(st, w, wt) } else { lit_fix(st, [w], wt) };
     }
+    st = lit_fix(st, [w], typeinfo.t_i64());
   }
-  return (ty, next, found);
+  return st;
 }
 
 // lit_open_settled is a, where each part that is an open local takes the
@@ -56195,8 +56252,21 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
 // lit_value_composite gives the type of a value `if`, `match` or block whose
 // branches each yield a composite literal. The literal parts of the branches
 // are linked, so that the local settles at its first use. The arguments of
-// the type can stay open.
+// the type can stay open. A wide literal part stays open while the branches
+// join, as in an array literal.
 function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if (st.open_wide) {
+    return lit_value_arms_joined(e, s, st);
+  }
+  let first = st.wides.len();
+  let (t, out, found) = lit_value_arms_joined(e, s, LitInfer { ...st, open_wide: true });
+  if (!found) {
+    return (t, st, false);
+  }
+  return (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), true);
+}
+
+function lit_value_arms_joined(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a value branch");
   let ast.ExprCall(c) = e else {
     return (none, st, false);
@@ -56249,7 +56319,7 @@ function lit_link_arms(types: typeinfo.Type[], first: i32, st: LitInfer): (typei
     if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out)) {
       return (whole, st, false);
     }
-    out = lit_type_link(whole, types[i], out);
+    out = lit_type_link(whole, types[i], lit_join_floats(whole, types[i], out));
     whole = lit_open_settled(lit_bound_args(whole, types[i]), types[i]);
   }
   if (lit_free(whole) || lit_local_kind_mixed(types, first, st, out)) {

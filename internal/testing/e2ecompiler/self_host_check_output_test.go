@@ -25,6 +25,9 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 	ranged := func(body string) string {
 		return "import \"core/iter\";\nfunction f(x: i32): i32 { return x; }\nfunction main(): i32 {\n  let a = [1, 2, 3];\n" + body + "  return 0;\n}\n"
 	}
+	body := func(b string) string {
+		return "function sq(x: f64): f64 { return x * x; }\nfunction main(): i32 {\n" + b + "  return 0;\n}\n"
+	}
 	cases := []struct{ name, src, want string }{
 		{"eq-int-literal-array-float-literal-array", compare("  let a = [1] == [1.5];\n"), "E041"},
 		{"eq-float-literal-array-int-literal-array", compare("  let a = [1.5] != [1];\n"), "E041"},
@@ -45,6 +48,22 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"wide-literal-pattern", "function main(): i32 { match (1) { 18446744073709551616 => { return 1; }, _ => { return 0; } } }\n", "E047"},
 		{"wide-literal-typed-const", "const X: u64 = 18446744073709551616;\nfunction main(): i32 { return 0; }\n", "E047"},
 		{"wide-literal-return-and-argument", "function f(x: u64): u64 { return 18446744073709551616; }\nfunction main(): i32 { let a = f(18446744073709551616); return 0; }\n", "E047"},
+		{"wide-literal-then-float-literal", body("  let a = [3000000000, 1.5];\n"), ""},
+		{"wide-literal-then-float-literal-local", body("  let y = 1.5;\n  let a = [3000000000, y];\n"), ""},
+		{"wide-literal-then-typed-float", body("  let y: f32 = 1.5;\n  let a = [3000000000, y];\n  let c: f32 = a[0];\n"), ""},
+		{"wide-literal-and-float-in-nested-arrays", body("  let a = [[3000000000], [1.5]];\n"), ""},
+		{"wide-literal-and-float-in-tuple-parts", body("  let a = [(3000000000, 1), (1.5, 2)];\n"), ""},
+		{"wide-literal-and-float-follow-first-use", body("  let a = [3000000000, 2.5];\n  let b: f32[] = a;\n"), ""},
+		{"wide-literal-and-float-local-in-if-arms", body("  let y = 1.5;\n  let a = if (true) { (3000000000, 1) } else { (y, 2) };\n"), ""},
+		{"wide-literal-and-u64-in-if-arms", body("  let z: u64 = 1;\n  let a = if (true) { (3000000000, 1) } else { (z, 2) };\n"), ""},
+		{"wide-literal-array-at-later-u64", body("  let a = [3000000000, 1];\n  let b: u64[] = a;\n"), "E003"},
+		{"wide-literal-if-arm-at-later-u64", body("  let a = if (true) { (3000000000, 1) } else { (1, 2) };\n  let b: u64 = a.0;\n"), "E003"},
+		{"int-literal-then-typed-float", body("  let y: f64 = 1.5;\n  let a = [1, -2, 1 + 2, y];\n"), ""},
+		{"int-literal-then-float-call", body("  let a = [1, sq(2.0)];\n"), ""},
+		{"int-literal-tuple-local-joins-typed-float", body("  let y: f64 = 1.5;\n  let a = (1, 2);\n  let b = [(y, 3), a];\n"), ""},
+		{"int-literal-tuple-local-if-joins-typed-float", body("  let y: f64 = 1.5;\n  let a = (1, 2);\n  let b = if (true) { a } else { (y, 3) };\n"), ""},
+		{"int-literal-array-local-joins-typed-float", body("  let a = [1, 2];\n  let y: f64 = 1.5;\n  let b = [a, [y]];\n"), ""},
+		{"int-literal-local-beside-typed-float", body("  let y: f64 = 1.5;\n  let x = 1;\n  let b = [x, y];\n"), "E034"},
 		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {
