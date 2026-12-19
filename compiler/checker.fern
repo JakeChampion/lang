@@ -9826,18 +9826,16 @@ function type_from_spelling(name: string, tn: TypeNames): typeinfo.Type {
   return type_from_ref_names(parser.parse_type_ref(name), tn);
 }
 
-function enum_argument_from_ref(r: parser.TypeRef, tn: TypeNames): typeinfo.Type {
-  if (parser.render_type_ref(r) == "$unbound") {
-    return t_unbound("");
-  }
-  return type_from_ref_names(r, tn);
-}
-
 function type_from_ref_names(r: parser.TypeRef, tn: TypeNames): typeinfo.Type {
   r = parser.ref_ungroup(r);
   if (r.array_depth > 0) {
     let elem = parser.elem_type_ref(r);
     return t_array(type_from_ref_names(elem, tn));
+  }
+  // The spelling of an enum argument that no use bound, as in an instance of
+  // `first([Ok(2 as u8)])`.
+  if (r.base == "$unbound" && r.args.len() == 0 && !r.is_tuple && !r.is_fn) {
+    return t_unbound("");
   }
   if (r.is_view) {
     return t_view(type_from_ref_names(r.args[0], tn));
@@ -9943,7 +9941,7 @@ function type_from_ref_names_part_3(r: parser.TypeRef, tn: TypeNames, name: stri
   if (parser.is_reserved_enum_name(r.base)) {
     let uargs: typeinfo.Type[] = [];
     for arg in r.args {
-      uargs = uargs.append(enum_argument_from_ref(arg, tn));
+      uargs = uargs.append(type_from_ref_names(arg, tn));
     }
     return t_union_g(r.base, uargs);
   }
@@ -9962,7 +9960,7 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
     if (tn.unions.has(r.base)) {
       let uinst: typeinfo.Type[] = [];
       for arg in r.args {
-        uinst = uinst.append(enum_argument_from_ref(arg, tn));
+        uinst = uinst.append(type_from_ref_names(arg, tn));
       }
       return t_union_g(r.base, uinst);
     }
@@ -46071,6 +46069,10 @@ function fixed_width(t: typeinfo.Type): typeinfo.Type {
   return t;
 }
 
+function spells_unbound(t: string): boolean {
+  return util.contains(t, "$unbound");
+}
+
 // spelled_type_args are the type arguments of sig that the bindings bn and
 // bt give. They are empty when a binding is missing or not settled.
 function spelled_type_args(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): string[] {
@@ -46081,7 +46083,7 @@ function spelled_type_args(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): str
     if (bi < 0 || type_contains_unknown(bt[bi]) || width_open(bt[bi])) {
       return none;
     }
-    let spelled = typeinfo.spelling(bt[bi]);
+    let spelled = decltypes.capture_spelling(bt[bi]);
     if (spelled.len() == 0) {
       return none;
     }
@@ -46145,6 +46147,17 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
+  }
+  // A type argument with an unbound part holds until a destination gives it.
+  if (c.type_args.any(spells_unbound)) {
+    let open = ast.ExprCall(ast.ExprCall { ...c, type_args: [] });
+    let given = stamped_at_dest(open, dest, s);
+    if let ast.ExprCall(gc) = given {
+      if (gc.type_args.len() > 0) {
+        return given;
+      }
+    }
+    return e;
   }
   if (!held_open_call_type(e, s).1) {
     return e;
