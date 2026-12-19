@@ -454,22 +454,18 @@ function unary(op: string, v: Value, ty: string): Value {
   return fail("unary operator \"" + op + "\" is not allowed in constant expressions");
 }
 
-function element_type(ty: parser.TypeRef, tuple: boolean, i: i32): parser.TypeRef {
-  let elem = parser.parse_type_ref("");
-  if (tuple && ty.is_tuple && i < ty.args.len()) {
-    elem = ty.args[i];
-  }
-  if (!tuple && ty.array_depth > 0) {
-    elem = parser.TypeRef { ...ty, array_depth: ty.array_depth - 1 };
-  }
-  return elem;
-}
-
 function elements(elems: ast.Expr[], ty: parser.TypeRef, names: string[], values: Value[], tuple: boolean): Value {
   let out = empty();
   let total = 0;
+  let each = parser.parse_type_ref("");
+  if (!tuple && ty.array_depth > 0) {
+    each = parser.TypeRef { ...ty, array_depth: ty.array_depth - 1 };
+  }
   for i in 0..elems.len() {
-    let elem = element_type(ty, tuple, i);
+    let elem = each;
+    if (tuple && ty.is_tuple && i < ty.args.len()) {
+      elem = ty.args[i];
+    }
     let v = evaluate(elems[i], elem, names, values);
     if (v.error.len() == 0 && elem.array_depth == 0 && !elem.is_tuple) {
       v = settle(v, elem.base);
