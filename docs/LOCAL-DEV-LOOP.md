@@ -58,31 +58,36 @@ so that they fail there instead.
 
 ## Git hooks: `.githooks/pre-push`
 
-`make hooks` (the session hook runs it) points `core.hooksPath` at
-`.githooks/` and turns **rerere** on for the clone, so a conflict you have
-already resolved is replayed rather than re-asked when the same branch is
-rebased onto a main that moved again. It is set per-clone because git defaults
-it off and it was previously on for one machine only, out of a global
-`~/.gitconfig` — no help to CI, a fresh clone, or an agent session in a
-container. `rerere.autoUpdate` is left alone: replaying a resolution is safe,
-staging it unread is a preference. This is the local loop only —
-`auto-rebase-prs.yml` replays open PRs on a fresh runner clone, which has no
-cache to hit. `pre-push` runs the part of `make lint-all` that finishes in
-seconds and fails CI most often — `go build`, `go vet`, `gofmt-check`,
-`fmt-check`, `actionlint`, `testnames` — about 15 s warm, 40 s with a cold
-`bin/fern` (measured 2026-09-05, 4-core x86-64). `check-sources`, `deadcode` and
-`freeze` stay in CI's lint lane. `git push --no-verify` skips it; it is a
-convenience, not a gate.
+`make hooks` points `core.hooksPath` at `.githooks/`. The session hook runs it.
+It also turns on **rerere** for the clone. Then git replays an earlier
+conflict resolution when the same branch goes onto a main that moved again.
+Git sets rerere off by default, so `make hooks` sets it for each clone.
 
-The hook also runs `go test ./internal/testing/sourcelint/` (about 40 s). That
+`rerere.autoUpdate` stays off, so git does not stage a replayed resolution
+that you did not read. This is the local loop only. `auto-rebase-prs.yml`
+replays open PRs on a fresh runner clone, which has no cache to hit.
+
+`pre-push` runs the part of `make lint-all` that is fast and fails CI most
+often: `go vet`, `gofmt-check`, `fmt-check`, `actionlint` and `testnames`.
+That takes about 25 s warm (measured 2026-12-19, 4-core x86-64). `go vet`
+type-checks each package and its tests, so the hook runs no `go build`.
+
+`check-sources`, `deadcode` and `freeze` stay in CI's lint lane. `git push
+--no-verify` skips the hook. The hook is a convenience, not a gate.
+
+The hook also runs `go test ./internal/testing/sourcelint/` (about 20 s). That
 package holds the tables that need a row for each new fixture, document or
-stdlib module, and a missing row was a frequent cause of a red main.
+stdlib module. A missing row was a frequent cause of a red main. The hook
+skips `TestMacOSLaneFilterCoversWhatTheLaneBuilds` and
+`TestAptInstallKillsUnresponsiveInstall`. These two check CI's own workflow
+files and take about 45 s together. The Lint lane runs them.
+
 `scripts/check-ratchets` (about 35 s) compares the lint ratchets with the
-commit that the push starts from: the modern-form findings, the complexity of
-the Fern sources and two counts of the feature census. No count is pinned.
-Each change answers only for what it adds, so two pull requests cannot pass
-alone and fail together. It also fails on any `unreachable-code` finding,
-because the trees have none.
+commit that the push starts from. It compares the modern-form findings, the
+complexity of the Fern sources and two counts of the feature census. No count
+is pinned. Each change answers only for what it adds, so two pull requests
+cannot pass alone and fail together. It also fails on any `unreachable-code`
+finding, because the trees have none.
 
 Two more checks run in the hook. `make fmt-check SINCE=BASE` checks only the
 Fern files that the push changes. A push that changes no Fern file skips the
@@ -91,6 +96,7 @@ the formatter, so that push checks each file. `make fmt-check` rebuilds
 `bin/fern`, and when `compiler/` or the stdlib changed, that compiles the
 compiler with the stage0 pin. So a construct that stage0 cannot compile fails
 at the push.
+
 `scripts/check-changed-programs` checks each `.fern` file under `examples/`,
 `tests/`, `bench/` and `scripts/` that the push changes, alone, with the Go
 front end.
