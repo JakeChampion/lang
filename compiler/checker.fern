@@ -20354,10 +20354,13 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out
   return out;
 }
 
-// prior_literals_take is true when each element before index k can take the type want by a change of its number literals only.
+// prior_literals_take is true when each element before index k can take the
+// type want by a change of its number literals only. An open value takes any
+// type here.
 function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): boolean {
   for i in 0..k {
-    if (!literal_parts_take(a.elements[i], check_expr(a.elements[i], s), want, s)) {
+    let t = check_expr(a.elements[i], s);
+    if (!type_contains_unknown(t) && !literal_parts_take(a.elements[i], t, want, s)) {
       return false;
     }
   }
