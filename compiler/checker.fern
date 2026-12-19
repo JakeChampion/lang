@@ -23722,7 +23722,27 @@ function const_pre_diags(fd: ast.FuncDecl, value: ast.Expr, earlier: string[]): 
   if (msg.len() > 0) {
     return [dg_at("E093", "const " + fd.name + ": " + msg, fd.line, fd.col)];
   }
-  return util.append_diags(suffix_range_stmts(fd.body), int_range_diags(value, fd.ret_type, false));
+  let ranged = int_range_diags(value, fd.ret_type, false);
+  return util.append_diags(ranged, unreported_faults(suffix_range_stmts(fd.body), ranged));
+}
+
+// unreported_faults keeps each diagnostic of found that reported does not
+// already hold with the same code at the same place.
+function unreported_faults(found: util.Diag[], reported: util.Diag[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  for d in found {
+    let seen = false;
+    for r in reported {
+      if (r.code == d.code && r.line == d.line && r.col == d.col) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen) {
+      out = out.append(d);
+    }
+  }
+  return out;
 }
 
 // A deferred const's E093 is reported only when its initializer type-checks.
@@ -44593,7 +44613,6 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     function_diags = util.append_diags(function_diags, stmts_assign_diags(dbody, dsc, unions));
     function_diags = util.append_diags(function_diags, loop_diags(dbody, false, []));
     function_diags = util.append_diags(function_diags, dupvar_diags(dbody));
-    function_diags = util.append_diags(function_diags, suffix_range_stmts(dbody));
     function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut));
     let pdi = 0;
     while (pdi < mod.funcs[i].params.len()) {
@@ -44615,6 +44634,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       function_diags = util.append_diags(function_diags, vref_stmts(dbody, dsc, ambig));
     }
     function_diags = util.append_diags(function_diags, deferred_const_diags(mod.funcs[i], const_inits, function_diags));
+    function_diags = util.append_diags(function_diags, unreported_faults(suffix_range_stmts(dbody), function_diags));
     body_diags = util.append_diags(body_diags, body_source_order(function_diags));
     i += 1;
   }

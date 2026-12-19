@@ -11,9 +11,10 @@ import (
 )
 
 // TestSelfHostCheckOutputAgreesWithGo compares the full output of the two
-// checkers, with positions and messages, for programs that import a module.
-// want is the code that the Go checker must give. An empty want means no
-// diagnostic.
+// command-line checkers, with positions, messages and the count of each
+// diagnostic. The codes driver cannot load an imported module and reports
+// each code one time. want is the code that the Go checker must give. An
+// empty want means no diagnostic.
 func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	root := e2eharness.SelfHostStdlibRoot(t)
@@ -37,6 +38,14 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"range-argument", ranged("  let b = f(0..2);\n"), "E038"},
 		{"range-destination", ranged("  let b: i32 = 0..2;\n"), "E003"},
 		{"range-operand", ranged("  let b = (0..2) + 1;\n"), "E009"},
+		{"wide-literal-at-u64-destination", "function main(): i32 { let a: u64 = 18446744073709551615; let b: u64 = 18446744073709551616; return 0; }\n", "E047"},
+		{"wide-literal-in-a-sum", "function main(): i32 { let a = 18446744073709551616 + 1; return 0; }\n", "E047"},
+		{"wide-literal-in-an-array", "function main(): i32 { let a = [18446744073709551616]; return 0; }\n", "E047"},
+		{"wide-literal-const", "const C = 18446744073709551616;\nfunction main(): i32 { return 0; }\n", "E047"},
+		{"wide-literal-pattern", "function main(): i32 { match (1) { 18446744073709551616 => { return 1; }, _ => { return 0; } } }\n", "E047"},
+		{"wide-literal-typed-const", "const X: u64 = 18446744073709551616;\nfunction main(): i32 { return 0; }\n", "E047"},
+		{"wide-literal-return-and-argument", "function f(x: u64): u64 { return 18446744073709551616; }\nfunction main(): i32 { let a = f(18446744073709551616); return 0; }\n", "E047"},
+		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
