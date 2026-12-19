@@ -53809,7 +53809,8 @@ function gcall_view(c: ast.ExprCall, s: Scope): ast.ExprCall {
 }
 
 // gcall_method is the method that fa names on an array or on a generic
-// struct or enum.
+// struct or enum, or the generic method that fa names on another struct or
+// enum.
 function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   let t = lit_place_type(fa.obj, s);
   if (is_unknown(t)) {
@@ -53838,9 +53839,30 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
     name = gcall_result_base(fa.obj, s);
   }
   if (name.len() == 0) {
-    return None;
+    return generic_method_of(fa.field, t, s);
   }
   return s.lookup_method(fa.field, name);
+}
+
+// generic_method_of is the method named field of the struct or enum type t
+// that has no type arguments, when the method has type parameters of its own,
+// such as `gen[T]` of `p.gen(1)`.
+function generic_method_of(field: string, t: typeinfo.Type, s: Scope): Option[MethodSig] {
+  let name = match (t) {
+    typeinfo.TypeStruct(ts) => ts.name,
+    typeinfo.TypeUnion(tu) => tu.name,
+    _ => "",
+  };
+  if (name.len() == 0) {
+    return None;
+  }
+  let Some(m) = s.lookup_method(field, name) else {
+    return None;
+  };
+  if (m.all_type_params.len() == 0) {
+    return None;
+  }
+  return Some(m);
 }
 
 // gcall_result_base is the generic type that the signature of the call e
