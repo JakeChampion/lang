@@ -1,0 +1,19 @@
+function main(): i32 {
+  let x: f32 = 1.5;
+  let a = [1, x];
+  print(a[0]);
+  print(a[1]);
+  let y: f64 = 2.5;
+  let b = [if (x > 1.0) { 3 } else { 4 }, y, 1 + 2];
+  print(b[0]);
+  print(b[2]);
+  let c = [(1, 2), (x, 3)];
+  let d: (f32, u8)[] = c;
+  print(d[0].0);
+  print(d[1].1);
+  let e = [Some(7), Some(x)];
+  if let Some(v) = e[0] {
+    print(v);
+  }
+  return 0;
+}
