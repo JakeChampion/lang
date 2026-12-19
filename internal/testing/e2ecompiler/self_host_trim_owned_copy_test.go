@@ -22,7 +22,8 @@ func trimOwnedCases() []trimOwnedCase {
 		{
 			name: "returned_across_frame_with_recycler",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function mkv(): str { let s: string = mk("  pad  "); return s.trim(); }
 function round(i: i32): i32 {
     let v: str = mkv();
@@ -35,7 +36,8 @@ function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc =
 		{
 			name: "returned_across_frame_control",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function mkv(): str { let s: string = mk("  pad  "); return s.trim(); }
 function main(): i32 {
     let v: str = mkv();
@@ -47,7 +49,8 @@ function main(): i32 {
 		{
 			name: "same_frame_receiver_after",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function round(i: i32): i32 {
     let s: string = mk("  pad  ");
     let v: str = s.trim();
@@ -93,7 +96,8 @@ function main(): i32 {
 		{
 			name: "untrimmed_element_of_a_borrowed_array",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 @noinline
 function first_text(lines: string[]): string {
     for h in 0..lines.len() {

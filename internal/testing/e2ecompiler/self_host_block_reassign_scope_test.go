@@ -40,11 +40,12 @@ func TestSelfHostBlockReassignScopeX86_64(t *testing.T) {
 		return allocs, frees, live
 	}
 
-	const optStrAlone = `function round(r: i32): i32 {
+	const optStrAlone = `@noinline function rt(s: string): string { return s; }
+function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let v: Option[string] = Some("v" + "x");
+        let v: Option[string] = Some(rt("v") + "x");
         acc = acc + i;
         i = i + 1;
     }
@@ -57,11 +58,12 @@ function main(): i32 {
     return x % 83;
 }`
 
-	const optStrSiblingAssignsTheSpelling = `function round(r: i32): i32 {
+	const optStrSiblingAssignsTheSpelling = `@noinline function rt(s: string): string { return s; }
+function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let v: Option[string] = Some("v" + "x");
+        let v: Option[string] = Some(rt("v") + "x");
         acc = acc + i;
         i = i + 1;
     }

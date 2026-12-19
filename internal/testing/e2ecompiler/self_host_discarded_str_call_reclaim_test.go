@@ -7,7 +7,9 @@ import (
 )
 
 func discardedStrCallSrc(rounds int) string {
-	return `function mk(s: string): string { return s + "!"; }
+	return `@noinline function rt(s: string): string { return s; }
+
+function mk(s: string): string { return s + "!"; }
 
 function churn(a: string, n: i32): i32 {
     let i: i32 = 0;
@@ -16,7 +18,7 @@ function churn(a: string, n: i32): i32 {
 }
 
 function main(): i32 {
-    let a: string = "longer_string_one_here";
+    let a: string = rt("longer_string_one_here");
     return churn(a, ` + strconv.Itoa(rounds) + `) % 7;
 }`
 }

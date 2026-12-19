@@ -14,8 +14,9 @@ var lenRecvIRCases = []struct {
 	want  int
 }{
 	{name: "str-recv", src: func(n string) string {
-		return `function f(k: i32): string {
-    return "prefix-block-aaaa" + "suffix-block-bbbb";
+		return `@noinline function rt(s: string): string { return s; }
+function f(k: i32): string {
+    return rt("prefix-block-aaaa") + "suffix-block-bbbb";
 }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);

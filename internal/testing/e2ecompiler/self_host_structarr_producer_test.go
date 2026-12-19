@@ -16,7 +16,8 @@ type structarrProdCase struct {
 }
 
 const structarrProdDecl = "struct P { s: string, n: i32 }\n" +
-	"function w(a: string): string { return a + \"!\"; }\n"
+	"@noinline function rt(s: string): string { return s; }\n" +
+	"function w(a: string): string { return rt(a) + \"!\"; }\n"
 
 const structarrProdMain = "\nfunction main(): i32 { let t: i32 = 0; let i: i32 = 0; " +
 	"while (i < 200) { t = t + round(i); i = i + 1; } " +
