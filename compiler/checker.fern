@@ -40251,7 +40251,7 @@ function ow_fresh_builtins(): string[] {
 
 // The functions whose result is fresh by signature: no borrowed pointer
 // parameter that can hold a handle.
-function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, dx: OwnDecls): util.NameIndex {
+function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, dx: OwnDecls, kinds: Cell[OwnKindProofs]): util.NameIndex {
   let out = builtins.names;
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0 || !ow_sig_type_is_pointer(fn, fn.ret_type, ofuncs)) {
@@ -40263,7 +40263,7 @@ function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtin
     for i in 0..fn.params.len() {
       if (ow_decl_type_is_pointer(fn, fn.params[i].type_name, ofuncs)) {
         any_ptr = true;
-        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, None)) {
+        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds))) {
           all_own = false;
         }
       }
@@ -41040,7 +41040,7 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
+  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
