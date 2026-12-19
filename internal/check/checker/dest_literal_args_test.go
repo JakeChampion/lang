@@ -47,6 +47,8 @@ func TestDestinationLiteralArguments(t *testing.T) {
 		{"wide literal part beside a typed part", "let a = [(4000000000, 300.5), (1, 2 as u8)];",
 			`E034 array element: expected (i64, f64), got (i32, u8)`},
 		{"wide literal part beside a float part", "let a = [(4000000000, 300.5), (1, 2.5)];", ""},
+		{"unknown let type", "let x: i8 = 1; let a = if (true) { (1, -200) } else { (2, x) };",
+			`E064 cannot find type "i8" in this scope`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")

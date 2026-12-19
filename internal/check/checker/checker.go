@@ -6193,6 +6193,9 @@ type checker struct {
 	// such array that waits for the call to bind the element type.
 	openArrayArg *ast.ArrayLit
 	heldElemErrs map[*ast.ArrayLit][]heldElemErr
+	// unknownTypeVars holds each let whose written type names an unknown
+	// type. Its binding has no type.
+	unknownTypeVars map[*ast.Var]bool
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -6749,10 +6752,17 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 					if *t == nil {
 						return
 					}
+					before := len(c.errors)
 					if inferredType(n, t) {
 						c.checkTypeNames(*t, params, pos)
 					} else {
 						c.checkTypeKnown(*t, params, pos)
+					}
+					if v, ok := n.(*ast.Var); ok && len(c.errors) > before && v.WasAnnotated {
+						if c.unknownTypeVars == nil {
+							c.unknownTypeVars = map[*ast.Var]bool{}
+						}
+						c.unknownTypeVars[v] = true
 					}
 					c.lanesContained(*t, pos)
 				})
@@ -11110,6 +11120,11 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			if prior := s.vars[n.Name]; prior != nil && err != nil {
 				err.Related = []diag.Label{{Pos: prior.P, Message: "previous declaration is here", Kind: diag.LabelSecondary}}
 			}
+		}
+		if c.unknownTypeVars[n] {
+			c.checkExpr(n.Init, s)
+			s.poisonVar(n.Name, n)
+			return
 		}
 		// A recheck retains the inferred types. It infers again a type that
 		// no use settled.

@@ -1,0 +1,2 @@
+main.fern:4:3: error[E064]: cannot find type "i8" in this scope
+main.fern:6:3: error[E064]: cannot find type "i8" in this scope
