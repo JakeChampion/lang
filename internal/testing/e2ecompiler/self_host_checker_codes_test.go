@@ -324,6 +324,9 @@ var exitResolutionCases = []struct {
 	{"value-branch-nested-module-exit", "function exit(c: i32): void {}\nfunction f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { return 3; } }; return v; }\nfunction main(): i32 { return f(1); }\n", []string{"E061"}},
 }
 
+// literalReceiverPrelude holds the types and functions of the #20750 cases.
+const literalReceiverPrelude = "struct Box[T] { v: T }\nstruct Pair[A] { a: A, n: i32 }\nfunction (b: Box[T]) put(x: T): T { return x; }\nfunction (b: Box[T]) get(): T { return b.v; }\nfunction mk[T](): T { return mk(); }\n"
+
 // boxOpenPrelude holds the functions of the #20677 to #20681 cases and of
 // the #20698 to #20704 cases.
 const boxOpenPrelude = "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\nfunction boxed[T](): Box[T] { return boxed(); }\nfunction firstb[T](xs: Box[T][]): Box[T] { return xs[0]; }\nfunction one(a: i32): i32 { return a; }\nfunction hh[M](x: Option[M][], y: M): M { return y; }\nfunction idg[T](x: T): T { return x; }\nfunction tagged[T](x: (T, string)): T { return x.0; }\nstruct Pt { x: i32 }\nfunction (p: Pt) gen[T](x: T): T { return x; }\n"
@@ -1116,6 +1119,12 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"later-use-does-not-settle-an-open-call-beside-none", openBesideBadPrelude + "function main(): i32 { let a = [text(\"c\"), None]; let b: Option[u8][] = a; return 0; }\n", []string{"E040"}},
 		{"variant-of-an-unknown-name-binds-no-type-argument", openBesideBadPrelude + "function main(): i32 { let y = first([Some(zz)]); return 0; }\n", []string{"E001", "E040"}},
 		{"none-gives-a-bare-open-call-its-enum", boxOpenPrelude + "function main(): i32 { let a = [mk(), None]; return 0; }\n", nil},
+		{"method-call-on-a-struct-literal-local-does-not-settle-an-open-call", literalReceiverPrelude + "function main(): i32 { let b = Box { v: 1 }; let a = [mk(), b.put(1)]; return 0; }\n", []string{"E040"}},
+		{"getter-on-a-struct-literal-local-does-not-settle-an-open-call", literalReceiverPrelude + "function main(): i32 { let b = Box { v: 1 }; let a = [mk(), b.get() + 1]; return 0; }\n", []string{"E040"}},
+		{"field-of-a-struct-literal-local-does-not-settle-an-open-call", literalReceiverPrelude + "function main(): i32 { let b = Box { v: 1 }; let c = b; let a = [mk(), b.v, c.v]; return 0; }\n", []string{"E040"}},
+		{"method-call-on-a-struct-literal-does-not-settle-an-open-call", literalReceiverPrelude + "function main(): i32 { let a = [mk(), Box { v: 1 }.put(1)]; return 0; }\n", []string{"E040"}},
+		{"typed-argument-of-a-method-call-settles-an-open-call", literalReceiverPrelude + "function main(): i32 { let b = Box { v: 1 }; let x: u8 = 2; let a = [mk(), b.put(x)]; return 0; }\n", nil},
+		{"field-that-no-type-parameter-gives-settles-an-open-call", literalReceiverPrelude + "function main(): i32 { let p = Pair { a: 1, n: 2 }; let a = [mk(), p.n]; let c = [mk(), p.a]; return 0; }\n", []string{"E040"}},
 		{"tuple-with-a-bad-part-has-no-type", "function main(): i32 { let q: boolean = (zz, 1); let a = (zz, 1); let r: boolean = a; return 0; }\n", []string{"E001"}},
 		{"array-with-a-bad-first-element-has-no-type", "function main(): i32 { let q: boolean = [zz, 1]; return 0; }\n", []string{"E001"}},
 		{"array-with-a-bad-later-element-keeps-its-type", "function main(): i32 { let q: boolean = [1, zz]; return 0; }\n", []string{"E001", "E003"}},

@@ -2361,12 +2361,17 @@ pub struct Scope {
   tparams: string[],
   tbounds: string[],
   lit_locals: util.NameIndex,
+  // The locals that hold a composite literal with an untyped number part.
+  lit_values: LitValue[],
   lit_keys: LitBindingSite[],
   in_unsafe: boolean,
   range_indexes: i32[],
   // The scope of an instance of a generic function.
   instance: boolean,
 }
+
+// A local of lit_values and the composite literal that it holds.
+struct LitValue { name: string, init: ast.Expr }
 
 pub struct ViewMemo { names: util.NameIndex, holds: boolean[] }
 
@@ -2720,15 +2725,19 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
+  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: [], lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
   let ns = s.names.append(name);
   let ts = s.types.append(t);
   let ix = s.by_name.with_last_of(ns);
+  let values = s.lit_values;
+  if (s.lit_value_init(name).is_some()) {
+    values = values.filter((lv: LitValue): boolean => lv.name != name);
+  }
   if (!s.lit_locals.has(name)) {
-    return Scope { ...s, names: ns, types: ts, by_name: ix };
+    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values };
   }
   let lits: string[] = [];
   for lit in s.lit_locals.names {
@@ -2736,18 +2745,54 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
       lits = lits.append(lit);
     }
   }
-  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits) };
+  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values };
 }
 
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   // Read s before the bind, so that the bind is the last use of s and grows
   // its arrays in place.
   let unsettled = is_integer(t) && untyped_int_tree(v.init, s);
+  let held = s.held_lit_value(v.init);
   let b = s.bind(v.name, t);
   if (unsettled) {
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
   }
+  if let Some(init) = held {
+    return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init }) };
+  }
   return b;
+}
+
+// held_lit_value is the composite literal that a local of the value e holds,
+// when e is a composite literal with an untyped number part or a read of a
+// local of one.
+function (s: Scope) held_lit_value(e: ast.Expr): Option[ast.Expr] {
+  if let ast.ExprIdent(id) = e {
+    if (id.builtin) {
+      return None;
+    }
+    return s.lit_value_init(id.name);
+  }
+  let composite = match (e) {
+    ast.ExprTuple(_) => true,
+    ast.ExprArray(_) => true,
+    ast.ExprStructLit(_) => true,
+    ast.ExprCall(c) => !parser.is_value_block(c),
+    _ => false,
+  };
+  if (composite && untyped_number_value(e, s)) {
+    return Some(e);
+  }
+  return None;
+}
+
+function (s: Scope) lit_value_init(name: string): Option[ast.Expr] {
+  for lv in s.lit_values {
+    if (lv.name == name) {
+      return Some(lv.init);
+    }
+  }
+  return None;
 }
 
 function (s: Scope) with_tparams(tparams: string[], tbounds: string[]): Scope {
@@ -6023,6 +6068,10 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s)) {
     return true;
   }
+  let parts = lit_value_parts(e, s);
+  if (parts.len() > 0) {
+    return parts.all((p: ast.Expr): boolean => untyped_number_value(p, s));
+  }
   if let ast.ExprTuple(t) = e {
     return any_untyped_number_value(t.elements, s);
   }
@@ -6087,24 +6136,92 @@ function untyped_int_tree(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
   }
-  return false;
+  let parts = lit_value_parts(e, s);
+  return parts.len() > 0 && parts.all((p: ast.Expr): boolean => untyped_int_tree(p, s));
+}
+
+// lit_value_parts gives the parts of a composite literal of lit_values that
+// the read e can yield, such as `1` for `b.v` after `let b = Box { v: 1 };`.
+// A read of a struct field that no type parameter gives yields none.
+function lit_value_parts(e: ast.Expr, s: Scope): ast.Expr[] {
+  let none: ast.Expr[] = [];
+  if let ast.ExprIndex(ix) = e {
+    let out = none;
+    for base in lit_value_bases(ix.array, s) {
+      let ast.ExprArray(a) = base else {
+        return none;
+      };
+      out = out.concat(a.elements);
+    }
+    return out;
+  }
+  let ast.ExprFieldAccess(fa) = e else {
+    return none;
+  };
+  let out = none;
+  for base in lit_value_bases(fa.obj, s) {
+    let part = lit_value_field(base, fa.field, s);
+    let Some(p) = part else {
+      return none;
+    };
+    out = out.append(p);
+  }
+  return out;
+}
+
+// lit_value_bases is the value of the lit_values local e, or the parts of it
+// that the read e yields.
+function lit_value_bases(e: ast.Expr, s: Scope): ast.Expr[] {
+  if let ast.ExprIdent(_) = e {
+    if let Some(init) = s.held_lit_value(e) {
+      return [init];
+    }
+    return [];
+  }
+  return lit_value_parts(e, s);
+}
+
+// lit_value_field is the field or tuple element named field of the composite
+// literal base, when a type parameter of its type gives that part.
+function lit_value_field(base: ast.Expr, field: string, s: Scope): Option[ast.Expr] {
+  if let ast.ExprTuple(t) = base {
+    let k = digit_string_to_i32(field);
+    if (k >= 0 && k < t.elements.len()) {
+      return Some(t.elements[k]);
+    }
+    return None;
+  }
+  let ast.ExprStructLit(sl) = base else {
+    return None;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return None;
+  };
+  let fi = util.index_of_str(sl.field_names, field);
+  let di = util.index_of_str(sig.field_names, field);
+  if (sl.written.len() > 0 || fi < 0 || di < 0 || di >= sig.field_type_names.len() || !type_ref_names_any(parser.parse_type_ref(sig.field_type_names[di]), sig.type_params)) {
+    return None;
+  }
+  return Some(sl.field_values[fi]);
 }
 
 // number_call_value is true for a generic call that returns its type
 // parameter T when only integer literal trees give T, such as `id(1)` or
-// `first((1, "a"))` (#20701).
+// `first((1, "a"))` (#20701). A method call whose receiver gives T from a
+// lit_values local, such as `b.put(1)`, is one too.
 function number_call_value(c: ast.ExprCall, s: Scope): boolean {
-  if (c.type_args.len() > 0 || c.args.len() == 0) {
+  if (c.type_args.len() > 0) {
     return false;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     let Some(m) = called_method(fa.field, check_expr(fa.obj, s), s) else {
       return false;
     };
-    if (type_ref_names_any(parser.parse_type_ref(m.receiver_type), [m.ret_type_name])) {
-      return false;
+    let recv = parser.parse_type_ref(m.receiver_type);
+    if (type_ref_names_any(recv, [m.ret_type_name])) {
+      return receiver_int_parts(fa.obj, recv, m.ret_type_name, s) && number_call_args(c, m.all_type_params, m.ret_type_name, m.param_type_names, true, s);
     }
-    return number_call_args(c, m.all_type_params, m.ret_type_name, m.param_type_names, s);
+    return number_call_args(c, m.all_type_params, m.ret_type_name, m.param_type_names, false, s);
   }
   let ast.ExprIdent(_) = c.callee else {
     return false;
@@ -6112,17 +6229,56 @@ function number_call_value(c: ast.ExprCall, s: Scope): boolean {
   let Some(sig) = gcall_sig(c, s) else {
     return false;
   };
-  return number_call_args(c, sig_type_params(sig), sig.ret_type_name, sig.param_type_names, s);
+  return number_call_args(c, sig_type_params(sig), sig.ret_type_name, sig.param_type_names, false, s);
+}
+
+// receiver_int_parts is true when each part of the receiver e at the type
+// parameter tp of its type recv is an untyped_int_tree. e is a struct
+// literal, or a read of a lit_values local that yields one.
+function receiver_int_parts(e: ast.Expr, recv: parser.TypeRef, tp: string, s: Scope): boolean {
+  let bases = lit_value_bases(e, s);
+  if let ast.ExprStructLit(_) = e {
+    bases = [e];
+  }
+  if (bases.len() == 0) {
+    return false;
+  }
+  for base in bases {
+    let ast.ExprStructLit(sl) = base else {
+      return false;
+    };
+    let Some(sig) = s.literal_struct(sl) else {
+      return false;
+    };
+    if (sl.written.len() > 0 || sig.type_params.len() != recv.args.len()) {
+      return false;
+    }
+    for k in 0..recv.args.len() {
+      if (!type_ref_names_any(recv.args[k], [tp])) {
+        continue;
+      }
+      if (recv.args[k].base != tp || recv.args[k].args.len() > 0 || recv.args[k].is_tuple || recv.args[k].array_depth > 0) {
+        return false;
+      }
+      for i in 0..sl.field_names.len() {
+        let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+        if (di < 0 || di >= sig.field_type_names.len() || !int_parts_at(parser.parse_type_ref(sig.field_type_names[di]), sig.type_params[k], sl.field_values[i], s)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 // number_call_args is number_call_value for a callee with the type
 // parameters tparams, the result spelling tp and the parameter spellings
-// params.
-function number_call_args(c: ast.ExprCall, tparams: string[], tp: string, params: string[], s: Scope): boolean {
-  if (!util.has_str(tparams, tp)) {
+// params. bound tells that the receiver gives tp, so no argument has to.
+function number_call_args(c: ast.ExprCall, tparams: string[], tp: string, params: string[], bound: boolean, s: Scope): boolean {
+  if (!bound && !util.has_str(tparams, tp)) {
     return false;
   }
-  let found = false;
+  let found = bound;
   for k in 0..params.len() {
     let r = parser.parse_type_ref(params[k]);
     if (!type_ref_names_any(r, [tp])) {

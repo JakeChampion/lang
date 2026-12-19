@@ -1,0 +1,36 @@
+struct Box[T] {
+  v: T,
+}
+
+struct Pair[A] {
+  a: A,
+  n: i32,
+}
+
+function (b: Box[T]) put(x: T): T {
+  return x;
+}
+
+function (b: Box[T]) get(): T {
+  return b.v;
+}
+
+function mk[T](): T {
+  return mk();
+}
+
+function main(): i32 {
+  let b = Box { v: 1 };
+  let a = [mk(), b.put(1)];
+  let c = [mk(), b.get() + 1];
+  let d = [mk(), b.v];
+  let e = [mk(), Box { v: 1 }.put(1)];
+  let f = b;
+  let g = [mk(), f.v];
+  let p = Pair { a: 1, n: 2 };
+  let h = [mk(), p.a];
+  let q = Box { v: 3 as u8 };
+  let i: u8 = [mk(), q.put(1)][0];
+  let j: i32 = [mk(), p.n][0];
+  return 0;
+}
