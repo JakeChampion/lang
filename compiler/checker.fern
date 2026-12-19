@@ -46421,7 +46421,7 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
     return c.type_args;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
-  let spelled = spelled_type_args(sig, bn, unreturned_widths_fixed(sig, bn, bt));
+  let spelled = spelled_type_args(sig, bn, unbound_widths_fixed(unreturned_widths_fixed(sig, bn, bt)));
   if (spelled.len() == 0) {
     return c.type_args;
   }
@@ -46435,6 +46435,18 @@ function unreturned_widths_fixed(sig: FuncSig, bn: string[], bt: typeinfo.Type[]
   let ret = sig_ret_ref(sig);
   for i in 0..bn.len() {
     if (!type_ref_names_any(ret, [bn[i]])) {
+      bt = bt.with(i, parts_mapped(bt[i], fixed_width));
+    }
+  }
+  return bt;
+}
+
+// unbound_widths_fixed gives each literal width in a binding with an
+// unbound part its default, as in `first([Ok(2)])`. Only a destination
+// settles such a binding, and it replaces the binding (#20719).
+function unbound_widths_fixed(bt: typeinfo.Type[]): typeinfo.Type[] {
+  for i in 0..bt.len() {
+    if (holds_unbound_argument(bt[i])) {
       bt = bt.with(i, parts_mapped(bt[i], fixed_width));
     }
   }
