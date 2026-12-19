@@ -1,0 +1,16 @@
+// An array argument with a bad element binds no type parameter that another
+// argument binds. The error of the bad element names the type that the other
+// argument binds, not the type of the destination. A literal bad element
+// takes that type where it can.
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let c = idg2([1, true], 2.5);
+  let d: u8 = idg2([1, true], 2 as u16);
+  let g: u16 = idg2([1, true], 2 as u8);
+  let e = idg2([true, 2], 1 as u8);
+  let h = idg2([true, 1], 5 as i64);
+  return 0;
+}

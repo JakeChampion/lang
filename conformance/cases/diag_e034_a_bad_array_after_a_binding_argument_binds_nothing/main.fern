@@ -1,0 +1,18 @@
+// An array literal whose elements do not join binds a type parameter only
+// when no other argument binds it. Its E034 is its only error, whatever the
+// order of the arguments.
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function idg3[T](y: T, xs: T[]): T {
+  return y;
+}
+
+function main(): i32 {
+  let a = idg3(true, [1, true]);
+  let b: boolean = idg3(true, [1, 2, true]);
+  let c = idg3("s", [1, true]);
+  let d: boolean = idg2([1, true], true);
+  return 0;
+}

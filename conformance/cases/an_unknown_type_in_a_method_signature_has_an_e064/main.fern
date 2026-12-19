@@ -1,0 +1,38 @@
+// A method signature that names an unknown type has an E064, as a function
+// signature does. The unknown type then mismatches nothing.
+struct Pt {
+  x: i32,
+}
+
+function (p: Pt) m(flag: boolean): Undef {
+  if (flag) {
+    return;
+  }
+  return [1, 2.5];
+}
+
+function (p: Pt) k(): (i32) => Missing {
+  return (n: i32): i32 => n;
+}
+
+function (p: Pt) q(x: Undef2, xs: Undef2[]): i32 {
+  let a: i32 = x;
+  let b = x + 1;
+  let w: i32[] = xs;
+  let y: Undef3 = 1;
+  let c: string = xs.len();
+  return x;
+}
+
+function (p: Pt) gs(): Undef[] {
+  return [1];
+}
+
+function main(): i32 {
+  let p = Pt { x: 1 };
+  let a: string = p.gs().len();
+  let b: boolean[] = p.gs();
+  let c: i32 = p.m(true);
+  let d: i32 = p.q(true, [false]);
+  return 0;
+}

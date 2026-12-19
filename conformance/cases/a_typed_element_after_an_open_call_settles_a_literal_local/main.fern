@@ -1,0 +1,15 @@
+// A typed element of an array settles a literal local in the array, also
+// when an open call comes before the local.
+function mk[T](): T {
+  return mk();
+}
+
+function main(): i32 {
+  let n = 300;
+  let a = [mk(), n, 3 as u8];
+  let t = (1, 300);
+  let b = [mk(), t, (3 as u8, 4 as u8)];
+  let m = 5;
+  let c = [mk(), m, 3 as u8];
+  return 0;
+}

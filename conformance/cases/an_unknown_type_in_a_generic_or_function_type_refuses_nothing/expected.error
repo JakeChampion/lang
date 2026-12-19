@@ -1,0 +1,5 @@
+main.fern:4:12: error[E064]: cannot find type "Statuus" in this scope
+main.fern:12:12: error[E064]: cannot find type "never" in this scope
+main.fern:12:28: error[E064]: cannot find type "Undef" in this scope
+main.fern:17:12: error[E064]: cannot find type "fn" in this scope
+main.fern:21:3: error[E064]: cannot find type "fn" in this scope

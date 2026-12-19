@@ -6193,9 +6193,11 @@ type checker struct {
 	// such array that waits for the call to bind the element type.
 	openArrayArg *ast.ArrayLit
 	heldElemErrs map[*ast.ArrayLit][]heldElemErr
-	// unknownTypeVars holds each let whose written type names an unknown
-	// type. Its binding has no type.
-	unknownTypeVars map[*ast.Var]bool
+	// unknownTypeNames holds each type name that has an E064. A value of
+	// such a type has no type, and such a part fits any part.
+	unknownTypeNames map[string]bool
+	// joinFailedArrays holds each array literal whose elements do not join.
+	joinFailedArrays map[*ast.ArrayLit]bool
 	// unknownReturnFuncs holds each function whose return type names an
 	// unknown type. Its return values are checked without a destination.
 	unknownReturnFuncs map[*ast.FuncDecl]bool
@@ -6762,18 +6764,10 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 					if *t == nil {
 						return
 					}
-					before := len(c.errors)
-					within := true
 					if inferredType(n, t) {
 						c.checkTypeNames(*t, params, pos)
 					} else {
-						within = c.checkTypeKnown(*t, params, pos)
-					}
-					if v, ok := n.(*ast.Var); ok && within && len(c.errors) > before && v.WasAnnotated {
-						if c.unknownTypeVars == nil {
-							c.unknownTypeVars = map[*ast.Var]bool{}
-						}
-						c.unknownTypeVars[v] = true
+						c.checkTypeKnown(*t, params, pos)
 					}
 					c.lanesContained(*t, pos)
 				})
@@ -6889,15 +6883,12 @@ func (c *checker) checkMapKeyTypes(t ast.Type, mod string, pos ast.Position) {
 	}
 }
 
-// checkTypeKnown is false when t nests deeper than the limit. Such a type
-// still names only known types.
-func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) bool {
+func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) {
 	if typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth {
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
-		return false
+		return
 	}
 	c.checkTypeNames(t, params, pos)
-	return true
 }
 
 // checkTypeNames is checkTypeKnown without the depth limit, for a type that
@@ -6917,6 +6908,7 @@ func (c *checker) checkTypeNames(t ast.Type, params map[string]bool, pos ast.Pos
 		}
 		if !c.knownTypeName(x.Name, params) {
 			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", demangle(x.Name), c.unknownTypeHint(x.Name))
+			c.noteUnknownType(x.Name)
 			return
 		}
 		for _, a := range x.Args {
@@ -6925,6 +6917,7 @@ func (c *checker) checkTypeNames(t ast.Type, params map[string]bool, pos ast.Pos
 	case ast.EnumType:
 		if !c.knownTypeName(x.Name, params) {
 			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", demangle(x.Name), c.unknownTypeHint(x.Name))
+			c.noteUnknownType(x.Name)
 			return
 		}
 		for _, a := range x.Args {
@@ -6963,6 +6956,87 @@ func (c *checker) knownTypeName(name string, params map[string]bool) bool {
 		return true
 	}
 	return false
+}
+
+func (c *checker) noteUnknownType(name string) {
+	if c.unknownTypeNames == nil {
+		c.unknownTypeNames = map[string]bool{}
+	}
+	c.unknownTypeNames[name] = true
+}
+
+// isUnknownType reports whether t names a type that has an E064.
+func (c *checker) isUnknownType(t ast.Type) bool {
+	var name string
+	switch x := t.(type) {
+	case ast.StructType:
+		name = x.Name
+	case ast.EnumType:
+		name = x.Name
+	default:
+		return false
+	}
+	return c.unknownTypeNames[name] && !c.knownTypeName(name, c.typeParamsInScope())
+}
+
+// holdsUnknownType reports whether t or a part of it is an unknown type.
+func (c *checker) holdsUnknownType(t ast.Type) bool {
+	if len(c.unknownTypeNames) == 0 || t == nil {
+		return false
+	}
+	if c.isUnknownType(t) {
+		return true
+	}
+	return slices.ContainsFunc(typeChildren(t), c.holdsUnknownType)
+}
+
+// fillUnknownParts is t with each unknown part replaced by the part of
+// other at its place.
+func (c *checker) fillUnknownParts(t, other ast.Type) ast.Type {
+	if other == nil {
+		return t
+	}
+	if c.isUnknownType(t) {
+		return other
+	}
+	switch x := t.(type) {
+	case ast.ArrayType:
+		if o, ok := other.(ast.ArrayType); ok && x.Elem != nil {
+			return ast.ArrayType{Elem: c.fillUnknownParts(x.Elem, o.Elem)}
+		}
+	case ast.SliceType:
+		if o, ok := other.(ast.SliceType); ok {
+			return ast.SliceType{Elem: c.fillUnknownParts(x.Elem, o.Elem)}
+		}
+	case ast.TupleType:
+		if o, ok := other.(ast.TupleType); ok && len(o.Elems) == len(x.Elems) {
+			return ast.TupleType{Elems: c.fillUnknownPartsAll(x.Elems, o.Elems)}
+		}
+	case ast.EnumType:
+		if o, ok := other.(ast.EnumType); ok && o.Name == x.Name && len(o.Args) == len(x.Args) {
+			return ast.EnumType{Name: x.Name, Args: c.fillUnknownPartsAll(x.Args, o.Args)}
+		}
+	case ast.StructType:
+		if o, ok := other.(ast.StructType); ok && o.Name == x.Name && len(o.Args) == len(x.Args) {
+			return ast.StructType{Name: x.Name, Args: c.fillUnknownPartsAll(x.Args, o.Args)}
+		}
+	case *ast.FuncType:
+		if o, ok := other.(*ast.FuncType); ok && len(o.Params) == len(x.Params) {
+			f := *x
+			f.Params = c.fillUnknownPartsAll(x.Params, o.Params)
+			f.Result = c.fillUnknownParts(x.Result, o.Result)
+			return &f
+		}
+	}
+	return t
+}
+
+func (c *checker) fillUnknownPartsAll(ts, others []ast.Type) []ast.Type {
+	out := make([]ast.Type, len(ts))
+	for i := range ts {
+		out[i] = c.fillUnknownParts(ts[i], others[i])
+	}
+	return out
 }
 
 func (c *checker) unknownTypeHint(name string) string {
@@ -8312,6 +8386,13 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
 				return true
 			}
+			// Literal parts join with the parts that the other arguments bound.
+			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) {
+				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name]) {
+					sub[p.Name] = j
+					return true
+				}
+			}
 			en, ea, eok := namedTypeArity(existing)
 			an, aa, aok := namedTypeArity(actual)
 			if eok && aok && en == an {
@@ -8918,13 +8999,22 @@ func (c *checker) assignableWith(dst, src ast.Type, dynBox bool) bool {
 	if ast.Equal(dst, src) {
 		return true
 	}
+	if c.holdsUnknownType(dst) || c.holdsUnknownType(src) {
+		// An unknown part fits the part at its place.
+		dst = c.fillUnknownParts(dst, src)
+		src = c.fillUnknownParts(src, dst)
+		if ast.Equal(dst, src) {
+			return true
+		}
+	}
 	if d, ok := dst.(*ast.FuncType); ok {
 		s, ok := src.(*ast.FuncType)
 		if !ok || len(d.Params) != len(s.Params) || d.ResultOwn && !s.ResultOwn || s.Once && !d.Once {
 			return false
 		}
 		for i := range d.Params {
-			if d.OwnAt(i) != s.OwnAt(i) || !ast.Equal(d.Params[i], s.Params[i]) {
+			// A parameter with no type has an error of its own.
+			if d.OwnAt(i) != s.OwnAt(i) || d.Params[i] != nil && s.Params[i] != nil && !ast.Equal(d.Params[i], s.Params[i]) {
 				return false
 			}
 		}
@@ -11140,11 +11230,6 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			if prior := s.vars[n.Name]; prior != nil && err != nil {
 				err.Related = []diag.Label{{Pos: prior.P, Message: "previous declaration is here", Kind: diag.LabelSecondary}}
 			}
-		}
-		if c.unknownTypeVars[n] {
-			c.checkExpr(n.Init, s)
-			s.poisonVar(n.Name, n)
-			return
 		}
 		// A recheck retains the inferred types. It infers again a type that
 		// no use settled.
@@ -13893,6 +13978,10 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 	before := len(c.errors)
 	failuresBefore := c.failures
 	t := c.boundedType(e, c.checkExprInner(e, s))
+	if c.isUnknownType(t) {
+		t = nil
+		c.failures++
+	}
 	if t == nil && (len(c.errors) > before || c.failures > failuresBefore) {
 		if c.failedExprs == nil {
 			c.failedExprs = map[ast.Expr]bool{}
@@ -14394,7 +14483,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				continue
 			}
 			invalid = true
-			if openArg && holdsPolymorphicNumeric(elemT) {
+			if openArg && (holdsPolymorphicNumeric(elemT) || holdsPolymorphicNumeric(t)) {
 				// The call can still settle the literals, so it gives the label.
 				c.holdElemErr(n, el.Pos(), c.literalDefaults(elemT, n.Elems[:i+1]), t)
 				continue
@@ -14417,6 +14506,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.markTypedJoinCalls(joined)
 			}
 			return nil
+		}
+		if invalid {
+			if c.joinFailedArrays == nil {
+				c.joinFailedArrays = map[*ast.ArrayLit]bool{}
+			}
+			c.joinFailedArrays[n] = true
+		} else {
+			delete(c.joinFailedArrays, n)
 		}
 		if invalid && elemExpected != nil && settleable {
 			if typedJoin {
@@ -15270,6 +15367,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var deferredArgs []deferredEmptyArg
 		var heldArgs []heldArg
+		type failedArrayArg struct{ expected, got ast.Type }
+		var failedArrays []failedArrayArg
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
@@ -15349,10 +15448,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if openArg {
 					c.openArgDepth++
-					if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && genericFn != nil {
-						c.openArrayArg = al
-						defer c.reportHeldElemErrs(al, ft.Params[i], &sub)
-					}
+				}
+				// The arguments, not the destination, give the label of a bad element.
+				if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, sub)) {
+					c.openArrayArg = al
+					defer c.reportHeldElemErrs(al, ft.Params[i], &sub, c.argHint(ft.Params[i], genericFn, argSub))
 				}
 				at = c.checkExpr(n.Args[i], s)
 				c.openArrayArg = nil
@@ -15431,6 +15531,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
+					} else if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && c.joinFailedArrays[al] && containsParamType(expected) {
+						// Its E034 is the report, and it binds only what no other argument binds.
+						failedArrays = append(failedArrays, failedArrayArg{expected, at})
 					} else if c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
 						// The hint binds nothing unless the call can stay open for a use, or an outer call can still bind it.
 						if c.mayStayOpen(n) || c.openArgDepth == 0 {
@@ -15452,6 +15555,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if !ok {
 						c.errArgMismatch(n, i, recvIsArg0, expected, at)
 					}
+				}
+			}
+		}
+		for _, f := range failedArrays {
+			bound := map[string]ast.Type{}
+			c.unifyType(f.expected, f.got, bound)
+			for tp, t := range bound {
+				if _, ok := sub[tp]; !ok {
+					sub[tp] = t
 				}
 			}
 		}
