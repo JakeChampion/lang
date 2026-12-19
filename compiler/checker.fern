@@ -50933,8 +50933,9 @@ function int_holes_stay_int_all(holes: typeinfo.Type[], plain: typeinfo.Type[], 
 }
 
 // lit_open_fill gives open local k the type want. A part that an earlier use
-// gave keeps its type. Its initializer and the values stored before then take
-// that type, so an open local that they read is filled too.
+// gave keeps its type, and a literal part of want takes that type. Its
+// initializer and the values stored before then take the type want, so an
+// open local that they read is filled too.
 function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   if (util.has_i32(st.ospent, k)) {
     return st;
@@ -50943,9 +50944,9 @@ function lit_open_fill(st: LitInfer, k: i32, want: typeinfo.Type): LitInfer {
   st = lit_type_link(st.oparts[k], want, st);
   if (!is_unknown(st.ofills[k])) {
     if (holds_lit_marker(st.ofills[k])) {
-      return lit_type_demand(st.ofills[k], want, st);
+      return lit_type_link(st.ofills[k], want, lit_type_demand(st.ofills[k], want, st));
     }
-    return st;
+    return lit_type_demand(want, st.ofills[k], st);
   }
   let (open_filled, ok) = fill_open_enum(st.oparts[k], want);
   if (!ok) {
