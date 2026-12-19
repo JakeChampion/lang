@@ -6913,12 +6913,17 @@ function float_literal_at(r: parser.TypeRef, e: ast.Expr, tp: string, t: typeinf
   return false;
 }
 
-// float_in_integer is true when e has a float literal with an integer type of t.
+// float_in_integer is true when e has a float literal with an integer type of
+// t. An array literal that joins an integer literal with a float literal is
+// no float literal, so the search does not go into it.
 function float_in_integer(e: ast.Expr, t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(at) = t {
     let ast.ExprArray(a) = e else {
       return false;
     };
+    if (literal_join(a.elements)) {
+      return false;
+    }
     for el in a.elements {
       if (float_in_integer(el, at.elem)) {
         return true;
@@ -7355,6 +7360,21 @@ function dest_refused_by_element(e: ast.Expr, want: typeinfo.Type, s: Scope): bo
   return a.elements.any((el: ast.Expr): boolean => element_refuses(el, want, s));
 }
 
+// literal_refuses_dest is true for an argument that cannot have the type
+// dest: an array literal that dest_refused_by_element refuses, or an untyped
+// number value that the type does not take.
+function literal_refuses_dest(arg: ast.Expr, dest: typeinfo.Type, s: Scope): boolean {
+  if (type_contains_unknown(dest)) {
+    return false;
+  }
+  if let ast.ExprArray(_) = arg {
+    if let typeinfo.TypeArray(_) = dest {
+      return dest_refused_by_element(arg, array_elem_type_of(dest), s);
+    }
+  }
+  return untyped_number_value(arg, s) && !literal_takes(check_expr(arg, s), dest);
+}
+
 function element_refuses(el: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   let t = check_expr(el, s);
   if (untyped_number_value(el, s)) {
@@ -7458,31 +7478,6 @@ function number_parts_only_all(have: typeinfo.Type[], want: typeinfo.Type[]): bo
     }
   }
   return true;
-}
-
-// literal_float_parts is want with the part of have at each integer part of
-// want where have is a float. A float literal there cannot take want, so the
-// call keeps the float, and the let refuses it.
-function literal_float_parts(have: typeinfo.Type, want: typeinfo.Type): typeinfo.Type {
-  if (is_integer(want) && is_float(have)) {
-    return settled_literal(have);
-  }
-  if let typeinfo.TypeArray(wa) = want {
-    if let typeinfo.TypeArray(ha) = have {
-      return typeinfo.TypeArray(typeinfo.TypeArray { ...wa, elem: literal_float_parts(ha.elem, wa.elem) });
-    }
-    return want;
-  }
-  let ha = open_type_args(have);
-  let wa = open_type_args(want);
-  if (ha.len() == 0 || ha.len() != wa.len() || !same_nominal(have, want) && !typeinfo.is_tuple(want)) {
-    return want;
-  }
-  let out: typeinfo.Type[] = [];
-  for i in 0..wa.len() {
-    out = out.append(literal_float_parts(ha[i], wa[i]));
-  }
-  return with_open_type_args(want, out);
 }
 
 // arg_refused reports an argument of the type at that cannot have the type
@@ -45540,6 +45535,22 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   }
   let const_inits = const_init(mod);
   let annots = module_annots(mod, focus);
+  let e064_extra: string[] = [];
+  let e064_traits: string[] = [];
+  for trait_req in mod.trait_reqs {
+    e064_extra = e064_extra.append(trait_req.trait_name);
+    e064_traits = e064_traits.append(trait_req.trait_name);
+    if (trait_req.module.len() > 0) {
+      e064_traits = e064_traits.append(util.mangled(trait_req.module, trait_req.trait_name));
+    }
+  }
+  for imp in mod.impls {
+    e064_extra = e064_extra.append(imp.trait_name);
+  }
+  for resource in mod.resources {
+    e064_extra = e064_extra.append(resource.name);
+  }
+  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
   let i = 0;
   while (i < mod.funcs.len()) {
     if (!in_focus(focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], derive_keys) || i < unread.len() && unread[i]) {
@@ -45557,9 +45568,10 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       function_diags = util.append_diags(function_diags, void_ret_diags(dbody, dsc, unions));
     } else if (mod.funcs[i].ret_type.len() > 0) {
       let rty = fsc.ret_type;
-      let rname = mod.funcs[i].ret_type;
-      if (is_unknown(rty) && util.index_of_str(fsc.tparams, rname) < 0 && e064_unknown_bare(rname, fsc.type_names())) {
-        rty = typeinfo.TypeStruct(typeinfo.TypeStruct { name: rname, args: [] });
+      // A return type that names an unknown type has its E064 only.
+      let rspelling = parser.fn_tag_spelling(mod.funcs[i].ret_type, mod.funcs[i].ret_fn_ret, mod.funcs[i].ret_fn_param_types);
+      if (e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i])).len() > 0) {
+        rty = t_unknown("an unknown return type");
       }
       if (mod.funcs[i].is_const && mod.funcs[i].receiver_type.len() == 0) {
         function_diags = util.append_diags(function_diags, const_value_diags(mod.funcs[i], dsc, rty, unions));
@@ -45626,22 +45638,6 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     }
   }
   let signature_diags: util.Diag[] = [];
-  let e064_extra: string[] = [];
-  let e064_traits: string[] = [];
-  for trait_req in mod.trait_reqs {
-    e064_extra = e064_extra.append(trait_req.trait_name);
-    e064_traits = e064_traits.append(trait_req.trait_name);
-    if (trait_req.module.len() > 0) {
-      e064_traits = e064_traits.append(util.mangled(trait_req.module, trait_req.trait_name));
-    }
-  }
-  for imp in mod.impls {
-    e064_extra = e064_extra.append(imp.trait_name);
-  }
-  for resource in mod.resources {
-    e064_extra = e064_extra.append(resource.name);
-  }
-  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
   for ei in 0..mod.funcs.len() {
     let efn = mod.funcs[ei];
     if (in_focus(focus, efn) && efn.receiver_name.len() == 0) {
@@ -55338,10 +55334,18 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
       }
-      // A float literal that the check does not refuse at its argument keeps its part.
+      // A literal argument that cannot take w keeps its float parts. So does a
+      // float literal that the check does not refuse at its argument.
       let w = bt[i];
-      if (hi >= 0 && out.xkeys.len() == marked) {
-        w = literal_float_parts(ht[hi], w);
+      let (lit, refused) = gcall_refused_binding(c, sig, bn[i], w, s);
+      if (refused) {
+        let (kept, numbers) = float_parts_kept(lit, w);
+        if (!numbers) {
+          continue;
+        }
+        w = kept;
+      } else if (hi >= 0 && out.xkeys.len() == marked) {
+        w = float_parts_kept(ht[hi], w).0;
       }
       if ((is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s)) {
         out = gcall_settle(c, sig, bn[i], w, s, out);
@@ -55376,6 +55380,175 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
     }
   }
   return st;
+}
+
+// gcall_refused_binding gives the type that a literal argument of c binds to
+// tp, when that argument cannot take w, the type that the destination gives
+// tp. Then the call keeps the float of each such literal, and the destination
+// refuses the call. A float literal at an integer is not a refusal here:
+// lit_mark_float_parts marks it for the argument check.
+function gcall_refused_binding(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope): (typeinfo.Type, boolean) {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (literal_part_refuses(c.args[k], sig_param_ref(sig, k), tp, w, s)) {
+      let (names, types) = gc_bind_param(sig_param_ref(sig, k), check_expr(c.args[k], s), sig.typevars, s.type_names(), [], []);
+      let at = util.index_of_str(names, tp);
+      if (at >= 0) {
+        return (types[at], true);
+      }
+      return (w, true);
+    }
+  }
+  return (w, false);
+}
+
+// float_parts_kept is w with the float of lit at each integer part of w. It
+// is false when lit and w differ in a part that is not a number.
+function float_parts_kept(lit: typeinfo.Type, w: typeinfo.Type): (typeinfo.Type, boolean) {
+  if let typeinfo.TypeFloat(f) = lit {
+    if (is_integer(w)) {
+      return (typeinfo.TypeFloat(typeinfo.TypeFloat { ...f, polymorphic: false }), true);
+    }
+  }
+  if ((is_integer(lit) || is_float(lit)) && (is_integer(w) || is_float(w))) {
+    return (w, true);
+  }
+  if let typeinfo.TypeArray(la) = lit {
+    let typeinfo.TypeArray(wa) = w else {
+      return (w, false);
+    };
+    let (elem, ok) = float_parts_kept(la.elem, wa.elem);
+    return (typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: wa.view }), ok);
+  }
+  if let typeinfo.TypeTuple(lt) = lit {
+    let typeinfo.TypeTuple(wt) = w else {
+      return (w, false);
+    };
+    let (elements, ok) = float_parts_kept_all(lt.elements, wt.elements);
+    return (t_tuple(elements), ok);
+  }
+  if (unbound_enum_argument(lit)) {
+    return (w, true);
+  }
+  if (same_nominal(lit, w)) {
+    let (args, ok) = float_parts_kept_all(nominal_args(lit), nominal_args(w));
+    return (with_nominal_args(w, args), ok);
+  }
+  return (w, typeinfo.spelling(lit) == typeinfo.spelling(w));
+}
+
+function float_parts_kept_all(lit: typeinfo.Type[], w: typeinfo.Type[]): (typeinfo.Type[], boolean) {
+  if (lit.len() != w.len()) {
+    return (w, false);
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..lit.len() {
+    let (t, ok) = float_parts_kept(lit[i], w[i]);
+    if (!ok) {
+      return (w, false);
+    }
+    out = out.append(t);
+  }
+  return (out, true);
+}
+
+// literal_part_refuses walks e beside the type reference r to each place of
+// tp, and is true when the literal at such a place cannot take w.
+function literal_part_refuses(e: ast.Expr, r: parser.TypeRef, tp: string, w: typeinfo.Type, s: Scope): boolean {
+  if (r.base == tp && r.args.len() == 0 && r.array_depth == 0 && !r.is_tuple) {
+    return composite_literal_refuses(e, w, s);
+  }
+  if (r.array_depth > 0) {
+    let ast.ExprArray(a) = e else {
+      return false;
+    };
+    return a.elements.any((el: ast.Expr): boolean => literal_part_refuses(el, parser.elem_type_ref(r), tp, w, s));
+  }
+  let ast.ExprTuple(te) = e else {
+    return false;
+  };
+  if (!r.is_tuple || te.elements.len() != r.args.len()) {
+    return false;
+  }
+  for i in 0..r.args.len() {
+    if (literal_part_refuses(te.elements[i], r.args[i], tp, w, s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// composite_literal_refuses is true when a struct literal, a variant literal
+// or an array literal that joins an integer literal with a float literal in
+// e cannot take its part of w. Each part of a tuple literal and each element
+// of another array literal meets its own part of w.
+function composite_literal_refuses(e: ast.Expr, w: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprTuple(te) = e {
+    let typeinfo.TypeTuple(wt) = w else {
+      return false;
+    };
+    if (te.elements.len() != wt.elements.len()) {
+      return false;
+    }
+    for i in 0..te.elements.len() {
+      if (composite_literal_refuses(te.elements[i], wt.elements[i], s)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(wa) = w {
+      if (!literal_join(a.elements)) {
+        return a.elements.any((el: ast.Expr): boolean => composite_literal_refuses(el, wa.elem, s));
+      }
+    }
+  }
+  return numeric_literal_kind(e) == 0 && literal_refuses_dest(e, w, s);
+}
+
+// literal_join is true for the elements of an array literal that join an
+// integer literal with a float literal at one place. The join makes the
+// integer a float.
+function literal_join(es: ast.Expr[]): boolean {
+  let ints = false;
+  let floats = false;
+  let arrays: ast.Expr[][] = [];
+  let tuples: ast.Expr[][] = [];
+  for e in es {
+    let kind = numeric_literal_kind(e);
+    ints = ints || kind == 1;
+    floats = floats || kind == 2;
+    if let ast.ExprArray(a) = e {
+      arrays = arrays.append(a.elements);
+    } else if let ast.ExprTuple(t) = e {
+      if (tuples.len() > 0 && tuples[0].len() != t.elements.len()) {
+        return ints && floats;
+      }
+      tuples = tuples.append(t.elements);
+    }
+  }
+  if (ints && floats) {
+    return true;
+  }
+  if (es.len() == 0) {
+    return false;
+  }
+  if (arrays.len() == es.len()) {
+    let all: ast.Expr[] = [];
+    for inner in arrays {
+      all = all.concat(inner);
+    }
+    return literal_join(all);
+  }
+  if (tuples.len() != es.len()) {
+    return false;
+  }
+  for i in 0..tuples[0].len() {
+    if (literal_join(tuples.map((t: ast.Expr[]): ast.Expr => t[i]))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function lit_whole_literal(e: ast.Expr): boolean {
@@ -55427,11 +55600,15 @@ function lit_mark_float_parts(e: ast.Expr, r: parser.TypeRef, tp: string, w: typ
   return st;
 }
 
+// lit_mark_floats does not go into an array literal that joins an integer
+// literal with a float literal: the destination refuses the call.
 function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer {
   if let typeinfo.TypeArray(wa) = w {
     if let ast.ExprArray(a) = e {
-      for el in a.elements {
-        st = lit_mark_floats(el, wa.elem, st);
+      if (!literal_join(a.elements)) {
+        for el in a.elements {
+          st = lit_mark_floats(el, wa.elem, st);
+        }
       }
     }
     return st;
