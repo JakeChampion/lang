@@ -21311,7 +21311,7 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
         return [];
       };
       for element in a.elements {
-        if (!int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element)) {
+        if (!int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element) && !variant_value(element)) {
           return [];
         }
         out = out.append(element);
@@ -53460,11 +53460,20 @@ function lit_composite_read_parts(e: ast.Expr): ast.Expr[] {
   let none: ast.Expr[] = [];
   let parts = lit_read_parts(e);
   for part in parts {
-    if (!lit_composite(part) && !struct_lit_without_base(part)) {
+    if (!lit_composite(part) && !struct_lit_without_base(part) && !variant_value(part)) {
       return none;
     }
   }
   return parts;
+}
+
+// variant_value is true for a constructor call, as `Ok(3)`, and for a unit
+// variant, as `None`.
+function variant_value(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && variant_shaped_callee(c.callee);
+  }
+  return variant_shaped_callee(e);
 }
 
 // lit_read_source is a composite literal that holds the parts of the read e,
@@ -55781,7 +55790,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (clash || !lit_parts_agree(elem, ty)) {
       return (elem, st, any, false);
     }
-    if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined)) {
+    if (lit_free(ty) && !holds_open_marker(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
       ty = joined;
     }
     // An open local takes the join of all the values, not the values before it.
@@ -56179,13 +56188,14 @@ function lit_type_ids(t: typeinfo.Type, ids: i32[]): i32[] {
 // literal of literals beside a part that is not literal_only. Such a part,
 // as a value branch, settles through its own demand. A read of a local of
 // literals has no demand of its own, so it is not such a part. Nor is a
-// struct literal whose fields are literals or such reads.
+// struct literal whose fields are literals or such reads, nor a part with no
+// untyped literal, such as `Err(1 as u8)`.
 function mixed_literal_parts(es: ast.Expr[], s: Scope): boolean {
   if (!literal_parts(es, s)) {
     return false;
   }
   for e in es {
-    if (!literal_only(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s)) {
+    if (!literal_only(e) && lit_holds_int_literal(e) && !lit_local_read(e, s) && !lit_struct_of_literal_reads(e, s) && !lit_open_read(e, s) && !lit_ctor_of_reads(e, s)) {
       return true;
     }
   }
