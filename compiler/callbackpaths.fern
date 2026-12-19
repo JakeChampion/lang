@@ -64,22 +64,34 @@ function type_args(ty: string): string[] {
   return [];
 }
 
-function declaration(structs: ast.StructDecl[], name: string): Option[ast.StructDecl] {
-  for decl in structs {
-    if (decl.name == name || decl.enum_owner.len() > 0 && qualified_eq(name, decl.enum_owner, decl.name)) {
-      return Some(decl);
+// `keys` has the name of each struct, and `owner.name` for a struct of an
+// enum. `rows` has the struct of each key.
+pub struct StructTable { structs: ast.StructDecl[], keys: util.NameIndex, rows: i32[] }
+
+pub function struct_table(structs: ast.StructDecl[]): StructTable {
+  let keys: string[] = [];
+  let rows: i32[] = [];
+  for i in 0..structs.len() {
+    keys = keys.append(structs[i].name);
+    rows = rows.append(i);
+    if (structs[i].enum_owner.len() > 0) {
+      keys = keys.append(structs[i].enum_owner + "." + structs[i].name);
+      rows = rows.append(i);
     }
   }
-  return None;
+  return StructTable { structs: structs, keys: util.name_index(keys), rows: rows };
 }
 
-// `name` is `owner.base`.
-function qualified_eq(name: string, owner: string, base: string): boolean {
-  let n = owner.len();
-  return util.str_range_eq(name, n + 1, name.len(), base) && name[n] == b'.' && util.str_eq_at(name, 0, owner);
+// The first struct with the name.
+function declaration(table: StructTable, name: string): Option[ast.StructDecl] {
+  let at = table.keys.find(name);
+  if (at < 0) {
+    return None;
+  }
+  return Some(table.structs[table.rows[at]]);
 }
 
-function projection_type_in(structs: ast.StructDecl[], ty: string, part: string): string {
+function projection_type_in(table: StructTable, ty: string, part: string): string {
   let group = util.index_of_sub(part, "|");
   if (group >= 0) {
     part = slice_unchecked(part, 0, group).to_owned();
@@ -104,7 +116,7 @@ function projection_type_in(structs: ast.StructDecl[], ty: string, part: string)
     }
   }
   let args = type_args(ty);
-  if let Some(decl) = declaration(structs, type_name(ty)) {
+  if let Some(decl) = declaration(table, type_name(ty)) {
     for member in decl.fields {
       if (util.str_range_eq(part, 2, part.len(), member.name) && part.starts_with("f:")) {
         if (args.len() == decl.type_params.len()) {
@@ -115,12 +127,12 @@ function projection_type_in(structs: ast.StructDecl[], ty: string, part: string)
     }
   }
   if (part.starts_with("v:")) {
-    return projection_variant_type(structs, ty, args, part);
+    return projection_variant_type(table, ty, args, part);
   }
   return "";
 }
 
-function projection_variant_type(structs: ast.StructDecl[], ty: string, args: string[], part: string): string {
+function projection_variant_type(table: StructTable, ty: string, args: string[], part: string): string {
   let parts = util.split_char(part, b':');
   if (parts.len() == 3) {
     let slot = util.lit_to_i32(parts[2]);
@@ -130,7 +142,7 @@ function projection_variant_type(structs: ast.StructDecl[], ty: string, args: st
         return args[index];
       }
     }
-    if let Some(decl) = declaration(structs, parts[1]) {
+    if let Some(decl) = declaration(table, parts[1]) {
       if (slot >= 0 && slot < decl.fields.len()) {
         if (args.len() == decl.type_params.len()) {
           return parser.subst_ty(decl.fields[slot].type_name, decl.type_params, args);
@@ -144,7 +156,7 @@ function projection_variant_type(structs: ast.StructDecl[], ty: string, args: st
 
 // Fold recursive descendants at the first repeated nominal type.
 
-pub function bound_callback_path(structs: ast.StructDecl[], ty: string, projection: string): (string, boolean) {
+pub function bound_callback_path(table: StructTable, ty: string, projection: string): (string, boolean) {
   let current = ty;
   let seen: string[] = [];
   let out = "";
@@ -163,7 +175,7 @@ pub function bound_callback_path(structs: ast.StructDecl[], ty: string, projecti
       }
       seen = seen.append(name);
     }
-    current = projection_type_in(structs, current, part);
+    current = projection_type_in(table, current, part);
     out = path(out, part);
   }
   return (out, false);

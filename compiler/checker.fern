@@ -25927,13 +25927,13 @@ function ocl_prefix(part: string, loans: OclCapture[]): OclCapture[] {
 // A part of a value whose loan has no known place extends the loan's source.
 // A step that the lender's type does not have, or a repeated nominal type,
 // widens the loan at the path before it.
-function ocl_project(loans: OclCapture[], part: string, structs: ast.StructDecl[]): OclCapture[] {
+function ocl_project(loans: OclCapture[], part: string, paths: callbackpaths.StructTable): OclCapture[] {
   let out: OclCapture[] = [];
   for loan in loans {
     if (loan.result.len() == 0 && loan.wide) {
       out = out.append(loan);
     } else if (loan.result.len() == 0) {
-      let (source, folded) = callbackpaths.bound_callback_path(structs, loan.type_name, callbackpaths.path(loan.source, part));
+      let (source, folded) = callbackpaths.bound_callback_path(paths, loan.type_name, callbackpaths.path(loan.source, part));
       out = out.append(OclCapture { ...loan, source: source, wide: folded });
     } else if (callbackpaths.selectors_match(callbackpaths.path_head(loan.result), part)) {
       out = out.append(OclCapture { ...loan, result: callbackpaths.path_tail(loan.result) });
@@ -25942,10 +25942,10 @@ function ocl_project(loans: OclCapture[], part: string, structs: ast.StructDecl[
   return ocl_merge([], out);
 }
 
-function ocl_select(loans: OclCapture[], path: string, structs: ast.StructDecl[]): OclCapture[] {
+function ocl_select(loans: OclCapture[], path: string, paths: callbackpaths.StructTable): OclCapture[] {
   if (path.len() > 0) {
     for part in util.split_char(path, b'/') {
-      loans = ocl_project(loans, part, structs);
+      loans = ocl_project(loans, part, paths);
     }
   }
   return loans;
@@ -25977,8 +25977,8 @@ function ocl_assignment_loans(loans: OclCapture[], holder: string, result_type: 
     if (loan.name == holder || loan.lent && !semtypes.is_fd_handle_name(loan.type_name)) {
       continue;
     }
-    let (source, folded) = callbackpaths.bound_callback_path(decls.structs, loan.type_name, loan.source);
-    let (result, recursive) = callbackpaths.bound_callback_path(decls.structs, result_type, loan.result);
+    let (source, folded) = callbackpaths.bound_callback_path(decls.paths, loan.type_name, loan.source);
+    let (result, recursive) = callbackpaths.bound_callback_path(decls.paths, result_type, loan.result);
     out = out.append(OclCapture { ...loan, source: source, result: result, wide: loan.wide || folded || recursive });
   }
   return ocl_merge([], out);
@@ -26121,7 +26121,7 @@ function ocl_lambda(lm: ast.ExprLambda, facts: OclFacts): OclCapture[] {
         out = ocl_merge(out, [ocl_capture(capture.name, typeinfo.spelling(capture.ty), true)]);
       }
       for path in ocl_capture_paths(lm, capture.name, places) {
-        out = ocl_merge(out, ocl_flatten(ocl_select(ocl_lookup(facts, capture.name), path, facts.factories.decls.structs)));
+        out = ocl_merge(out, ocl_flatten(ocl_select(ocl_lookup(facts, capture.name), path, facts.factories.decls.paths)));
       }
     }
   }
@@ -26140,13 +26140,13 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
       if (ocl_plain(fa.ty, facts)) {
         return [];
       }
-      return ocl_project(ocl_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.structs);
+      return ocl_project(ocl_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.paths);
     },
     ast.ExprIndex(x) => {
       if (ocl_plain(x.ty, facts)) {
         return [];
       }
-      return ocl_project(ocl_value(x.array, facts), "a:*", facts.factories.decls.structs);
+      return ocl_project(ocl_value(x.array, facts), "a:*", facts.factories.decls.paths);
     },
     ast.ExprUnary(u) => {
       // A `?` gives the payload, which keeps each loan of its Result or Option.
@@ -26173,7 +26173,7 @@ function ocl_part_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
     return ocl_lookup(facts, id.name);
   }
   if let ast.ExprFieldAccess(fa) = value {
-    return ocl_project(ocl_part_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.structs);
+    return ocl_project(ocl_part_value(fa.obj, facts), callbackpaths.field(fa.field), facts.factories.decls.paths);
   }
   return ocl_value(value, facts);
 }
@@ -26266,7 +26266,7 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
       let inherited = ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts);
       for source in facts.factories.rows[at] {
         if (source.name == fn.params[i].name) {
-          out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.structs));
+          out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.paths));
         }
       }
     }
@@ -26325,10 +26325,10 @@ function ocl_argument_loans(arg: ast.Expr, param: ast.ParamDecl, sources: OclCap
   return [];
 }
 
-function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclCapture[], structs: ast.StructDecl[]): OclCapture[] {
+function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclCapture[], paths: callbackpaths.StructTable): OclCapture[] {
   let out: OclCapture[] = [];
   if (!source.direct) {
-    out = ocl_select(inherited, source.source, structs);
+    out = ocl_select(inherited, source.source, paths);
     if (source.wide) {
       out = ocl_flatten(out);
     }
@@ -26418,7 +26418,7 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
             known = true;
           }
           let part = "f:" + field.name;
-          out = ocl_merge(out, ocl_prefix(part, ocl_project(inherited, part, facts.factories.decls.structs)));
+          out = ocl_merge(out, ocl_prefix(part, ocl_project(inherited, part, facts.factories.decls.paths)));
         }
       }
     }
@@ -26427,8 +26427,8 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
 }
 
 function ocl_bound_source(capture: OclCapture, param: ast.ParamDecl, fn: ast.FuncDecl, decls: OwnDecls): OclCapture {
-  let (source, folded) = callbackpaths.bound_callback_path(decls.structs, parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types), capture.source);
-  let (result, recursive) = callbackpaths.bound_callback_path(decls.structs, parser.fn_tag_spelling(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types), capture.result);
+  let (source, folded) = callbackpaths.bound_callback_path(decls.paths, parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types), capture.source);
+  let (result, recursive) = callbackpaths.bound_callback_path(decls.paths, parser.fn_tag_spelling(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types), capture.result);
   return OclCapture { ...capture, source: source, result: result, wide: capture.wide || folded || recursive };
 }
 
@@ -38731,7 +38731,7 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFun
 // no_handle and handle hold the current declaration classification.
 // struct_keys has the name and the enum owner of each struct, and
 // struct_rows the struct of each key.
-struct OwnDecls { structs: ast.StructDecl[], struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
+struct OwnDecls { structs: ast.StructDecl[], paths: callbackpaths.StructTable, struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
 
 // Variant payloads use the type parameters of their enum declaration.
 function ow_data_structs(mod: parser.Module): ast.StructDecl[] {
@@ -38802,7 +38802,7 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
       rows = rows.append(i);
     }
   }
-  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
+  let dx = OwnDecls { structs: structs, paths: callbackpaths.struct_table(structs), struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   return ow_slotted_decls(ow_classify_decls(dx, decl_names));
 }
 
