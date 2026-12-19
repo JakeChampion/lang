@@ -1758,19 +1758,15 @@ func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 	return holds
 }
 
-// readsIntLitPart reports whether e reads a composite literal local whose
-// part at path is an integer literal part.
+// readsIntLitPart reports whether e reads a composite literal local, or a part
+// of one, whose part at path is an integer literal part.
 func (c *checker) readsIntLitPart(e ast.Expr, path []int) bool {
-	id, ok := e.(*ast.Ident)
-	if !ok || len(path) == 0 || c.litCompositeReads[id] == nil {
+	id, base := c.litPlacePath(e)
+	if id == nil || len(path) == 0 || c.litCompositeReads[id] == nil {
 		return false
 	}
-	decl := c.litCompositeReads[id]
-	if ll := c.litNestedPart(decl, path); ll != nil {
-		return !ll.float
-	}
-	parts := c.litCompositeOf[decl]
-	return len(path) == 1 && path[0] < len(parts) && parts[path[0]] != nil && !parts[path[0]].float
+	ll := c.litPartOf(c.litCompositeReads[id], append(slices.Clone(base), path...))
+	return ll != nil && !ll.float
 }
 
 // stampLitArraySteps gives each append or with call on a literal array
@@ -3431,39 +3427,101 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		}
 		return
 	}
-	if id, ok := e.(*ast.Ident); ok {
-		copied := *id
-		var lit ast.Expr
-		switch h := hint.(type) {
-		case ast.TupleType:
-			lit = c.tupleLocalAsFloat(id, nil, &copied, h)
-		case ast.EnumType:
-			lit = c.enumLocalAsFloat(id, &copied, h)
+	if lit := c.placeAsFloat(e, hint); lit != nil {
+		if c.armRewrites == nil {
+			c.armRewrites = map[ast.Expr]ast.Expr{}
 		}
-		if lit != nil {
-			if c.armRewrites == nil {
-				c.armRewrites = map[ast.Expr]ast.Expr{}
-			}
-			c.armRewrites[e] = lit
-			return
-		}
+		c.armRewrites[e] = lit
+		return
 	}
 	c.branchValue = true
 	c.branchJoin = join
 	c.settleNumeric(e, hint)
 }
 
-// enumLocalAsFloat is a match on place that rebuilds the enum local id
-// variant by variant. Each integer literal payload that he makes a float
+// placeAsFloat rebuilds e, a read of a literal tuple or enum local or of a
+// part of one, as a value of type hint. Each integer literal part that hint
+// makes a float reads as a float. It is nil when no part changes. A tuple
+// place that can do more than read is read once, into a new local.
+func (c *checker) placeAsFloat(e ast.Expr, hint ast.Type) ast.Expr {
+	id, path := c.litPlacePath(e)
+	if id == nil || c.litCompositeReads[id] == nil {
+		return nil
+	}
+	place := copyPlace(e)
+	switch h := hint.(type) {
+	case ast.TupleType:
+		if purePlace(e) {
+			return c.tupleLocalAsFloat(id, path, place, h)
+		}
+		held := &ast.Ident{P: e.Pos(), Name: "__lft"}
+		if lit := c.tupleLocalAsFloat(id, path, held, h); lit != nil {
+			return &ast.BlockExpr{P: e.Pos(), Stmts: []ast.Stmt{&ast.Var{P: e.Pos(), Name: held.Name, Init: place}}, Tail: lit}
+		}
+	case ast.EnumType:
+		if lit := c.enumLocalAsFloat(id, path, place, h); lit != nil {
+			return lit
+		}
+	}
+	return nil
+}
+
+// copyPlace is a new node for the place e, so that a rewrite of e does not
+// also rewrite the read inside its result.
+func copyPlace(e ast.Expr) ast.Expr {
+	switch x := e.(type) {
+	case *ast.Ident:
+		copied := *x
+		return &copied
+	case *ast.Index:
+		copied := *x
+		return &copied
+	case *ast.FieldAccess:
+		copied := *x
+		return &copied
+	}
+	return e
+}
+
+// purePlace reports whether e reads a local, or a part or an element of one
+// at a literal or a local index. Each read of e then gives the same value
+// and does nothing else.
+func purePlace(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return true
+	case *ast.FieldAccess:
+		return purePlace(x.Target)
+	case *ast.Index:
+		switch x.Idx.(type) {
+		case *ast.NumberLit, *ast.Ident:
+			return purePlace(x.Array)
+		}
+	}
+	return false
+}
+
+// litPartOf is the literal part at path of the composite literal local decl.
+func (c *checker) litPartOf(decl *ast.Var, path []int) *litLocal {
+	if ll := c.litNestedPart(decl, path); ll != nil {
+		return ll
+	}
+	if parts := c.litCompositeOf[decl]; len(path) == 1 && path[0] < len(parts) {
+		return parts[path[0]]
+	}
+	return nil
+}
+
+// enumLocalAsFloat is a match on place that rebuilds the part at path of
+// the enum local id variant by variant. Each integer literal payload that he makes a float
 // reads as a float. It is nil when no payload changes, and for an enum with
 // a variant that has named fields.
-func (c *checker) enumLocalAsFloat(id *ast.Ident, place ast.Expr, he ast.EnumType) ast.Expr {
+func (c *checker) enumLocalAsFloat(id *ast.Ident, path []int, place ast.Expr, he ast.EnumType) ast.Expr {
 	decl := c.litCompositeReads[id]
 	ed := c.info.Enums[he.Name]
 	if decl == nil || ed == nil || len(ed.TypeParams) != len(he.Args) {
 		return nil
 	}
-	parts := c.litCompositeOf[decl]
 	arms := make([]*ast.MatchExprArm, len(ed.Variants))
 	changed := false
 	for k, v := range ed.Variants {
@@ -3481,14 +3539,15 @@ func (c *checker) enumLocalAsFloat(id *ast.Ident, place ast.Expr, he ast.EnumTyp
 			if !ok || a < 0 {
 				continue
 			}
+			at := append(slices.Clone(path), a)
 			switch w := he.Args[a].(type) {
 			case ast.FloatType:
-				if a < len(parts) && parts[a] != nil && !parts[a].float && !w.Polymorphic {
-					args[j] = c.litPartAsFloat(binder, parts[a], w)
+				if ll := c.litPartOf(decl, at); ll != nil && !ll.float && !w.Polymorphic {
+					args[j] = c.litPartAsFloat(binder, ll, w)
 					changed = true
 				}
 			case ast.TupleType:
-				if lit := c.tupleLocalAsFloat(id, []int{a}, binder, w); lit != nil {
+				if lit := c.tupleLocalAsFloat(id, at, binder, w); lit != nil {
 					args[j] = lit
 					changed = true
 				}
