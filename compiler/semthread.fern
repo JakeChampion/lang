@@ -1317,35 +1317,46 @@ function arm_values(s0: Split, g: ssa.SFunc, defs: ssa.SInst[], c: Join, ti: i32
   return Split { ...s, blocks: s.blocks.with(ti, ssa.SBlock { ...tb, insts: insts, preds: preds }) };
 }
 
+struct ArmNeeds { t: boolean[], f: boolean[] }
+
 // Which join phis each arm reads.
-function arm_needs(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, c: Join, ti: i32): boolean[] {
+function arm_needs(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, c: Join): ArmNeeds {
   let is_phi = join_phis(g, c);
-  let out = __alloc_bool(g.nvals);
+  let need_t = __alloc_bool(g.nvals);
+  let need_f = __alloc_bool(g.nvals);
   for xi in 0..g.blocks.len() {
     let b = g.blocks[xi];
     if (!skipped_block(c, xi)) {
-      let here = arm_of(dom, c, xi) == ti;
+      let here = arm_of(dom, c, xi);
       for ins in b.insts {
         for k in 0..ins.args.len() {
           let a = ins.args[k];
           if (a >= 0 && a < is_phi.len() && is_phi[a]) {
             let where = here;
             if (ins.kind_tag == ssa.PHI) {
-              where = arm_of(dom, c, at[b.preds[k]]) == ti;
+              where = arm_of(dom, c, at[b.preds[k]]);
             }
-            if (where) {
-              out = out.with(a, true);
+            if (where == c.t) {
+              need_t = need_t.with(a, true);
+            }
+            if (where == c.f) {
+              need_f = need_f.with(a, true);
             }
           }
         }
       }
       let tv = ssa.term_operand(b.term);
-      if (tv >= 0 && tv < is_phi.len() && is_phi[tv] && here) {
-        out = out.with(tv, true);
+      if (tv >= 0 && tv < is_phi.len() && is_phi[tv]) {
+        if (here == c.t) {
+          need_t = need_t.with(tv, true);
+        }
+        if (here == c.f) {
+          need_f = need_f.with(tv, true);
+        }
       }
     }
   }
-  return out;
+  return ArmNeeds { t: need_t, f: need_f };
 }
 
 function split_join(f: ssasem.Func, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, c: Join): ssasem.Func {
@@ -1355,10 +1366,11 @@ function split_join(f: ssasem.Func, at: i32[], defs: ssa.SInst[], dom: ssadeps.D
   let s = Split { f: f, blocks: g.blocks, val: util.minus_ones(g.nvals) };
   let val_t: i32[] = [];
   let val_f: i32[] = [];
-  s = arm_values(s, g, defs, c, c.t, 1, arm_needs(g, at, dom, c, c.t));
+  let needs = arm_needs(g, at, dom, c);
+  s = arm_values(s, g, defs, c, c.t, 1, needs.t);
   val_t = s.val;
   s = Split { ...s, val: util.minus_ones(g.nvals) };
-  s = arm_values(s, g, defs, c, c.f, 0, arm_needs(g, at, dom, c, c.f));
+  s = arm_values(s, g, defs, c, c.f, 0, needs.f);
   val_f = s.val;
   let blocks = s.blocks;
   for i in 0..jb.preds.len() {
