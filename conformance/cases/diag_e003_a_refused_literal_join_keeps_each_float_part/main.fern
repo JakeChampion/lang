@@ -1,0 +1,15 @@
+// The literal elements join before the destination refuses them. The label
+// keeps each part where an element has a float literal, and the destination
+// gives each other part.
+function first[M](xs: M[]): M {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a: Option[(u8, u8)] = first([Some((1.5, 2)), Some((2, 2.5))]);
+  let b: Option[(u8, u8)] = first([Some((1.5, 2)), Some((2, 2))]);
+  let c: Option[(u8, u8)] = first([Some((1, 2)), Some((2, 2.5))]);
+  let d: Option[u8] = first([Some(1), Some(2.5)]);
+  let e: Option[(u8, u8)] = first([Some((1, 2)), Some((2.5, 2)), None]);
+  return 0;
+}

@@ -7427,6 +7427,31 @@ function number_parts_only_all(have: typeinfo.Type[], want: typeinfo.Type[]): bo
   return true;
 }
 
+// literal_float_parts is want with the part of have at each integer part of
+// want where have is a float. A float literal there cannot take want, so the
+// call keeps the float, and the let refuses it.
+function literal_float_parts(have: typeinfo.Type, want: typeinfo.Type): typeinfo.Type {
+  if (is_integer(want) && is_float(have)) {
+    return settled_literal(have);
+  }
+  if let typeinfo.TypeArray(wa) = want {
+    if let typeinfo.TypeArray(ha) = have {
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...wa, elem: literal_float_parts(ha.elem, wa.elem) });
+    }
+    return want;
+  }
+  let ha = open_type_args(have);
+  let wa = open_type_args(want);
+  if (ha.len() == 0 || ha.len() != wa.len() || !same_nominal(have, want) && !typeinfo.is_tuple(want)) {
+    return want;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..wa.len() {
+    out = out.append(literal_float_parts(ha[i], wa[i]));
+  }
+  return with_open_type_args(want, out);
+}
+
 // arg_refused reports an argument of the type at that cannot have the type
 // of its generic parameter under the bindings wn and wt.
 function arg_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typeinfo.Type, s: Scope, wn: string[], wt: typeinfo.Type[]): boolean {
@@ -55194,13 +55219,19 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       if (hi >= 0 && !number_parts_only(ht[hi], bt[i])) {
         continue;
       }
+      let marked = out.xkeys.len();
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
       }
-      if ((is_integer(bt[i]) || is_float(bt[i])) && lit_bound_typevar(sig, c, bn[i], s)) {
-        out = gcall_settle(c, sig, bn[i], bt[i], s, out);
+      // A float literal that the check does not refuse at its argument keeps its part.
+      let w = bt[i];
+      if (hi >= 0 && out.xkeys.len() == marked) {
+        w = literal_float_parts(ht[hi], w);
+      }
+      if ((is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s)) {
+        out = gcall_settle(c, sig, bn[i], w, s, out);
       } else {
-        out = gcall_demand_whole(c, sig, bn[i], bt[i], s, out);
+        out = gcall_demand_whole(c, sig, bn[i], w, s, out);
       }
     }
     return out;
