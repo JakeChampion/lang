@@ -57207,7 +57207,6 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
       return (elem, st, any, false);
     }
     ty = lit_typed_join(ty, joined);
-    st = lit_typed_float_settles(ty, elem, lit_typed_float_settles(elem, ty, st));
     // An open local takes the join of all the values, not the values before it.
     if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
       opens = opens.append(ty);
@@ -57235,55 +57234,6 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     st = lit_type_link(o, elem, st);
   }
   return (elem, st, any || !is_unknown(floats), true);
-}
-
-// lit_typed_float_settles gives each open integer literal part of a the float
-// type of the same part of the typed value b. The part of an integer literal
-// local stays an integer.
-function lit_typed_float_settles(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInfer {
-  let k = lit_id(a);
-  if (k >= 0) {
-    let r = lit_find(st, k);
-    if (lit_id(b) < 0 && is_float(b) && !is_poly_float(b) && st.width[r] == LIT_OPEN_WIDTH && !lit_group_holds_local(st, r)) {
-      return lit_fix(lit_open_as_float(st, [k]), [k], b);
-    }
-    return st;
-  }
-  if let typeinfo.TypeArray(aa) = a {
-    if let typeinfo.TypeArray(ba) = b {
-      return lit_typed_float_settles(aa.elem, ba.elem, st);
-    }
-  }
-  if let typeinfo.TypeTuple(ta) = a {
-    if let typeinfo.TypeTuple(tb) = b {
-      return lit_typed_float_settles_all(ta.elements, tb.elements, st);
-    }
-  }
-  if let typeinfo.TypeUnion(ua) = a {
-    if let typeinfo.TypeUnion(ub) = b {
-      if (ua.name == ub.name) {
-        return lit_typed_float_settles_all(ua.args, ub.args, st);
-      }
-    }
-  }
-  if let typeinfo.TypeStruct(sa) = a {
-    if let typeinfo.TypeStruct(sb) = b {
-      if (sa.name == sb.name) {
-        return lit_typed_float_settles_all(sa.args, sb.args, st);
-      }
-    }
-  }
-  return st;
-}
-
-function lit_typed_float_settles_all(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): LitInfer {
-  if (a.len() != b.len()) {
-    return st;
-  }
-  for i in 0..a.len() {
-    st = lit_typed_float_settles(a[i], b[i], st);
-  }
-  return st;
 }
 
 // lit_typed_join is joined for a typed value ty of a join, so that a literal
