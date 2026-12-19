@@ -46135,7 +46135,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       let payloads: ast.Expr[] = [];
       for k in 0..c.args.len() {
         let slot = ctor_payload_slot(s, u.name, ctor_variant_name(c), k);
-        payloads = payloads.append(if (slot >= 0 && slot < u.args.len()) { stamped_at_dest(c.args[k], u.args[slot], s) } else { c.args[k] });
+        payloads = payloads.append(if (slot >= 0 && slot < u.args.len()) { stamped_payload(c.args[k], u.args[slot], s) } else { c.args[k] });
       }
       return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
     }
@@ -46350,6 +46350,16 @@ function stamped_args(c: ast.ExprCall, args: ast.Expr[], s: Scope): ast.Expr[] {
     out = out.append(stamped_at_dest(args[i], dests[i], s));
   }
   return out;
+}
+
+// stamped_payload is the payload e of a variant at the type dest of its slot.
+// A number literal there takes a typed slot, as the `3` of `Ok(3)` in a read
+// `[Ok(3), Err(1 as u8)][0]` that a `Result[i64, u8]` destination settles.
+function stamped_payload(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
+  if (settled_number(dest) && (int_literal_tree(e) || float_literal_tree(e))) {
+    return settle_at(e, dest, s);
+  }
+  return stamped_at_dest(e, dest, s);
 }
 
 // stamped_fields are the field values of a struct literal, each stamped at
