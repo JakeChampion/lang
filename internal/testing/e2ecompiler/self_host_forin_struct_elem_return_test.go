@@ -5,7 +5,8 @@ import (
 )
 
 const forinStructElemDecl = `struct S { name: string, fields: string[] }
-function mkstr(p: string): string { return p + "-long-enough-to-heap-allocate"; }
+@noinline function rt(s: string): string { return s; }
+function mkstr(p: string): string { return rt(p) + "-long-enough-to-heap-allocate"; }
 function mks(i: i32): S[] {
     return [S{ name: mkstr("a"), fields: [mkstr("f")] }, S{ name: mkstr("bb"), fields: [] }];
 }

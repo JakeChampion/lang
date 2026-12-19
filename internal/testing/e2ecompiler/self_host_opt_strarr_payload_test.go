@@ -52,11 +52,12 @@ func TestSelfHostOptStrArrPayloadX86_64(t *testing.T) {
 	}
 
 	t.Run("option_string_array", func(t *testing.T) {
-		balanced(t, "osa_option", `function main(): i32 {
+		balanced(t, "osa_option", `@noinline function rt(s: string): string { return s; }
+function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 400) {
-        let o: Option[string[]] = Some(["a" + "b", "c"]);
+        let o: Option[string[]] = Some([rt("a") + "b", "c"]);
         match (o) { Some(xs) => { acc = (acc + xs.len()) % 251; }, None => {} }
         i = i + 1;
     }
@@ -65,11 +66,12 @@ func TestSelfHostOptStrArrPayloadX86_64(t *testing.T) {
 	})
 
 	t.Run("result_ok_string_array", func(t *testing.T) {
-		balanced(t, "osa_result", `function main(): i32 {
+		balanced(t, "osa_result", `@noinline function rt(s: string): string { return s; }
+function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 400) {
-        let o: Result[string[], string] = Ok(["a" + "b", "c"]);
+        let o: Result[string[], string] = Ok([rt("a") + "b", "c"]);
         match (o) { Ok(xs) => { acc = (acc + xs.len()) % 251; }, Err(e) => { acc = acc + e.len(); } }
         i = i + 1;
     }
@@ -124,11 +126,12 @@ func TestSelfHostOptStrArrPayloadX86_64(t *testing.T) {
 	})
 
 	t.Run("aliased_payload_refused", func(t *testing.T) {
-		allocs, frees, live := countsRC(t, "osa_alias", `function main(): i32 {
+		allocs, frees, live := countsRC(t, "osa_alias", `@noinline function rt(s: string): string { return s; }
+function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 200) {
-        let xs: string[] = ["a" + "b", "c"];
+        let xs: string[] = [rt("a") + "b", "c"];
         let o: Option[string[]] = Some(xs);
         match (o) { Some(ys) => { acc = (acc + ys.len()) % 251; }, None => {} }
         acc = (acc + xs[0].len()) % 251;
@@ -143,12 +146,13 @@ func TestSelfHostOptStrArrPayloadX86_64(t *testing.T) {
 	})
 
 	t.Run("escaping_arm_binding_refused", func(t *testing.T) {
-		allocs, frees, live := countsRC(t, "osa_escape", `function main(): i32 {
+		allocs, frees, live := countsRC(t, "osa_escape", `@noinline function rt(s: string): string { return s; }
+function main(): i32 {
     let acc: i32 = 0;
     let held: string[] = [];
     let i: i32 = 0;
     while (i < 200) {
-        let o: Option[string[]] = Some(["a" + "b", "c"]);
+        let o: Option[string[]] = Some([rt("a") + "b", "c"]);
         match (o) { Some(ys) => { held = ys; }, None => {} }
         acc = (acc + held.len()) % 251;
         i = i + 1;

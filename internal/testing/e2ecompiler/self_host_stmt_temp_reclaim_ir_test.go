@@ -49,9 +49,10 @@ function probe(): i32 {
 }
 
 func stmtTempStrConcatBumpSrc(n string) string {
-	return `function probe(): i32 {
-    let a: string = "hello";
-    let b: string = "world";
+	return `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let a: string = rt("hello");
+    let b: string = rt("world");
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { a + b; i = i + 1; }
@@ -91,8 +92,9 @@ function probe(): i32 {
 }
 
 func stmtTempLenReceiverBumpSrc(n string) string {
-	return `function probe(): i32 {
-    let s1: string = "ab";
+	return `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let s1: string = rt("ab");
     let s2: string = "cd";
     let acc: i32 = 0;
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -115,8 +117,9 @@ function probe(): i32 {
 }
 
 func stmtTempFreshStrArrBumpSrc(n string) string {
-	return `function probe(): i32 {
-    let p: string = "x";
+	return `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let p: string = rt("x");
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { [p + "a", p + "b"]; i = i + 1; }
@@ -149,8 +152,9 @@ function probe(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempStrConcatDetectorSrc = `function probe(): i32 {
-    let a: string = "hello"; let b: string = "world";
+const stmtTempStrConcatDetectorSrc = `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let a: string = rt("hello"); let b: string = rt("world");
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         a + b;
@@ -189,8 +193,9 @@ function probe(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempLenReceiverDetectorSrc = `function probe(): i32 {
-    let s1: string = "ab" + "c";
+const stmtTempLenReceiverDetectorSrc = `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let s1: string = rt("ab") + "c";
     let s2: string = "de";
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
@@ -229,8 +234,9 @@ function probe(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempFreshStrArrDetectorSrc = `function probe(): i32 {
-    let p: string = "x";
+const stmtTempFreshStrArrDetectorSrc = `@noinline function rt(s: string): string { return s; }
+function probe(): i32 {
+    let p: string = rt("x");
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         [p + "a", p + "b"];
