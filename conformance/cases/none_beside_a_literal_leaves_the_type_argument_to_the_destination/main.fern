@@ -1,0 +1,21 @@
+// `None` pins no type argument. The destination settles the literal beside
+// it, so each call takes the type of its destination.
+function h[M](x: Option[M], y: M): M {
+  return y;
+}
+
+function hh[M](x: Option[M][], y: M): M {
+  return y;
+}
+
+function main(): i32 {
+  let q: u8 = h(None, 200);
+  let r: u8 = hh([None], 100);
+  let t: f32 = h(None, 2);
+  let u: f32 = hh([None, None], 3);
+  print(q);
+  print(r);
+  print(t);
+  print(u);
+  return 0;
+}

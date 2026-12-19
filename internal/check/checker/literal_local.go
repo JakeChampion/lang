@@ -1890,6 +1890,13 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 		visit(e, nil)
 		return
 	}
+	if construction, ok := c.info.EnumConstructions[e]; ok {
+		// A unit variant, such as `None`, has no part.
+		if call, ok := e.(*ast.Call); ok {
+			c.walkLitPayloadParts(call, construction, path, visit)
+		}
+		return
+	}
 	switch x := e.(type) {
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {
@@ -1926,10 +1933,6 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			return
 		}
 	case *ast.Call:
-		if construction, ok := c.info.EnumConstructions[x]; ok {
-			c.walkLitPayloadParts(x, construction, path, visit)
-			return
-		}
 		if step := c.litArraySteps[x]; step.recv != nil {
 			c.walkLitInitParts(step.recv, path, visit)
 			c.walkLitInitParts(step.arg, path[1:], visit)

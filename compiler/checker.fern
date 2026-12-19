@@ -54621,7 +54621,8 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
       found = true;
     } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
       found = true;
-    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s)) {
+      // A part that pins no type, such as `None`, leaves tp open for any type.
       return false;
     }
   }
