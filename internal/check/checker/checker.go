@@ -18466,6 +18466,13 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 			continue
 		}
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
+			if w, binders := c.widenCompositeTypeArg(call, fn, tp, call.TypeArgs[i]); w != nil {
+				call.TypeArgs[i] = w
+				for _, j := range binders {
+					composite[j] = true
+				}
+				changed = true
+			}
 			continue
 		}
 		var bound []ast.Expr
@@ -18515,6 +18522,31 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
 	}
 	return c.resolveProj(substituteType(fn.ReturnType, sub))
+}
+
+// widenCompositeTypeArg widens each open number part of the composite type
+// argument t of tp that a wide literal binds, such as the first part of T in
+// `first([(5000000000, 6)])`. It also gives the arguments that bind tp.
+func (c *checker) widenCompositeTypeArg(call *ast.Call, fn *ast.FuncDecl, tp string, t ast.Type) (ast.Type, []int) {
+	var exprs []ast.Expr
+	var binders []int
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		parts, ok := c.paramBoundParts(p.Type, call.Args[j], tp)
+		if !ok {
+			return nil, nil
+		}
+		if len(parts) > 0 {
+			exprs = append(exprs, parts...)
+			binders = append(binders, j)
+		}
+	}
+	if w := c.widenCompositeByLiterals(t, exprs...); w != nil {
+		return w, binders
+	}
+	return nil, nil
 }
 
 // widenBareGenericArgs widens a generic value that is a bare tp argument of
