@@ -63,14 +63,16 @@ func TestSelfHostWasmLeakcheck(t *testing.T) {
 	}{
 		{
 			name: "clean_string_churn",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 { let t: string = w("ab"); return t.len() + i; }
 function main(): i32 { let x: i32 = 0; let r: i32 = 0; while (r < 100) { x = x + round(r); r = r + 1; } return x % 83; }`,
 			want: 21, verdict: "balanced",
 		},
 		{
 			name: "alias_reassign_balanced",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 { let t: string = w("ab"); let v: string = t; v = w("cd"); return v.len() + i; }
 function main(): i32 { let x: i32 = 0; let r: i32 = 0; while (r < 100) { x = x + round(r); r = r + 1; } return x % 83; }`,
 			want: 21, verdict: "balanced",

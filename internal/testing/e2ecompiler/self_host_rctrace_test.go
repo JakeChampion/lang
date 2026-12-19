@@ -12,7 +12,8 @@ import (
 	"testing"
 )
 
-const hevBalancedSrc = `function sum(xs: i32[]): i32 {
+const hevBalancedSrc = `@noinline function rt(s: string): string { return s; }
+function sum(xs: i32[]): i32 {
     let t: i32 = 0;
     let i: i32 = 0;
     while (i < xs.len()) { t = t + xs[i]; i = i + 1; }
@@ -21,7 +22,7 @@ const hevBalancedSrc = `function sum(xs: i32[]): i32 {
 
 function main(): i32 {
     let a: i32 = sum([1, 2].append(3));
-    let s: string = "ab" + "cd";
+    let s: string = rt("ab") + "cd";
     return a + s.len();
 }`
 

@@ -47,9 +47,10 @@ function main(): i32 {
     return x % 83;
 }`
 
-const cbsOptStrConcatCallSrc = `function mk(i: i32): Option[string] {
+const cbsOptStrConcatCallSrc = `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Option[string] {
     if (i < 0) { return None; }
-    return Some("ab" + "cd");
+    return Some(rt("ab") + "cd");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
