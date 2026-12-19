@@ -67,11 +67,11 @@ x86_64/http_hello.text	18546
 x86_64/http_hello.ir	20696352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
-x86_64/map_int.text	8695
+x86_64/map_int.text	8840
 x86_64/map_int.ir	22056211
-x86_64/map_probe_chain.text	8699
+x86_64/map_probe_chain.text	8848
 x86_64/map_probe_chain.ir	219573097
-x86_64/map_string.text	9594
+x86_64/map_string.text	9734
 x86_64/map_string.ir	42264990	2
 x86_64/ordmap_insert.text	6510
 x86_64/ordmap_insert.ir	64197660
@@ -146,11 +146,11 @@ aarch64/http_hello.text	19719
 aarch64/http_hello.ir	22460520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
-aarch64/map_int.text	8459
+aarch64/map_int.text	8666
 aarch64/map_int.ir	19924629
-aarch64/map_probe_chain.text	8470
+aarch64/map_probe_chain.text	8677
 aarch64/map_probe_chain.ir	188953260
-aarch64/map_string.text	9486
+aarch64/map_string.text	9692
 aarch64/map_string.ir	40486408	2
 aarch64/ordmap_insert.text	6894
 aarch64/ordmap_insert.ir	78818651
