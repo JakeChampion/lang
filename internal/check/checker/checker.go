@@ -14418,15 +14418,18 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = own
 			return ast.ArrayType{Elem: own}
 		}
+		joinT := elemT
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
-			// The elements join as branches do: a tuple or an enum local is
-			// read again with the float parts of the join.
-			if id, ok := el.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+			// Tuple and enum elements join as branches do: an integer literal
+			// local in them, or a part of one, reads as a float of the join.
+			switch elemT.(type) {
+			case ast.TupleType, ast.EnumType:
+				c.branchJoin = joinT
 				c.settleArm(el, elemT)
 				continue
 			}
@@ -17135,20 +17138,49 @@ func (c *checker) settleCompositeArm(e, arm ast.Expr, hint ast.Type) {
 	}
 }
 
-// readsIntArrayMadeFloat reports whether arm yields an integer literal local
-// with an integer part inside an array that join makes a float. A branch can
+// readsIntArrayMadeFloat reports whether arm yields an integer literal local,
+// or a part of one, with an integer part inside an array that join makes a
+// float. The local can be an element of an array literal that arm yields. A branch can
 // rebuild a tuple, but a stored array keeps its element type.
 func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
 	for _, leaf := range valueLeaves(arm) {
-		id, ok := leaf.(*ast.Ident)
-		if !ok || c.litCompositeReads[id] == nil {
+		if c.leafIntArrayMadeFloat(leaf, join, false) {
+			return true
+		}
+	}
+	return false
+}
+
+// leafIntArrayMadeFloat is readsIntArrayMadeFloat for one value leaf. An
+// element of an array literal leaf is inside an array, as inArray marks.
+func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bool) bool {
+	if al, ok := leaf.(*ast.ArrayLit); ok {
+		ja, ok := join.(ast.ArrayType)
+		if !ok {
+			return false
+		}
+		for _, el := range al.Elems {
+			for _, part := range valueLeaves(el) {
+				if c.leafIntArrayMadeFloat(part, ja.Elem, true) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	id, base := c.litPlacePath(leaf)
+	if id == nil || c.litCompositeReads[id] == nil {
+		return false
+	}
+	decl := c.litCompositeReads[id]
+	read := typeAt(decl.Type, base)
+	for _, ll := range c.litNestedOf[decl] {
+		if len(ll.path) <= len(base) || !slices.Equal(ll.path[:len(base)], base) {
 			continue
 		}
-		decl := c.litCompositeReads[id]
-		for _, ll := range c.litNestedOf[decl] {
-			if !ll.float && pathCrossesArray(decl.Type, ll.path) && isFloat(typeAt(join, ll.path)) {
-				return true
-			}
+		rel := ll.path[len(base):]
+		if !ll.float && (inArray || pathCrossesArray(read, rel)) && isFloat(typeAt(join, rel)) {
+			return true
 		}
 	}
 	return false
@@ -17276,11 +17308,19 @@ func (c *checker) armTypeAfterKeep(arm ast.Expr, t ast.Type) ast.Type {
 	return t
 }
 
-// armOwnType is the declared type of the literal local that arm yields.
+// armOwnType is the declared type of the literal local, or of the part of
+// one, that arm yields. An array literal of such locals has the array type.
 func (c *checker) armOwnType(arm ast.Expr) ast.Type {
 	for _, leaf := range valueLeaves(arm) {
-		if id, ok := leaf.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
-			return c.litCompositeReads[id].Type
+		if id, base := c.litPlacePath(leaf); id != nil && c.litCompositeReads[id] != nil {
+			return typeAt(c.litCompositeReads[id].Type, base)
+		}
+		if al, ok := leaf.(*ast.ArrayLit); ok {
+			for _, el := range al.Elems {
+				if own := c.armOwnType(el); own != nil {
+					return ast.ArrayType{Elem: own}
+				}
+			}
 		}
 	}
 	return nil

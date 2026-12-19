@@ -1,0 +1,84 @@
+// The self-checks of the check of formatted output. Each check is a std/test
+// case. A failed case names the pair of sources that gave the wrong result.
+
+import "../fmtcheck";
+import "../util";
+import "std/string";
+import "std/test";
+
+struct Case { name: string, src: string, out: string, want: string }
+
+function main(): i32 {
+  let r = test.new("fmtcheck");
+  r = r.it("accepts what the formatter can change", check_accepts);
+  r = r.it("refuses a formatter fault", check_refuses);
+  r = r.it("counts lines from an offset", check_shifted);
+  return r.finish();
+}
+
+function check_accepts(): test.TestOutcome {
+  let cases: Case[] = [
+    Case { name: "layout", src: "function f(): i32 { return 1; }\n", out: "function f(): i32 {\n  return 1;\n}\n", want: "" },
+    Case { name: "trailing comma", src: "function f(): i32[] { return [1, 2,]; }\n", out: "function f(): i32[] { return [1, 2]; }\n", want: "" },
+    Case { name: "redundant parentheses", src: "function f(a: i32): i32 { return (a + 1); }\n", out: "function f(a: i32): i32 { return a + 1; }\n", want: "" },
+    Case { name: "lambda with one return", src: "function f(): i32 { let g = (x: i32) => { return x; }; return g(1); }\n", out: "function f(): i32 { let g = (x: i32) => x; return g(1); }\n", want: "" },
+    Case { name: "match arm in a block", src: "function f(a: i32): void { match (a) { 1 => print(a), _ => print(0) } }\n", out: "function f(a: i32): void {\n  match (a) {\n    1 => {\n      print(a);\n    },\n    _ => {\n      print(0);\n    }\n  }\n}\n", want: "" },
+    Case { name: "boolean alias", src: "function f(a: bool): boolean { return a; }\n", out: "function f(a: boolean): boolean { return a; }\n", want: "" },
+    Case { name: "field shorthand", src: "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x: x } = p; return x; }\n", out: "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x } = p; return x; }\n", want: "" },
+    Case { name: "comment after a block of one line", src: "function f(a: i32): i32 {\n  while (a > 9) { a = a - 1; } // shrink\n  return a;\n}\n", out: "function f(a: i32): i32 {\n  while (a > 9) { // shrink\n    a = a - 1;\n  }\n  return a;\n}\n", want: "" },
+    Case { name: "comment after a block goes to its own line", src: "function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  } // end if\n  return a;\n}\n", out: "function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  }\n  // end if\n  return a;\n}\n", want: "" },
+    Case { name: "pipe to a call with no arguments", src: "function inc(x: i32): i32 { return x + 1; }\nfunction f(): i32 { return 1 |> inc(); }\n", out: "function inc(x: i32): i32 { return x + 1; }\nfunction f(): i32 { return 1 |> inc; }\n", want: "" },
+    Case { name: "comment between the modifiers of a declaration", src: "// doc\n@inline\n// why\npub\n// how\nunsafe function f(): i32 { unsafe { return 1; } }\n", out: "// doc\n// why\n// how\n@inline\npub unsafe function f(): i32 {\n  unsafe {\n    return 1;\n  }\n}\n", want: "" },
+    Case { name: "comment stays", src: "// top\nfunction f(): i32 { return 1; } // end\n", out: "// top\nfunction f(): i32 {\n  return 1;\n} // end\n", want: "" },
+    Case { name: "generated names", src: "function f(p: (i32, i32)): i32 {\n\n  let (a, _) = p; let (_, b) = p; return a + b; }\n", out: "function f(p: (i32, i32)): i32 {\n  let (a, _) = p;\n  let (_, b) = p;\n  return a + b;\n}\n", want: "" },
+  ];
+  for c in cases {
+    let d = fmtcheck.difference(c.src, c.out);
+    if (d.found()) {
+      return test.fail(c.name + ": " + d.text());
+    }
+  }
+  return test.pass();
+}
+
+function check_refuses(): test.TestOutcome {
+  let cases: Case[] = [
+    Case { name: "a comment is lost", src: "// keep\nfunction f(): i32 { return 1; }\n", out: "function f(): i32 { return 1; }\n", want: "line 1: the output loses the comment `// keep` (line 1 of the output)" },
+    Case { name: "all comments are lost", src: "function f(): i32 {\n  // a\n  return 1; // b\n}\n", out: "function f(): i32 {\n  return 1;\n}\n", want: "line 2: the output loses the comment `// a`" },
+    Case { name: "a comment moves to a different statement", src: "function f(): i32 {\n  // first\n  let a = 1;\n  let b = 2;\n  return a + b;\n}\n", out: "function f(): i32 {\n  let a = 1;\n  // first\n  let b = 2;\n  return a + b;\n}\n", want: "line 2: the output loses the comment `// first`" },
+    Case { name: "a comment moves to a different branch", src: "function f(a: i32): i32 {\n  if (a > 0) {\n    // positive\n    return 1;\n  } else {\n    return 2;\n  }\n}\n", out: "function f(a: i32): i32 {\n  if (a > 0) {\n    return 1;\n  } else {\n    // positive\n    return 2;\n  }\n}\n", want: "line 3: the output loses the comment `// positive`" },
+    Case { name: "a comment moves before a word that is not a modifier", src: "function f(): i32 {\n  let\n  // note\n  a = 1;\n  return a;\n}\n", out: "function f(): i32 {\n  // note\n  let a = 1;\n  return a;\n}\n", want: "the comment `// note`" },
+    Case { name: "a comment moves across a brace", src: "function f(): i32 {\n  return 1;\n  // last\n}\n", out: "function f(): i32 {\n  return 1;\n}\n// last\n", want: "the output moves the comment `// last` across a brace" },
+    Case { name: "a comment moves to the end of a line of code", src: "function f(): i32 {\n  let a = 1;\n  // two\n  return a;\n}\n", out: "function f(): i32 {\n  let a = 1; // two\n  return a;\n}\n", want: "the output moves the comment `// two` to the end of a line of code" },
+    Case { name: "a comment moves into a block", src: "function f(a: i32): i32 {\n  while (a > 9) { a = a - 1; }\n  // done\n  return a;\n}\n", out: "function f(a: i32): i32 {\n  while (a > 9) { // done\n    a = a - 1;\n  }\n  return a;\n}\n", want: "line 2: the output adds the comment `// done`" },
+    Case { name: "unsafe is lost", src: "function f(p: usize): u8 { return unsafe { load_u8(p) }; }\n", out: "function f(p: usize): u8 { return { load_u8(p) }; }\n", want: "the input has `unsafe` where the output has `load_u8`" },
+    Case { name: "own is lost", src: "function f(own a: i32[]): i32[] { return a; }\n", out: "function f(a: i32[]): i32[] { return a; }\n", want: "the input has `own` where the output has `a`" },
+    Case { name: "a declaration is lost", src: "function f(): i32 { return 1; }\nfunction g(): i32 { return 2; }\n", out: "function f(): i32 { return 1; }\n", want: "line 2: the output loses `function`" },
+    Case { name: "the output is empty", src: "function f(): i32 { return 1; }\n", out: "", want: "line 1: the output loses `function`" },
+    Case { name: "a literal changes", src: "function f(): i32 { return 10; }\n", out: "function f(): i32 { return 1; }\n", want: "the input has `10` where the output has `1`" },
+    Case { name: "parentheses that change the tree", src: "function f(a: i32): i32 { return (a + 1) * 2; }\n", out: "function f(a: i32): i32 { return a + 1 * 2; }\n", want: "the syntax tree has `binary *` in the input where it has `binary +` in the output" },
+    Case { name: "a return that changes the tree", src: "function f(a: i32): i32 {\n  if (a > 0) { g(a); }\n  return 0;\n}\nfunction g(a: i32): i32 { return a; }\n", out: "function f(a: i32): i32 {\n  if (a > 0) { return g(a); }\n  return 0;\n}\nfunction g(a: i32): i32 { return a; }\n", want: "line 2: the syntax tree has `expression ` in the input where it has `return` in the output" },
+    Case { name: "the output does not lex", src: "function f(): string { return \"a\"; }\n", out: "function f(): string { return \"a; }\n", want: "the output has text that is not a token" },
+  ];
+  for c in cases {
+    let d = fmtcheck.difference(c.src, c.out);
+    if (!d.found()) {
+      return test.fail(c.name + ": the check accepted the output");
+    }
+    if (util.index_of_sub(d.text(), c.want) < 0) {
+      return test.fail(c.name + ": the check reported " + d.text() + ", want a report with " + c.want);
+    }
+  }
+  return test.pass();
+}
+
+function check_shifted(): test.TestOutcome {
+  let d = fmtcheck.difference("// keep\nfunction f(): i32 { return 1; }\n", "function f(): i32 { return 1; }\n").shifted(10, 20);
+  if (d.line != 11 || d.out_line != 21) {
+    return test.fail("a shifted difference is at " + d.text());
+  }
+  if (fmtcheck.same().shifted(10, 20).found()) {
+    return test.fail("a shift made a difference of no difference");
+  }
+  return test.pass();
+}

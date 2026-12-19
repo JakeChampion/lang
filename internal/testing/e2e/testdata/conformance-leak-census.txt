@@ -55,6 +55,7 @@ a_destination_gives_the_type_argument_of_a_variant_constructor 0
 a_destination_gives_an_inner_generic_call_its_type_argument 0
 a_destination_settles_an_open_call_in_a_tuple_argument 0
 a_destination_settles_a_constructor_in_a_composite_argument 0
+a_join_reads_a_part_of_a_local_as_a_float 0
 a_literal_beside_an_open_call_binds_its_type_parameter 0
 a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0

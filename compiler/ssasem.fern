@@ -1083,6 +1083,11 @@ pub function is_bool(t: typeinfo.Type): boolean {
   return false;
 }
 
+// A u8 or a boolean, which an array holds in one byte.
+pub function is_byte_elem(t: typeinfo.Type): boolean {
+  return is_u8(t) || is_bool(t);
+}
+
 pub function is_string(t: typeinfo.Type): boolean {
   if let typeinfo.TypeString(s) = t {
     return s.tag == 0;
@@ -6509,7 +6514,7 @@ pub function elem_shift(t: typeinfo.Type): i32 {
     if (a.view) {
       return -1;
     }
-    if (is_u8(a.elem)) {
+    if (is_byte_elem(a.elem)) {
       return 0;
     }
     if (is_u16(a.elem) || is_i16(a.elem)) {
@@ -6849,6 +6854,9 @@ pub function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
 
 pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
   let base = update_base(ins);
+  if (!swaps_any(swap, ins.args) && !swaps_one(swap, base)) {
+    return ins;
+  }
   if (base >= 0) {
     return ssa.SInst { ...ins, args: swapped_all(swap, ins.args), imm: swapped(swap, base) + 1 };
   }

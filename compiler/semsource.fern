@@ -16,7 +16,6 @@ import "./semrecords";
 import "./ssa";
 import "./ssabounds";
 import "./ssaquotient";
-import "./ssabytes";
 import "./ssasem";
 import "./ssadeps";
 import "./ssaunits";
@@ -9133,7 +9132,7 @@ function intrinsic_contracts(): ssasem.Contract[] {
   for c in lane_contracts() {
     out = out.append(c);
   }
-  for c in word_load_contracts() {
+  for c in ssabounds.word_load_contracts() {
     out = out.append(c);
   }
   return out;
@@ -9212,39 +9211,8 @@ function direct_c_imports(mod: parser.Module): util.NameIndex {
 // The rewrites that a proof of an index range permits: one check for a group
 // of accesses, and one word for the bytes of a word.
 function range_rewrites(f: ssasem.Func): ssasem.Func {
-  let swaps = [ssabytes.swap_name(4), ssabytes.swap_name(8)];
-  f = ssabounds.word_loads(ssabounds.grouped_accesses(ssabounds.proven_indices(f)), word_load_contracts(), [ssabytes.word_name(2), ssabytes.word_name(4), ssabytes.word_name(8)], swaps);
-  f = ssabounds.word_stores(f, word_store_contracts(), swaps);
+  f = ssabounds.word_stores(ssabounds.word_loads(ssabounds.grouped_accesses(ssabounds.proven_indices(f))));
   return ssabounds.nonneg_quotients(f);
-}
-
-function word_load_contracts(): ssasem.Contract[] {
-  let v = ssaunits.value_mode();
-  let b = ssaunits.borrow_mode();
-  let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
-  return [
-    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__raw_data", params: [typeinfo.t_string()], modes: [b], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__load_u16", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__load_i32", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "__load_i64", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: ssabytes.word_name(2), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: ssabytes.word_name(4), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: ssabytes.word_name(8), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
-  ];
-}
-
-function word_store_contracts(): ssasem.Contract[] {
-  let v = ssaunits.value_mode();
-  return [
-    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssaunits.borrow_mode()], result: typeinfo.t_usize() },
-    ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
-    ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
-  ];
 }
 
 function raw_floor_contracts(): ssasem.Contract[] {

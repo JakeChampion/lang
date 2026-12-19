@@ -1,0 +1,807 @@
+// The check of formatted output. The output must keep the tokens and the
+// comments of its input in the same order, and the same syntax tree.
+// docs/FMT-CHECK.md has the list of what can differ.
+
+import "./ast";
+import "./astwalk";
+import "./lexer";
+import "./parser";
+import "./util";
+import "std/string";
+
+// The first place where the output does not keep the program of the input.
+// A line of 0 says that the two are the same.
+pub struct Difference { line: i32, out_line: i32, msg: string }
+
+pub function same(): Difference {
+  return Difference { line: 0, out_line: 0, msg: "" };
+}
+
+pub function (d: Difference) found(): boolean {
+  return d.line > 0;
+}
+
+pub function (d: Difference) shifted(lines: i32, out_lines: i32): Difference {
+  if (!d.found()) {
+    return d;
+  }
+  return Difference { line: max_of(d.line + lines, 1), out_line: max_of(d.out_line + out_lines, 1), msg: d.msg };
+}
+
+pub function (d: Difference) text(): string {
+  return "line " + util.i32_to_string(d.line) + ": " + d.msg + " (line " + util.i32_to_string(d.out_line) + " of the output)";
+}
+
+function max_of(a: i32, b: i32): i32 {
+  if (a > b) {
+    return a;
+  }
+  return b;
+}
+
+function min_of(a: i32, b: i32): i32 {
+  if (a < b) {
+    return a;
+  }
+  return b;
+}
+
+function differs(line: i32, out_line: i32, msg: string): Difference {
+  return Difference { line: max_of(line, 1), out_line: max_of(out_line, 1), msg: msg };
+}
+
+// A content token must be in the output, in the same order.
+const CONTENT: i32 = 0;
+
+// The formatter can add or remove a separator. The comparison of the two
+// syntax trees decides if that kept the program.
+const SEPARATOR: i32 = 1;
+
+const BRACE: i32 = 2;
+
+const COMMENT: i32 = 3;
+
+const FAULT: i32 = 4;
+
+struct Item { line: i32, key: string, show: string, class: i32, trailing: boolean }
+
+pub function difference(src: string, out: string): Difference {
+  let a = lexer.tokenize_full(src);
+  let b = lexer.tokenize_full(out);
+  let out_items = items(b);
+  let d = item_difference(to_block_heads(before_modifiers(items(a), out_items), out_items), out_items);
+  if (d.found()) {
+    return d;
+  }
+  return entry_difference(shape(parser.parse_module_verbatim(a.tokens)), shape(parser.parse_module_verbatim(b.tokens)));
+}
+
+function quoted(text: string): string {
+  return "`" + text + "`";
+}
+
+function word_item(name: string, line: i32): Item {
+  let class = CONTENT;
+  let key = name;
+  if (name == "return" || name == "void") {
+    class = SEPARATOR;
+  } else if (name == "bool") {
+    key = "boolean";
+  }
+  return Item { line: line, key: "w" + key, show: quoted(name), class: class, trailing: false };
+}
+
+function punct_item(text: string, line: i32): Item {
+  let class = CONTENT;
+  if (text == "," || text == ";" || text == "(" || text == ")") {
+    class = SEPARATOR;
+  } else if (text == "{" || text == "}") {
+    class = BRACE;
+  }
+  return Item { line: line, key: "p" + text, show: quoted(text), class: class, trailing: false };
+}
+
+// The expression of an f-string hole is source text. The formatter prints
+// it again, so only its content tokens are compared.
+function fstring_key(parts: lexer.FStringPart[]): string {
+  let out: string[] = ["f"];
+  for part in parts {
+    if (part.is_expr) {
+      out = out.append("{");
+      for it in items(lexer.tokenize_full(part.expr)) {
+        if (it.class == CONTENT || it.class == FAULT) {
+          out = out.append(it.key);
+          out = out.append(" ");
+        }
+      }
+      out = out.append("}");
+    } else {
+      out = out.append(util.i32_to_string(part.lit.len()));
+      out = out.append(":");
+      out = out.append(part.lit);
+    }
+  }
+  return util.str_join_chunks(out);
+}
+
+function token_item(t: lexer.Token): Item {
+  match (t) {
+    lexer.TokIdent(x) => {
+      return word_item(x.name, x.line);
+    },
+    lexer.TokKeyword(x) => {
+      return word_item(x.name, x.line);
+    },
+    lexer.TokPunct(x) => {
+      return punct_item(x.text, x.line);
+    },
+    lexer.TokNumber(x) => {
+      let shown = x.text;
+      if (x.raw.len() > 0) {
+        shown = x.raw;
+      }
+      return Item { line: x.line, key: "n" + x.text + " " + x.suffix(), show: quoted(shown + x.suffix()), class: CONTENT, trailing: false };
+    },
+    lexer.TokString(x) => {
+      return Item { line: x.line, key: "s" + x.value, show: "the string " + util.quoted(x.value), class: CONTENT, trailing: false };
+    },
+    lexer.TokFString(x) => {
+      return Item { line: x.line, key: fstring_key(x.parts), show: "an f-string", class: CONTENT, trailing: false };
+    },
+    lexer.TokError(x) => {
+      return Item { line: x.line, key: "e" + x.msg, show: "text that is not a token (" + x.msg + ")", class: FAULT, trailing: false };
+    },
+    lexer.TokEof(x) => {
+      return Item { line: x.line, key: "", show: "", class: SEPARATOR, trailing: false };
+    }
+  }
+}
+
+function before_comment(line: i32, col: i32, c: lexer.Comment): boolean {
+  return line < c.line || line == c.line && col < c.col;
+}
+
+function token_before(t: lexer.Token, c: lexer.Comment): boolean {
+  match (t) {
+    lexer.TokIdent(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokKeyword(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokPunct(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokNumber(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokString(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokFString(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokError(x) => {
+      return before_comment(x.line, x.col, c);
+    },
+    lexer.TokEof(_) => {
+      return false;
+    }
+  }
+}
+
+function comment_item(c: lexer.Comment): Item {
+  let text = c.text.trim_end();
+  return Item { line: c.line, key: "c" + text, show: "the comment " + quoted("//" + text), class: COMMENT, trailing: c.trailing };
+}
+
+function items(lx: lexer.LexResult): Item[] {
+  let out: Item[] = [];
+  let c = 0;
+  for t in lx.tokens {
+    while (c < lx.comments.len() && !token_before(t, lx.comments[c])) {
+      out = out.append(comment_item(lx.comments[c]));
+      c += 1;
+    }
+    let it = token_item(t);
+    if (it.key.len() > 0) {
+      out = out.append(it);
+    }
+  }
+  for rest in c..lx.comments.len() {
+    out = out.append(comment_item(lx.comments[rest]));
+  }
+  return without_shorthand(out);
+}
+
+// A field `x: x` of a pattern or of a literal has the short form `x`. Both
+// forms become the short one.
+function without_shorthand(xs: Item[]): Item[] {
+  let out: Item[] = [];
+  let next = 0;
+  for i in 0..xs.len() {
+    if (i < next) {
+      continue;
+    }
+    out = out.append(xs[i]);
+    next = i + 1;
+    if (i + 2 < xs.len() && xs[i].key[0] == b'w' && xs[i + 1].key == "p:" && xs[i + 2].key == xs[i].key) {
+      next = i + 3;
+    }
+  }
+  return out;
+}
+
+function is_content(it: Item): boolean {
+  return it.class == CONTENT || it.class == FAULT;
+}
+
+function content_count(it: Item): i32 {
+  if (is_content(it)) {
+    return 1;
+  }
+  return 0;
+}
+
+// content_before[k] is the count of content tokens before item k.
+function content_before(xs: Item[]): i32[] {
+  let out: i32[] = [];
+  let n = 0;
+  for it in xs {
+    out = out.append(n);
+    n += content_count(it);
+  }
+  return out;
+}
+
+// The formatter puts a comment that is between the modifiers of a
+// declaration before the first modifier. The result has each such comment
+// of a where b has it.
+function before_modifiers(a: Item[], b: Item[]): Item[] {
+  let b_before = content_before(b);
+  let out = a;
+  for k in 0..a.len() {
+    if (out[k].class != COMMENT) {
+      continue;
+    }
+    let start = modifiers_start(out, k);
+    if (start >= 0 && has_comment_at(b, b_before, out[k].key, content_before(out)[start])) {
+      out = moved_back(out, k, start);
+    }
+  }
+  return out;
+}
+
+function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): boolean {
+  for k in 0..xs.len() {
+    if (xs[k].class == COMMENT && xs[k].key == key && before[k] == at) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function is_modifier(key: string): boolean {
+  return key == "wpub" || key == "wunsafe" || key == "wfip" || key == "wfbip" || key == "wasync";
+}
+
+// The first item of the modifiers and the attributes that end just before
+// the comment at k. -1 for none.
+function modifiers_start(xs: Item[], k: i32): i32 {
+  let start = -1;
+  let j = k - 1;
+  while (j >= 0) {
+    if (xs[j].key == "p)") {
+      // The arguments of `pub(package)`, of `fbip(2)` or of an attribute.
+      j = matching_open(xs, j, "p)", "p(") - 1;
+    } else if (xs[j].class == COMMENT) {
+      j -= 1;
+    } else if (j > 0 && xs[j].key[0] == b'w' && xs[j - 1].key == "p@") {
+      start = j - 1;
+      j -= 2;
+    } else if (is_modifier(xs[j].key)) {
+      start = j;
+      j -= 1;
+    } else {
+      return start;
+    }
+  }
+  return start;
+}
+
+// The formatter puts a block of one line on some lines. A comment at the end
+// of that line then goes after the brace that opens the block. The result
+// has each such comment of a where b has it.
+function to_block_heads(a: Item[], b: Item[]): Item[] {
+  let b_before = content_before(b);
+  let head_keys: string[] = [];
+  let head_at: i32[] = [];
+  for k in 1..b.len() {
+    if (b[k].class == COMMENT && b[k - 1].key == "p{") {
+      head_keys = head_keys.append(b[k].key);
+      head_at = head_at.append(b_before[k]);
+    }
+  }
+  if (head_keys.len() == 0) {
+    return a;
+  }
+  let a_before = content_before(a);
+  let out = a;
+  for k in 0..a.len() {
+    if (out[k].class != COMMENT || !out[k].trailing) {
+      continue;
+    }
+    let open = head_of(out, k, a_before, head_keys, head_at);
+    if (open >= 0) {
+      out = moved_back(out, k, open + 1);
+    }
+  }
+  return out;
+}
+
+// The brace that opens a block that closes just before the comment at k,
+// where the output has that comment after the same brace. -1 for none.
+function head_of(xs: Item[], k: i32, before: i32[], head_keys: string[], head_at: i32[]): i32 {
+  let j = k - 1;
+  while (j >= 0 && !is_content(xs[j]) && xs[j].class != COMMENT) {
+    if (xs[j].key == "p}") {
+      let open = matching_open(xs, j, "p}", "p{");
+      if (open < 0) {
+        return -1;
+      }
+      for h in 0..head_keys.len() {
+        if (head_at[h] == before[open] && head_keys[h] == xs[k].key) {
+          return open;
+        }
+      }
+    }
+    j -= 1;
+  }
+  return -1;
+}
+
+function matching_open(xs: Item[], close_at: i32, close: string, open: string): i32 {
+  let depth = 0;
+  let j = close_at;
+  while (j >= 0) {
+    if (xs[j].key == close) {
+      depth += 1;
+    } else if (xs[j].key == open) {
+      depth -= 1;
+      if (depth == 0) {
+        return j;
+      }
+    }
+    j -= 1;
+  }
+  return -1;
+}
+
+// xs with the item at from moved back to the index to.
+function moved_back(xs: Item[], from: i32, to: i32): Item[] {
+  let out: Item[] = [];
+  for i in 0..to {
+    out = out.append(xs[i]);
+  }
+  out = out.append(xs[from]);
+  for i in to..xs.len() {
+    if (i != from) {
+      out = out.append(xs[i]);
+    }
+  }
+  return out;
+}
+
+function gap_end(xs: Item[], i: i32): i32 {
+  for k in i..xs.len() {
+    if (is_content(xs[k])) {
+      return k;
+    }
+  }
+  return xs.len();
+}
+
+function line_at(xs: Item[], i: i32): i32 {
+  if (i < xs.len()) {
+    return xs[i].line;
+  }
+  if (xs.len() == 0) {
+    return 1;
+  }
+  return xs[xs.len() - 1].line;
+}
+
+// The content tokens are compared in order, and so is the gap before each
+// one. A gap holds the separators and the comments between two content
+// tokens.
+function item_difference(a: Item[], b: Item[]): Difference {
+  let i = 0;
+  let j = 0;
+  loop {
+    let ga = gap_end(a, i);
+    let gb = gap_end(b, j);
+    let d = gap_difference(a, i, ga, b, j, gb);
+    if (d.found()) {
+      return d;
+    }
+    i = ga;
+    j = gb;
+    if (j < b.len() && b[j].class == FAULT) {
+      return differs(line_at(a, i), b[j].line, "the output has " + b[j].show);
+    }
+    if (i == a.len() && j == b.len()) {
+      return same();
+    }
+    if (i == a.len()) {
+      return differs(line_at(a, i), b[j].line, "the output adds " + b[j].show);
+    }
+    if (j == b.len()) {
+      return differs(a[i].line, line_at(b, j), "the output loses " + a[i].show);
+    }
+    if (a[i].key != b[j].key) {
+      return differs(a[i].line, b[j].line, "the input has " + a[i].show + " where the output has " + b[j].show);
+    }
+    i = ga + 1;
+    j = gb + 1;
+  }
+}
+
+function next_of(xs: Item[], i: i32, end: i32, class: i32, other: i32): i32 {
+  for k in i..end {
+    if (xs[k].class == class || xs[k].class == other) {
+      return k;
+    }
+  }
+  return end;
+}
+
+function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): Difference {
+  let i = next_of(a, a0, a1, COMMENT, COMMENT);
+  let j = next_of(b, b0, b1, COMMENT, COMMENT);
+  while (i < a1 || j < b1) {
+    if (j == b1) {
+      return differs(a[i].line, line_at(b, b0), "the output loses " + a[i].show);
+    }
+    if (i == a1) {
+      return differs(line_at(a, a0), b[j].line, "the output adds " + b[j].show);
+    }
+    if (a[i].key != b[j].key) {
+      return differs(a[i].line, b[j].line, "the input has " + a[i].show + " where the output has " + b[j].show);
+    }
+    if (b[j].trailing && !a[i].trailing) {
+      return differs(a[i].line, b[j].line, "the output moves " + a[i].show + " to the end of a line of code");
+    }
+    i = next_of(a, i + 1, a1, COMMENT, COMMENT);
+    j = next_of(b, j + 1, b1, COMMENT, COMMENT);
+  }
+  if (!same_braces(a, a0, a1, b, b0, b1)) {
+    return same();
+  }
+  // Where the formatter kept the braces of a gap, each comment must stay on
+  // its side of each brace.
+  i = next_of(a, a0, a1, COMMENT, BRACE);
+  j = next_of(b, b0, b1, COMMENT, BRACE);
+  while (i < a1 && j < b1) {
+    if (a[i].key != b[j].key) {
+      let moved = a[i];
+      if (moved.class != COMMENT) {
+        moved = b[j];
+      }
+      return differs(a[i].line, b[j].line, "the output moves " + moved.show + " across a brace");
+    }
+    i = next_of(a, i + 1, a1, COMMENT, BRACE);
+    j = next_of(b, j + 1, b1, COMMENT, BRACE);
+  }
+  return same();
+}
+
+function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): boolean {
+  let i = next_of(a, a0, a1, BRACE, BRACE);
+  let j = next_of(b, b0, b1, BRACE, BRACE);
+  while (i < a1 && j < b1) {
+    if (a[i].key != b[j].key) {
+      return false;
+    }
+    i = next_of(a, i + 1, a1, BRACE, BRACE);
+    j = next_of(b, j + 1, b1, BRACE, BRACE);
+  }
+  return i == a1 && j == b1;
+}
+
+// One node of the syntax tree: what it is, and how many children it has.
+struct Entry { line: i32, text: string }
+
+function entry_difference(a: Entry[], b: Entry[]): Difference {
+  let n = min_of(a.len(), b.len());
+  for i in 0..n {
+    if (a[i].text != b[i].text) {
+      return differs(a[i].line, b[i].line, "the syntax tree has " + quoted(a[i].text) + " in the input where it has " + quoted(b[i].text) + " in the output");
+    }
+  }
+  if (a.len() > n) {
+    return differs(a[n].line, entry_line_at(b, n), "the syntax tree of the output loses " + quoted(a[n].text));
+  }
+  if (b.len() > n) {
+    return differs(entry_line_at(a, n), b[n].line, "the syntax tree of the output adds " + quoted(b[n].text));
+  }
+  return same();
+}
+
+function entry_line_at(xs: Entry[], i: i32): i32 {
+  if (xs.len() == 0) {
+    return 1;
+  }
+  return xs[min_of(i, xs.len() - 1)].line;
+}
+
+function num(n: i32): string {
+  return util.i32_to_string(n);
+}
+
+function flag(name: string, on: boolean): string {
+  if (on) {
+    return " " + name;
+  }
+  return "";
+}
+
+// The parser names a binding that it makes after the position of its
+// source. The name without its digits is the same for the two parses.
+function unplaced(name: string): string {
+  if (!name.starts_with("__") && !name.starts_with("$")) {
+    return name;
+  }
+  let out: string[] = [];
+  let from = 0;
+  for i in 0..name.len() {
+    if (name[i] >= b'0' && name[i] <= b'9') {
+      out = out.append(slice_unchecked(name, from, i).to_owned());
+      from = i + 1;
+    }
+  }
+  out = out.append(slice_unchecked(name, from, name.len()).to_owned());
+  return util.str_join_chunks(out);
+}
+
+function words(xs: string[]): string {
+  let out: string[] = [];
+  for x in xs {
+    out = out.append(" ");
+    out = out.append(unplaced(x));
+  }
+  return util.str_join_chunks(out);
+}
+
+function shape(pf: parser.ParsedFmt): Entry[] {
+  let out: Entry[] = [];
+  let m = pf.pmod;
+  for im in m.imports {
+    out = out.append(Entry { line: im.line, text: "import " + im.path + " " + im.alias + flag("pub", im.is_reexport) + words(im.reexport_names) });
+  }
+  for s in m.structs {
+    out = out.append(Entry { line: s.line, text: "struct " + s.name + words(s.type_params) + words(s.const_params) + words(s.derives) + flag("pub", s.is_pub) + flag("package", s.is_package) + flag("opaque", s.opaque) + flag("value", s.value_type) + flag("secret", s.secret) + flag("must_consume", s.must_consume) });
+    for f in s.fields {
+      out = out.append(Entry { line: f.line, text: "field " + f.name + ": " + f.type_name });
+    }
+  }
+  for e in m.enums {
+    out = out.append(Entry { line: e.line, text: "enum " + e.name + words(e.type_params) + words(e.const_params) + " =" + words(e.variant_names) + flag("pub", e.is_pub) + flag("package", e.is_package) + flag("must_consume", e.must_consume) });
+  }
+  for r in m.resources {
+    out = out.append(Entry { line: r.line, text: "resource " + r.name + " " + r.iface + " " + r.wit });
+  }
+  for t in pf.ptraits {
+    out = out.append(Entry { line: t.line, text: "trait " + t.name + words(t.type_params) + words(t.const_params) + " :" + words(t.supertraits) + " types" + words(t.assoc_types) + flag("pub", t.is_pub) + flag("package", t.is_package) + " " + num(t.methods.len()) });
+    for f in t.methods {
+      out = func_shape(f, out);
+    }
+  }
+  for ii in pf.pimpls {
+    out = out.append(Entry { line: ii.line, text: "impl " + ii.trait_ref + " for " + ii.type_ref + words(ii.type_params) + " where" + words(ii.bounds) + " types" + words(ii.assoc_names) + " =" + words(ii.assoc_values) + " " + num(ii.methods.len()) });
+    for f in ii.methods {
+      out = func_shape(f, out);
+    }
+  }
+  for f in m.funcs {
+    out = func_shape(f, out);
+  }
+  for mark in m.marks {
+    out = out.append(Entry { line: mark.line, text: "@" + mark.attr + " " + mark.arg });
+  }
+  return out;
+}
+
+function param_shape(p: ast.ParamDecl): string {
+  return " (" + unplaced(p.name) + ": " + p.type_name + flag("own", p.own) + flag("recv", p.recv) + flag("send", p.send) + flag("default", p.has_default) + ")";
+}
+
+function params_shape(params: ast.ParamDecl[]): string {
+  let out: string[] = [];
+  for p in params {
+    out = out.append(param_shape(p));
+  }
+  return util.str_join_chunks(out);
+}
+
+function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
+  let head = "function " + f.receiver_name + ": " + f.receiver_type + flag("own", f.receiver_own) + " ." + f.name + words(f.type_params) + params_shape(f.params) + ": " + f.ret_type + flag("own", f.ret_own);
+  let marks = flag("pub", f.is_pub) + flag("package", f.is_package) + flag("const", f.is_const) + flag("async", f.async) + flag("unsafe", f.is_unsafe) + flag("fip", f.fip) + flag("fbip", f.fbip) + flag("noinline", f.no_inline) + flag("inline", f.always_inline) + flag("weak", f.import_weak) + " " + f.import_iface + " " + f.import_wit;
+  out = out.append(Entry { line: f.line, text: head + marks + " " + num(f.body.len()) });
+  for p in f.params {
+    if (p.has_default) {
+      out = expr_shape(p.default_value, out);
+    }
+  }
+  return stmts_shape(f.body, out);
+}
+
+// `x |> f()` and `x |> f` are the same call. Both become the short one.
+function short_pipe(e: ast.Expr): ast.Expr {
+  if let ast.ExprBinary(b) = e {
+    if (b.op == "|>") {
+      if let ast.ExprCall(c) = b.right {
+        if (c.args.len() == 0 && c.type_args.len() == 0) {
+          return ast.binary(b.op, b.left, c.callee, b.line, b.col, b.ty);
+        }
+      }
+    }
+  }
+  return e;
+}
+
+function stmts_shape(stmts: ast.Stmt[], own out: Entry[]): Entry[] {
+  for st in stmts {
+    out = astwalk.fold_stmt_nodes(astwalk.map_stmt(st, short_pipe), out, stmt_entry, expr_entry, astwalk.descend_all);
+  }
+  return out;
+}
+
+function expr_shape(e: ast.Expr, own out: Entry[]): Entry[] {
+  return astwalk.fold_expr_nodes(astwalk.map_expr(e, short_pipe), out, stmt_entry, expr_entry, astwalk.descend_all);
+}
+
+function destr_shape(d: ast.Destr): string {
+  let out: string[] = [" ", d.record, " @", unplaced(d.at), flag("rest", d.rest_written), flag("match", d.struct_match), words(d.fields), " ["];
+  for bind in d.binds {
+    out = out.append(" ");
+    out = out.append(unplaced(bind.name));
+    for nested in bind.nested {
+      out = out.append(destr_shape(nested));
+    }
+  }
+  out = out.append("]");
+  return util.str_join_chunks(out);
+}
+
+function pattern_shape(p: ast.Pattern): string {
+  match (p) {
+    ast.PatWildcard => {
+      return "_";
+    },
+    ast.PatLiteral(l) => {
+      return "literal" + flag("range", l.has_range) + flag("inclusive", l.range_inclusive) + " @" + unplaced(l.at_binding);
+    },
+    ast.PatVariant(v) => {
+      let out: string[] = [v.type_name, " ", unplaced(v.binding), words(v.extra_bindings), " @", unplaced(v.at_binding), " {", words(v.field_names), "}", words(v.tup_binds), flag("record", v.record_syntax), flag("rest", v.rest_written), flag("bare", v.bare_name), flag("literal", v.has_lit_cond), " ["];
+      for n in v.nested {
+        out = out.append(" ");
+        out = out.append(pattern_shape(n));
+      }
+      for n in v.tup_pats {
+        out = out.append(" ");
+        out = out.append(pattern_shape(n));
+      }
+      out = out.append("]");
+      return util.str_join_chunks(out);
+    }
+  }
+}
+
+function stmt_entry(st: ast.Stmt, own out: Entry[]): Entry[] {
+  let line = ast.stmt_line(st);
+  match (st) {
+    ast.StmtVar(v) => {
+      return out.append(Entry { line: line, text: "let " + unplaced(v.name) + ": " + v.type_name + destr_shape(v.destr) + flag("header", v.header) });
+    },
+    ast.StmtReturn(_) => {
+      return out.append(Entry { line: line, text: "return" });
+    },
+    ast.StmtExpr(e) => {
+      return out.append(Entry { line: line, text: "expression " + e.op });
+    },
+    ast.StmtIf(i) => {
+      return out.append(Entry { line: line, text: "if " + num(i.then_body.len()) + " else " + num(i.else_body.len()) + flag("chained", i.else_chained) });
+    },
+    ast.StmtWhile(w) => {
+      return out.append(Entry { line: line, text: "while " + w.label + " " + num(w.body.len()) + flag("loop", w.is_loop) });
+    },
+    ast.StmtAssign(a) => {
+      return out.append(Entry { line: line, text: "assign " + unplaced(a.target) + " " + a.op });
+    },
+    ast.StmtMatch(m) => {
+      let arms: string[] = ["match"];
+      for arm in m.arms {
+        arms = arms.append(" (" + pattern_shape(arm.pattern) + flag("if", arm.has_guard) + flag("or", arm.alt_cont) + " " + num(arm.body.len()) + ")");
+      }
+      return out.append(Entry { line: line, text: util.str_join_chunks(arms) });
+    },
+    ast.StmtFor(f) => {
+      return out.append(Entry { line: line, text: "for " + f.label + " " + unplaced(f.var_name) + destr_shape(f.destr) + " " + num(f.body.len()) });
+    },
+    ast.StmtBreak(b) => {
+      return out.append(Entry { line: line, text: "break " + b.label });
+    },
+    ast.StmtContinue(c) => {
+      return out.append(Entry { line: line, text: "continue " + c.label });
+    },
+    ast.StmtUnknown(u) => {
+      return out.append(Entry { line: line, text: "fault " + u.fault.code });
+    },
+    ast.StmtDefer(d) => {
+      return out.append(Entry { line: line, text: "defer " + num(d.on_error) });
+    }
+  }
+}
+
+function expr_entry(e: ast.Expr, own out: Entry[]): Entry[] {
+  let line = ast.expr_line(e);
+  match (e) {
+    ast.ExprNumber(n) => {
+      return out.append(Entry { line: line, text: "number " + n.text + n.suffix });
+    },
+    ast.ExprIdent(id) => {
+      return out.append(Entry { line: line, text: "name " + unplaced(id.name) });
+    },
+    ast.ExprString(s) => {
+      return out.append(Entry { line: line, text: "string " + util.quoted(s.value) });
+    },
+    ast.ExprBool(b) => {
+      return out.append(Entry { line: line, text: "boolean" + flag("true", b.value) });
+    },
+    ast.ExprBinary(b) => {
+      return out.append(Entry { line: line, text: "binary " + b.op });
+    },
+    ast.ExprUnary(u) => {
+      return out.append(Entry { line: line, text: "unary " + u.op + " " + u.cast });
+    },
+    ast.ExprCall(c) => {
+      return out.append(Entry { line: line, text: "call " + num(c.args.len()) + words(c.type_args) });
+    },
+    ast.ExprArray(a) => {
+      return out.append(Entry { line: line, text: "array " + num(a.elements.len()) });
+    },
+    ast.ExprTuple(t) => {
+      return out.append(Entry { line: line, text: "tuple " + num(t.elements.len()) });
+    },
+    ast.ExprIndex(x) => {
+      return out.append(Entry { line: line, text: "index" + flag("unchecked", x.unchecked) });
+    },
+    ast.ExprSlice(s) => {
+      return out.append(Entry { line: line, text: "slice" + flag("open_start", s.open_start) + flag("open_end", s.open_end) });
+    },
+    ast.ExprStructLit(s) => {
+      return out.append(Entry { line: line, text: "record " + s.type_name + words(s.field_names) + flag("base", s.has_base) });
+    },
+    ast.ExprFieldAccess(fa) => {
+      return out.append(Entry { line: line, text: "field ." + fa.field });
+    },
+    ast.ExprLambda(lm) => {
+      return out.append(Entry { line: line, text: "lambda" + params_shape(lm.params) + ": " + lm.ret_type + flag("own", lm.ret_own) + flag("once", lm.once) + " " + num(lm.body.len()) });
+    },
+    ast.ExprMapLit(m) => {
+      return out.append(Entry { line: line, text: "map " + num(m.keys.len()) });
+    },
+    ast.ExprFString(f) => {
+      return out.append(Entry { line: line, text: "f-string " + num(f.exprs.len()) });
+    },
+    ast.ExprUnknown(u) => {
+      return out.append(Entry { line: line, text: "fault " + u.fault.code });
+    },
+    ast.ExprZero(z) => {
+      return out.append(Entry { line: line, text: "zero " + z.type_name });
+    },
+    ast.ExprBytes(b) => {
+      return out.append(Entry { line: line, text: "bytes " + num(b.value.len()) });
+    }
+  }
+}

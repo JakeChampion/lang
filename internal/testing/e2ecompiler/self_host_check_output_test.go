@@ -74,6 +74,16 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"int-literal-tuple-local-if-joins-float-literal", body("  let a = (1, 2);\n  let b = if (true) { a } else { (2.5, 3) };\n"), ""},
 		{"int-literal-enum-local-if-joins-float-literal", body("  let a = Some(1);\n  let b = if (true) { a } else { Some(2.5) };\n"), ""},
 		{"int-literal-local-beside-typed-float", body("  let y: f64 = 1.5;\n  let x = 1;\n  let b = [x, y];\n"), "E034"},
+		{"int-literal-tuple-element-joins-float-literal", body("  let p = [(1, 2)];\n  let b = [p[0], (2.5, 3)];\n  let u: u8 = p[0].0;\n"), ""},
+		{"int-literal-tuple-element-if-joins-float-literal", body("  let p = [(1, 2)];\n  let b = if (true) { p[0] } else { (2.5, 3) };\n  let u: u8 = p[0].0;\n"), ""},
+		{"int-literal-tuple-part-match-joins-typed-float", body("  let y: f64 = 1.5;\n  let t = ((1, 2), 3);\n  let b = match (1) { 1 => t.0, _ => (y, 3) };\n  let u: u8 = t.0.0;\n"), ""},
+		{"int-literal-tuple-field-joins-typed-float", "struct Box[T] { v: T }\nfunction main(): i32 {\n  let y: f64 = 1.5;\n  let a = Box { v: (1, 2) };\n  let b = [a.v, (y, 3)];\n  let u: u8 = a.v.0;\n  return 0;\n}\n", ""},
+		{"int-literal-enum-element-joins-typed-float", body("  let y: f64 = 1.5;\n  let p = [Some(1)];\n  let b = [p[0], Some(y)];\n  let u: u8 = match (p[0]) { Some(v) => v, None => 0 };\n"), ""},
+		{"int-literal-local-in-variant-joins-typed-float", body("  let y: f64 = 1.5;\n  let x = 4;\n  let b = [Some(x), Some(y)];\n  let u: u8 = x;\n"), ""},
+		{"int-literal-local-in-tuple-if-joins-typed-float", body("  let y: f64 = 1.5;\n  let x = 4;\n  let b = if (true) { (x, 1) } else { (y, 2) };\n  let u: u8 = x;\n"), ""},
+		{"int-literal-array-element-joins-float-literal", body("  let p = [[1]];\n  let b = [p[0], [2.5]];\n"), "E034"},
+		{"int-literal-tuple-local-in-array-joins-float", body("  let t = (1, 2);\n  let b = [[t], [(2.5, 3)]];\n"), "E034"},
+		{"int-literal-tuple-local-in-array-match-joins-float", body("  let t = (1, 2);\n  let b = match (1) { 1 => [(2.5, 3)], _ => [t] };\n"), "E031"},
 		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {

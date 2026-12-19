@@ -120,7 +120,7 @@ func TestSelfHostKernelServesFromAProcessOnQemu(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
 	port := freeTCPPort(t)
-	args := []string{"-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-m", "256M",
+	args := []string{"-M", "virt,gic-version=3", "-cpu", e2eharness.Arm64BaselineCPU, "-m", "256M",
 		"-nographic", "-monitor", "none", "-kernel", kernel, "-initrd", archive,
 		"-global", "virtio-mmio.force-legacy=false",
 		"-netdev", fmt.Sprintf("user,id=n0,hostfwd=tcp:127.0.0.1:%d-10.0.2.15:80", port),
