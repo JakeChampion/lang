@@ -17747,7 +17747,7 @@ const (
 
 // numericShapeKind classifies a number literal tree with no width. An
 // operator with an integer and a float literal operand is an error (E009),
-// so it is not a literal tree. An if expression can join the two kinds.
+// so it is not a literal tree. A value if or match can join the two kinds.
 func numericShapeKind(e ast.Expr) int {
 	switch x := e.(type) {
 	case *ast.NumberLit:
@@ -17775,16 +17775,43 @@ func numericShapeKind(e ast.Expr) int {
 		if x.Then == nil || x.Else == nil {
 			return shapeNone
 		}
-		l, r := numericShapeKind(x.Then), numericShapeKind(x.Else)
-		if l == shapeNone || r == shapeNone {
-			return shapeNone
+		return branchShapeKind([]ast.Expr{x.Then, x.Else})
+	case *ast.MatchExpr:
+		bodies := make([]ast.Expr, 0, len(x.Arms))
+		for _, arm := range x.Arms {
+			if arm == nil {
+				return shapeNone
+			}
+			bodies = append(bodies, arm.Body)
 		}
-		if l != r {
-			return shapeMixed
-		}
-		return l
+		return branchShapeKind(bodies)
 	}
 	return shapeNone
+}
+
+// branchShapeKind joins the numericShapeKind of the results of the branches
+// of a value if or match. A branch block yields its tail.
+func branchShapeKind(branches []ast.Expr) int {
+	kind := shapeNone
+	for _, b := range branches {
+		for {
+			blk, ok := b.(*ast.BlockExpr)
+			if !ok || blk.Tail == nil {
+				break
+			}
+			b = blk.Tail
+		}
+		k := numericShapeKind(b)
+		switch {
+		case k == shapeNone:
+			return shapeNone
+		case kind == shapeNone:
+			kind = k
+		case k != kind:
+			kind = shapeMixed
+		}
+	}
+	return kind
 }
 
 func (c *checker) elemSettleable(have, want ast.Type) bool {

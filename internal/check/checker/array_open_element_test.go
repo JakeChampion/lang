@@ -207,6 +207,28 @@ function pair[U](): (U, U) { return pair(); }
 	}
 }
 
+// A value if or match whose results are all number literals is a literal, so
+// it does not settle an open call beside it (#20749).
+func TestAValueMatchOfLiteralsDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := "function mk[T](): T { return mk(); }\n"
+	for _, body := range []string{
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => { 1.5 }, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2 }];`,
+		`let a = [mk(), -match (1) { 1 => 1.5, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2.5 } + 1.0];`,
+		`let a = [mk(), if (true) { let z = 1; 1.5 } else { 2.5 }];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if errCodes(err) != "E040" || diagCount(err) != 1 {
+			t.Errorf("%s: want one E040, got: %v", body, err)
+		}
+	}
+	if err := checkSource(t, decls+`function main(): i32 { let a: f32[] = [match (1) { 1 => 1.5, _ => 2.5 }, 1.0]; return 0; }`); err != nil {
+		t.Errorf("a typed destination settles the match: %v", err)
+	}
+}
+
 // A value with a type error has no type, so it does not settle an open call
 // beside it. The open call keeps its E040 (#20671).
 func TestABadValueDoesNotSettleAnOpenCall(t *testing.T) {
