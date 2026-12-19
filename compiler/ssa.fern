@@ -7135,35 +7135,47 @@ function has_phi(b: SBlock): boolean {
 
 pub function refreshed_preds(f: SFunc): SBlock[] {
   let at = block_positions(f);
-  let preds: i32[][] = [];
-  let i = 0;
-  while (i < f.blocks.len()) {
-    preds = preds.append([]);
-    i += 1;
-  }
-  i = 0;
-  while (i < f.blocks.len()) {
-    for which in 0..edge_count(f.blocks[i].term) {
-      let s = position_of(at, successor_id(f.blocks[i].term, which));
-      if (s >= 0 && !has_pred(preds[s], f.blocks[i].id)) {
-        preds = preds.with(s, preds[s].append(f.blocks[i].id));
+  let n = f.blocks.len();
+  // The predecessors of block i are flat[start[i]..fill[i]], in block order.
+  let start = __alloc_i32(n + 1);
+  for i in 0..n {
+    let t = f.blocks[i].term;
+    for which in 0..edge_count(t) {
+      let s = position_of(at, successor_id(t, which));
+      if (s >= 0) {
+        start = start.with(s + 1, start[s + 1] + 1);
       }
     }
-    i += 1;
+  }
+  for i in 0..n {
+    start = start.with(i + 1, start[i + 1] + start[i]);
+  }
+  let fill = start;
+  let flat = __alloc_i32(start[n]);
+  for i in 0..n {
+    let id = f.blocks[i].id;
+    let t = f.blocks[i].term;
+    for which in 0..edge_count(t) {
+      let s = position_of(at, successor_id(t, which));
+      if (s >= 0 && !has_pred_in(flat, start[s], fill[s], id)) {
+        flat = flat.with(fill[s], id);
+        fill = fill.with(s, fill[s] + 1);
+      }
+    }
   }
   let out: SBlock[] = [];
   let copying = false;
-  for i in 0..f.blocks.len() {
+  for i in 0..n {
     let b = f.blocks[i];
     let nb = b;
     let fresh = false;
     if (has_phi(b)) {
-      if (!every_pred(b.preds, preds[i])) {
-        nb = trim_phi_edges(b, preds[i]);
+      if (!every_pred_in(b.preds, flat, start[i], fill[i])) {
+        nb = trim_phi_edges(b, pred_span(flat, start[i], fill[i]));
         fresh = true;
       }
-    } else if (!util.same_i32s(b.preds, preds[i])) {
-      nb = SBlock { ...b, preds: preds[i] };
+    } else if (!same_preds_in(b.preds, flat, start[i], fill[i])) {
+      nb = SBlock { ...b, preds: pred_span(flat, start[i], fill[i]) };
       fresh = true;
     }
     if (fresh) {
@@ -7182,13 +7194,42 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
   return out;
 }
 
-function every_pred(ps: i32[], edges: i32[]): boolean {
+function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): boolean {
+  for k in lo..hi {
+    if (flat[k] == id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
   for p in ps {
-    if (!has_pred(edges, p)) {
+    if (!has_pred_in(flat, lo, hi, p)) {
       return false;
     }
   }
   return true;
+}
+
+function same_preds_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
+  if (ps.len() != hi - lo) {
+    return false;
+  }
+  for k in 0..ps.len() {
+    if (ps[k] != flat[lo + k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function pred_span(flat: i32[], lo: i32, hi: i32): i32[] {
+  let out: i32[] = [];
+  for k in lo..hi {
+    out = out.append(flat[k]);
+  }
+  return out;
 }
 
 function trim_phi_edges(b: SBlock, edges: i32[]): SBlock {
