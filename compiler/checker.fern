@@ -57153,20 +57153,44 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
   return (types.append(ty), rst, true);
 }
 
-// typed_composite_literal is true for a tuple, a struct literal or a variant
-// construction with a typed part, such as `Err(1 as u8)`. Its typed parts
+// typed_composite_literal is true for a tuple, a struct literal, an array
+// literal or a variant construction whose parts are each a literal, a cast of
+// a literal or such a composite, such as `Err(1 as u8)`. Its typed parts
 // settle the literal parts of the other branches.
 function typed_composite_literal(e: ast.Expr, s: Scope): boolean {
+  let parts: ast.Expr[] = [];
   if let ast.ExprCall(c) = e {
-    return lit_variant_ctor(c, s);
+    if (!lit_variant_ctor(c, s)) {
+      return false;
+    }
+    parts = c.args;
+  } else if let ast.ExprStructLit(sl) = e {
+    if (sl.has_base) {
+      return false;
+    }
+    parts = sl.field_values;
+  } else if let ast.ExprTuple(t) = e {
+    parts = t.elements;
+  } else if let ast.ExprArray(a) = e {
+    parts = a.elements;
   }
-  if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base;
+  if (parts.len() == 0) {
+    return false;
   }
-  if let ast.ExprTuple(_) = e {
-    return true;
+  for p in parts {
+    if (!literal_only(p) && !cast_of_literal(p) && !typed_composite_literal(p, s)) {
+      return false;
+    }
   }
-  return lit_array_rooted(e);
+  return true;
+}
+
+// cast_of_literal is true for a cast of a number literal, such as `1 as u8`.
+function cast_of_literal(e: ast.Expr): boolean {
+  let ast.ExprUnary(u) = e else {
+    return false;
+  };
+  return u.op == ast.CAST && (int_literal_tree(u.operand) || float_literal_tree(u.operand));
 }
 
 // lit_composite_call gives the type of v, a generic call that a branch
