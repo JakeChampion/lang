@@ -9,7 +9,8 @@ func tupleStrCallElemCases() []tupleAliasParamCase {
 	return []tupleAliasParamCase{
 		{
 			name: "inline_call_string_elem",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 { let v: (i32, string) = (1, w("p")); return v.1.len(); }
 function main(): i32 {
     let t: i32 = 0; let i: i32 = 0;
@@ -21,7 +22,8 @@ function main(): i32 {
 		},
 		{
 			name: "churn_read_back",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let v: (i32, string) = (1, w("abcdefgh"));
     let churn: string = w("zzzzzzzz");
@@ -40,7 +42,8 @@ function main(): i32 {
 		},
 		{
 			name: "rebind_call_string_elem",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let v: (i32, string) = (1, w("p"));
     let j: i32 = 0;
@@ -58,7 +61,7 @@ function main(): i32 {
 		{
 			name: "aliased_producer_refused",
 			src: `@noinline function id(s: string): string { return s; }
-function w(a: string): string { return a + "!"; }
+function w(a: string): string { return id(a) + "!"; }
 function round(i: i32): i32 { let q: string = w("q"); let v: (i32, string) = (1, id(q)); return v.1.len() + q.len(); }
 function main(): i32 {
     let t: i32 = 0; let i: i32 = 0;

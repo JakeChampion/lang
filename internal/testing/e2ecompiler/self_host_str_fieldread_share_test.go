@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-const strFieldReadDecl = `struct P { f: string, n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+const strFieldReadDecl = `@noinline function rt(s: string): string { return s; }
+struct P { f: string, n: i32 }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 `
 
