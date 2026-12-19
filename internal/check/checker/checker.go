@@ -14408,12 +14408,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = at.Elem
 			return at
 		}
+		if own := c.elemsKeepIntegers(n.Elems, elemTypes, elemT); own != nil {
+			n.ElemType = own
+			return ast.ArrayType{Elem: own}
+		}
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
+			// The elements join as branches do: a tuple or an enum local is
+			// read again with the float parts of the join.
+			if id, ok := el.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+				c.settleArm(el, elemT)
+				continue
+			}
 			c.settleNumeric(el, elemT)
 		}
 		c.lanesContained(ast.ArrayType{Elem: elemT}, n.P)
@@ -17130,6 +17140,38 @@ func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
 		}
 	}
 	return false
+}
+
+// elemsKeepIntegers reports each element of an array literal whose type
+// differs from the type of the first element, when an element reads an
+// integer literal local that join would make a float at an integer part
+// inside an array or a struct. Such an element has the type of its local.
+// The result is the type of the first element, or nil when no element reads
+// such a local.
+func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast.Type) ast.Type {
+	own := slices.Clone(types)
+	kept := false
+	for i, el := range elems {
+		if c.readsIntArrayMadeFloat(el, join) {
+			own[i] = c.armOwnType(el)
+			kept = true
+		}
+	}
+	if c.structArgsKeptIntegers(join, elems...) != nil {
+		kept = true
+		for i, el := range elems {
+			own[i] = c.armTypeAfterKeep(el, own[i])
+		}
+	}
+	if !kept || own[0] == nil {
+		return nil
+	}
+	for i, t := range own[1:] {
+		if t != nil && !ast.Equal(t, own[0]) {
+			c.errfCode(elems[i+1].Pos(), "E034", "array element: expected %s, got %s", own[0], t)
+		}
+	}
+	return own[0]
 }
 
 // structArgsKeptIntegers gives each open integer type argument of a struct

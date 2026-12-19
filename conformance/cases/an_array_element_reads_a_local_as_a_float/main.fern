@@ -1,0 +1,28 @@
+// An array element reads a tuple or an enum local of integer literals as a
+// float where the other elements have a float. The local stays an integer.
+function main(): void {
+  let y: f64 = 2.5;
+  let t = (1, 2);
+  let a = [t, (0.5, 3)];
+  print(a[0].0 / 2.0);
+  print(t.0 / 2);
+  let u = (3, (4, 5));
+  let b = [(y, (6, 1.5)), u];
+  print(b[1].1.1 / 2.0);
+  print(u.1.1 / 2);
+  let o = Some(7);
+  let c = [o, Some(y)];
+  match (c[0]) {
+    Some(x) => {
+      print(x / 2.0);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let k: u8 = match (o) {
+    Some(v) => v,
+    None => 0,
+  };
+  print(k / 2);
+}
