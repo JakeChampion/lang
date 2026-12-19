@@ -649,13 +649,17 @@ func (c *checker) holdElemErr(al *ast.ArrayLit, pos ast.Position, join, got ast.
 
 // reportHeldElemErrs reports the held E034 of the array literal argument al
 // at the parameter type param. A typed argument of the call settles the
-// literal join, so the label is the element type that *sub binds.
-func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type) {
+// literal join, so the label is the element type that *sub binds. Where only
+// literals bind it, the hint that the destination gives, hinted, settles it.
+func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type, hinted ast.Type) {
 	held := c.heldElemErrs[al]
 	delete(c.heldElemErrs, al)
 	var want ast.Type
 	if at, ok := substituteType(param, *sub).(ast.ArrayType); ok && !containsParamType(at.Elem) {
 		want = at.Elem
+	}
+	if ht, ok := hinted.(ast.ArrayType); ok && !containsParamType(ht.Elem) && (want == nil || holdsPolymorphicNumeric(want)) {
+		want = ht.Elem
 	}
 	for _, h := range held {
 		label := h.join
