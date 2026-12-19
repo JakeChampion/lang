@@ -4366,7 +4366,7 @@ function (s: Scope) receives(i: i32, recv_type: string): boolean {
 
 // A struct of the name of a variant owns that name as a type.
 function (s: Scope) names_variant_of(type_name: string, owner: string): boolean {
-  if (!is_variant_of(type_name, owner, s.unions.unions)) {
+  if (!is_variant_of(type_name, owner, s.unions)) {
     return false;
   }
   return match (find_struct_sig(s.structs, type_name)) { Some(sig) => sig.enum_owner.len() > 0, None => true };
@@ -5090,18 +5090,9 @@ function try_operand_success(s: Scope, tu: typeinfo.TypeUnion): typeinfo.Type {
   return t_unknown("`?` operand is not a resolved `?`-able enum");
 }
 
-function is_variant_of(struct_name: string, union_name: string, unions: UnionSig[]): boolean {
-  for union in unions {
-    if (union.name == union_name) {
-      for variant in union.variants {
-        if (variant == struct_name) {
-          return true;
-        }
-      }
-      return false;
-    }
-  }
-  return false;
+function is_variant_of(struct_name: string, union_name: string, unions: UnionTable): boolean {
+  let at = unions.index.find(union_name);
+  return at >= 0 && util.has_str(unions.unions[at].variants, struct_name);
 }
 
 // A component of a value takes the type of its slot, but a value does not
@@ -9172,7 +9163,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
               ok = false;
             } else {
               if (union_name.len() > 0) {
-                if (!builtin_arm && !is_variant_of(pvn, union_name, s.unions.unions)) {
+                if (!builtin_arm && !is_variant_of(pvn, union_name, s.unions)) {
                   ok = false;
                 }
               } else if (struct_name.len() > 0) {
@@ -16621,6 +16612,9 @@ function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
 
 // reads_lit_local is true when a part of e reads an integer literal local. Such a local does not become a float, so the literals beside it keep the type of the destination.
 function reads_lit_local(e: ast.Expr, s: Scope): boolean {
+  if (s.lit_locals.names.len() == 0) {
+    return false;
+  }
   if let ast.ExprArray(a) = e {
     for element in a.elements {
       if (reads_lit_local(element, s)) {
@@ -45005,7 +44999,7 @@ pub function variant_shape_sig(s: Scope, name: string, owner: string): Option[St
     }
   }
   if let Some(plain) = s.lookup_struct(name) {
-    if (plain.enum_owner.len() == 0 && is_variant_of(name, owner, s.unions.unions)) {
+    if (plain.enum_owner.len() == 0 && is_variant_of(name, owner, s.unions)) {
       return Some(plain);
     }
   }
@@ -46782,7 +46776,7 @@ function annotate_variant_struct(name: string, s: Scope): string {
     return "";
   }
   let bare = variant_pattern_name(name);
-  if (!is_variant_of(bare, slice_unchecked(name, 0, d).to_owned(), s.unions.unions)) {
+  if (!is_variant_of(bare, slice_unchecked(name, 0, d).to_owned(), s.unions)) {
     return "";
   }
   if (s.has_struct(bare)) {
