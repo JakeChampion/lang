@@ -166,6 +166,32 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return is_float(a) && is_float(b);
 }
 
+// int_beside_float_literal is true when an integer operand faces a float
+// literal that reads no local. The integer cannot take that open float type,
+// as in settled_operands. In a part of a composite, a local does not settle it.
+function int_beside_float_literal(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): boolean {
+  return is_integer(lt) && is_poly_float(rt) && !float_place_tree(b.right)
+    || is_integer(rt) && is_poly_float(lt) && !float_place_tree(b.left)
+    || int_part_meets_open_float(lt, rt);
+}
+
+// int_part_meets_open_float is true when a part of a holds an integer and the
+// same part of b holds an open float type, or the reverse.
+function int_part_meets_open_float(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  let aparts = typeinfo.children(a);
+  let bparts = typeinfo.children(b);
+  if (aparts.len() != bparts.len()) {
+    return false;
+  }
+  for i in 0..aparts.len() {
+    let (ap, bp) = (aparts[i], bparts[i]);
+    if (is_integer(ap) && is_poly_float(bp) || is_integer(bp) && is_poly_float(ap) || int_part_meets_open_float(ap, bp)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
   if (is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && int_literal_tree(b.right))) {
     return (lt, lt);
@@ -19301,7 +19327,8 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   }
   if (b.op == "==" || b.op == "!=") {
     let eq_widths: boolean = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
-      || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt);
+      || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt)
+      && !int_beside_float_literal(b, blt, brt);
     if (!is_unknown(blt) && !is_unknown(brt) && !eq_widths) {
       out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + b.op + "\" must have the same type", b.line, b.col));
     } else if (!is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", blt)) {

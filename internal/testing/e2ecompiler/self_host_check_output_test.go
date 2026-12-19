@@ -1,0 +1,53 @@
+package e2ecompiler
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+// TestSelfHostCheckOutputAgreesWithGo compares the full output of the two
+// checkers, with positions and messages, for programs that import a module.
+// want is the code that the Go checker must give. An empty want means no
+// diagnostic.
+func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	root := e2eharness.SelfHostStdlibRoot(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	compare := func(body string) string {
+		return "import \"core/cmp\";\nfunction main(): i32 {\n" + body + "  return 0;\n}\n"
+	}
+	cases := []struct{ name, src, want string }{
+		{"eq-int-literal-array-float-literal-array", compare("  let a = [1] == [1.5];\n"), "E041"},
+		{"eq-float-literal-array-int-literal-array", compare("  let a = [1.5] != [1];\n"), "E041"},
+		{"eq-int-literal-payload-float-literal-payload", compare("  let a = [Some(1)] == [Some(1.5)];\n"), "E041"},
+		{"eq-int-literal-tuple-part-float-literal-part", compare("  let a = (1, 2) == (1.5, 2);\n"), "E041"},
+		{"eq-int-literal-array-local-float-literal-array", compare("  let a = [1];\n  let b = a == [1.5];\n"), "E041"},
+		{"eq-int-literal-array-typed-float-part", compare("  let x: f64 = 2.0;\n  let a = [1] == [x];\n"), ""},
+		{"eq-joined-float-arrays", compare("  let a = [1.5, 2] == [1, 2.5];\n"), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := filepath.Join(t.TempDir(), "prog.fern")
+			if err := os.WriteFile(p, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			goOut, _ := exec.Command(oracle, "-check", p).CombinedOutput()
+			shOut, _ := exec.Command(cli, "-check", p, root).CombinedOutput()
+			if tc.want == "" && len(goOut) > 0 {
+				t.Fatalf("the Go checker drew a diagnostic\n%s", goOut)
+			}
+			if tc.want != "" && !strings.Contains(string(goOut), "error["+tc.want+"]") {
+				t.Fatalf("the Go checker drew no %s\n%s", tc.want, goOut)
+			}
+			if string(shOut) != string(goOut) {
+				t.Errorf("the two checkers report differently\n--- Go ---\n%s--- self-host ---\n%s", goOut, shOut)
+			}
+		})
+	}
+}
