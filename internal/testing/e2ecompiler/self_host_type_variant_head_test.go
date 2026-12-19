@@ -144,7 +144,7 @@ function main(): i32 { let d = Direction.North(Shared); return 0; }`, "E036"},
 		{"wrong-payload", `enum Packet[T] { Item(T), End }
 enum Problem { Packet, Bad }
 function make(): Packet[string] { return Packet.Item(7); }
-function main(): i32 { return 0; }`, "E002"},
+function main(): i32 { return 0; }`, "E036"},
 		{"local-shadow-missing-field", header + `struct Holder { Other: i32 }
 function main(): i32 { let Direction = Holder { Other: 1 }; return Direction.North; }`, "E043"},
 		{"parameter-shadow-missing-field", header + `struct Holder { Other: i32 }
