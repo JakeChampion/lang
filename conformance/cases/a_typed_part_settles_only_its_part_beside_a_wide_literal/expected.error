@@ -1,0 +1,9 @@
+main.fern:7:25: error[E047]: literal 300 does not fit in u8
+      let a = [(4000000000, 300), (1, 2 as u8)];
+                            ^
+main.fern:8:39: error[E047]: literal 300 does not fit in u8
+      let b = [(1, 2 as u8), (4000000000, 300)];
+                                          ^
+main.fern:9:34: error[E047]: literal 300 does not fit in u8
+      let c = [P { a: 4000000000, b: 300 }, P { a: 1, b: 2 as u8 }];
+                                     ^

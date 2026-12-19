@@ -47750,11 +47750,14 @@ function vb_assigned_stores(stmts: ast.Stmt[], name: string, dest: typeinfo.Type
   return out;
 }
 
-function vb_untyped_fits(e: ast.Expr, t: typeinfo.Type): boolean {
+// vb_untyped_takes is true when the integer literal e takes the number type
+// t of the value beside. A typed value beside settles e, and a literal that
+// does not fit in t gives E047.
+function vb_untyped_takes(e: ast.Expr, t: typeinfo.Type, beside: ast.Expr): boolean {
   if (!int_literal_tree(e)) {
     return false;
   }
-  return is_float(t) || is_integer(t) && int_range_diags(e, type_to_irtag(t), false).len() == 0;
+  return is_float(t) || is_integer(t) && (!int_literal_tree(beside) || int_range_diags(e, type_to_irtag(t), false).len() == 0);
 }
 
 function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[], s: Scope): util.Diag[] {
@@ -47927,12 +47930,12 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
     }
   }
   let t = join_result_types(a.t, b.t);
-  if (is_unknown(t) && vb_untyped_fits(b.e, a.t)) {
+  if (is_unknown(t) && vb_untyped_takes(b.e, a.t, a.e)) {
     t = a.t;
-  } else if (is_unknown(t) && vb_untyped_fits(a.e, b.t)) {
+  } else if (is_unknown(t) && vb_untyped_takes(a.e, b.t, b.e)) {
     t = b.t;
   }
-  if (!is_unknown(t) && vb_untyped_fits(a.e, t) && vb_untyped_fits(b.e, t)) {
+  if (!is_unknown(t) && vb_untyped_takes(a.e, t, b.e) && vb_untyped_takes(b.e, t, a.e)) {
     return VbStore { t: t, e: a.e };
   }
   return VbStore { t: t, e: none };
