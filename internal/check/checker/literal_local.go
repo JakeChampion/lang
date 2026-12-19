@@ -1664,7 +1664,10 @@ func (c *checker) stampLitStructFloat(ll *litLocal, args []ast.Type) {
 	}
 	sl.TypeArgs = append([]ast.Type(nil), args...)
 	for _, e := range c.structParamExprs(sd, sd.TypeParams[ll.arg], []ast.Expr{sl}) {
-		c.settleFloat(e, ll.fwidth)
+		// A field that reads an integer literal local stays an integer.
+		if !c.readsIntLitLocal(e) {
+			c.settleFloat(e, ll.fwidth)
+		}
 	}
 }
 

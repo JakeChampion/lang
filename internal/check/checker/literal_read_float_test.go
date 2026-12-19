@@ -51,6 +51,9 @@ func TestStructLiteralSettlesAnIntegerLiteralLocal(t *testing.T) {
 		{"float local", "let x = 1; let y = 2.5; let t = Two { a: x, b: y };", "E043"},
 		{"typed float", "let x = 1; let z: f32 = 1.5; let t = Two { a: x, b: z };", "E043"},
 		{"integer literal", "let x = 1; let t = Two { a: x, b: 2 }; let q: u16 = t.a;", ""},
+		{"sum beside a float", "let x = 1; let t = Two { a: x + 1, b: 2.5 };", "E043"},
+		{"product beside a float", "let x = 1; let t = Two { a: x * 2, b: 2.5 };", "E043"},
+		{"sum beside a float of a later width", "let x = 1; let t = Two { a: x + 1, b: 2.5 }; let f: f32 = t.b;", "E043"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			src := decls + "function main(): i32 { " + test.body + " return 0; }\n"

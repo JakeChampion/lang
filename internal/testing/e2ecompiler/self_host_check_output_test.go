@@ -117,6 +117,8 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"open-sibling-field-settles-with-read", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let k = 3;\n  let y = 2;\n  let n: u8 = Two { a: y, b: k }.b;\n  let m: i64 = y;\n  return 0;\n}\n", ""},
 		{"int-literal-local-read-at-float", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let k = 3;\n  let n: f64 = [9, k][1];\n  return 0;\n}\n", "E003"},
 		{"float-literal-local-read-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let k = 2.5;\n  let n: u8 = [9, k][1];\n  return 0;\n}\n", "E003"},
+		{"int-literal-local-sum-beside-float-field", "struct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let x = 1;\n  let t = Two { a: x + 1, b: 2.5 };\n  return 0;\n}\n", "E043"},
+		{"int-literal-local-product-beside-float-field", "struct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let x = 1;\n  let t = Two { a: x * 2, b: 2.5 };\n  return 0;\n}\n", "E043"},
 		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {
