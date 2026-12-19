@@ -53,6 +53,7 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"wide-literal-then-typed-float", body("  let y: f32 = 1.5;\n  let a = [3000000000, y];\n  let c: f32 = a[0];\n"), ""},
 		{"wide-literal-and-float-in-nested-arrays", body("  let a = [[3000000000], [1.5]];\n"), ""},
 		{"wide-literal-and-float-in-tuple-parts", body("  let a = [(3000000000, 1), (1.5, 2)];\n"), ""},
+		{"wide-literal-beside-float-in-a-tuple", body("  let a = (3000000000, 2.5);\n  let b = [(3000000000, 2.5)];\n"), ""},
 		{"wide-literal-and-float-follow-first-use", body("  let a = [3000000000, 2.5];\n  let b: f32[] = a;\n"), ""},
 		{"wide-literal-and-float-local-in-if-arms", body("  let y = 1.5;\n  let a = if (true) { (3000000000, 1) } else { (y, 2) };\n"), ""},
 		{"wide-literal-and-u64-in-if-arms", body("  let z: u64 = 1;\n  let a = if (true) { (3000000000, 1) } else { (z, 2) };\n"), ""},

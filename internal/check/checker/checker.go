@@ -11185,12 +11185,15 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				} else {
 					litLocal = true
 				}
-			} else if holdsUntypedFloat(got) {
-				c.promoteIntLiterals(n.Init, got)
-				_, floatLocal = got.(ast.FloatType)
-			} else if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
-				c.settleNumeric(n.Init, widened)
-				got = widened
+			} else {
+				if holdsUntypedFloat(got) {
+					c.promoteIntLiterals(n.Init, got)
+					_, floatLocal = got.(ast.FloatType)
+				}
+				if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
+					c.settleNumeric(n.Init, widened)
+					got = widened
+				}
 			}
 			n.Type = got
 			if emptyMapLit(n.Init) {

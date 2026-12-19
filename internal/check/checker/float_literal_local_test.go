@@ -1326,3 +1326,28 @@ func TestIntegerLiteralPayloadTakesAFloatEnumArray(t *testing.T) {
 		})
 	}
 }
+
+// A wide integer literal in a composite local beside a float literal is an
+// i64, as it is with no float beside it. The float part still takes the
+// width of its first use.
+func TestWideLiteralBesideFloatInCompositeLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"tuple", "function main(): i32 { let a = (3000000000, 2.5); return 0; }\n", ""},
+		{"tuple float first", "function main(): i32 { let a = (2.5, 3000000000); return 0; }\n", ""},
+		{"array of tuples", "function main(): i32 { let a = [(3000000000, 2.5)]; return 0; }\n", ""},
+		{"enum payload", "function main(): i32 { let a = Some((3000000000, 2.5)); return 0; }\n", ""},
+		{"nested tuple", "function main(): i32 { let a = (1, (3000000000, 2.5)); return 0; }\n", ""},
+		{"float part follows its first use", "function main(): i32 { let a = (3000000000, 2.5); let b: (i64, f32) = a; return 0; }\n", ""},
+		{"wide part is i64", "function main(): i32 { let a = (3000000000, 2.5); let b: (u64, f64) = a; return 0; }\n", "E003"},
+		{"above the u64 range", "function main(): i32 { let a = (18446744073709551616, 1.5); return 0; }\n", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
