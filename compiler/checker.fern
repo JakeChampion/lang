@@ -8185,10 +8185,10 @@ function too_large_diags(value: typeinfo.Type, operands: ast.Expr[], line: i32, 
   return (out, true);
 }
 
-// array_too_large_diags is too_large_diags for the array literal a. An empty
-// literal has no E106: its type is the written type that has the E106.
-function array_too_large_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): (util.Diag[], boolean) {
-  let t = check_expr(ast.ExprArray(a), s);
+// array_too_large_diags is too_large_diags for the array literal a of the
+// type t. An empty literal has no E106: its type is the written type that has
+// the E106.
+function array_too_large_diags(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): (util.Diag[], boolean) {
   if (a.elements.len() == 0) {
     return (out, type_too_large(t));
   }
@@ -18126,12 +18126,13 @@ function call_diags(e: ast.Expr, s: Scope): util.Diag[] {
       out = diags;
     },
     ast.ExprArray(a) => {
-      let (large, found) = array_too_large_diags(a, s, out);
+      let t = check_expr(e, s);
+      let (large, found) = array_too_large_diags(a, t, s, out);
       if (found) {
         return large;
       }
-      out = call_diags_array(a, s, out);
-      out = util.append_diags(out, lanes_inside_diags(check_expr(e, s), a.line, a.col));
+      out = call_diags_array(a, t, s, out);
+      out = util.append_diags(out, lanes_inside_diags(t, a.line, a.col));
     },
     ast.ExprTuple(t) => {
       let (large, found) = too_large_diags(check_expr(e, s), t.elements, t.line, t.col, s, out);
@@ -19722,8 +19723,8 @@ function from_converts(s: Scope, from_t: typeinfo.Type, to: typeinfo.Type): bool
   return !spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t);
 }
 
-function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
-  let elem = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+function call_diags_array(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let elem = array_elem_type_of(t);
 
   for element in a.elements {
     if (!is_unknown(elem) && holds_open_call(check_expr(element, s))) {
@@ -19735,7 +19736,7 @@ function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Di
   let before = out.len();
   out = array_mix_diags(a, s, out);
   if (out.len() == before) {
-    out = typed_element_ranges(a, check_expr(ast.ExprArray(a), s), s, out);
+    out = typed_element_ranges(a, t, s, out);
   }
   return out;
 }
@@ -21590,7 +21591,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprArray(la) = e {
-    let (large, found) = array_too_large_diags(la, s, []);
+    let (large, found) = array_too_large_diags(la, check_expr(e, s), s, []);
     if (found) {
       return large;
     }
