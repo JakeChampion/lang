@@ -45336,6 +45336,22 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   }
   let const_inits = const_init(mod);
   let annots = module_annots(mod, focus);
+  let e064_extra: string[] = [];
+  let e064_traits: string[] = [];
+  for trait_req in mod.trait_reqs {
+    e064_extra = e064_extra.append(trait_req.trait_name);
+    e064_traits = e064_traits.append(trait_req.trait_name);
+    if (trait_req.module.len() > 0) {
+      e064_traits = e064_traits.append(util.mangled(trait_req.module, trait_req.trait_name));
+    }
+  }
+  for imp in mod.impls {
+    e064_extra = e064_extra.append(imp.trait_name);
+  }
+  for resource in mod.resources {
+    e064_extra = e064_extra.append(resource.name);
+  }
+  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
   let i = 0;
   while (i < mod.funcs.len()) {
     if (!in_focus(focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], derive_keys) || i < unread.len() && unread[i]) {
@@ -45353,9 +45369,10 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       function_diags = util.append_diags(function_diags, void_ret_diags(dbody, dsc, unions));
     } else if (mod.funcs[i].ret_type.len() > 0) {
       let rty = fsc.ret_type;
-      let rname = mod.funcs[i].ret_type;
-      if (is_unknown(rty) && util.index_of_str(fsc.tparams, rname) < 0 && e064_unknown_bare(rname, fsc.type_names())) {
-        rty = typeinfo.TypeStruct(typeinfo.TypeStruct { name: rname, args: [] });
+      // A return type that names an unknown type has its E064 only.
+      let rspelling = parser.fn_tag_spelling(mod.funcs[i].ret_type, mod.funcs[i].ret_fn_ret, mod.funcs[i].ret_fn_param_types);
+      if (e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i])).len() > 0) {
+        rty = t_unknown("an unknown return type");
       }
       if (mod.funcs[i].is_const && mod.funcs[i].receiver_type.len() == 0) {
         function_diags = util.append_diags(function_diags, const_value_diags(mod.funcs[i], dsc, rty, unions));
@@ -45422,22 +45439,6 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     }
   }
   let signature_diags: util.Diag[] = [];
-  let e064_extra: string[] = [];
-  let e064_traits: string[] = [];
-  for trait_req in mod.trait_reqs {
-    e064_extra = e064_extra.append(trait_req.trait_name);
-    e064_traits = e064_traits.append(trait_req.trait_name);
-    if (trait_req.module.len() > 0) {
-      e064_traits = e064_traits.append(util.mangled(trait_req.module, trait_req.trait_name));
-    }
-  }
-  for imp in mod.impls {
-    e064_extra = e064_extra.append(imp.trait_name);
-  }
-  for resource in mod.resources {
-    e064_extra = e064_extra.append(resource.name);
-  }
-  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
   for ei in 0..mod.funcs.len() {
     let efn = mod.funcs[ei];
     if (in_focus(focus, efn) && efn.receiver_name.len() == 0) {

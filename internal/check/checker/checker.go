@@ -6196,6 +6196,9 @@ type checker struct {
 	// unknownTypeVars holds each let whose written type names an unknown
 	// type. Its binding has no type.
 	unknownTypeVars map[*ast.Var]bool
+	// unknownReturnFuncs holds each function whose return type names an
+	// unknown type. Its return values are checked without a destination.
+	unknownReturnFuncs map[*ast.FuncDecl]bool
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -6744,7 +6747,14 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 			c.checkTypeKnown(fn.Params[i].Type, params, paramPos(fn.Params[i], fn.P))
 			c.lanesContained(fn.Params[i].Type, paramPos(fn.Params[i], fn.P))
 		}
+		before := len(c.errors)
 		c.checkTypeKnown(fn.ReturnType, params, fn.P)
+		if len(c.errors) > before {
+			if c.unknownReturnFuncs == nil {
+				c.unknownReturnFuncs = map[*ast.FuncDecl]bool{}
+			}
+			c.unknownReturnFuncs[fn] = true
+		}
 		c.lanesContained(fn.ReturnType, fn.P)
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
@@ -11064,6 +11074,12 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			}
 			*c.inferReturns = append(*c.inferReturns, got)
+			return
+		}
+		if c.unknownReturnFuncs[c.current] {
+			if n.Value != nil {
+				c.checkExpr(n.Value, s)
+			}
 			return
 		}
 		if n.Value == nil {
