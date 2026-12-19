@@ -57685,6 +57685,63 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return true;
 }
 
+// lit_args_clash is true when a and b are the same generic type and hold two
+// number types that clash at one place, as `Box[u8]` beside `Box[i64]`. A
+// literal group that has its width counts as that type. The branches then do
+// not join.
+function lit_args_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && lit_parts_clash(sa.args, sb.args, st);
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      return ua.name == ub.name && lit_parts_clash(ua.args, ub.args, st);
+    }
+  }
+  return false;
+}
+
+function lit_parts_clash(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    let ta = lit_width_type(a[i], st);
+    let tb = lit_width_type(b[i], st);
+    if (lit_args_clash(ta, tb, st) || lit_numbers_clash(ta, tb)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// lit_numbers_clash is true for two number types that differ, unless one of
+// them is the polymorphic float of a float literal beside a float.
+function lit_numbers_clash(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if (!(is_integer(a) || is_float(a)) || !(is_integer(b) || is_float(b))) {
+    return false;
+  }
+  if (is_float(a) && is_float(b) && (is_poly_float(a) || is_poly_float(b))) {
+    return false;
+  }
+  return !type_eq(a, b);
+}
+
+// lit_width_type is the width of t when t is the marker of a literal group
+// that has one, and t otherwise.
+function lit_width_type(t: typeinfo.Type, st: LitInfer): typeinfo.Type {
+  if (lit_id(t) < 0) {
+    return t;
+  }
+  let r = lit_find(st, lit_id(t));
+  if (st.width[r] == LIT_OPEN_WIDTH) {
+    return t;
+  }
+  return st.width_types[st.width[r]];
+}
+
 // lit_kinds_clash is true when a and b hold at one place the group of an
 // integer literal local and a float group or a typed float, as `Some(v)`
 // beside `Some(0.5)` does. lit_link does not join them, so the parts have no
@@ -58093,7 +58150,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
         return lit_column(es, join, join, false, s, read);
       }
     }
-    if (clash || !lit_parts_agree(elem, ty)) {
+    if (clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st)) {
       return (elem, st, any, false);
     }
     ty = lit_typed_join(ty, joined);
@@ -58496,7 +58553,7 @@ function lit_link_arms(types: typeinfo.Type[], first: i32, st: LitInfer): (typei
   let whole = types[0];
   let out = st;
   for i in 1..types.len() {
-    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out)) {
+    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out) || lit_args_clash(whole, types[i], out)) {
       return (whole, st, false);
     }
     out = lit_type_link(whole, types[i], lit_join_floats(whole, types[i], out));
