@@ -14,7 +14,8 @@ type strarrKeyCase struct {
 	want int
 }
 
-const strarrW = "function w(a: string): string { return a + \"!\"; }\n" +
+const strarrW = "@noinline function rt(s: string): string { return s; }\n" +
+	"function w(a: string): string { return rt(a) + \"!\"; }\n" +
 	"function mk(): string[] { let a: string[] = [w(\"p\"), w(\"q\")]; return a; }\n"
 
 const strarrMain = "\nfunction main(): i32 { let b: string[] = [w(\"a\"), w(\"b\")]; " +

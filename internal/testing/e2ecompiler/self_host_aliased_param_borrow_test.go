@@ -22,11 +22,12 @@ const apbMain = `function main(): i32 {
     while (r < 20) { t = t + round(r); r = r + 1; }
     if (__rc_underflow_count() != 0) { return 99; }
     return t % 97;
-}`
+}
+@noinline function rt(s: string): string { return s; }`
 
 const apbCaller = `function round(i: i32): i32 {
-    let a: string = "ab" + "cd";
-    let b: string = "ef" + "gh";
+    let a: string = rt("ab") + "cd";
+    let b: string = rt("ef") + "gh";
     return consume(a, b) + a.len() - a.len();
 }
 `
@@ -59,12 +60,12 @@ func aliasedParamCases() []aliasedParamCase {
     return q.len() + p.len();
 }
 function round(i: i32): i32 {
-    let a: string = "ab" + "cd";
-    let b: string = "efg" + "hij";
+    let a: string = rt("ab") + "cd";
+    let b: string = rt("efg") + "hij";
     let n: i32 = consume(a, b);
-    let j1: string = "pp" + "qq";
-    let j2: string = "rr" + "ss";
-    let j3: string = "tt" + "uu";
+    let j1: string = rt("pp") + "qq";
+    let j2: string = rt("rr") + "ss";
+    let j3: string = rt("tt") + "uu";
     return n + a.len() * 7 + (a[0] as i32) + b.len()
         + j1.len() - j1.len() + j2.len() - j2.len() + j3.len() - j3.len();
 }
@@ -78,8 +79,8 @@ function round(i: i32): i32 {
     return q;
 }
 function round(i: i32): i32 {
-    let a: string = "ab" + "cd";
-    let b: string = "ef" + "gh";
+    let a: string = rt("ab") + "cd";
+    let b: string = rt("ef") + "gh";
     let r: string = consume(a, b);
     return r.len() + a.len() + b.len();
 }

@@ -80,8 +80,9 @@ function mkv(i: i32): E { return E.A([i, i + 1]); }
 		},
 		{
 			name: "call_bound_string_payload",
-			src: `enum T { W(string), N }
-function mkt(i: i32): T { return T.W("ab" + "cd"); }
+			src: `@noinline function rt(s: string): string { return s; }
+enum T { W(string), N }
+function mkt(i: i32): T { return T.W(rt("ab") + "cd"); }
 function round(i: i32): i32 {
     let v: T = mkt(i);
     let a: i32 = 0;

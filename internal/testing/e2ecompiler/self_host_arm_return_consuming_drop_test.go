@@ -107,8 +107,9 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "strarr_return_in_arm",
-			src: `function round(i: i32): i32 {
-    let o: Option[string[]] = Some(["a" + "b", "c" + "d"]);
+			src: `@noinline function rt(s: string): string { return s; }
+function round(i: i32): i32 {
+    let o: Option[string[]] = Some([rt("a") + "b", rt("c") + "d"]);
     match (o) { Some(a) => { return a.len(); }, None => { return 2; } }
     return 0;
 }` + armReturnDropMain,

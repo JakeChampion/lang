@@ -16,7 +16,8 @@ func countedParamCases() []countedParamCase {
 		{
 			name: "counted_arg_string",
 			src: `struct P { f: string, n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 
 function round(src: string, i: i32): i32 {
@@ -37,7 +38,8 @@ function main(): i32 {
 		{
 			name: "counted_arg_strarr",
 			src: `struct P { f: string[], n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string[] { let o: string[] = []; o = o.append(w("a")); o = o.append(w("b")); return o; }
 
 function round(src: string[], i: i32): i32 {
@@ -57,7 +59,8 @@ function main(): i32 {
 		},
 		{
 			name: "callee_returns_param",
-			src: `function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 // hands the param straight back — the caller must NOT get a release credit
 @noinline function esc(src: string, i: i32): string { return src; }
@@ -78,7 +81,8 @@ function main(): i32 {
 		},
 		{
 			name: "callee_returns_param_readback",
-			src: `function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 @noinline function esc(src: string, i: i32): string { return src; }
 function bytesum(s: string): i32 {
@@ -105,7 +109,8 @@ function main(): i32 {
 		{
 			name: "param_in_returned_struct",
 			src: `struct P { f: string, n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 // stores the param into a RETURNED struct: the counted-store escaping path
 function mk(src: string, i: i32): P { return P { f: src, n: i }; }
@@ -124,7 +129,8 @@ function main(): i32 {
 		},
 		{
 			name: "onward_pass_to_handback",
-			src: `function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string { let s: string = w("k"); return s; }
 @noinline function esc2(s: string): string { return s; }
 // passes the param ONWARD to a callee that hands it back
@@ -145,7 +151,8 @@ function main(): i32 {
 		{
 			name: "callee_extracts_element",
 			src: `struct P { f: string[], n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string[] { let o: string[] = []; o = o.append(w("a")); o = o.append(w("b")); return o; }
 // hands an ELEMENT out — the caller's deep walk must not free it under the result
 function el(src: string[], i: i32): string { return src[0]; }
@@ -165,7 +172,8 @@ function main(): i32 {
 		{
 			name: "strarr_in_returned_struct",
 			src: `struct P { f: string[], n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkv(i: i32): string[] { let o: string[] = []; o = o.append(w("a")); o = o.append(w("b")); return o; }
 // string[] stored into a RETURNED struct, then read back after churn
 function mk(src: string[], i: i32): P { return P { f: src, n: i }; }
