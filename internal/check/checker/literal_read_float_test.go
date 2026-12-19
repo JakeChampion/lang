@@ -61,3 +61,37 @@ func TestStructLiteralSettlesAnIntegerLiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+// A read of a composite literal part at an integer place settles the integer
+// literal locals that the read can yield, as `let n: u8 = k;` does. A field
+// that shares the type parameter of the read field settles too.
+func TestLiteralReadSettlesAnIntegerLiteralLocal(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array element", "let k = 3; let n: u8 = [9, k][1];", ""},
+		{"tuple part", "let k = 3; let n: u8 = (9, k).1;", ""},
+		{"struct field", "let k = 3; let n: u8 = Box { v: k }.v;", ""},
+		{"field beside a literal", "let k = 3; let n: u8 = Two { a: 9, b: k }.b;", ""},
+		{"field of an array element", "let k = 3; let n: u8 = [Box { v: k }][0].v;", ""},
+		{"nested array", "let k = 3; let n: u8 = [[k, 1], [2, 3]][0][0];", ""},
+		{"index local", "let k = 3; let i = 1; let n: u8 = [9, k][i];", ""},
+		{"operand", "let k = 3; let n: u8 = [9, k][1] + 1;", ""},
+		{"wide local", "let k = 300; let n: u8 = [9, k][1];", "E047"},
+		{"earlier wider use", "let k = 3; let m: i64 = k; let n: u8 = [9, k][1];", "E003"},
+		{"later wider use", "let k = 3; let n: u8 = [9, k][1]; let m: i64 = k;", ""},
+		{"typed sibling", "let k = 3; let z: u8 = 2; let n: u16 = Two { a: z, b: k }.b;", ""},
+		{"open sibling", "let k = 3; let y = 2; let n: u8 = Two { a: y, b: k }.b; let m: i64 = y;", ""},
+		{"float place", "let k = 3; let n: f64 = [9, k][1];", "E003"},
+		{"float local", "let k = 2.5; let n: u8 = [9, k][1];", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			src := decls + "function main(): i32 { " + test.body + " return 0; }\n"
+			err := checkTwice(t, src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -31,8 +31,9 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	if len(parts) == 0 {
 		return
 	}
-	for _, p := range append(parts, c.litReadSiblings(e)...) {
-		if !unsettledNumericShape(p) || floatLitAtInt(p, want) {
+	parts = append(parts, c.litReadSiblings(e)...)
+	for _, p := range parts {
+		if !unsettledNumericShape(p) && !(isInteger(want) && c.openIntLitRead(p)) || floatLitAtInt(p, want) {
 			return
 		}
 	}
@@ -236,7 +237,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !litReadRoot(el) {
+				if !unsettledNumericShape(el) && !litReadRoot(el) && !c.openIntLitRead(el) {
 					return nil
 				}
 				out = append(out, el)
@@ -260,6 +261,17 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 		return out
 	}
 	return nil
+}
+
+// openIntLitRead is true when e reads an integer literal local that no use
+// has settled. A read of a literal part settles that local too.
+func (c *checker) openIntLitRead(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	ll := c.litIdents[id]
+	return ll != nil && !ll.fixed && !ll.float
 }
 
 func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {

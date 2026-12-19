@@ -1,0 +1,26 @@
+// A read of a composite literal part settles the integer literal locals that
+// the read can yield, as a typed local does.
+struct Box[T] {
+  v: T,
+}
+
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function main(): void {
+  let k = 3;
+  let n: u64 = [9, k][1];
+  print(n + k * 3000000000);
+  let j = 4;
+  let m: u8 = (j, 1).0 + 1;
+  print(m);
+  let y = 2;
+  let x = 5;
+  let b: i64 = Two { a: y, b: x }.b;
+  print(y * 4000000000 + b);
+  let q = 6;
+  let r: u16 = [Box { v: q }][0].v;
+  print(r + q);
+}

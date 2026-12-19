@@ -21348,14 +21348,24 @@ function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
 // literal can yield. An index of an array literal yields each element, so
 // each element must be a number literal or a composite literal.
 function lit_read_parts(e: ast.Expr): ast.Expr[] {
+  return lit_read_parts_of(e, false);
+}
+
+// lit_read_parts_of is lit_read_parts. When locals is true, an array element
+// may also be a read of a local.
+function lit_read_parts_of(e: ast.Expr, locals: boolean): ast.Expr[] {
   if let ast.ExprIndex(ix) = e {
     let out: ast.Expr[] = [];
-    for base in lit_read_parts_or_self(ix.array) {
+    for base in lit_read_parts_or_self(ix.array, locals) {
       let ast.ExprArray(a) = base else {
         return [];
       };
       for element in a.elements {
-        if (!int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element)) {
+        let local = false;
+        if let ast.ExprIdent(_) = element {
+          local = locals;
+        }
+        if (!local && !int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element)) {
           return [];
         }
         out = out.append(element);
@@ -21367,7 +21377,7 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
     return [];
   };
   let out: ast.Expr[] = [];
-  for base in lit_read_parts_or_self(fa.obj) {
+  for base in lit_read_parts_or_self(fa.obj, locals) {
     if let ast.ExprTuple(et) = base {
       let k = digit_string_to_i32(fa.field);
       if (k >= 0 && k < et.elements.len()) {
@@ -21384,8 +21394,8 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
   return out;
 }
 
-function lit_read_parts_or_self(e: ast.Expr): ast.Expr[] {
-  let parts = lit_read_parts(e);
+function lit_read_parts_or_self(e: ast.Expr, locals: boolean): ast.Expr[] {
+  let parts = lit_read_parts_of(e, locals);
   if (parts.len() == 0) {
     return [e];
   }
@@ -49793,6 +49803,55 @@ function lit_parts_tree(parts: ast.Expr[], s: Scope, ids: i32[]): (boolean, i32[
   return (true, ids);
 }
 
+// lit_local_read_side is true for a read of a composite literal whose parts
+// are integer literal trees and reads of literal locals, with at least one
+// such read. The fields that share the type parameter of a read field are parts too.
+function lit_local_read_side(e: ast.Expr, s: Scope): boolean {
+  if (!lit_read_root(e)) {
+    return false;
+  }
+  let local = false;
+  for part in lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)) {
+    if let ast.ExprIdent(id) = part {
+      if (lit_id(s.lookup(id.name)) < 0) {
+        return false;
+      }
+      local = true;
+    } else if (!int_literal_tree(part)) {
+      return false;
+    }
+  }
+  return local;
+}
+
+// lit_read_siblings gives, for the read e of a field of a struct literal, the
+// values of the other fields whose declared type is the same type parameter.
+function lit_read_siblings(e: ast.Expr, s: Scope): ast.Expr[] {
+  let ast.ExprFieldAccess(fa) = e else {
+    return [];
+  };
+  let out: ast.Expr[] = [];
+  for base in lit_read_parts_or_self(fa.obj, true) {
+    let ast.ExprStructLit(sl) = base else {
+      continue;
+    };
+    let Some(sig) = s.literal_struct(sl) else {
+      continue;
+    };
+    let fi = util.index_of_str(sig.field_names, fa.field);
+    if (fi < 0 || fi >= sig.field_type_names.len() || !util.has_str(sig.type_params, sig.field_type_names[fi])) {
+      continue;
+    }
+    for i in 0..sl.field_names.len() {
+      let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+      if (di != fi && di >= 0 && di < sig.field_type_names.len() && sig.field_type_names[di] == sig.field_type_names[fi] && i < sl.field_values.len()) {
+        out = out.append(sl.field_values[i]);
+      }
+    }
+  }
+  return out;
+}
+
 function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   match (e) {
     ast.ExprNumber(_) => {
@@ -49812,8 +49871,8 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(k));
     },
     ast.ExprFieldAccess(fa) => {
-      if (int_literal_side(e, s)) {
-        return lit_parts_tree(lit_read_parts(e), s, ids);
+      if (int_literal_side(e, s) || lit_local_read_side(e, s)) {
+        return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
       let fk = lit_struct_field_class(fa, s);
       if (fk < 0) {
@@ -49828,8 +49887,8 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(fk));
     },
     ast.ExprIndex(_) => {
-      if (int_literal_side(e, s)) {
-        return lit_parts_tree(lit_read_parts(e), s, ids);
+      if (int_literal_side(e, s) || lit_local_read_side(e, s)) {
+        return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
       let ek = lit_element_id(e, s);
       if (ek < 0) {
