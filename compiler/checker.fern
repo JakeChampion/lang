@@ -16574,6 +16574,9 @@ function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
 
 // reads_lit_local is true when a part of e reads an integer literal local. Such a local does not become a float, so the literals beside it keep the type of the destination.
 function reads_lit_local(e: ast.Expr, s: Scope): boolean {
+  if (s.lit_locals.names.len() == 0) {
+    return false;
+  }
   if let ast.ExprArray(a) = e {
     for element in a.elements {
       if (reads_lit_local(element, s)) {

@@ -475,6 +475,10 @@ pub function magnitude_fits(text: string, start: i32, max: string): boolean {
 }
 
 pub function literal_is_i64(text: string): boolean {
+  // Nine characters hold at most nine decimal or seven hex digits.
+  if (text.len() <= 9) {
+    return false;
+  }
   let hex = is_hex_lit(text);
   let start = 0;
   if (hex) {
