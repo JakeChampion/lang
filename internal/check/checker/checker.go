@@ -6188,6 +6188,11 @@ type checker struct {
 	shadowedGenericCalls map[*ast.Call]bool
 
 	elemHint ast.Type
+	// openArrayArg is the array literal argument being checked at a parameter
+	// that its call has not bound yet. heldElemErrs holds the E034 of each
+	// such array that waits for the call to bind the element type.
+	openArrayArg *ast.ArrayLit
+	heldElemErrs map[*ast.ArrayLit][]heldElemErr
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -14194,6 +14199,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.ArrayLit:
 		hint := c.elemHint
 		c.elemHint = nil
+		openArg := c.openArrayArg == n
+		c.openArrayArg = nil
 		var elemExpected ast.Type
 		if at, ok := c.expectedType.(ast.ArrayType); ok {
 			elemExpected = at.Elem
@@ -14342,8 +14349,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				beside = nil
 				continue
 			}
-			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 			invalid = true
+			if openArg && holdsPolymorphicNumeric(elemT) {
+				// The call can still settle the literals, so it gives the label.
+				c.holdElemErr(n, el.Pos(), elemT, t)
+				continue
+			}
+			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
 		}
 		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {
@@ -15272,8 +15284,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if openArg {
 					c.openArgDepth++
+					if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && genericFn != nil {
+						c.openArrayArg = al
+						defer c.reportHeldElemErrs(al, ft.Params[i], &sub)
+					}
 				}
 				at = c.checkExpr(n.Args[i], s)
+				c.openArrayArg = nil
 				if openArg {
 					c.openArgDepth--
 				}

@@ -630,6 +630,42 @@ func (c *checker) litLocalsInFloatDest(lit *ast.ArrayLit, types []ast.Type, want
 	return nil
 }
 
+// heldElemErr is an E034 of an array element whose label waits for a call.
+type heldElemErr struct {
+	pos       ast.Position
+	join, got ast.Type
+}
+
+// holdElemErr holds the E034 of the element at pos of the array literal al,
+// where the literals before it join to join. The call that al is an argument
+// of reports it. It counts as a failure now, so al has no type.
+func (c *checker) holdElemErr(al *ast.ArrayLit, pos ast.Position, join, got ast.Type) {
+	if c.heldElemErrs == nil {
+		c.heldElemErrs = map[*ast.ArrayLit][]heldElemErr{}
+	}
+	c.heldElemErrs[al] = append(c.heldElemErrs[al], heldElemErr{pos, join, got})
+	c.failures++
+}
+
+// reportHeldElemErrs reports the held E034 of the array literal argument al
+// at the parameter type param. A typed argument of the call settles the
+// literal join, so the label is the element type that *sub binds.
+func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type) {
+	held := c.heldElemErrs[al]
+	delete(c.heldElemErrs, al)
+	var want ast.Type
+	if at, ok := substituteType(param, *sub).(ast.ArrayType); ok && !containsParamType(at.Elem) {
+		want = at.Elem
+	}
+	for _, h := range held {
+		label := h.join
+		if want != nil && c.elemSettleable(h.join, want) {
+			label = want
+		}
+		c.errfCode(h.pos, "E034", "array element: expected %s, got %s", label, h.got)
+	}
+}
+
 // literalJoinAt is the type that the E034 of a bad array element names when
 // the elements before it join to join. The destination want settles a join
 // of literals, but an integer literal local first in a float destination

@@ -40,6 +40,10 @@ func TestDestinationLiteralArguments(t *testing.T) {
 			`E003 variable "a": expected Option[(u8, u8)], got Option[(f64, u8)]`},
 		{"float part of a tuple argument", "let a: (u8, u8) = first([(1.5, 4)]);",
 			`E038 argument 1 to "first": expected (u8, u8)[], got (f64, u8)[]`},
+		{"typed argument after the array", "let a = idg2([1, true], 1 as u8);",
+			`E034 array element: expected u8, got boolean`},
+		{"literal argument after the array", "let a = idg2([1, true], 2);",
+			`E034 array element: expected i32, got boolean`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
