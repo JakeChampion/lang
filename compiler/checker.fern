@@ -20813,7 +20813,7 @@ function call_diags_array(a: ast.ExprArray, t: typeinfo.Type, settle: typeinfo.T
     }
   }
   let before = out.len();
-  out = array_mix_diags_at(a, settle, s, out);
+  out = array_mix_diags_at(a, settle, t_unknown("no element destination"), s, out);
   if (out.len() == before) {
     out = typed_element_ranges(a, t, s, out);
   }
@@ -20850,12 +20850,14 @@ function holds_typed_part(e: ast.Expr, s: Scope): boolean {
 }
 
 function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
-  return array_mix_diags_at(a, t_unknown("no element destination"), s, out);
+  return array_mix_diags_at(a, t_unknown("no element destination"), t_unknown("no element destination"), s, out);
 }
 
 // array_mix_diags_at is array_mix_diags, where the literals before a typed
-// element take the element type settle when they can.
-function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+// element take the element type settle when they can. bound is the element
+// type that the other arguments of a generic call bind. The number literals
+// of a bad element take it when they can.
+function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   if (a.elements.len() >= 2) {
     let anchor = check_expr(a.elements[0], s);
     if (type_contains_unknown(anchor)) {
@@ -20871,7 +20873,7 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, s: Scope, o
               anchored = anchored.append(a.elements[other]);
             }
           }
-          return array_mix_diags_at(ast.ExprArray { ...a, elements: anchored }, settle, s, out);
+          return array_mix_diags_at(ast.ExprArray { ...a, elements: anchored }, settle, bound, s, out);
         }
       }
       return out;
@@ -20891,7 +20893,7 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, s: Scope, o
       }
     }
     if (scalar) {
-      out = scalar_array_mix(a, anchor, settle, s, out);
+      out = scalar_array_mix(a, anchor, settle, bound, s, out);
     } else if (concrete_instance(anchor)) {
       out = struct_instance_mix(a, anchor, s, out);
     } else if (typeinfo.is_owned_array(anchor) || typeinfo.is_array_view(anchor) || struct_name_of(anchor).len() > 0) {
@@ -20994,7 +20996,7 @@ function prior_elements_take(a: ast.ExprArray, k: i32, ty: typeinfo.Type, s: Sco
   return out;
 }
 
-function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let gives = !reads_lit_local(ast.ExprArray(a), s);
   let anchor_lit = array_literal_kind(a, a.elements[0], gives);
   // A typed destination settles the literals before a typed element. The
@@ -21031,8 +21033,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
           if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
-            // The number literals of the bad element take the type settle when they can.
-            let got = if (!type_contains_unknown(settle) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, settle, s)) { settle } else { etk };
+            let got = if (!type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s)) { bound } else { etk };
             out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
@@ -22015,9 +22016,9 @@ function generic_array_arg_diags(elem: typeinfo.Type, bound: typeinfo.Type, e: a
 
 // joined_element_diags are the diagnostics of the elements of the array a
 // as they join at the element type dest. An open value that does not fit
-// has the only one. The number literals of a bad element take the type
-// settle when they can.
-function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+// has the only one. bound is the element type that the other arguments of a
+// generic call bind.
+function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   if (settles_at_dest(a, dest, s)) {
     return dest_join_diags(a, dest, s, out);
   }
@@ -22025,10 +22026,7 @@ function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, settle: typ
   if (misfit.len() > 0) {
     return util.append_diags(out, misfit);
   }
-  if (type_contains_unknown(settle)) {
-    return array_mix_diags(a, s, out);
-  }
-  return array_mix_diags_at(a, settle, s, out);
+  return array_mix_diags_at(a, t_unknown("no element destination"), bound, s, out);
 }
 
 // settles_at_dest is true when dest is a known element type and an element
@@ -22092,7 +22090,7 @@ function array_join_failed(e: ast.Expr, elem: typeinfo.Type, s: Scope): boolean 
     return false;
   };
   let none: util.Diag[] = [];
-  return joined_element_diags(a, elem, elem, s, none).len() > 0;
+  return joined_element_diags(a, elem, t_unknown("no element destination"), s, none).len() > 0;
 }
 
 // open_value_label is the label of e, a value of the type t. An open value
@@ -22980,7 +22978,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     if let ast.ExprArray(a) = e {
       let out: util.Diag[] = [];
       if (!unchecked_join_dest(dest)) {
-        out = joined_element_diags(a, elem, elem, s, out);
+        out = joined_element_diags(a, elem, t_unknown("no element destination"), s, out);
       }
       if (out.len() == 0 && !init_fits(e, type_at(e, dest, s), dest, s)) {
         out = typed_element_ranges(a, check_expr(e, s), s, out);

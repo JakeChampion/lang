@@ -7765,8 +7765,49 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
     }
     fvs = fvs.append(fv);
   }
+  if (targs.len() == 0) {
+    fvs = literal_fields_joined(decl, sl, fvs);
+  }
   let (names, values) = declared_field_order(decl, sl.field_names, fvs);
   return with_env(VStruct(VStruct { type_name: sl.type_name, field_names: names, field_values: values, owner: sl.enum_owner, targs: struct_targs(sl.type_name, env), key: interpheap.serial(env.heap) }), env);
+}
+
+// An integer literal field of a generic struct literal takes the float type
+// that another field gives its type parameter, as the checker settles it.
+function literal_fields_joined(decl: Option[ast.StructDecl], sl: ast.ExprStructLit, fvs: Value[]): Value[] {
+  let Some(sd) = decl else {
+    return fvs;
+  };
+  let out = fvs;
+  for tp in sd.type_params {
+    let width = "";
+    for i in 0..sl.field_names.len() {
+      if (field_type_name(sd, sl.field_names[i]) == tp && width.len() == 0) {
+        width = float_width(fvs[i]);
+      }
+    }
+    if (width.len() > 0) {
+      let settled: Value[] = [];
+      for i in 0..sl.field_names.len() {
+        if (field_type_name(sd, sl.field_names[i]) == tp && ast.is_unsettled_int_literal(sl.field_values[i])) {
+          settled = settled.append(coerce_scalar(out[i], ast.scalar_code(width), width));
+        } else {
+          settled = settled.append(out[i]);
+        }
+      }
+      out = settled;
+    }
+  }
+  return out;
+}
+
+function field_type_name(sd: ast.StructDecl, field: string): string {
+  for fd in sd.fields {
+    if (fd.name == field) {
+      return fd.type_name;
+    }
+  }
+  return "";
 }
 
 // The fields of a spread base, with each field that the literal writes
