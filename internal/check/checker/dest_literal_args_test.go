@@ -58,3 +58,13 @@ func TestDestinationLiteralArguments(t *testing.T) {
 		})
 	}
 }
+
+// A written type that nests too deep names only known types, so the value
+// that the let binds keeps it as its destination. Only the E106 is reported.
+func TestTooDeepLetTypeKeepsItsDestination(t *testing.T) {
+	deep := "i32" + strings.Repeat("[]", 70)
+	src := "struct Box[T] { v: T }\nfunction main(): i32 { let a: Box[Box[" + deep + "]] = Box { v: Box { v: [] } }; let c: " + deep + " = []; return 0; }\n"
+	if got := errCodes(checkSource(t, src)); got != "E106,E106" {
+		t.Fatalf("want E106,E106, got %s", got)
+	}
+}

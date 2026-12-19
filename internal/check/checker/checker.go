@@ -6753,12 +6753,13 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 						return
 					}
 					before := len(c.errors)
+					within := true
 					if inferredType(n, t) {
 						c.checkTypeNames(*t, params, pos)
 					} else {
-						c.checkTypeKnown(*t, params, pos)
+						within = c.checkTypeKnown(*t, params, pos)
 					}
-					if v, ok := n.(*ast.Var); ok && len(c.errors) > before && v.WasAnnotated {
+					if v, ok := n.(*ast.Var); ok && within && len(c.errors) > before && v.WasAnnotated {
 						if c.unknownTypeVars == nil {
 							c.unknownTypeVars = map[*ast.Var]bool{}
 						}
@@ -6878,12 +6879,15 @@ func (c *checker) checkMapKeyTypes(t ast.Type, mod string, pos ast.Position) {
 	}
 }
 
-func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) {
+// checkTypeKnown is false when t nests deeper than the limit. Such a type
+// still names only known types.
+func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) bool {
 	if typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth {
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
-		return
+		return false
 	}
 	c.checkTypeNames(t, params, pos)
+	return true
 }
 
 // checkTypeNames is checkTypeKnown without the depth limit, for a type that
