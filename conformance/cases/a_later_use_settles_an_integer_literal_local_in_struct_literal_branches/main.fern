@@ -1,0 +1,25 @@
+// A later typed use of a value if or match whose branches are struct
+// literals settles the integer literal locals that the literals read.
+struct Box[T] {
+  v: T,
+}
+
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function main(): void {
+  let x = 3;
+  let a = if (x > 1) { Box { v: x } } else { Box { v: 7 } };
+  let z: Box[u64] = a;
+  print(z.v * 3000000000 + x * 3000000000);
+  let y = 4;
+  let b = match (y) { 4 => Two { a: y, b: 1 }, _ => Two { a: 5, b: 6 } };
+  let t: Two[u16] = b;
+  print(t.a + t.b + y);
+  let w = 6;
+  let o = if (w > 1) { [(Box { v: w }, 1)] } else { [(Box { v: 2 }, 2)] };
+  let p: (Box[i64], i32)[] = o;
+  print(p[0].0.v * 2000000000 + w);
+}
