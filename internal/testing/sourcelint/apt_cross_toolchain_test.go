@@ -73,6 +73,41 @@ toolchain_present
 	}
 }
 
+// A lane that asks for the cross binutils must not continue without objdump.
+func TestCrossToolchainRequiresRequestedObjdump(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash unavailable")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "actions", "apt-cross-toolchain", "action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := regexp.MustCompile(`(?ms)^        toolchain_present\(\) \{\n.*?^        \}`).Find(src)
+	if len(predicate) == 0 {
+		t.Fatal("action readiness predicate not found")
+	}
+	for present, want := range map[string]bool{
+		"aarch64-linux-gnu-objdump qemu-aarch64": true,
+		"qemu-aarch64":                           false,
+	} {
+		script := string(predicate) + `
+command() {
+  case " $PRESENT " in
+    *" $2 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+toolchain_present
+`
+		cmd := exec.Command(bash, "-c", script)
+		cmd.Env = []string{"QEMU_PKG=qemu-user", "WANT_GCC=false", "WANT_BINUTILS=true", "PRESENT=" + present}
+		if out, err := cmd.CombinedOutput(); (err == nil) != want {
+			t.Errorf("with %q installed: ready=%v, want %v\n%s", present, err == nil, want, out)
+		}
+	}
+}
+
 // The version check after installation must run the emulator that the
 // requested package installs: qemu-system has no qemu-aarch64.
 func TestCrossToolchainReportsTheRequestedEmulator(t *testing.T) {

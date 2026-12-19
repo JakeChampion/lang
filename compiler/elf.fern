@@ -1867,6 +1867,39 @@ pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_l
   return out;
 }
 
+// A section header table that names the code of an executable, for a
+// disassembler. The load segments stay as they are.
+pub function elf_append_text_section(img: u8[], text_vaddr: i64, text_off: i32, text_len: i32): u8[] {
+  let zero64: i64 = 0;
+  let names: i32[] = [0];
+  let n_text = names.len();
+  names = elf_str_bytes(names, ".text");
+  let n_shstrtab = names.len();
+  names = elf_str_bytes(names, ".shstrtab");
+  let names_off = img.len();
+  let tail = names;
+  while ((names_off + tail.len()) % 8 != 0) {
+    tail = tail.append(0);
+  }
+  let sh_off = names_off + tail.len();
+  tail = elf_shdr(tail, 0, 0, zero64, zero64, zero64, zero64, 0, 0, zero64, zero64);
+  tail = elf_shdr(tail, n_text, 1, 6, text_vaddr, text_off as i64, text_len as i64, 0, 0, 16, zero64);
+  tail = elf_shdr(tail, n_shstrtab, 3, zero64, zero64, names_off as i64, names.len() as i64, 0, 0, 1, zero64);
+  let out = img;
+  for b in tail {
+    out = out.append(b as u8);
+  }
+  // e_shoff, e_shentsize, e_shnum and e_shstrndx of the ELF header.
+  let fields = [40, sh_off & 65535, 42, sh_off >> 16 & 65535, 58, elf_sh_size(), 60, 3, 62, 2];
+  for k in 0..fields.len() / 2 {
+    let at = fields[2 * k];
+    let v = fields[2 * k + 1];
+    out = out.with(at, (v & 255) as u8);
+    out = out.with(at + 1, (v >> 8 & 255) as u8);
+  }
+  return out;
+}
+
 function elf_opt_str(tab: i32[], name: string, present: boolean): i32[] {
   if (!present) {
     return tab;
