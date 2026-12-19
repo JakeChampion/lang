@@ -6144,6 +6144,12 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s)) {
     return true;
   }
+  if let ast.ExprIdent(id) = e {
+    let Some(init) = s.lit_value_read(id) else {
+      return false;
+    };
+    return untyped_number_value(init, s);
+  }
   let parts = lit_value_parts(e, s);
   if (parts.len() > 0) {
     return parts.all((p: ast.Expr): boolean => untyped_number_value(p, s));
@@ -6251,9 +6257,18 @@ function lit_value_parts(e: ast.Expr, s: Scope): ast.Expr[] {
   return out;
 }
 
-// lit_value_bases is the value of the lit_values local e, or the parts of it
-// that the read e yields.
+// lit_value_bases is the composite literal e, the value of the lit_values
+// local e, or the parts of one that the read e yields.
 function lit_value_bases(e: ast.Expr, s: Scope): ast.Expr[] {
+  let composite = match (e) {
+    ast.ExprTuple(_) => true,
+    ast.ExprArray(_) => true,
+    ast.ExprStructLit(_) => true,
+    _ => false,
+  };
+  if (composite) {
+    return [e];
+  }
   if let ast.ExprIdent(_) = e {
     if let Some(init) = s.held_lit_value(e) {
       return [init];
