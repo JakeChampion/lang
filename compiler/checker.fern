@@ -7739,6 +7739,10 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
         bt = bt2;
         for k in 0..fresh_n.len() {
           let bi = util.index_of_str(bn, fresh_n[k]);
+          // A settled integer replaces the open integer of a literal.
+          if (bi >= 0 && is_poly_int(bt[bi]) && is_integer(fresh_t[k]) && !is_poly_int(fresh_t[k])) {
+            bt = bt.with(bi, fresh_t[k]);
+          }
           if (bi >= 0 && !util.has_str(blocked, fresh_n[k]) && is_owned_string(bt[bi]) && is_str_view(fresh_t[k])) {
             bt = bt.with(bi, fresh_t[k]);
           }
