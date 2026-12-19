@@ -55129,15 +55129,17 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_init(c.callee, s, lit_typed_receiver(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st)))));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
-  let reads = false;
+  // An argument that reads a literal or holds an open generic call takes the
+  // type of its parameter.
+  let demand = false;
   let ks = lit_keyed(s, out);
   for arg in c.args {
-    reads = reads || lit_arg_reads(arg, ks);
+    demand = demand || lit_arg_reads(arg, ks) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s);
   }
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
-  if (reads || payload.len() > 0) {
+  if (demand || payload.len() > 0) {
     pts = s.call_param_types(c);
     if (pts.len() == 0) {
       pts = payload;
