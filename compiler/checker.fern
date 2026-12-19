@@ -17080,8 +17080,6 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
   return out;
 }
 
-struct LitSign { line: i32, col: i32, minuses: i32 }
-
 // The operand of the minus `e`.
 function minus_operand(e: ast.Expr): Option[ast.Expr] {
   if let ast.ExprUnary(u) = e {
@@ -17096,51 +17094,6 @@ function not_minus(e: ast.Expr): boolean {
   return minus_operand(e).is_none();
 }
 
-// At the first minus of a chain of minuses, the number of minuses of the
-// literal at its end. The walk reads each chain one time, and goes on below
-// the end of the chain.
-function chain_signs(e: ast.Expr, own acc: LitSign[]): LitSign[] {
-  if (not_minus(e)) {
-    return acc;
-  }
-  let at = e;
-  let minuses = 0;
-  let going = true;
-  while (going) {
-    match (minus_operand(at)) {
-      Some(operand) => {
-        at = operand;
-        minuses += 1;
-      },
-      None => {
-        going = false;
-      }
-    }
-  }
-  if let ast.ExprNumber(n) = at {
-    return acc.append(LitSign { line: n.line, col: n.col, minuses: minuses });
-  }
-  return astwalk.fold_expr_pruned(at, acc, chain_signs, not_minus);
-}
-
-function lit_signs_stmts(stmts: ast.Stmt[]): LitSign[] {
-  let signs: LitSign[] = [];
-  for st in stmts {
-    signs = astwalk.fold_stmt_pruned(st, signs, chain_signs, not_minus);
-  }
-  return signs;
-}
-
-function lit_negated(signs: LitSign[], line: i32, col: i32): boolean {
-  let deepest = 0;
-  for s in signs {
-    if (s.line == line && s.col == col && s.minuses > deepest) {
-      deepest = s.minuses;
-    }
-  }
-  return deepest % 2 == 1;
-}
-
 function numeral_spelling(n: ast.ExprNumber): string {
   if (n.raw.len() == 0) {
     return n.text;
@@ -17148,7 +17101,7 @@ function numeral_spelling(n: ast.ExprNumber): string {
   return slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned();
 }
 
-function suffix_range_diag(num: ast.ExprNumber, signs: LitSign[]): util.Diag[] {
+function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
   let out: util.Diag[] = [];
   if ((!num.is_float && num.suffix.len() == 0 || literals.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
@@ -17156,7 +17109,6 @@ function suffix_range_diag(num: ast.ExprNumber, signs: LitSign[]): util.Diag[] {
   if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
     return out;
   }
-  let negated = lit_negated(signs, num.line, num.col);
   if (int_lit_fits(num.text, num.suffix, negated)) {
     return out;
   }
@@ -17168,22 +17120,39 @@ function suffix_range_diag(num: ast.ExprNumber, signs: LitSign[]): util.Diag[] {
 }
 
 function suffix_range_stmts(stmts: ast.Stmt[]): util.Diag[] {
-  let signs = lit_signs_stmts(stmts);
-  function at_number(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
-    match (n) {
-      ast.ExprNumber(num) => {
-        return util.append_diags(acc, suffix_range_diag(num, signs));
+  let out: util.Diag[] = [];
+  for st in stmts {
+    out = astwalk.fold_stmt_pruned(st, out, suffix_range_at, not_minus);
+  }
+  return out;
+}
+
+// The walk reads a chain of minuses from its first minus, so the literal at
+// its end has its sign. The walk then goes on below the end of the chain.
+function suffix_range_at(e: ast.Expr, own acc: util.Diag[]): util.Diag[] {
+  let at = e;
+  let negated = false;
+  let chained = false;
+  let going = true;
+  while (going) {
+    match (minus_operand(at)) {
+      Some(operand) => {
+        at = operand;
+        negated = !negated;
+        chained = true;
       },
-      _ => {
-        return acc;
+      None => {
+        going = false;
       }
     }
   }
-  let out: util.Diag[] = [];
-  for st in stmts {
-    out = astwalk.fold_stmt(st, out, at_number);
+  if let ast.ExprNumber(num) = at {
+    return util.append_diags(acc, suffix_range_diag(num, negated));
   }
-  return out;
+  if (!chained) {
+    return acc;
+  }
+  return astwalk.fold_expr_pruned(at, acc, suffix_range_at, not_minus);
 }
 
 function mlit_is_base(e: ast.Expr): boolean {
