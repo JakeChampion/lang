@@ -58578,17 +58578,40 @@ function widened_array_tag(ea: ast.ExprArray, s: Scope): string {
   let at = check_expr(ast.ExprArray(ea), s);
   if let typeinfo.TypeArray(ta) = at {
     if let typeinfo.TypeStruct(ts) = ta.elem {
-      if (!reads_i64(ta.elem)) {
-        return "";
-      }
+      let wide = reads_i64(ta.elem);
       for e in ea.elements {
-        if (struct_lit_gives_way(e, check_expr(e, s), ta.elem, s)) {
+        let et = check_expr(e, s);
+        if (struct_lit_gives_way(e, et, ta.elem, s) && (wide || typed_where_differs(ea.elements, et, ts, s))) {
           return typeinfo.spelling(at);
         }
       }
     }
   }
   return "";
+}
+
+// typed_where_differs is true when a typed value of es gives each part of to
+// that from does not share. A join of literals only keeps the width of each.
+function typed_where_differs(es: ast.Expr[], from: typeinfo.Type, to: typeinfo.TypeStruct, s: Scope): boolean {
+  let typeinfo.TypeStruct(fs) = from else {
+    return false;
+  };
+  let Some(sig) = s.lookup_struct(to.name) else {
+    return false;
+  };
+  if (fs.args.len() != to.args.len() || sig.type_params.len() != to.args.len()) {
+    return false;
+  }
+  for k in 0..fs.args.len() {
+    if (typeinfo.spelling(fs.args[k]) != typeinfo.spelling(to.args[k]) && struct_param_exprs(sig, sig.type_params[k], es, s).all(literal_number_tree)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function literal_number_tree(e: ast.Expr): boolean {
+  return int_literal_tree(e) || float_literal_tree(e);
 }
 
 function lit_holds_int_literal(e: ast.Expr): boolean {
