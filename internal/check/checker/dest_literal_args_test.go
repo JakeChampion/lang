@@ -1,0 +1,49 @@
+package checker
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/syntax/diag"
+)
+
+func errLines(err error) string {
+	es, _ := err.(diag.Errors)
+	var lines []string
+	for _, e := range es {
+		if ce, ok := e.(*Error); ok {
+			lines = append(lines, ce.ErrCode+" "+ce.Msg)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Literal arguments settle no type parameter. A destination that the literals
+// cannot meet gives the error at the let, and a typed argument or part
+// settles the literal parts that the error names.
+func TestDestinationLiteralArguments(t *testing.T) {
+	const fns = "function hh[M](x: Option[M][], y: M): M { return y; }\n" +
+		"function first[T](xs: T[]): T { return xs[0]; }\n" +
+		"function idg2[T](xs: T[], y: T): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, want string
+	}{
+		{"payload literal beside a literal", "let q: boolean = hh([Some(1)], 2);",
+			`E003 variable "q": expected boolean, got i32`},
+		{"payload literal", "let q: Option[boolean] = first([Some(1)]);",
+			`E003 variable "q": expected Option[boolean], got Option[i32]`},
+		{"typed payload", "let q: Option[boolean] = first([Some(1 as u8)]);",
+			`E003 variable "q": expected Option[boolean], got Option[u8]`},
+		{"float payload at an integer", "let a: Option[u8] = first([Some(1.5)]);",
+			`E003 variable "a": expected Option[u8], got Option[f64]`},
+		{"float part of a tuple payload", "let a: Option[(u8, u8)] = first([Some((1.5, 2))]);",
+			`E003 variable "a": expected Option[(u8, u8)], got Option[(f64, u8)]`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errLines(err); got != test.want {
+				t.Fatalf("want\n%s\ngot\n%s", test.want, got)
+			}
+		})
+	}
+}

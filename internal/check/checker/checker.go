@@ -15220,7 +15220,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		argTypes := make([]ast.Type, len(n.Args))
 		for i := range n.Args {
 			if i < len(ft.Params) {
-				hp := c.argHint(ft.Params[i], genericFn, hintSub)
+				hp := c.argHint(ft.Params[i], genericFn, sub)
 				if !containsParamType(hp) && !holdsUnboundEnumArg(hp) {
 					c.setElemHintFor(n.Args[i], hp)
 				} else {
@@ -18788,6 +18788,10 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			}
 			if !c.errFloatArgs(call, fn, tp, whole) {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
+				if c.argsRefuseTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
+					call.TypeArgs[i] = c.literalPartsAt(fn, call, tp, call.TypeArgs[i], whole)
+					continue
+				}
 			}
 			call.TypeArgs[i] = whole
 			continue
@@ -18830,6 +18834,55 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// argsRefuseTypeArg reports an argument of call at a place of the type
+// parameter tp of fn that does not take the type want once it is settled. The
+// type argument was have before the settle.
+func (c *checker) argsRefuseTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) bool {
+	for j, p := range fn.Params {
+		if j >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
+			continue
+		}
+		prior := substituteType(p.Type, map[string]ast.Type{tp: have})
+		got := c.postSettleType(call.Args[j], prior)
+		if got != nil && !c.assignable(substituteType(p.Type, map[string]ast.Type{tp: want}), got) {
+			return true
+		}
+	}
+	return false
+}
+
+// literalPartsAt is want, a type of the type parameter tp of fn, with the
+// part of have at each integer part of want where an argument of call gives
+// a float literal.
+func (c *checker) literalPartsAt(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) ast.Type {
+	paths, ok := numberPartPaths(have, want, nil)
+	parts, partsOK := typeParamArgParts(fn, call, tp)
+	if !ok || !partsOK {
+		return have
+	}
+	out := want
+	for _, path := range paths {
+		if !isInteger(typeAt(want, path)) {
+			continue
+		}
+		for _, a := range parts {
+			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
+				if len(rest) == 0 && c.floatLitTree(e) {
+					out = withTypeAt(out, path, typeAt(have, path))
+				}
+			})
+		}
+	}
+	return out
+}
+
+// floatLitTree reports a tree of float literals with no integer literal.
+func (c *checker) floatLitTree(e ast.Expr) bool {
+	_, isInt := c.litTreeLocals(e, nil)
+	_, isFloat := c.litFloatTreeLocals(e, nil)
+	return isFloat && !isInt
 }
 
 // errFloatArgs reports each argument of call that gives a float literal where
@@ -18875,9 +18928,7 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 func (c *checker) floatLitInInteger(e ast.Expr, want ast.Type) bool {
 	switch w := want.(type) {
 	case ast.NumberType:
-		_, isInt := c.litTreeLocals(e, nil)
-		_, isFloat := c.litFloatTreeLocals(e, nil)
-		return !w.Polymorphic && isFloat && !isInt
+		return !w.Polymorphic && c.floatLitTree(e)
 	case ast.ArrayType:
 		if a, ok := e.(*ast.ArrayLit); ok {
 			return slices.ContainsFunc(a.Elems, func(el ast.Expr) bool { return c.floatLitInInteger(el, w.Elem) })
