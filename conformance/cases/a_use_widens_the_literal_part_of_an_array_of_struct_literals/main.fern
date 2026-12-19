@@ -1,0 +1,14 @@
+// A typed field settles its part of an array of struct literals. The first
+// use of the local settles a part that holds only literals.
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function main(): i32 {
+  let a = [P { a: 3, b: 4 }, P { a: 1 as i64, b: 2 }];
+  let z: P[i64, i64][] = a;
+  print(z[0].b);
+  print(z[1].b + 5000000000);
+  return 0;
+}

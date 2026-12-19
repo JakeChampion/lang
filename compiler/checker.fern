@@ -57768,13 +57768,6 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, ft), LitInfer { ...fst, tkeys: fst.tkeys.append(lit_var_site(v)), ttypes: fst.ttypes.append(ft) });
           }
         }
-        if let ast.ExprArray(ea) = v.init {
-          let wtag = widened_array_tag(ea, s);
-          if (wtag.len() > 0) {
-            let wst = lit_expr(v.init, s, st);
-            return (bind_stmt(stmt, s), LitInfer { ...wst, wkeys: wst.wkeys.append(lit_var_site(v)), wtags: wst.wtags.append(wtag) });
-          }
-        }
         if let ast.ExprStructLit(sl) = v.init {
           let (ss, sst) = lit_struct_local(v, sl, s, lit_expr(v.init, s, st));
           if (ss.len() > 0 && !open_composite) {
@@ -57794,6 +57787,13 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if (found) {
             return (s.bind(v.name, ct), LitInfer { ...cs, tkeys: cs.tkeys.append(lit_var_site(v)), ttypes: cs.ttypes.append(ct) });
+          }
+        }
+        if let ast.ExprArray(ea) = v.init {
+          let wtag = widened_array_tag(ea, s);
+          if (wtag.len() > 0) {
+            let wst = lit_expr(v.init, s, st);
+            return (bind_stmt(stmt, s), LitInfer { ...wst, wkeys: wst.wkeys.append(lit_var_site(v)), wtags: wst.wtags.append(wtag) });
           }
         }
         let placed = lit_field_place(v.init, s, st);
