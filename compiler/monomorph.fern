@@ -4054,11 +4054,11 @@ function me_variant_lit(s: ast.ExprStructLit, expected: string, env: parser.MEnv
 }
 
 function variant_ctor_spelling(callee: ast.Expr, args: ast.Expr[], env: parser.MEnv, funcs: parser.MFns): string {
-  let vname = parser.ctor_variant_name(callee, funcs.enums, env, funcs);
+  let vname = parser.ctor_variant_name(callee, env, funcs);
   if (vname.len() == 0) {
     return "";
   }
-  let owner = parser.genum_owner_of_ctor(funcs.enums, callee, vname, funcs.from);
+  let owner = parser.genum_owner_of_ctor(funcs, callee, vname);
   if (owner < 0) {
     return "";
   }
@@ -4145,14 +4145,14 @@ function me_called_name(funcs: parser.MFns, fname: string, ins: parser.Insts): s
 
 // The generic enum of a constructor. A bare variant that two generic enums
 // declare names the enum of its expected type.
-function ctor_owner(enums: parser.EnumDecl[], callee: ast.Expr, vname: string, expected: string, from: Option[string]): i32 {
+function ctor_owner(funcs: parser.MFns, callee: ast.Expr, vname: string, expected: string): i32 {
   if let ast.ExprIdent(_) = callee {
-    let at = parser.genum_index(enums, parser.strip_struct_base(parser.spelling_without_own(expected)));
-    if (at >= 0 && util.has_str(enums[at].variant_names, vname)) {
+    let at = funcs.genum_at(parser.strip_struct_base(parser.spelling_without_own(expected)));
+    if (at >= 0 && util.has_str(funcs.enums[at].variant_names, vname)) {
       return at;
     }
   }
-  return parser.genum_owner_of_ctor(enums, callee, vname, from);
+  return parser.genum_owner_of_ctor(funcs, callee, vname);
 }
 
 function variant_is_shared(enums: parser.EnumDecl[], owner: i32, vname: string): boolean {
@@ -4177,10 +4177,10 @@ function instance_variant(enums: parser.EnumDecl[], owner: i32, vname: string, k
 }
 
 function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: parser.EnumDecl[], funcs: parser.MFns, ins: parser.Insts): RExpr {
-  if (parser.first_bracket(id.name) > 0 && parser.genum_index(enums, parser.strip_struct_base(id.name)) >= 0) {
+  if (parser.first_bracket(id.name) > 0 && funcs.genum_at(parser.strip_struct_base(id.name)) >= 0) {
     return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }), rins: me_collect_anno(id.name, enums, ins) };
   }
-  let owner = ctor_owner(enums, ast.ExprIdent(id), id.name, expected, funcs.from);
+  let owner = ctor_owner(funcs, ast.ExprIdent(id), id.name, expected);
   if (owner >= 0 && !util.has_str(env.mnames, id.name) && funcs.free_at(id.name) < 0) {
     let key = genum_key_from_anno(expected, enums[owner].name, enums);
     if (key.len() > 0) {
@@ -4212,10 +4212,10 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       return RExpr { rexpr: ast.ExprUnary(ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty)), rins: o.rins };
     },
     ast.ExprCall(c) => {
-      let vname = parser.ctor_variant_name(c.callee, enums, env, funcs);
+      let vname = parser.ctor_variant_name(c.callee, env, funcs);
       let owner: i32 = -1;
       if (vname.len() > 0) {
-        owner = ctor_owner(enums, c.callee, vname, expected, funcs.from);
+        owner = ctor_owner(funcs, c.callee, vname, expected);
       }
       let key = "";
       let carg = "";
@@ -4328,8 +4328,8 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
     ast.ExprFieldAccess(fa) => {
       match (fa.obj) {
         ast.ExprIdent(oid) => {
-          if (!util.has_str(env.mnames, oid.name) && parser.genum_index(enums, oid.name) >= 0) {
-            let owner = parser.genum_owner_of_ctor(enums, e, fa.field, funcs.from);
+          if (!util.has_str(env.mnames, oid.name) && funcs.genum_at(oid.name) >= 0) {
+            let owner = parser.genum_owner_of_ctor(funcs, e, fa.field);
             if (owner >= 0) {
               let key = genum_key_from_anno(expected, enums[owner].name, enums);
               if (key.len() > 0) {
@@ -4406,10 +4406,10 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       return s.type_name;
     },
     ast.ExprCall(c) => {
-      let vgn = parser.ctor_variant_name(c.callee, enums, env, funcs);
+      let vgn = parser.ctor_variant_name(c.callee, env, funcs);
       let vgo: i32 = -1;
       if (vgn.len() > 0) {
-        vgo = parser.genum_owner_of_ctor(enums, c.callee, vgn, funcs.from);
+        vgo = parser.genum_owner_of_ctor(funcs, c.callee, vgn);
       }
       if (vgo >= 0 && me_infer_variant_key(enums[vgo], vgn, c.args, "", env, enums, structs, funcs).len() > 0) {
         return parser.bound_spelling(enums[vgo].name, enums[vgo].type_params, parser.me_variant_binds(enums[vgo], vgn, c.args, env, structs, funcs));
