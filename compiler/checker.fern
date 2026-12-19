@@ -2399,7 +2399,7 @@ pub struct Scope {
 
 // A local of lit_values and the literal that it holds. A read before the
 // position until reads it as that literal.
-struct LitValue { name: string, init: ast.Expr, until: i64 }
+struct LitValue { name: string, init: ast.Expr, untils: i64[], ty: typeinfo.Type }
 
 pub struct ViewMemo { names: util.NameIndex, holds: boolean[] }
 
@@ -2787,28 +2787,77 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
   }
   if let Some(init) = held {
-    return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, until: until }) };
+    return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, untils: until, ty: t }) };
   }
   return b;
 }
 
-// lit_value_until is the source position from which the value e has its
-// type. A read of a lit_values local has it when that local has it.
-function (s: Scope) lit_value_until(e: ast.Expr): i64 {
+// lit_value_until is the source position from which each part of the value
+// e has its type. A read of a lit_values local has them when that local has
+// them. A part of such a local has one position, that of its first part.
+function (s: Scope) lit_value_until(e: ast.Expr): i64[] {
   if let ast.ExprFieldAccess(fa) = e {
-    return s.lit_value_until(fa.obj);
+    return [lit_first_until(s.lit_value_until(fa.obj))];
   }
   if let ast.ExprIndex(ix) = e {
-    return s.lit_value_until(ix.array);
+    return [lit_first_until(s.lit_value_until(ix.array))];
   }
   if let ast.ExprIdent(id) = e {
     for lv in s.lit_values {
       if (lv.name == id.name) {
-        return lv.until;
+        return lv.untils;
       }
     }
   }
-  return LIT_NEVER;
+  return [LIT_NEVER];
+}
+
+// lit_first_until is the first position in untils where a literal part
+// takes its type, or 0 when no part is a literal.
+function lit_first_until(untils: i64[]): i64 {
+  let first = LIT_NEVER;
+  let any = false;
+  for u in untils {
+    if (u >= 0 && u < first) {
+      first = u;
+    }
+    any = any || u >= 0;
+  }
+  return if (any) { first } else { 0i64 };
+}
+
+// type_parts is the parts of t, in the order that the literal pass gives
+// each part a settle position.
+function type_parts(t: typeinfo.Type): typeinfo.Type[] {
+  if let typeinfo.TypeArray(a) = t {
+    return [a.elem];
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return [m.key, m.value];
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return tt.elements;
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    return ts.args;
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return u.args;
+  }
+  return [];
+}
+
+// type_part_count is the count of leaf parts of t, in the order of type_parts.
+function type_part_count(t: typeinfo.Type): i32 {
+  let parts = type_parts(t);
+  if (parts.len() == 0) {
+    return 1;
+  }
+  let n = 0;
+  for p in parts {
+    n += type_part_count(p);
+  }
+  return n;
 }
 
 // bind_declared binds the local of v, whose type v declares. When the literal
@@ -2816,7 +2865,7 @@ function (s: Scope) lit_value_until(e: ast.Expr): i64 {
 // literal.
 function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let held: Option[ast.Expr] = None;
-  if (v.lit_until > 0) {
+  if (v.lit_until.any((u: i64): boolean => u > 0)) {
     // An integer literal stands for an integer tree, which can read the
     // local that it shadows.
     held = if (untyped_int_tree(v.init, s)) { Some(astbuild.e_number("0", "", false)) } else { s.held_lit_value(v.init) };
@@ -2825,7 +2874,7 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let Some(init) = held else {
     return b;
   };
-  return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, until: v.lit_until }) };
+  return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t }) };
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
@@ -2880,13 +2929,69 @@ function (s: Scope) lit_value_read(id: ast.ExprIdent): Option[ast.Expr] {
   let at = source_position(id.line, id.col);
   for lv in s.lit_values {
     if (lv.name == id.name) {
-      if (lv.until == LIT_NEVER || at > 0 && at < lv.until) {
-        return Some(lv.init);
+      let untils = lv.untils;
+      if (untils.len() != type_part_count(lv.ty)) {
+        untils = [lit_first_until(untils)];
       }
-      return None;
+      if (untils.len() == 1) {
+        return if (lit_part_open(untils[0], at)) { Some(lv.init) } else { None };
+      }
+      if (!untils.any((u: i64): boolean => lit_part_open(u, at))) {
+        return None;
+      }
+      return Some(lit_part_read(lv.init, lv.ty, untils, 0, at));
     }
   }
   return None;
+}
+
+// lit_part_open is true when a literal part that takes its type at until is
+// still a literal at the source position at.
+function lit_part_open(until: i64, at: i64): boolean {
+  return until == LIT_NEVER || at > 0 && at < until;
+}
+
+// lit_part_read is the literal e, a value of the type t whose parts start at
+// index first of untils, as a read at the source position at sees it. A part
+// that has its type there is a cast to that type. A part of another shape
+// than a tuple or an array stays a literal until each of its parts has its
+// type.
+function lit_part_read(e: ast.Expr, t: typeinfo.Type, untils: i64[], first: i32, at: i64): ast.Expr {
+  let count = type_part_count(t);
+  let open = false;
+  let typed = false;
+  for i in first..first + count {
+    if (untils[i] >= 0 && lit_part_open(untils[i], at)) {
+      open = true;
+    } else if (untils[i] >= 0) {
+      typed = true;
+    }
+  }
+  if (!open) {
+    return if (typed) { ast.cast(e, typeinfo.spelling(t), false, expr_line(e), expr_col(e), type_to_irtag(t)) } else { e };
+  }
+  if (!typed) {
+    return e;
+  }
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (te.elements.len() == tt.elements.len()) {
+        let parts: ast.Expr[] = [];
+        let next = first;
+        for i in 0..te.elements.len() {
+          parts = parts.append(lit_part_read(te.elements[i], tt.elements[i], untils, next, at));
+          next += type_part_count(tt.elements[i]);
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...te, elements: parts });
+      }
+    }
+  }
+  if let ast.ExprArray(ae) = e {
+    if let typeinfo.TypeArray(ta) = t {
+      return ast.ExprArray(ast.ExprArray { ...ae, elements: ae.elements.map((el: ast.Expr): ast.Expr => lit_part_read(el, ta.elem, untils, first, at)) });
+    }
+  }
+  return e;
 }
 
 function (s: Scope) with_tparams(tparams: string[], tbounds: string[]): Scope {
@@ -50023,7 +50128,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // where each open local took its fill. -1 is not yet.
 struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[] }
 
-struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
+struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
 const PENDING_LOCAL: i32 = 0;
 
@@ -52915,19 +53020,28 @@ function lit_settled_at(st: LitInfer, k: i32): i64 {
 
 // lit_type_settled_at is the first position where a literal part of t took
 // its width. A type with no literal part is settled from the start.
-function lit_type_settled_at(t: typeinfo.Type, st: LitInfer): i64 {
-  let ids = lit_type_ids(t, []);
-  let (_, sids) = lit_struct_of(t);
-  if (ids.len() + sids.len() == 0) {
-    return 0;
+// lit_part_untils appends the position where each part of the marked type t
+// took its width to out, in the order of type_parts. A part that is no
+// literal has -1.
+function lit_part_untils(t: typeinfo.Type, st: LitInfer, out: i64[]): i64[] {
+  if (lit_id(t) >= 0) {
+    return out.append(lit_settled_at(st, lit_id(t)));
   }
-  let at = LIT_NEVER;
-  for k in ids.concat(sids) {
-    if (k >= 0 && lit_settled_at(st, k) < at) {
-      at = lit_settled_at(st, k);
+  let (name, sids) = lit_struct_of(t);
+  if (name.len() > 0) {
+    for k in sids {
+      out = out.append(if (k >= 0) { lit_settled_at(st, k) } else { -1i64 });
     }
+    return out;
   }
-  return at;
+  let parts = type_parts(t);
+  if (parts.len() == 0) {
+    return out.append(-1i64);
+  }
+  for p in parts {
+    out = lit_part_untils(p, st, out);
+  }
+  return out;
 }
 
 // Match all numeric type fields. The ordinary type comparison allows a
@@ -60110,12 +60224,12 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   }
   let ok: LitBindingSite[] = [];
   let ot: string[] = [];
-  let ou: i64[] = [];
+  let ou: i64[][] = [];
   for i in 0..tags.len() {
     if (tags[i].len() > 0 && (tags[i] != "i32" || st.width[lit_find(st, i)] != LIT_OPEN_WIDTH)) {
       ok = ok.append(st.keys[i]);
       ot = ot.append(tags[i]);
-      ou = ou.append(lit_settled_at(st, i));
+      ou = ou.append([lit_settled_at(st, i)]);
     }
   }
   let (sk, stg, stu) = lit_struct_tags(st);
@@ -60124,24 +60238,24 @@ function lit_rewrites(st: LitInfer): LitRewrite {
     if (filled && !lit_default_fills_call(st, oi)) {
       ok = ok.append(st.okeys[oi]);
       ot = ot.append(open_spelling(lit_typed_type(st.ofills[oi], st, false)));
-      ou = ou.append(if (st.ofilled_at[oi] >= 0) { st.ofilled_at[oi] } else { LIT_NEVER });
+      ou = ou.append([if (st.ofilled_at[oi] >= 0) { st.ofilled_at[oi] } else { LIT_NEVER }]);
     }
   }
   for ti in 0..st.tkeys.len() {
     ok = ok.append(st.tkeys[ti]);
     ot = ot.append(typeinfo.spelling(lit_typed_type(st.ttypes[ti], st, false)));
-    ou = ou.append(lit_type_settled_at(st.ttypes[ti], st));
+    ou = ou.append(lit_part_untils(st.ttypes[ti], st, []));
   }
   for si in 0..sk.len() {
     ok = ok.append(sk[si]);
     ot = ot.append(stg[si]);
-    ou = ou.append(stu[si]);
+    ou = ou.append([stu[si]]);
   }
   // A read of a widened array literal local is typed.
   for wi in 0..st.wkeys.len() {
     ok = ok.append(st.wkeys[wi]);
     ot = ot.append(st.wtags[wi]);
-    ou = ou.append(0i64);
+    ou = ou.append([0i64]);
   }
   let bindings = lit_binding_index(ok);
   let lambdas = false;

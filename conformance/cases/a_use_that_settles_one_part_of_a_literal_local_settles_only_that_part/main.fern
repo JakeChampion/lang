@@ -1,0 +1,25 @@
+// A use that settles one part of a literal local settles only that part. A
+// later read of the whole local has the other parts as literals.
+function mk[T](): T {
+  return mk();
+}
+
+function main(): i32 {
+  let t = (1, 2);
+  let y: u8 = t.0;
+  let a = [mk(), t];
+  let q = (1, 2);
+  let z: u8 = q.0;
+  let b = [(1 as u16, 2), q];
+  let r = (1, 2);
+  let w: u8 = r.0;
+  let x: i64 = r.1;
+  let c = [mk(), r];
+  let n = ((1, 2), 3);
+  let v: u8 = n.0.1;
+  let d = [mk(), n];
+  let o = (Some(1), 2);
+  let u: u8 = o.1;
+  let e = [mk(), o];
+  return 0;
+}
