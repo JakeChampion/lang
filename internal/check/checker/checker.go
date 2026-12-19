@@ -11168,12 +11168,15 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				} else {
 					litLocal = true
 				}
-			} else if holdsUntypedFloat(got) {
-				c.promoteIntLiterals(n.Init, got)
-				_, floatLocal = got.(ast.FloatType)
-			} else if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
-				c.settleNumeric(n.Init, widened)
-				got = widened
+			} else {
+				if holdsUntypedFloat(got) {
+					c.promoteIntLiterals(n.Init, got)
+					_, floatLocal = got.(ast.FloatType)
+				}
+				if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
+					c.settleNumeric(n.Init, widened)
+					got = widened
+				}
 			}
 			n.Type = got
 			if emptyMapLit(n.Init) {
@@ -14352,10 +14355,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			invalid = true
 			if openArg && holdsPolymorphicNumeric(elemT) {
 				// The call can still settle the literals, so it gives the label.
-				c.holdElemErr(n, el.Pos(), elemT, t)
+				c.holdElemErr(n, el.Pos(), c.literalDefaults(elemT, n.Elems[:i+1]), t)
 				continue
 			}
-			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, toFloat, floatDest), t)
+			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, i+1, toFloat, floatDest), t)
 		}
 		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {

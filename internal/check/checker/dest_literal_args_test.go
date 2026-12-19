@@ -44,6 +44,9 @@ func TestDestinationLiteralArguments(t *testing.T) {
 			`E034 array element: expected u8, got boolean`},
 		{"literal argument after the array", "let a = idg2([1, true], 2);",
 			`E034 array element: expected i32, got boolean`},
+		{"wide literal part beside a typed part", "let a = [(4000000000, 300.5), (1, 2 as u8)];",
+			`E034 array element: expected (i64, f64), got (i32, u8)`},
+		{"wide literal part beside a float part", "let a = [(4000000000, 300.5), (1, 2.5)];", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")

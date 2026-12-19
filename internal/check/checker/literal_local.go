@@ -667,17 +667,26 @@ func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[
 }
 
 // literalJoinAt is the type that the E034 of a bad array element names when
-// the elements before it join to join. The destination want settles a join
+// the k elements before it join to join. The destination want settles a join
 // of literals, but an integer literal local first in a float destination
 // keeps its integer type.
-func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, toFloat bool, floatDest ast.FloatType) ast.Type {
+func (c *checker) literalJoinAt(join, want ast.Type, lit *ast.ArrayLit, k int, toFloat bool, floatDest ast.FloatType) ast.Type {
 	if !holdsPolymorphicNumeric(join) || !c.joinExpects(want) || !c.elemSettleable(join, want) {
-		return join
+		return c.literalDefaults(join, lit.Elems[:k])
 	}
 	if toFloat && c.intLitLocalIn(lit.Elems[0], floatDest) != nil {
 		return join
 	}
 	return want
+}
+
+// literalDefaults is join, the type of the values es, with each integer
+// literal part at i64 where a literal of es in it does not fit i32.
+func (c *checker) literalDefaults(join ast.Type, es []ast.Expr) ast.Type {
+	if w := c.widenCompositeByLiterals(join, es...); w != nil {
+		return w
+	}
+	return join
 }
 
 // fixElemLitLocals gives the type w to each open literal local that an
