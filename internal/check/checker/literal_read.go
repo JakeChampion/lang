@@ -10,9 +10,13 @@ import (
 // settleLitRead gives the literal parts of the read e of a composite literal
 // the number type want, so that the read takes want. A read is an index of an
 // array literal, or a field of a tuple literal or of a generic struct literal.
-// A part that is not an unsettled number literal leaves the read as it is.
+// A part that is not an unsettled number literal, or a float literal part at
+// an integer of want, leaves the read as it is.
 func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	if parts := c.litCompositeReadParts(e); len(parts) > 0 && isCompositeType(want) {
+		if slices.ContainsFunc(parts, func(p ast.Expr) bool { return floatLitAtInt(p, want) }) {
+			return
+		}
 		for _, p := range parts {
 			c.settleNumeric(p, want)
 		}
@@ -27,8 +31,8 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	if len(parts) == 0 {
 		return
 	}
-	for _, p := range parts {
-		if !unsettledNumericShape(p) {
+	for _, p := range append(parts, c.litReadSiblings(e)...) {
+		if !unsettledNumericShape(p) || floatLitAtInt(p, want) {
 			return
 		}
 	}
@@ -37,6 +41,62 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	}
 	c.retypeLitStructs(e)
 	c.noteSettledRead(e, want)
+}
+
+// litReadSiblings gives, for the read e of a field of a struct literal, the
+// values of the other fields whose declared type is the same type parameter.
+// A settle of the read settles those fields too.
+func (c *checker) litReadSiblings(e ast.Expr) []ast.Expr {
+	fa, ok := e.(*ast.FieldAccess)
+	if !ok {
+		return nil
+	}
+	var out []ast.Expr
+	for _, base := range c.litReadPartsOrSelf(fa.Target) {
+		sl, ok := base.(*ast.StructLit)
+		if !ok || c.litStructParamField(sl, fa.Field) == nil {
+			continue
+		}
+		sd := c.info.Structs[sl.TypeName]
+		tp, ok := structFieldDeclType(sd, fa.Field).(ast.ParamType)
+		if !ok {
+			continue
+		}
+		for _, f := range sl.Fields {
+			if f.Name != fa.Field && ast.Equal(structFieldDeclType(sd, f.Name), tp) {
+				out = append(out, f.Value)
+			}
+		}
+	}
+	return out
+}
+
+// floatLitAtInt reports whether the literal tree e holds a float literal at a
+// part where want is an integer type. Such a part cannot take want.
+func floatLitAtInt(e ast.Expr, want ast.Type) bool {
+	if isInteger(want) {
+		k := numericShapeKind(e)
+		return k == shapeFloat || k == shapeMixed
+	}
+	switch x := e.(type) {
+	case *ast.TupleLit:
+		wt, ok := want.(ast.TupleType)
+		if !ok || len(wt.Elems) != len(x.Elems) {
+			return false
+		}
+		for i, el := range x.Elems {
+			if floatLitAtInt(el, wt.Elems[i]) {
+				return true
+			}
+		}
+	case *ast.ArrayLit:
+		wa, ok := want.(ast.ArrayType)
+		if !ok {
+			return false
+		}
+		return slices.ContainsFunc(x.Elems, func(el ast.Expr) bool { return floatLitAtInt(el, wa.Elem) })
+	}
+	return false
 }
 
 func (c *checker) noteSettledRead(e ast.Expr, want ast.Type) {

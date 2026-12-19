@@ -84,6 +84,17 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"int-literal-array-element-joins-float-literal", body("  let p = [[1]];\n  let b = [p[0], [2.5]];\n"), "E034"},
 		{"int-literal-tuple-local-in-array-joins-float", body("  let t = (1, 2);\n  let b = [[t], [(2.5, 3)]];\n"), "E034"},
 		{"int-literal-tuple-local-in-array-match-joins-float", body("  let t = (1, 2);\n  let b = match (1) { 1 => [(2.5, 3)], _ => [t] };\n"), "E031"},
+		{"float-array-element-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let a: u8 = [5, 3.5][1];\n  return 0;\n}\n", "E003"},
+		{"float-tuple-part-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let b: u8 = (1, 2.5).1;\n  return 0;\n}\n", "E003"},
+		{"float-tuple-in-array-at-u8-pair", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let c: (u8, u8) = [(1, 2.5)][0];\n  return 0;\n}\n", "E003"},
+		{"int-array-element-beside-float-at-i32", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let d: i32 = [5, 3.5][0];\n  return 0;\n}\n", "E003"},
+		{"float-struct-field-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let e: u8 = Box { v: 2.5 }.v;\n  return 0;\n}\n", "E003"},
+		{"float-struct-field-in-array-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let f: u8 = [Box { v: 2.5 }][0].v;\n  return 0;\n}\n", "E003"},
+		{"int-field-beside-float-field-at-u8", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let g: u8 = Two { a: 1, b: 2.5 }.a;\n  return 0;\n}\n", "E003"},
+		{"int-field-before-float-field-joins-f64", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let t = Two { a: 1, b: 2.5 };\n  let x: f64 = t.a;\n  return 0;\n}\n", ""},
+		{"float-field-before-int-field-joins-f64", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let t = Two { a: 2.5, b: 1 };\n  let k: u8 = t.b;\n  return 0;\n}\n", "E003"},
+		{"int-literal-field-beside-string-field", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let t = Two { a: 1, b: \"x\" };\n  return 0;\n}\n", "E043"},
+		{"typed-int-field-beside-float-field", "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n  let u: u8 = 3;\n  let t = Two { a: 2.5, b: u };\n  return 0;\n}\n", "E043"},
 		{"wide-literals-at-three-destinations", "function main(): i32 { let a: i64 = -9223372036854775809; let b = 99999999999999999999999; let c: f64 = 99999999999999999999999; return 0; }\n", "E047"},
 	}
 	for _, tc := range cases {

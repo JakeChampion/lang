@@ -1,0 +1,36 @@
+package checker
+
+import "testing"
+
+// A read of a composite literal part at an integer destination does not take
+// a float literal part. A struct literal joins the integer and float literals
+// that bind one type parameter to f64, in each order of the fields.
+func TestLiteralReadKeepsAFloatPartAFloat(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"array element", "let a: u8 = [5, 3.5][1];", "E003"},
+		{"tuple part", "let b: u8 = (1, 2.5).1;", "E003"},
+		{"tuple element of an array", "let c: (u8, u8) = [(1, 2.5)][0];", "E003"},
+		{"integer element beside a float", "let d: i32 = [5, 3.5][0];", "E003"},
+		{"struct field", "let e: u8 = Box { v: 2.5 }.v;", "E003"},
+		{"struct field of an array element", "let f: u8 = [Box { v: 2.5 }][0].v;", "E003"},
+		{"integer field beside a float field", "let g: u8 = Two { a: 1, b: 2.5 }.a;", "E003"},
+		{"integer field first", "let t = Two { a: 1, b: 2.5 }; let x: f64 = t.a;", ""},
+		{"float field first", "let t = Two { a: 2.5, b: 1 }; let x: f64 = t.b;", ""},
+		{"integer field read at an integer", "let t = Two { a: 2.5, b: 1 }; let k: u8 = t.b;", "E003"},
+		{"integer fields", "let k: u8 = Two { a: 9, b: 4 }.a;", ""},
+		{"float read", "let k: f64 = Two { a: 1, b: 2.5 }.a;", ""},
+		{"typed integer beside a float", "let u: u8 = 3; let t = Two { a: 2.5, b: u };", "E043"},
+		{"integer literal beside a string", "let t = Two { a: 1, b: \"x\" };", "E043"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			src := decls + "function main(): i32 { " + test.body + " return 0; }\n"
+			err := checkTwice(t, src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

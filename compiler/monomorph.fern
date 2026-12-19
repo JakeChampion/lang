@@ -777,13 +777,22 @@ function mono_struct_tparams(funcs: parser.MFns, base: string): string[] {
 
 function literal_binds(s: ast.ExprStructLit, tparams: string[], env: parser.MEnv, funcs: parser.MFns): parser.MEnv {
   let lb = LitBinds { binds: parser.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for k in 0..s.field_values.len() {
-    let actual = literal_field_type(s.field_values[k], env, funcs);
-    if (actual.len() > 0) {
-      lb = lit_field_binds(lb, parser.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, funcs);
+  for pass in 0..2 {
+    for k in 0..s.field_values.len() {
+      let actual = literal_field_type(s.field_values[k], env, funcs);
+      if (actual.len() > 0 && binds_first(s.field_values[k], actual) == (pass == 0)) {
+        lb = lit_field_binds(lb, parser.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, funcs);
+      }
     }
   }
   return lb.binds;
+}
+
+// binds_first is true for a field value that binds its type parameters before
+// the other fields do, as in the checker: a number that is not an integer
+// literal. A float field then gives T to an integer literal field before it.
+function binds_first(v: ast.Expr, actual: string): boolean {
+  return !ast.int_literal_tree(v) && actual != "boolean" && actual != "char" && typeinfo.is_scalar_type_name(actual);
 }
 
 // LitBinds holds the type parameters that the fields of a struct literal
@@ -793,7 +802,7 @@ struct LitBinds { binds: parser.MEnv, blocked: string[] }
 
 // lit_field_binds binds the type parameters of the field spelled spelling
 // from its value of type actual. A str joins an unblocked string to str, as
-// in the checker, which also reads the fields in the order of the literal.
+// in the checker, which also reads the fields in the order of binds_first.
 function lit_field_binds(lb: LitBinds, spelling: string, actual: string, tparams: string[], funcs: parser.MFns): LitBinds {
   let fresh = parser.bind_unify(spelling, actual, tparams, parser.MEnv { mnames: [], mtypes: [] }, funcs);
   let binds = parser.bind_unify(spelling, actual, tparams, lb.binds, funcs);
@@ -2315,15 +2324,17 @@ function to_concrete_struct_ty_list(list: string[], base: string, mang: string, 
 
 function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], env: parser.MEnv, funcs: parser.MFns): string {
   let lb = LitBinds { binds: parser.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for vi in 0..fnames.len() {
-    for fi in 0..gd.fields.len() {
-      if (fnames[vi] == gd.fields[fi].name) {
-        let ct = parser.mono_infer(fvals[vi], env, funcs);
-        if (ct.len() == 0) {
-          ct = parser.open_variant_type(fvals[vi], env, funcs);
-        }
-        if (ct.len() > 0) {
-          lb = lit_field_binds(lb, parser.field_spelling(gd.fields[fi]), ct, gd.type_params, funcs);
+  for pass in 0..2 {
+    for vi in 0..fnames.len() {
+      for fi in 0..gd.fields.len() {
+        if (fnames[vi] == gd.fields[fi].name) {
+          let ct = parser.mono_infer(fvals[vi], env, funcs);
+          if (ct.len() == 0) {
+            ct = parser.open_variant_type(fvals[vi], env, funcs);
+          }
+          if (ct.len() > 0 && binds_first(fvals[vi], ct) == (pass == 0)) {
+            lb = lit_field_binds(lb, parser.field_spelling(gd.fields[fi]), ct, gd.type_params, funcs);
+          }
         }
       }
     }

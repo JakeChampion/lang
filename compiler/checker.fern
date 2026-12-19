@@ -7723,7 +7723,8 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-      let binds = fi >= 0 && fi < ssig.field_type_names.len() && (!int_literal_tree(sl.field_values[i]) && is_integer(vts[i])) == (pass == 0);
+      let number = !int_literal_tree(sl.field_values[i]) && (is_integer(vts[i]) || is_float(vts[i]));
+      let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if let ast.ExprArray(ea) = sl.field_values[i] {
         if (ea.elements.len() == 0) {
           binds = false;
@@ -21197,7 +21198,47 @@ function lit_read_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
 
 function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   let (read, obj, obj_want) = lit_read_base(e, want, s);
-  return read && (settles_to(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
+  return read && (settles_to(obj, obj_want, s) && struct_lit_fields_settle(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
+}
+
+// struct_lit_fields_settle is false when e is, or holds in an array or a
+// tuple literal, a struct literal with a field value that cannot take its
+// field type in want.
+function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(wa) = want {
+      return a.elements.all((el: ast.Expr) => struct_lit_fields_settle(el, wa.elem, s));
+    }
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(wt) = want {
+      for i in 0..t.elements.len() {
+        if (i < wt.elements.len() && !struct_lit_fields_settle(t.elements[i], wt.elements[i], s)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return true;
+  };
+  let typeinfo.TypeStruct(ws) = want else {
+    return true;
+  };
+  let Some(sig) = s.lookup_struct(sl.type_name) else {
+    return true;
+  };
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi >= 0 && i < sl.field_values.len()) {
+      let ft = lit_field_type(sig, fi, ws.args, s);
+      if (!settles_or_assignable(sl.field_values[i], ft, s) || !struct_lit_fields_settle(sl.field_values[i], ft, s)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // int_literal_side is true for an integer literal tree whose leaves may also
