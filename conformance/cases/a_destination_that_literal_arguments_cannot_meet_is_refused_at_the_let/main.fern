@@ -1,0 +1,18 @@
+// Literal arguments do not settle a type parameter. When the destination asks
+// for a type that the literals cannot take, the call keeps the literal type,
+// and the let has the error.
+function hh[M](x: Option[M][], y: M): M {
+  return y;
+}
+
+function firstt[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let p: boolean = hh([Some(1)], 2);
+  let q: Option[boolean] = firstt([Some(1)]);
+  let r: boolean = hh([Some(1 as u8)], 2);
+  let t: Option[boolean] = firstt([None, Some(1)]);
+  return 0;
+}

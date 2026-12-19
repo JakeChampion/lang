@@ -1,0 +1,4 @@
+main.fern:13:3: error[E003]: variable "p": expected boolean, got i32
+main.fern:14:3: error[E003]: variable "q": expected Option[boolean], got Option[i32]
+main.fern:15:3: error[E003]: variable "r": expected boolean, got u8
+main.fern:16:3: error[E003]: variable "t": expected Option[boolean], got Option[i32]

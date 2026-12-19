@@ -1,0 +1,29 @@
+// A typed argument settles the literal parts of an array argument at the
+// same type parameter, before or after it (#20724).
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function rev[T](y: T, xs: T[]): T {
+  return xs[xs.len() - 1];
+}
+
+function main(): void {
+  let a = idg2([P { a: 3, b: 4 }], P { a: 1 as u8, b: 2 });
+  print(a.a);
+  print(a.b);
+  let r = rev(Ok(1 as u8), [Ok(250), Err(5)]);
+  match (r) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+}

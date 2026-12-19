@@ -1,0 +1,12 @@
+// A destination asks for an integer payload that a float literal cannot
+// take. The call keeps the literal type, and the let has the error.
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a: Option[u8] = first([Some(1.5)]);
+  let b: Option[u8] = first([Some(2.5), None]);
+  let c: Option[(u8, u8)] = first([Some((3.5, 4))]);
+  return 0;
+}

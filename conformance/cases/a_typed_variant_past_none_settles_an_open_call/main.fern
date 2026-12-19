@@ -1,0 +1,32 @@
+function mk[T](): T {
+  return mk();
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function chosen(n: i32): Option[u8] {
+  if (n > 0) {
+    let y = first([mk(), None, Some(1 as u8)]);
+    return y;
+  }
+  let z = first([None, Some(7 as u8), None]);
+  return z;
+}
+
+function main(): i32 {
+  match (chosen(0)) {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print("none");
+    }
+  }
+  let w = first([Some(true), None]);
+  if let Some(b) = w {
+    print(b);
+  }
+  return 0;
+}

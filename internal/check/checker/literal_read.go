@@ -113,6 +113,9 @@ func (c *checker) noteSettledRead(e ast.Expr, want ast.Type) {
 func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
 	parts := c.litReadParts(e)
 	for _, p := range parts {
+		if _, ok := c.info.EnumConstructions[p]; ok {
+			continue
+		}
 		switch x := p.(type) {
 		case *ast.ArrayLit, *ast.TupleLit:
 		case *ast.StructLit:
@@ -154,6 +157,23 @@ func (c *checker) readSources(es []ast.Expr) []ast.Expr {
 func (c *checker) openLitRead(e ast.Expr) bool {
 	parts := c.litReadParts(e)
 	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) })
+}
+
+// openCompositeRead reports a read of a literal composite local, or of a part
+// of one, that still holds an open number, such as `t` or `t.0` after
+// `let t = (1, 2);`.
+func (c *checker) openCompositeRead(e ast.Expr) bool {
+	if fa, ok := e.(*ast.FieldAccess); ok {
+		if t := c.litStructFieldType(fa); t != nil {
+			return holdsPolymorphicNumeric(t)
+		}
+	}
+	id, path := c.litPlacePath(e)
+	if id == nil {
+		return false
+	}
+	decl := c.litCompositeReads[id]
+	return decl != nil && pathIn(decl.Type, path) && holdsPolymorphicNumeric(typeAt(decl.Type, path))
 }
 
 // retypeLitStructs gives each generic struct literal under the read e the
@@ -237,7 +257,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !litReadRoot(el) && !c.openIntLitRead(el) {
+				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) {
 					return nil
 				}
 				out = append(out, el)
@@ -282,8 +302,12 @@ func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
 }
 
 // litReadRoot is true for a composite literal, or a read of one, that a read
-// can settle.
-func litReadRoot(e ast.Expr) bool {
+// can settle. A variant construction, such as `Ok(300)` or `None`, is a
+// composite literal.
+func (c *checker) litReadRoot(e ast.Expr) bool {
+	if _, ok := c.info.EnumConstructions[e]; ok {
+		return true
+	}
 	switch x := e.(type) {
 	case *ast.ArrayLit:
 		return len(x.Elems) > 0
@@ -292,9 +316,9 @@ func litReadRoot(e ast.Expr) bool {
 	case *ast.StructLit:
 		return x.Base == nil && !x.TypeArgsWritten
 	case *ast.Index:
-		return !x.IsString && !x.IsSlice && litReadRoot(x.Array)
+		return !x.IsString && !x.IsSlice && c.litReadRoot(x.Array)
 	case *ast.FieldAccess:
-		return litReadRoot(x.Target)
+		return c.litReadRoot(x.Target)
 	}
 	return false
 }

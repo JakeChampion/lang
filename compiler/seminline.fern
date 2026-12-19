@@ -3630,6 +3630,10 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
   let blocks: ssa.SBlock[] = [];
   for bi in 0..g.blocks.len() {
     let b = g.blocks[bi];
+    if (unedited(e, bi, g.entry, b)) {
+      blocks = blocks.append(b);
+      continue;
+    }
     let insts: ssa.SInst[] = [];
     for h in e.heads {
       if (h.block == bi) {
@@ -3646,6 +3650,24 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
   }
   let values = util.append_all(f.values, e.added);
   return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values };
+}
+
+// unedited is true when applied would rebuild block bi as it is.
+function unedited(e: Edits, bi: i32, entry: i32, b: ssa.SBlock): boolean {
+  if (bi == entry && e.entry.len() > 0) {
+    return false;
+  }
+  for h in e.heads {
+    if (h.block == bi) {
+      return false;
+    }
+  }
+  for ins in b.insts {
+    if (ins.result >= 0 && ins.result < e.swap.len() && e.swap[ins.result] >= 0) {
+      return false;
+    }
+  }
+  return !ssasem.block_swaps_any(e.swap, b);
 }
 
 function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[] {
