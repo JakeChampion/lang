@@ -706,6 +706,9 @@ give it a register in a part of the function.
 - When one loop reads the value and other code reads it too, a copy at the
   end of the block before the loop loads it. The reads in the loop read the
   copy (`ssa.entry_homes`, #16418). This split does not allocate again.
+  When that block ends in a test that only its branch reads, the copy goes
+  before the test (`ssa.branch_tail`). The test and the branch then stay
+  one compare and jump.
 
 The entry split takes the loop where the copy ranks highest by the cost of
 the allocator. That rank is the weight of the reads it saves, squared, over
@@ -984,6 +987,53 @@ Parameter p arrives in the float class's location p: `%xmm3` up on x86-64,
 pass a lane value on the stack stops the compile (`ssa_lane_refuse`). The
 checkers keep lane values out of function values (E085).
 
+### The allocation check
+
+The allocator is a search, and the emitters do not trust its result.
+`ssaalloccheck.check` examines each allocation after the last change to it:
+after the splits, the entry copies and the loop homes. A refused allocation
+stops the compile with `SSA allocation check:`, the function and the reason.
+`FERN_DEBUG_IR_VERIFY=0` turns the check off, with the other verifiers.
+
+The check does not use the intervals of the allocator. It does a forward
+dataflow over the blocks. The state has one entry for each register and for
+each frame slot: the value that the location holds, or none. At a join, a
+location holds a value only when each predecessor leaves that value there.
+
+- A definition writes its home. The moves of an edge write the phis of the
+  target block.
+- A call that the allocator counts removes the values in the caller float
+  registers, and a lane value in a saved float register. A call that is not
+  cold removes the values in the caller integer registers too.
+- A fixed register that the instruction changes holds no value at that
+  position (`Rules.before`). A register that a cold call or a kernel changes
+  holds no value across that position (`Rules.clobbers`).
+- On x86-64, a division or a high product removes the value in `%rax`.
+- Each read must find its value in its home: an operand, the operand of a
+  terminator, and the operand of a phi at the end of its predecessor.
+
+The check also refuses a home outside the machine, a home in a denied
+register (`FERN_SSA_DENY`), and a home in the register class of the other
+kind.
+
+Each emitter gives the rules of its machine as plain masks for each position
+(`ssa_check_allocation`). They are the masks that make the fixed-register
+table, so the check does not depend on the table or on the intervals.
+
+The check has these limits:
+
+- It reads the rules, not the emitted text. When an emitter writes a
+  register that its rules do not name, the check accepts the allocation.
+  The deny masks of `FERN_SSA_DENY` are the test for that fault.
+- It does not examine the saves around a cold call, or the order of the
+  moves of an edge.
+- A read on a path that does not define the value is not a fault of the
+  allocation. The lift makes such a read in a block that cannot run, and the
+  check ignores it.
+
+The check costs 0.09% of the instructions of a compile on x86-64 and 0.08% on
+arm64 (callgrind, `compiler/drivers/ssa_alloc_check_run.fern` as the input).
+
 ## Gates
 
 - `internal/testing/e2ecompiler/self_host_ssa_lift_admits_test.go` runs
@@ -1010,6 +1060,10 @@ checkers keep lane values out of function values (E085).
   every program through the register path on both ISAs, against the
   expected output. A function the lift cannot take fails the compile there,
   naming the op.
+- `internal/testing/e2ecompiler/self_host_ssa_alloc_check_test.go` runs
+  `ssa_alloc_check_run.fern`. The driver gives the allocation check correct
+  allocations and wrong ones. The check must accept each correct one and
+  refuse each wrong one.
 - `scripts/selfhost-emit-hashes` hashes what this emitter produces, since
   it is the only one.
 - `ssa.repeated_block_id` is checked in each backend's `ssa_try_function`

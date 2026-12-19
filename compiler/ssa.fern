@@ -3282,15 +3282,20 @@ pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: boolean[]): Entry
     }
   }
   let copies: EntryCopy[] = [];
+  let uses: i32[] = [];
   for k in by_gain(plans) {
     let p = plans[k];
+    if (uses.len() == 0) {
+      uses = use_counts(f);
+    }
     // The copy lives from the end of the block before the loop to the end
     // of its last read block. A loop in that span keeps it longer.
-    let lo = starts[p.pre] + f.blocks[p.pre].insts.len();
+    let tail = branch_tail(f.blocks[p.pre], uses);
+    let lo = starts[p.pre] + f.blocks[p.pre].insts.len() - tail;
     let hi = loop_extended_end(edges, lo, starts[p.blocks[p.blocks.len() - 1] + 1] - 1);
     let r = free_saved_reg(spans, lo, hi, copies);
     if (r >= 0) {
-      copies = copies.append(EntryCopy { plan: p, lo: lo, hi: hi, reg: r });
+      copies = copies.append(EntryCopy { plan: p, lo: lo, hi: hi, reg: r, tail: tail });
     }
   }
   if (copies.len() == 0) {
@@ -3314,8 +3319,29 @@ function entry_block(f: SFunc, at: i32[], h: i32): i32 {
   return pre;
 }
 
-// An entry copy, its span of positions and its register.
-struct EntryCopy { plan: EntryPlan, lo: i32, hi: i32, reg: i32 }
+// An entry copy, its span of positions and its register. The copy goes
+// before the last `tail` instructions of its block.
+struct EntryCopy { plan: EntryPlan, lo: i32, hi: i32, reg: i32, tail: i32 }
+
+// The count of instructions at the end of `blk` that only its branch reads:
+// a test, or a test and its `!`. An emitter makes them and the branch one
+// compare and jump, so a copy at the end of the block goes before them.
+function branch_tail(blk: SBlock, uses: i32[]): i32 {
+  let n = blk.insts.len();
+  if (blk.term.kind_tag != TERM_BRIF || n == 0 || !only_read_by(blk.insts[n - 1], blk.term.cond, uses)) {
+    return 0;
+  }
+  let last = blk.insts[n - 1];
+  if (last.kind_tag == UNARY && last.ir_kind == ir.K_NOT && n > 1 && only_read_by(blk.insts[n - 2], last.args[0], uses)) {
+    return 2;
+  }
+  return 1;
+}
+
+// `ins` defines `v`, and `v` has one read.
+function only_read_by(ins: SInst, v: i32, uses: i32[]): boolean {
+  return ins.kind_tag != PHI && ins.result >= 0 && ins.result == v && uses[v] == 1;
+}
 
 // The first position at which each value holds its register. An edge move
 // writes a phi at the end of each block before it, which can come before
@@ -3380,7 +3406,8 @@ function spans_meet(los: i32[], his: i32[], lo: i32, hi: i32): boolean {
 }
 
 // The copies go in, in the order of their positions, at the end of their
-// blocks. An old position moves by the count of copies at or before it.
+// blocks or before the tail of a branch. An old position moves by the count
+// of copies at or before it.
 function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
   let order: i32[] = [];
   let used = __alloc_bool(copies.len());
@@ -3418,7 +3445,12 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     let p = c.plan;
     let copy = f.nvals + i;
     let pre = blocks[p.pre];
-    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "", counted: false }) });
+    let keep = pre.insts.len() - c.tail;
+    let insts = pre.insts.slice(0, keep).append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "", counted: false });
+    for k in keep..pre.insts.len() {
+      insts = insts.append(pre.insts[k]);
+    }
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: insts });
     for b in p.blocks {
       blocks = blocks.with(b, reads_renamed(blocks[b], p.v, copy));
     }
