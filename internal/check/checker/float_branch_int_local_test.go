@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/syntax/parser"
@@ -98,6 +99,45 @@ func TestIntegerArrayLocalStaysAnIntegerArray(t *testing.T) {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
 		})
+	}
+}
+
+// A join does not build an array literal again, so an integer literal local
+// that it reads keeps its type beside a float. A tuple or a variant call at
+// the join is built again, unless it is inside an array.
+func TestArrayLiteralBranchKeepsAnIntegerLocal(t *testing.T) {
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if", "let a = if (true) { [x] } else { [2.5] };", "E031"},
+		{"match", "let a = match (1) { 1 => [x], _ => [2.5] };", "E031"},
+		{"float branch first", "let a = if (true) { [2.5] } else { [x] };", "E031"},
+		{"float local", "let y = 2.5; let a = if (true) { [x] } else { [y] };", "E031"},
+		{"sum", "let a = if (true) { [x + 1] } else { [2.5] };", "E031"},
+		{"beside a literal", "let a = if (true) { [1, x] } else { [2.5] };", "E031"},
+		{"payload", "let a = if (true) { [Some(x)] } else { [Some(2.5)] };", "E031"},
+		{"tuple part", "let a = if (true) { [(x, 1)] } else { [(2.5, 1)] };", "E031"},
+		{"nested array", "let a = if (true) { [[x]] } else { [[2.5]] };", "E031"},
+		{"array of tuple arrays", "let a = [[(x, 1)], [(2.5, 1)]];", "E034"},
+		{"array of payload arrays", "let a = [[Some(x)], [Some(2.5)]];", "E034"},
+		{"tuple branch", "let a = if (true) { (x, 1) } else { (2.5, 1) };", ""},
+		{"tuple elements", "let a = [(x, 1), (2.5, 1)];", ""},
+		{"payload elements", "let a = [Some(x), Some(2.5)];", ""},
+		{"integer branch", "let a = if (true) { [x] } else { [3000000000] };", ""},
+		{"float in another part", "let a = if (true) { [(x, 1.5)] } else { [(2, 2.5)] };", ""},
+	} {
+		for _, prelude := range []string{"", "function id[T](v: T): T { return v; }\n"} {
+			t.Run(test.name, func(t *testing.T) {
+				src := prelude + "function main(): i32 { let x = 1; " + test.body + " let w: i64 = x; return 0; }\n"
+				err := checkSource(t, src)
+				if got := errCodes(err); got != test.codes {
+					t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+				}
+				if err != nil && strings.Contains(err.Error(), "%!") {
+					t.Fatalf("message has a format fault: %v", err)
+				}
+			})
+		}
 	}
 }
 

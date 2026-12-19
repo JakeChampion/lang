@@ -14943,6 +14943,12 @@ function mx_unsettled_elements(es: ast.Expr[]): boolean {
       }
       continue;
     }
+    if let ast.ExprTuple(_) = x {
+      if (!literal_only(x)) {
+        return false;
+      }
+      continue;
+    }
     if (!arm_int_literal(x)) {
       return false;
     }
@@ -15072,7 +15078,103 @@ function mx_e031(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], 
 // mx_arm_types gives each arm the type the destination or a sibling arm
 // settles it to, before the arms are compared.
 function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  return mx_settle_struct_arms(types, exprs, want, s);
+  let settled = mx_settle_struct_arms(types, exprs, want, s);
+  if (settled.len() != exprs.len()) {
+    return settled;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..settled.len() {
+    let t = settled[i];
+    // A join does not build an array again, so a local read in it stays an integer.
+    if (array_reads_lit_local(exprs[i], s)) {
+      for j in 0..settled.len() {
+        if (j != i) {
+          t = ints_beside_floats(t, settled[j]);
+        }
+      }
+    }
+    out = out.append(t);
+  }
+  return out;
+}
+
+// ints_beside_floats is t with each open integer part that faces a float
+// part of other at its default type.
+function ints_beside_floats(t: typeinfo.Type, other: typeinfo.Type): typeinfo.Type {
+  if (is_poly_int(t) && is_float(other)) {
+    return settled_literal(t);
+  }
+  if let typeinfo.TypeArray(a) = t {
+    if let typeinfo.TypeArray(o) = other {
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: ints_beside_floats(a.elem, o.elem) });
+    }
+  }
+  if let typeinfo.TypeTuple(a) = t {
+    if let typeinfo.TypeTuple(o) = other {
+      if (a.elements.len() == o.elements.len()) {
+        return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: ints_beside_float_list(a.elements, o.elements) });
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(a) = t {
+    if let typeinfo.TypeUnion(o) = other {
+      if (a.name == o.name && a.args.len() == o.args.len()) {
+        return typeinfo.TypeUnion(typeinfo.TypeUnion { ...a, args: ints_beside_float_list(a.args, o.args) });
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(a) = t {
+    if let typeinfo.TypeStruct(o) = other {
+      if (a.name == o.name && a.args.len() == o.args.len()) {
+        return typeinfo.TypeStruct(typeinfo.TypeStruct { ...a, args: ints_beside_float_list(a.args, o.args) });
+      }
+    }
+  }
+  return t;
+}
+
+function ints_beside_float_list(ts: typeinfo.Type[], others: typeinfo.Type[]): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for i in 0..ts.len() {
+    out = out.append(ints_beside_floats(ts[i], others[i]));
+  }
+  return out;
+}
+
+// array_reads_lit_local is true when e is an array literal with a part that
+// reads an integer literal local.
+function array_reads_lit_local(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprArray(a) = e else {
+    return false;
+  };
+  return parts_read_lit_local(a.elements, s);
+}
+
+function part_reads_lit_local(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprArray(a) = e {
+    return parts_read_lit_local(a.elements, s);
+  }
+  if let ast.ExprTuple(t) = e {
+    return parts_read_lit_local(t.elements, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return parts_read_lit_local(sl.field_values, s);
+  }
+  if let ast.ExprCall(c) = e {
+    if (!parser.is_value_block(c) && lit_variant_ctor(c, s)) {
+      return parts_read_lit_local(c.args, s);
+    }
+  }
+  return reads_lit_local(e, s);
+}
+
+function parts_read_lit_local(parts: ast.Expr[], s: Scope): boolean {
+  for part in parts {
+    if (part_reads_lit_local(part, s)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // A struct literal arm whose differing type arguments only unsuffixed literals
@@ -51841,20 +51943,30 @@ function lit_ctor_of_reads(e: ast.Expr, s: Scope): boolean {
   return true;
 }
 
-// lit_tuple_of_reads is true for a tuple literal that reads a local, either
-// as an element or in a nested such tuple. Each other element is a literal
-// or a constructor call that lit_ctor_of_reads takes.
-function lit_tuple_of_reads(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprTuple(t) = e else {
+// lit_parts_of_reads is true for a tuple or an array literal that reads a
+// local, either as an element or in a nested such literal or constructor
+// call. Each other element is a literal or a constructor call that
+// lit_ctor_of_reads takes.
+function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
+  let elements: ast.Expr[] = [];
+  if let ast.ExprTuple(t) = e {
+    elements = t.elements;
+  } else if let ast.ExprArray(a) = e {
+    elements = a.elements;
+  } else {
     return false;
-  };
+  }
   let reads = false;
-  for el in t.elements {
+  for el in elements {
     if let ast.ExprIdent(_) = el {
       reads = true;
-    } else if (lit_tuple_of_reads(el, s)) {
+    } else if (lit_parts_of_reads(el, s)) {
       reads = true;
-    } else if (!literal_only(el) && !lit_ctor_of_reads(el, s)) {
+    } else if (literal_only(el)) {
+      continue;
+    } else if (lit_ctor_of_reads(el, s)) {
+      reads = true;
+    } else {
       return false;
     }
   }
@@ -58431,16 +58543,24 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     out = next;
     let int_local = lit_int_local(first, out);
     let float = float_literal_tree(es[0]) || lit_float_marker(first, out);
+    let float_part = first;
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
       int_local = int_local || lit_int_local(ty, more);
-      float = float || float_literal_tree(es[j]) || lit_float_marker(ty, more);
+      if (!float && (float_literal_tree(es[j]) || lit_float_marker(ty, more))) {
+        float = true;
+        float_part = ty;
+      }
       out = lit_type_link(first, ty, more);
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
     if (found && !(int_local && float)) {
       args = args.with(ti, first);
+      any = true;
+    } else if (int_local && float && lit_id(float_part) >= 0) {
+      // Beside an integer local, the float part gives T.
+      args = args.with(ti, float_part);
       any = true;
     }
   }
@@ -58738,7 +58858,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         }
       }
     }
-    if (lit_tuple_of_reads(v, cur)) {
+    if (lit_parts_of_reads(v, cur)) {
       let (tt, tst, found) = lit_composite_part(v, cur, out);
       if (found && !lit_free(tt)) {
         return (types.append(tt), tst, true);
