@@ -32,6 +32,27 @@ pub struct TypedBinding { name: string, ty: typeinfo.Type }
 
 pub const ORIGIN_BLOCK: string = "block";
 
+// The callees of a range `for` header. `$` is not an identifier character, so
+// no declaration takes these names.
+pub const RANGE_CALLEE: string = "__$range";
+
+pub const RANGE_INCL_CALLEE: string = "__$range_incl";
+
+// The callee of the range `for` header iter, or "" when iter is not one.
+pub function range_call_name(iter: Expr): string {
+  if let ExprCall(c) = iter {
+    if (c.args.len() != 2) {
+      return "";
+    }
+    if let ExprIdent(id) = c.callee {
+      if (id.name == RANGE_CALLEE || id.name == RANGE_INCL_CALLEE) {
+        return id.name;
+      }
+    }
+  }
+  return "";
+}
+
 pub struct ExprLambda { params: ParamDecl[], ret_own: boolean, ret_type: string, body: Stmt[], use_infer: boolean, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: boolean, ret_fn_ret: string, ret_fn_param_types: string[], once: boolean }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }

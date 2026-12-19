@@ -1,0 +1,18 @@
+function __range(lo: i32, hi: i32): i32[] {
+  return [hi, lo];
+}
+
+function main(): i32 {
+  let s = 0;
+  for i in 0..3 {
+    s = s + i;
+  }
+  for j in 0..=3 {
+    s = s + j;
+  }
+  print(s);
+  for k in __range(5, 9) {
+    print(k);
+  }
+  return 0;
+}
