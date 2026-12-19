@@ -15210,7 +15210,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		for i := range n.Args {
 			if i < len(ft.Params) {
 				hp := c.argHint(ft.Params[i], genericFn, hintSub)
-				if !containsParamType(hp) {
+				if !containsParamType(hp) && !holdsUnboundEnumArg(hp) {
 					c.setElemHintFor(n.Args[i], hp)
 				} else {
 					c.elemHint = nil
@@ -15233,7 +15233,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
 					} else if _, isArray := pt.(ast.ArrayType); isArray {
-						if litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s) {
+						// An array argument gives the parts that an earlier argument leaves open.
+						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !holdsUnboundEnumArg(pt) {
 							c.expectedType = pt
 						}
 						// A typed parameter settles the open locals in the array
@@ -18956,19 +18957,18 @@ func openPartsTake(have, want ast.Type) bool {
 		if !h.Polymorphic {
 			return ast.Equal(have, want)
 		}
-		switch w := want.(type) {
-		case ast.NumberType:
-			return !w.Polymorphic
-		case ast.FloatType:
-			return !w.Polymorphic
+		// An open part beside a typed part stays open.
+		switch want.(type) {
+		case ast.NumberType, ast.FloatType:
+			return true
 		}
 		return false
 	case ast.FloatType:
 		if !h.Polymorphic {
 			return ast.Equal(have, want)
 		}
-		w, ok := want.(ast.FloatType)
-		return ok && !w.Polymorphic
+		_, ok := want.(ast.FloatType)
+		return ok
 	case ast.TupleType:
 		w, ok := want.(ast.TupleType)
 		if !ok || len(w.Elems) != len(h.Elems) {

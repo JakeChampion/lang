@@ -475,6 +475,9 @@ function argued(t: typeinfo.Type, scope: checker.Scope): typeinfo.Type {
     return t;
   }
   match (t) {
+    typeinfo.TypeUnbound(_) => {
+      return typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
+    },
     typeinfo.TypeUnion(u) => {
       return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: union_arguments(u, scope) });
     },
@@ -518,8 +521,13 @@ function argued_list(ts: typeinfo.Type[], scope: checker.Scope): typeinfo.Type[]
   return out;
 }
 
+// names_argless_enum is true when t names an enum without its arguments, as
+// `Option`, or with an unbound argument, as `Result[u8, $unbound]`.
 function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
   match (t) {
+    typeinfo.TypeUnbound(_) => {
+      return true;
+    },
     typeinfo.TypeUnion(u) => {
       if (u.args.len() == 0) {
         return checker.union_arity(scope, u.name) > 0;

@@ -1,0 +1,32 @@
+function show(r: Result[i64, u8]): i64 {
+  match (r) {
+    Ok(v) => {
+      return v;
+    },
+    Err(e) => {
+      return e as i64;
+    }
+  }
+}
+
+function main(): i32 {
+  let a = [Ok(3), Err(1 as u8)][0];
+  let b: Result[i64, u8] = a;
+  print(show(b));
+  let xs = [Ok(5000000000), Err(2 as u8)];
+  let c = xs[1];
+  print(show(c));
+  let ys = [Ok(4), Err(3 as u8)];
+  print(show(ys[0]));
+  let o = [Some(7), None][0];
+  let p: Option[i64] = o;
+  match (p) {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print(0);
+    }
+  }
+  return 0;
+}
