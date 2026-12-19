@@ -388,6 +388,40 @@ The wasm baseline leaves out the other post-MVP core proposals. Each one waits f
 | wasm-GC | Rejected. Fern manages memory with reference counts (`docs/RC-DESIGN.md`), not a host collector. |
 | relaxed SIMD | Rejected. Its results can change from one host to a different host, and each backend must give the same result. |
 
+### The census of emitted instructions
+
+Each row of the assembler tables in `internal/tables/x86tbl` and
+`internal/tables/arm64tbl` gives the CPU feature that its instruction needs.
+`Baseline` in each package is the set of features in the table above.
+`internal/testing/cpubaseline` reads each instruction of an image with GNU
+objdump and finds its row. It refuses an instruction whose feature is not in
+`Baseline`, and an instruction that has no row.
+The census runs on each case of the conformance corpus and on the build of the
+compiler (`docs/TEST-GATES.md`). It covers x86-64 and arm64, for Linux, Android
+and Darwin.
+
+The census permits two groups of instructions above the baseline:
+
+- An instruction in the hint space, which an older CPU runs as a NOP:
+  `paciasp`, `autiasp`, `xpaclri`, `bti` and `endbr64`. Its row has `Hint`.
+- The memory tag instructions of an arm64 `-harden` image. The corpus leg for
+  that build names `FEAT_MTE2`. No other leg permits it.
+
+The code of an image holds two groups of words that are not instructions.
+The census finds them and does not read them:
+
+- A constant in an arm64 literal pool. A PC-relative load is the only reader
+  of a pool word, so the target of each such load is a constant.
+- The signature word ahead of each indirect-call stub of a `-harden` image
+  (`docs/security/CFI.md`). The census finds a stub by its landing pad and
+  the jump after it.
+
+A change to the layout of a stub changes `x86Signatures` and
+`arm64Signatures` in `internal/testing/cpubaseline` in the same pull request.
+
+A change to a baseline changes `Baseline` and the table above in the same
+pull request. It also changes the CPU model of the emulator.
+
 The first line of each arm64 assembly file is `.arch armv8.2-a+crypto`.
 Thus GNU as and the LLVM assembler accept the output of `-emit asm` with no
 `-march` flag.

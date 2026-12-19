@@ -7,12 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jakechampion/lang/internal/envflag"
+	"github.com/jakechampion/lang/internal/tables/arm64tbl"
+	"github.com/jakechampion/lang/internal/testing/cpubaseline"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
@@ -171,6 +174,7 @@ func TestFernFixturesSelfHostX86_64Android(t *testing.T) {
 func runSelfHostFixtureLegX86_64(t *testing.T, target, backend string, flags, env []string) {
 	requireSelfHostFixtureLeg(t)
 	runner := e2eharness.X86_64Runner(t)
+	objdump := cpubaseline.LegObjdump(t, cpubaseline.X86_64)
 	runSelfHostFixtureLeg(t, selfHostLeg{
 		backend:   backend,
 		knownFile: "selfhost-x86_64-known-divergences.txt",
@@ -179,6 +183,7 @@ func runSelfHostFixtureLegX86_64(t *testing.T, target, backend string, flags, en
 			if !ok {
 				return
 			}
+			checkCPUBaseline(t, objdump, binPath)
 			checkSelfHostLegRun(t, f, runSelfHostBin(e2eharness.RunX86_64Bin(runner, binPath), f.stdin), flags != nil || env != nil, failf)
 		},
 	})
@@ -218,6 +223,13 @@ func TestFernFixturesSelfHostArm64Android(t *testing.T) {
 func runSelfHostFixtureLegArm64(t *testing.T, target, backend string, flags []string) {
 	requireSelfHostFixtureLeg(t)
 	qemu := e2eharness.Arm64Runner(t)
+	objdump := cpubaseline.LegObjdump(t, cpubaseline.Arm64)
+	// A -harden program runs its memory tagging instructions only after the
+	// kernel gives the process a tag check mode.
+	var gated []string
+	if slices.Contains(flags, "-harden") {
+		gated = []string{string(arm64tbl.MTE)}
+	}
 	runSelfHostFixtureLeg(t, selfHostLeg{
 		backend:   backend,
 		knownFile: "selfhost-" + strings.ReplaceAll(backend, "_", "-") + "-known-divergences.txt",
@@ -226,6 +238,7 @@ func runSelfHostFixtureLegArm64(t *testing.T, target, backend string, flags []st
 			if !ok {
 				return
 			}
+			checkCPUBaseline(t, objdump, binPath, gated...)
 			checkSelfHostLegRun(t, f, runSelfHostBin(runArm64Bin(qemu, binPath), f.stdin), flags != nil, failf)
 		},
 	})
@@ -249,10 +262,27 @@ func TestFernFixturesSelfHostArm64Darwin(t *testing.T) {
 	})
 }
 
+// checkCPUBaseline refuses an image with an instruction that the baseline of
+// its target does not have. It is not a divergence that a leg can list.
+func checkCPUBaseline(t *testing.T, objdump, binPath string, gated ...string) {
+	t.Helper()
+	if objdump == "" {
+		return
+	}
+	if _, err := cpubaseline.CheckFile(objdump, binPath, gated...); err != nil {
+		t.Errorf("CPU baseline: %v", err)
+	}
+}
+
 func compileSelfHostNative(t *testing.T, fernBin, target string, flags, env []string, f *fixtureSpec, stdlibRoot string, failf failFunc) (string, bool) {
 	t.Helper()
 	binPath := filepath.Join(t.TempDir(), "prog")
-	args := append(append([]string{"-target", target}, flags...), "-o", binPath, f.mainPath, stdlibRoot)
+	args := append([]string{"-target", target}, flags...)
+	if target != e2eharness.TargetArm64Darwin {
+		// The census reads the range of the code from the section header.
+		args = append(args, "-sections")
+	}
+	args = append(args, "-o", binPath, f.mainPath, stdlibRoot)
 	cmd := fixtureCompile(fernBin, args...)
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
@@ -524,6 +554,9 @@ func checkSelfHostNativeRun(t *testing.T, f *fixtureSpec, r selfHostRun, failf f
 func loadKnownDivergences(t *testing.T, file string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
+	if file == "" {
+		return out
+	}
 	raw, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		if os.IsNotExist(err) {

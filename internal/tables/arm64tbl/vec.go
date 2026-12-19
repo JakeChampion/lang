@@ -21,6 +21,10 @@ type VecTable struct {
 	Aux    string
 	Doc    string
 	Ops    []VecOp
+	// Feature is the feature that each row of the table needs.
+	Feature Feature
+	// Feature1Q is the feature of the .1q arrangement, where that differs.
+	Feature1Q Feature
 }
 
 var VecInt3 = VecTable{
@@ -39,6 +43,7 @@ var VecInt3 = VecTable{
 		{"sqsub", false, 0x05, ArrBHSD}, {"uqsub", true, 0x05, ArrBHSD},
 		{"srhadd", false, 0x02, ArrBHS}, {"urhadd", true, 0x02, ArrBHS},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecLogical3 = VecTable{
@@ -52,6 +57,7 @@ var VecLogical3 = VecTable{
 		{"orn", false, 3, ArrB}, {"eor", true, 0, ArrB},
 		{"bsl", true, 1, ArrB}, {"bit", true, 2, ArrB}, {"bif", true, 3, ArrB},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecCmpZero = VecTable{
@@ -63,6 +69,7 @@ var VecCmpZero = VecTable{
 		{"cmeq", false, 0x09, ArrBHSD}, {"cmgt", false, 0x08, ArrBHSD}, {"cmge", true, 0x08, ArrBHSD},
 		{"cmle", true, 0x09, ArrBHSD}, {"cmlt", false, 0x0A, ArrBHSD},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecInt2Misc = VecTable{
@@ -74,6 +81,7 @@ var VecInt2Misc = VecTable{
 		{"not", true, 0x05, ArrB}, {"mvn", true, 0x05, ArrB}, {"cnt", false, 0x05, ArrB},
 		{"rev16", false, 0x01, ArrB}, {"rev32", true, 0x00, ArrB | ArrH}, {"rev64", false, 0x00, ArrBHS},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecFP3 = VecTable{
@@ -87,6 +95,7 @@ var VecFP3 = VecTable{
 		{"fcmeq", false, 0x1C, 0}, {"fcmge", true, 0x1C, 0}, {"fcmgt", true, 0x1C, 1},
 		{"fmla", false, 0x19, 0}, {"fmls", false, 0x19, 1},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecFP2Misc = VecTable{
@@ -101,6 +110,7 @@ var VecFP2Misc = VecTable{
 		{"frintp", false, 0x18, 1}, {"frintz", false, 0x19, 1},
 		{"frinta", true, 0x18, 0}, {"frintx", true, 0x19, 0}, {"frinti", true, 0x19, 1},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecFPCmpZero = VecTable{
@@ -114,6 +124,7 @@ var VecFPCmpZero = VecTable{
 		{"fcmeq", false, 0x0D, 0}, {"fcmgt", false, 0x0C, 0}, {"fcmge", true, 0x0C, 0},
 		{"fcmle", true, 0x0D, 0}, {"fcmlt", false, 0x0E, 0},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecShiftImm = VecTable{
@@ -124,6 +135,7 @@ var VecShiftImm = VecTable{
 		{"shl", false, 0x0A, 1}, {"sli", true, 0x0A, 1},
 		{"sshr", false, 0x00, 0}, {"ushr", true, 0x00, 0}, {"sri", true, 0x08, 0},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecPermute = VecTable{
@@ -134,6 +146,7 @@ var VecPermute = VecTable{
 		{"zip1", false, 3, 0}, {"zip2", false, 7, 0}, {"uzp1", false, 1, 0},
 		{"uzp2", false, 5, 0}, {"trn1", false, 2, 0}, {"trn2", false, 6, 0},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecAcross = VecTable{
@@ -147,6 +160,7 @@ var VecAcross = VecTable{
 		{"umaxv", true, 0x0A, 0}, {"uminv", true, 0x1A, 0},
 		{"saddlv", false, 0x03, 1}, {"uaddlv", true, 0x03, 1},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecPairwiseLong = VecTable{
@@ -158,6 +172,7 @@ var VecPairwiseLong = VecTable{
 		{"saddlp", false, 0x02, ArrBHS}, {"uaddlp", true, 0x02, ArrBHS},
 		{"sadalp", false, 0x06, ArrBHS}, {"uadalp", true, 0x06, ArrBHS},
 	},
+	Feature: AdvSIMD,
 }
 
 var VecPolyLong = VecTable{
@@ -170,6 +185,8 @@ var VecPolyLong = VecTable{
 	Ops: []VecOp{
 		{"pmull", false, 0x0E, 0}, {"pmull2", false, 0x0E, 1},
 	},
+	Feature:   AdvSIMD,
+	Feature1Q: PMULL,
 }
 
 var VecTables = []VecTable{VecInt3, VecLogical3, VecCmpZero, VecInt2Misc, VecFP3, VecFP2Misc, VecFPCmpZero, VecShiftImm, VecPermute, VecAcross, VecPairwiseLong, VecPolyLong}
