@@ -4,7 +4,8 @@ import (
 	"testing"
 )
 
-const strRebindDecl = `function mkstr(a: string): string { return a + "-long-enough-to-heap-allocate"; }
+const strRebindDecl = `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "-long-enough-to-heap-allocate"; }
 function churn(i: i32): i32 { let a: string = mkstr("c"); let b: string = mkstr("d"); return a.len() + b.len(); }
 `
 
@@ -21,7 +22,8 @@ func strRebindCases() []arrenumShareCase {
 	return []arrenumShareCase{
 		{
 			name: "producer_rebind_read",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let x: string = mkstr("x");
@@ -103,7 +105,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "single_bind_unchanged",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let x: string = mkstr("x");

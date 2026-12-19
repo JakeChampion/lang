@@ -294,12 +294,13 @@ function main(): i32 {
 	})
 
 	t.Run("rc_payload_loop_local", func(t *testing.T) {
-		src := `enum T { Text(string), Nil }
+		src := `@noinline function rt(s: string): string { return s; }
+enum T { Text(string), Nil }
 function round(i: i32): i32 {
     let acc: i32 = 0;
     let k: i32 = 0;
     while (k < 4) {
-        let t: T = Text("aa" + "bb");
+        let t: T = Text(rt("aa") + "bb");
         match (t) { Text(s) => { acc = acc + s.len(); }, Nil => {} }
         k = k + 1;
     }
@@ -323,11 +324,12 @@ function main(): i32 {
 	})
 
 	t.Run("rc_payload_if_block_local", func(t *testing.T) {
-		src := `enum T { Text(string), Nil }
+		src := `@noinline function rt(s: string): string { return s; }
+enum T { Text(string), Nil }
 function round(i: i32): i32 {
     let acc: i32 = 0;
     if (i > 0) {
-        let t: T = Text("pq" + "rs");
+        let t: T = Text(rt("pq") + "rs");
         match (t) { Text(s) => { acc = s.len(); }, Nil => {} }
     }
     return acc;
@@ -345,14 +347,15 @@ function main(): i32 {
 	})
 
 	t.Run("rc_payload_top_level_and_nested_balance", func(t *testing.T) {
-		src := `enum T { Text(string), Nil }
+		src := `@noinline function rt(s: string): string { return s; }
+enum T { Text(string), Nil }
 function round(i: i32): i32 {
     let acc: i32 = 0;
-    let top: T = Text("xy" + "z");
+    let top: T = Text(rt("xy") + "z");
     match (top) { Text(s) => { acc = s.len(); }, Nil => {} }
     let k: i32 = 0;
     while (k < 3) {
-        let inner: T = Text("aa" + "bb");
+        let inner: T = Text(rt("aa") + "bb");
         match (inner) { Text(u) => { acc = acc + u.len(); }, Nil => {} }
         k = k + 1;
     }
@@ -518,12 +521,13 @@ function main(): i32 {
 
 		{
 			name: "rc_payload_reassigned",
-			src: `enum T { Text(string), Nil }
+			src: `@noinline function rt(s: string): string { return s; }
+enum T { Text(string), Nil }
 function round(i: i32): i32 {
     let acc: i32 = 0;
-    let t: T = Text("aa" + "bb");
+    let t: T = Text(rt("aa") + "bb");
     let k: i32 = 0;
-    while (k < 3) { t = Text("cc" + "dd"); k = k + 1; }
+    while (k < 3) { t = Text(rt("cc") + "dd"); k = k + 1; }
     match (t) { Text(s) => { acc = s.len(); }, Nil => {} }
     return acc;
 }
@@ -537,13 +541,14 @@ function main(): i32 {
 		},
 		{
 			name: "rc_payload_call_escape",
-			src: `enum T { Text(string), Nil }
+			src: `@noinline function rt(s: string): string { return s; }
+enum T { Text(string), Nil }
 function len_of(t: T): i32 { match (t) { Text(s) => { return s.len(); }, Nil => { return 0; } } return 0; }
 function round(i: i32): i32 {
     let acc: i32 = 0;
     let k: i32 = 0;
     while (k < 3) {
-        let t: T = Text("aa" + "bb");
+        let t: T = Text(rt("aa") + "bb");
         acc = acc + len_of(t);
         k = k + 1;
     }
