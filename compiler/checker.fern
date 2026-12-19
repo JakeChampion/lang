@@ -15305,13 +15305,79 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         let fts = mx_if_branch_types(f, want, s);
         let settled = mx_arm_types(fts, arms, want, s);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, s));
-        out = util.append_diags(out, mx_if_diags(f, settled, arms, unions, enums, lm.origin, c.line, c.col));
+        if (lm.origin == parser.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0) {
+          out = util.append_diags(out, mx_if_chain_fold(f, settled, arms, 0, c.line, c.col, false, unions, enums).diags);
+        } else {
+          out = util.append_diags(out, mx_if_diags(f, settled, arms, unions, enums, lm.origin, c.line, c.col));
+        }
         out = util.append_diags(out, vb_pinned_ranges(fts, arms, s));
       },
       _ => {}
     }
   }
   return out;
+}
+
+struct MxChain { acc: VbStore, next: i32, yields: boolean, diags: util.Diag[] }
+
+// mx_if_chain_fold folds the arms of the `if` f, from index at of types and
+// exprs. Each `if` of a chain, and each value block in an arm, is a join of its
+// own. Its E031 is at its own position, and its type is that of its first arm
+// when its arms differ. With quiet, the fold gives no diagnostics.
+function mx_if_chain_fold(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], at: i32, line: i32, col: i32, quiet: boolean, unions: UnionSig[], enums: parser.EnumDecl[]): MxChain {
+  let then_arm = mx_branch_fold(f.then_body, types, exprs, at, line, col, quiet, unions, enums);
+  let else_arm = mx_branch_fold(f.else_body, types, exprs, then_arm.next, line, col, quiet, unions, enums);
+  let diags = util.append_diags(then_arm.diags, else_arm.diags);
+  if (!then_arm.yields) {
+    return MxChain { ...else_arm, diags: diags };
+  }
+  if (!else_arm.yields) {
+    return MxChain { ...then_arm, next: else_arm.next, diags: diags };
+  }
+  let fold = mx_fold_arms([then_arm.acc.t, else_arm.acc.t], [then_arm.acc.e, else_arm.acc.e], unions, enums, true, false);
+  if (fold.ok) {
+    return MxChain { acc: fold.acc, next: else_arm.next, yields: true, diags: diags };
+  }
+  if (!quiet) {
+    diags = util.append_diags(diags, mx_fold_diags(fold, line, col, true));
+  }
+  return MxChain { acc: then_arm.acc, next: else_arm.next, yields: true, diags: diags };
+}
+
+// mx_branch_fold folds the arms that the branch body gives, from index at.
+function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Expr[], at: i32, line: i32, col: i32, quiet: boolean, unions: UnionSig[], enums: parser.EnumDecl[]): MxChain {
+  let n = mx_body_result_exprs(body).len();
+  let none: util.Diag[] = [];
+  if (n == 0 || at + n > types.len()) {
+    return MxChain { acc: VbStore { t: t_unknown("no arm"), e: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }) }, next: at + n, yields: false, diags: none };
+  }
+  let tail = body[body.len() - 1];
+  if let ast.StmtIf(g) = tail {
+    if (g.sugar.lits.len() == 0 && g.col > 0) {
+      return mx_if_chain_fold(g, types, exprs, at, g.line, g.col, quiet, unions, enums);
+    }
+  }
+  if let ast.StmtReturn(r) = tail {
+    if let Some(inner) = nested_branch_value(r.value) {
+      if let ast.StmtIf(g) = inner.body[0] {
+        if (inner.origin == parser.ORIGIN_IF_EXPR && g.sugar.lits.len() == 0) {
+          return MxChain { ...mx_if_chain_fold(g, types, exprs, at, line, col, true, unions, enums), diags: none };
+        }
+      }
+      quiet = true;
+    }
+  }
+  let group_types: typeinfo.Type[] = [];
+  let group_exprs: ast.Expr[] = [];
+  for i in at..at + n {
+    group_types = group_types.append(types[i]);
+    group_exprs = group_exprs.append(exprs[i]);
+  }
+  let fold = mx_fold_arms(group_types, group_exprs, unions, enums, true, false);
+  if (fold.ok || quiet) {
+    return MxChain { acc: fold.acc, next: at + n, yields: true, diags: none };
+  }
+  return MxChain { acc: fold.acc, next: at + n, yields: true, diags: mx_fold_diags(fold, line, col, true) };
 }
 
 // mx_sibling_ranges checks the literals of each arm that takes the type of a
