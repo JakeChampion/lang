@@ -38283,8 +38283,8 @@ function ow_handle_kinds(tn: string, dx: OwnDecls, open: string[]): string[] {
   return ow_kinds_in(tn, dx, open, OwKinds { kinds: [], visited: [] }).kinds;
 }
 
-// The kinds of each type that has no open type parameter, for one set of
-// declarations.
+// The kinds of each type, under the key that `ow_kinds_key` gives it, for one
+// set of declarations.
 struct OwnKindProofs { types: util.NameIndex, kinds: string[][] }
 
 function ow_no_kind_proofs(): Cell[OwnKindProofs] {
@@ -38295,10 +38295,8 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   let Some(cell) = cache else {
     return ow_handle_kinds(tn, dx, open);
   };
-  if (open.len() > 0) {
-    return ow_handle_kinds(tn, dx, open);
-  }
-  let i = cell.get().types.find(tn);
+  let key = ow_kinds_key(tn, open);
+  let i = cell.get().types.find(key);
   if (i >= 0) {
     return cell.get().kinds[i];
   }
@@ -38306,12 +38304,22 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   let held = cell.get();
   // The cell gives up the table, so the arrays of the table grow in place.
   cell.set(OwnKindProofs { types: util.name_index([]), kinds: [] });
-  cell.set(ow_kind_added(held, tn, kinds));
+  cell.set(ow_kind_added(held, key, kinds));
   return kinds;
 }
 
-function ow_kind_added(own held: OwnKindProofs, tn: string, kinds: string[]): OwnKindProofs {
-  return OwnKindProofs { types: util.grown(held.types, tn), kinds: held.kinds.append(kinds) };
+// The kinds of tn depend on the open type parameters too, so the key holds
+// them. No type spelling starts with a semicolon, and no name of a type
+// parameter holds one. Thus each key names one pair of tn and open.
+function ow_kinds_key(tn: string, open: string[]): string {
+  if (open.len() == 0) {
+    return tn;
+  }
+  return ";" + open.join(",") + ";" + tn;
+}
+
+function ow_kind_added(own held: OwnKindProofs, key: string, kinds: string[]): OwnKindProofs {
+  return OwnKindProofs { types: util.grown(held.types, key), kinds: held.kinds.append(kinds) };
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
