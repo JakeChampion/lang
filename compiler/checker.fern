@@ -50084,6 +50084,10 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
     if (lit_variant_ctor(c, s)) {
       return ctor_literal_holes(e, t, s);
     }
+    let (held, found) = call_literal_holes(c, t, s);
+    if (found) {
+      return held;
+    }
   }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ts) = t {
@@ -50110,6 +50114,31 @@ function literal_holes(e: ast.Expr, t: typeinfo.Type, s: Scope): typeinfo.Type {
     }
   }
   return t;
+}
+
+// call_literal_holes is literal_holes for a generic call that returns its
+// type parameter, such as `first([Ok(3)])`. The holes are those of the
+// arguments of that type, or of an array of it.
+function call_literal_holes(c: ast.ExprCall, t: typeinfo.Type, s: Scope): (typeinfo.Type, boolean) {
+  let Some(sig) = free_generic_sig(c, s) else {
+    return (t, false);
+  };
+  let tp = sig.ret_type_name;
+  if (c.type_args.len() > 0 || !util.has_str(sig.all_type_params, tp) || c.args.len() != sig.param_type_names.len()) {
+    return (t, false);
+  }
+  let held = t;
+  let found = false;
+  for p in 0..c.args.len() {
+    if (sig.param_type_names[p] == tp || sig.param_type_names[p] == tp + "[]") {
+      let h = if (sig.param_type_names[p] == tp) { literal_holes(c.args[p], t, s) } else { typeinfo.array_elem(literal_holes(c.args[p], t_array(t), s)) };
+      held = if (found) { joined_holes(held, h) } else { h };
+      found = true;
+    } else if (type_ref_names_any(sig_param_ref(sig, p), [tp])) {
+      return (t, false);
+    }
+  }
+  return (held, found);
 }
 
 // ctor_literal_holes is literal_holes for the variant construction e, such as
@@ -50648,7 +50677,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
   let found = false;
   let out = st;
   for p in 0..c.args.len() {
-    let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p]);
+    let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p], s);
     if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
@@ -50672,12 +50701,20 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
 }
 
 // whole_literal_elements is true for an array literal whose elements are each
-// a composite literal, such as `[(2, 3)]`.
-function whole_literal_elements(e: ast.Expr): boolean {
+// a composite literal or a variant literal, such as `[(2, 3)]` or `[Ok(3)]`.
+function whole_literal_elements(e: ast.Expr, s: Scope): boolean {
   let ast.ExprArray(a) = e else {
     return false;
   };
-  return a.elements.len() > 0 && a.elements.all(lit_whole_literal);
+  if (a.elements.len() == 0) {
+    return false;
+  }
+  for el in a.elements {
+    if (!lit_whole_literal(el) && !lit_ctor_literal(el, s)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // lit_whole_arg is the marked type of argument p of c when it is a composite
@@ -53870,18 +53907,38 @@ function gcall_open_result(e: ast.Expr, s: Scope): boolean {
 
 // lit_part_demand demands of argument k of c its parameter type, with w in
 // place of tp, when the parameter names tp in a part. The argument is a
-// constructor call of literals, an open generic call or a place of a local,
-// such as `Some(250)` for `o: Option[T]`, or `mk(250)` or `b` for `b: Box[T]`.
+// constructor call of literals, a composite literal, an open generic call or
+// a place of a local, such as `Some(250)` for `o: Option[T]`, `[(2, 3)]` for
+// `xs: T[]`, or `mk(250)` or `b` for `b: Box[T]`.
 function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let e = c.args[k];
   let want = type_from_ref_subst(sig_param_ref(sig, k), [tp], [w], s.type_names());
   if (lit_part_param(sig, k, tp) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
+  if (lit_part_param(sig, k, tp) && number_composite_literal(e) && settled_type(want)) {
+    st = lit_ctor_elements_demand(e, want, s, st);
+    return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+  }
   if (!lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s)) {
     return st;
   }
   return lit_demand(e, want, s, st);
+}
+
+// lit_ctor_elements_demand gives each variant literal of the array literal e,
+// such as `Some(250)` in `[Some(250)]`, the payload types of want.
+function lit_ctor_elements_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprArray(a) = e else {
+    return st;
+  };
+  let typeinfo.TypeArray(wa) = want else {
+    return st;
+  };
+  for el in a.elements {
+    st = if (lit_ctor_literal(el, s)) { lit_ctor_dest_literals(el, wa.elem, s, st) } else { lit_ctor_elements_demand(el, wa.elem, s, st) };
+  }
+  return st;
 }
 
 // sig_type_params is the type parameters of sig, in both the spelling of

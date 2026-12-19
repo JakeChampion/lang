@@ -139,3 +139,29 @@ func TestGenericLiteralCallWidensAWidePart(t *testing.T) {
 		})
 	}
 }
+
+// The first use of a local that a generic call of a variant literal with an
+// unbound part gives, such as `first([Ok(300)])`, settles the literal payload
+// (#20760).
+func TestGenericCallOfAVariantLiteralWithAnUnboundPartTakesItsFirstUse(t *testing.T) {
+	const fns = "function first[T](xs: T[]): T { return xs[0]; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		body, codes string
+	}{
+		{"let a = first([Ok(300)]); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = first([Err(300)]); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = id(Ok(300)); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = id(Ok(-1)); let b: Result[u8, u8] = a;", "E047"},
+		{"let a = first([Ok(3)]); let b: Result[u8, u8] = a;", ""},
+		{"let a = id(Ok(300)); let b: Result[u16, u8] = a;", ""},
+		{"let a = first([Ok(3)]); let b: Result[i64, u8] = a; let c: Result[i32, u8] = a;", "E003"},
+	} {
+		t.Run(test.body, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

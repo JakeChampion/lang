@@ -2481,6 +2481,9 @@ func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
 			return [][]int{slices.Clone(path)}, true
 		}
 		return nil, false
+	case ast.UnboundType:
+		// No value gives an unbound part, so want gives it.
+		return nil, true
 	case ast.TupleType:
 		w, ok := want.(ast.TupleType)
 		if !ok || len(w.Elems) != len(h.Elems) {

@@ -1,0 +1,41 @@
+// The first use of a local that a generic call of variant literals gives
+// settles the literal payload, also when the variant has an unbound part. A
+// destination settles such a call too.
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a = first([Ok(250)]);
+  let b: Result[u8, u8] = a;
+  match (b) {
+    Ok(v) => {
+      print(v + 5);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let c = first([Some(200)]);
+  let d: Option[u8] = c;
+  match (d) {
+    Some(v) => {
+      print(v + 55);
+    },
+    None => {
+      print(0);
+    }
+  }
+  let p: (u8, u8) = first([(200, 55)]);
+  print(p.0 + p.1);
+  let r: Result[u8, u8] = first([Err(255), Ok(1)]);
+  match (r) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  return 0;
+}
