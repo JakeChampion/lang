@@ -8310,6 +8310,13 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if _, ok := existing.(ast.FloatType); ok && isPolymorphicNumeric(actual) {
 				return true
 			}
+			// Literal parts join with the parts that the other arguments bound.
+			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) {
+				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name]) {
+					sub[p.Name] = j
+					return true
+				}
+			}
 			en, ea, eok := namedTypeArity(existing)
 			an, aa, aok := namedTypeArity(actual)
 			if eok && aok && en == an {

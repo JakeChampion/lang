@@ -1,0 +1,17 @@
+// The literal parts of a generic argument join with the parts that another
+// argument binds. An integer literal can take a float type.
+function pick[T](xs: T[], y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let a = pick([[1, 2.5]], [1]);
+  let b = pick([[2.5]], [3, 4]);
+  let t = pick([(1, 2.5)], (2.5, 1));
+  let u: (f32, f32) = pick([(1, 2.5)], (0.5, 2));
+  print(f"{a[0] / 2}");
+  print(f"{b[1] / 8}");
+  print(f"{t.0} {t.1 / 4}");
+  print(f"{u.0} {u.1 / 4}");
+  return 0;
+}
