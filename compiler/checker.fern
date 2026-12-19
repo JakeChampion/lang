@@ -5250,8 +5250,9 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean
 }
 
 // dest_value_diags checks a value that goes to a place of type want: each
-// integer literal in it, also in a constructor payload or in a read of a
-// composite literal, must fit its place.
+// integer literal in it, also in a constructor payload, in a read of a
+// composite literal, or in a field of a generic struct literal at a type
+// parameter, must fit its place.
 function dest_value_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   if (lit_read_settles(e, want, s)) {
@@ -5273,7 +5274,7 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
     return out;
   }
   if let ast.ExprStructLit(sl) = e {
-    return struct_field_dest_diags(sl, to, s);
+    return struct_lit_field_diags(sl, to, s);
   }
   let args: typeinfo.Type[] = [];
   let owner = "";
@@ -5307,23 +5308,27 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
   return out;
 }
 
-// struct_field_dest_diags checks each field value of the generic struct
-// literal sl at a type parameter, at its type in the struct type to.
-function struct_field_dest_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): util.Diag[] {
+// struct_lit_field_diags is dest_value_diags for each field of the generic
+// struct literal sl whose declared type names a type parameter, at the type
+// that the destination to gives that field.
+function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   let typeinfo.TypeStruct(ts) = to else {
     return out;
   };
-  let Some(ssig) = s.literal_struct(sl) else {
+  let Some(sig) = s.literal_struct(sl) else {
     return out;
   };
-  if (sl.has_base || sl.written.len() > 0 || ts.name != sl.type_name || ts.args.len() != ssig.type_params.len()) {
+  if (sl.has_base || sl.written.len() > 0 || ts.name != sl.type_name || sig.type_params.len() == 0 || ts.args.len() != sig.type_params.len()) {
     return out;
   }
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-    if (fi >= 0 && fi < ssig.field_type_names.len() && type_ref_names_any(parser.parse_type_ref(ssig.field_type_names[fi]), ssig.type_params)) {
-      out = util.append_diags(out, dest_value_diags(sl.field_values[i], lit_field_type(ssig, fi, ts.args, s), s));
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi >= 0 && fi < sig.field_type_names.len()) {
+      let r = parser.parse_type_ref(sig.field_type_names[fi]);
+      if (type_ref_names_any(r, sig.type_params)) {
+        out = util.append_diags(out, dest_value_diags(sl.field_values[i], type_from_ref_subst(r, sig.type_params, ts.args, s.type_names()), s));
+      }
     }
   }
   return out;
@@ -6156,7 +6161,8 @@ function typed_join_value(e: ast.Expr, s: Scope): boolean {
 // untyped_number_value is true when no type fixes a number part of the value
 // e. Such a value is a number literal tree, which literal locals can be part
 // of. It is also a tuple, array, variant or struct literal that holds one at
-// a type parameter of its type, as `Some(1)` (#20659).
+// a type parameter of its type, as `Some(1)` (#20659), and a generic call
+// whose result type parameter only such values bind, as `id(1)`.
 function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   if (numeric_literal_kind(e) != 0 || untyped_int_tree(e, s)) {
     return true;
@@ -6184,7 +6190,7 @@ function untyped_number_value(e: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = e {
     if (!lit_variant_ctor(c, s)) {
-      return false;
+      return untyped_number_call(c, s);
     }
     let vname = ctor_variant_name(c);
     let owner = scope_variant_owner(vname, s);
@@ -6479,6 +6485,33 @@ function all_int_leaves(es: ast.Expr[], s: Scope): boolean {
   return true;
 }
 
+// untyped_number_call is true when c is a generic call that returns its type
+// parameter and each argument at a parameter that names that type parameter
+// is an untyped_number_value, as `id(1)` and `fst([1, 2])`.
+function untyped_number_call(c: ast.ExprCall, s: Scope): boolean {
+  if (c.type_args.len() > 0) {
+    return false;
+  }
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let tp = sig.ret_type_name;
+  if (!util.has_str(sig.all_type_params, tp)) {
+    return false;
+  }
+  let found = false;
+  for k in 0..sig.param_type_names.len().min(v.args.len()) {
+    if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      if (!untyped_number_value(v.args[k], s)) {
+        return false;
+      }
+      found = true;
+    }
+  }
+  return found;
+}
+
 function any_untyped_number_value(es: ast.Expr[], s: Scope): boolean {
   for e in es {
     if (untyped_number_value(e, s)) {
@@ -6591,7 +6624,7 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
           if (ah.ret.len() == 0) {
             if let ast.ExprIdent(aoid) = fa.obj {
               if let Some(asig) = s.lookup_assoc_sig(aoid.name, fa.field) {
-                return sig_call_type(asig, fa.field, c, dest, s);
+                return sig_call_type(asig, c, dest, s);
               }
             }
           }
@@ -6793,10 +6826,10 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
   if (at < 0) {
     return undeclared_call_type(name, s, c.args);
   }
-  return sig_call_type(s.sigs.sigs[at], name, c, dest, s);
+  return sig_call_type(s.sigs.sigs[at], c, dest, s);
 }
 
-function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+function sig_call_type(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let (fnames, ftypes) = float_dest_bindings(sig, c, dest, s);
   if (fnames.len() > 0) {
     let (cn, ct) = call_type_bindings(sig, c, s);
@@ -9268,11 +9301,11 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
               continue;
             }
             let es = struct_param_exprs(sig, sig.type_params[k], lit, s);
-            if (es.len() == 0 || !is_integer(ts.args[k]) && !(to_float && is_float(ts.args[k]))) {
+            if (es.len() == 0) {
               return false;
             }
             for pe in es {
-              if (!int_literal_tree(pe) && !(to_float && is_float(ts.args[k]) && float_literal_tree(pe))) {
+              if (!literal_yields(pe, ts.args[k], s, to_float)) {
                 return false;
               }
             }
@@ -9284,6 +9317,64 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
     }
   }
   return false;
+}
+
+// literal_yields is true when the literal e, at a type parameter of a struct
+// literal or a variant, can take the type to: a number literal tree at a
+// number type, or a generic struct literal or variant that yields to to.
+function literal_yields(e: ast.Expr, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  if (is_integer(to) || to_float && is_float(to)) {
+    return int_literal_tree(e) || to_float && is_float(to) && float_literal_tree(e);
+  }
+  return generic_lit_yields(e, check_expr(e, s), to, s, to_float);
+}
+
+// generic_lit_yields is true when e, a generic struct literal or variant
+// constructor call of the type from, yields to the type to.
+function generic_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  return struct_lit_yields(e, from, to, s, to_float) || variant_lit_yields(e, from, to, s, to_float);
+}
+
+// variant_lit_yields is struct_lit_yields for a variant constructor call: each
+// type argument of from that differs from to comes from a payload that yields
+// to the type argument of to.
+function variant_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope, to_float: boolean): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let typeinfo.TypeUnion(fu) = from else {
+    return false;
+  };
+  let typeinfo.TypeUnion(tu) = to else {
+    return false;
+  };
+  if (c.type_args.len() > 0 || !lit_variant_ctor(c, s) || fu.name != tu.name || fu.args.len() != tu.args.len()) {
+    return false;
+  }
+  let vname = ctor_variant_name(c);
+  let yielded: boolean[] = [];
+  for _ in tu.args {
+    yielded = yielded.append(false);
+  }
+  for j in 0..c.args.len() {
+    let slot = ctor_payload_slot(s, tu.name, vname, j);
+    if (slot >= 0 && slot < tu.args.len() && typeinfo.spelling(fu.args[slot]) != typeinfo.spelling(tu.args[slot])) {
+      if (!literal_yields(c.args[j], tu.args[slot], s, to_float)) {
+        return false;
+      }
+      yielded = yielded.with(slot, true);
+    }
+  }
+  let differs = false;
+  for k in 0..tu.args.len() {
+    if (typeinfo.spelling(fu.args[k]) != typeinfo.spelling(tu.args[k])) {
+      if (!yielded[k]) {
+        return false;
+      }
+      differs = true;
+    }
+  }
+  return differs;
 }
 
 function check_index_expr(x: ast.ExprIndex, s: Scope): typeinfo.Type {
@@ -20405,7 +20496,7 @@ function call_diags_array(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: uti
 // typed_element_ranges checks each integer literal of the array literal a
 // against t, the type that the typed elements of a give it.
 function typed_element_ranges(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
-  if (untyped_number_value(ast.ExprArray(a), s)) {
+  if (!typed_join_value(ast.ExprArray(a), s)) {
     return out;
   }
   return util.append_diags(out, dest_value_diags(ast.ExprArray(a), t, s));
@@ -20457,6 +20548,7 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 // union_mix joins the enum elements of a as the branches of a value `if`
 // join, and reports each element that does not join with the elements before it.
 function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let anchor_expr = a.elements[0];
   for k in 1..a.elements.len() {
     let element = a.elements[k];
     let ty = check_expr(element, s);
@@ -20466,8 +20558,9 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
     let joined = join_result_types(anchor, ty);
     if (union_type(joined)) {
       anchor = joined;
-    } else if (prior_elements_settle(a, k, ty, s)) {
+    } else if (prior_elements_settle(a, k, ty, s) || generic_lit_yields(anchor_expr, anchor, ty, s, true)) {
       anchor = ty;
+      anchor_expr = element;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
     }
@@ -20829,7 +20922,7 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
     }
   }
   if (nominal_args_clash(have, want, s.unions.unions)) {
-    return struct_lit_yields(e, have, want, s, true);
+    return generic_lit_yields(e, have, want, s, true);
   }
   return array_element_settles(e, want, s);
 }
@@ -60521,9 +60614,9 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
 }
 
 function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_expr: ast.Expr, first: typeinfo.Type, first_lit: i32, s: Scope): boolean {
-  return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !struct_lit_yields(e, t, first, s, true)
+  return !vaguer_than(t, first) && !literal_gives_way(lit, first) && !generic_lit_yields(e, t, first, s, true)
     && (type_eq(t, first) || literal_gives_way(first_lit, t))
-    || struct_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first)
+    || generic_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, first_expr, first)
     || literal_array_yields(first_expr, e, t, s);
 }
 
