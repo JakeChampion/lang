@@ -6854,6 +6854,9 @@ pub function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
 
 pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
   let base = update_base(ins);
+  if (!swaps_any(swap, ins.args) && !swaps_one(swap, base)) {
+    return ins;
+  }
   if (base >= 0) {
     return ssa.SInst { ...ins, args: swapped_all(swap, ins.args), imm: swapped(swap, base) + 1 };
   }
