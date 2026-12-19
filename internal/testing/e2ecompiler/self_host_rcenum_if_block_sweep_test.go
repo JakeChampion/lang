@@ -83,7 +83,8 @@ function main(): i32 { let t: i32 = 0; let i: i32 = 0; while (i < 100) { t = t +
 			name: "string_payload_swept",
 			src: `enum R { Full(string), Empty }
 @noinline function hold(o: R): i32 { return 0; }
-function w(a: string): string { return a + "!"; }
+@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     if (i % 2 == 0) { let o: R = R.Full(w("x")); t = t + 1 + hold(o); }
