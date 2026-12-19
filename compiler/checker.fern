@@ -23746,11 +23746,11 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           out = util.append_diags(out, dest_value_diags(v.init, declared, cur));
           let vbound = dest_bound_diags(v.init, declared, cur);
           out = util.append_diags(out, vbound);
-          if (vbound.len() == 0 && !is_unknown(declared) && !is_unknown(initt) && !init_fits(v.init, initt, declared, cur)) {
+          // A let type that names an unknown type has its E064 only.
+          let spelling = parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
+          let unknown_name = util.index_of_str(cur.tparams, spelling) < 0 && e064_unknown_bare(spelling, cur.type_names());
+          if (vbound.len() == 0 && !unknown_name && !is_unknown(declared) && !is_unknown(initt) && !init_fits(v.init, initt, declared, cur)) {
             out = out.append(dg_at("E003", "variable \"" + v.name + "\": expected " + type_label(declared) + ", got " + value_label(v.init, initt, declared, cur) + str_copy_hint(initt, declared), v.line, v.col));
-          }
-          if (vbound.len() == 0 && is_unknown(declared) && !is_unknown(initt) && util.index_of_str(cur.tparams, v.type_name) < 0 && e064_unknown_bare(v.type_name, cur.type_names())) {
-            out = out.append(dg_at("E003", "variable \"" + v.name + "\": expected " + v.type_name + ", got " + type_label(initt), v.line, v.col));
           }
         }
         if (v.type_name.len() == 0 && int_literal_tree(v.init)) {

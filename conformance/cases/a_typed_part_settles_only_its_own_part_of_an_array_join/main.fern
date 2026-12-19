@@ -1,0 +1,7 @@
+// A typed part settles only its own part. A part of only literals keeps a
+// wide literal at i64.
+function main(): i32 {
+  let a = [(4000000000, 300.5), (1, 2 as u8)];
+  let b = [(4000000000, true), (1, 2 as u8)];
+  return 0;
+}

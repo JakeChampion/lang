@@ -1,0 +1,3 @@
+main.fern:8:20: error[E034]: array element: expected u8, got boolean
+main.fern:10:23: error[E034]: array element: expected u8, got boolean
+main.fern:11:20: error[E034]: array element: expected i32, got boolean
