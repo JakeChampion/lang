@@ -74,7 +74,8 @@ func optAliasBindCases() []optAliasBindCase {
 		},
 		{
 			name: "str_alias_never_read",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let src: Option[string] = Some(w("ab"));
     let x: Option[string] = src;
@@ -84,7 +85,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "str_alias_matched",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: i32 = 0;
     let src: Option[string] = Some(w("ab"));
@@ -96,7 +98,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "optopt_alias_never_read",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let src: Option[Option[string]] = Some(Some(w("ab")));
     let x: Option[Option[string]] = src;
@@ -151,7 +154,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "str_alias_chain",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: Option[string] = Some(w("ab"));
     let v: Option[string] = t;
@@ -162,7 +166,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "optopt_alias_chain",
-			src: `function w(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function w(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let t: Option[Option[string]] = Some(Some(w("ab")));
     let v: Option[Option[string]] = t;

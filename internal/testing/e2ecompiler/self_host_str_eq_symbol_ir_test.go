@@ -26,9 +26,11 @@ function eq_boxed(x: string, y: string): boolean {
     return r;
 }
 
+@noinline function rt(s: string): string { return s; }
+
 function main(): i32 {
     let a: string = "hello";
-    let b: string = "hel" + "lo";
+    let b: string = rt("hel") + "lo";
     let c: string = "world";
     // Two DISTINCT data blocks: literals are interned, so "hello" twice would
     // share its bytes and a data-pointer shortcut would pass without comparing.

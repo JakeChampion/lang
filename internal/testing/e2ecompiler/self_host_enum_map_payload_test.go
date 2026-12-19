@@ -9,6 +9,7 @@ import (
 )
 
 const enumMapDeclaredSrc = `import "core/map";
+@noinline function rt(s: string): string { return s; }
 enum Rec { Text(string), Pair(string, string), Obj(Map[string, string]) }
 
 function once(v: string): i32 {
@@ -22,12 +23,13 @@ function once(v: string): i32 {
 }
 function main(): i32 {
     let n: i32 = 0; let i: i32 = 0;
-    while (i < 200) { n = once("val"); i = i + 1; }
+    while (i < 200) { n = once(rt("val")); i = i + 1; }
     return n;
 }
 `
 
 const enumMapBuiltSrc = `import "core/map";
+@noinline function rt(s: string): string { return s; }
 enum Rec { Text(string), Pair(string, string), Obj(Map[string, string]) }
 function once(v: string, k: i32): i32 {
     let r: Rec = Pair(v + "-a", v + "-b-longer-payload");
@@ -45,12 +47,13 @@ function once(v: string, k: i32): i32 {
 }
 function main(): i32 {
     let n: i32 = 0; let i: i32 = 0;
-    while (i < 200) { n = n + once("val", i); i = i + 1; }
+    while (i < 200) { n = n + once(rt("val"), i); i = i + 1; }
     return n % 101;
 }
 `
 
 const enumMapRecursiveSrc = `import "core/map";
+@noinline function rt(s: string): string { return s; }
 enum Tree3 { Leaf(string), Node(Tree3[]), Obj(Map[string, Tree3]) }
 function once(v: string): i32 {
     let r: Tree3 = Node([Leaf(v + "-a"), Leaf(v + "-b-longer-payload")]);
@@ -63,7 +66,7 @@ function once(v: string): i32 {
 }
 function main(): i32 {
     let n: i32 = 0; let i: i32 = 0;
-    while (i < 200) { n = once("val"); i = i + 1; }
+    while (i < 200) { n = once(rt("val")); i = i + 1; }
     return n;
 }
 `
