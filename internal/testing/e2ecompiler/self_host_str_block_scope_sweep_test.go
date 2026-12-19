@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-const strBlockW = "function w(a: string): string { return a + \"!\"; }\n"
+const strBlockW = "@noinline function rt(s: string): string { return s; }\n" +
+	"function w(a: string): string { return rt(a) + \"!\"; }\n"
 
 const strBlockMain = "\nfunction main(): i32 { let x: i32 = 0; let r: i32 = 0; " +
 	"while (r < 100) { x = x + round(r); r = r + 1; } " +

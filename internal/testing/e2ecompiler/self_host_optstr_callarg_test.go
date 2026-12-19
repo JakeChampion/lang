@@ -9,7 +9,8 @@ func optstrCallargCases() []tupleAliasParamCase {
 	return []tupleAliasParamCase{
 		{
 			name: "callarg_producer_payload",
-			src: `function mk(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "!"; }
 function peek(o: Option[string]): i32 {
     match (o) { Some(s) => { return s.len(); }, None => { return 0; } }
 }
@@ -28,7 +29,8 @@ function main(): i32 {
 		},
 		{
 			name: "callarg_churn_read_back",
-			src: `function mk(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "!"; }
 function peek(o: Option[string]): i32 {
     match (o) { Some(s) => { return s.len(); }, None => { return 0; } }
 }

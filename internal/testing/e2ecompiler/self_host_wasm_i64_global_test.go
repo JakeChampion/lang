@@ -20,8 +20,10 @@ func TestSelfHostWasmI64GlobalEncodesItsOwnType(t *testing.T) {
 	copySelfHostDriver(t, dir, "fern.fern")
 	fernBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
 
-	const src = `function main(): i32 {
-	let a: string = "x" + "y";
+	const src = `@noinline function rt(s: string): string { return s; }
+
+function main(): i32 {
+	let a: string = rt("x") + "y";
 	let b: string = a + "z";
 	let c: string = b + "!";
 	if (c.len() != 4) { print("wrong-length"); return 0; }
