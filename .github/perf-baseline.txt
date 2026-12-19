@@ -228,7 +228,7 @@ aarch64/base64_decode.ir	211041959
 x86_64/gather_many.text	6669
 x86_64/gather_many.ir	33321849
 aarch64/gather_many.text	7158
-aarch64/gather_many.ir	38117604
+aarch64/gather_many.ir	37653771
 aarch64/hex_decode.ir	152395928
 aarch64/utf8_validate.text	2837
 aarch64/utf8_validate.ir	197031027
