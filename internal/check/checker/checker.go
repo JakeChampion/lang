@@ -16347,7 +16347,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		result = c.floatArmsType(result, bodies...)
 		for _, arm := range n.Arms {
 			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
-				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, c.armOwnType(arm.Body))
+				own := c.armOwnType(arm.Body)
+				if own == nil {
+					own = c.keptIntsType(arm.Body, result)
+				}
+				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, own)
 			}
 		}
 		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
@@ -17194,6 +17198,9 @@ func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bo
 		}
 		return false
 	}
+	if inArray && c.partIntLocalMadeFloat(leaf, join) {
+		return true
+	}
 	id, base := c.litPlacePath(leaf)
 	if id == nil || c.litCompositeReads[id] == nil {
 		return false
@@ -17212,6 +17219,100 @@ func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bo
 	return false
 }
 
+// partIntLocalMadeFloat reports whether part, inside an array literal, reads
+// an integer literal local where join is a float. A tuple literal or a variant
+// call in the array is not built again either.
+func (c *checker) partIntLocalMadeFloat(part ast.Expr, join ast.Type) bool {
+	switch x := part.(type) {
+	case *ast.TupleLit:
+		jt, ok := join.(ast.TupleType)
+		if !ok || len(jt.Elems) != len(x.Elems) {
+			return false
+		}
+		for i, el := range x.Elems {
+			for _, leaf := range valueLeaves(el) {
+				if c.leafIntArrayMadeFloat(leaf, jt.Elems[i], true) {
+					return true
+				}
+			}
+		}
+		return false
+	case *ast.Call:
+		if construction, ok := c.info.EnumConstructions[x]; ok {
+			joins := c.payloadJoins(construction, join)
+			for i, a := range x.Args {
+				if i >= len(joins) || joins[i] == nil {
+					continue
+				}
+				for _, leaf := range valueLeaves(a) {
+					if c.leafIntArrayMadeFloat(leaf, joins[i], true) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+	}
+	return isFloat(join) && c.readsIntLitLocal(part)
+}
+
+// keptIntsType is join with i32 at each float part that part builds from an
+// integer literal local.
+func (c *checker) keptIntsType(part ast.Expr, join ast.Type) ast.Type {
+	switch x := part.(type) {
+	case *ast.BlockExpr:
+		if x.Tail != nil {
+			return c.keptIntsType(x.Tail, join)
+		}
+	case *ast.ArrayLit:
+		ja, ok := join.(ast.ArrayType)
+		if !ok {
+			return join
+		}
+		for _, el := range x.Elems {
+			if t := c.keptIntsType(el, ja.Elem); !ast.Equal(t, ja.Elem) {
+				ja.Elem = t
+				return ja
+			}
+		}
+		return ja
+	case *ast.TupleLit:
+		jt, ok := join.(ast.TupleType)
+		if !ok || len(jt.Elems) != len(x.Elems) {
+			return join
+		}
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			elems[i] = c.keptIntsType(el, jt.Elems[i])
+		}
+		return ast.TupleType{Elems: elems}
+	case *ast.Call:
+		construction, ok := c.info.EnumConstructions[x]
+		je, isEnum := join.(ast.EnumType)
+		ed := c.info.Enums[construction.Type.Name]
+		if !ok || !isEnum || ed == nil || len(je.Args) != len(ed.TypeParams) {
+			return join
+		}
+		joins := c.payloadJoins(construction, join)
+		args := slices.Clone(je.Args)
+		for i, typ := range ed.Variants[construction.VariantIndex].Payloads {
+			p, isParam := typ.(ast.ParamType)
+			if !isParam || i >= len(x.Args) || joins[i] == nil {
+				continue
+			}
+			if k := slices.Index(ed.TypeParams, p.Name); k >= 0 {
+				args[k] = c.keptIntsType(x.Args[i], joins[i])
+			}
+		}
+		je.Args = args
+		return je
+	}
+	if isFloat(join) && c.readsIntLitLocal(part) {
+		return ast.NumberType{Width: 32, Signed: true}
+	}
+	return join
+}
+
 // elemsKeepIntegers reports each element of an array literal whose type
 // differs from the type of the first element, when an element reads an
 // integer literal local that join would make a float at an integer part
@@ -17223,7 +17324,9 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 	kept := false
 	for i, el := range elems {
 		if c.readsIntArrayMadeFloat(el, join) {
-			own[i] = c.armOwnType(el)
+			if t := c.armOwnType(el); t != nil {
+				own[i] = t
+			}
 			kept = true
 		}
 	}
