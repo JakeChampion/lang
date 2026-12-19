@@ -724,7 +724,7 @@ func btiNote(t *testing.T, path string) bool {
 // PT_GNU_PROPERTY note: bit 0 is BTI and bit 1 is PAC. It is 0 with no note.
 func noteFeatures(t *testing.T, path string) uint32 {
 	t.Helper()
-	return noteProperty(t, path, 0xc0000000)
+	return noteProperty(t, path, e2eharness.Arm64Feature1And)
 }
 
 // x86NoteFeatures is the GNU_PROPERTY_X86_FEATURE_1_AND word of the image's
@@ -736,26 +736,11 @@ func x86NoteFeatures(t *testing.T, path string) uint32 {
 
 func noteProperty(t *testing.T, path string, prType uint32) uint32 {
 	t.Helper()
-	f, err := elf.Open(path)
+	word, err := e2eharness.GNUProperty(path, prType)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	for _, p := range f.Progs {
-		if p.Type != elf.ProgType(0x6474e553) {
-			continue
-		}
-		b := make([]byte, p.Filesz)
-		if _, err := p.ReadAt(b, 0); err != nil {
-			t.Fatal(err)
-		}
-		for off := 16; off+12 <= len(b); off += 8 + int((binary.LittleEndian.Uint32(b[off+4:])+7)&^7) {
-			if binary.LittleEndian.Uint32(b[off:]) == prType {
-				return binary.LittleEndian.Uint32(b[off+8:])
-			}
-		}
-	}
-	return 0
+	return word
 }
 
 func runHardened(t *testing.T, qemu, bin string) string {

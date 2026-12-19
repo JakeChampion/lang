@@ -277,3 +277,35 @@ func TestArrayElementReadsAnIntegerLocalAsAFloat(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinReadsAPartOfALiteralLocalAsAFloat(t *testing.T) {
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"array element of a tuple array local", "function main(): i32 { let p = [(1, 2)]; let q = [p[0], (2.5, 3)]; let u: u8 = p[0].0; let z: f64 = q[0].0; return 0; }\n", ""},
+		{"if branch element of a tuple array local", "function main(): i32 { let p = [(1, 2)]; let q = if (true) { p[0] } else { (2.5, 3) }; let u: u8 = p[0].0; let z: f64 = q.0; return 0; }\n", ""},
+		{"array part of a tuple local", "function main(): i32 { let t = ((1, 2), 3); let q = [t.0, (2.5, 3)]; let u: u8 = t.0.0; return 0; }\n", ""},
+		{"match branch part of a tuple local", "function main(): i32 { let t = ((1, 2), 3); let q = match (1) { 1 => t.0, _ => (2.5, 3) }; let u: u8 = t.0.0; return 0; }\n", ""},
+		{"array field of a struct local", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box { v: (1, 2) }; let q = [b.v, (2.5, 3)]; let u: u8 = b.v.0; return 0; }\n", ""},
+		{"array element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [(1, 2)]; let q = [p[0], (y, 3)]; let u: u8 = p[0].0; return 0; }\n", ""},
+		{"if branch field beside a typed float", "struct Box[T] { v: T }\nfunction main(): i32 { let y: f64 = 2.5; let b = Box { v: (1, 2) }; let q = if (true) { b.v } else { (y, 3) }; let u: u8 = b.v.0; return 0; }\n", ""},
+		{"array element of an enum array local", "function main(): i32 { let p = [Some(1)]; let q = [p[0], Some(2.5)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"enum element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [Some(1)]; let q = [p[0], Some(y)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"if branch enum element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [Some(1)]; let q = if (true) { p[0] } else { Some(y) }; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"scalar local in a tuple beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = if (true) { (x, 1) } else { (y, 2) }; let u: u8 = x; return 0; }\n", ""},
+		{"scalar local in a constructor beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = [Some(x), Some(y)]; let u: u8 = x; return 0; }\n", ""},
+		{"scalar local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = [x, y]; return 0; }\n", "E034"},
+		{"array element of an array array local", "function main(): i32 { let p = [[1]]; let q = [p[0], [2.5]]; return 0; }\n", "E034"},
+		{"array literal of a tuple local", "function main(): i32 { let t = (1, 2); let q = [[t], [(2.5, 3)]]; return 0; }\n", "E034"},
+		{"array literal of an array local", "function main(): i32 { let x = [1, 2]; let q = [[x], [[2.5]]]; return 0; }\n", "E034"},
+		{"if branch array literal of an array local", "function main(): i32 { let x = [1, 2]; let q = if (true) { [x] } else { [[2.5]] }; return 0; }\n", "E031"},
+		{"match branch array literal of a tuple local", "function main(): i32 { let t = (1, 2); let q = match (1) { 1 => [(2.5, 3)], _ => [t] }; return 0; }\n", "E031"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkTwice(t, test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

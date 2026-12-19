@@ -9790,6 +9790,11 @@ pub struct MFns {
   structs: ast.StructDecl[],
   snames: util.NameIndex,
   enums: EnumDecl[],
+  // The names of the generic enums, and the names of their variants.
+  eix: util.NameIndex,
+  eat: i32[],
+  vix: util.NameIndex,
+  vat: i32[],
   impls: ImplInfo[],
   keep_vars: boolean,
   on_call: string[],
@@ -9854,6 +9859,20 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
       array_concrete = array_concrete.append(i);
     }
   }
+  let enames: string[] = [];
+  let eat: i32[] = [];
+  let vnames: string[] = [];
+  let vat: i32[] = [];
+  for i in 0..enums.len() {
+    if (enums[i].type_params.len() > 0) {
+      enames = enames.append(enums[i].name);
+      eat = eat.append(i);
+      for vn in enums[i].variant_names {
+        vnames = vnames.append(vn);
+        vat = vat.append(i);
+      }
+    }
+  }
   let gnext: i32[] = [];
   for j in 0..gname.len() {
     gnext = gnext.append(-1);
@@ -9865,7 +9884,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
     ghead = ghead.with(bk, k);
     k -= 1;
   }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, impls: impls, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None };
+  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None };
 }
 
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
@@ -11401,9 +11420,9 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, v
 
 function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: MFns, vars: string[], binds: MEnv): MEnv {
   if let ast.ExprCall(c) = arg {
-    let vname = ctor_variant_name(c.callee, funcs.enums, env, funcs);
+    let vname = ctor_variant_name(c.callee, env, funcs);
     if (vname.len() > 0) {
-      let owner = genum_owner_of_ctor(funcs.enums, c.callee, vname, funcs.from);
+      let owner = genum_owner_of_ctor(funcs, c.callee, vname);
       if (owner < 0) {
         return builtin_variant_arg_binds(pattern, c, env, funcs, vars, binds);
       }
@@ -11754,7 +11773,7 @@ function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFn
 
 // A generic variant constructor has the enum instance its arguments bind.
 function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
-  let owner = genum_owner_of_ctor(funcs.enums, c.callee, name, funcs.from);
+  let owner = genum_owner_of_ctor(funcs, c.callee, name);
   if (owner < 0) {
     return "";
   }
@@ -11791,7 +11810,7 @@ pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: MFns): string {
   if (name.len() == 0) {
     return "";
   }
-  let owner = genum_owner_of_ctor(funcs.enums, e, name, funcs.from);
+  let owner = genum_owner_of_ctor(funcs, e, name);
   if (owner < 0) {
     return open_none_type(e, funcs);
   }
@@ -11988,7 +12007,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
         },
         ast.ExprFieldAccess(cfa) => {
           if let ast.ExprIdent(qid) = cfa.obj {
-            let qat = genum_index(funcs.enums, qid.name);
+            let qat = funcs.genum_at(qid.name);
             if (qat >= 0 && !util.has_str(env.mnames, qid.name) && util.has_str(funcs.enums[qat].variant_names, cfa.field)) {
               return variant_call_type(c, cfa.field, env, funcs);
             }
@@ -12063,7 +12082,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
           }
           match (cfa.obj) {
             ast.ExprIdent(oid) => {
-              if (ctor_variant_name(c.callee, funcs.enums, env, funcs).len() > 0) {
+              if (ctor_variant_name(c.callee, env, funcs).len() > 0) {
                 let vrt = variant_call_type(c, cfa.field, env, funcs);
                 if (vrt.len() > 0) {
                   return vrt;
@@ -13385,32 +13404,41 @@ function enum_seen_from(ed: EnumDecl, from: Option[string]): boolean {
   return ed.module == m || util.has_str(ed.visible_from, m);
 }
 
-pub function genum_owner_of_variant(enums: EnumDecl[], vname: string, from: Option[string]): i32 {
-  for i in 0..enums.len() {
-    if (enums[i].type_params.len() > 0 && enum_seen_from(enums[i], from)) {
-      let vn = enums[i].variant_names;
-      for j in 0..vn.len() {
-        if (vn[j] == vname) {
-          return i;
-        }
-      }
+// The first generic enum named `name`.
+pub function (funcs: MFns) genum_at(name: string): i32 {
+  let k = funcs.eix.chain(name);
+  while (k >= 0) {
+    if (funcs.eix.names[k] == name) {
+      return funcs.eat[k];
     }
+    k = funcs.eix.next[k];
+  }
+  return -1;
+}
+
+pub function genum_owner_of_variant(funcs: MFns, vname: string): i32 {
+  let k = funcs.vix.chain(vname);
+  while (k >= 0) {
+    if (funcs.vix.names[k] == vname && enum_seen_from(funcs.enums[funcs.vat[k]], funcs.from)) {
+      return funcs.vat[k];
+    }
+    k = funcs.vix.next[k];
   }
   return -1;
 }
 
 // The generic enum of a constructor callee. `Right.Pick` names its enum, which
 // another enum with a `Pick` variant does not change.
-pub function genum_owner_of_ctor(enums: EnumDecl[], callee: ast.Expr, vname: string, from: Option[string]): i32 {
+pub function genum_owner_of_ctor(funcs: MFns, callee: ast.Expr, vname: string): i32 {
   if let ast.ExprFieldAccess(fa) = callee {
     if let ast.ExprIdent(oid) = fa.obj {
-      let at = genum_index(enums, oid.name);
-      if (at >= 0 && util.has_str(enums[at].variant_names, vname)) {
+      let at = funcs.genum_at(oid.name);
+      if (at >= 0 && util.has_str(funcs.enums[at].variant_names, vname)) {
         return at;
       }
     }
   }
-  return genum_owner_of_variant(enums, vname, from);
+  return genum_owner_of_variant(funcs, vname);
 }
 
 pub function pk_is_fn_spelling(t: string): boolean {
@@ -13548,13 +13576,13 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: MFns): str
   return whole;
 }
 
-pub function ctor_variant_name(callee: ast.Expr, enums: EnumDecl[], env: MEnv, funcs: MFns): string {
+pub function ctor_variant_name(callee: ast.Expr, env: MEnv, funcs: MFns): string {
   match (callee) {
     ast.ExprIdent(cid) => {
       if (util.has_str(env.mnames, cid.name)) {
         return "";
       }
-      if (genum_owner_of_variant(enums, cid.name, funcs.from) >= 0 || cid.name == "Some" || cid.name == "Ok" || cid.name == "Err") {
+      if (genum_owner_of_variant(funcs, cid.name) >= 0 || cid.name == "Some" || cid.name == "Ok" || cid.name == "Err") {
         if (funcs.free_at(cid.name) >= 0) {
           return "";
         }
@@ -13563,7 +13591,7 @@ pub function ctor_variant_name(callee: ast.Expr, enums: EnumDecl[], env: MEnv, f
     },
     ast.ExprFieldAccess(cfa) => {
       if let ast.ExprIdent(oid) = cfa.obj {
-        if (!util.has_str(env.mnames, oid.name) && genum_index(enums, oid.name) >= 0) {
+        if (!util.has_str(env.mnames, oid.name) && funcs.genum_at(oid.name) >= 0) {
           return cfa.field;
         }
       }

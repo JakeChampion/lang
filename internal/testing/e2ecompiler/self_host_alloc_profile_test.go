@@ -31,7 +31,6 @@ func TestSelfHostAllocationProfile(t *testing.T) {
 			var qemu string
 			if target == "arm64-linux" {
 				_, qemu = arm64Tooling(t)
-				t.Setenv("QEMU_CPU", "max")
 			}
 			run := func(bin string) *exec.Cmd {
 				if target == "arm64-linux" {

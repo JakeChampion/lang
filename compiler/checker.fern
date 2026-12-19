@@ -4366,7 +4366,7 @@ function (s: Scope) receives(i: i32, recv_type: string): boolean {
 
 // A struct of the name of a variant owns that name as a type.
 function (s: Scope) names_variant_of(type_name: string, owner: string): boolean {
-  if (!is_variant_of(type_name, owner, s.unions.unions)) {
+  if (!is_variant_of(type_name, owner, s.unions)) {
     return false;
   }
   return match (find_struct_sig(s.structs, type_name)) { Some(sig) => sig.enum_owner.len() > 0, None => true };
@@ -5090,18 +5090,9 @@ function try_operand_success(s: Scope, tu: typeinfo.TypeUnion): typeinfo.Type {
   return t_unknown("`?` operand is not a resolved `?`-able enum");
 }
 
-function is_variant_of(struct_name: string, union_name: string, unions: UnionSig[]): boolean {
-  for union in unions {
-    if (union.name == union_name) {
-      for variant in union.variants {
-        if (variant == struct_name) {
-          return true;
-        }
-      }
-      return false;
-    }
-  }
-  return false;
+function is_variant_of(struct_name: string, union_name: string, unions: UnionTable): boolean {
+  let at = unions.index.find(union_name);
+  return at >= 0 && util.has_str(unions.unions[at].variants, struct_name);
 }
 
 // A component of a value takes the type of its slot, but a value does not
@@ -8249,10 +8240,10 @@ function too_large_diags(value: typeinfo.Type, operands: ast.Expr[], line: i32, 
   return (out, true);
 }
 
-// array_too_large_diags is too_large_diags for the array literal a. An empty
-// literal has no E106: its type is the written type that has the E106.
-function array_too_large_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): (util.Diag[], boolean) {
-  let t = check_expr(ast.ExprArray(a), s);
+// array_too_large_diags is too_large_diags for the array literal a of the
+// type t. An empty literal has no E106: its type is the written type that has
+// the E106.
+function array_too_large_diags(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): (util.Diag[], boolean) {
   if (a.elements.len() == 0) {
     return (out, type_too_large(t));
   }
@@ -9285,7 +9276,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
               ok = false;
             } else {
               if (union_name.len() > 0) {
-                if (!builtin_arm && !is_variant_of(pvn, union_name, s.unions.unions)) {
+                if (!builtin_arm && !is_variant_of(pvn, union_name, s.unions)) {
                   ok = false;
                 }
               } else if (struct_name.len() > 0) {
@@ -16304,6 +16295,11 @@ function int_ty_max_hex(ty: string, negated: boolean): string {
 }
 
 function int_lit_fits(text: string, ty: string, negated: boolean): boolean {
+  // Each decimal maximum has three digits or more, and a hex literal has more
+  // than two characters.
+  if (!negated && text.len() <= 2) {
+    return true;
+  }
   let hex = ast.is_hex_lit(text);
   let start = 0;
   if (hex) {
@@ -16547,7 +16543,7 @@ function numeral_spelling(n: ast.ExprNumber): string {
   return slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned();
 }
 
-function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
+function suffix_range_diag(num: ast.ExprNumber, signs: LitSign[]): util.Diag[] {
   let out: util.Diag[] = [];
   if ((!num.is_float && num.suffix.len() == 0 || literals.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
@@ -16555,6 +16551,7 @@ function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
   if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
     return out;
   }
+  let negated = lit_negated(signs, num.line, num.col);
   if (int_lit_fits(num.text, num.suffix, negated)) {
     return out;
   }
@@ -16570,7 +16567,7 @@ function suffix_range_stmts(stmts: ast.Stmt[]): util.Diag[] {
   function at_number(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprNumber(num) => {
-        return util.append_diags(acc, suffix_range_diag(num, lit_negated(signs, num.line, num.col)));
+        return util.append_diags(acc, suffix_range_diag(num, signs));
       },
       _ => {
         return acc;
@@ -16734,6 +16731,9 @@ function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
 
 // reads_lit_local is true when a part of e reads an integer literal local. Such a local does not become a float, so the literals beside it keep the type of the destination.
 function reads_lit_local(e: ast.Expr, s: Scope): boolean {
+  if (s.lit_locals.names.len() == 0) {
+    return false;
+  }
   if let ast.ExprArray(a) = e {
     for element in a.elements {
       if (reads_lit_local(element, s)) {
@@ -18245,12 +18245,13 @@ function call_diags(e: ast.Expr, s: Scope): util.Diag[] {
       out = diags;
     },
     ast.ExprArray(a) => {
-      let (large, found) = array_too_large_diags(a, s, out);
+      let t = check_expr(e, s);
+      let (large, found) = array_too_large_diags(a, t, s, out);
       if (found) {
         return large;
       }
-      out = call_diags_array(a, s, out);
-      out = util.append_diags(out, lanes_inside_diags(check_expr(e, s), a.line, a.col));
+      out = call_diags_array(a, t, s, out);
+      out = util.append_diags(out, lanes_inside_diags(t, a.line, a.col));
     },
     ast.ExprTuple(t) => {
       let (large, found) = too_large_diags(check_expr(e, s), t.elements, t.line, t.col, s, out);
@@ -19841,8 +19842,8 @@ function from_converts(s: Scope, from_t: typeinfo.Type, to: typeinfo.Type): bool
   return !spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t);
 }
 
-function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
-  let elem = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+function call_diags_array(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let elem = array_elem_type_of(t);
 
   for element in a.elements {
     if (!is_unknown(elem) && holds_open_call(check_expr(element, s))) {
@@ -19854,7 +19855,7 @@ function call_diags_array(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Di
   let before = out.len();
   out = array_mix_diags(a, s, out);
   if (out.len() == before) {
-    out = typed_element_ranges(a, check_expr(ast.ExprArray(a), s), s, out);
+    out = typed_element_ranges(a, t, s, out);
   }
   return out;
 }
@@ -21700,7 +21701,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprArray(la) = e {
-    let (large, found) = array_too_large_diags(la, s, []);
+    let (large, found) = array_too_large_diags(la, check_expr(e, s), s, []);
     if (found) {
       return large;
     }
@@ -25131,7 +25132,7 @@ function ocl_function_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   }
   let out: OclCapture[] = [];
   for i in 0..call.args.len() {
-    if (lu_lends(lenders.rows[row], i)) {
+    if (lu_lends(ow_row(lenders, row), i)) {
       out = ocl_lent_loans(out, call.args[i], facts);
     }
   }
@@ -29041,7 +29042,7 @@ function lu_compound_call_fresh(fx: LuFn, call: ast.ExprCall): boolean {
     if (row < 0) {
       return fx.builtins.has(id.name) || lu_variant_constructor(fx, id.name);
     }
-    return lu_compound_inputs_fresh(fx, fx.lenders.rows[row], call.args);
+    return lu_compound_inputs_fresh(fx, ow_row(fx.lenders, row), call.args);
   }
   return false;
 }
@@ -29740,7 +29741,7 @@ function lu_lent_values(fx: LuFn, c: ast.ExprCall, callee: string): ast.Expr[] {
   if (row < 0) {
     return c.args;
   }
-  let lend = lu_part_row(fx.lenders, fx.lenders.rows[row], callee, lu_asked_part(fx, c));
+  let lend = lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, lu_asked_part(fx, c));
   let out: ast.Expr[] = [];
   for i in 0..c.args.len() {
     if (lu_lends(lend, i)) {
@@ -30305,7 +30306,7 @@ function lu_call_borrows_beside(fx: LuFn, c: ast.ExprCall, except: string): bool
   let callee: string = ow_ident_name(c.callee);
   let row: i32 = fx.lenders.names.find(callee);
   for i in 0..c.args.len() {
-    if (lu_arg_borrows_beside(fx, c.args[i], except) && (row < 0 || lu_lends(lu_part_row(fx.lenders, fx.lenders.rows[row], callee, part), i))) {
+    if (lu_arg_borrows_beside(fx, c.args[i], except) && (row < 0 || lu_lends(lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, part), i))) {
       return true;
     }
   }
@@ -30330,7 +30331,7 @@ function lu_result_shares(lenders: OwnLenders, c: ast.ExprCall): boolean {
     return false;
   }
   for i in 0..c.args.len() {
-    if (lu_shares(lenders.rows[row], i)) {
+    if (lu_shares(ow_row(lenders, row), i)) {
       return true;
     }
   }
@@ -30410,7 +30411,7 @@ function ow_call_args_fresh(c: ast.ExprCall, ctx: OwnCtx): boolean {
   }
   let row = lenders.names.find(ow_ident_name(c.callee));
   for i in 0..c.args.len() {
-    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(lenders.rows[row], i), row < 0 || lu_lends(lenders.rows[row], i), row >= 0, ctx)) {
+    if (!ow_arg_keeps_result_owned(c, c.args[i], row < 0 || lu_row_holds(ow_row(lenders, row), i), row < 0 || lu_lends(ow_row(lenders, row), i), row >= 0, ctx)) {
       return false;
     }
   }
@@ -30532,7 +30533,7 @@ function ow_callback_args_owned(c: ast.ExprCall, lu: LastUses): boolean {
   if (row < 0) {
     return false;
   }
-  let params = lu.lenders.rows[row];
+  let params = ow_row(lu.lenders, row);
   let found = false;
   for i in 0..c.args.len() {
     if (!lu_lends(params, i)) {
@@ -38236,7 +38237,15 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // no `holds` has no body to read.
 struct OwnLend { name: string, receiver: string, lend: boolean[], holds: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
 
-struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+
+// The row `row`, or the part row `part_at` when it stands for row `part_of`.
+function ow_row(lenders: OwnLenders, row: i32): OwnLend {
+  if (row == lenders.part_of) {
+    return lenders.parts[lenders.part_at];
+  }
+  return lenders.rows[row];
+}
 
 // The payloads of each variant constructor that can lend a handle to the
 // value that it makes. keys holds two names for row k: the name with its enum
@@ -38328,7 +38337,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       }
     }
   }
-  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
+  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
 }
 
 function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs): boolean {
@@ -38384,8 +38393,8 @@ function ow_handle_kinds(tn: string, dx: OwnDecls, open: string[]): string[] {
   return ow_kinds_in(tn, dx, open, OwKinds { kinds: [], visited: [] }).kinds;
 }
 
-// The kinds of each type that has no open type parameter, for one set of
-// declarations.
+// The kinds of each type, under the key that `ow_kinds_key` gives it, for one
+// set of declarations.
 struct OwnKindProofs { types: util.NameIndex, kinds: string[][] }
 
 function ow_no_kind_proofs(): Cell[OwnKindProofs] {
@@ -38396,10 +38405,8 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   let Some(cell) = cache else {
     return ow_handle_kinds(tn, dx, open);
   };
-  if (open.len() > 0) {
-    return ow_handle_kinds(tn, dx, open);
-  }
-  let i = cell.get().types.find(tn);
+  let key = ow_kinds_key(tn, open);
+  let i = cell.get().types.find(key);
   if (i >= 0) {
     return cell.get().kinds[i];
   }
@@ -38407,12 +38414,22 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   let held = cell.get();
   // The cell gives up the table, so the arrays of the table grow in place.
   cell.set(OwnKindProofs { types: util.name_index([]), kinds: [] });
-  cell.set(ow_kind_added(held, tn, kinds));
+  cell.set(ow_kind_added(held, key, kinds));
   return kinds;
 }
 
-function ow_kind_added(own held: OwnKindProofs, tn: string, kinds: string[]): OwnKindProofs {
-  return OwnKindProofs { types: util.grown(held.types, tn), kinds: held.kinds.append(kinds) };
+// The kinds of tn depend on the open type parameters too, so the key holds
+// them. No type spelling starts with a semicolon, and no name of a type
+// parameter holds one. Thus each key names one pair of tn and open.
+function ow_kinds_key(tn: string, open: string[]): string {
+  if (open.len() == 0) {
+    return tn;
+  }
+  return ";" + open.join(",") + ";" + tn;
+}
+
+function ow_kind_added(own held: OwnKindProofs, key: string, kinds: string[]): OwnKindProofs {
+  return OwnKindProofs { types: util.grown(held.types, key), kinds: held.kinds.append(kinds) };
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
@@ -38919,7 +38936,7 @@ function ow_callee_gives_nothing(c: ast.ExprCall, i: i32, scope: Scope, lenders:
     return false;
   }
   let row = lenders.names.find(callee);
-  return row >= 0 && !lu_row_holds(lenders.rows[row], i);
+  return row >= 0 && !lu_row_holds(ow_row(lenders, row), i);
 }
 
 // A literal holds its parts, so it borrows what a part that can hold a
@@ -39000,9 +39017,9 @@ function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], 
 // parameter `i`.
 function ow_row_skips(lenders: BorrowContext, row: i32, i: i32, handles_only: boolean): boolean {
   if (lenders.state) {
-    return !lu_row_holds(lenders.lenders.rows[row], i);
+    return !lu_row_holds(ow_row(lenders.lenders, row), i);
   }
-  return handles_only && !lu_lends(lenders.lenders.rows[row], i);
+  return handles_only && !lu_lends(ow_row(lenders.lenders, row), i);
 }
 
 // The result of the call can hold a part of the argument: a part of the type
@@ -39373,7 +39390,7 @@ function ow_call_part_rows(call: ast.ExprCall, lenders: BorrowContext): OwnPartR
     return none;
   }
   let out: OwnPartRow[] = [];
-  for part in lenders.lenders.rows[row].parts {
+  for part in ow_row(lenders.lenders, row).parts {
     let at = lenders.lenders.part_names.find(callee + "#" + part);
     if (at < 0) {
       return none;
@@ -39395,7 +39412,7 @@ function ow_args_call(call: ast.ExprCall, callee: string): boolean {
 }
 
 function ow_within_part(lenders: BorrowContext, row: i32, at: i32): BorrowContext {
-  return BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, rows: lenders.lenders.rows.with(row, lenders.lenders.parts[at]) } };
+  return BorrowContext { ...lenders, lenders: OwnLenders { ...lenders.lenders, part_of: row, part_at: at } };
 }
 
 struct OwCellSet { cell: string, payload: ast.Expr }
@@ -40037,7 +40054,8 @@ function ow_row_within(row: OwnLend, body: OwnLenders, name: string): OwnLend {
   if (at < 0) {
     return row;
   }
-  return ow_lend_within(row, body.rows[at].lend, body.rows[at].holds, body.rows[at].shared);
+  let lend = ow_row(body, at);
+  return ow_lend_within(row, lend.lend, lend.holds, lend.shared);
 }
 
 // A parameter lends a handle when its type can and the body gives it to the
@@ -45100,7 +45118,7 @@ pub function variant_shape_sig(s: Scope, name: string, owner: string): Option[St
     }
   }
   if let Some(plain) = s.lookup_struct(name) {
-    if (plain.enum_owner.len() == 0 && is_variant_of(name, owner, s.unions.unions)) {
+    if (plain.enum_owner.len() == 0 && is_variant_of(name, owner, s.unions)) {
       return Some(plain);
     }
   }
@@ -46877,7 +46895,7 @@ function annotate_variant_struct(name: string, s: Scope): string {
     return "";
   }
   let bare = variant_pattern_name(name);
-  if (!is_variant_of(bare, slice_unchecked(name, 0, d).to_owned(), s.unions.unions)) {
+  if (!is_variant_of(bare, slice_unchecked(name, 0, d).to_owned(), s.unions)) {
     return "";
   }
   if (s.has_struct(bare)) {
@@ -51793,6 +51811,12 @@ function lit_local_beside_float(st: LitInfer, r: i32, f: i32): boolean {
   return st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_local(st, r);
 }
 
+// lit_local_beside_typed_float is true when the group r holds an integer
+// literal local. A typed float beside it does not make that local a float.
+function lit_local_beside_typed_float(st: LitInfer, r: i32): boolean {
+  return st.width[r] == LIT_OPEN_WIDTH && lit_group_holds_local(st, r);
+}
+
 // lit_float_beside_fixed_int is true when the group f is a float and the group
 // r has a fixed integer width. A float group does not take that width.
 function lit_float_beside_fixed_int(st: LitInfer, f: i32, r: i32): boolean {
@@ -51898,6 +51922,29 @@ function lit_place_type(e: ast.Expr, s: Scope): typeinfo.Type {
     return lit_marked_field(lit_struct_marked(lit_place_type(fa.obj, s)), fa.field, s);
   }
   return t_unknown("not a literal place");
+}
+
+// lit_place_read is true when e reads a local, or an element or a part of
+// one, whose type holds the marker of an open literal.
+function lit_place_read(e: ast.Expr, s: Scope): boolean {
+  let t = lit_place_type(e, s);
+  return !is_unknown(t) && (lit_struct_of(t).0.len() > 0 || !lit_free(t));
+}
+
+// lit_float_read_part is true when e, or a part of a tuple or a call in e, is a
+// float literal tree or reads a literal local or a part of one. A join of
+// such elements can read a part as a float.
+function lit_float_read_part(e: ast.Expr, s: Scope): boolean {
+  if (float_literal_tree(e) || lit_place_read(e, s) || lit_composite_read_parts(e).len() > 0) {
+    return true;
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any((el: ast.Expr) => lit_float_read_part(el, s));
+  }
+  if let ast.ExprCall(c) = e {
+    return !parser.is_value_block(c) && c.args.any((el: ast.Expr) => lit_float_read_part(el, s));
+  }
+  return false;
 }
 
 // lit_marked_field is the type of the field named field of the tuple or
@@ -55649,13 +55696,20 @@ function lit_parts_agree(a: typeinfo.Type, b: typeinfo.Type): boolean {
 }
 
 // lit_kinds_clash is true when a and b hold at one place the group of an
-// integer literal local and a float group, as `Some(v)` beside `Some(0.5)`
-// does. lit_link does not join them, so the parts have no one type.
+// integer literal local and a float group or a typed float, as `Some(v)`
+// beside `Some(0.5)` does. lit_link does not join them, so the parts have no
+// one type.
 function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
   if (lit_id(a) >= 0 && lit_id(b) >= 0) {
     let ra = lit_find(st, lit_id(a));
     let rb = lit_find(st, lit_id(b));
     return lit_local_beside_float(st, ra, rb) || lit_local_beside_float(st, rb, ra);
+  }
+  if (lit_id(a) >= 0 && is_float(b)) {
+    return lit_local_beside_typed_float(st, lit_find(st, lit_id(a)));
+  }
+  if (lit_id(b) >= 0 && is_float(a)) {
+    return lit_local_beside_typed_float(st, lit_find(st, lit_id(b)));
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
@@ -55681,13 +55735,13 @@ function lit_kinds_clash(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): bool
 }
 
 // lit_int_beside_float is true when a part of a or b is an integer type and
-// the same part of the other is a float literal.
+// the same part of the other is a float literal or a typed float.
 function lit_int_beside_float(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): boolean {
-  if (is_integer(a) && lit_id(b) >= 0) {
-    return lit_float_group(st, [lit_id(b)]);
+  if (is_integer(a) && (is_float(b) || lit_id(b) >= 0 && lit_float_group(st, [lit_id(b)]))) {
+    return true;
   }
-  if (is_integer(b) && lit_id(a) >= 0) {
-    return lit_float_group(st, [lit_id(a)]);
+  if (is_integer(b) && (is_float(a) || lit_id(a) >= 0 && lit_float_group(st, [lit_id(a)]))) {
+    return true;
   }
   if let typeinfo.TypeTuple(ta) = a {
     if let typeinfo.TypeTuple(tb) = b {
@@ -55868,7 +55922,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     if (a.elements.len() > 0 && !mixed_literal_parts(a.elements, s)) {
       return lit_composite_array(a, s, st);
     }
-    if (a.elements.len() > 1 && a.elements.any(holds_float_part)) {
+    if (a.elements.len() > 1 && a.elements.any((el: ast.Expr) => lit_float_read_part(el, s))) {
       let (join, read, reads) = lit_column_float_reads(a.elements, s, st);
       if (reads) {
         return lit_array_column(a, join, join, false, s, read);
@@ -56194,18 +56248,6 @@ function lit_float_groups(t: typeinfo.Type, st: LitInfer): (typeinfo.Type, LitIn
     return (t_union_g(u.name, out), st);
   }
   return (t, st);
-}
-
-// holds_float_part is true when e is a float literal tree, or a tuple or a
-// call with such a part.
-function holds_float_part(e: ast.Expr): boolean {
-  if let ast.ExprTuple(t) = e {
-    return t.elements.any(holds_float_part);
-  }
-  if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c) && c.args.any(holds_float_part);
-  }
-  return float_literal_tree(e);
 }
 
 // lit_float_join is the type that the elements of a join to, as the branches
@@ -58720,6 +58762,13 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
 }
 
 function lit_float_read(e: ast.Expr, want: parser.TypeRef): ast.Expr {
+  if (want.is_tuple && !lit_pure_place(e)) {
+    let held = astbuild.e_ident("__lft");
+    let body = [astbuild.s_var_at("__lft", "", e, expr_line(e), expr_col(e)), astbuild.s_return(lit_float_read(held, want))];
+    let no_params: ast.ParamDecl[] = [];
+    let no_args: ast.Expr[] = [];
+    return astbuild.e_call(astbuild.e_lambda_origin(no_params, parser.render_type_ref(want), body, ast.ORIGIN_BLOCK), no_args);
+  }
   if (want.is_tuple) {
     let elems: ast.Expr[] = [];
     for i in 0..want.args.len() {
@@ -58732,6 +58781,27 @@ function lit_float_read(e: ast.Expr, want: parser.TypeRef): ast.Expr {
     return e;
   }
   return lit_float_scalar(e, want.base);
+}
+
+// lit_pure_place is true when e reads a local, or a part or an element of
+// one at a literal or a local index. A read of each part of e then reads the
+// same value, and does nothing else.
+function lit_pure_place(e: ast.Expr): boolean {
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_pure_place(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    if let ast.ExprNumber(_) = ix.index {
+      return lit_pure_place(ix.array);
+    }
+    if let ast.ExprIdent(_) = ix.index {
+      return lit_pure_place(ix.array);
+    }
+  }
+  return false;
 }
 
 // Apply a known f32 or f64 width throughout a scalar literal expression.

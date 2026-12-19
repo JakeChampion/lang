@@ -134,7 +134,7 @@ func TestSelfHostKernelSecondaryCountsOnQemu(t *testing.T) {
 	if msg, err := cli.compileCmd("arm64-kernel", out, src, "-ram", kernelRAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
 	}
-	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", "cortex-a76", "-smp", "2", "-m", "128M",
+	console, err := bootQemu(t, qemu, "-M", "virt", "-cpu", e2eharness.Arm64BaselineCPU, "-smp", "2", "-m", "128M",
 		"-nographic", "-monitor", "none", "-nic", "none", "-kernel", out)
 	if err != nil {
 		t.Fatalf("qemu: %v; console:\n%s", err, console)

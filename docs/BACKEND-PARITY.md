@@ -422,6 +422,34 @@ A change to the layout of a stub changes `x86Signatures` and
 A change to a baseline changes `Baseline` and the table above in the same
 pull request. It also changes the CPU model of the emulator.
 
+### The CPU model of the emulator
+
+Each test that runs a program on an emulated CPU uses the model nearest to
+the baseline, not `max`. The names are `Arm64BaselineCPU` and
+`X86_64BaselineCPU` in `internal/testing/e2eharness`. The package sets
+`QEMU_CPU` for the user-mode emulators, and each `qemu-system` command line
+gives the model with `-cpu`. A program that needs an instruction above the
+model stops with SIGILL.
+
+| ISA | model | features above the baseline that the model has | baseline features that the model does not have |
+| --- | ----- | ---------------------------------------------- | ---------------------------------------------- |
+| arm64 | `cortex-a76` | FEAT_FP16, FEAT_DotProd, FEAT_LRCPC | none |
+| x86-64 | `EPYC-v1` | SSE4a, ADX, RDRAND, RDSEED, CLFLUSHOPT, FSGSBASE | none |
+
+No qemu model is the baseline exactly. The emulator does not stop an
+instruction from the third column. The census does, because it refuses each
+feature that is not in `Baseline`.
+The x86-64 name has three switches, `misalignsse=off`, `topoext=off` and
+`xsavec=off`. The emulator does not have these three features of the model.
+It writes a message to stderr for each one that stays on.
+
+An arm64 `-harden` image is the exception. It uses PAC, BTI and MTE, which
+are above the baseline. A CPU without them runs the image with those
+protections off, and a test of a protection must have the fault. Thus the
+harness runs an image on the `max` model when its GNU property note asks for
+BTI or PAC. The census is the gate for the other instructions of such an
+image.
+
 The first line of each arm64 assembly file is `.arch armv8.2-a+crypto`.
 Thus GNU as and the LLVM assembler accept the output of `-emit asm` with no
 `-march` flag.
@@ -579,13 +607,12 @@ Apple and Android tops out below it. "Modern" on this architecture means
 ARMv8.2-A plus the optional feature bits every one of those parts implements —
 it does not mean the newest instruction set ARM has published.
 
-**qemu-aarch64 cannot check any of this.** Every named core model it offers —
-`cortex-a53`, `a55`, `a72`, `a76`, `max` — executes `pmull v0.1q` including
-`cortex-a72`, the Pi 4's exact core, and the crypto bits are not a settable
-property. So the emulator runs whatever we emit and can neither confirm nor
-refute a baseline claim; the qemu lane is a correctness gate, not a portability
-one. Under the old baseline that was a hazard (green in CI, SIGILL on a Pi);
-under this one there is nothing left below us for it to miss.
+**qemu-aarch64 cannot remove the cryptographic extensions.** Each core model
+that it offers executes `pmull v0.1q`. That is true of `cortex-a72` also, the
+core of the Pi 4. The crypto bits are not a property that a command line can
+set. So the emulator cannot show what a CPU below the baseline does with
+an image. It does stop an instruction above the model ("The CPU model of the
+emulator" above).
 
 ---
 
