@@ -13,14 +13,14 @@ func TestSelfHostCallableTypes(t *testing.T) {
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/callable_types_run.fern", "callable_types")
 	want := strings.Join([]string{
 		"fn()->void",
-		"opaque->unknown(fn result (the coarse tag records none))",
+		"unknown(fn names no signature)",
 		"fn(i64,string)->bool",
 		"fn(i32)->array<string>",
 		"fn(fn(i64)->string,tuple(bool,array<i32>))->fn(string)->array<i64>",
 		"array<fn(i32)->string>",
 		"fn(struct:Foo[string],union:Option[array<i32>])->struct:Foo[bool]",
 		"fn(map<string,fn(i32)->struct:Foo[i64]>)->union:Result[string,i32]",
-		"fn(unknown(unrecognised type name: Missing),opaque->unknown(fn result (the coarse tag records none)))->unknown(unrecognised type name: Missing)",
+		"fn(unknown(unrecognised type name: Missing),unknown(fn names no signature))->unknown(unrecognised type name: Missing)",
 		"fn(dyn:Shape,char,u64)->bool",
 		"array<dyn:Shape>",
 		"fn(array<dyn:Shape>,map<string,dyn:Shape>)->dyn:Shape",

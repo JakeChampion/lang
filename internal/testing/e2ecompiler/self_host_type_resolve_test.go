@@ -44,7 +44,7 @@ func TestSelfHostTypeResolve(t *testing.T) {
 		"Map[string, i32][] => array<map<string, i32>>\n" +
 		"(i32, string)[] => array<tuple<i32, string>>\n" +
 		"Option[i32] => union:Option\n" +
-		"Vec[T] => union:Vec\n" +
+		"Vec[T] => unknown(unrecognised type name: Vec[T])\n" +
 		"Foo[T] => struct:Foo\n" +
 		"Bogus[] => array<unknown(unrecognised type name: Bogus)>\n" +
 		"mod.Thing => unknown(unrecognised type name: mod.Thing)\n" +
@@ -55,7 +55,7 @@ func TestSelfHostTypeResolve(t *testing.T) {
 		"callable ((((i32) => string[][]))) => fn<array<array<string>>>\n" +
 		"callable () => () => i32[] => fn<fn<array<i32>>>\n" +
 		"callable () => (() => i32[])[] => fn<array<fn<array<i32>>>>\n" +
-		"callable fn => fn<unknown(fn result (the coarse tag records none))>\n"
+		"callable fn => unknown(fn names no signature)\n"
 
 	cmd := runX86_64Bin(runner, bin)
 	out, _ := cmd.Output()

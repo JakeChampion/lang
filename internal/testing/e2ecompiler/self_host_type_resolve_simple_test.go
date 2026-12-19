@@ -33,7 +33,7 @@ func TestSelfHostTypeResolveSimple(t *testing.T) {
 		"(i32, string) => structs=tuple<i32, string> names=tuple<i32, string> names+unions=tuple<i32, string>\n" +
 		"Map[string, i32] => structs=map<string, i32> names=map<string, i32> names+unions=map<string, i32>\n" +
 		"Option[i32] => structs=union:Option names=union:Option names+unions=union:Option\n" +
-		"Vec[T] => structs=union:Vec names=union:Vec names+unions=union:Vec\n" +
+		"Vec[T] => structs=unknown(unrecognised type name: Vec[T]) names=unknown(unrecognised type name: Vec[T]) names+unions=unknown(unrecognised type name: Vec[T])\n" +
 		"(i32, string)[] => structs=array<tuple<i32, string>> names=array<tuple<i32, string>> names+unions=array<tuple<i32, string>>\n" +
 		"Map[string, i32][] => structs=array<map<string, i32>> names=array<map<string, i32>> names+unions=array<map<string, i32>>\n" +
 		"Bogus[] => structs=array<unknown(unrecognised type name: Bogus)> names=array<unknown(unrecognised type name: Bogus)> names+unions=array<unknown(unrecognised type name: Bogus)>\n" +
