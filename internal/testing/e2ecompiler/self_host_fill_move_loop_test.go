@@ -55,6 +55,27 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
   return w;
 }
+@noinline function moveb(own w: boolean[], at: i32, from: i32, n: i32): boolean[] {
+  let i = 0;
+  while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
+  return w;
+}
+@noinline function setb(own a: boolean[], i: i32, v: boolean): boolean[] { return a.with(i, v); }
+@noinline function rmoveb(own w: boolean[], at: i32, from: i32, n: i32): boolean[] {
+  let i = 0;
+  while (i < n) { let x = w[from + i]; w = setb(w, at + i, x); i += 1; }
+  return w;
+}
+@noinline function seqb(n: i32): boolean[] {
+  let a: boolean[] = [];
+  for i in 0..n { a = a.append((i * 7 + 3) % 5 < 2); }
+  return a;
+}
+@noinline function sameb(a: boolean[], b: boolean[]): boolean {
+  if (a.len() != b.len()) { return false; }
+  for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
+  return true;
+}
 @noinline function move32(own w: i32[], at: i32, from: i32, n: i32): i32[] {
   let i = 0;
   while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
@@ -238,6 +259,7 @@ const fillMoveLoopMain = `function main(): i32 {
         if (!samef(move64(seqf(100), at, from, n), rmovef(seqf(100), at, from, n))) { return 3; }
         if (!same16(move16(seq16(100), at, from, n), rmove16(seq16(100), at, from, n))) { return 12; }
         if (!samei16(movei16(seqi16(100), at, from, n), rmovei16(seqi16(100), at, from, n))) { return 13; }
+        if (!sameb(moveb(seqb(100), at, from, n), rmoveb(seqb(100), at, from, n))) { return 24; }
       }
     }
   }
@@ -328,9 +350,9 @@ func TestSelfHostFillMoveLoops(t *testing.T) {
 					t.Errorf("no loop became a call to %s", name)
 				}
 			}
-			// The checks of these loops are grouped into one probe, which the
-			// move kernel replaces.
-			for _, fn := range []string{"slide8", "ahead8", "shift8"} {
+			// The checks of the first three loops are grouped into one probe,
+			// which the move kernel replaces. A boolean element has one byte.
+			for _, fn := range []string{"slide8", "ahead8", "shift8", "moveb"} {
 				body := asmFunction(string(assembly), "__fn_"+fn+":")
 				call := regexp.MustCompile(`(?m)^\s+(?:call|bl|jmp|b) L?__fn___fern_arr_move_u8(?:\.r)?\s*$`)
 				if target == "wasm32-wasi" {
@@ -405,11 +427,6 @@ const fillMoveOtherElements = `@noinline function fillz(own a: usize[], n: i32, 
   w = w.append("tail");
   return w;
 }
-@noinline function moveb(own w: boolean[], at: i32, from: i32, n: i32): boolean[] {
-  let i = 0;
-  while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
-  return w.append(true);
-}
 @noinline function seqz(n: i32): usize[] {
   let out: usize[] = [];
   for i in 0..n { out = out.append((i + 1) as usize); }
@@ -420,18 +437,11 @@ const fillMoveOtherElements = `@noinline function fillz(own a: usize[], n: i32, 
   for i in 0..n { out = out.append("name-" + i.to_string()); }
   return out;
 }
-@noinline function flags(n: i32): boolean[] {
-  let out: boolean[] = [];
-  for i in 0..n { out = out.append(i >= 4); }
-  return out;
-}
 function main(): i32 {
   let b = fillz(seqz(8), 3, 9 as usize);
   if (b.len() != 9 || b[0] != 9 as usize || b[2] != 9 as usize || b[3] != 4 as usize || b[7] != 8 as usize) { return 1; }
   let s = moves(names(6), 0, 3, 3);
   if (s.len() != 7 || s[0] != "name-3" || s[2] != "name-5" || s[3] != "name-3" || s[5] != "name-5") { return 2; }
-  let f = moveb(flags(8), 0, 4, 4);
-  if (f.len() != 9 || !f[0] || !f[3] || !f[4] || !f[7]) { return 3; }
   return 0;
 }`
 

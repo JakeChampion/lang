@@ -171,10 +171,10 @@ function main(): i32 {
   if let typeinfo.TypeUnion(u) = nested { assert(partial(u.args[0])); assert(checker.unbound_enum_argument(u.args[1])); } else { return 1; }
   let array = checker.spelled_type(scope, "Result[T, $unbound][]");
   if let typeinfo.TypeArray(a) = array { assert(partial(a.elem)); } else { return 2; }
-  // The internal marker is only valid in enum argument positions.
-  assert(!checker.unbound_enum_argument(checker.spelled_type(scope, "$unbound")));
-  let bad = checker.spelled_type(scope, "Box[$unbound]");
-  if let typeinfo.TypeStruct(b) = bad { assert(!checker.unbound_enum_argument(b.args[0])); } else { return 3; }
+  // The marker reads as an unbound argument in each place (#20719).
+  assert(checker.unbound_enum_argument(checker.spelled_type(scope, "$unbound")));
+  let boxed = checker.spelled_type(scope, "Box[$unbound]");
+  if let typeinfo.TypeStruct(b) = boxed { assert(checker.unbound_enum_argument(b.args[0])); } else { return 3; }
   print("partial substitution preserved");
   return 0;
 }`
