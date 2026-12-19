@@ -1,0 +1,17 @@
+// A later typed use of a value if or match whose branches are array
+// literals settles the integer literal locals that the arrays read.
+function main(): void {
+  let x = 3;
+  let a = if (x > 1) { [x, 7] } else { [3] };
+  let z: u64[] = a;
+  print(z[0] * 3000000000 + x * 3000000000);
+  let y = 4;
+  let b = match (y) { 4 => [(y, 1)], _ => [(5, 1)] };
+  let t: (u16, i32)[] = b;
+  print(t[0].0 + y);
+  let w = 6;
+  let o = if (w > 1) { [[Some(w)]] } else { [[Some(2)]] };
+  let p: Option[i64][][] = o;
+  let v = match (p[0][0]) { Some(n) => n, None => 0 };
+  print(v * 2000000000 + w);
+}

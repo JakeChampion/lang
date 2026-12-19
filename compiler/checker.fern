@@ -51815,20 +51815,30 @@ function lit_ctor_of_reads(e: ast.Expr, s: Scope): boolean {
   return true;
 }
 
-// lit_tuple_of_reads is true for a tuple literal that reads a local, either
-// as an element or in a nested such tuple. Each other element is a literal
-// or a constructor call that lit_ctor_of_reads takes.
-function lit_tuple_of_reads(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprTuple(t) = e else {
+// lit_parts_of_reads is true for a tuple or an array literal that reads a
+// local, either as an element or in a nested such literal or constructor
+// call. Each other element is a literal or a constructor call that
+// lit_ctor_of_reads takes.
+function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
+  let elements: ast.Expr[] = [];
+  if let ast.ExprTuple(t) = e {
+    elements = t.elements;
+  } else if let ast.ExprArray(a) = e {
+    elements = a.elements;
+  } else {
     return false;
-  };
+  }
   let reads = false;
-  for el in t.elements {
+  for el in elements {
     if let ast.ExprIdent(_) = el {
       reads = true;
-    } else if (lit_tuple_of_reads(el, s)) {
+    } else if (lit_parts_of_reads(el, s)) {
       reads = true;
-    } else if (!literal_only(el) && !lit_ctor_of_reads(el, s)) {
+    } else if (literal_only(el)) {
+      continue;
+    } else if (lit_ctor_of_reads(el, s)) {
+      reads = true;
+    } else {
       return false;
     }
   }
@@ -58694,7 +58704,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         }
       }
     }
-    if (lit_tuple_of_reads(v, cur)) {
+    if (lit_parts_of_reads(v, cur)) {
       let (tt, tst, found) = lit_composite_part(v, cur, out);
       if (found && !lit_free(tt)) {
         return (types.append(tt), tst, true);
