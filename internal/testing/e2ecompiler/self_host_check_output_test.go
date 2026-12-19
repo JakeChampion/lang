@@ -21,6 +21,9 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 	compare := func(body string) string {
 		return "import \"core/cmp\";\nfunction main(): i32 {\n" + body + "  return 0;\n}\n"
 	}
+	ranged := func(body string) string {
+		return "import \"core/iter\";\nfunction f(x: i32): i32 { return x; }\nfunction main(): i32 {\n  let a = [1, 2, 3];\n" + body + "  return 0;\n}\n"
+	}
 	cases := []struct{ name, src, want string }{
 		{"eq-int-literal-array-float-literal-array", compare("  let a = [1] == [1.5];\n"), "E041"},
 		{"eq-float-literal-array-int-literal-array", compare("  let a = [1.5] != [1];\n"), "E041"},
@@ -29,6 +32,11 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"eq-int-literal-array-local-float-literal-array", compare("  let a = [1];\n  let b = a == [1.5];\n"), "E041"},
 		{"eq-int-literal-array-typed-float-part", compare("  let x: f64 = 2.0;\n  let a = [1] == [x];\n"), ""},
 		{"eq-joined-float-arrays", compare("  let a = [1.5, 2] == [1, 2.5];\n"), ""},
+		{"range-index", ranged("  let b = a[0..2];\n"), "E034"},
+		{"range-inclusive-index", ranged("  let b = a[1..=2];\n"), "E034"},
+		{"range-argument", ranged("  let b = f(0..2);\n"), "E038"},
+		{"range-destination", ranged("  let b: i32 = 0..2;\n"), "E003"},
+		{"range-operand", ranged("  let b = (0..2) + 1;\n"), "E009"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
