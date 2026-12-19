@@ -147,3 +147,43 @@ func TestSelfHostCheckFStringToStringPosition(t *testing.T) {
 		t.Errorf("E038 positions or messages differ\n--- Go ---\n%s--- self-host ---\n%s", goOut, shOut)
 	}
 }
+
+// A value block is an argument of a call or has a declared type. The two
+// checkers must give the same diagnostics for it, and none for a block that
+// is correct.
+func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	root := e2eharness.SelfHostStdlibRoot(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
+	const open = "match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
+	for _, line := range []string{
+		"g(match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } });",
+		"g(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 3 } });",
+		"g(match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as u8 } });",
+		"let z = r(match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } });",
+		"g(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } });",
+		"id(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } });",
+		"g(" + open + ");",
+		"g(if (c) { Box { v: 3 } } else if (c) { Box { v: 1 as u8 } } else { Box { v: 2 as i64 } });",
+		"k(" + open + ");",
+		"let a: Box[u8] = " + open + ";",
+		"let a: Box[u8] = match (x) { 0 => Box { v: 3 }, _ => Box { v: 2 as i64 } };",
+	} {
+		t.Run(line, func(t *testing.T) {
+			t.Parallel()
+			p := filepath.Join(t.TempDir(), "prog.fern")
+			src := "struct Box[T] {\n  v: T,\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: boolean, x: i32): void {\n  " + line + "\n}\nfunction h(x: i32): Box[u8] {\n  return " + open + ";\n}\nfunction main(): i32 { return 0; }\n"
+			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			goOut, _ := exec.Command(oracle, "-check", p).CombinedOutput()
+			shOut, _ := exec.Command(cli, "-check", p, root).CombinedOutput()
+			want := lead.FindAllString(string(goOut), -1)
+			got := lead.FindAllString(string(shOut), -1)
+			if strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("diagnostics differ\n--- Go ---\n%s--- self-host ---\n%s", goOut, shOut)
+			}
+		})
+	}
+}
