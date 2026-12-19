@@ -161,7 +161,7 @@ pub function s_if(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[]):
 }
 
 pub function s_if_origin(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], origin: string): ast.Stmt {
-  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, col: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
+  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, kw_line: 0, kw_col: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
 }
 
 pub function no_match_sugar(): ast.MatchSugar {
@@ -174,16 +174,16 @@ pub function no_match_sugar(): ast.MatchSugar {
 
 pub function s_if_match(body: ast.Stmt[], sugar: ast.MatchSugar): ast.Stmt {
   let no_else: ast.Stmt[] = [];
-  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: sugar.line, col: sugar.col, else_chained: false, sugar: sugar, origin: "" });
+  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: sugar.line, kw_line: sugar.line, kw_col: sugar.col, else_chained: false, sugar: sugar, origin: "" });
 }
 
 pub function s_if_chained(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], chained: boolean): ast.Stmt {
-  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, col: 0, else_chained: chained, sugar: no_match_sugar(), origin: "" });
+  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, kw_line: 0, kw_col: 0, else_chained: chained, sugar: no_match_sugar(), origin: "" });
 }
 
 pub function s_if_tagged(body: ast.Stmt[], origin: string): ast.Stmt {
   let no_else: ast.Stmt[] = [];
-  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: 0, col: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
+  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: 0, kw_line: 0, kw_col: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
 }
 
 pub function s_block(body: ast.Stmt[]): ast.Stmt {

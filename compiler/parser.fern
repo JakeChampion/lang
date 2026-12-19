@@ -4332,7 +4332,7 @@ function parse_if_chain(p: Par): IfChain {
   } else if (else_dead) {
     origin = ORIGIN_IF_DEAD_ELSE;
   }
-  let stmt: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: if_line, col: if_col, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin });
+  let stmt: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: 0, kw_line: if_line, kw_col: if_col, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin });
   return IfChain { par: p, stmt: stmt, rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
 }
 

@@ -15650,8 +15650,8 @@ function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Exp
   }
   let tail = body[body.len() - 1];
   if let ast.StmtIf(g) = tail {
-    if (g.sugar.lits.len() == 0 && g.col > 0) {
-      return mx_if_chain_fold(g, types, exprs, at, g.line, g.col, quiet, unions, enums);
+    if (g.sugar.lits.len() == 0 && g.kw_col > 0) {
+      return mx_if_chain_fold(g, types, exprs, at, g.kw_line, g.kw_col, quiet, unions, enums);
     }
   }
   if let ast.StmtReturn(r) = tail {
