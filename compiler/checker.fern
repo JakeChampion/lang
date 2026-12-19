@@ -25623,13 +25623,13 @@ struct OclFactories { names: util.NameIndex, funcs: ast.FuncDecl[], rows: OclCap
 
 struct OclFactoryCache { known: boolean, factories: OclFactories }
 
-struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: ModuleEnv }
+struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: ModuleEnv, kinds: Cell[OwnKindProofs] }
 
 // late holds, for each row, the lenders that only an assignment outside a
 // closure gives. Such a loan counts at a use only where that assignment
 // reaches the use (ow_lent_key). lent_at holds the late lenders of each such
 // assignment, under ocl_assign_key. moves holds the last-use keys.
-struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
+struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
 
 struct OclInlineFacts { facts: OclFacts, captures: OclCapture[] }
 
@@ -25893,7 +25893,7 @@ function ocl_update_takes(call: ast.ExprCall, i: i32, facts: OclFacts): boolean 
 // loans of that local, and no loan of its name.
 function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, taken: boolean, facts: OclFacts): OclCapture[] {
   let ty = ast.expr_ty(operand);
-  if (ty.len() == 0 || !ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None)) {
+  if (ty.len() == 0 || !ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, facts.kinds)) {
     return out;
   }
   if (taken) {
@@ -26521,7 +26521,7 @@ function ocl_callee_ref(callee: ast.Expr, ref: parser.TypeRef): parser.TypeRef {
 
 // A type with no known spelling can hold a handle of each kind.
 function ocl_kinds_can_meet(ty: string, result_ty: string, facts: OclFacts): boolean {
-  return ty.len() == 0 || ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None);
+  return ty.len() == 0 || ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, facts.kinds);
 }
 
 function ocl_function_value(sig: parser.TypeRef): boolean {
@@ -26540,7 +26540,7 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   // A method call has its loans from ocl_method_loans, so only a function
   // value lends to a result of a declared type.
   let sig = ocl_callee_ref(c.callee, ref);
-  let lends = ocl_handle_or_callback(parser.parse_type_ref(c.ty)) || ocl_function_value(sig) && ocl_holds_handle_or_callback(c.ty, facts.factories.decls);
+  let lends = ocl_handle_or_callback(parser.parse_type_ref(c.ty)) || ocl_function_value(sig) && ocl_holds_handle_or_callback(c.ty, facts.factories.decls, facts.kinds);
   if (!callback && (facts.summary || !lends)) {
     return [];
   }
@@ -26575,7 +26575,7 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   return ocl_merge([], lent);
 }
 
-function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs: Cell[OwnDataProofs]): OclFactories {
+function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cell[OwnKindProofs], proofs: Cell[OwnDataProofs]): OclFactories {
   let containers = ocl_containers(dx);
   let names: string[] = [];
   let funcs: ast.FuncDecl[] = [];
@@ -26588,7 +26588,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
     }
   }
   let no_names: string[] = [];
-  let factories = ocl_store_summaries(mod, env, proofs, OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx, containers: containers, stores: util.name_index(no_names), store_pairs: [] });
+  let factories = ocl_store_summaries(mod, env, proofs, kinds, OclFactories { names: util.name_index(names), funcs: funcs, rows: rows, decls: dx, containers: containers, stores: util.name_index(no_names), store_pairs: [] });
   let users = ocl_factory_users(funcs, factories.names);
   let stale = __alloc_bool(funcs.len());
   for i in 0..funcs.len() {
@@ -26603,7 +26603,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, true, None, util.name_index(no_moves));
+      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves));
       let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
       if (sources.len() > factories.rows[i].len()) {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
@@ -26619,7 +26619,7 @@ function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs:
 
 // The functions that can store a parameter into a cell parameter, each with
 // the pairs that its body stores, through other such functions too.
-function ocl_store_summaries(mod: parser.Module, env: ModuleEnv, proofs: Cell[OwnDataProofs], own factories: OclFactories): OclFactories {
+function ocl_store_summaries(mod: parser.Module, env: ModuleEnv, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], own factories: OclFactories): OclFactories {
   let candidates: ast.FuncDecl[] = [];
   let cells: string[][] = [];
   for fn in mod.funcs {
@@ -26671,7 +26671,7 @@ function ocl_store_summaries(mod: parser.Module, env: ModuleEnv, proofs: Cell[Ow
   while (changed) {
     changed = false;
     for i in 0..funcs.len() {
-      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, true, None, util.name_index(no_moves)));
+      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves)));
       if (found.len() > factories.store_pairs[i].len()) {
         factories = OclFactories { ...factories, store_pairs: factories.store_pairs.with(i, found) };
         changed = true;
@@ -26918,7 +26918,7 @@ function ocl_value_spelling(value: ast.Expr): string {
   return spelling;
 }
 
-function ocl_tracks_assignment(def: OclDef, decls: OwnDecls): boolean {
+function ocl_tracks_assignment(def: OclDef, decls: OwnDecls, kinds: Cell[OwnKindProofs]): boolean {
   if let ast.ExprLambda(_) = def.value {
     return true;
   }
@@ -26932,12 +26932,12 @@ function ocl_tracks_assignment(def: OclDef, decls: OwnDecls): boolean {
       }
     }
   }
-  return ocl_holds_handle_or_callback(spelling, decls);
+  return ocl_holds_handle_or_callback(spelling, decls, kinds);
 }
 
 // A declared type with a handle in a part counts, as a built-in handle does.
-function ocl_holds_handle_or_callback(spelling: string, decls: OwnDecls): boolean {
-  return spelling.len() > 0 && (ocl_handle_or_callback(parser.parse_type_ref(spelling)) || ow_handle_kinds(spelling, decls, []).len() > 0);
+function ocl_holds_handle_or_callback(spelling: string, decls: OwnDecls, kinds: Cell[OwnKindProofs]): boolean {
+  return spelling.len() > 0 && (ocl_handle_or_callback(parser.parse_type_ref(spelling)) || ow_cached_kinds(spelling, decls, [], kinds).len() > 0);
 }
 
 // A fresh callback's captures cannot escape when its first mention is a
@@ -26970,7 +26970,7 @@ function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): bo
   return false;
 }
 
-function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], summarize: boolean, methods: Option[OwnLenders], moves: util.NameIndex): OclFacts {
+function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], summarize: boolean, methods: Option[OwnLenders], moves: util.NameIndex): OclFacts {
   let defs: OclDef[] = [];
   for param in fn.params {
     defs = defs.append(ocl_param(param));
@@ -26997,7 +26997,7 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
   let candidates = util.name_index(assigned);
   let tracked: string[] = [];
   for def in defs {
-    if (candidates.has(def.name) && ocl_tracks_assignment(def, factories.decls)) {
+    if (candidates.has(def.name) && ocl_tracks_assignment(def, factories.decls, kinds)) {
       tracked = tracked.append(def.name);
     }
   }
@@ -27014,7 +27014,7 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
     types = types.append(def.spelling);
   }
   let none_keys: string[] = [];
-  let facts = OclFacts { moves: moves, updates: updates, names: util.name_index(names), rows: rows, late: [], lent_keys: util.name_index(none_keys), lent_at: [], factories: factories, proofs: proofs, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
+  let facts = OclFacts { moves: moves, updates: updates, names: util.name_index(names), rows: rows, late: [], lent_keys: util.name_index(none_keys), lent_at: [], factories: factories, proofs: proofs, kinds: kinds, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
   // A local of plain value data is a copy, which has no lender.
   let copies: boolean[] = [];
   let targets: i32[] = [];
@@ -27290,15 +27290,15 @@ function ow_callback_facts(ctx: OwnCtx): OclFacts {
   let lu = ctx.last_use.get();
   let state = ctx.factories.cache.get();
   if (!state.known) {
-    state = OclFactoryCache { known: true, factories: ocl_factories(ctx.factories.mod, ctx.factories.env, ctx.decls, ctx.value_proofs) };
+    state = OclFactoryCache { known: true, factories: ocl_factories(ctx.factories.mod, ctx.factories.env, ctx.decls, ctx.factories.kinds, ctx.value_proofs) };
     ctx.factories.cache.set(state);
   }
   if (!lu.captures_known) {
-    let facts = ocl_facts(typed, state.factories, ctx.value_proofs, false, Some(lu.lenders), moves);
+    let facts = ocl_facts(typed, state.factories, ctx.value_proofs, ctx.factories.kinds, false, Some(lu.lenders), moves);
     lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_late: facts.late, capture_lent_keys: facts.lent_keys, capture_lent_at: facts.lent_at, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
     ctx.last_use.set(lu);
   }
-  return OclFacts { moves: moves, updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, late: lu.capture_late, lent_keys: lu.capture_lent_keys, lent_at: lu.capture_lent_at, factories: state.factories, proofs: ctx.value_proofs, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
+  return OclFacts { moves: moves, updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, late: lu.capture_late, lent_keys: lu.capture_lent_keys, lent_at: lu.capture_lent_at, factories: state.factories, proofs: ctx.value_proofs, kinds: ctx.factories.kinds, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
 }
 
 // Capture facts belong to the function. Index their owners once so checking
@@ -39400,10 +39400,10 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
   let names: string[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0) {
-      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params, Some(kinds))];
+      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params, kinds)];
       let callbacks: boolean[] = [false];
       for param in fn.params {
-        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, Some(kinds)));
+        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, kinds));
         callbacks = callbacks.append(param.type_name == "fn");
       }
       methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, holds: [], callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
@@ -39414,7 +39414,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
     let lend: boolean[] = [];
     let callbacks: boolean[] = [];
     for i in 0..fn.params.len() {
-      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds)));
+      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, kinds));
       callbacks = callbacks.append(fn.params[i].type_name == "fn");
     }
     rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, holds: [], callbacks: callbacks, parts: ow_type_parts(fn.ret_type, dx), shared: [] });
@@ -39443,7 +39443,7 @@ function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs)
 }
 
 // A callback can return a captured handle without consuming its capture.
-function ow_param_can_lend(fn: ast.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Option[Cell[OwnKindProofs]]): boolean {
+function ow_param_can_lend(fn: ast.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Cell[OwnKindProofs]): boolean {
   let tn = param.type_name;
   if (tn == "fn") {
     if (parser.spelling_is_own(param.fn_ret)) {
@@ -39463,7 +39463,7 @@ function ow_result_spelling(fn: ast.FuncDecl): string {
 
 // A value of type tn can lend a handle to a result of type ret only when the
 // two types can hold a handle of one kind.
-function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[], kinds: Option[Cell[OwnKindProofs]]): boolean {
+function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[], kinds: Cell[OwnKindProofs]): boolean {
   let held = ow_cached_kinds(ret, dx, open, kinds);
   if (held.len() == 0) {
     return false;
@@ -39499,10 +39499,7 @@ function ow_no_kind_proofs(): Cell[OwnKindProofs] {
   return cell_new(OwnKindProofs { types: util.name_index([]), kinds: [] });
 }
 
-function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option[Cell[OwnKindProofs]]): string[] {
-  let Some(cell) = cache else {
-    return ow_handle_kinds(tn, dx, open);
-  };
+function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cell: Cell[OwnKindProofs]): string[] {
   let key = ow_kinds_key(tn, open);
   let i = cell.get().types.find(key);
   if (i >= 0) {
@@ -40590,7 +40587,7 @@ function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtin
     for i in 0..fn.params.len() {
       if (ow_decl_type_is_pointer(fn, fn.params[i].type_name, ofuncs)) {
         any_ptr = true;
-        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds))) {
+        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, kinds)) {
           all_own = false;
         }
       }
@@ -41346,7 +41343,7 @@ function own_typed_body(typed: ast.FuncDecl[], instances: ast.FuncDecl[], i: i32
 
 // The facts of a module that the ownership pass reads in each function.
 // instances holds the annotated form of each function after the typed ones.
-struct OwnSetup { instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
+struct OwnSetup { instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: parser.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
 
 function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
@@ -41367,7 +41364,7 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
+  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
@@ -41410,7 +41407,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
   let s = own_setup(mod, env, typed);
   let out: util.Diag[] = ow_value_diags(s.decls, s.proofs);
   let empty_names: string[] = [];
-  let factories = OclFactoryState { mod: s.result_mod, env: env, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
+  let factories = OclFactoryState { mod: s.result_mod, env: env, kinds: s.kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
     if (!in_focus(focus, fn)) {
