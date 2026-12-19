@@ -136,9 +136,26 @@ const LIT_OPERAND: i32 = 16;
 // and the integer operators. A read of a composite literal can then settle.
 const LIT_READ: i32 = 32;
 
+// Integers that have the float type of a destination, below `-`, `+`, `*`
+// and `/`.
+const LIT_FLOAT_INT: i32 = 64;
+
+// Trees that can be a number literal of a kind: numbers with no suffix and
+// calls, which include each value `if` and `match`, below `-`, `+` and the
+// integer operators.
+const LIT_NUMBER: i32 = 128;
+
+// Reads of a local, or of a part of one, and floats with no suffix, below
+// `-`, `+`, `*` and `/`.
+const LIT_PLACES: i32 = 256;
+
+// A tree with a read of a local, or of a part of one, below `-`, `+`, `*`
+// and `/`. One operand of a binary operator gives it.
+const LIT_PLACE: i32 = 512;
+
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
   let code = binary_code(op);
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left) & lit_class(right)), code: code, sc: scalar_code(ty) });
+  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left), lit_class(right)), code: code, sc: scalar_code(ty) });
 }
 
 // The codes of the binary operators. Each group is a range, so a test for a
@@ -367,11 +384,17 @@ function lit_class(e: Expr): i32 {
     ExprBinary(b) => {
       return b.lit;
     },
-    ExprIndex(_) => {
-      return LIT_READ;
+    ExprIdent(_) => {
+      return LIT_PLACES | LIT_PLACE;
     },
-    ExprFieldAccess(_) => {
-      return LIT_READ;
+    ExprIndex(ix) => {
+      return LIT_READ | place_class(ix.array);
+    },
+    ExprFieldAccess(fa) => {
+      return LIT_READ | place_class(fa.obj);
+    },
+    ExprCall(_) => {
+      return LIT_NUMBER;
     },
     _ => {
       return 0;
@@ -379,20 +402,46 @@ function lit_class(e: Expr): i32 {
   }
 }
 
+// The place bits of a read of a part of e.
+function place_class(e: Expr): i32 {
+  let places = LIT_PLACES | LIT_PLACE;
+  if ((lit_class(e) & places) == places) {
+    return places;
+  }
+  return 0;
+}
+
 function number_class(n: ExprNumber): i32 {
   if (n.is_float) {
-    if (n.suffix.len() == 0) {
-      return LIT_FLOAT | LIT_READ;
+    if (n.suffix.len() > 0) {
+      return 0;
     }
-    return 0;
+    if (float_settled_int(n)) {
+      return LIT_FLOAT | LIT_READ | LIT_NUMBER | LIT_PLACES | LIT_FLOAT_INT;
+    }
+    return LIT_FLOAT | LIT_READ | LIT_NUMBER | LIT_PLACES;
   }
   if (n.suffix.len() > 0 || is_unit_literal(n)) {
     return LIT_OPERAND;
   }
   if (literal_is_i64(n.text)) {
-    return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_READ;
+    return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_READ | LIT_NUMBER;
   }
-  return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ;
+  return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ | LIT_NUMBER;
+}
+
+// An integer literal that the parser gave the float type of a destination.
+pub function float_settled_int(n: ExprNumber): boolean {
+  if (!n.is_float || n.suffix.len() > 0) {
+    return false;
+  }
+  for i in 0..n.text.len() {
+    let c = n.text[i] as i32;
+    if (c == 46 || c == 101 || c == 69) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function unary_class(op: string, operand: Expr): i32 {
@@ -406,7 +455,7 @@ function unary_class(op: string, operand: Expr): i32 {
     return inner;
   }
   if (op == "+") {
-    return inner & (LIT_INT | LIT_ARITH | LIT_FLOAT | LIT_READ);
+    return inner & (LIT_INT | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER | LIT_PLACES | LIT_PLACE);
   }
   if (op == CAST) {
     return inner & LIT_OPERAND;
@@ -414,19 +463,16 @@ function unary_class(op: string, operand: Expr): i32 {
   return 0;
 }
 
-// both holds the bits that the two operands share.
-function binary_class(code: i32, both: i32): i32 {
-  if (both == 0) {
-    return 0;
-  }
+function binary_class(code: i32, left: i32, right: i32): i32 {
+  let both = left & right;
   if (code >= OP_ADD && code <= OP_MUL) {
-    return both;
+    return both | (left | right) & LIT_PLACE;
   }
   if (code == OP_DIV) {
-    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ);
+    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER | LIT_PLACES) | (left | right) & LIT_PLACE;
   }
   if (int_literal_code(code)) {
-    return both & (LIT_INT | LIT_READ);
+    return both & (LIT_INT | LIT_READ | LIT_NUMBER);
   }
   return 0;
 }
@@ -450,6 +496,22 @@ pub function is_unsettled_int_literal(e: Expr): boolean {
 
 pub function float_literal_tree(e: Expr): boolean {
   return (lit_class(e) & LIT_FLOAT) != 0;
+}
+
+pub function float_settled_tree(e: Expr): boolean {
+  return (lit_class(e) & LIT_FLOAT_INT) != 0;
+}
+
+// True when e reads a local, or a part of one, below floats with no suffix
+// and `-`, `+`, `*` and `/`.
+pub function float_place_tree(e: Expr): boolean {
+  let places = LIT_PLACES | LIT_PLACE;
+  return (lit_class(e) & places) == places;
+}
+
+// False for a tree that is a number literal of no kind.
+pub function number_literal_tree(e: Expr): boolean {
+  return (lit_class(e) & LIT_NUMBER) != 0;
 }
 
 pub function literal_operand(e: Expr): boolean {

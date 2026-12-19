@@ -1,6 +1,5 @@
 import "./ast";
 import "./astbuild";
-import "./util";
 
 pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
   match (e) {
@@ -22,11 +21,6 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
       return e;
     }
   }
-}
-
-pub function float_settled_int(n: ast.ExprNumber): boolean {
-  return n.is_float && n.suffix.len() == 0 && util.index_of_sub(n.text, ".") < 0
-    && util.index_of_sub(n.text, "e") < 0 && util.index_of_sub(n.text, "E") < 0;
 }
 
 pub function settle_float_expr(e: ast.Expr): ast.Expr {

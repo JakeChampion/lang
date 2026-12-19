@@ -202,27 +202,10 @@ function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Typ
   return (lt, rt);
 }
 
-// float_place_tree is true when e reads a local, or a part of one, under float
-// literals and arithmetic. An open float type there comes from a float literal
-// local, and an integer literal beside it takes that type.
+// An open float type at a float_place_tree comes from a float literal local,
+// and an integer literal beside it takes that type.
 function float_place_tree(e: ast.Expr): boolean {
-  if let ast.ExprIdent(_) = e {
-    return true;
-  }
-  if let ast.ExprFieldAccess(fa) = e {
-    return float_place_tree(fa.obj);
-  }
-  if let ast.ExprIndex(ix) = e {
-    return float_place_tree(ix.array);
-  }
-  if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_place_tree(u.operand);
-  }
-  if let ast.ExprBinary(b) = e {
-    let arith = b.op == "+" || b.op == "-" || b.op == "*" || b.op == "/";
-    return arith && (float_place_tree(b.left) && (float_place_tree(b.right) || float_literal_tree(b.right)) || float_literal_tree(b.left) && float_place_tree(b.right));
-  }
-  return false;
+  return ast.float_place_tree(e);
 }
 
 function float_result(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
@@ -2385,7 +2368,7 @@ pub struct Scope {
   lit_locals: util.NameIndex,
   // The locals that hold a composite literal with an untyped number part, and
   // the locals whose type the literal pass gave a literal.
-  lit_values: LitValue[],
+  lit_values: LitValues,
   lit_keys: LitBindingSite[],
   in_unsafe: boolean,
   range_indexes: i32[],
@@ -2396,6 +2379,24 @@ pub struct Scope {
 // A local of lit_values and the literal that it holds. A read before the
 // position until reads it as that literal.
 struct LitValue { name: string, init: ast.Expr, untils: i64[], ty: typeinfo.Type }
+
+// The lit_values locals of a scope, in the sequence of their bindings. An
+// entry with no value is a binding that hides a local of the same name.
+struct LitValues { names: string[], values: Option[LitValue][], ix: util.LastIndex }
+
+function (lvs: LitValues) find(name: string): Option[LitValue] {
+  let at = lvs.ix.find(lvs.names, name);
+  if (at < 0) {
+    return None;
+  }
+  return lvs.values[at];
+}
+
+function (lvs: LitValues) added(name: string, value: Option[LitValue]): LitValues {
+  let ns = lvs.names.append(name);
+  let ix = lvs.ix.with_last_of(ns);
+  return LitValues { names: ns, values: lvs.values.append(value), ix: ix };
+}
 
 pub struct ViewMemo { names: util.NameIndex, holds: boolean[] }
 
@@ -2749,7 +2750,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: [], lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
+  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -2757,8 +2758,8 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
   let ts = s.types.append(t);
   let ix = s.by_name.with_last_of(ns);
   let values = s.lit_values;
-  if (s.lit_value_init(name).is_some()) {
-    values = values.filter((lv: LitValue): boolean => lv.name != name);
+  if (values.find(name).is_some()) {
+    values = values.added(name, None);
   }
   if (!s.lit_locals.has(name)) {
     return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values };
@@ -2783,7 +2784,7 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
   }
   if let Some(init) = held {
-    return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, untils: until, ty: t }) };
+    return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: until, ty: t })) };
   }
   return b;
 }
@@ -2799,10 +2800,8 @@ function (s: Scope) lit_value_until(e: ast.Expr): i64[] {
     return [lit_first_until(s.lit_value_until(ix.array))];
   }
   if let ast.ExprIdent(id) = e {
-    for lv in s.lit_values {
-      if (lv.name == id.name) {
-        return lv.untils;
-      }
+    if let Some(lv) = s.lit_values.find(id.name) {
+      return lv.untils;
     }
   }
   return [LIT_NEVER];
@@ -2870,7 +2869,7 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let Some(init) = held else {
     return b;
   };
-  return Scope { ...b, lit_values: b.lit_values.append(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t }) };
+  return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t })) };
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
@@ -2908,12 +2907,10 @@ function (s: Scope) held_lit_value(e: ast.Expr): Option[ast.Expr] {
 }
 
 function (s: Scope) lit_value_init(name: string): Option[ast.Expr] {
-  for lv in s.lit_values {
-    if (lv.name == name) {
-      return Some(lv.init);
-    }
-  }
-  return None;
+  let Some(lv) = s.lit_values.find(name) else {
+    return None;
+  };
+  return Some(lv.init);
 }
 
 // lit_value_read is the literal that the read id of a lit_values local
@@ -2923,22 +2920,20 @@ function (s: Scope) lit_value_read(id: ast.ExprIdent): Option[ast.Expr] {
     return None;
   }
   let at = source_position(id.line, id.col);
-  for lv in s.lit_values {
-    if (lv.name == id.name) {
-      let untils = lv.untils;
-      if (untils.len() != type_part_count(lv.ty)) {
-        untils = [lit_first_until(untils)];
-      }
-      if (untils.len() == 1) {
-        return if (lit_part_open(untils[0], at)) { Some(lv.init) } else { None };
-      }
-      if (!untils.any((u: i64): boolean => lit_part_open(u, at))) {
-        return None;
-      }
-      return Some(lit_part_read(lv.init, lv.ty, untils, 0, at));
-    }
+  let Some(lv) = s.lit_values.find(id.name) else {
+    return None;
+  };
+  let untils = lv.untils;
+  if (untils.len() != type_part_count(lv.ty)) {
+    untils = [lit_first_until(untils)];
   }
-  return None;
+  if (untils.len() == 1) {
+    return if (lit_part_open(untils[0], at)) { Some(lv.init) } else { None };
+  }
+  if (!untils.any((u: i64): boolean => lit_part_open(u, at))) {
+    return None;
+  }
+  return Some(lit_part_read(lv.init, lv.ty, untils, 0, at));
 }
 
 // lit_part_open is true when a literal part that takes its type at until is
@@ -14606,7 +14601,7 @@ function arm_int_literal(e: ast.Expr): boolean {
 function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
   match (e) {
     ast.ExprNumber(n) => {
-      return int_literal_tree(e) || literals.float_settled_int(n);
+      return int_literal_tree(e) || ast.float_settled_int(n);
     },
     ast.ExprIdent(id) => {
       return lits.has(id.name);
@@ -17447,7 +17442,7 @@ function numeral_spelling(n: ast.ExprNumber): string {
 
 function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
   let out: util.Diag[] = [];
-  if ((!num.is_float && num.suffix.len() == 0 || literals.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
+  if ((!num.is_float && num.suffix.len() == 0 || ast.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
   }
   if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
@@ -17544,21 +17539,14 @@ function int_literal_tree(e: ast.Expr): boolean {
   return ast.int_literal_tree(e);
 }
 
-// float_settled_tree is true for integer literals that the parser gave the float type of a destination.
 function float_settled_tree(e: ast.Expr): boolean {
-  if let ast.ExprNumber(n) = e {
-    return literals.float_settled_int(n);
-  }
-  if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_settled_tree(u.operand);
-  }
-  if let ast.ExprBinary(b) = e {
-    return (b.op == "+" || b.op == "-" || b.op == "*" || b.op == "/") && float_settled_tree(b.left) && float_settled_tree(b.right);
-  }
-  return false;
+  return ast.float_settled_tree(e);
 }
 
 pub function numeric_literal_kind(e: ast.Expr): i32 {
+  if (!ast.number_literal_tree(e)) {
+    return 0;
+  }
   if (int_literal_tree(e) || float_settled_tree(e)) {
     return 1;
   }
@@ -17695,7 +17683,7 @@ function reads_lit_local(e: ast.Expr, s: Scope): boolean {
 
 function float_read_int_tree(e: ast.Expr): boolean {
   if let ast.ExprNumber(n) = e {
-    return literals.float_settled_int(n);
+    return ast.float_settled_int(n);
   }
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
@@ -21183,7 +21171,7 @@ function holds_float_read_int(e: ast.Expr): boolean {
 
 function int_read(e: ast.Expr): ast.Expr {
   if let ast.ExprNumber(n) = e {
-    if (literals.float_settled_int(n)) {
+    if (ast.float_settled_int(n)) {
       return ast.ExprNumber(ast.ExprNumber { ...n, is_float: false, bits: astbuild.literal_bits(n.text, false) });
     }
   }

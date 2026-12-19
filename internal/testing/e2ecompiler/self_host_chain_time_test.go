@@ -62,6 +62,9 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		{"integer literals into i64", 1000, func(n int) string {
 			return inMain("let x: i64 = 1" + strings.Repeat(" * 1", n) + ";")
 		}},
+		{"integer literals into f64", 1000, func(n int) string {
+			return inMain("let x: f64 = 1" + strings.Repeat(" + 1", n) + ";")
+		}},
 		{"names", 1000, func(n int) string {
 			return inMain("let x: i32 = y" + strings.Repeat(" + y", n) + ";")
 		}},
