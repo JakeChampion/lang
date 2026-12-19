@@ -957,7 +957,7 @@ pub struct StmtExpr { value: Expr, line: i32, op: string }
 // arms_open is the line of the brace that opens the arms of a value match.
 pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: string, else_chained: boolean, arms_open: i32 }
 
-pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, else_chained: boolean, sugar: MatchSugar, origin: string }
+pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, col: i32, else_chained: boolean, sugar: MatchSugar, origin: string }
 
 pub struct StmtWhile { cond: Expr, body: Stmt[], label: string, line: i32, is_loop: boolean }
 
