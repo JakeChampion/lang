@@ -1,0 +1,29 @@
+// A destination asks for a type that a user enum or struct literal argument
+// cannot take. The call keeps the literal type, and the let has the error.
+struct Box[T] {
+  v: T,
+}
+
+enum Opt[T] {
+  S(T),
+  N,
+}
+
+function first[M](xs: M[]): M {
+  return xs[0];
+}
+
+function id[M](x: M): M {
+  return x;
+}
+
+function main(): i32 {
+  let a: Opt[u8] = first([Opt.S(1.5)]);
+  let b: Box[u8] = first([Box { v: 1.5 }]);
+  let c: Box[u8] = id(Box { v: 1.5 });
+  let d: Box[(u8, u8)] = first([Box { v: (3.5, 4) }]);
+  let e: Box[boolean] = first([Box { v: 1 }]);
+  let f: Box[Box[u8]] = id(Box { v: Box { v: 2.5 } });
+  let g: Box[u8] = first([Box { v: 2 }]);
+  return 0;
+}

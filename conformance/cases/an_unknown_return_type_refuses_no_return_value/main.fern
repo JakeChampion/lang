@@ -1,0 +1,20 @@
+// A return type that names an unknown type has its E064 only. Its return
+// values do not mismatch it.
+function g(): Undef {
+  return 1;
+}
+
+function h(flag: boolean): Undef {
+  if (flag) {
+    return;
+  }
+  return [1, 2.5];
+}
+
+function k(): (i32) => Missing {
+  return (n: i32): i32 => n;
+}
+
+function main(): i32 {
+  return 0;
+}

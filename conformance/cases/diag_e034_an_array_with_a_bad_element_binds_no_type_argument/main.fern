@@ -1,0 +1,18 @@
+// An array literal whose elements do not join has no type. It binds a type
+// parameter only when no other argument binds it. So the other argument does
+// not mismatch it, and a destination settles the literal beside it.
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function first[M](xs: Option[M][], y: Option[M]): Option[M] {
+  return y;
+}
+
+function main(): i32 {
+  let a = idg2([1, true], true);
+  let b = idg2([1.5, true], 1 as u8);
+  let c: u8 = idg2([1, true], 2);
+  let d = first([Some(1), true], Some(true));
+  return 0;
+}

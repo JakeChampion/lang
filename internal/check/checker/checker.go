@@ -6196,6 +6196,9 @@ type checker struct {
 	// unknownTypeVars holds each let whose written type names an unknown
 	// type. Its binding has no type.
 	unknownTypeVars map[*ast.Var]bool
+	// unknownReturnFuncs holds each function whose return type names an
+	// unknown type. Its return values are checked without a destination.
+	unknownReturnFuncs map[*ast.FuncDecl]bool
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -6744,7 +6747,14 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 			c.checkTypeKnown(fn.Params[i].Type, params, paramPos(fn.Params[i], fn.P))
 			c.lanesContained(fn.Params[i].Type, paramPos(fn.Params[i], fn.P))
 		}
+		before := len(c.errors)
 		c.checkTypeKnown(fn.ReturnType, params, fn.P)
+		if len(c.errors) > before {
+			if c.unknownReturnFuncs == nil {
+				c.unknownReturnFuncs = map[*ast.FuncDecl]bool{}
+			}
+			c.unknownReturnFuncs[fn] = true
+		}
 		c.lanesContained(fn.ReturnType, fn.P)
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
@@ -6753,12 +6763,13 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 						return
 					}
 					before := len(c.errors)
+					within := true
 					if inferredType(n, t) {
 						c.checkTypeNames(*t, params, pos)
 					} else {
-						c.checkTypeKnown(*t, params, pos)
+						within = c.checkTypeKnown(*t, params, pos)
 					}
-					if v, ok := n.(*ast.Var); ok && len(c.errors) > before && v.WasAnnotated {
+					if v, ok := n.(*ast.Var); ok && within && len(c.errors) > before && v.WasAnnotated {
 						if c.unknownTypeVars == nil {
 							c.unknownTypeVars = map[*ast.Var]bool{}
 						}
@@ -6878,12 +6889,15 @@ func (c *checker) checkMapKeyTypes(t ast.Type, mod string, pos ast.Position) {
 	}
 }
 
-func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) {
+// checkTypeKnown is false when t nests deeper than the limit. Such a type
+// still names only known types.
+func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Position) bool {
 	if typeDepth(t, maxTypeDepth, c.typeParts) > maxTypeDepth {
 		c.errfCode(pos, "E106", "type nests deeper than %d levels", maxTypeDepth)
-		return
+		return false
 	}
 	c.checkTypeNames(t, params, pos)
+	return true
 }
 
 // checkTypeNames is checkTypeKnown without the depth limit, for a type that
@@ -11064,6 +11078,12 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 			}
 			*c.inferReturns = append(*c.inferReturns, got)
+			return
+		}
+		if c.unknownReturnFuncs[c.current] {
+			if n.Value != nil {
+				c.checkExpr(n.Value, s)
+			}
 			return
 		}
 		if n.Value == nil {
@@ -15277,9 +15297,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			at := recvType
+			// A literal argument that cannot take the type that the destination
+			// gives it keeps its literal type, and the destination refuses the call.
+			argSub := hintSub
+			if i < len(ft.Params) && c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) {
+				argSub = sub
+			}
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
-					pt := c.argHint(ft.Params[i], genericFn, hintSub)
+					pt := c.argHint(ft.Params[i], genericFn, argSub)
 					call, isCall := n.Args[i].(*ast.Call)
 					_, isParam := pt.(ast.ParamType)
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
@@ -15312,7 +15338,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
-				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
+				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, argSub))
 				argCall, holds := n.Args[i].(*ast.Call)
 				holds = holds && openArg && c.leavesTypeParamOpen(argCall, s)
 				if holds {
@@ -17434,7 +17460,8 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 
 // keepSettledArgs is the type arguments of hint, less each polymorphic
 // number of hint whose argument in have is settled. A field settle can fix
-// a literal local whose link settles the same literal again.
+// a literal local whose link settles the same literal again. A float literal
+// part of have does not take an integer part of hint.
 func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 	args := append([]ast.Type{}, hint...)
 	if len(have) != len(args) {
@@ -17443,6 +17470,13 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 	for i, a := range args {
 		if isPolymorphicNumeric(a) && have[i] != nil && !isPolymorphicNumeric(have[i]) {
 			args[i] = have[i]
+			continue
+		}
+		paths, _ := numberPartPaths(have[i], a, nil)
+		for _, path := range paths {
+			if f, ok := typeAt(have[i], path).(ast.FloatType); ok && f.Polymorphic && isInteger(typeAt(a, path)) {
+				args[i] = withTypeAt(args[i], path, f)
+			}
 		}
 	}
 	return args
@@ -18187,7 +18221,8 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.Binary:
 		switch x.Op {
 		case "+", "-", "*", "/":
-			if !x.IsStringConcat {
+			// A tree that reads an integer literal local stays an integer.
+			if !x.IsStringConcat && !c.readsIntLitLocal(x) {
 				c.promoteIntLiterals(x.Left, t)
 				c.promoteIntLiterals(x.Right, t)
 			}
@@ -19075,7 +19110,9 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 }
 
 // floatLitParts is label with f64 at each part at path where want, the type
-// of that part, has an integer type and e has a float literal.
+// of that part, has an integer type and e has a float literal. An array
+// literal that joins an integer literal with a float literal is no float
+// literal, so the search does not go into it.
 func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) ast.Type {
 	switch w := want.(type) {
 	case ast.NumberType:
@@ -19083,7 +19120,7 @@ func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) as
 			return withTypeAt(label, path, ast.FloatType{Width: 64})
 		}
 	case ast.ArrayType:
-		if a, ok := e.(*ast.ArrayLit); ok {
+		if a, ok := e.(*ast.ArrayLit); ok && !c.literalJoin(a.Elems) {
 			for _, el := range a.Elems {
 				label = c.floatLitParts(el, w.Elem, label, append(slices.Clone(path), 0))
 			}

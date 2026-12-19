@@ -3871,6 +3871,9 @@ function drop_unread(f: ssasem.Func): Rewrite {
     return Rewrite { f: f, changed: false };
   }
   let gone = unread_closure(f, built, reads);
+  if (!rebases_any(g, gone)) {
+    return Rewrite { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: without_gone(g, gone) } }, changed: true };
+  }
   let defs = defs_of(g);
   let dom = ssadeps.dominates(g);
   let blocks: ssa.SBlock[] = [];
@@ -3878,7 +3881,7 @@ function drop_unread(f: ssasem.Func): Rewrite {
   for b in g.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (!(ins.result >= 0 && ins.result < g.nvals && gone[ins.result])) {
+      if (!dropped(g, gone, ins)) {
         insts = insts.append(rebased(f, defs, dom, gone, bi, ins));
       }
     }
@@ -3886,6 +3889,52 @@ function drop_unread(f: ssasem.Func): Rewrite {
     bi += 1;
   }
   return Rewrite { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, changed: true };
+}
+
+function dropped(g: ssa.SFunc, gone: boolean[], ins: ssa.SInst): boolean {
+  return ins.result >= 0 && ins.result < g.nvals && gone[ins.result];
+}
+
+// rebases_any is true when a kept update loses its donor, so that rebased
+// changes it.
+function rebases_any(g: ssa.SFunc, gone: boolean[]): boolean {
+  for b in g.blocks {
+    for ins in b.insts {
+      let base = ssasem.update_base(ins);
+      if (base >= 0 && base < gone.len() && gone[base] && !dropped(g, gone, ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function drops_any(g: ssa.SFunc, gone: boolean[], b: ssa.SBlock): boolean {
+  for ins in b.insts {
+    if (dropped(g, gone, ins)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The blocks of g less the gone instructions. A block with none keeps its array.
+function without_gone(g: ssa.SFunc, gone: boolean[]): ssa.SBlock[] {
+  let blocks: ssa.SBlock[] = [];
+  for b in g.blocks {
+    if (!drops_any(g, gone, b)) {
+      blocks = blocks.append(b);
+      continue;
+    }
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (!dropped(g, gone, ins)) {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
+  }
+  return blocks;
 }
 
 // The unread constructions, copies and phis, and those read only by them.
