@@ -165,3 +165,25 @@ func TestGenericCallOfAVariantLiteralWithAnUnboundPartTakesItsFirstUse(t *testin
 		})
 	}
 }
+
+func TestATypedArgumentSettlesALiteralInsideAVariant(t *testing.T) {
+	const fns = "function idg2[T](xs: T[], y: T): T { return xs[0]; }\n" +
+		"function h[M](x: Option[M], y: M): M { return y; }\n"
+	for _, test := range []struct {
+		body, codes string
+	}{
+		{"let a = idg2([(Some(1), 2)], (Some(1 as u8), 2));", ""},
+		{"let a = idg2([(Some(300), 2)], (Some(1 as u8), 2));", "E047"},
+		{"let a = idg2([[Some(1)]], [Some(1 as u8)]);", ""},
+		{"let a = h(Some([Some(1)]), [Some(1 as u8)]);", ""},
+		{"let a = h(Some([Some(300)]), [Some(1 as u8)]);", "E047"},
+		{"let a = h(Some([1]), [1 as u8]);", ""},
+	} {
+		t.Run(test.body, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

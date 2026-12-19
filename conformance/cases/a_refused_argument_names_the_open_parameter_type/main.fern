@@ -1,0 +1,13 @@
+// The E038 of an argument that its parameter type refuses names the open
+// parameter type, also when a later argument binds it. An array literal
+// whose elements do not join has no type, so it has an E034 and no E038.
+function hh[M](x: Option[M][], y: M): M {
+  return y;
+}
+
+function main(): i32 {
+  let a = hh([Ok(300)], Ok(1 as u8));
+  let b = hh([true], 1 as u8);
+  let c = hh([5, Some(1)], 1 as u8);
+  return 0;
+}

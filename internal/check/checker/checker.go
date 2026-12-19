@@ -14224,7 +14224,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return ast.ArrayType{Elem: nil}
 		}
-		if eu, ok := hint.(ast.EnumType); ok {
+		// A hint with an open number comes from literals, so a typed element settles it.
+		if eu, ok := hint.(ast.EnumType); ok && !holdsPolymorphicNumeric(eu) {
 			types := make([]ast.Type, len(n.Elems))
 			var join ast.Type
 			for i := range n.Elems {
@@ -19061,6 +19062,17 @@ func openPartsTake(have, want ast.Type) bool {
 		return ok && openPartsTake(h.Elem, w.Elem)
 	case ast.StructType:
 		w, ok := want.(ast.StructType)
+		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
+			return false
+		}
+		for i := range h.Args {
+			if !openPartsTake(h.Args[i], w.Args[i]) {
+				return false
+			}
+		}
+		return true
+	case ast.EnumType:
+		w, ok := want.(ast.EnumType)
 		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
 			return false
 		}

@@ -1,0 +1,23 @@
+// A typed argument settles a literal argument at the same type parameter,
+// also inside a tuple, an array or a variant.
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function h[M](x: Option[M], y: M): M {
+  return y;
+}
+
+function main(): i32 {
+  let a = idg2([(Some(250), 2)], (Some(1 as u8), 2));
+  if let Some(v) = a.0 {
+    print(v + 5);
+  }
+  let b = h(Some([255]), [200 as u8]);
+  print(b[0] + 55);
+  let c = h(Some([Some(255)]), [Some(55 as u8)]);
+  if let Some(w) = c[0] {
+    print(w + 200);
+  }
+  return 0;
+}

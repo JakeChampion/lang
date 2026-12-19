@@ -7119,7 +7119,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     return none;
   }
   let out = dest_value_diags(c.args[ai], want, s);
-  if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) {
+  if (out.len() == 0 && !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s) && !array_join_failed(c.args[ai], array_elem_type_of(sig.param_types[ai]), s)) {
     let label = refused_label;
     if (label.len() == 0) {
       label = type_label(want);
@@ -7140,7 +7140,9 @@ function open_param_refused(sig: FuncSig, c: ast.ExprCall, ai: i32, s: Scope, wn
     return false;
   }
   let at = type_at(c.args[ai], want, s);
-  return !is_unknown(at) && !settles_to_dest(c.args[ai], want, s) && !view_arg_borrow(at, want, param_owned(sig.param_own, ai)) && !coercible(at, want, s);
+  // The element check of an array literal does not cover an open element type.
+  // An array literal whose elements do not join has no type.
+  return !is_unknown(at) && !settles_to(c.args[ai], want, s) && !view_arg_borrow(at, want, param_owned(sig.param_own, ai)) && !coercible(at, want, s) && !array_join_failed(c.args[ai], array_elem_type_of(want), s);
 }
 
 // open_type_label spells r under the bindings. A type parameter that has no
@@ -50763,6 +50765,9 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
       st = lit_ctor_dest_literals(c.args[i], payload[i], s, st);
     } else if ((lit_arg_literal(c.args[i]) || float_literal_tree(c.args[i])) && (tag == "i32" || is_float(payload[i]) && !is_poly_float(payload[i]) || lit_suffix_spelled(tag))) {
       st = LitInfer { ...st, cargs: st.cargs.append(lit_arg_site(c, i)), ctags: st.ctags.append(tag) };
+    } else if (number_composite_literal(c.args[i]) && settled_type(payload[i])) {
+      st = lit_ctor_elements_demand(c.args[i], payload[i], s, st);
+      st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, i)), ptypes: st.ptypes.append(payload[i]) };
     } else {
       st = lit_demand(c.args[i], payload[i], s, st);
     }
@@ -54999,7 +55004,7 @@ function lit_settled_whole_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInf
   let ts = lit_typed_scope(s, st);
   let (bn, bt) = call_type_bindings(sig, c, ts);
   for k in 0..c.args.len() {
-    if ((number_composite_literal(c.args[k]) || bare_struct_literal_tree(c.args[k])) && type_ref_names_any(sig_param_ref(sig, k), sig.all_type_params)) {
+    if ((number_composite_literal(c.args[k]) || bare_struct_literal_tree(c.args[k]) && !typed_composite_literal_tree(c.args[k])) && type_ref_names_any(sig_param_ref(sig, k), sig.all_type_params)) {
       let want = type_from_ref_subst(sig_param_ref(sig, k), bn, bt, s.type_names());
       if (settled_type(want)) {
         st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
@@ -55082,12 +55087,28 @@ function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts
   for k in 0..c.args.len() {
     if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
-      if (settled_number(at) || settled_type(at) && typed_place(c.args[k])) {
+      if (settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]))) {
         return at;
       }
     }
   }
   return t_unknown("no typed argument binds " + tp);
+}
+
+// typed_composite_literal_tree is true for a tuple, an array or a struct
+// literal with no untyped literal part, such as `[1 as u8]`. Its type does not
+// come from a literal default.
+function typed_composite_literal_tree(e: ast.Expr): boolean {
+  if (lit_holds_int_literal(e)) {
+    return false;
+  }
+  if let ast.ExprTuple(_) = e {
+    return true;
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0;
+  }
+  return struct_lit_without_base(e);
 }
 
 function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
