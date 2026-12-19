@@ -12343,7 +12343,7 @@ pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string
       if (rcft == "string") {
         parts = parts.append(extern_copy_string("$hp", "$dp", "$ln", "$i", "field"));
       } else if (extern_byte_array_param(rcft)) {
-        parts = parts.append(extern_copy_bytes(rcft, "$hp", "$dp", "$ln", "$i", "field"));
+        parts = parts.append(extern_copy_bytes("$hp", "$dp", "$ln"));
       } else {
         parts = parts.append(extern_copy_numeric_list(rcft, "$hp"));
       }
@@ -12361,20 +12361,19 @@ pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string
   return util.str_join_chunks(parts);
 }
 
-pub function extern_emit_record_param_leaves(mod: parser.Module, base_expr: string, tn: string, path: string = ""): string {
+pub function extern_emit_record_param_leaves(mod: parser.Module, base_expr: string, tn: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   let n = struct_field_count(stab, tn);
   for fi in 0..n {
     let ft = struct_field_type_at(stab, tn, fi);
     let field_expr = "(i32.add " + base_expr + " (i32.const " + util.i32_to_string(xbox_field_off(fi)) + "))";
-    let field_path = path + "_" + util.i32_to_string(fi);
     if (extern_span_type(ft)) {
-      parts = parts.append(extern_canon_span(ft, "(i32.load " + field_expr + ")", field_path));
+      parts = parts.append(extern_canon_span(ft, "(i32.load " + field_expr + ")"));
     } else if (extern_field_is_scalar(ft)) {
       parts = parts.append(" " + extern_param_field_load(ft, field_expr));
     } else {
-      parts = parts.append(extern_emit_record_param_leaves(mod, "(i32.load " + field_expr + ")", ft, field_path));
+      parts = parts.append(extern_emit_record_param_leaves(mod, "(i32.load " + field_expr + ")", ft));
     }
   }
   return util.str_join_chunks(parts);
@@ -12766,7 +12765,7 @@ pub function build_export_wrapper(fname: string, params: ast.ParamDecl[], ret: s
       wp += 2;
     } else if (extern_byte_array_param(t)) {
       let dst = util.i32_to_string(blk);
-      body += extern_copy_bytes(t, dst, util.i32_to_string(wp), util.i32_to_string(wp + 1), util.i32_to_string(i_local), "arg" + util.i32_to_string(j));
+      body += extern_copy_bytes(dst, util.i32_to_string(wp), util.i32_to_string(wp + 1));
       callargs = callargs + " (local.get " + dst + ")";
       blk += 1;
       wp += 2;
@@ -12815,15 +12814,7 @@ pub function build_export_wrapper(fname: string, params: ast.ParamDecl[], ret: s
     // The host reads the first two words. The third keeps the Fern owner
     // until post-return, including when data points inside a string.
     let result_ptr = "(local.get " + result_area + ")";
-    let bytes = "(i32.const 12)";
-    if (ret == "boolean[]") {
-      bytes = "(i32.add " + bytes + " " + len + ")";
-    }
-    body = body + "    (local.set " + result_area + " (call $__fern_alloc " + bytes + "))\n";
-    if (ret == "boolean[]") {
-      data = "(i32.add " + result_ptr + " (i32.const 12))";
-      body += pack_booleans(data, value, len, util.i32_to_string(i_local), "result");
-    }
+    body = body + "    (local.set " + result_area + " (call $__fern_alloc (i32.const 12)))\n";
     body = body + "    (i32.store " + result_ptr + " " + data + ")\n";
     body = body + "    (i32.store offset=4 " + result_ptr + " " + len + ")\n";
     body = body + "    (i32.store offset=8 " + result_ptr + " " + value + ")\n";
@@ -12897,11 +12888,7 @@ pub function extern_exports(mod: parser.Module): string {
         if (ret == "u8[]") {
           owner = "(i32.and " + owner + " (i32.const -3))";
         }
-        let bytes = "(i32.const 12)";
-        if (ret == "boolean[]") {
-          bytes = "(i32.add " + bytes + " (i32.load offset=4 (local.get 0)))";
-        }
-        parts = parts.append("  (func $__xpost_" + x.func_name + " (param i32)\n    (drop (call $__fern_arr_dec " + owner + "))\n    (call $__fern_raw_free (local.get 0) " + bytes + "))\n");
+        parts = parts.append("  (func $__xpost_" + x.func_name + " (param i32)\n    (drop (call $__fern_arr_dec " + owner + "))\n    (call $__fern_raw_free (local.get 0) (i32.const 12)))\n");
         parts = parts.append("  (export \"cabi_post_" + x.iface + "#" + x.wit + "\" (func $__xpost_" + x.func_name + "))\n");
       }
     } else {
@@ -13034,7 +13021,6 @@ function async_lower_wrappers(mod: parser.Module): string {
 }
 
 function async_lower_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
-  let buffers = bool_buffers(mod, f);
   let streamed = is_stream_slot(f, -1);
   let composite = is_extern_composite_ret(mod, f.ret_type);
   let rvt = "i32";
@@ -13045,13 +13031,12 @@ function async_lower_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
       rvt = wat_extern_valtype(f.ret_type);
     }
   }
-  let o = "  (func $" + f.name + extern_param_decls(mod, f) + " (result " + rvt + ")\n" + extern_param_locals(buffers);
+  let o = "  (func $" + f.name + extern_param_decls(mod, f) + " (result " + rvt + ")\n";
   o = o + "    (local $rb i32) (local $st i32) (local $task i32) (local $ws i32) (local $r " + rvt + ")\n";
   if (composite) {
     o += "    (local $dp i32) (local $ln i32) (local $s i32) (local $i i32)\n";
   }
   o += stream_locals(f);
-  o += extern_param_prologue(buffers);
   o += "    (local.set $rb (call $__fern_alloc (i32.const 16)))\n";
   o += stream_param_opens(f);
   o = o + "    (local.set $st (call $" + f.name + "__async" + args + "))\n";
@@ -13063,7 +13048,6 @@ function async_lower_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
   o += "      (drop (call $__fern_ws_wait (local.get $ws) (i32.add (local.get $rb) (i32.const 8))))\n";
   o += "      (call $__fern_subtask_drop (local.get $task))\n";
   o += "      (call $__fern_ws_drop (local.get $ws))))\n";
-  o += extern_param_cleanup(buffers);
   if (streamed) {
     o = o + stream_result_collect(f) + "    (local.set $r (local.get $s))\n";
   } else if (composite) {
@@ -13133,10 +13117,7 @@ function stream_param_writes(f: ast.FuncDecl): string {
       let n = util.i32_to_string(k);
       let e = stream_wit_elem(stream_elem_of(f, k));
       let len = "(i32.load (local.get $ep" + n + "))";
-      let ptr = "(local.get $ab" + n + ")";
-      if (f.params[k].type_name != "boolean[]") {
-        ptr = "(i32.add (local.get $ep" + n + ") (i32.const 8))";
-      }
+      let ptr = "(i32.add (local.get $ep" + n + ") (i32.const 8))";
       o += "    (local.set $sw (call $__fern_ws_new))\n";
       o = o + "    (call $__fern_w_join (local.get $sv" + n + ") (local.get $sw))\n";
       o += "    (local.set $sn (i32.const 0))\n";
@@ -13301,25 +13282,11 @@ pub function extern_copy_string(dst: string, ptr: string, len: string, ctr: stri
   return o;
 }
 
-pub function extern_copy_bytes(ty: string, dst: string, ptr: string, len: string, ctr: string, lbl: string): string {
-  let stride = "4";
-  if (ty == "u8[]") {
-    stride = "1";
-  }
-  let o = "";
-  o = o + "    (local.set " + dst + " (call $__fern_arr_elems (local.get " + len + ") (i32.const " + stride + ")))\n";
-  o = o + "    (i32.store (local.get " + dst + ") (local.get " + len + "))\n";
-  o = o + "    (i32.store offset=4 (local.get " + dst + ") (local.get " + len + "))\n";
-  if (ty == "u8[]") {
-    return o + "    (memory.copy (i32.add (local.get " + dst + ") (i32.const 8)) (local.get " + ptr + ") (local.get " + len + "))\n";
-  }
-  o = o + "    (local.set " + ctr + " (i32.const 0))\n";
-  o = o + "    (block $d" + lbl + " (loop $c" + lbl + "\n";
-  o = o + "      (br_if $d" + lbl + " (i32.ge_u (local.get " + ctr + ") (local.get " + len + ")))\n";
-  o = o + "      (i32.store (i32.add (i32.add (local.get " + dst + ") (i32.const 8)) (i32.mul (local.get " + ctr + ") (i32.const 4))) (i32.load8_u (i32.add (local.get " + ptr + ") (local.get " + ctr + "))))\n";
-  o = o + "      (local.set " + ctr + " (i32.add (local.get " + ctr + ") (i32.const 1)))\n";
-  o = o + "      (br $c" + lbl + ")))\n";
-  return o;
+pub function extern_copy_bytes(dst: string, ptr: string, len: string): string {
+  return "    (local.set " + dst + " (call $__fern_arr_elems (local.get " + len + ") (i32.const 1)))\n"
+    + "    (i32.store (local.get " + dst + ") (local.get " + len + "))\n"
+    + "    (i32.store offset=4 (local.get " + dst + ") (local.get " + len + "))\n"
+    + "    (memory.copy (i32.add (local.get " + dst + ") (i32.const 8)) (local.get " + ptr + ") (local.get " + len + "))\n";
 }
 
 function extern_sum_result_locals(): string {
@@ -13342,21 +13309,20 @@ function extern_host_free(ptr: string, bytes: string): string {
 }
 
 function extern_composite_host_bytes(ret: string): string {
-  if (ret == "u8[]" || ret == "boolean[]" || !extern_array_param_supported(ret)) {
+  if (!extern_array_param_supported(ret)) {
     return "(local.get $ln)";
   }
   let rk = slice_unchecked(ret, 0, ret.len() - 2);
   return "(i32.mul (local.get $ln) (i32.const " + util.i32_to_string(elem_slot_size(rk)) + "))";
 }
 
-function extern_sum_result_tail(fname: string, ret: string, callargs: string, cleanup: string = ""): string {
+function extern_sum_result_tail(fname: string, ret: string, callargs: string): string {
   let heap = extern_sum_heap_payload(ret);
   let opt = extern_sum_param_is_option(ret);
   let wide = extern_sum_wide_payload(ret);
   let o = "";
   o += extern_ret_area(64);
   o = o + "    (call $" + fname + "__import" + callargs + " (local.get $rb))\n";
-  o += cleanup;
   if (opt && heap.len() > 0) {
     return o + extern_niche_option_tail(heap);
   }
@@ -13385,7 +13351,7 @@ function extern_sum_result_tail(fname: string, ret: string, callargs: string, cl
     if (heap == "string") {
       o += extern_copy_string("$hp", "$dp", "$ln", "$i", "h");
     } else {
-      o += extern_copy_bytes(heap, "$hp", "$dp", "$ln", "$i", "h");
+      o += extern_copy_bytes("$hp", "$dp", "$ln");
     }
     o += extern_host_free("$dp", "(local.get $ln)");
     o += "      (i32.store offset=4 (local.get $s) (local.get $hp)))\n";
@@ -13409,7 +13375,7 @@ function extern_niche_option_tail(heap: string): string {
   if (heap == "string") {
     o += extern_copy_string("$hp", "$dp", "$ln", "$i", "h");
   } else {
-    o += extern_copy_bytes(heap, "$hp", "$dp", "$ln", "$i", "h");
+    o += extern_copy_bytes("$hp", "$dp", "$ln");
   }
   o += extern_host_free("$dp", "(local.get $ln)");
   o += "      (local.set $s (local.get $hp))))\n";
@@ -13421,15 +13387,11 @@ function extern_tuple_result_wrapper(mod: parser.Module, f: ast.FuncDecl): strin
   let n = tuple_type_elem_count(f.ret_type);
   let parts: string[] = [];
   parts = parts.append("  (func $" + f.name);
-  let buffers = bool_buffers(mod, f);
   parts = parts.append(extern_param_decls(mod, f));
   parts = parts.append(" (result i32)\n");
   parts = parts.append("    (local $rbase i32) (local $rb i32) (local $s i32)\n");
-  parts = parts.append(extern_param_locals(buffers));
-  parts = parts.append(extern_param_prologue(buffers));
   parts = parts.append(extern_ret_area(n * 4));
   parts = parts.append("    (call $" + f.name + "__import" + extern_marshal_args(mod, f) + " (local.get $rb))\n");
-  parts = parts.append(extern_param_cleanup(buffers));
   parts = parts.append("    (local.set $s (call $__fern_str_box (i32.const " + util.i32_to_string(n * 8) + ")))\n");
   for e in 0..n {
     parts = parts.append("    (i32.store (i32.add (local.get $s) (i32.const " + util.i32_to_string(e * 8) + ")) (i32.load (i32.add (local.get $rb) (i32.const " + util.i32_to_string(e * 4) + "))))\n");
@@ -13452,80 +13414,6 @@ function extern_param_decls(mod: parser.Module, f: ast.FuncDecl): string {
   return util.str_join_chunks(parts);
 }
 
-// Each boolean-list parameter or field needs a packed byte buffer until
-// the imported call (and any stream writes) finishes.
-struct BoolBuffer { path: string, array: string }
-
-function bool_buffers(mod: parser.Module, f: ast.FuncDecl): BoolBuffer[] {
-  let out: BoolBuffer[] = [];
-  for i in 0..f.params.len() {
-    let path = util.i32_to_string(i);
-    let t = f.params[i].type_name;
-    if (t == "boolean[]" || extern_record_param_supported(mod, t)) {
-      out = record_bool_buffers(mod, t, path, "(local.get $ep" + path + ")", out);
-    }
-  }
-  return out;
-}
-
-function record_bool_buffers(mod: parser.Module, t: string, path: string, array: string, own out: BoolBuffer[]): own BoolBuffer[] {
-  if (t == "boolean[]") {
-    return out.append(BoolBuffer { path: path, array: array });
-  }
-  for decl in mod.structs {
-    if (decl.name == t) {
-      for j in 0..decl.fields.len() {
-        let field = "(i32.load (i32.add " + array + " (i32.const " + util.i32_to_string(xbox_field_off(j)) + ")))";
-        out = record_bool_buffers(mod, decl.fields[j].type_name, path + "_" + util.i32_to_string(j), field, out);
-      }
-      return out;
-    }
-  }
-  return out;
-}
-
-function extern_param_locals(buffers: BoolBuffer[]): string {
-  if (buffers.len() == 0) {
-    return "";
-  }
-  let out = "    (local $ai i32) (local $an i32)\n";
-  for b in buffers {
-    out += "    (local $ab" + b.path + " i32)\n";
-  }
-  return out;
-}
-
-function extern_param_prologue(buffers: BoolBuffer[]): string {
-  let parts: string[] = [];
-  for b in buffers {
-    let packed = "$ab" + b.path;
-    parts = parts.append("    (local.set $an (i32.load " + b.array + "))\n");
-    parts = parts.append("    (if (local.get $an) (then (local.set " + packed + " (call $__fern_alloc (local.get $an)))))\n");
-    parts = parts.append(pack_booleans("(local.get " + packed + ")", b.array, "(local.get $an)", "$ai", b.path));
-  }
-  return util.str_join_chunks(parts);
-}
-
-// Fern stores a boolean in a four-byte array slot. The canonical list uses
-// one byte per element for both import arguments and export results.
-function pack_booleans(dst: string, array: string, len: string, counter: string, label: string): string {
-  let i = "(local.get " + counter + ")";
-  return "    (local.set " + counter + " (i32.const 0))\n"
-    + "    (block $d" + label + " (loop $c" + label + "\n"
-    + "      (br_if $d" + label + " (i32.ge_u " + i + " " + len + "))\n"
-    + "      (i32.store8 (i32.add " + dst + " " + i + ") (i32.load offset=8 (i32.add " + array + " (i32.mul " + i + " (i32.const 4)))))\n"
-    + "      (local.set " + counter + " (i32.add " + i + " (i32.const 1)))\n"
-    + "      (br $c" + label + ")))\n";
-}
-
-function extern_param_cleanup(buffers: BoolBuffer[]): string {
-  let out = "";
-  for b in buffers {
-    out += extern_host_free("$ab" + b.path, "(i32.load " + b.array + ")");
-  }
-  return out;
-}
-
 function extern_marshal_args(mod: parser.Module, f: ast.FuncDecl): string {
   let margs = "";
   for fi in 0..f.params.len() {
@@ -13534,11 +13422,7 @@ function extern_marshal_args(mod: parser.Module, f: ast.FuncDecl): string {
   return margs;
 }
 
-// A boolean list uses the packed buffer for this parameter or field.
-function extern_canon_span(t: string, ptr: string, path: string): string {
-  if (t == "boolean[]") {
-    return " (local.get $ab" + path + ") (i32.load " + ptr + ")";
-  }
+function extern_canon_span(t: string, ptr: string): string {
   if (t == "string") {
     return " " + str_data_wat(ptr) + " " + str_len_wat(ptr);
   }
@@ -13549,9 +13433,9 @@ function extern_marshal_arg(mod: parser.Module, t: string, fi: i32): string {
   let fppn = "$ep" + util.i32_to_string(fi);
   let margs = "";
   if (extern_span_type(t)) {
-    margs += extern_canon_span(t, "(local.get " + fppn + ")", util.i32_to_string(fi));
+    margs += extern_canon_span(t, "(local.get " + fppn + ")");
   } else if (extern_record_param_supported(mod, t)) {
-    margs += extern_emit_record_param_leaves(mod, "(local.get " + fppn + ")", t, util.i32_to_string(fi));
+    margs += extern_emit_record_param_leaves(mod, "(local.get " + fppn + ")", t);
   } else if (extern_sum_param_supported(t)) {
     if (extern_sum_param_is_option(t)) {
       margs += " (i32.sub (i32.const 1) (i32.load (local.get " + fppn + ")))";
@@ -13602,8 +13486,8 @@ function extern_copy_numeric_list(t: string, dst: string): string {
 
 function extern_composite_lift(ret: string): string {
   let parts: string[] = [];
-  if (ret == "u8[]" || ret == "boolean[]") {
-    parts = parts.append(extern_copy_bytes(ret, "$s", "$dp", "$ln", "$i", ""));
+  if (extern_byte_array_param(ret)) {
+    parts = parts.append(extern_copy_bytes("$s", "$dp", "$ln"));
   } else if (extern_array_param_supported(ret)) {
     parts = parts.append(extern_copy_numeric_list(ret, "$s"));
   } else {
@@ -13620,25 +13504,24 @@ function extern_composite_lift(ret: string): string {
 }
 
 function extern_record_wrapper(mod: parser.Module, f: ast.FuncDecl, stab: irtables.StructTab): string {
-  let buffers = bool_buffers(mod, f);
   let t = f.ret_type;
   let nf = struct_field_count(stab, t);
-  let head = "  (func $" + f.name + extern_param_decls(mod, f) + " (result i32)\n" + extern_param_locals(buffers);
+  let head = "  (func $" + f.name + extern_param_decls(mod, f) + " (result i32)\n";
   let call = "(call $" + f.name + "__import" + extern_marshal_args(mod, f);
   let box = "    (local.set $s " + xbox_new(xbox_bytes(nf)) + ")\n"
     + "    (i32.store (local.get $s) (i32.const " + util.i32_to_string(struct_id(stab, t)) + "))\n";
   if (extern_record_ret_direct(mod, t)) {
     let slot = "(i32.add (local.get $s) (i32.const " + util.i32_to_string(xbox_field_off(0)) + "))";
-    return head + "    (local $s i32)\n" + extern_param_prologue(buffers) + box
-      + "    " + extern_slot_store(struct_field_type_at(stab, t, 0), slot, call + ")") + "\n" + extern_param_cleanup(buffers) + "    (local.get $s))\n";
+    return head + "    (local $s i32)\n" + box
+      + "    " + extern_slot_store(struct_field_type_at(stab, t, 0), slot, call + ")") + "\n    (local.get $s))\n";
   }
   let locals = extern_sum_result_locals();
   for depth in 0..extern_record_depth(mod, t) {
     locals += "    (local $inner" + util.i32_to_string(depth) + " i32)\n";
   }
   let size = extern_canon_record_size_nested(mod, t);
-  return head + locals + extern_param_prologue(buffers) + extern_ret_area(size) + "    " + call + " (local.get $rb))\n"
-    + extern_param_cleanup(buffers) + box + extern_emit_record_fill(mod, "$s", t, 0, 0) + extern_ret_area_free(size) + "    (local.get $s))\n";
+  return head + locals + extern_ret_area(size) + "    " + call + " (local.get $rb))\n"
+    + box + extern_emit_record_fill(mod, "$s", t, 0, 0) + extern_ret_area_free(size) + "    (local.get $s))\n";
 }
 
 pub function extern_wrappers(mod: parser.Module): string {
@@ -13652,15 +13535,11 @@ pub function extern_wrappers(mod: parser.Module): string {
       parts = parts.append(extern_record_wrapper(mod, f, stab));
     } else if (is_sync_extern(f) && extern_span_type(f.ret_type)) {
       parts = parts.append("  (func $" + f.name);
-      let buffers = bool_buffers(mod, f);
       parts = parts.append(extern_param_decls(mod, f));
       parts = parts.append(" (result i32)\n");
       parts = parts.append("    (local $rbase i32) (local $rb i32) (local $dp i32) (local $ln i32) (local $s i32) (local $i i32)\n");
-      parts = parts.append(extern_param_locals(buffers));
-      parts = parts.append(extern_param_prologue(buffers));
       parts = parts.append(extern_ret_area(8));
       parts = parts.append("    (call $" + f.name + "__import" + extern_marshal_args(mod, f) + " (local.get $rb))\n");
-      parts = parts.append(extern_param_cleanup(buffers));
       parts = parts.append("    (local.set $dp (i32.load (local.get $rb)))\n");
       parts = parts.append("    (local.set $ln (i32.load offset=4 (local.get $rb)))\n");
       parts = parts.append(extern_composite_lift(f.ret_type));
@@ -13668,7 +13547,6 @@ pub function extern_wrappers(mod: parser.Module): string {
       parts = parts.append(extern_ret_area_free(8));
       parts = parts.append("    (local.get $s))\n");
     } else if (is_sync_extern(f) && extern_marshals(mod, f)) {
-      let buffers = bool_buffers(mod, f);
       let sum_ret = extern_sum_result_supported(f.ret_type);
       parts = parts.append("  (func $" + f.name);
       parts = parts.append(extern_param_decls(mod, f));
@@ -13681,21 +13559,18 @@ pub function extern_wrappers(mod: parser.Module): string {
         parts = parts.append(" (result i32)");
       }
       parts = parts.append("\n");
-      parts = parts.append(extern_param_locals(buffers));
       if (sum_ret) {
         parts = parts.append(extern_sum_result_locals());
       }
-      parts = parts.append(extern_param_prologue(buffers));
       let margs = extern_marshal_args(mod, f);
       if (sum_ret) {
-        parts = parts.append(extern_sum_result_tail(f.name, f.ret_type, margs, extern_param_cleanup(buffers)));
+        parts = parts.append(extern_sum_result_tail(f.name, f.ret_type, margs));
       } else {
         if (f.ret_type == "f32") {
           parts = parts.append("    (f64.promote_f32 (call $" + f.name + "__import" + margs + "))");
         } else {
           parts = parts.append("    (call $" + f.name + "__import" + margs + ")");
         }
-        parts = parts.append(extern_param_cleanup(buffers));
         if (void_shim) {
           parts = parts.append("\n    (i32.const 0)");
         }
