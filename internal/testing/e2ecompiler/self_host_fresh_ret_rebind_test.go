@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-const freshRetRebindDecl = `struct S { name: string, n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+const freshRetRebindDecl = `@noinline function rt(s: string): string { return s; }
+struct S { name: string, n: i32 }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mk(i: i32): S { return S { name: w("k"), n: i }; }
 function churn(i: i32): i32 {
     let a: string = w("chunkA");
@@ -72,8 +73,9 @@ func freshRetRebindCases() []freshRetRebindCase {
 		},
 		{
 			name: "scalar_struct_rebind",
-			src: `struct N { a: i32, n: i32 }
-function w(a: string): string { return a + "-past-the-sso-inline-threshold"; }
+			src: `@noinline function rt(s: string): string { return s; }
+struct N { a: i32, n: i32 }
+function w(a: string): string { return rt(a) + "-past-the-sso-inline-threshold"; }
 function mkn(i: i32): N { let junk: string = w("x"); return N { a: junk.len(), n: i }; }
 function round(i: i32): i32 {
     let s: N = mkn(i);

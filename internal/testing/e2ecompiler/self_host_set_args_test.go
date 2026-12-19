@@ -63,7 +63,8 @@ function main(): i32 {
     if (args().len() != 1 || args()[0] != "q-q") { return 5; }
     return 42;
 }`, nil, 42},
-	{"set-to-itself", `function twice(s: string): string { return s + "-" + s; }
+	{"set-to-itself", `@noinline function rt(s: string): string { return s; }
+function twice(s: string): string { return rt(s) + "-" + s; }
 function main(): i32 {
     set_args([twice("a"), twice("b")]);
     let i: i32 = 0;
