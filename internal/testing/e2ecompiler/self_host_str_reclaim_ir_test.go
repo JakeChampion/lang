@@ -13,7 +13,8 @@ var strReclaimIRCases = []struct {
 	scope       string
 }{
 	{"loop-concat-nonescaping",
-		`function main(): i32 { let tag: string = "row"; let sum: i32 = 0; let i: i32 = 0; while (i < 4) { let s: string = tag + "!"; sum = sum + s.len(); i = i + 1; } return sum; }`,
+		`@noinline function rt(s: string): string { return s; }
+function main(): i32 { let tag: string = rt("row"); let sum: i32 = 0; let i: i32 = 0; while (i < 4) { let s: string = tag + "!"; sum = sum + s.len(); i = i + 1; } return sum; }`,
 		16, true, ""},
 	{"loop-to-upper-nonescaping",
 		`import "std/string";
@@ -27,7 +28,8 @@ function main(): i32 { let sum: i32 = 0; let i: i32 = 0; while (i < 4) { let s: 
 		`@noinline function ids(s: string): string { return s; } function main(): i32 { let s: string = ids("hi") + "!"; return s.len(); }`,
 		3, true, ""},
 	{"str-churn-safe",
-		`function main(): i32 { let tag: string = "abcd"; let sum: i32 = 0; let i: i32 = 0; while (i < 5000000) { let s: string = tag + "ef"; sum = (sum + s.len()) % 100; i = i + 1; } return sum; }`,
+		`@noinline function rt(s: string): string { return s; }
+function main(): i32 { let tag: string = rt("abcd"); let sum: i32 = 0; let i: i32 = 0; while (i < 5000000) { let s: string = tag + "ef"; sum = (sum + s.len()) % 100; i = i + 1; } return sum; }`,
 		0, true, ""},
 	{"aliased-reclaimed-once",
 		`@noinline function mk(a: string, b: string): i32 { let s: string = a + b; let t: string = s; return s.len() + t.len(); } function main(): i32 { return mk("ab", "c"); }`,
@@ -44,7 +46,8 @@ function main(): i32 { let sum: i32 = 0; let i: i32 = 0; while (i < 12) { let s:
 function main(): i32 { let sum: i32 = 0; let i: i32 = 0; while (i < 12) { let s = i.to_string(); sum = sum + s.len(); i = i + 1; } return sum; }`,
 		14, true, ""},
 	{"loop-unannotated-concat",
-		`function main(): i32 { let tag: string = "row"; let sum: i32 = 0; let i: i32 = 0; while (i < 4) { let s = tag + "!"; sum = sum + s.len(); i = i + 1; } return sum; }`,
+		`@noinline function rt(s: string): string { return s; }
+function main(): i32 { let tag: string = rt("row"); let sum: i32 = 0; let i: i32 = 0; while (i < 4) { let s = tag + "!"; sum = sum + s.len(); i = i + 1; } return sum; }`,
 		16, true, ""},
 	{"loop-unannotated-to-upper",
 		`import "std/string";
