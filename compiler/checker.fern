@@ -19910,7 +19910,8 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])));
     }
     let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
-    out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), c.args[ai], joined, s));
+    let bound = if (ai < dests.len()) { array_elem_type_of(dests[ai]) } else { t_unknown("no element destination") };
+    out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), bound, c.args[ai], joined, s));
     // An array argument at an open parameter takes the type that the destination gives the parameter, as a
     // declared type, when each element can have it. Else its elements join as the elements of a let do.
     if (ai < dests.len() && type_contains_unknown(sig.param_types[ai]) && unchecked_join_dest(dests[ai])) {
@@ -19918,7 +19919,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       if (!type_contains_unknown(given) && !dest_refused_by_element(c.args[ai], array_elem_type_of(given), s)) {
         out = util.append_diags(out, array_elem_check(array_elem_type_of(given), c.args[ai], s));
       } else if let ast.ExprArray(aa) = c.args[ai] {
-        out = joined_element_diags(aa, array_elem_type_of(dests[ai]), s, out);
+        out = joined_element_diags(aa, array_elem_type_of(dests[ai]), array_elem_type_of(dests[ai]), s, out);
       }
     }
     let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
@@ -21030,7 +21031,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
           if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
-            out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
+            // The number literals of the bad element take the type settle when they can.
+            let got = if (!type_contains_unknown(settle) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, settle, s)) { settle } else { etk };
+            out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
           anchor = joined;
@@ -21994,8 +21997,9 @@ function anchor_misfit_diags(e: ast.Expr, anchor: typeinfo.Type, s: Scope, out: 
 // generic_array_arg_diags are the element diagnostics of the argument e
 // at a parameter of the element type elem. When elem holds a type parameter
 // of the call, the elements join, and the first element that does not join
-// has the diagnostic. joined is true when dest_call_diags joined them.
-function generic_array_arg_diags(elem: typeinfo.Type, e: ast.Expr, joined: boolean, s: Scope): util.Diag[] {
+// has the diagnostic. joined is true when dest_call_diags joined them. bound
+// is elem with the types that the other arguments bind.
+function generic_array_arg_diags(elem: typeinfo.Type, bound: typeinfo.Type, e: ast.Expr, joined: boolean, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
   if (!checks_array_element(elem) || !type_contains_unknown(elem)) {
     return array_elem_check(elem, e, s);
@@ -22006,13 +22010,14 @@ function generic_array_arg_diags(elem: typeinfo.Type, e: ast.Expr, joined: boole
   let ast.ExprArray(a) = e else {
     return none;
   };
-  return joined_element_diags(a, elem, s, none);
+  return joined_element_diags(a, elem, bound, s, none);
 }
 
 // joined_element_diags are the diagnostics of the elements of the array a
 // as they join at the element type dest. An open value that does not fit
-// has the only one.
-function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+// has the only one. The number literals of a bad element take the type
+// settle when they can.
+function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   if (settles_at_dest(a, dest, s)) {
     return dest_join_diags(a, dest, s, out);
   }
@@ -22020,7 +22025,10 @@ function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, s: Scope, o
   if (misfit.len() > 0) {
     return util.append_diags(out, misfit);
   }
-  return array_mix_diags(a, s, out);
+  if (type_contains_unknown(settle)) {
+    return array_mix_diags(a, s, out);
+  }
+  return array_mix_diags_at(a, settle, s, out);
 }
 
 // settles_at_dest is true when dest is a known element type and an element
@@ -22084,7 +22092,7 @@ function array_join_failed(e: ast.Expr, elem: typeinfo.Type, s: Scope): boolean 
     return false;
   };
   let none: util.Diag[] = [];
-  return joined_element_diags(a, elem, s, none).len() > 0;
+  return joined_element_diags(a, elem, elem, s, none).len() > 0;
 }
 
 // open_value_label is the label of e, a value of the type t. An open value
@@ -22972,7 +22980,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     if let ast.ExprArray(a) = e {
       let out: util.Diag[] = [];
       if (!unchecked_join_dest(dest)) {
-        out = joined_element_diags(a, elem, s, out);
+        out = joined_element_diags(a, elem, elem, s, out);
       }
       if (out.len() == 0 && !init_fits(e, type_at(e, dest, s), dest, s)) {
         out = typed_element_ranges(a, check_expr(e, s), s, out);
