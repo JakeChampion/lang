@@ -46,12 +46,13 @@ func TestSelfHostOptStructStringFieldX86_64(t *testing.T) {
 	}
 
 	t.Run("block_scoped_string_field", func(t *testing.T) {
-		balanced(t, "oss_block", `struct P { name: string, n: i32 }
+		balanced(t, "oss_block", `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let o: Option[P] = Some(P { name: "a" + "b", n: i });
+        let o: Option[P] = Some(P { name: rt("a") + "b", n: i });
         match (o) { Some(p) => { acc = acc + p.n + p.name.len(); }, None => {} }
         i = i + 1;
     }
@@ -66,12 +67,13 @@ function main(): i32 {
 	})
 
 	t.Run("payload_string_never_read", func(t *testing.T) {
-		balanced(t, "oss_noread", `struct P { name: string, n: i32 }
+		balanced(t, "oss_noread", `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let o: Option[P] = Some(P { name: "a" + "b", n: i });
+        let o: Option[P] = Some(P { name: rt("a") + "b", n: i });
         match (o) { Some(p) => { acc = acc + p.n; }, None => {} }
         i = i + 1;
     }
@@ -86,9 +88,10 @@ function main(): i32 {
 	})
 
 	t.Run("fn_level_single_bind", func(t *testing.T) {
-		balanced(t, "oss_fnlevel", `struct P { name: string, n: i32 }
+		balanced(t, "oss_fnlevel", `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
-    let o: Option[P] = Some(P { name: "a" + "b", n: r });
+    let o: Option[P] = Some(P { name: rt("a") + "b", n: r });
     let acc: i32 = 0;
     match (o) { Some(p) => { acc = p.n + p.name.len(); }, None => {} }
     return acc + r;
@@ -102,13 +105,14 @@ function main(): i32 {
 	})
 
 	t.Run("rebound_in_a_loop", func(t *testing.T) {
-		balanced(t, "oss_rebind", `struct P { name: string, n: i32 }
+		balanced(t, "oss_rebind", `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
-    let o: Option[P] = Some(P { name: "a" + "b", n: 0 });
+    let o: Option[P] = Some(P { name: rt("a") + "b", n: 0 });
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        o = Some(P { name: "c" + "d", n: i });
+        o = Some(P { name: rt("c") + "d", n: i });
         i = i + 1;
     }
     match (o) { Some(p) => { acc = p.n + p.name.len(); }, None => {} }
@@ -123,12 +127,13 @@ function main(): i32 {
 	})
 
 	t.Run("string_and_array_fields", func(t *testing.T) {
-		balanced(t, "oss_both", `struct P { name: string, xs: i32[], n: i32 }
+		balanced(t, "oss_both", `@noinline function rt(s: string): string { return s; }
+struct P { name: string, xs: i32[], n: i32 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let o: Option[P] = Some(P { name: "a" + "b", xs: [i, i + 1], n: i });
+        let o: Option[P] = Some(P { name: rt("a") + "b", xs: [i, i + 1], n: i });
         match (o) { Some(p) => { acc = acc + p.n + p.name.len() + p.xs[0]; }, None => {} }
         i = i + 1;
     }
@@ -166,9 +171,10 @@ function main(): i32 {
 	})
 
 	t.Run("aliased_string_field_payload_survives", func(t *testing.T) {
-		src := `struct P { name: string, n: i32 }
+		src := `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
-    let shared: string = "ab" + "cd";
+    let shared: string = rt("ab") + "cd";
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
@@ -178,7 +184,7 @@ function round(r: i32): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < shared.len()) { sum = sum + (shared[k] as i32); k = k + 1; }
@@ -194,13 +200,14 @@ function main(): i32 {
 	})
 
 	t.Run("escaping_payload_field_still_strands", func(t *testing.T) {
-		src := `struct P { name: string, n: i32 }
+		src := `@noinline function rt(s: string): string { return s; }
+struct P { name: string, n: i32 }
 function round(r: i32): i32 {
     let held: string = "";
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
-        let o: Option[P] = Some(P { name: "a" + "b", n: i });
+        let o: Option[P] = Some(P { name: rt("a") + "b", n: i });
         match (o) { Some(p) => { held = p.name; acc = acc + p.n; }, None => {} }
         i = i + 1;
     }

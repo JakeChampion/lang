@@ -28,8 +28,9 @@ func strAliasReassignCases() []strAliasReassignCase {
 	return []strAliasReassignCase{
 		{
 			name: "string_alias_reassign",
-			src: `function round(i: i32): i32 {
-    let s: string = "ab" + "cd";
+			src: `@noinline function rt(s: string): string { return s; }
+function round(i: i32): i32 {
+    let s: string = rt("ab") + "cd";
     let keep: string = "zz";
     keep = s;
     return keep.len() * 10 + (keep[0] as i32);
@@ -39,12 +40,13 @@ func strAliasReassignCases() []strAliasReassignCase {
 		},
 		{
 			name: "reassign_read_back_after_churn",
-			src: `function round(i: i32): i32 {
-    let s: string = "ab" + "cd";
+			src: `@noinline function rt(s: string): string { return s; }
+function round(i: i32): i32 {
+    let s: string = rt("ab") + "cd";
     let keep: string = "zz";
     keep = s;
-    let j1: string = "pp" + "qq";
-    let j2: string = "rr" + "ss";
+    let j1: string = rt("pp") + "qq";
+    let j2: string = rt("rr") + "ss";
     return keep.len() * 10 + (keep[0] as i32) + j1.len() - j1.len() + j2.len() - j2.len();
 }
 ` + strarMain,
@@ -52,8 +54,9 @@ func strAliasReassignCases() []strAliasReassignCase {
 		},
 		{
 			name: "string_alias_bind_unchanged",
-			src: `function round(i: i32): i32 {
-    let s: string = "ab" + "cd";
+			src: `@noinline function rt(s: string): string { return s; }
+function round(i: i32): i32 {
+    let s: string = rt("ab") + "cd";
     let keep: string = s;
     return keep.len() * 10 + (keep[0] as i32);
 }
@@ -73,9 +76,10 @@ func strAliasReassignCases() []strAliasReassignCase {
 		},
 		{
 			name: "fresh_rhs_reassign_unchanged",
-			src: `function round(i: i32): i32 {
-    let s: string = "ab" + "cd";
-    s = "ef" + "gh";
+			src: `@noinline function rt(s: string): string { return s; }
+function round(i: i32): i32 {
+    let s: string = rt("ab") + "cd";
+    s = rt("ef") + "gh";
     return s.len() * 10 + (s[0] as i32);
 }
 ` + strarMain,
@@ -83,14 +87,15 @@ func strAliasReassignCases() []strAliasReassignCase {
 		},
 		{
 			name: "borrowed_param_reassign_borrowed",
-			src: `function consume(p: string, o: string): i32 {
+			src: `@noinline function rt(s: string): string { return s; }
+function consume(p: string, o: string): i32 {
     let q: string = p;
     q = o;
     return q.len() + p.len();
 }
 function round(i: i32): i32 {
-    let a: string = "ab" + "cd";
-    let b: string = "ef" + "gh";
+    let a: string = rt("ab") + "cd";
+    let b: string = rt("ef") + "gh";
     return consume(a, b) + a.len() - a.len();
 }
 ` + strarMain,
