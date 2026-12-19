@@ -990,3 +990,26 @@ tls/server/go.bulk_mbytes_per_s	223.7
 tls/server/curl.bulk_mbytes_per_s	314.3
 tls/server/handshakes_per_s	597.7
 tls/server/resumed_handshakes_per_s	717.0
+
+# lane: net-soak
+soak/static.requests	64521350
+soak/static.failed	0
+soak/static.rss_warm_kb	692
+soak/static.rss_end_kb	692
+soak/static.rss_growth_kb	0
+soak/static.allocs	417166
+soak/static.live_bytes	0
+soak/echo.requests	52688751
+soak/echo.failed	0
+soak/echo.rss_warm_kb	740
+soak/echo.rss_end_kb	740
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	2360418282
+soak/echo.live_bytes	0
+soak/recent.requests	41095076
+soak/recent.failed	0
+soak/recent.rss_warm_kb	680
+soak/recent.rss_end_kb	680
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	566354654
+soak/recent.live_bytes	0
