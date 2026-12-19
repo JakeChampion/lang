@@ -66,11 +66,17 @@ function type_args(ty: string): string[] {
 
 function declaration(structs: ast.StructDecl[], name: string): Option[ast.StructDecl] {
   for decl in structs {
-    if (decl.name == name || decl.enum_owner.len() > 0 && decl.enum_owner + "." + decl.name == name) {
+    if (decl.name == name || decl.enum_owner.len() > 0 && qualified_eq(name, decl.enum_owner, decl.name)) {
       return Some(decl);
     }
   }
   return None;
+}
+
+// `name` is `owner.base`.
+function qualified_eq(name: string, owner: string, base: string): boolean {
+  let n = owner.len();
+  return util.str_range_eq(name, n + 1, name.len(), base) && name[n] == b'.' && util.str_eq_at(name, 0, owner);
 }
 
 function projection_type_in(structs: ast.StructDecl[], ty: string, part: string): string {
@@ -100,7 +106,7 @@ function projection_type_in(structs: ast.StructDecl[], ty: string, part: string)
   let args = type_args(ty);
   if let Some(decl) = declaration(structs, type_name(ty)) {
     for member in decl.fields {
-      if (part == "f:" + member.name) {
+      if (util.str_range_eq(part, 2, part.len(), member.name) && part.starts_with("f:")) {
         if (args.len() == decl.type_params.len()) {
           return parser.subst_ty(parser.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
         }
