@@ -525,10 +525,6 @@ function lambda_owns(lm: ast.ExprLambda): boolean[] {
   return owns;
 }
 
-function t_func_opaque(ret_type: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: ret_type, params_known: false, once: false });
-}
-
 function t_map(key: typeinfo.Type, value: typeinfo.Type): typeinfo.Type {
   return typeinfo.TypeMap(typeinfo.TypeMap { key: key, value: value });
 }
@@ -5730,6 +5726,9 @@ function callable_slot_open(t: typeinfo.Type): boolean {
   if let typeinfo.TypeUnknown(_) = t {
     return true;
   }
+  if let typeinfo.TypeVar(v) = t {
+    return !v.declared && !parser.looks_type_var(v.name);
+  }
   if let typeinfo.TypePending(_) = t {
     return true;
   }
@@ -10750,7 +10749,7 @@ function type_from_ref_names_part_2(r: parser.TypeRef, tn: TypeNames, name: stri
     return callable_from_ref_names(r, tn);
   }
   if (name == "fn") {
-    return t_func_opaque(t_unknown("fn result (the coarse tag records none)"));
+    return t_unknown("fn names no signature");
   }
   return type_from_ref_names_part_3(r, tn, name);
 }
@@ -10814,11 +10813,6 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
 function type_from_ref_names_part_5(r: parser.TypeRef, tn: TypeNames, name: string): typeinfo.Type {
   if (parser.is_reserved_struct_name(name) && name != "Map" && name != "Cell") {
     return t_struct(name);
-  }
-  if (!r.is_tuple && r.args.len() > 0 && r.base != "Map" && r.base != "Cell") {
-    if (!tn.structs.has(r.base) && !tn.unions.has(r.base)) {
-      return t_union(r.base);
-    }
   }
   return t_var(name, false);
 }
@@ -42286,9 +42280,9 @@ function unknown_type_hint(name: string, traits: string[]): string {
   return "";
 }
 
-function e064_fn_tparams(fd: ast.FuncDecl): string[] {
+function e064_fn_tparams(fd: ast.FuncDecl, owners: ConstOwner[]): string[] {
   let out = fd.all_type_params;
-  for tp in func_scope_tparams(fd) {
+  for tp in func_scope_tparams(fd).concat(fn_const_names(fd, owners)) {
     if (!util.has_str(out, tp)) {
       out = out.append(tp);
     }
@@ -42714,8 +42708,8 @@ function param_pos(p: ast.ParamDecl, line: i32, col: i32): (i32, i32) {
   return (line, col);
 }
 
-function e057_fn_diags(fd: ast.FuncDecl, annots: Annot[], s: Scope): util.Diag[] {
-  let tps = e064_fn_tparams(fd);
+function e057_fn_diags(fd: ast.FuncDecl, annots: Annot[], s: Scope, owners: ConstOwner[]): util.Diag[] {
+  let tps = e064_fn_tparams(fd, owners);
   let out: util.Diag[] = [];
   for param in fd.params {
     let (pl, pc) = param_pos(param, fd.line, fd.col);
@@ -45708,6 +45702,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   for resource in mod.resources {
     e064_extra = e064_extra.append(resource.name);
   }
+  let e064_owners = const_owners(mod);
   let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
   let i = 0;
   while (i < mod.funcs.len()) {
@@ -45728,7 +45723,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       let rty = fsc.ret_type;
       // A return type that names an unknown type has its E064 only.
       let rspelling = parser.fn_tag_spelling(mod.funcs[i].ret_type, mod.funcs[i].ret_fn_ret, mod.funcs[i].ret_fn_param_types);
-      if (e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i])).len() > 0) {
+      if (e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i], e064_owners)).len() > 0) {
         rty = t_unknown("an unknown return type");
       }
       if (mod.funcs[i].is_const && mod.funcs[i].receiver_type.len() == 0) {
@@ -45798,8 +45793,8 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let signature_diags: util.Diag[] = [];
   for ei in 0..mod.funcs.len() {
     let efn = mod.funcs[ei];
-    if (in_focus(focus, efn) && efn.receiver_name.len() == 0) {
-      let efn_tps = e064_fn_tparams(efn);
+    if (in_focus(focus, efn)) {
+      let efn_tps = e064_fn_tparams(efn, e064_owners);
       for param in efn.params {
         let pu = e064_unknown_name(parser.fn_tag_spelling(param.type_name, param.fn_ret, param.fn_param_types), e064_tn, e064_extra, efn_tps);
         if (pu.len() > 0) {
@@ -45814,7 +45809,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       signature_diags = util.append_diags(signature_diags, e064_annot_diags(annots[ei], e064_tn, e064_extra, efn_tps, e064_traits));
     }
     if (in_focus(focus, efn)) {
-      signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, annots[ei], tsc));
+      signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, annots[ei], tsc, e064_owners));
     }
   }
   signature_diags = util.append_diags(signature_diags, handle_type_diags(mod, focus, e064_tn, annots));

@@ -1,0 +1,5 @@
+main.fern:8:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:12:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:20:12: error[E064]: cannot find type "Undef" in this scope
+main.fern:20:22: error[E064]: cannot find type "Undef" in this scope
+main.fern:38:3: error[E003]: variable "c": expected string, got i32
