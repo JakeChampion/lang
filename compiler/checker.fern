@@ -7526,7 +7526,8 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   if (type_contains_unknown(want)) {
     return none;
   }
-  let out = dest_value_diags(c.args[ai], want, s);
+  // A float literal at an integer part refuses the whole argument, so no other literal of it takes want.
+  let out = if (float_in_integer(c.args[ai], want)) { none } else { dest_value_diags(c.args[ai], want, s) };
   if (out.len() == 0 && (literal || !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) && !join_failed_arg(sig, c, ai, s)) {
     let label = refused_label;
     if (label.len() == 0) {
@@ -43489,7 +43490,8 @@ function argument_type_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type,
 // value_label is the label of the type t of the value e that goes to a
 // destination of the type dest. The destination gives each number literal
 // of e and each unbound enum argument its own part, as it gives them to the
-// literals of the value. An array element keeps its type.
+// literals of the value. The elements of an array literal give the parts
+// that they all agree on.
 function value_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): string {
   return type_label(dest_parts(e, t, dest, s));
 }
@@ -43510,6 +43512,16 @@ function dest_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope
             elems = elems.append(dest_parts(te.elements[i], tt.elements[i], dt.elements[i], s));
           }
           return t_tuple(elems);
+        }
+      }
+    }
+  }
+  if let ast.ExprArray(ae) = e {
+    if let typeinfo.TypeArray(ta) = t {
+      if let typeinfo.TypeArray(da) = dest {
+        let labels = ae.elements.map((el: ast.Expr): typeinfo.Type => dest_parts(el, ta.elem, da.elem, s));
+        if (labels.len() > 0 && labels.all((l: typeinfo.Type): boolean => type_eq(l, labels[0]))) {
+          return typeinfo.TypeArray(typeinfo.TypeArray { ...ta, elem: labels[0] });
         }
       }
     }
@@ -55331,8 +55343,12 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         continue;
       }
       let marked = out.xkeys.len();
+      // An argument with a float literal at an integer part of the binding takes no part of it.
+      let floated: boolean[] = [];
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
+        let before = out.xkeys.len();
         out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+        floated = floated.append(out.xkeys.len() > before);
       }
       // A literal argument that cannot take w keeps its float parts. So does a
       // float literal that the check does not refuse at its argument.
@@ -55348,9 +55364,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         w = float_parts_kept(ht[hi], w).0;
       }
       if ((is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s)) {
-        out = gcall_settle(c, sig, bn[i], w, s, out);
+        out = gcall_settle(c, sig, bn[i], w, floated, s, out);
       } else {
-        out = gcall_demand_whole(c, sig, bn[i], w, s, out);
+        out = gcall_demand_whole(c, sig, bn[i], w, floated, s, out);
       }
     }
     return out;
@@ -55362,12 +55378,15 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 // binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and demands w of
 // each other argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
 // A typed argument that binds tp gives its own type in place of w.
-function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, floated: boolean[], s: Scope, st: LitInfer): LitInfer {
   let typed = gcall_typed_arg(c, sig, tp, s, lit_typed_scope(s, st));
   if (!is_unknown(typed)) {
     w = typed;
   }
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (floated[k]) {
+      continue;
+    }
     if (sig.param_type_names[k] == tp && lit_whole_literal(c.args[k])) {
       st = lit_part_ctor_dests(c.args[k], w, s, st);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
@@ -55639,41 +55658,47 @@ function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer 
   return st;
 }
 
-function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let tag = typeinfo.spelling(w);
+function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, floated: boolean[], s: Scope, st: LitInfer): LitInfer {
   let out = st;
-  let k = 0;
-  while (k < sig.param_type_names.len() && k < c.args.len()) {
-    if (sig.param_type_names[k] == tp) {
-      let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
-      out = lit_fix(at, ids, w);
-      if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k]) || lit_number_read(c.args[k])) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
-        out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
-      }
-      out = gcall_demand(c.args[k], w, s, out);
-    } else if (lit_func_param(sig, k, tp)) {
-      let g = lit_func_group(c.args[k], s);
-      if (g >= 0) {
-        out = lit_fix(out, [g], w);
-      }
-    } else {
-      let g = lit_part_group(sig, k, tp, c.args[k], s);
-      if (g.len() > 0) {
-        out = lit_fix(out, g, w);
-      }
-      let (lids, next) = lit_part_literal_ids(c, sig, k, tp, s, out);
-      if (lids.len() > 0) {
-        // An integer literal part takes a float, as a whole literal argument does.
-        if (is_float(w)) {
-          next = lit_open_as_float(next, lids);
-        }
-        out = lit_fix(next, lids, w);
-      }
-      out = lit_part_demand(c, sig, k, tp, w, s, out);
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (!floated[k]) {
+      out = gcall_settle_arg(c, sig, k, tp, w, s, out);
     }
-    k += 1;
   }
   return out;
+}
+
+// gcall_settle_arg settles the literals of argument k of c that bind tp to w.
+function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, out: LitInfer): LitInfer {
+  let tag = typeinfo.spelling(w);
+  if (sig.param_type_names[k] == tp) {
+    let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
+    out = lit_fix(at, ids, w);
+    if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k]) || lit_number_read(c.args[k])) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
+      out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
+    }
+    return gcall_demand(c.args[k], w, s, out);
+  }
+  if (lit_func_param(sig, k, tp)) {
+    let g = lit_func_group(c.args[k], s);
+    if (g >= 0) {
+      out = lit_fix(out, [g], w);
+    }
+    return out;
+  }
+  let g = lit_part_group(sig, k, tp, c.args[k], s);
+  if (g.len() > 0) {
+    out = lit_fix(out, g, w);
+  }
+  let (lids, next) = lit_part_literal_ids(c, sig, k, tp, s, out);
+  if (lids.len() > 0) {
+    // An integer literal part takes a float, as a whole literal argument does.
+    if (is_float(w)) {
+      next = lit_open_as_float(next, lids);
+    }
+    out = lit_fix(next, lids, w);
+  }
+  return lit_part_demand(c, sig, k, tp, w, s, out);
 }
 
 // The argument index that names the receiver of an append or a with call on
