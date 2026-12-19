@@ -3623,6 +3623,12 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 		c.armRewrites[e] = lit
 		return
 	}
+	if isFloat(hint) {
+		if c.floatArms == nil {
+			c.floatArms = map[ast.Expr]bool{}
+		}
+		c.floatArms[e] = true
+	}
 	c.branchValue = true
 	c.branchJoin = join
 	c.settleNumeric(e, hint)
