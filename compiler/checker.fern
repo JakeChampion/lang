@@ -16182,6 +16182,11 @@ function int_ty_max_hex(ty: string, negated: boolean): string {
 }
 
 function int_lit_fits(text: string, ty: string, negated: boolean): boolean {
+  // Each decimal maximum has three digits or more, and a hex literal has more
+  // than two characters.
+  if (!negated && text.len() <= 2) {
+    return true;
+  }
   let hex = ast.is_hex_lit(text);
   let start = 0;
   if (hex) {
@@ -16425,7 +16430,7 @@ function numeral_spelling(n: ast.ExprNumber): string {
   return slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned();
 }
 
-function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
+function suffix_range_diag(num: ast.ExprNumber, signs: LitSign[]): util.Diag[] {
   let out: util.Diag[] = [];
   if ((!num.is_float && num.suffix.len() == 0 || literals.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
@@ -16433,6 +16438,7 @@ function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
   if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
     return out;
   }
+  let negated = lit_negated(signs, num.line, num.col);
   if (int_lit_fits(num.text, num.suffix, negated)) {
     return out;
   }
@@ -16448,7 +16454,7 @@ function suffix_range_stmts(stmts: ast.Stmt[]): util.Diag[] {
   function at_number(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprNumber(num) => {
-        return util.append_diags(acc, suffix_range_diag(num, lit_negated(signs, num.line, num.col)));
+        return util.append_diags(acc, suffix_range_diag(num, signs));
       },
       _ => {
         return acc;
