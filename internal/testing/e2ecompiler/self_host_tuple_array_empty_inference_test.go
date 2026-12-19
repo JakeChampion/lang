@@ -87,6 +87,16 @@ func TestSelfHostTupleArrayEmptyRejectsMixedElements(t *testing.T) {
 		{"empty-integer", "", "", `[[],1]`},
 		{"nested-empty-integers", "", "", `[[[]],[1]]`},
 		{"nested-empty-strings", "", `let words=["a"];`, `[[[]],words]`},
+		{"literal-array-before-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[[1]],[borrowed]]`},
+		{"literal-arrays-before-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[[1],[2]],[borrowed]]`},
+		{"view-before-literal-array", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[borrowed,[1]]`},
+		{"nested-view-before-literal-array", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[borrowed],[[1]]]`},
+		{"empty-payload-before-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[Some([]),Some(borrowed)]`},
+		{"empty-result-before-view", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[Ok([]),Ok(borrowed)]`},
+		{"view-before-empty-payload", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[Some(borrowed),Some([])]`},
+		{"view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[borrowed,[]]`},
+		{"nested-view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[borrowed],[[]]]`},
+		{"view-tuple-before-empty-tuples", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[(borrowed,1),([],2),([],3)]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")
