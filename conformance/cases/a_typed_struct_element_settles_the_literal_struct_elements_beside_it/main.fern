@@ -1,0 +1,16 @@
+struct P[A, B] {
+  a: A,
+  b: B,
+}
+
+function main(): i32 {
+  let a = [P { a: 3, b: 4 }, P { a: 1 as u8, b: 2 }];
+  print(a[1].a);
+  print(a[0].a + a[1].a);
+  let b = [P { a: 1 as u8, b: 2 }, P { a: 250, b: 5 }];
+  print(b[1].a);
+  let c = [P { a: 7, b: 8 }, P { a: 1 as u8, b: 2 as i16 }, P { a: 9, b: 10 }];
+  print(c[2].a);
+  print(c.len());
+  return 0;
+}

@@ -1,0 +1,2 @@
+main.fern:4:33: error[E034]: array element: expected (i64, f64), got (i32, u8)
+main.fern:5:32: error[E034]: array element: expected (i64, boolean), got (i32, u8)

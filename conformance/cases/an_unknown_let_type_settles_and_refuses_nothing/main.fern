@@ -1,0 +1,8 @@
+// A let type that names an unknown type has only its E064. The value of the
+// let has no type, so it settles nothing and refuses nothing.
+function main(): i32 {
+  let x: i8 = 1;
+  let a = if (true) { (1, -200) } else { (2, x) };
+  let w: Option[i8] = Some(1);
+  return 0;
+}

@@ -1,0 +1,50 @@
+function show(r: Result[u8, i64]): i64 {
+  match (r) {
+    Ok(v) => {
+      return v as i64;
+    },
+    Err(e) => {
+      return e;
+    }
+  }
+}
+
+function main(): i32 {
+  let y = Ok(1 as u8);
+  let a = [y, Ok(250), Err(5)];
+  match (a[1]) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let b = [Ok(251), Err(6), y];
+  match (b[0]) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let x = Err(2 as u8);
+  let c = [Ok(252), x, Err(7)];
+  match (c[2]) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let w = Ok(3 as u8);
+  let d = [w, Ok(253), Err(5000000000)];
+  print(show(d[2]));
+  let z = Ok(4 as u8);
+  let e = [z, Ok(254), Err(8)];
+  print(show(z));
+  print(show(e[1]));
+  return 0;
+}

@@ -207,6 +207,28 @@ function pair[U](): (U, U) { return pair(); }
 	}
 }
 
+// A value if or match whose results are all number literals is a literal, so
+// it does not settle an open call beside it (#20749).
+func TestAValueMatchOfLiteralsDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := "function mk[T](): T { return mk(); }\n"
+	for _, body := range []string{
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => { 1.5 }, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2 }];`,
+		`let a = [mk(), -match (1) { 1 => 1.5, _ => 2.5 }];`,
+		`let a = [mk(), match (1) { 1 => 1.5, _ => 2.5 } + 1.0];`,
+		`let a = [mk(), if (true) { let z = 1; 1.5 } else { 2.5 }];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if errCodes(err) != "E040" || diagCount(err) != 1 {
+			t.Errorf("%s: want one E040, got: %v", body, err)
+		}
+	}
+	if err := checkSource(t, decls+`function main(): i32 { let a: f32[] = [match (1) { 1 => 1.5, _ => 2.5 }, 1.0]; return 0; }`); err != nil {
+		t.Errorf("a typed destination settles the match: %v", err)
+	}
+}
+
 // A value with a type error has no type, so it does not settle an open call
 // beside it. The open call keeps its E040 (#20671).
 func TestABadValueDoesNotSettleAnOpenCall(t *testing.T) {
@@ -294,5 +316,37 @@ func TestADestinationHintKeepsATypedElementOfAnArrayArgument(t *testing.T) {
 	}
 	if err := checkSource(t, decls+`function main(): i32 { let y: Option[u8] = mx([Some(1), None]); return 0; }`); err != nil {
 		t.Errorf("a destination settles the literal payload: %v", err)
+	}
+}
+
+// A read of a literal local, or of a part of one, is a literal at a join
+// until a use before it settles that part. A read of a part of a composite
+// literal is a literal too.
+func TestAReadOfALiteralLocalDoesNotSettleAnOpenCall(t *testing.T) {
+	decls := "struct Box[T] { v: T }\nfunction mk[T](): T { return mk(); }\n"
+	for _, body := range []string{
+		`let t = (1, 2); let a = [mk(), t];`,
+		`let xs = [1, 2]; let a = [mk(), xs];`,
+		`let b = Box { v: 1 }; let a = [mk(), b];`,
+		`let o = Some(1); let a = [mk(), o];`,
+		`let t = ((1, 2), 3); let a = [mk(), t.0];`,
+		`let a = [mk(), (1, 2).0];`,
+		`let a = [mk(), [1, 2][0]];`,
+		`let t = (1, 2); let a = [mk(), t.0]; let y: u8 = t.0;`,
+		`let t = (1, 2); let y: u8 = t.0; let a = [mk(), t];`,
+	} {
+		err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`)
+		if errCodes(err) != "E040" || diagCount(err) != 1 {
+			t.Errorf("%s: want one E040, got: %v", body, err)
+		}
+	}
+	for _, body := range []string{
+		`let t = (1, 2); let y: u8 = t.0; let a = [mk(), t.0];`,
+		`let xs = [1, 2]; let y: u8[] = xs; let a = [mk(), xs[0]];`,
+		`let t = (1, 2); let y: (u8, u8) = t; let a = [mk(), t];`,
+	} {
+		if err := checkSource(t, decls+`function main(): i32 { `+body+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }

@@ -1,0 +1,10 @@
+// A literal local with a float literal part keeps a wide integer literal
+// part at i64.
+function main(): i32 {
+  let a = [(4000000000, 300.5), (1, 2.5)];
+  let t = (5000000000, 1.25);
+  print(a[0].0.to_string());
+  print(a[1].1.to_string());
+  print(t.0.to_string());
+  return 0;
+}

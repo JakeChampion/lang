@@ -1,0 +1,29 @@
+// A call with the wrong number of arguments has an E004. It still has the
+// return type of its function, method or closure. Thus it settles an open
+// call beside it, and a destination of another type has an E003 (#20678).
+struct Pt {
+  x: i32,
+}
+
+function (p: Pt) get(k: i32): i32 {
+  return p.x + k;
+}
+
+function one(a: i32): i32 {
+  return a;
+}
+
+function mk[T](): T {
+  return mk();
+}
+
+function main(): void {
+  let a = [mk(), one(1, 2)];
+  let b: boolean = one();
+  let p = Pt { x: 1 };
+  let c: boolean = p.get(1, 2);
+  let f = (x: i32): i32 => x;
+  let d: boolean = f(1, 2);
+  let s = "ab";
+  let e: boolean = s.len(1);
+}

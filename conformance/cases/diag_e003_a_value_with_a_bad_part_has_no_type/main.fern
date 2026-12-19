@@ -1,0 +1,32 @@
+// A tuple or a struct literal with a part that has an error has no type,
+// and an array literal has none when its first element has an error. A
+// variant with such a payload, or with an open call as a payload, pins no
+// type argument, so its label is the bare enum name.
+struct Box[T] {
+  v: T,
+}
+
+enum E[T] {
+  A(i32),
+  B(T),
+}
+
+function mk[T](): T {
+  return mk();
+}
+
+function first[M](xs: Option[M][]): Option[M] {
+  return xs[0];
+}
+
+function main(): void {
+  let a: boolean = (zz, 1);
+  let b: boolean = [zz, 1];
+  let c: boolean = [1, zz];
+  let d: boolean = Some((zz, 1));
+  let e: boolean = Some([zz]);
+  let f: boolean = Box { v: (zz, 1) };
+  let g: boolean = A(1);
+  let h: boolean = Some(mk());
+  let i = first([Some(mk())]);
+}

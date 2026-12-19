@@ -1,0 +1,22 @@
+import "std/option";
+
+function main(): i32 {
+  let a: Result[i64, u8] = [Ok(3), Err(1 as u8)][0];
+  match (a) {
+    Ok(v) => {
+      print(v);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let b: Option[i64] = [Some(4), None][0];
+  print(b.unwrap_or(0));
+  let c: (i64, Option[i64]) = [(5, Some(6))][0];
+  print(c.0 + c.1.unwrap_or(0));
+  let d: Option[i64] = (Some(7), 1).0;
+  print(d.unwrap_or(0));
+  let e: Option[i64][] = [[Some(8)]][0];
+  print(e[0].unwrap_or(0));
+  return 0;
+}
