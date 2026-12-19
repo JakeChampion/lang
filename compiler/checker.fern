@@ -8259,7 +8259,8 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-      let binds = fi >= 0 && fi < ssig.field_type_names.len() && (!int_literal_tree(sl.field_values[i]) && is_integer(vts[i])) == (pass == 0);
+      let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) || is_float(vts[i]));
+      let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if let ast.ExprArray(ea) = sl.field_values[i] {
         if (ea.elements.len() == 0) {
           binds = false;
@@ -8267,12 +8268,17 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
       }
       if (binds) {
         let ref = parser.parse_type_ref(ssig.field_type_names[fi]);
-        let (fresh_n, fresh_t) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), [], []);
-        let (bn2, bt2) = gc_bind_param(ref, vts[i], ssig.type_params, s.type_names(), bn, bt);
+        let vt = unsettled_marked(vts[i], sl.field_values[i], s.lit_locals, true);
+        let (fresh_n, fresh_t) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), [], []);
+        let (bn2, bt2) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
         for k in 0..fresh_n.len() {
           let bi = util.index_of_str(bn, fresh_n[k]);
+          // A settled integer replaces the open integer of a literal.
+          if (bi >= 0 && is_poly_int(bt[bi]) && is_integer(fresh_t[k]) && !is_poly_int(fresh_t[k])) {
+            bt = bt.with(bi, fresh_t[k]);
+          }
           if (bi >= 0 && !util.has_str(blocked, fresh_n[k]) && is_owned_string(bt[bi]) && is_str_view(fresh_t[k])) {
             bt = bt.with(bi, fresh_t[k]);
           }
@@ -22067,7 +22073,47 @@ function lit_read_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
 
 function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
   let (read, obj, obj_want) = lit_read_base(e, want, s);
-  return read && (settles_to(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
+  return read && (settles_to(obj, obj_want, s) && struct_lit_fields_settle(obj, obj_want, s) || lit_read_composite(obj, obj_want, s));
+}
+
+// struct_lit_fields_settle is false when e is, or holds in an array or a
+// tuple literal, a struct literal with a field value that cannot take its
+// field type in want.
+function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(wa) = want {
+      return a.elements.all((el: ast.Expr) => struct_lit_fields_settle(el, wa.elem, s));
+    }
+  }
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(wt) = want {
+      for i in 0..t.elements.len() {
+        if (i < wt.elements.len() && !struct_lit_fields_settle(t.elements[i], wt.elements[i], s)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return true;
+  };
+  let typeinfo.TypeStruct(ws) = want else {
+    return true;
+  };
+  let Some(sig) = s.lookup_struct(sl.type_name) else {
+    return true;
+  };
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi >= 0 && i < sl.field_values.len()) {
+      let ft = lit_field_type(sig, fi, ws.args, s);
+      if (!settles_or_assignable(sl.field_values[i], ft, s) || !struct_lit_fields_settle(sl.field_values[i], ft, s)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // int_literal_side is true for an integer literal tree whose leaves may also
@@ -22177,14 +22223,24 @@ function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
 // literal can yield. An index of an array literal yields each element, so
 // each element must be a number literal or a composite literal.
 function lit_read_parts(e: ast.Expr): ast.Expr[] {
+  return lit_read_parts_of(e, false);
+}
+
+// lit_read_parts_of is lit_read_parts. When locals is true, an array element
+// may also be a read of a local.
+function lit_read_parts_of(e: ast.Expr, locals: boolean): ast.Expr[] {
   if let ast.ExprIndex(ix) = e {
     let out: ast.Expr[] = [];
-    for base in lit_read_parts_or_self(ix.array) {
+    for base in lit_read_parts_or_self(ix.array, locals) {
       let ast.ExprArray(a) = base else {
         return [];
       };
       for element in a.elements {
-        if (!int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element) && !variant_value(element)) {
+        let local = false;
+        if let ast.ExprIdent(_) = element {
+          local = locals;
+        }
+        if (!local && !int_literal_tree(element) && !float_literal_tree(element) && !lit_read_root(element) && !variant_value(element)) {
           return [];
         }
         out = out.append(element);
@@ -22196,7 +22252,7 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
     return [];
   };
   let out: ast.Expr[] = [];
-  for base in lit_read_parts_or_self(fa.obj) {
+  for base in lit_read_parts_or_self(fa.obj, locals) {
     if let ast.ExprTuple(et) = base {
       let k = digit_string_to_i32(fa.field);
       if (k >= 0 && k < et.elements.len()) {
@@ -22213,8 +22269,8 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
   return out;
 }
 
-function lit_read_parts_or_self(e: ast.Expr): ast.Expr[] {
-  let parts = lit_read_parts(e);
+function lit_read_parts_or_self(e: ast.Expr, locals: boolean): ast.Expr[] {
+  let parts = lit_read_parts_of(e, locals);
   if (parts.len() == 0) {
     return [e];
   }
@@ -50914,6 +50970,55 @@ function lit_parts_tree(parts: ast.Expr[], s: Scope, ids: i32[]): (boolean, i32[
   return (true, ids);
 }
 
+// lit_local_read_side is true for a read of a composite literal whose parts
+// are integer literal trees and reads of literal locals, with at least one
+// such read. The fields that share the type parameter of a read field are parts too.
+function lit_local_read_side(e: ast.Expr, s: Scope): boolean {
+  if (!lit_read_root(e)) {
+    return false;
+  }
+  let local = false;
+  for part in lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)) {
+    if let ast.ExprIdent(id) = part {
+      if (lit_id(s.lookup(id.name)) < 0) {
+        return false;
+      }
+      local = true;
+    } else if (!int_literal_tree(part)) {
+      return false;
+    }
+  }
+  return local;
+}
+
+// lit_read_siblings gives, for the read e of a field of a struct literal, the
+// values of the other fields whose declared type is the same type parameter.
+function lit_read_siblings(e: ast.Expr, s: Scope): ast.Expr[] {
+  let ast.ExprFieldAccess(fa) = e else {
+    return [];
+  };
+  let out: ast.Expr[] = [];
+  for base in lit_read_parts_or_self(fa.obj, true) {
+    let ast.ExprStructLit(sl) = base else {
+      continue;
+    };
+    let Some(sig) = s.literal_struct(sl) else {
+      continue;
+    };
+    let fi = util.index_of_str(sig.field_names, fa.field);
+    if (fi < 0 || fi >= sig.field_type_names.len() || !util.has_str(sig.type_params, sig.field_type_names[fi])) {
+      continue;
+    }
+    for i in 0..sl.field_names.len() {
+      let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+      if (di != fi && di >= 0 && di < sig.field_type_names.len() && sig.field_type_names[di] == sig.field_type_names[fi] && i < sl.field_values.len()) {
+        out = out.append(sl.field_values[i]);
+      }
+    }
+  }
+  return out;
+}
+
 function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
   match (e) {
     ast.ExprNumber(_) => {
@@ -50933,8 +51038,8 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(k));
     },
     ast.ExprFieldAccess(fa) => {
-      if (int_literal_side(e, s)) {
-        return lit_parts_tree(lit_read_parts(e), s, ids);
+      if (int_literal_side(e, s) || lit_local_read_side(e, s)) {
+        return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
       let fk = lit_struct_field_class(fa, s);
       if (fk < 0) {
@@ -50949,8 +51054,8 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
       return (true, ids.append(fk));
     },
     ast.ExprIndex(_) => {
-      if (int_literal_side(e, s)) {
-        return lit_parts_tree(lit_read_parts(e), s, ids);
+      if (int_literal_side(e, s) || lit_local_read_side(e, s)) {
+        return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
       let ek = lit_element_id(e, s);
       if (ek < 0) {
@@ -57925,13 +58030,17 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     }
     let (first, next, found) = lit_composite_local(es[0], s, out);
     out = next;
+    let int_local = lit_int_local(first, out);
+    let float = float_literal_tree(es[0]) || lit_float_marker(first, out);
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
+      int_local = int_local || lit_int_local(ty, more);
+      float = float || float_literal_tree(es[j]) || lit_float_marker(ty, more);
       out = lit_type_link(first, ty, more);
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
-    if (found) {
+    if (found && !(int_local && float)) {
       args = args.with(ti, first);
       any = true;
     }
@@ -57940,6 +58049,20 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
     return (whole, st, false);
   }
   return (typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: args }), out, true);
+}
+
+// lit_int_local is true when t is the marker of a group that holds an integer
+// literal local. A float beside it gives the type argument, and the local
+// keeps its integer type.
+function lit_int_local(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  return k >= 0 && lit_local_beside_typed_float(st, lit_find(st, k));
+}
+
+// lit_float_marker is true when t is the marker of a float group.
+function lit_float_marker(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  return k >= 0 && lit_float_group(st, [k]);
 }
 
 // struct_fields_of_literals is true when each field of sl is literal_only, a
@@ -58472,10 +58595,15 @@ function spread_struct_args(sl: ast.ExprStructLit, sig: StructSig, largs: typein
 }
 
 // lit_field_want is the type a field of a generic struct literal demands. An
-// open enum local takes the whole field type.
+// open enum local takes the whole field type. A read of an integer literal
+// local takes a settled integer field type, and keeps its own type beside a
+// float.
 function lit_field_want(value: ast.Expr, sig: StructSig, j: i32, largs: typeinfo.Type[], s: Scope): typeinfo.Type {
-  if (lit_open_read(value, s) && largs.len() == sig.type_params.len()) {
-    return type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
+  if (largs.len() == sig.type_params.len()) {
+    let field = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
+    if (lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && lit_local_read(value, s)) {
+      return field;
+    }
   }
   return widened_field_type(sig, j, largs, s);
 }

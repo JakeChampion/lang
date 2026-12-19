@@ -18187,7 +18187,8 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.Binary:
 		switch x.Op {
 		case "+", "-", "*", "/":
-			if !x.IsStringConcat {
+			// A tree that reads an integer literal local stays an integer.
+			if !x.IsStringConcat && !c.readsIntLitLocal(x) {
 				c.promoteIntLiterals(x.Left, t)
 				c.promoteIntLiterals(x.Right, t)
 			}
