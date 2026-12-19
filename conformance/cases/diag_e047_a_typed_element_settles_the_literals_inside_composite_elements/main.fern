@@ -1,0 +1,14 @@
+// A typed element settles the number literals inside the composite
+// literals of the other elements. A literal that does not fit has an E047.
+struct Box[T] {
+  v: T,
+}
+
+function main(): void {
+  let a = [Box { v: Some(300) }, Box { v: Some(1 as u8) }];
+  let b = [Box { v: (300, 1) }, Box { v: (1 as u8, 2 as u8) }];
+  let c = [Box { v: [300] }, Box { v: [1 as u8] }];
+  let d = [Box { v: Box { v: 300 } }, Box { v: Box { v: 1 as u8 } }];
+  let e = [Some(Box { v: 300 }), Some(Box { v: 1 as u8 })];
+  let f = [Box { v: Some(1 as u8) }, Box { v: Some(-1) }];
+}
