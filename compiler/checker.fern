@@ -17049,7 +17049,7 @@ function float_literal_tree(e: ast.Expr): boolean {
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
-  if (lit_arg_literal(e) || number_composite_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal)) {
+  if (lit_arg_literal(e) || number_composite_literal(e) || number_variant_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal)) {
     return 2;
   }
   if (float_literal_tree(e) || float_read_side(e, s)) {
