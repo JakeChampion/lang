@@ -57323,7 +57323,6 @@ function lit_group_holds_local(st: LitInfer, r: i32): boolean {
   return false;
 }
 
-
 // lit_column_float_reads gives each element of es the float parts of the
 // join of the elements to read. It is false when no element reads one.
 function lit_column_float_reads(es: ast.Expr[], s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
