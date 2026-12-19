@@ -34,7 +34,7 @@ func TestSelfHostStrRcBoxIRX86_64(t *testing.T) {
 		}
 	}
 
-	run(t, `function churn(n: i32): i32 { let pre: string = "aa"; let suf: string = "bb"; let t: i32 = 0; let i: i32 = 0; while (i < n) { let r: string = pre + "x" + suf; if (r.len() < 5) { t = 1; } i = i + 1; } return t; } function main(): i32 { let v: i32 = churn(2000000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
+	run(t, `@noinline function rt(s: string): string { return s; } function churn(n: i32): i32 { let pre: string = "aa"; let suf: string = "bb"; let t: i32 = 0; let i: i32 = 0; while (i < n) { let r: string = rt(pre) + "x" + suf; if (r.len() < 5) { t = 1; } i = i + 1; } return t; } function main(): i32 { let v: i32 = churn(2000000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
 		"rcbox-churn-no-underflow", 0, "__fn___fern_str_grow_fresh")
 
 	run(t, `@noinline function ids(s: string): string { return s; } function mk(): i32 { let s: string = "!" + ids("hi"); return s.len(); } function main(): i32 { let r: i32 = mk(); if (__rc_underflow_count() != 0) { return 99; } return r; }`,

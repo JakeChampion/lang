@@ -4,7 +4,8 @@ import (
 	"testing"
 )
 
-const forinBinderDecl = `function mkstr(a: string): string { return a + "-long-enough-to-heap-allocate"; }
+const forinBinderDecl = `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "-long-enough-to-heap-allocate"; }
 function churn(i: i32): i32 { let a: string[] = [mkstr("c"), mkstr("d")]; return a[0].len() + a[1].len(); }
 function keepstr(x: string): i32 { return x.len(); }
 @noinline function stash(x: string): string { return x; }
@@ -26,7 +27,8 @@ func forinBinderCases() []arrenumShareCase {
 	return []arrenumShareCase{
 		{
 			name: "forin_len_read",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let names: string[] = [mkstr("a"), mkstr("b")];
     let t: i32 = 0;
@@ -37,7 +39,8 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "indexed_read_unchanged",
-			src: `function mkstr(a: string): string { return a + "!"; }
+			src: `@noinline function rt(s: string): string { return s; }
+function mkstr(a: string): string { return rt(a) + "!"; }
 function round(i: i32): i32 {
     let names: string[] = [mkstr("a"), mkstr("b")];
     let t: i32 = 0;

@@ -18,7 +18,8 @@ const matchedOptstrMain = "\nfunction main(): i32 { let t: i32 = 0; let i: i32 =
 	"while (i < 200) { t = t + round(i); i = i + 1; } " +
 	"if (__rc_underflow_count() != 0) { return 99; } return t % 83; }"
 
-const matchedOptstrW = "function w(a: string): string { return a + \"!\"; }\n"
+const matchedOptstrW = "@noinline function rt(s: string): string { return s; }\n" +
+	"function w(a: string): string { return rt(a) + \"!\"; }\n"
 
 func matchedOptstrCases() []matchedOptstrCase {
 	return []matchedOptstrCase{

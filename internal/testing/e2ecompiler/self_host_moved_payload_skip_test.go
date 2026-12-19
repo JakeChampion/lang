@@ -154,12 +154,13 @@ function round(i: i32): i32 {
 		{
 			name: "string_payload_keeps_the_skip",
 			src: `enum T { W(string), N }
+@noinline function rt(s: string): string { return s; }
 function round(i: i32): i32 {
-    let v: T = T.W("ab" + "cd");
+    let v: T = T.W(rt("ab") + "cd");
     let keep: string = "zz";
     match (v) { T.W(s) => { keep = s; }, T.N => { keep = "q"; } }
-    let j1: string = "pp" + "qq";
-    let j2: string = "rr" + "ss";
+    let j1: string = rt("pp") + "qq";
+    let j2: string = rt("rr") + "ss";
     return keep.len() * 10 + (keep[0] as i32) + j1.len() - j1.len() + j2.len() - j2.len();
 }
 ` + mvsChurnMain,
