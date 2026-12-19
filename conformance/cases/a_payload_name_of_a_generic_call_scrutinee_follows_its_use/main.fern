@@ -1,0 +1,81 @@
+function first[T](xs: T[]): Option[T] {
+  return Some(xs[0]);
+}
+
+function wrap[T](x: T): Option[T] {
+  return Some(x);
+}
+
+function at0[T](xs: T[]): T {
+  return xs[0];
+}
+
+function from_local(): usize {
+  let a = [5, 3];
+  match (first(a)) {
+    Some(m) => {
+      return m;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function from_literal(): usize {
+  match (first([7, 3])) {
+    Some(m) => {
+      return m;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function from_scalar(): u32 {
+  match (wrap(70000)) {
+    Some(m) => {
+      return m;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function with_sibling(): usize {
+  let a = [5, 3];
+  let t = at0(a);
+  match (first(a)) {
+    Some(m) => {
+      return t + m;
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function from_if_let(): u16 {
+  let a = [9, 3];
+  if let Some(m) = first(a) {
+    return m;
+  }
+  return 0;
+}
+
+function main(): void {
+  print(from_local());
+  print(from_literal());
+  print(from_scalar());
+  print(with_sibling());
+  print(from_if_let());
+  match (first([1.5, 2.5])) {
+    Some(m) => {
+      let w: f32 = m;
+      print(w);
+    },
+    None => {}
+  }
+}

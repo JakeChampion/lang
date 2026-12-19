@@ -52,6 +52,9 @@ a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_derived_json_on_a_generic_type_takes_an_array_argument 0
 a_destination_gives_the_type_argument_of_a_variant_constructor 0
 a_destination_gives_an_inner_generic_call_its_type_argument 0
+a_destination_settles_an_open_call_in_a_tuple_argument 0
+a_destination_settles_a_constructor_in_a_composite_argument 0
+a_literal_beside_an_open_call_binds_its_type_parameter 0
 a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
@@ -173,6 +176,7 @@ a_once_payload_of_an_owned_payload                   0
 a_once_lambda_may_move_its_capture_in_its_body       0
 a_once_payload_of_an_owned_generic_value_is_called   0
 a_parameter_type_binds_the_receiver_of_an_argument 0
+a_payload_name_of_a_generic_call_scrutinee_follows_its_use 0
 a_partly_open_enum_local_settles_at_its_first_use    0
 a_place_of_an_open_call_follows_its_use              0
 a_print_of_a_match_value_keeps_its_literal_local_open 0
@@ -289,6 +293,7 @@ alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
+an_array_element_reads_a_local_as_a_float 0
 an_array_literal_return_settles_an_open_call 0
 an_array_of_enum_values_joins_an_open_argument_in_any_order 0
 an_array_of_generic_struct_literals_takes_the_float_instance 0
@@ -317,11 +322,13 @@ an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
 an_imported_variant_keeps_a_lent_view                0
 an_index_read_gives_a_literal_array_its_element_type 0
+an_inner_literal_of_a_generic_argument_takes_its_destination 0
 an_instance_of_a_generic_function_has_no_must_consume_diagnostic 0
 an_integer_array_local_keeps_its_element_type        0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_integer_literal_assigned_to_an_open_float_local   0
 an_integer_literal_binds_a_type_parameter_last       0
+an_integer_literal_call_joins_with_a_float_literal 0
 an_integer_literal_local_reads_as_a_float_in_a_float_branch 0
 an_integer_literal_of_any_width_beside_a_float_takes_the_float_type 0
 an_integer_literal_local_reads_as_a_float_in_an_array_join 0

@@ -1386,7 +1386,7 @@ func (c *checker) enumLiteralLocals(tag ast.Expr, et ast.EnumType, s *scope) []*
 	if id, ok := tag.(*ast.Ident); ok {
 		return c.litCompositeOf[c.litCompositeReads[id]]
 	}
-	if _, resolved := c.info.EnumConstructions[tag]; !resolved {
+	if id, _, _, _ := c.litPlace(tag); id != nil {
 		return c.litTagParts(tag, len(et.Args))
 	}
 	decl := &ast.Var{Type: et, Init: tag, P: tag.Pos()}
@@ -1751,12 +1751,26 @@ func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 	if ll.decl == nil || ll.decl.Init == nil || path == nil {
 		return false
 	}
-	for _, part := range c.litInitParts(ll.decl.Init, path) {
-		if c.intLiteralTree(part) || c.readsIntLitLocal(part) {
-			return true
-		}
+	holds := false
+	c.walkLitInitParts(ll.decl.Init, path, func(part ast.Expr, rest []int) {
+		holds = holds || len(rest) == 0 && (c.intLiteralTree(part) || c.readsIntLitLocal(part)) || c.readsIntLitPart(part, rest)
+	})
+	return holds
+}
+
+// readsIntLitPart reports whether e reads a composite literal local whose
+// part at path is an integer literal part.
+func (c *checker) readsIntLitPart(e ast.Expr, path []int) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok || len(path) == 0 || c.litCompositeReads[id] == nil {
+		return false
 	}
-	return false
+	decl := c.litCompositeReads[id]
+	if ll := c.litNestedPart(decl, path); ll != nil {
+		return !ll.float
+	}
+	parts := c.litCompositeOf[decl]
+	return len(path) == 1 && path[0] < len(parts) && parts[path[0]] != nil && !parts[path[0]].float
 }
 
 // stampLitArraySteps gives each append or with call on a literal array

@@ -3608,6 +3608,7 @@ func (c *checker) currentModule() string {
 
 func (c *checker) setElemHintFor(e ast.Expr, dst ast.Type) {
 	c.elemHint = nil
+	c.elemHintFromDest = false
 	if _, ok := e.(*ast.ArrayLit); !ok {
 		return
 	}
@@ -6188,6 +6189,8 @@ type checker struct {
 	shadowedGenericCalls map[*ast.Call]bool
 
 	elemHint ast.Type
+	// elemHintFromDest is true when only the destination of a call gives elemHint.
+	elemHintFromDest bool
 
 	typedRecv ast.Expr
 	// interpolated holds each `to_string` call that an f-string part desugars to.
@@ -8527,6 +8530,25 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 		}
 	}
 	return nil
+}
+
+// joinTypes joins ts as the branches of an `if` join. It is nil when a type is
+// nil or when two types do not join.
+func joinTypes(ts []ast.Type) ast.Type {
+	var join ast.Type
+	for i, t := range ts {
+		if t == nil {
+			return nil
+		}
+		if i == 0 {
+			join = t
+			continue
+		}
+		if join = unifyIfArms(join, t); join == nil {
+			return nil
+		}
+	}
+	return join
 }
 
 func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
@@ -11163,12 +11185,15 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				} else {
 					litLocal = true
 				}
-			} else if holdsUntypedFloat(got) {
-				c.promoteIntLiterals(n.Init, got)
-				_, floatLocal = got.(ast.FloatType)
-			} else if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
-				c.settleNumeric(n.Init, widened)
-				got = widened
+			} else {
+				if holdsUntypedFloat(got) {
+					c.promoteIntLiterals(n.Init, got)
+					_, floatLocal = got.(ast.FloatType)
+				}
+				if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
+					c.settleNumeric(n.Init, widened)
+					got = widened
+				}
 			}
 			n.Type = got
 			if emptyMapLit(n.Init) {
@@ -14183,7 +14208,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return nil
 	case *ast.ArrayLit:
 		hint := c.elemHint
+		hintFromDest := c.elemHintFromDest
 		c.elemHint = nil
+		c.elemHintFromDest = false
 		var elemExpected ast.Type
 		if at, ok := c.expectedType.(ast.ArrayType); ok {
 			elemExpected = at.Elem
@@ -14228,15 +14255,29 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			// The elements join as branches do. Where they agree on a float,
 			// an integer literal local reads as a float.
 			branch := join != nil && joinHoldsFloats(join, eu)
+			settled := make([]ast.Type, len(n.Elems))
+			var misfits []int
 			for i, el := range n.Elems {
 				et := types[i]
 				if et != nil && !c.assignable(eu, et) {
 					c.settlePart(el, eu, branch)
 					et = c.postSettleType(el, et)
 				}
+				settled[i] = et
 				if et != nil && !c.assignable(eu, et) {
-					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", eu, et)
+					misfits = append(misfits, i)
 				}
+			}
+			// A typed element keeps its own type when only the destination of
+			// the call gives eu. The call then does not fit that destination (#20711).
+			if hintFromDest && len(misfits) > 0 {
+				if own := joinTypes(settled); own != nil {
+					n.ElemType = own
+					return ast.ArrayType{Elem: own}
+				}
+			}
+			for _, i := range misfits {
+				c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, settled[i])
 			}
 			n.ElemType = eu
 			return ast.ArrayType{Elem: eu}
@@ -14367,12 +14408,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = at.Elem
 			return at
 		}
+		if own := c.elemsKeepIntegers(n.Elems, elemTypes, elemT); own != nil {
+			n.ElemType = own
+			return ast.ArrayType{Elem: own}
+		}
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
+			// The elements join as branches do: a tuple or an enum local is
+			// read again with the float parts of the join.
+			if id, ok := el.(*ast.Ident); ok && c.litCompositeReads[id] != nil {
+				c.settleArm(el, elemT)
+				continue
+			}
 			c.settleNumeric(el, elemT)
 		}
 		c.lanesContained(ast.ArrayType{Elem: elemT}, n.P)
@@ -15212,6 +15263,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				hp := c.argHint(ft.Params[i], genericFn, hintSub)
 				if !containsParamType(hp) {
 					c.setElemHintFor(n.Args[i], hp)
+					c.elemHintFromDest = c.elemHint != nil && containsParamType(c.argHint(ft.Params[i], genericFn, sub))
 				} else {
 					c.elemHint = nil
 				}
@@ -15229,6 +15281,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
+						c.expectedType = pt
+					} else if _, isTuple := pt.(ast.TupleType); isTuple && !containsParamType(pt) {
 						c.expectedType = pt
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
@@ -15543,6 +15597,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
+		// A destination settles both operands after the check. It is no hint for the left operand alone.
+		c.expectedType = nil
 		lt := c.checkExpr(n.Left, s)
 		var rt ast.Type
 		if (n.Op == "==" || n.Op == "!=") && lt != nil {
@@ -17086,6 +17142,38 @@ func (c *checker) readsIntArrayMadeFloat(arm ast.Expr, join ast.Type) bool {
 	return false
 }
 
+// elemsKeepIntegers reports each element of an array literal whose type
+// differs from the type of the first element, when an element reads an
+// integer literal local that join would make a float at an integer part
+// inside an array or a struct. Such an element has the type of its local.
+// The result is the type of the first element, or nil when no element reads
+// such a local.
+func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast.Type) ast.Type {
+	own := slices.Clone(types)
+	kept := false
+	for i, el := range elems {
+		if c.readsIntArrayMadeFloat(el, join) {
+			own[i] = c.armOwnType(el)
+			kept = true
+		}
+	}
+	if c.structArgsKeptIntegers(join, elems...) != nil {
+		kept = true
+		for i, el := range elems {
+			own[i] = c.armTypeAfterKeep(el, own[i])
+		}
+	}
+	if !kept || own[0] == nil {
+		return nil
+	}
+	for i, t := range own[1:] {
+		if t != nil && !ast.Equal(t, own[0]) {
+			c.errfCode(elems[i+1].Pos(), "E034", "array element: expected %s, got %s", own[0], t)
+		}
+	}
+	return own[0]
+}
+
 // structArgsKeptIntegers gives each open integer type argument of a struct
 // literal local that an arm yields its default width when only the join makes
 // it a float. A place does not make a part of a struct local a float. It
@@ -17743,6 +17831,9 @@ func numericShapeKind(e ast.Expr) int {
 		if x.Width == 0 && !x.IsFloat {
 			return shapeInt
 		}
+		if x.Width == 0 && x.FloatWidth == 0 {
+			return shapeFloat
+		}
 	case *ast.FloatLit:
 		if x.Width == 0 {
 			return shapeFloat
@@ -17999,6 +18090,18 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
 		if c.openFloatCall(x) || c.litCalls[x] != nil || slices.ContainsFunc(x.TypeArgs, openComposite) {
+			return
+		}
+		// A call that only integer literals bind acts as its literals, so it becomes such a float call.
+		if parts, k := c.literalCallArgs(x); k >= 0 && !isFloat(x.TypeArgs[k]) {
+			for _, p := range parts {
+				c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
+					if len(rest) == 0 {
+						c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
+					}
+				})
+			}
+			x.TypeArgs[k] = ast.FloatType{Width: 64}
 			return
 		}
 		c.settleNumeric(x, f64Floats(t))

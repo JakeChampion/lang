@@ -93,7 +93,9 @@ func TestGenericCallOfALiteralReadTakesTheDestination(t *testing.T) {
 func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
 	const fns = "function id[T](v: T): T { return v; }\n" +
 		"function fst[T](xs: T[]): T { return xs[0]; }\n" +
-		"struct B[T] { v: T }\n"
+		"struct B[T] { v: T }\n" +
+		"struct C[T] { v: T[] }\n" +
+		"struct E[T, U] { v: (T, U) }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
@@ -110,9 +112,75 @@ func TestCompositeLiteralReadTakesItsDestination(t *testing.T) {
 		{"wide read local", "let p = [(4000000000, 1)][0]; let q: i64 = p.0;", ""},
 		{"wide read local at u64", "let p = [B { v: 4000000000 }, B { v: 1 }][1]; let q: u64 = p.v;", "E003"},
 		{"part out of range", "let p: u8[] = [[4, 300]][0];", "E047"},
+		{"array field read", "let p: u16[] = C { v: [5, 65000] }.v;", ""},
+		{"array field read out of range", "let p: u8[] = C { v: [4, 300] }.v;", "E047"},
+		{"element of an array field out of range", "let p: u8 = C { v: [4, 300] }.v[1];", "E047"},
+		{"tuple field part out of range", "let p: u8 = E { v: (4, 300) }.v.1;", "E047"},
+		{"array field read local", "let z = C { v: [5, 3] }.v; let p: u16[] = z;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// An open call of literals acts as its literals beside a float literal. An
+// integer literal there is E009 at any destination, and so is a call of one.
+func TestLiteralCallBesideAFloatIsItsLiteral(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"integer literal", "let v: f32 = 1 + 0.5;", "E009"},
+		{"integer call", "let v: f32 = id(1) + 0.5;", "E009"},
+		{"integer call on the right", "let v: f32 = 0.5 + fst([1, 2]);", "E009"},
+		{"integer call under arithmetic", "let v: f32 = (id(1) + 0.5) * 2.0;", "E009"},
+		{"integer call at f64", "let v: f64 = id(1) * 2.0;", "E009"},
+		{"float call beside an integer call", "let v: f32 = id(1.0) + id(1);", "E009"},
+		{"integer call beside a float call", "let v: f32 = id(1) + id(1.0);", "E009"},
+		{"float call beside an integer literal", "let v: f32 = id(1.0) + 1;", "E009"},
+		{"float array call beside an integer literal", "let v: f32 = fst([1.5, 2.5]) + 1;", "E009"},
+		{"no destination", "let v = id(1.0) + id(1);", "E009"},
+		{"integer calls", "let v: f32 = id(1) + id(2);", ""},
+		{"float calls", "let v: f32 = id(1.0) + id(2.0);", ""},
+		{"float call beside a float literal", "let v: f32 = id(1.5) + 0.5;", ""},
+		{"call of a float local", "let a = 1.5; let v: f32 = id(a) + 0.5;", ""},
+		{"call beside a typed float", "let x: f32 = 0.5; let v = id(1) + x;", ""},
+		{"call beside a suffixed float", "let v = id(1) + 0.5f32;", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// An open call of integer literals in a join with a float literal acts as an
+// integer literal there: the join is a float, and it follows its destination
+// or the first use of its local.
+func TestLiteralCallInAFloatJoinIsItsLiteral(t *testing.T) {
+	const fns = "function id[T](v: T): T { return v; }\n" +
+		"function fst[T](xs: T[]): T { return xs[0]; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"if at f32", "let v: f32 = if (true) { id(1) } else { 0.5 };", ""},
+		{"if with the call last", "let v: f32 = if (true) { 0.5 } else { id(1) };", ""},
+		{"match at f32", "let v: f32 = match (1) { 1 => id(1), _ => 0.5 };", ""},
+		{"array call at f32", "let v: f32 = if (true) { fst([1]) } else { 0.5 };", ""},
+		{"if local with a later use", "let v = if (true) { id(1) } else { 0.5 }; let w: f32 = v;", ""},
+		{"array local with a later use", "let v = [id(1), 0.5]; let w: f32[] = v;", ""},
+		{"integer join stays an integer", "let v = [id(1), id(2)]; let w: f32[] = v;", "E003"},
+		{"tuple parts do not join", "let v = (id(1), 0.5); let w: (f32, f32) = v;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
