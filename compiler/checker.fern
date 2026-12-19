@@ -58300,10 +58300,14 @@ function all_literal_only(es: ast.Expr[]): boolean {
   return true;
 }
 
-// lit_bound_args is a with each unbound enum argument taken from b, in an
-// array, a tuple or a struct part too. A bare enum, such as the type of
-// `None`, takes all of the part of b.
+// lit_bound_args is a with each unbound part, such as an unbound enum argument
+// or the result of an open call, taken from b, in an array, a tuple or a
+// struct part too. A bare enum, such as the type of `None`, takes all of the
+// part of b.
 function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (unbound_enum_argument(a)) {
+    return b;
+  }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
       return t_array(lit_bound_args(aa.elem, ba.elem));
