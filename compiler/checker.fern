@@ -9062,7 +9062,7 @@ function open_elements_typed(a: ast.ExprArray, types: typeinfo.Type[], s: Scope)
       typed = true;
     }
   }
-  return !open || typed || (enum_only && !literal);
+  return !open || typed || enum_only && !literal;
 }
 
 // wide_literal_widens is true when the integer literal e of the type et fits in neither i32 nor the narrower type beside.
