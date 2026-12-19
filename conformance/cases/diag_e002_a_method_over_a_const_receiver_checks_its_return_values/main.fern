@@ -1,0 +1,19 @@
+// A receiver can name the const parameter of its struct (N in Ring[N, T]).
+// A return type that names N is a known type, so each return value must fit
+// it.
+struct Ring[const N: i32, T] {
+  items: T[],
+  head: i32,
+}
+
+function (r: Ring[N, T]) same(): Ring[N, T] {
+  return r;
+}
+
+function (r: Ring[N, T]) bad(): Ring[N, T] {
+  return 5;
+}
+
+function main(): i32 {
+  return 0;
+}

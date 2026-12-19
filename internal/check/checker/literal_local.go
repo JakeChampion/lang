@@ -649,20 +649,28 @@ func (c *checker) holdElemErr(al *ast.ArrayLit, pos ast.Position, join, got ast.
 
 // reportHeldElemErrs reports the held E034 of the array literal argument al
 // at the parameter type param. A typed argument of the call settles the
-// literal join, so the label is the element type that *sub binds.
-func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type) {
+// literal join and a literal bad element to the element type that *sub
+// binds. Where only literals bind it, the hint of the destination, hinted,
+// settles them.
+func (c *checker) reportHeldElemErrs(al *ast.ArrayLit, param ast.Type, sub *map[string]ast.Type, hinted ast.Type) {
 	held := c.heldElemErrs[al]
 	delete(c.heldElemErrs, al)
 	var want ast.Type
 	if at, ok := substituteType(param, *sub).(ast.ArrayType); ok && !containsParamType(at.Elem) {
 		want = at.Elem
 	}
+	if ht, ok := hinted.(ast.ArrayType); ok && !containsParamType(ht.Elem) && (want == nil || holdsPolymorphicNumeric(want)) {
+		want = ht.Elem
+	}
 	for _, h := range held {
-		label := h.join
+		label, got := h.join, h.got
 		if want != nil && c.elemSettleable(h.join, want) {
 			label = want
 		}
-		c.errfCode(h.pos, "E034", "array element: expected %s, got %s", label, h.got)
+		if want != nil && holdsPolymorphicNumeric(got) && c.elemSettleable(got, want) {
+			got = want
+		}
+		c.errfCode(h.pos, "E034", "array element: expected %s, got %s", label, got)
 	}
 }
 
@@ -1664,7 +1672,10 @@ func (c *checker) stampLitStructFloat(ll *litLocal, args []ast.Type) {
 	}
 	sl.TypeArgs = append([]ast.Type(nil), args...)
 	for _, e := range c.structParamExprs(sd, sd.TypeParams[ll.arg], []ast.Expr{sl}) {
-		c.settleFloat(e, ll.fwidth)
+		// A field that reads an integer literal local stays an integer.
+		if !c.readsIntLitLocal(e) {
+			c.settleFloat(e, ll.fwidth)
+		}
 	}
 }
 
@@ -1890,6 +1901,13 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 		visit(e, nil)
 		return
 	}
+	if construction, ok := c.info.EnumConstructions[e]; ok {
+		// A unit variant, such as `None`, has no part.
+		if call, ok := e.(*ast.Call); ok {
+			c.walkLitPayloadParts(call, construction, path, visit)
+		}
+		return
+	}
 	switch x := e.(type) {
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {
@@ -1926,10 +1944,6 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			return
 		}
 	case *ast.Call:
-		if construction, ok := c.info.EnumConstructions[x]; ok {
-			c.walkLitPayloadParts(x, construction, path, visit)
-			return
-		}
 		if step := c.litArraySteps[x]; step.recv != nil {
 			c.walkLitInitParts(step.recv, path, visit)
 			c.walkLitInitParts(step.arg, path[1:], visit)
@@ -2296,6 +2310,130 @@ func (c *checker) literalArg(e ast.Expr) bool {
 	}
 	locals, ok := c.litFloatTreeLocals(e, nil)
 	return ok && len(locals) > 0
+}
+
+// literalRefuses reports a literal tree e with a number literal that cannot
+// take its part of the type t: a float literal at an integer part, or a
+// number literal at a boolean, char or string part.
+func (c *checker) literalRefuses(e ast.Expr, t ast.Type, s *scope) bool {
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		at, ok := t.(ast.ArrayType)
+		return ok && slices.ContainsFunc(x.Elems, func(el ast.Expr) bool { return c.literalRefuses(el, at.Elem, s) })
+	case *ast.TupleLit:
+		tt, ok := t.(ast.TupleType)
+		return ok && len(tt.Elems) == len(x.Elems) && c.literalsRefuse(x.Elems, tt.Elems, s)
+	case *ast.StructLit:
+		st, ok := t.(ast.StructType)
+		sd := c.info.Structs[x.TypeName]
+		if !ok || sd == nil || st.Name != x.TypeName || x.TypeArgsWritten || x.Base != nil || len(sd.TypeParams) != len(st.Args) {
+			return false
+		}
+		sub := make(map[string]ast.Type, len(sd.TypeParams))
+		for i, tp := range sd.TypeParams {
+			sub[tp] = st.Args[i]
+		}
+		for _, f := range x.Fields {
+			if ft := structFieldDeclType(sd, f.Name); ft != nil && c.literalRefuses(f.Value, substituteType(ft, sub), s) {
+				return true
+			}
+		}
+		return false
+	case *ast.Call:
+		payloads, ok := c.variantCallPayloads(x, t, s)
+		return ok && len(payloads) == len(x.Args) && c.literalsRefuse(x.Args, payloads, s)
+	}
+	if containsParamType(t) {
+		return false
+	}
+	float := c.floatLitTree(e)
+	if _, isInt := c.litTreeLocals(e, nil); !float && !isInt {
+		return false
+	}
+	switch t.(type) {
+	case ast.BoolType, ast.CharType, ast.StringType, ast.StrType:
+		return true
+	}
+	return float && isInteger(t)
+}
+
+// literalJoin reports elements of an array literal that join an integer
+// literal with a float literal at one place. The join makes the integer a
+// float.
+func (c *checker) literalJoin(es []ast.Expr) bool {
+	ints, floats := false, false
+	var arrays, tuples [][]ast.Expr
+	for _, e := range es {
+		_, isInt := c.litTreeLocals(e, nil)
+		ints = ints || isInt
+		floats = floats || !isInt && c.floatLitTree(e)
+		switch x := e.(type) {
+		case *ast.ArrayLit:
+			arrays = append(arrays, x.Elems)
+		case *ast.TupleLit:
+			if len(tuples) > 0 && len(tuples[0]) != len(x.Elems) {
+				return ints && floats
+			}
+			tuples = append(tuples, x.Elems)
+		}
+	}
+	switch {
+	case ints && floats:
+		return true
+	case len(es) == 0:
+		return false
+	case len(arrays) == len(es):
+		return c.literalJoin(slices.Concat(arrays...))
+	case len(tuples) == len(es):
+		for i := range tuples[0] {
+			place := make([]ast.Expr, len(tuples))
+			for k, t := range tuples {
+				place[k] = t[i]
+			}
+			if c.literalJoin(place) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *checker) literalsRefuse(es []ast.Expr, ts []ast.Type, s *scope) bool {
+	for i, e := range es {
+		if c.literalRefuses(e, ts[i], s) {
+			return true
+		}
+	}
+	return false
+}
+
+// variantCallPayloads is the payload types of call at the enum type t, when
+// call constructs a variant of t.
+func (c *checker) variantCallPayloads(call *ast.Call, t ast.Type, s *scope) ([]ast.Type, bool) {
+	et, ok := t.(ast.EnumType)
+	if !ok {
+		return nil, false
+	}
+	switch callee := call.Callee.(type) {
+	case *ast.FieldAccess:
+		tid, ok := callee.Target.(*ast.Ident)
+		if !ok || tid.Name != et.Name {
+			return nil, false
+		}
+		if _, shadowed := c.identValueBinding(tid.Name, s); shadowed {
+			return nil, false
+		}
+	case *ast.Ident:
+		if callee.EnumName != "" && callee.EnumName != et.Name || callee.EnumName == "" && c.isUserFuncOrLocal(callee.Name, s) {
+			return nil, false
+		}
+		if _, ok, _ := c.resolveVariant(callee.Name, et.Name); !ok {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	return c.variantPayloadsAt(et, variantCallName(call))
 }
 
 // openLiteralTree reports a literal tree that reads no fixed literal local.

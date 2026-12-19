@@ -411,7 +411,7 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
   let opts: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" });
   let state: ast.Expr = init_call;
   if (init_kind == 3) {
-    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false, lit_until: 0 }));
+    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false, lit_until: [] }));
     opts = ast.ExprIdent(ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
     state = ast.ExprIdent(ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   } else if (init_kind == 2) {

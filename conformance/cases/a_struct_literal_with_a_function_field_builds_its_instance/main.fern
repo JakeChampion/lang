@@ -1,0 +1,28 @@
+// A struct literal with a function field takes its type arguments from its
+// fields, in each order of the fields.
+struct Q[S, M] {
+  seed: S,
+  view: (S) => M,
+}
+
+struct R[S, M] {
+  view: (S) => M,
+  seed: S,
+}
+
+function double(n: i32): i64 {
+  return (n * 2) as i64;
+}
+
+function main(): void {
+  let q = Q { view: double, seed: 9 };
+  print(q.view(q.seed));
+  let n: i32 = 4;
+  let p = Q { view: double, seed: n };
+  print(p.view(p.seed));
+  let r = R { view: double, seed: 5 };
+  print(r.view(r.seed));
+  let t = R { seed: 6, view: double };
+  print(t.view(t.seed));
+  print(Q { view: double, seed: 7 }.seed);
+}

@@ -1,0 +1,27 @@
+// A struct literal joins the integer and float literals that bind one type
+// parameter to a float, in each order of the fields.
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+struct Three[T, U] {
+  a: T,
+  b: U,
+  c: T,
+}
+
+function main(): void {
+  let y: f64 = 0.5;
+  let t = Two { a: 1, b: 2.5 };
+  print(t.a / 2.0);
+  let u = Two { a: 2.5, b: 1 };
+  print(u.b / 2.0);
+  let v = Two { a: 3, b: y };
+  print(v.a / 2.0);
+  let w = Three { a: 5, b: 7, c: 0.5 };
+  print(w.a / 2.0);
+  print(w.b / 2);
+  let k: u8 = Two { a: 9, b: 4 }.a;
+  print(k / 2);
+}

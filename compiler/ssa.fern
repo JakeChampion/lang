@@ -9550,20 +9550,24 @@ function has_literal_counts(f: SFunc): boolean {
   return lit && counts;
 }
 
-// A count taken or given back on a constant null does nothing: the runtime
-// entries return at the floor test. Nor does the release of a view the
+// A count taken or given back on a null does nothing: the runtime entries
+// return at the floor test. The null is a constant, or a value that a test
+// found null on each path into the block. Nor does the release of a view the
 // function builds in its own frame, where its count is immortal. The
 // instruction goes.
 function drop_inert_counts(f: SFunc): SFunc {
-  if (!has_inert_counts(f)) {
+  let scan = inert_count_scan(f);
+  if (!scan.counts) {
     return f;
   }
   let defs = inst_defs(f);
   let uses = use_counts(f);
+  let nulls = if (scan.tested) { nulls_on_entry(f, defs) } else { [] };
   let nblocks: SBlock[] = [];
   let changed = false;
-  for blk in f.blocks {
-    let kept = without_inert_counts(blk, defs, uses);
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    let kept = without_inert_counts(blk, defs, uses, if (bi < nulls.len()) { nulls[bi] } else { [] });
     changed = changed || kept.insts.len() != blk.insts.len();
     nblocks = nblocks.append(kept);
   }
@@ -9573,23 +9577,97 @@ function drop_inert_counts(f: SFunc): SFunc {
   return SFunc { name: f.name, nparams: f.nparams, nvals: f.nvals, blocks: nblocks, entry: f.entry, takes_env: f.takes_env };
 }
 
-// Whether the function holds a zero constant and a count call, or a frame
-// view and a view release, so the common function pays one scan and no
-// allocation.
-function has_inert_counts(f: SFunc): boolean {
+// counts is set when the function holds a zero constant and a count call, or
+// a frame view and a view release, so the common function pays one scan and
+// no allocation. tested is set when a null test can also make a count inert.
+struct InertScan { counts: boolean, tested: boolean }
+
+function inert_count_scan(f: SFunc): InertScan {
   let zero = false;
   let counts = false;
+  let releases = false;
+  let tests = false;
   let frame = false;
   let views = false;
   for blk in f.blocks {
     for ins in blk.insts {
       zero = zero || zero_constant(ins);
       counts = counts || count_call(ins);
+      releases = releases || helper_release(ins);
+      tests = tests || word_test(ins);
       frame = frame || frame_view(ins);
       views = views || view_release(ins);
     }
   }
-  return zero && counts || frame && views;
+  let tested = zero && tests && (counts || releases);
+  return InertScan { counts: zero && counts || frame && views || tested, tested: tested };
+}
+
+function helper_release(ins: SInst): boolean {
+  return ins.kind_tag == CALL && ins.args.len() == 1 && ins.str.starts_with("__sem_release_");
+}
+
+function word_test(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.imm == 64 && ins.args.len() == 2 && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE);
+}
+
+// The values that a test found null on each path into each block, by block
+// index. A block with one predecessor has the values of that predecessor and
+// the value that the edge between them tests null.
+function nulls_on_entry(f: SFunc, defs: SInst[]): i32[][] {
+  let at = block_positions(f);
+  let n = f.blocks.len();
+  let npred = __alloc_i32(n);
+  let from = util.minus_ones(n);
+  for bi in 0..n {
+    let t = f.blocks[bi].term;
+    for e in 0..edge_count(t) {
+      let si = position_of(at, successor_id(t, e));
+      if (si >= 0) {
+        npred = npred.with(si, npred[si] + 1);
+        from = from.with(si, bi);
+      }
+    }
+  }
+  let out: i32[][] = [];
+  for _ in 0..n {
+    out = out.append([]);
+  }
+  for bi in reverse_postorder(f, at) {
+    let p = from[bi];
+    if (npred[bi] != 1 || p == bi) {
+      continue;
+    }
+    let got = out[p];
+    let v = null_on_edge(defs, f.blocks[p].term, f.blocks[bi].id);
+    if (v >= 0 && !got.contains(v)) {
+      got = got.append(v);
+    }
+    out = out.with(bi, got);
+  }
+  return out;
+}
+
+// The value that the branch `t` found null on its edge to block `id`, or -1.
+function null_on_edge(defs: SInst[], t: STerm, id: i32): i32 {
+  if (t.kind_tag != TERM_BRIF || t.t == t.f) {
+    return -1;
+  }
+  let c = copy_source(defs, t.cond);
+  if (!word_test(c)) {
+    return -1;
+  }
+  let on = if (c.ir_kind == ir.K_EQ) { t.t } else { t.f };
+  if (on != id) {
+    return -1;
+  }
+  if (const_is(defs, copy_root(defs, c.args[1]), 0i64)) {
+    return copy_root(defs, c.args[0]);
+  }
+  if (const_is(defs, copy_root(defs, c.args[0]), 0i64)) {
+    return copy_root(defs, c.args[1]);
+  }
+  return -1;
 }
 
 function zero_constant(ins: SInst): boolean {
@@ -9602,10 +9680,10 @@ function zero_constant(ins: SInst): boolean {
   return ins.kind_tag == CONST_I64 && ins.str.len() > 0 && util.lit_to_i64(ins.str) == 0i64;
 }
 
-function without_inert_counts(blk: SBlock, defs: SInst[], uses: i32[]): SBlock {
+function without_inert_counts(blk: SBlock, defs: SInst[], uses: i32[], nulls: i32[]): SBlock {
   let ninsts: SInst[] = [];
   for ins in blk.insts {
-    if (!inert_count(ins, defs, uses)) {
+    if (!inert_count(ins, defs, uses, nulls)) {
       ninsts = ninsts.append(ins);
     }
   }
@@ -9693,9 +9771,12 @@ function reads_frame_view(defs: SInst[], ins: SInst): boolean {
   return false;
 }
 
-function inert_count(ins: SInst, defs: SInst[], uses: i32[]): boolean {
+function inert_count(ins: SInst, defs: SInst[], uses: i32[], nulls: i32[]): boolean {
   if (ins.result >= 0 && ins.result < uses.len() && uses[ins.result] > 0) {
     return false;
+  }
+  if ((count_call(ins) || helper_release(ins)) && nulls.contains(copy_root(defs, ins.args[0]))) {
+    return true;
   }
   if (count_call(ins)) {
     return const_is(defs, ins.args[0], 0i64);

@@ -1,0 +1,23 @@
+// A type name that has an E064 is unknown also inside a type application or
+// a function type, and a bare `fn` names no type. A value of such a type
+// mismatches nothing.
+function f(s: Statuus[i32]): i32 {
+  match (s) {
+    _ => {
+      return 0;
+    }
+  }
+}
+
+function g(a: () => never, b: (Undef) => i32): void {
+  let x: () => i32 = a;
+  let y: (i32) => i32 = b;
+}
+
+function h(x: fn): void {}
+
+function main(): i32 {
+  h(1);
+  let o: Option[fn] = None;
+  return 0;
+}

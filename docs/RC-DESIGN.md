@@ -883,7 +883,9 @@ took to settle, and any failure or opaque callee. A runtime unit's gate prints i
 `FERN_RC_CERTIFY=mutate` adds three mutants of each function that passes: its
 middle release deleted, its middle retain deleted, and its middle release
 done twice. The IR has no retain or release of a literal (`literal_counts`
-in `compiler/ssa.fern`), so no mutant changes one. The certifier ends each
+in `compiler/ssa.fern`). The form has no retain or release of a value that a
+test found null on each path to it (`drop_inert_counts`). Thus no mutant
+changes a count that does nothing. The certifier ends each
 obligation at exit, so a release on a path to exit is not deleted. A finding refutes a
 mutant. A mutant that leaves more values unproved is weakened, and a mutant
 that passes is missed.

@@ -198,6 +198,46 @@ function main(): i32 {
 	}
 }
 
+// g takes its Option counted. On the path where the test finds None, the
+// release of o does nothing, so the SSA form drops it. Otherwise the middle
+// release is that one, and its mutants change no run (#20804).
+func TestSelfHostRcCertifyNoReleaseOfATestedNull(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Scope { names: string[] }
+
+@noinline
+function g(o: Option[Scope], k: i32): Scope[] {
+  if (k > 2) {
+    if let Some(s) = o {
+      return [s];
+    }
+    return [];
+  }
+  return [];
+}
+
+function main(): i32 {
+  let a = g(Some(Scope { names: ["a" + "b"] }), 3);
+  let b = g(None, 4);
+  let c = g(Some(Scope { names: ["c"] }), 0);
+  if (a.len() == 1 && b.len() == 0 && c.len() == 0) { return 0; }
+  return 1;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants g refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of g: want none missed:\n%s", out)
+	}
+}
+
 // An Option that a function returns or replaces joins its payload with zero.
 // The phi is a token of the payload's box, and where the token is zero, a
 // release of it does nothing. Thus a release or a return on paths that the

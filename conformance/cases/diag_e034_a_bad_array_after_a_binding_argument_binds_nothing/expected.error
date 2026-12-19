@@ -1,0 +1,4 @@
+main.fern:13:26: error[E034]: array element: expected i32, got boolean
+main.fern:14:38: error[E034]: array element: expected i32, got boolean
+main.fern:15:25: error[E034]: array element: expected i32, got boolean
+main.fern:16:29: error[E034]: array element: expected i32, got boolean

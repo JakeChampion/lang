@@ -2123,14 +2123,14 @@ function edge_taken(w: Walk, edge: boolean[], pb: i32, sid: i32): boolean {
 }
 
 function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, mode: i32, boxed: boolean[]): boolean {
-  if (event_in(w, ld, mb, from, to)) {
-    return true;
-  }
   let insts = w.f.blocks[mb].insts;
   let base = w.root[ld.args[0]];
   let i = from;
   while (i < to && i < insts.len()) {
     let d = insts[i];
+    if (event_at(w, d, ld, base)) {
+      return true;
+    }
     if (mode == 1 && (d.kind_tag == ssa.ST_AT || d.kind_tag == ssa.ARR_ST) && d.args.len() >= 2 && w.root[d.args[0]] == base && store_key(w, d) == load_key(w, ld) && d.kind_tag == ssa.ST_AT == (ld.kind_tag == ssa.LD_AT)) {
       return true;
     }
@@ -2196,13 +2196,16 @@ function event_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32): boolean 
   let base = w.root[ld.args[0]];
   let i = from;
   while (i < to && i < insts.len()) {
-    let d = insts[i];
-    if (same_slot_load(w, d, ld) || d.result == base || d.kind_tag == ssa.CALL && d.str.starts_with("__sem_drop_") && d.args.len() > 0 && w.root[d.args[0]] == base) {
+    if (event_at(w, insts[i], ld, base)) {
       return true;
     }
     i += 1;
   }
   return false;
+}
+
+function event_at(w: Walk, d: ssa.SInst, ld: ssa.SInst, base: i32): boolean {
+  return same_slot_load(w, d, ld) || d.result == base || d.kind_tag == ssa.CALL && d.str.starts_with("__sem_drop_") && d.args.len() > 0 && w.root[d.args[0]] == base;
 }
 
 function stores_back(w: Walk, st: Stores, k: i32, ld: ssa.SInst): boolean {

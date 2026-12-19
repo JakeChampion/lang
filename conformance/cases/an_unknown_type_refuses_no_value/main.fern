@@ -1,0 +1,40 @@
+// A type name that has an E064 is an unknown type. A parameter, a call
+// result or a local of that type mismatches nothing, and an unknown part
+// of a type fits any part.
+struct Pt {
+  x: i32,
+}
+
+function g(): Undef {
+  return 1;
+}
+
+function gs(): Undef[] {
+  return [1];
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function f(x: Undef, xs: Undef[]): i32 {
+  let y: i32 = x;
+  let b = x + 1;
+  let p: Pt = x;
+  let a: i32 = id(x);
+  let w: i32[] = xs;
+  let n: i32 = xs[0];
+  if (x) {
+    return 1;
+  }
+  return x;
+}
+
+function main(): i32 {
+  let x: i32 = g();
+  let z = g();
+  let w: i32 = z;
+  let s: boolean[] = gs();
+  let c: string = gs().len();
+  return f(1, [2]);
+}

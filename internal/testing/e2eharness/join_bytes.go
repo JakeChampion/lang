@@ -114,6 +114,7 @@ func RunJoinByteCases(t *testing.T, bin string, runner []string, census func(*te
 			}
 			actualErr := strings.ReplaceAll(strings.Join(clean, ""), bin+":", "join:")
 			actualErr = strings.ReplaceAll(actualErr, filepath.Base(bin)+":", "join:")
+			wantErr = strings.ReplaceAll(wantErr, oracle+":", "join:")
 			wantErr = strings.ReplaceAll(wantErr, filepath.Base(oracle)+":", "join:")
 			if actualErr != wantErr {
 				t.Fatalf("stderr differs:\ngot  %q\nwant %q", actualErr, wantErr)

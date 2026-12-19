@@ -1,0 +1,17 @@
+// A typed field gives its type argument to a read of an integer literal
+// local, in each order of the fields.
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function main(): void {
+  let x = 20;
+  let z: u8 = 100;
+  let t = Two { a: z, b: x };
+  print(t.a + t.b);
+  let y = 7;
+  let w: i64 = 5000000000;
+  let u = Two { a: y, b: w };
+  print(u.a + u.b);
+}

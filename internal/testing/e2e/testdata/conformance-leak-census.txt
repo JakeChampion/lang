@@ -56,12 +56,18 @@ a_destination_gives_an_inner_generic_call_its_type_argument 0
 a_destination_settles_an_open_call_in_a_tuple_argument 0
 a_destination_settles_a_constructor_in_a_composite_argument 0
 a_join_reads_a_part_of_a_local_as_a_float 0
+a_later_use_settles_an_integer_literal_local_in_array_branches 0
+a_struct_literal_joins_integer_and_float_fields 0
+a_typed_field_settles_an_integer_literal_local 0
+a_composite_literal_read_settles_an_integer_literal_local 0
+a_struct_literal_with_a_function_field_builds_its_instance 0
 a_literal_beside_an_open_call_binds_its_type_parameter 0
 a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
 a_field_of_a_scalar_literal_call_follows_a_later_use 0
 a_field_of_an_open_call_follows_a_later_use 0
+a_filled_open_local_gives_a_literal_beside_it_its_type 0
 a_first_typed_use_settles_a_nested_open_call 0
 a_float_array_or_a_tuple_element_takes_the_type_of_its_first_use 0
 a_float_call_tree_follows_its_use                    0
@@ -123,6 +129,7 @@ a_lambda_value_block_follows_its_generic_call        0
 a_later_argument_binds_an_open_call_in_an_earlier_argument 0
 a_let_function_type_gives_its_result_to_a_lambda     0
 a_literal_argument_of_a_generic_call_takes_a_usize_destination 0
+a_literal_array_argument_joins_a_float_array_argument 0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_in_a_closed_part_of_a_generic_field_takes_that_part_type 0
 a_literal_local_shares_the_width_of_a_generic_call   0
@@ -1107,6 +1114,7 @@ nested_payloadless_constructor                       0
 nested_struct_field_patterns                         0
 nested_value_expr_width                              0
 nested_workers_keep_private_heaps                    0
+none_beside_a_literal_leaves_the_type_argument_to_the_destination 0
 none_branch                                          0
 none_equal_none                                      0
 nul_byte_in_a_path_is_refused                        0
