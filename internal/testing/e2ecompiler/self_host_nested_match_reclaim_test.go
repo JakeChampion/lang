@@ -115,9 +115,10 @@ function main(): i32 {
 `
 
 const nmEscapeChurnSrc = `import "core/int";
+@noinline function rt(s: string): string { return s; }
 function mk(i: i32): Option[string] {
     if (i < 0) { return None; }
-    return Some("ab" + "cd");
+    return Some(rt("ab") + "cd");
 }
 function main(): i32 {
     let held: string = "qqqq";
@@ -129,7 +130,7 @@ function main(): i32 {
             match (v) { Some(s) => { held = s; }, None => { acc = acc + 1; } }
         }
         let c: i32 = 0;
-        while (c < 4) { let t: string = "xy" + "zw"; acc = acc + t.len(); c = c + 1; }
+        while (c < 4) { let t: string = rt("xy") + "zw"; acc = acc + t.len(); c = c + 1; }
         acc = acc + held.len();
         r = r + 1;
     }

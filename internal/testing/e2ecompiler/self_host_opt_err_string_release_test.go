@@ -42,8 +42,9 @@ func TestSelfHostOptErrStringReleaseX86_64(t *testing.T) {
 	}
 
 	t.Run("err_string_from_a_call_with_a_match", func(t *testing.T) {
-		src := `function mk(i: i32): Result[i32[], string] {
-    if (i % 3 == 0) { return Err("e" + "rr"); }
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[i32[], string] {
+    if (i % 3 == 0) { return Err(rt("e") + "rr"); }
     return Ok([i, i + 1]);
 }
 function round(r: i32): i32 {
@@ -70,8 +71,9 @@ function main(): i32 {
 	})
 
 	t.Run("err_string_on_every_return", func(t *testing.T) {
-		src := `function mk(i: i32): Result[i32[], string] {
-    return Err("e" + "rr");
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[i32[], string] {
+    return Err(rt("e") + "rr");
 }
 function round(r: i32): i32 {
     let acc: i32 = 0;
@@ -123,12 +125,13 @@ function main(): i32 {
 	})
 
 	t.Run("aliased_err_payload_still_strands", func(t *testing.T) {
-		src := `function mk(i: i32, held: string): Result[i32[], string] {
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32, held: string): Result[i32[], string] {
     if (i % 3 == 0) { return Err(held); }
     return Ok([i, i + 1]);
 }
 function round(r: i32): i32 {
-    let shared: string = "ab" + "cd";
+    let shared: string = rt("ab") + "cd";
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 4) {
@@ -138,7 +141,7 @@ function round(r: i32): i32 {
     }
     let junk: string = "";
     let c: i32 = 0;
-    while (c < 6) { junk = "zz" + "zz"; c = c + 1; }
+    while (c < 6) { junk = rt("zz") + "zz"; c = c + 1; }
     let sum: i32 = 0;
     let k: i32 = 0;
     while (k < shared.len()) { sum = sum + (shared[k] as i32); k = k + 1; }
@@ -160,8 +163,9 @@ function main(): i32 {
 	})
 
 	t.Run("unmatched_err_string_is_released", func(t *testing.T) {
-		src := `function mk(i: i32): Result[i32[], string] {
-    if (i % 3 == 0) { return Err("e" + "rr"); }
+		src := `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[i32[], string] {
+    if (i % 3 == 0) { return Err(rt("e") + "rr"); }
     return Ok([i, i + 1]);
 }
 function round(r: i32): i32 {

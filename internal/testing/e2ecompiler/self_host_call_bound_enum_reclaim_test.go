@@ -106,8 +106,9 @@ function main(): i32 {
     return x % 83;
 }`
 
-const cbeMixedErrFreshPathSrc = `function mk(i: i32): Result[i32, string] {
-    if (i % 2 == 0) { return Err("neg" + "!"); }
+const cbeMixedErrFreshPathSrc = `@noinline function rt(s: string): string { return s; }
+function mk(i: i32): Result[i32, string] {
+    if (i % 2 == 0) { return Err(rt("neg") + "!"); }
     return Ok(i);
 }
 function round(r: i32): i32 {

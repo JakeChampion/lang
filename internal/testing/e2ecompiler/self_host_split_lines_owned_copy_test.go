@@ -21,7 +21,8 @@ func splitOwnedCases() []splitOwnedCase {
 		{
 			name: "split_returned_across_frame",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function parts(): string[] { let s: string = mk("aa,bb,cc"); return s.split(","); }
 function round(i: i32): i32 {
     let ps: string[] = parts();
@@ -34,7 +35,8 @@ function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc =
 		{
 			name: "lines_returned_across_frame",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function rows(): string[] { let s: string = mk("aa\nbb\ncc:"); return s.lines(); }
 function round(i: i32): i32 {
     let rs: string[] = rows();
@@ -47,7 +49,8 @@ function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc =
 		{
 			name: "split_same_frame_swept",
 			src: `import "std/string";
-function mk(a: string): string { return a + "abcdefghijklmnopqrstuvwxyz0123456789"; }
+@noinline function rt(s: string): string { return s; }
+function mk(a: string): string { return rt(a) + "abcdefghijklmnopqrstuvwxyz0123456789"; }
 function round(i: i32): i32 {
     let s: string = mk("aa,bb,cc");
     let ps: string[] = s.split(",");

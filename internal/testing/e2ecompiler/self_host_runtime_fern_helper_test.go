@@ -51,7 +51,7 @@ func TestSelfHostRuntimeHelpersAreFern(t *testing.T) {
 		},
 		{
 			"str_concat",
-			`function main(): i32 { let s: string = "ab" + "cd"; return s.len(); }`,
+			`function main(): i32 { let xs: string[] = args(); let s: string = xs[0] + "cd"; return s.len(); }`,
 			"__fn___fern_str_concat",
 			[]string{"\n__fern_str_concat:", ".Lstrconcat_a_loop"},
 		},
