@@ -15293,9 +15293,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			at := recvType
+			// A literal argument that cannot take the type that the destination
+			// gives it keeps its literal type, and the destination refuses the call.
+			argSub := hintSub
+			if i < len(ft.Params) && c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) {
+				argSub = sub
+			}
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
-					pt := c.argHint(ft.Params[i], genericFn, hintSub)
+					pt := c.argHint(ft.Params[i], genericFn, argSub)
 					call, isCall := n.Args[i].(*ast.Call)
 					_, isParam := pt.(ast.ParamType)
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
@@ -15328,7 +15334,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
-				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, hintSub))
+				openArg := genericFn != nil && i < len(ft.Params) && containsParamType(c.argHint(ft.Params[i], genericFn, argSub))
 				argCall, holds := n.Args[i].(*ast.Call)
 				holds = holds && openArg && c.leavesTypeParamOpen(argCall, s)
 				if holds {
@@ -17450,7 +17456,8 @@ func floatPartsOf(hint, join ast.Type) ast.Type {
 
 // keepSettledArgs is the type arguments of hint, less each polymorphic
 // number of hint whose argument in have is settled. A field settle can fix
-// a literal local whose link settles the same literal again.
+// a literal local whose link settles the same literal again. A float literal
+// part of have does not take an integer part of hint.
 func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 	args := append([]ast.Type{}, hint...)
 	if len(have) != len(args) {
@@ -17459,6 +17466,13 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 	for i, a := range args {
 		if isPolymorphicNumeric(a) && have[i] != nil && !isPolymorphicNumeric(have[i]) {
 			args[i] = have[i]
+			continue
+		}
+		paths, _ := numberPartPaths(have[i], a, nil)
+		for _, path := range paths {
+			if f, ok := typeAt(have[i], path).(ast.FloatType); ok && f.Polymorphic && isInteger(typeAt(a, path)) {
+				args[i] = withTypeAt(args[i], path, f)
+			}
 		}
 	}
 	return args
@@ -19091,7 +19105,9 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 }
 
 // floatLitParts is label with f64 at each part at path where want, the type
-// of that part, has an integer type and e has a float literal.
+// of that part, has an integer type and e has a float literal. An array
+// literal that joins an integer literal with a float literal is no float
+// literal, so the search does not go into it.
 func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) ast.Type {
 	switch w := want.(type) {
 	case ast.NumberType:
@@ -19099,7 +19115,7 @@ func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) as
 			return withTypeAt(label, path, ast.FloatType{Width: 64})
 		}
 	case ast.ArrayType:
-		if a, ok := e.(*ast.ArrayLit); ok {
+		if a, ok := e.(*ast.ArrayLit); ok && !c.literalJoin(a.Elems) {
 			for _, el := range a.Elems {
 				label = c.floatLitParts(el, w.Elem, label, append(slices.Clone(path), 0))
 			}
