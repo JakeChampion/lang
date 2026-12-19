@@ -1,0 +1,5 @@
+main.fern:9:3: error[E003]: variable "a": expected Option[(u8, u8)], got Option[(f64, f64)]
+main.fern:10:3: error[E003]: variable "b": expected Option[(u8, u8)], got Option[(f64, u8)]
+main.fern:11:3: error[E003]: variable "c": expected Option[(u8, u8)], got Option[(u8, f64)]
+main.fern:12:3: error[E003]: variable "d": expected Option[u8], got Option[f64]
+main.fern:13:3: error[E003]: variable "e": expected Option[(u8, u8)], got Option[(f64, u8)]

@@ -1,0 +1,12 @@
+// The destination asks for a part that the literal arguments cannot take.
+// It does not give the type argument, so the call keeps the literal type,
+// and the let has the error.
+function first[M](xs: M[]): M {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a: (u8, boolean) = first([(1.5, 2)]);
+  let b: (u8, u8) = first([(2.5, true)]);
+  return 0;
+}

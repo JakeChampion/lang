@@ -1,0 +1,6 @@
+main.fern:21:3: error[E003]: variable "a": expected Opt[u8], got Opt[f64]
+main.fern:22:3: error[E003]: variable "b": expected Box[u8], got Box[f64]
+main.fern:23:3: error[E003]: variable "c": expected Box[u8], got Box[f64]
+main.fern:24:3: error[E003]: variable "d": expected Box[(u8, u8)], got Box[(f64, u8)]
+main.fern:25:3: error[E003]: variable "e": expected Box[boolean], got Box[i32]
+main.fern:26:3: error[E003]: variable "f": expected Box[Box[u8]], got Box[Box[f64]]
