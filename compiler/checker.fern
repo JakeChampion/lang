@@ -7308,6 +7308,25 @@ function bind_matching_parts(r: parser.TypeRef, at: typeinfo.Type, tier: i32, tp
   return (w, tier > 0 && literal_takes(at, prior));
 }
 
+// dest_refused_by_element is true for an array literal with an element that
+// cannot have the type want: an untyped number that the type does not take,
+// or a typed value that is not assignable to it. Then the elements join, and
+// the let refuses the call.
+function dest_refused_by_element(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprArray(a) = e else {
+    return false;
+  };
+  return a.elements.any((el: ast.Expr): boolean => element_refuses(el, want, s));
+}
+
+function element_refuses(el: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
+  let t = check_expr(el, s);
+  if (untyped_number_value(el, s)) {
+    return !literal_takes(t, want);
+  }
+  return !type_contains_unknown(t) && !coercible(t, want, s);
+}
+
 // literal_takes reports that a literal of the type lit can have the type t.
 function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): boolean {
   if (is_integer(lit)) {
@@ -19487,10 +19506,10 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
     out = util.append_diags(out, generic_array_arg_diags(array_elem_type_of(sig.param_types[ai]), c.args[ai], joined, s));
     // An array argument at an open parameter takes the type that the destination gives the parameter, as a
-    // declared type. With no such type, its elements join as the elements of a let do.
+    // declared type, when each element can have it. Else its elements join as the elements of a let do.
     if (ai < dests.len() && type_contains_unknown(sig.param_types[ai]) && unchecked_join_dest(dests[ai])) {
       let given = dest_param_type(sig, ai, dest, s);
-      if (!type_contains_unknown(given)) {
+      if (!type_contains_unknown(given) && !dest_refused_by_element(c.args[ai], array_elem_type_of(given), s)) {
         out = util.append_diags(out, array_elem_check(array_elem_type_of(given), c.args[ai], s));
       } else if let ast.ExprArray(aa) = c.args[ai] {
         out = joined_element_diags(aa, array_elem_type_of(dests[ai]), s, out);
