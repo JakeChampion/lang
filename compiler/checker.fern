@@ -50140,7 +50140,8 @@ function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typei
 }
 
 // lit_call_whole gives the marked type of the composite literals that bind
-// the result type parameter of c as a whole, such as `id((2, 3))`.
+// the result type parameter of c as a whole, such as `id((2, 3))`, or as
+// the elements of an array, such as `first([(2, 3)])`.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a whole literal call");
   let tp = sig.ret_type_name;
@@ -50148,10 +50149,14 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
   let found = false;
   let out = st;
   for p in 0..c.args.len() {
-    if (sig.param_type_names[p] == tp) {
+    let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p]);
+    if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
         return (none, st, false);
+      }
+      if (elements) {
+        at = typeinfo.array_elem(at);
       }
       out = next;
       if (found) {
@@ -50165,6 +50170,15 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     }
   }
   return (whole, out, found);
+}
+
+// whole_literal_elements is true for an array literal whose elements are each
+// a composite literal, such as `[(2, 3)]`.
+function whole_literal_elements(e: ast.Expr): boolean {
+  let ast.ExprArray(a) = e else {
+    return false;
+  };
+  return a.elements.len() > 0 && a.elements.all(lit_whole_literal);
 }
 
 // lit_whole_arg is the marked type of argument p of c when it is a composite

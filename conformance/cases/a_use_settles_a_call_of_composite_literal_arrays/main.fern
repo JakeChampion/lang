@@ -1,0 +1,25 @@
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function idg2[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let a = idg2([(3, 1 as u8)], (4, 2 as u8));
+  let b: (i64, u8) = a;
+  print(b.0);
+  let c = idg2([(5, 1)], (4, 2 as u8));
+  let d: (i64, u8) = c;
+  print(d.1);
+  let e = first([(5000000000, 6), (7, 8)]);
+  print(e.0);
+  print(e.1);
+  let f = first([[3, 4]]);
+  let g: i64[] = f;
+  print(g[1]);
+  let h = first([(3.5, 4)]);
+  print(h.0);
+  return 0;
+}
