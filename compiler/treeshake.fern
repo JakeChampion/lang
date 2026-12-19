@@ -225,10 +225,26 @@ function ts_called_method(fa: ast.ExprFieldAccess, arity: i32, own acc: string[]
   let tag = ast.receiver_tag(fa.obj);
   let ft = util.base_type_name(tag);
   let m = ts_arity_root(fa.field, arity);
-  if (ts_named_tag(ft) && !tag.ends_with("[]")) {
+  if (parser.type_ends_arr(tag)) {
+    return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
+  }
+  if (ts_named_tag(ft)) {
     return acc.append(ts_qualified_root(ft, m)).append(ts_any_root(m));
   }
   return acc.append(m).append(ts_call_root(fa.field));
+}
+
+// The tag of every array receiver, whatever its element type.
+function ts_array_tag(): string {
+  return "[]";
+}
+
+// The tag that qualifies the roots of a method on `receiver`.
+function ts_recv_base(receiver: string): string {
+  if (parser.type_ends_arr(receiver)) {
+    return ts_array_tag();
+  }
+  return util.base_type_name(receiver);
 }
 
 // The root of a method `name` called with `arity` arguments.
@@ -327,7 +343,7 @@ function ts_recv_keys(fd: ast.FuncDecl): string[] {
   if (fd.receiver_type.len() == 0) {
     return [];
   }
-  let base = util.base_type_name(fd.receiver_type);
+  let base = ts_recv_base(fd.receiver_type);
   if (base.len() == 0) {
     return [];
   }
@@ -362,6 +378,10 @@ function ts_recv_keys(fd: ast.FuncDecl): string[] {
   keys = keys.append(ts_qualified_root(base, name));
   if (name != fd.name) {
     keys = keys.append(ts_qualified_root(base, fd.name));
+  }
+  // A receiver typed by a projection or an alias can hold an array.
+  if (util.has_str(fd.type_params, parser.array_method_var(fd.receiver_type))) {
+    keys = keys.append(ts_any_root(ts_arity_root(name, fd.params.len()))).append(ts_any_root(name));
   }
   return keys;
 }
@@ -526,8 +546,11 @@ function typed_method_name_of(fa: ast.ExprFieldAccess, arity: i32, lt: LocalType
         }
         return acc;
       }
+      if (parser.type_ends_arr(spelled)) {
+        return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
+      }
       let base = util.base_type_name(spelled);
-      if (ts_named_tag(base) && !spelled.ends_with("[]")) {
+      if (ts_named_tag(base)) {
         return acc.append(ts_qualified_root(base, m)).append(ts_any_root(m));
       }
     }
@@ -558,7 +581,7 @@ pub function ref_index(funcs: ast.FuncDecl[]): RefIndex {
   for fi in 0..funcs.len() {
     let fd = funcs[fi];
     if (fd.receiver_type.len() > 0) {
-      let keys = ts_kept_keys(fd).append(ts_qualified_root(util.base_type_name(fd.receiver_type), fd.name));
+      let keys = ts_kept_keys(fd).append(ts_qualified_root(ts_recv_base(fd.receiver_type), fd.name));
       if (fd.impl_trait.len() > 0) {
         keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), fd.name));
       }

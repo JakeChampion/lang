@@ -524,3 +524,63 @@ function main(): i32 { return f(U { n: 0 }); }
 		})
 	}
 }
+
+func TestSelfHostTreeshakeArrayMethodKeepsNoMapRuntimeX86_64(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	if len(runner) != 0 {
+		t.Skip("file-loading CLI test runs only natively (argv paths)")
+	}
+	dir := writeSelfHostAsmProject(t)
+	copySelfHostDriver(t, dir, "fern.fern")
+	driverBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
+	stdlib, err := filepath.Abs(filepath.Join("..", "..", "stdlib"))
+	if err != nil {
+		t.Fatalf("stdlib path: %v", err)
+	}
+
+	// core/map declares Map.filter, so an array filter must not keep it.
+	const src = `import "core/map";
+import "std/array";
+
+function words(): string[] {
+    return ["a", "b"];
+}
+
+function main(): i32 {
+    let xs: i32[] = [1, 2, 3];
+    let ys = xs.filter((x: i32): boolean => x > 1);
+    if (words().join("-") != "a-b") { return 2; }
+    return ys.len() - 2;
+}
+`
+	prog := filepath.Join(dir, "ts_array_filter_prog.fern")
+	if err := os.WriteFile(prog, []byte(src), 0o644); err != nil {
+		t.Fatalf("write program: %v", err)
+	}
+	asmPath := filepath.Join(dir, "ts_array_filter_prog.s")
+	if out, err := exec.Command(driverBin, "-target", "x86-64-linux", "-emit", "asm", "-o", asmPath, prog, stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("self-host compile failed: %v\n%s", err, out)
+	}
+	asmBytes, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatalf("read asm: %v", err)
+	}
+	asm := string(asmBytes)
+	for _, dead := range []string{"__fn_map_new_impl", "__fn___map_insert_impl", "__fn___map_drop_impl"} {
+		if strings.Contains(asm, "\n"+dead+":") {
+			t.Errorf("%s is emitted, but the program uses no map: an array method kept the map runtime", dead)
+		}
+	}
+	for _, called := range calledFns(asm) {
+		if !strings.Contains(asm, "\n"+called+":") {
+			t.Errorf("%s is NOT emitted, but the program calls it: the prune dropped an array method", called)
+		}
+	}
+
+	bin := buildBin(t, gcc, dir, "ts_array_filter_prog", asm)
+	run := exec.Command(bin)
+	_ = run.Run()
+	if code := run.ProcessState.ExitCode(); code != 0 {
+		t.Errorf("pruned program exited %d, want 0", code)
+	}
+}
