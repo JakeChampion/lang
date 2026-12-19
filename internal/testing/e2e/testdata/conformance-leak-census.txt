@@ -1111,6 +1111,7 @@ nested_payloadless_constructor                       0
 nested_struct_field_patterns                         0
 nested_value_expr_width                              0
 nested_workers_keep_private_heaps                    0
+none_beside_a_literal_leaves_the_type_argument_to_the_destination 0
 none_branch                                          0
 none_equal_none                                      0
 nul_byte_in_a_path_is_refused                        0

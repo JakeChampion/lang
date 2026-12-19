@@ -1,0 +1,4 @@
+main.fern:13:3: error[E003]: variable "a": expected u8[], got f64[]
+main.fern:14:3: error[E003]: variable "b": expected u8[], got f64[]
+main.fern:15:3: error[E003]: variable "c": expected u8[][], got f64[][]
+main.fern:16:3: error[E003]: variable "d": expected (u8, u8)[], got (u8, f64)[]

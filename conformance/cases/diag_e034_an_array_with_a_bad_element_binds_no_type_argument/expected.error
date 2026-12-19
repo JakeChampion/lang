@@ -1,0 +1,4 @@
+main.fern:13:20: error[E034]: array element: expected i32, got boolean
+main.fern:14:22: error[E034]: array element: expected f64, got boolean
+main.fern:15:24: error[E034]: array element: expected u8, got boolean
+main.fern:16:27: error[E034]: array element: expected Option[i32], got boolean

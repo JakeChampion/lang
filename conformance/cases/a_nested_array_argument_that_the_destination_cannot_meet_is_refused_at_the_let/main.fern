@@ -1,0 +1,19 @@
+// A destination asks for an integer element that an array literal argument
+// cannot take. The array joins its integer and float literals first, so the
+// call keeps the literal type, and the let has the error.
+function first[M](xs: M[]): M {
+  return xs[0];
+}
+
+function id[M](x: M): M {
+  return x;
+}
+
+function main(): i32 {
+  let a: u8[] = first([[1, 2.5]]);
+  let b: u8[] = id([1, 2.5]);
+  let c: u8[][] = first([[[1], [2.5]]]);
+  let d: (u8, u8)[] = first([[(1, 2.5), (3, 2)]]);
+  let e: u8[] = first([[1, 2]]);
+  return 0;
+}
