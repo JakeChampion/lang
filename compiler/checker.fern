@@ -51955,8 +51955,8 @@ function lit_ctor_of_reads(e: ast.Expr, s: Scope): boolean {
 }
 
 // lit_parts_of_reads is true for a tuple or an array literal that reads a
-// local, either as an element or in a nested such literal or constructor
-// call. Each other element is a literal or a constructor call that
+// local, either as an element or in a nested such literal, constructor
+// call or struct literal. Each other element is a literal or a constructor call that
 // lit_ctor_of_reads takes.
 function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
   let elements: ast.Expr[] = [];
@@ -51975,7 +51975,7 @@ function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
       reads = true;
     } else if (literal_only(el)) {
       continue;
-    } else if (lit_ctor_of_reads(el, s)) {
+    } else if (lit_ctor_of_reads(el, s) || lit_struct_of_typed_fields(el, s)) {
       reads = true;
     } else {
       return false;
@@ -58873,6 +58873,12 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
       let (tt, tst, found) = lit_composite_part(v, cur, out);
       if (found && !lit_free(tt)) {
         return (types.append(tt), tst, true);
+      }
+    }
+    if let ast.ExprStructLit(rsl) = v {
+      let (rt, rst, rparts) = lit_struct_part(rsl, cur, out);
+      if (rparts) {
+        return (types.append(rt), rst, true);
       }
     }
     if (typed_composite_literal(v, cur)) {

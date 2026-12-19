@@ -28,6 +28,9 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 	body := func(b string) string {
 		return "function sq(x: f64): f64 { return x * x; }\nfunction main(): i32 {\n" + b + "  return 0;\n}\n"
 	}
+	structs := func(b string) string {
+		return "struct Box[T] { v: T }\nstruct Two[T] { a: T, b: T }\nfunction main(): i32 {\n" + b + "  return 0;\n}\n"
+	}
 	cases := []struct{ name, src, want string }{
 		{"eq-int-literal-array-float-literal-array", compare("  let a = [1] == [1.5];\n"), "E041"},
 		{"eq-float-literal-array-int-literal-array", compare("  let a = [1.5] != [1];\n"), "E041"},
@@ -96,6 +99,15 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 		{"array-tuple-if-of-int-literal-local-settled-later", body("  let x = 1;\n  let a = if (true) { ([x], 1) } else { ([3], 1) }; let z: (u8[], i32) = a;\n"), ""},
 		{"nested-array-if-of-int-literal-local-settled-later", body("  let x = 1;\n  let a = if (true) { [[x]] } else { [[3]] }; let z: u8[][] = a;\n"), ""},
 		{"array-if-of-int-literal-local-settled-later-wide-literal", body("  let x = 1;\n  let a = if (true) { [x] } else { [300] }; let z: u8[] = a;\n"), "E047"},
+		{"struct-literal-if-of-int-literal-local-settled-later", structs("  let x = 1;\n  let a = if (true) { Box { v: x } } else { Box { v: 3 } }; let z: Box[u8] = a;\n"), ""},
+		{"struct-literal-if-of-int-literal-local-in-each-branch-settled-later", structs("  let x = 1;\n  let a = if (true) { Box { v: x } } else { Box { v: x } }; let z: Box[u8] = a;\n"), ""},
+		{"struct-literal-if-of-int-literal-local-in-the-second-branch-settled-later", structs("  let x = 1;\n  let a = if (true) { Box { v: 3 } } else { Box { v: x } }; let z: Box[u8] = a;\n"), ""},
+		{"struct-literal-match-of-int-literal-local-settled-later", structs("  let x = 1;\n  let a = match (1) { 1 => Box { v: x }, _ => Box { v: 3 } }; let z: Box[u8] = a;\n"), ""},
+		{"struct-literal-if-settles-int-literal-local-read-later", structs("  let x = 1;\n  let a = if (true) { Box { v: x } } else { Box { v: 3 } }; let w: u8 = x;\n"), ""},
+		{"tuple-of-struct-literal-if-of-int-literal-local-settled-later", structs("  let x = 1;\n  let a = if (true) { (Box { v: x }, 1) } else { (Box { v: 3 }, 1) }; let z: (Box[u8], i32) = a;\n"), ""},
+		{"two-field-struct-literal-if-of-int-literal-local-settled-later", structs("  let x = 1;\n  let a = if (true) { Two { a: x, b: 1 } } else { Two { a: 3, b: 4 } }; let z: Two[u8] = a;\n"), ""},
+		{"array-of-struct-literal-if-of-int-literal-local-settled-later", structs("  let x = 1;\n  let a = if (true) { [Box { v: x }] } else { [Box { v: 3 }] }; let z: Box[u8][] = a;\n"), ""},
+		{"struct-literal-if-of-int-literal-local-settled-later-wide-literal", structs("  let x = 1;\n  let a = if (true) { Box { v: x } } else { Box { v: 300 } }; let z: Box[u8] = a;\n"), "E047"},
 		{"int-literal-tuple-local-if-joins-float-literal", body("  let a = (1, 2);\n  let b = if (true) { a } else { (2.5, 3) };\n"), ""},
 		{"int-literal-enum-local-if-joins-float-literal", body("  let a = Some(1);\n  let b = if (true) { a } else { Some(2.5) };\n"), ""},
 		{"int-literal-local-beside-typed-float", body("  let y: f64 = 1.5;\n  let x = 1;\n  let b = [x, y];\n"), "E034"},
