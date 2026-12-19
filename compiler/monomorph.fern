@@ -1142,7 +1142,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
       let cv = mono_expr(f.cond, env, funcs, ins);
       let tb = mono_stmts(f.then_body, env, funcs, cv.rins, ret_ty);
       let eb = mono_stmts(f.else_body, env, funcs, tb.rins3, ret_ty);
-      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, col: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = mono_expr(w.cond, env, funcs, ins);
@@ -3087,7 +3087,7 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let cv = ms_expr(f.cond, env, gstructs, funcs, ins);
       let tb = ms_stmts(f.then_body, env, gstructs, funcs, cv.rins, ret_ty);
       let eb = ms_stmts(f.else_body, env, gstructs, funcs, tb.rins3, ret_ty);
-      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, col: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = ms_expr(w.cond, env, gstructs, funcs, ins);
@@ -4668,7 +4668,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: parser.E
       let cv = me_expr(f.cond, "", env, enums, structs, funcs, ins);
       let tb = me_stmts(f.then_body, env, ret_ty, enums, structs, funcs, cv.rins);
       let eb = me_stmts(f.else_body, env, ret_ty, enums, structs, funcs, tb.rins3);
-      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, col: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = me_expr(w.cond, "", env, enums, structs, funcs, ins);

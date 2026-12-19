@@ -6054,6 +6054,9 @@ type checker struct {
 	// settleNumeric settles as a branch, or nil. A part that the branches
 	// do not make a float is not a branch.
 	branchJoin ast.Type
+	// floatArms holds each part that settleArm settled as a branch of a
+	// float join. Its integer literal parts become floats.
+	floatArms map[ast.Expr]bool
 	// keptInts holds each value that reads an integer literal local and that
 	// a float place did not make a float. It does not join a float branch.
 	keptInts map[ast.Expr]bool
@@ -18436,8 +18439,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.Binary:
 		switch x.Op {
 		case "+", "-", "*", "/":
-			// A tree that reads an integer literal local stays an integer.
-			if !x.IsStringConcat && !c.readsIntLitLocal(x) {
+			// A tree that reads an integer literal local stays an integer,
+			// unless it is a branch of a float join.
+			if !x.IsStringConcat && (!c.readsIntLitLocal(x) || c.floatArms[x]) {
 				c.promoteIntLiterals(x.Left, t)
 				c.promoteIntLiterals(x.Right, t)
 			}
