@@ -21598,15 +21598,10 @@ function settles_at_dest(a: ast.ExprArray, dest: typeinfo.Type, s: Scope): boole
 }
 
 // element_at_dest is the type of the array element e at the element type
-// dest. An open value takes dest when it fits dest. So does a value that
-// binds no type argument, such as `None`.
+// dest. An open value takes dest when it fits dest.
 function element_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if (!open_value_type(e, s).1) {
-    let t = type_at(e, dest, s);
-    if (binds_nothing(e, s) && coercible(t, dest, s)) {
-      return dest;
-    }
-    return t;
+    return type_at(e, dest, s);
   }
   if (open_value_fits(e, dest, s)) {
     return dest;
