@@ -3950,7 +3950,16 @@ function with_slot(slots: i32[], slot: i32): i32[] {
   if (util.has_i32(slots, -1) || util.has_i32(slots, slot)) {
     return slots;
   }
-  return slots.append(slot);
+  let out: i32[] = [];
+  let placed = false;
+  for s in slots {
+    if (!placed && s > slot) {
+      out = out.append(slot);
+      placed = true;
+    }
+    out = out.append(s);
+  }
+  return if (placed) { out } else { out.append(slot) };
 }
 
 function same_rows(a: i32[][], b: i32[][]): boolean {
