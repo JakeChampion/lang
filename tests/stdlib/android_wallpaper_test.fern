@@ -218,6 +218,19 @@ function test_app_frames(): test.TestOutcome {
   return test.assert_eq(s.frames[0].to_string() + " " + s.frames[1].to_string() + " " + state_of(s.engines), "4 3 0 4096 1080x2400; draw");
 }
 
+function test_colour_words(): test.TestOutcome {
+  // The pixel word of red 0x11, green 0x22 and blue 0x33, the same colour
+  // with the alpha 0x80, and no colour.
+  let got = wallpaper.argb(-13426159).to_string() + " " + wallpaper.argb(-2144132591).to_string() + " " + wallpaper.argb(0).to_string();
+  return test.assert_eq(got, "-15654349 -2146360781 0");
+}
+
+function test_hints(): test.TestOutcome {
+  let c = wallpaper.Colors { primary: 0, secondary: None, tertiary: None, dark_text: false, dark_theme: false };
+  let got = wallpaper.hints(c).to_string() + " " + wallpaper.hints(wallpaper.Colors { ...c, dark_text: true }).to_string() + " " + wallpaper.hints(wallpaper.Colors { ...c, dark_theme: true }).to_string() + " " + wallpaper.hints(wallpaper.Colors { ...c, dark_text: true, dark_theme: true }).to_string();
+  return test.assert_eq(got, "0 1 2 3");
+}
+
 function main(): i32 {
   let suite = test.new("Android live wallpapers");
   suite = suite.it("an event goes through the loop with all that it has", test_round_trip);
@@ -229,5 +242,7 @@ function main(): i32 {
   suite = suite.it("a touch does not change the engines", test_touch_keeps_state);
   suite = suite.it("a slot is free again after its engine is gone", test_slot_again);
   suite = suite.it("an app draws only the engines that are drawable", test_app_frames);
+  suite = suite.it("a pixel word becomes a colour of android.graphics.Color", test_colour_words);
+  suite = suite.it("the hints tell of dark text and of a dark theme", test_hints);
   return suite.finish();
 }

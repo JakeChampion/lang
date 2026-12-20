@@ -16,6 +16,8 @@ pub const CONTEXT_AUDIO_SERVICE: string = "audio";
 
 pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
 
+pub const CONTEXT_POWER_SERVICE: string = "power";
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize }
 
@@ -575,6 +577,42 @@ pub function (c: AudioManagerClass) set_stream_volume(e: usize, self: AudioManag
   return Ok(());
 }
 
+// A android.os.PowerManager.
+pub struct PowerManager { ref: usize }
+
+pub function (x: PowerManager) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: PowerManager) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.os.PowerManager and the IDs of its members.
+pub struct PowerManagerClass { class: usize, id_is_power_save_mode: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function power_manager_class(e: usize): Result[PowerManagerClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/PowerManager")?;
+  let id_is_power_save_mode = jni.checked_id(e, class, jni.get_method_id(e, class, "isPowerSaveMode", "()Z"))?;
+  return Ok(PowerManagerClass { class: class, id_is_power_save_mode: id_is_power_save_mode });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PowerManagerClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.PowerManager.isPowerSaveMode()Z
+pub function (c: PowerManagerClass) is_power_save_mode(e: usize, self: PowerManager): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_power_save_mode, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
 // A java.util.TimeZone.
 pub struct TimeZone { ref: usize }
 
@@ -669,21 +707,37 @@ pub function (x: Configuration) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub const CONFIGURATION_UI_MODE_NIGHT_MASK: i32 = 48;
+
+pub const CONFIGURATION_UI_MODE_NIGHT_YES: i32 = 32;
+
 // The class android.content.res.Configuration and the IDs of its members.
-pub struct ConfigurationClass { class: usize, id_get_locales: usize, id_font_scale: usize }
+pub struct ConfigurationClass { class: usize, id_get_layout_direction: usize, id_get_locales: usize, id_density_dpi: usize, id_font_scale: usize, id_ui_mode: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function configuration_class(e: usize): Result[ConfigurationClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/res/Configuration")?;
+  let id_get_layout_direction = jni.checked_id(e, class, jni.get_method_id(e, class, "getLayoutDirection", "()I"))?;
   let id_get_locales = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocales", "()Landroid/os/LocaleList;"))?;
+  let id_density_dpi = jni.checked_id(e, class, jni.get_field_id(e, class, "densityDpi", "I"))?;
   let id_font_scale = jni.checked_id(e, class, jni.get_field_id(e, class, "fontScale", "F"))?;
-  return Ok(ConfigurationClass { class: class, id_get_locales: id_get_locales, id_font_scale: id_font_scale });
+  let id_ui_mode = jni.checked_id(e, class, jni.get_field_id(e, class, "uiMode", "I"))?;
+  return Ok(ConfigurationClass { class: class, id_get_layout_direction: id_get_layout_direction, id_get_locales: id_get_locales, id_density_dpi: id_density_dpi, id_font_scale: id_font_scale, id_ui_mode: id_ui_mode });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ConfigurationClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.content.res.Configuration.getLayoutDirection()I
+pub function (c: ConfigurationClass) get_layout_direction(e: usize, self: Configuration): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_layout_direction, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i32);
 }
 
 // android.content.res.Configuration.getLocales()Landroid/os/LocaleList;
@@ -695,6 +749,18 @@ pub function (c: ConfigurationClass) get_locales(e: usize, self: Configuration):
   return Ok(LocaleList { ref: got });
 }
 
+// android.content.res.Configuration.densityDpi
+pub function (c: ConfigurationClass) density_dpi(e: usize, self: Configuration): Result[i32, jni.JavaError] {
+  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_density_dpi, 0 as usize);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+pub function (c: ConfigurationClass) set_density_dpi(e: usize, self: Configuration, value: i32): Result[void, jni.JavaError] {
+  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_density_dpi, value as usize);
+  return jni.check(e);
+}
+
 // android.content.res.Configuration.fontScale
 pub function (c: ConfigurationClass) font_scale(e: usize, self: Configuration): Result[f32, jni.JavaError] {
   let got = jni.invoke_f32(e, jni.GET_FIELD + 7, self.ref, c.id_font_scale, 0 as usize);
@@ -704,6 +770,18 @@ pub function (c: ConfigurationClass) font_scale(e: usize, self: Configuration): 
 
 pub function (c: ConfigurationClass) set_font_scale(e: usize, self: Configuration, value: f32): Result[void, jni.JavaError] {
   jni.set_float_field(e, self.ref, c.id_font_scale, value);
+  return jni.check(e);
+}
+
+// android.content.res.Configuration.uiMode
+pub function (c: ConfigurationClass) ui_mode(e: usize, self: Configuration): Result[i32, jni.JavaError] {
+  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_ui_mode, 0 as usize);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+pub function (c: ConfigurationClass) set_ui_mode(e: usize, self: Configuration, value: i32): Result[void, jni.JavaError] {
+  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_ui_mode, value as usize);
   return jni.check(e);
 }
 
@@ -824,6 +902,8 @@ pub function (x: View) is_null(): boolean {
 pub function (x: View) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
+
+pub const VIEW_LAYOUT_DIRECTION_RTL: i32 = 1;
 
 // The class android.view.View and the IDs of its members.
 pub struct ViewClass { class: usize, id_new: usize, id_clear_focus: usize, id_get_height: usize, id_get_location_in_window: usize, id_get_location_on_screen: usize, id_get_parent: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_on_initialize_accessibility_node_info: usize, id_perform_accessibility_action: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_send_accessibility_event: usize, id_set_accessibility_delegate: usize, id_set_important_for_accessibility: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
@@ -2691,7 +2771,7 @@ pub function (c: RectClass) offset(e: usize, self: Rect, a0: i32, a1: i32): Resu
 }
 
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
+pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, power_manager: PowerManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -2725,6 +2805,8 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   made = made.append(settings_system.class);
   let audio_manager = deleted_on_error(e, audio_manager_class(e), made)?;
   made = made.append(audio_manager.class);
+  let power_manager = deleted_on_error(e, power_manager_class(e), made)?;
+  made = made.append(power_manager.class);
   let time_zone = deleted_on_error(e, time_zone_class(e), made)?;
   made = made.append(time_zone.class);
   let resources = deleted_on_error(e, resources_class(e), made)?;
@@ -2800,7 +2882,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let accessibility_node_info = deleted_on_error(e, accessibility_node_info_class(e), made)?;
   made = made.append(accessibility_node_info.class);
   let rect = deleted_on_error(e, rect_class(e), made)?;
-  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle, accessibility_event: accessibility_event, accessibility_record: accessibility_record, view_parent: view_parent, list: list, accessibility_node_info: accessibility_node_info, rect: rect });
+  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, power_manager: power_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle, accessibility_event: accessibility_event, accessibility_record: accessibility_record, view_parent: view_parent, list: list, accessibility_node_info: accessibility_node_info, rect: rect });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -2813,6 +2895,7 @@ pub function (c: Classes) release(e: usize): void {
   c.key_character_map.release(e);
   c.settings_system.release(e);
   c.audio_manager.release(e);
+  c.power_manager.release(e);
   c.time_zone.release(e);
   c.resources.release(e);
   c.configuration.release(e);

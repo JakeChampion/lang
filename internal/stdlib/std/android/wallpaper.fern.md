@@ -9,7 +9,7 @@ The app declares two @jni classes. The first one extends `android.service.wallpa
 The second class extends `android.service.wallpaper.WallpaperService$Engine`, which is an inner class. So its head gives the outer service to the constructor:
 
 ```
-dev.example.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine
+dev.example.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback
 ```
 
 Each native method of the engine class calls the function of this module for it:
@@ -24,6 +24,8 @@ Each native method of the engine class calls the function of this module for it:
 | `void onOffsetsChanged(float, float, float, float, int, int)` | `offsets` |
 | `void onTouchEvent(android.view.MotionEvent)` | `touched` |
 | `void onDestroy()` | `engine_destroyed` |
+| `android.app.WallpaperColors onComputeColors()` | `colors` |
+| `boolean handleMessage(android.os.Message)` | `message` |
 
 Android binds the service while no activity of the app runs. So `engine` starts the loop of the app with no activity, or holds the live loop. The process has one loop, and each engine sends its events to that loop. `service_destroyed` lets the loop go.
 
@@ -35,13 +37,19 @@ An engine gets the touches of the home screen only after `touchable` asks for th
 
 `Engines` keeps what the events tell about each engine: whether it is a preview, whether it is visible, its window, its size and its offsets. `after` gives the engines after an event. `drawable` gives the engines that the app draws now: each one that is visible and has a window. An app stops its frames while no engine is drawable.
 
+`set_colors` gives the main colours of an engine to the system, which makes the colours of its theme from them. The app calls it on the loop thread, and again each time the colours change. The loop thread makes the `WallpaperColors` object and sends it to the main thread with `std/android/handler`. There `message` keeps the object for the engine and calls `notifyColorsChanged`, and `colors` gives the object to each `onComputeColors`.
+
+`colors` does not ask the loop. Android calls `onComputeColors` in `notifyColorsChanged`, on the thread of that call, and at other times of its own. A call that waits for the loop cannot be safe on each of them. An engine class that does not implement `android.os.Handler$Callback` has no colours. `WallpaperColors` needs API level 27.
+
 `posted` makes the event of the loop that carries an event of this module. A host test gives such an event to the step of the app, for example with `step_at` of `std/android/testkit`, and then frees it with `release`.
 
 ## Contracts
 
-`engine`, `service_destroyed` and the functions of the table above run on the main thread, in the native methods of the app. Each of them waits until the step of the loop returns. Call `event` in that step: the event of the loop carries memory that is valid only until the step returns.
+`engine`, `service_destroyed` and the functions of the table above run on the main thread, in the native methods of the app. Each of them but `colors` and `message` waits until the step of the loop returns. Call `event` in that step: the event of the loop carries memory that is valid only until the step returns.
 
 The window of an engine is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
+
+Call `set_colors` on the loop thread, in a step, for an engine that the loop got `Created` for. Do not call it for an engine after the step of its `Destroyed` event returns.
 
 An event from `posted` holds memory until `release` frees it. Call `release` one time for each such event, after the step that gets it returns.
 
@@ -57,7 +65,11 @@ The kinds 46 to 53 of `Posted` events belong to this module.
 
 <<engines>>
 
+<<colours>>
+
 <<the service>>
+
+<<the colours of an engine>>
 ```
 
 ### `module introduction`
@@ -66,6 +78,7 @@ The kinds 46 to 53 of `Posted` events belong to this module.
 <<module introduction>>=
 // This module gives the engines of a live wallpaper to the loop of the app.
 import "std/android";
+import "std/android/handler";
 import "std/ffi";
 import "std/jni";
 ```
@@ -353,9 +366,40 @@ pub function (es: Engines) drawable(): View[] {
 }
 ```
 
+### `colours`
+
+```fern
+<<colours>>=
+// The main colours of a wallpaper. Each one is a pixel word, as `rgb` of
+// `std/android/draw` makes it. `dark_text` tells that dark text is clear on
+// the wallpaper, and `dark_theme` tells that the wallpaper is dark. Android
+// gets those two from API level 31.
+pub struct Colors { primary: i32, secondary: Option[i32], tertiary: Option[i32], dark_text: boolean, dark_theme: boolean }
+
+// WallpaperColors.HINT_SUPPORTS_DARK_TEXT and HINT_SUPPORTS_DARK_THEME.
+const HINT_DARK_TEXT: i32 = 1;
+
+const HINT_DARK_THEME: i32 = 2;
+
+// The colour of android.graphics.Color for the pixel word `color`: its
+// red part and its blue part change places.
+pub function argb(color: i32): i32 {
+  return color & -16711936 | (color & 255) << 16 | color >> 16 & 255;
+}
+
+// The colour hints of WallpaperColors for `c`.
+pub function hints(c: Colors): i32 {
+  let dark_text = if (c.dark_text) { HINT_DARK_TEXT } else { 0 };
+  let dark_theme = if (c.dark_theme) { HINT_DARK_THEME } else { 0 };
+  return dark_text | dark_theme;
+}
+```
+
 ### `the service`
 
-The static field `fern` of the engine class holds the table of the engines. Each of its 8 slots has a global reference to the engine, or 0, and the window of the engine, or 0. Only the main thread reads and writes the table.
+The static field `fern` of the engine class holds the table of the engines. Each of its 8 slots has four words. The first two are a global reference to the engine and the window of the engine. The last two are global references to the `Handler` of the engine and to its `WallpaperColors`. Each word is 0 when the engine has none.
+
+Only the main thread writes the table. The loop thread reads the `Handler` of an engine in `set_colors`.
 
 `ANativeWindow_fromSurface` gives a window that the caller holds. `surface_destroyed` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
 
@@ -368,6 +412,8 @@ function c_window_from_surface(env: usize, surface: usize): usize;
 function c_window_release(window: usize): void;
 
 const SLOTS: i32 = 8;
+
+const SLOT_SIZE: i32 = 32;
 
 const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 
@@ -383,8 +429,8 @@ function table_of(e: usize, class: usize, make: boolean): usize {
     return table;
   }
   unsafe {
-    table = __alloc(SLOTS * 16);
-    for k in 0..SLOTS * 2 {
+    table = __alloc(SLOTS * SLOT_SIZE);
+    for k in 0..SLOTS * 4 {
       __store_i64(table + (k * 8) as usize, 0i64);
     }
   }
@@ -394,20 +440,44 @@ function table_of(e: usize, class: usize, make: boolean): usize {
 
 function ref_at(table: usize, slot: i32): usize {
   unsafe {
-    return __load_ptr(table + (slot * 16) as usize);
+    return __load_ptr(table + (slot * SLOT_SIZE) as usize);
   }
 }
 
 function window_at(table: usize, slot: i32): usize {
   unsafe {
-    return __load_ptr(table + (slot * 16 + 8) as usize);
+    return __load_ptr(table + (slot * SLOT_SIZE + 8) as usize);
+  }
+}
+
+function handler_at(table: usize, slot: i32): usize {
+  unsafe {
+    return __load_ptr(table + (slot * SLOT_SIZE + 16) as usize);
+  }
+}
+
+function colors_at(table: usize, slot: i32): usize {
+  unsafe {
+    return __load_ptr(table + (slot * SLOT_SIZE + 24) as usize);
+  }
+}
+
+function set_handler(table: usize, slot: i32, ref: usize): void {
+  unsafe {
+    __store_i64(table + (slot * SLOT_SIZE + 16) as usize, ref as i64);
+  }
+}
+
+function set_colors_at(table: usize, slot: i32, ref: usize): void {
+  unsafe {
+    __store_i64(table + (slot * SLOT_SIZE + 24) as usize, ref as i64);
   }
 }
 
 function set_slot(table: usize, slot: i32, ref: usize, window: usize): void {
   unsafe {
-    __store_i64(table + (slot * 16) as usize, ref as i64);
-    __store_i64(table + (slot * 16 + 8) as usize, window as i64);
+    __store_i64(table + (slot * SLOT_SIZE) as usize, ref as i64);
+    __store_i64(table + (slot * SLOT_SIZE + 8) as usize, window as i64);
   }
 }
 
@@ -439,6 +509,25 @@ function send(e: usize, ev: Event): boolean {
   return sent;
 }
 
+// A global reference to a Handler on the main Looper that gives each
+// message to `engine`, or 0 when the engine class does not implement
+// android.os.Handler$Callback.
+function handler_of(e: usize, engine: usize): usize {
+  let callbacks = jni.find_class(e, "android/os/Handler$Callback");
+  if (jni.check(e).is_err() || callbacks == 0 as usize) {
+    return 0 as usize;
+  }
+  let takes = jni.is_instance_of(e, engine, callbacks) != 0;
+  let dropped: usize = jni.delete_local_ref(e, callbacks);
+  if (!takes) {
+    return 0 as usize;
+  }
+  return match (handler.new(e, engine)) {
+    Ok(h) => h.ref,
+    Err(_) => 0 as usize,
+  };
+}
+
 // The onCreateEngine of the service: a new engine of the @jni class
 // `class_name`, such as "dev.example.Engine". `thread_main` is the entry of
 // the loop of the app, as `launch.start` takes it. It gives the engine, or
@@ -462,6 +551,7 @@ pub function engine(e: usize, service: usize, class_name: string, thread_main: u
     for slot in 0..SLOTS {
       if (ref_at(table, slot) == 0 as usize) {
         set_slot(table, slot, jni.new_global_ref(e, made), 0 as usize);
+        set_handler(table, slot, handler_of(e, made));
         return made;
       }
     }
@@ -614,6 +704,9 @@ pub function engine_destroyed(e: usize, engine: usize): void {
   let sent = send(e, Destroyed(Engine { slot: slot }));
   let dropped: usize = jni.delete_global_ref(e, ref_at(table, slot));
   set_slot(table, slot, 0 as usize, 0 as usize);
+  handler.Handler { ref: handler_at(table, slot) }.close(e);
+  set_handler(table, slot, 0 as usize);
+  keep_colors(e, table, slot, 0 as usize);
 }
 
 // The onDestroy of the service. It calls the onDestroy of WallpaperService,
@@ -626,5 +719,143 @@ pub function service_destroyed(e: usize, service: usize): void {
     let dropped: usize = jni.delete_local_ref(e, class);
   }
   android.hold_loop(e, android.HOLDER_WALLPAPER, false);
+}
+```
+
+### `the colours of an engine`
+
+```fern
+<<the colours of an engine>>=
+// The command of `set_colors`: its object is the new WallpaperColors.
+const COLORS: i32 = 1;
+
+const COLOR_OF: string = "(I)Landroid/graphics/Color;";
+
+const COLORS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;)V";
+
+const COLORS_HINTS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;I)V";
+
+// The android.graphics.Color of the pixel word `color`, or 0 for None.
+function java_color(e: usize, class: usize, value_of: usize, color: Option[i32]): usize {
+  let Some(word) = color else {
+    return 0 as usize;
+  };
+  let args: usize = jni.jvalues([argb(word) as usize]);
+  let made: usize = jni.call_static_object_method_a(e, class, value_of, args);
+  jni.free_buffer(args);
+  return made;
+}
+
+// The first API level whose WallpaperColors has a public constructor that
+// takes the hints.
+const HINTS_SDK: i32 = 31;
+
+// A new android.app.WallpaperColors of `c`, or 0 when the device has no
+// such class. `hinted` tells that the constructor takes the hints.
+function java_colors(e: usize, c: Colors, hinted: boolean): usize {
+  let class = jni.find_class(e, "android/app/WallpaperColors");
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return 0 as usize;
+  }
+  let color = jni.find_class(e, "android/graphics/Color");
+  if (jni.check(e).is_err() || color == 0 as usize) {
+    return 0 as usize;
+  }
+  let value_of = jni.get_static_method_id(e, color, "valueOf", COLOR_OF);
+  let ctor = jni.get_method_id(e, class, "<init>", if (hinted) { COLORS_HINTS_CTOR } else { COLORS_CTOR });
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  let primary = java_color(e, color, value_of, Some(c.primary));
+  let secondary = java_color(e, color, value_of, c.secondary);
+  let tertiary = java_color(e, color, value_of, c.tertiary);
+  if (jni.check(e).is_err() || primary == 0 as usize) {
+    return 0 as usize;
+  }
+  let args: usize = jni.jvalues([primary, secondary, tertiary, hints(c) as usize]);
+  let made: usize = jni.new_object_a(e, class, ctor, args);
+  jni.free_buffer(args);
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  return made;
+}
+
+// Gives the main colours `c` of the engine `en` to the system, which reads
+// them again now. `class_name` is the engine class, as `engine` takes it.
+// It is false when the colours did not go: the device is below API level
+// 27, or the engine class does not implement android.os.Handler$Callback,
+// or the engine is gone. A device below API level 31 gets the colours with
+// no hints. Call it on the loop thread.
+pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): boolean {
+  if (en.slot < 0 || en.slot >= SLOTS) {
+    return false;
+  }
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 16)) {
+    return false;
+  }
+  let sent = colors_sent(e, android.activity_object(ctx), class_name, en.slot, c, android.sdk_version(ctx) >= HINTS_SDK);
+  let popped: usize = jni.pop_local_frame(e, 0 as usize);
+  return sent;
+}
+
+// Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
+// the engine class `class_name`.
+function colors_sent(e: usize, context: usize, class_name: string, slot: i32, c: Colors, hinted: boolean): boolean {
+  let class: usize = jni.load_class(e, context, class_name);
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return false;
+  }
+  let table = table_of(e, class, false);
+  if (table == 0 as usize) {
+    return false;
+  }
+  let h = handler.Handler { ref: handler_at(table, slot) };
+  if (!h.live()) {
+    return false;
+  }
+  let made = java_colors(e, c, hinted);
+  return made != 0 as usize && h.send(e, COLORS, 0, made);
+}
+
+// Keeps a global reference to the WallpaperColors `colors` for the slot,
+// and lets the one before it go. `colors` is 0 for none.
+function keep_colors(e: usize, table: usize, slot: i32, colors: usize): void {
+  let old = colors_at(table, slot);
+  let kept = if (colors == 0 as usize) { colors } else { jni.new_global_ref(e, colors) };
+  set_colors_at(table, slot, kept);
+  if (old != 0 as usize) {
+    let dropped: usize = jni.delete_global_ref(e, old);
+  }
+}
+
+// The handleMessage of the engine, on the main thread: it keeps the new
+// colours of `set_colors`, and tells Android to read them. It gives 1, as
+// the message needs no other handler.
+pub function message(e: usize, engine: usize, msg: usize): u8 {
+  let (table, slot) = place(e, engine);
+  if (slot < 0) {
+    return 1u8;
+  }
+  let Ok(m) = handler.command(e, msg) else {
+    return 1u8;
+  };
+  if (m.what == COLORS && m.obj != 0 as usize) {
+    keep_colors(e, table, slot, m.obj);
+    let told = jni.call_void(e, engine, "notifyColorsChanged", "()V", []);
+  }
+  let dropped: usize = jni.delete_local_ref(e, m.obj);
+  return 1u8;
+}
+
+// The onComputeColors of the engine: the colours that `set_colors` gave
+// last, or 0, which is null, when the app gave none.
+pub function colors(e: usize, engine: usize): usize {
+  let (table, slot) = place(e, engine);
+  if (slot < 0 || colors_at(table, slot) == 0 as usize) {
+    return 0 as usize;
+  }
+  return jni.new_local_ref(e, colors_at(table, slot));
 }
 ```
