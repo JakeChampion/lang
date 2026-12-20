@@ -61119,15 +61119,17 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
     let (call_ids, called) = lit_struct_call_ids(sl, sig, sig.type_params[ti], s, out);
     out = called;
     let call_ints: i32[] = [];
+    let call_local = false;
     for id in call_ids {
       if (lit_float_group(out, [id])) {
         floats = true;
         float_reads = float_reads.append(id);
       } else {
         call_ints = call_ints.append(id);
+        call_local = call_local || lit_local_beside_typed_float(out, lit_find(out, id));
       }
     }
-    if (call_ints.len() > 0 && floats && !lits) {
+    if (call_ints.len() > 0 && floats && !lits && !call_local) {
       out = lit_open_as_float(out, call_ints);
       float_reads = float_reads.concat(call_ints);
     } else if (call_ints.len() > 0) {
