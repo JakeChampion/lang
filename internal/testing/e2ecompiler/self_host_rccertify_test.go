@@ -897,6 +897,24 @@ function pick(name: string): Case {
         let b = block(0, [], [call(0, "primary", []), inst(59, 1, [], 1, "call_word"), call(2, "__fern_rc_dec", [0]), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b]), modes: [], returns_unit: false };
     }
+    if (name == "scalar-lane-word-freed") {
+        // A word of a result that holds no unit is a raw word, as a scalar
+        // result is.
+        let b = block(0, [], [call(0, "primary", []), inst(59, 1, [], 1, "call_word"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), call(4, "__fern_rc_dec", [0]), const_int(5, 0)], ret(5));
+        return Case { f: func(0, 6, [b]), modes: [], returns_unit: false };
+    }
+    if (name == "pair-word-with-no-unit-freed") {
+        let b = block(0, [], [call(0, "take", []), inst(59, 1, [], 0, "call_word"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
+        return Case { f: func(0, 5, [b]), modes: [], returns_unit: false };
+    }
+    if (name == "area-word-with-no-unit-freed") {
+        let b = block(0, [], [param(0), inst(59, 1, [0], 0, "area_get"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
+        return Case { f: func(1, 5, [b]), modes: [rccertify.value_mode()], returns_unit: false };
+    }
+    if (name == "op-result-with-no-unit-freed") {
+        let b = block(0, [], [inst(59, 0, [], 0, "now"), const_int(1, 8), inst(59, 2, [0, 1], 0, "free"), const_int(3, 0)], ret(3));
+        return Case { f: func(0, 4, [b]), modes: [], returns_unit: false };
+    }
     if (name == "mixed-lanes-primary-tag") {
         let b = block(0, [], [call(0, "mixed", []), inst(59, 1, [], 1, "call_word"), inst(59, 2, [], 0, "call_word"), call(3, "__fern_rc_dec", [2]), const_int(4, 0)], ret(4));
         return Case { f: func(0, 5, [b]), modes: [], returns_unit: false };
@@ -1096,6 +1114,10 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 	}{
 		{"scalar-lanes-call-primary-leaked", []string{"leaked at return of v0"}, 0},
 		{"scalar-lanes-call-primary-released", nil, 0},
+		{"scalar-lane-word-freed", nil, 0},
+		{"pair-word-with-no-unit-freed", nil, 0},
+		{"area-word-with-no-unit-freed", nil, 0},
+		{"op-result-with-no-unit-freed", []string{"spent a word nothing counts of v0"}, 0},
 		{"mixed-lanes-primary-tag", nil, 0},
 		{"scalar-lanes-return-owned-primary", nil, 0},
 		{"scalar-lanes-leaked-primary", []string{"leaked at return of v0"}, 0},
