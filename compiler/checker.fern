@@ -17185,11 +17185,11 @@ function tuple_binder_diags(kinds: i32[], binds: string[], pats: ast.Pattern[], 
   return out;
 }
 
-function match_stmt_own_lambdas(st: ast.Stmt, structs: StructTable, unions: UnionTable): util.Diag[] {
+function match_stmt_own_lambdas(st: ast.Stmt, structs: StructTable, unions: UnionTable, consts: string[]): util.Diag[] {
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
-        return util.append_diags(acc, match_diags(lm.body, structs, unions));
+        return util.append_diags(acc, match_diags(lm.body, structs, unions, consts));
       },
       _ => {
         return acc;
@@ -17261,6 +17261,9 @@ function scalar_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sco
       let name = scalar_binding_name(pv, t, s);
       if (name.len() > 0 && !arm.has_guard && i < arms.len() - 1) {
         out = out.append(dg_at("E026", "binding arm `" + name + "` matches every value and must be last in the match", arm.line, arm.col));
+      }
+      if (!pv.scalar_binding) {
+        out = util.append_diags(out, const_shaped_binder_diags([name], s.const_names(), arm.line, arm.col));
       }
     }
   }
@@ -17357,7 +17360,101 @@ function is_variant_pattern(pv: ast.PatVariant, structs: StructTable): boolean {
   return !pv.bare_name || structs.index.has(pv.type_name) || variant_owner_count(pv.type_name, structs) > 0 || parser.builtin_enum_of(pv.type_name).len() > 0;
 }
 
-function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable): util.Diag[] {
+// The names of the consts in scope.
+function (s: Scope) const_names(): string[] {
+  let out: string[] = [];
+  for sig in s.sigs.sigs {
+    if (sig.is_const && sig.receiver.len() == 0) {
+      out = out.append(sig.name);
+    }
+  }
+  return out;
+}
+
+// const_shaped is true for a name with the form of a constant name: two or
+// more characters, each an upper-case letter, a digit or `_`, with a letter first.
+function const_shaped(name: string): boolean {
+  if (name.len() < 2 || name[0] < b'A' || name[0] > b'Z') {
+    return false;
+  }
+  for i in 1..name.len() {
+    let c = name[i];
+    if (!(c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A const name in a pattern is a literal after the parse. A name with the
+// form of a constant name that still binds names no const of its file.
+function const_shaped_binder_diags(names: string[], consts: string[], line: i32, col: i32): util.Diag[] {
+  let out: util.Diag[] = [];
+  for name in names {
+    if (const_shaped(name)) {
+      let near = util.suggest(name, consts);
+      let hint = if (near.len() > 0) { " — did you mean `" + near + "`?" } else { "" };
+      out = out.append(dg_at("E110", "pattern binds the new name `" + name + "` and matches every value: no const `" + name + "` is declared in this file" + hint, line, col));
+    }
+  }
+  return out;
+}
+
+// plain_binders appends each name that a part of p binds with no sub-pattern.
+// The name before an `@` is not such a name.
+function plain_binders(p: ast.Pattern, own acc: string[]): string[] {
+  if let ast.PatVariant(pv) = p {
+    if (pv.scalar_binding) {
+      acc = acc.append(pv.type_name);
+    }
+    if (pv.binding.len() > 0) {
+      acc = acc.append(pv.binding);
+    }
+    for eb in pv.extra_bindings {
+      if (eb.len() > 0) {
+        acc = acc.append(eb);
+      }
+    }
+    for tb in pv.tup_binds {
+      if (tb.len() > 0) {
+        acc = acc.append(tb);
+      }
+    }
+    for sub in pv.nested {
+      acc = plain_binders(sub, acc);
+    }
+    for tp in pv.tup_pats {
+      acc = plain_binders(tp, acc);
+    }
+  }
+  return acc;
+}
+
+function sugar_const_binder_diags(sg: ast.MatchSugar, consts: string[]): util.Diag[] {
+  let out: util.Diag[] = [];
+  for a in sg.tup {
+    let names = a.binds;
+    for pat in a.elem_pats {
+      names = plain_binders(pat, names);
+    }
+    out = util.append_diags(out, const_shaped_binder_diags(names, consts, a.line, a.col));
+  }
+  for a in sg.strct {
+    let names = a.binds;
+    for pat in a.field_pats {
+      names = plain_binders(pat, names);
+    }
+    out = util.append_diags(out, const_shaped_binder_diags(names, consts, a.line, a.col));
+  }
+  for a in sg.arms {
+    out = util.append_diags(out, const_shaped_binder_diags(plain_binders(a.pattern, []), consts, a.line, a.col));
+  }
+  return out;
+}
+
+// match_diags are the diagnostics of the patterns of each `match` in stmts.
+// consts holds the names of the consts of the module.
+function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable, consts: string[]): util.Diag[] {
   let out: util.Diag[] = [];
   for stmt in stmts {
     match (stmt) {
@@ -17388,26 +17485,28 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
               }
             }
           }
-          out = util.append_diags(out, match_diags(m.arms[a].body, structs, unions));
+          out = util.append_diags(out, const_shaped_binder_diags(plain_binders(m.arms[a].pattern, []), consts, m.arms[a].line, m.arms[a].col));
+          out = util.append_diags(out, match_diags(m.arms[a].body, structs, unions, consts));
         }
       },
       ast.StmtIf(f) => {
-        out = util.append_diags(out, match_diags(f.then_body, structs, unions));
-        out = util.append_diags(out, match_diags(f.else_body, structs, unions));
+        out = util.append_diags(out, sugar_const_binder_diags(f.sugar, consts));
+        out = util.append_diags(out, match_diags(f.then_body, structs, unions, consts));
+        out = util.append_diags(out, match_diags(f.else_body, structs, unions, consts));
       },
       ast.StmtWhile(w) => {
-        out = util.append_diags(out, match_diags(w.body, structs, unions));
+        out = util.append_diags(out, match_diags(w.body, structs, unions, consts));
       },
       ast.StmtFor(fr) => {
-        out = util.append_diags(out, match_diags(fr.body, structs, unions));
+        out = util.append_diags(out, match_diags(fr.body, structs, unions, consts));
       },
       ast.StmtDefer(d) => {
         let one: ast.Stmt[] = [d.action];
-        out = util.append_diags(out, match_diags(one, structs, unions));
+        out = util.append_diags(out, match_diags(one, structs, unions, consts));
       },
       _ => {}
     }
-    out = util.append_diags(out, match_stmt_own_lambdas(stmt, structs, unions));
+    out = util.append_diags(out, match_stmt_own_lambdas(stmt, structs, unions, consts));
   }
   return out;
 }
@@ -46411,6 +46510,12 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     }
   }
   let const_inits = const_init(mod);
+  let const_names: string[] = [];
+  for fd in mod.funcs {
+    if (fd.is_const && fd.receiver_type.len() == 0) {
+      const_names = const_names.append(fd.name);
+    }
+  }
   let annots = module_annots(mod, focus);
   let e064_extra: string[] = [];
   let e064_traits: string[] = [];
@@ -46483,7 +46588,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     function_diags = util.append_diags(function_diags, stmts_assign_diags(dbody, dsc, unions));
     function_diags = util.append_diags(function_diags, loop_diags(dbody, false, []));
     function_diags = util.append_diags(function_diags, dupvar_diags(dbody));
-    function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut));
+    function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut, const_names));
     let pdi = 0;
     while (pdi < mod.funcs[i].params.len()) {
       if (mod.funcs[i].params[pdi].has_default) {

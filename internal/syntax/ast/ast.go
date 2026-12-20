@@ -1894,6 +1894,31 @@ func (a *MatchArm) Binders() []string {
 	return appendNonEmpty(armBinders(a.Bindings, a.AtBinding, a.TupleElems, a.Payloads), a.ScalarBinding)
 }
 
+// PlainBinders gives each name that a part of the pattern of a binds with no
+// sub-pattern. The name of a bare arm and the name before an `@` are not such
+// names.
+func (a *MatchArm) PlainBinders() []string {
+	return plainBinders(appendNonEmpty(nil, a.Bindings...), a.TupleElems, a.Payloads)
+}
+
+func (a *MatchExprArm) PlainBinders() []string {
+	return plainBinders(appendNonEmpty(nil, a.Bindings...), a.TupleElems, a.Payloads)
+}
+
+func plainBinders(acc []string, elems []TuplePatElem, payloads []*TuplePatElem) []string {
+	for _, el := range elems {
+		acc = appendNonEmpty(acc, el.Name)
+		acc = appendNonEmpty(acc, el.VariantBindings...)
+		acc = plainBinders(acc, el.Nested, el.VariantPayloads)
+	}
+	for _, p := range payloads {
+		if p != nil {
+			acc = plainBinders(acc, []TuplePatElem{*p}, nil)
+		}
+	}
+	return acc
+}
+
 func (a *MatchExprArm) Binders() []string {
 	return appendNonEmpty(armBinders(a.Bindings, a.AtBinding, a.TupleElems, a.Payloads), a.ScalarBinding)
 }

@@ -1,0 +1,51 @@
+const LIMIT: i32 = 5;
+
+struct P {
+  x: i32,
+  y: i32,
+}
+
+function in_variant(x: Option[i32]): i32 {
+  match (x) {
+    Some(LIMTI) => { return 1; },
+    _ => { return 0; }
+  }
+}
+
+function in_tuple(t: (i32, i32)): i32 {
+  return match (t) { (LIMTI, 2) => 1, _ => 0 };
+}
+
+function in_struct(p: P): i32 {
+  match (p) {
+    P { x: LIMTI, y: 2 } => { return 1; },
+    _ => { return 0; }
+  }
+}
+
+function in_if_let(x: Option[i32]): i32 {
+  if let Some(LIMTI) = x { return 1; }
+  return 0;
+}
+
+function in_let_else(x: Option[i32]): i32 {
+  let Some(OTHER) = x else { return 0; };
+  return OTHER;
+}
+
+function bare(n: i32): i32 {
+  return match (n) { 1 => 1, LIMTI => 0 };
+}
+
+function control(x: Option[i32], n: i32): i32 {
+  let (AA, bb) = (1, 2);
+  let a = match (x) { Some(LIMIT) => 1, Some(v) => v, None => 0 };
+  let b = match (n) { LIMIT => 1, LOW @ 1..=3 => LOW, other => other };
+  return a + b + AA + bb;
+}
+
+function main(): i32 {
+  let p = P { x: 1, y: 2 };
+  print(f"{in_variant(Some(5))} {in_tuple((5, 2))} {in_struct(p)} {in_if_let(None)} {in_let_else(None)} {bare(5)} {control(None, 1)}");
+  return 0;
+}
