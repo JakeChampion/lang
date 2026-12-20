@@ -18834,6 +18834,20 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 	if len(es) == 0 {
 		return nil
 	}
+	if _, bare := t.(ast.ParamType); !bare {
+		var called []ast.Expr
+		var rest []ast.Expr
+		for _, e := range es {
+			if call, ok := e.(*ast.Call); ok && c.genericCallOf(call) != nil && !c.shadowedGenericCalls[call] {
+				called = append(called, c.callParamExprs(call, t, tp)...)
+			} else {
+				rest = append(rest, e)
+			}
+		}
+		if len(called) > 0 {
+			return append(called, c.paramExprs(t, tp, rest)...)
+		}
+	}
 	switch tt := t.(type) {
 	case ast.ParamType:
 		if tt.Name == tp {
@@ -18871,6 +18885,30 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 		return out
 	}
 	return nil
+}
+
+// callParamExprs is the arguments of the generic call that give the type
+// parameter tp of the type t, where the result type of the call has a type
+// parameter of its own at each place of tp in t.
+func (c *checker) callParamExprs(call *ast.Call, t ast.Type, tp string) []ast.Expr {
+	fn := c.genericCallOf(call)
+	paths, ok := paramPaths(t, tp, nil)
+	if !ok {
+		return nil
+	}
+	var out []ast.Expr
+	for _, path := range paths {
+		inner, ok := typeAt(fn.ReturnType, path).(ast.ParamType)
+		if !ok {
+			continue
+		}
+		for j, p := range fn.Params {
+			if j < len(call.Args) {
+				out = append(out, c.paramExprs(p.Type, inner.Name, []ast.Expr{call.Args[j]})...)
+			}
+		}
+	}
+	return out
 }
 
 // enumParamExprs is the payloads of the variant calls of es that give the

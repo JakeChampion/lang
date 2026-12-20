@@ -284,6 +284,9 @@ func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
 		{"float local", "let n = 2.0; gg(mk(n), 2.5);", "", ""},
 		{"float local in a field", "let n = 2.0; let t = W { b: mk(n), c: 2.5 }; let u: W[f32] = t;", "", ""},
 		{"literal in the call", "let t = W { b: mk(2), c: 2.5 }; gg(mk(2), 2.5);", "", ""},
+		{"the local settles after a struct literal", "let n = 2; let t = W { b: mk(n), c: 3 }; let m: i64 = n;", "", ""},
+		{"a field settles the struct literal", "let n = 2; let t = W { b: mk(n), c: 3 }; let m: i64 = t.c; let k: i64 = n;", "", ""},
+		{"the struct literal and the local settle apart", "let n = 2; let t = W { b: mk(n), c: 3 }; let m: i64 = t.c; let k: u8 = n;", "E003", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
