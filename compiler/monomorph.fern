@@ -349,6 +349,9 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): 
   if let ast.ExprLambda(lm) = a {
     return written_result(lm.ret_type).len() == 0;
   }
+  if let ast.ExprStructLit(sl) = a {
+    return sl.written.len() == 0 && !sl.has_base && mono_struct_tparams(funcs, parser.strip_struct_base(sl.type_name)).len() > 0;
+  }
   let parts: ast.Expr[] = [];
   if let ast.ExprArray(arr) = a {
     parts = arr.elements;
@@ -2591,6 +2594,15 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
     cur = bm.mins;
     lit_dest = bm.ty;
   }
+  let gi = parser.gstruct_index(gstructs, s.type_name);
+  if (gi >= 0 && lit_dest.len() == 0) {
+    // The fields give the instance, and the instance gives each field its type.
+    let key = infer_lit_key(gstructs[gi], s.field_names, s.field_values, env, funcs);
+    if (key.len() > 0) {
+      lit_dest = parser.instance_name(s.type_name, key);
+      cur = cur.iadd(s.type_name, key);
+    }
+  }
   let vals: ast.Expr[] = [];
   for i in 0..s.field_values.len() {
     let fdest = "";
@@ -2610,7 +2622,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
   let rb = ms_expr(s.base, env, gstructs, funcs, cur);
   cur = rb.rins;
   let tn = s.type_name;
-  let gi = parser.gstruct_index(gstructs, s.type_name);
   if (gi >= 0 && parser.is_clone_of(lit_dest, s.type_name)) {
     tn = lit_dest;
   } else if (gi >= 0) {

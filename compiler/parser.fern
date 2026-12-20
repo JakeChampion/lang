@@ -11385,10 +11385,20 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: M
   return bind_unify(p.fn_ret, ret, vars, binds, funcs);
 }
 
+// int_literal_arg is true for an argument that binds a type parameter after
+// the typed arguments do: an integer literal, or a struct literal with no
+// written type argument whose fields are each such a value.
+function int_literal_arg(e: ast.Expr): boolean {
+  if let ast.ExprStructLit(sl) = e {
+    return sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all(int_literal_arg);
+  }
+  return ast.int_literal_tree(e);
+}
+
 function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: boolean): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
-    if (i < args.len() && ast.int_literal_tree(args[i]) == literals) {
+    if (i < args.len() && int_literal_arg(args[i]) == literals) {
       let ct = mono_infer(args[i], env, funcs);
       let pattern = fd.params[i].type_name;
       if (pattern != "fn" && is_fn_contract_tag(pattern) && fd.params[i].fn_ret.len() > 0) {
@@ -13556,20 +13566,24 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: MFns): str
     }
   }
   let binds = MEnv { mnames: [], mtypes: [] };
-  let k = 0;
-  while (k < sl.field_names.len() && k < sl.field_values.len()) {
-    for f in sd.fields {
-      if (f.name == sl.field_names[k]) {
-        let at = mono_infer(sl.field_values[k], env, funcs);
-        if (at.len() == 0) {
-          at = open_variant_type(sl.field_values[k], env, funcs);
-        }
-        if (at.len() > 0) {
-          binds = bind_unify(field_spelling(f), at, sd.type_params, binds, funcs);
+  // A typed field binds a type parameter before an integer literal field does.
+  for literals in [false, true] {
+    for k in 0..sl.field_names.len().min(sl.field_values.len()) {
+      if (int_literal_arg(sl.field_values[k]) != literals) {
+        continue;
+      }
+      for f in sd.fields {
+        if (f.name == sl.field_names[k]) {
+          let at = mono_infer(sl.field_values[k], env, funcs);
+          if (at.len() == 0) {
+            at = open_variant_type(sl.field_values[k], env, funcs);
+          }
+          if (at.len() > 0) {
+            binds = bind_unify(field_spelling(f), at, sd.type_params, binds, funcs);
+          }
         }
       }
     }
-    k += 1;
   }
   let whole = bound_spelling(sd.name, sd.type_params, binds);
   if (whole.len() == 0) {
