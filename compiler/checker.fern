@@ -14763,7 +14763,9 @@ function mx_arm_compatible(a: VbStore, b: VbStore, elem: boolean, assigns: boole
       }
     }
   }
-  if (type_eq(a.t, b.t) || type_assignable(a.t, b.t, unions) || type_assignable(b.t, a.t, unions)) {
+  // The parts of a tuple or an array with an open argument are compared one by one.
+  let open_parts = (typeinfo.is_tuple(a.t) || typeinfo.is_owned_array(a.t) || typeinfo.is_array_view(a.t)) && holds_unbound_argument(a.t) && holds_unbound_argument(b.t);
+  if (!open_parts && (type_eq(a.t, b.t) || type_assignable(a.t, b.t, unions) || type_assignable(b.t, a.t, unions))) {
     return true;
   }
   return mx_parts_compatible(a, b, elem, assigns, unions, enums);
@@ -21306,7 +21308,9 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: type
         }
       }
     }
-    if (scalar) {
+    if (is_unknown(settle) && holds_struct(anchor) && a.elements.any((el: ast.Expr): boolean => holds_unbound_argument(check_expr(el, s)))) {
+      out = open_struct_mix(a, s, out);
+    } else if (scalar) {
       out = scalar_array_mix(a, anchor, settle, bound, s, out);
     } else if (concrete_instance(anchor)) {
       out = struct_instance_mix(a, anchor, s, out);
@@ -21874,6 +21878,35 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
     return generic_lit_yields(e, have, want, s, true);
   }
   return array_element_settles(e, want, s);
+}
+
+function holds_struct(t: typeinfo.Type): boolean {
+  return struct_name_of(t).len() > 0 || typeinfo.any_child(t, holds_struct);
+}
+
+// open_struct_mix adds the diagnostics of the elements of a when their type
+// holds a struct and an element type holds an enum argument that no element part binds. The elements
+// join as the arms of a `match` do: the known parts of two elements must agree.
+function open_struct_mix(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
+  let types: typeinfo.Type[] = [];
+  for element in a.elements {
+    types = types.append(check_expr(element, s));
+  }
+  let before = out.len();
+  for k in 1..a.elements.len() {
+    out = util.append_diags(out, mix_float_clash(a, k, types[k], types[0], s).0);
+  }
+  if (out.len() > before) {
+    return out;
+  }
+  let no_enums: parser.EnumDecl[] = [];
+  let settled = mx_arm_types(types, a.elements, t_unknown("no element destination"), s);
+  let fold = mx_fold_arms(settled, a.elements, s.unions.unions, no_enums, false, false);
+  if (!fold.ok) {
+    let bad = a.elements[fold.bad_index];
+    out = out.append(dg_at("E034", "array element: expected " + type_label(fold.acc.t) + ", got " + type_label(fold.bad), expr_line(bad), expr_col(bad)));
+  }
+  return out;
 }
 
 function struct_instance_mix(a: ast.ExprArray, first: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
