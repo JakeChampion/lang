@@ -152,23 +152,18 @@ func TestSelfHostCheckFStringToStringPosition(t *testing.T) {
 // checkers must give the same diagnostics for it, and none for a block that
 // is correct.
 func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
-	cli := e2eharness.SelfHostCLI(t)
-	root := e2eharness.SelfHostStdlibRoot(t)
-	oracle := e2eharness.BuildLangBinForInterp(t)
-	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
-	const open = "match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
 	const split = "match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
-	for _, line := range []string{
+	linesAgreeWithGo(t, valueBlockBefore, valueBlockAfter, []string{
 		"g(match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } });",
 		"g(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 3 } });",
 		"g(match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as u8 } });",
 		"let z = r(match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } });",
 		"g(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } });",
 		"id(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } });",
-		"g(" + open + ");",
+		"g(" + valueBlockOpen + ");",
 		"g(if (c) { Box { v: 3 } } else if (c) { Box { v: 1 as u8 } } else { Box { v: 2 as i64 } });",
-		"k(" + open + ");",
-		"let a: Box[u8] = " + open + ";",
+		"k(" + valueBlockOpen + ");",
+		"let a: Box[u8] = " + valueBlockOpen + ";",
 		"let a: Box[u8] = match (x) { 0 => Box { v: 3 }, _ => Box { v: 2 as i64 } };",
 		"let t = (" + split + ", 1);",
 		"let t = ((" + split + ", 1), 2);",
@@ -183,12 +178,27 @@ func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
 		"let t = V { b: " + split + " };",
 		"let t: Box[u8][] = [" + split + "];",
 		"let t: (V, i32) = (V { b: " + split + " }, 2);",
-	} {
+	})
+}
+
+const valueBlockOpen = "match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
+
+const valueBlockBefore = "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n}\nstruct V {\n  b: Box[u8],\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: boolean, x: i32): void {\n  "
+
+const valueBlockAfter = "\n}\nfunction h(x: i32): Box[u8] {\n  return " + valueBlockOpen + ";\n}\nfunction main(): i32 { return 0; }\n"
+
+// linesAgreeWithGo checks that the two checkers give the same diagnostics,
+// at the same positions, for the program before + line + after of each line.
+func linesAgreeWithGo(t *testing.T, before, after string, lines []string) {
+	cli := e2eharness.SelfHostCLI(t)
+	root := e2eharness.SelfHostStdlibRoot(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
+	for _, line := range lines {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
 			p := filepath.Join(t.TempDir(), "prog.fern")
-			src := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n}\nstruct V {\n  b: Box[u8],\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: boolean, x: i32): void {\n  " + line + "\n}\nfunction h(x: i32): Box[u8] {\n  return " + open + ";\n}\nfunction main(): i32 { return 0; }\n"
-			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			if err := os.WriteFile(p, []byte(before+line+after), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			goOut, _ := exec.Command(oracle, "-check", p).CombinedOutput()
@@ -200,4 +210,22 @@ func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An element of an array literal does not join the first element. The E034
+// names the type of an integer literal as written, and not the float type
+// that the declared type of the array gives it.
+func TestSelfHostCheckArrayElementLabelAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, "function main(): i32 {\n  ", "\n  return 0;\n}\n", []string{
+		"let ts: f32[] = [true, 1];",
+		"let ts: f64[] = [true, 1];",
+		"let ts: f32[] = [true, 1 + 2];",
+		"let ts: f32[] = [true, 1, 2.5];",
+		"let ts: f32[] = [\"a\", 1, 2];",
+		"let ts: f32[][] = [[true, 1]];",
+		"let ts: i64[] = [true, 1];",
+		"let ts: f32[] = [1, true, 2];",
+		"let ts: f32[] = [1.5, true, 1];",
+		"let ts = [true, 1];",
+	})
 }

@@ -21160,7 +21160,8 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
           if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
-            let got = if (!type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s)) { bound } else { etk };
+            // Beside an integer literal local, a literal keeps the float type of the destination.
+            let got = if (!type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s)) { bound } else if (!gives && is_integer(anchor)) { etk } else { literal_written_type(a.elements[k], etk) };
             out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
@@ -21320,6 +21321,26 @@ function int_read(e: ast.Expr): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...te, elements: parts });
   }
   return e;
+}
+
+// literal_written_type is t, the type of e, with `i32` at each integer
+// literal that a declared float type settled.
+function literal_written_type(e: ast.Expr, t: typeinfo.Type): typeinfo.Type {
+  if (float_settled_tree(e)) {
+    return typeinfo.t_i32();
+  }
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (te.elements.len() == tt.elements.len()) {
+        let parts: typeinfo.Type[] = [];
+        for i in 0..te.elements.len() {
+          parts = parts.append(literal_written_type(te.elements[i], tt.elements[i]));
+        }
+        return t_tuple(parts);
+      }
+    }
+  }
+  return t;
 }
 
 // literal_parts_take is true when e of the type from can take the type to, and only its number literals change type.
