@@ -18838,7 +18838,8 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 		var called []ast.Expr
 		var rest []ast.Expr
 		for _, e := range es {
-			if call, ok := e.(*ast.Call); ok && c.genericCallOf(call) != nil && !c.shadowedGenericCalls[call] {
+			// The hint of the call settles its literal arguments. A literal local needs the group.
+			if call, ok := e.(*ast.Call); ok && c.genericCallOf(call) != nil && !c.shadowedGenericCalls[call] && c.readsLitLocal(call) {
 				called = append(called, c.callParamExprs(call, t, tp)...)
 			} else {
 				rest = append(rest, e)
