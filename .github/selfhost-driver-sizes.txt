@@ -62,22 +62,22 @@
 # not link checker.fern at all, and found one irlower slice reading +6.8% or
 # +9.2% for the same absolute growth depending only on which driver divided it.
 
-fern.fern/stage2 23096304
+fern.fern/stage2 24045344
 
 # The smallest HTTP/1.1 server over TLS (scripts/net-bench.d/tls_hello.fern),
 # built by stage 1 with -size. It moves with std/serve, the TLS stack and the
 # current compiler's codegen. It replaces the 500 KB target of #12508.
 net/tls_hello 935872
 
-fern.fern 24272304
+fern.fern 25455296
 drivers/runtime_run.fern 24765856
 drivers/asm_load_run.fern 18997888
-drivers/asm_modload_run.fern 17109888
-drivers/asm_ir_run.fern 16567760
-drivers/asm_run.fern 15232080
-drivers/wasm_ir_run.fern 14258432
-drivers/wasm_run.fern 14269888
-drivers/wasm_runio_run.fern 14241904
+drivers/asm_modload_run.fern 17843792
+drivers/asm_ir_run.fern 17333568
+drivers/asm_run.fern 15994944
+drivers/wasm_ir_run.fern 14968784
+drivers/wasm_run.fern 14980240
+drivers/wasm_runio_run.fern 14949440
 drivers/asm_pathprobe_run.fern 8895552
 drivers/checker_modload_run.fern 7135344
 drivers/checker_codes_run.fern 6834512

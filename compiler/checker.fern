@@ -7632,7 +7632,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     if (label.len() == 0) {
       label = type_label(want);
     }
-    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + value_label(c.args[ai], at, want, s), expr_line(c.args[ai]), expr_col(c.args[ai])));
+    out = out.append(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + label + ", got " + type_label(bound_parts(c.args[ai], at, want, s)), expr_line(c.args[ai]), expr_col(c.args[ai])));
   }
   return out;
 }
@@ -44049,6 +44049,55 @@ function value_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scop
   return type_label(dest_parts(e, t, dest, s));
 }
 
+// bound_parts is dest_parts for an argument at a type that the destination
+// of a generic call binds. Each element of an array literal takes the parts
+// of dest as a tuple does, when the elements agree.
+function bound_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let ast.ExprArray(ae) = e {
+    if let typeinfo.TypeArray(ta) = t {
+      if let typeinfo.TypeArray(da) = dest {
+        let labels = ae.elements.map((el: ast.Expr): typeinfo.Type => bound_parts(el, ta.elem, da.elem, s));
+        if (labels.len() > 0 && labels.all((l: typeinfo.Type): boolean => type_eq(l, labels[0]))) {
+          return typeinfo.TypeArray(typeinfo.TypeArray { ...ta, elem: labels[0] });
+        }
+      }
+    }
+  }
+  return dest_parts(e, t, dest, s);
+}
+
+// array_element_parts is dest_parts for the element e of an array literal.
+// A number literal part of a tuple element keeps its type as written. A
+// typed part takes the part of dest when it widens to it with no loss.
+function array_element_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  let ast.ExprTuple(te) = e else {
+    return dest_parts(e, t, dest, s);
+  };
+  let typeinfo.TypeTuple(tt) = t else {
+    return t;
+  };
+  let typeinfo.TypeTuple(dt) = dest else {
+    return t;
+  };
+  if (te.elements.len() != tt.elements.len() || tt.elements.len() != dt.elements.len()) {
+    return t;
+  }
+  let parts: typeinfo.Type[] = [];
+  for i in 0..tt.elements.len() {
+    let part = te.elements[i];
+    if (typeinfo.is_tuple(tt.elements[i])) {
+      parts = parts.append(array_element_parts(part, tt.elements[i], dt.elements[i], s));
+    } else if (int_literal_tree(part) || float_literal_tree(part)) {
+      parts = parts.append(literal_written_type(part, tt.elements[i]));
+    } else if (typeinfo.lossless_widen(tt.elements[i], dt.elements[i])) {
+      parts = parts.append(dt.elements[i]);
+    } else {
+      parts = parts.append(dest_parts(part, tt.elements[i], dt.elements[i], s));
+    }
+  }
+  return t_tuple(parts);
+}
+
 function dest_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if (int_literal_tree(e) || float_literal_tree(e)) {
     if ((is_integer(dest) || is_float(dest)) && literal_takes(t, dest)) {
@@ -44072,7 +44121,7 @@ function dest_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope
   if let ast.ExprArray(ae) = e {
     if let typeinfo.TypeArray(ta) = t {
       if let typeinfo.TypeArray(da) = dest {
-        let labels = ae.elements.map((el: ast.Expr): typeinfo.Type => dest_parts(el, ta.elem, da.elem, s));
+        let labels = ae.elements.map((el: ast.Expr): typeinfo.Type => array_element_parts(el, ta.elem, da.elem, s));
         if (labels.len() > 0 && labels.all((l: typeinfo.Type): boolean => type_eq(l, labels[0]))) {
           return typeinfo.TypeArray(typeinfo.TypeArray { ...ta, elem: labels[0] });
         }
