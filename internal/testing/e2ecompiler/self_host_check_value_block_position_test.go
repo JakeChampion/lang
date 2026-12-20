@@ -281,3 +281,44 @@ func TestSelfHostCheckArrayAnchorLabelAgreesWithGo(t *testing.T) {
 		"let ts: (u8, i32)[] = [(5, 6), (q, p), true];",
 	})
 }
+
+// A generic call beside a float literal keeps its integer literals open (#20896).
+func TestSelfHostCheckGenericCallBesideFloatAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\nstruct V[T] {\n  b: Box[T],\n}\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction g2(b: Box[f64]): void {}\nfunction g[T](b: Box[T]): void {}\nfunction gg[T](b: Box[T], c: T): void {}\nfunction main(): i32 {\n  let c = true;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let b: Box[f64] = idt(Box { v: 2 });",
+		"g2(idt(Box { v: 2 }));",
+		"let t = W { b: idt(Box { v: 2 }), c: 2.5 };",
+		"let t = W { b: Box { v: 2 }, c: 2.5 };",
+		"let t: W[f64] = W { b: idt(Box { v: 2 }), c: 2.5 };",
+		"gg(idt(Box { v: 2 }), 2.5);",
+		"gg(Box { v: 2 }, 2.5);",
+		"let t = if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };",
+		"g(if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } });",
+		"g2(if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } });",
+		"let t = V { b: if (c) { Box { v: 2 } } else { Box { v: 2.5 } } };",
+		"let t: V[f64] = V { b: if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } } };",
+		"let t = [idt(Box { v: 2 }), Box { v: 2.5 }];",
+		"let t = (idt(Box { v: 2 }), 1) == (Box { v: 2.5 }, 1);",
+		"gg(mk(2), 2.5);",
+		"gg(idt(Box { v: 2 }), idt(2.5));",
+		"gg(idt(Box { v: 2 }), 3);",
+		"let x: f64 = 1.5; gg(idt(Box { v: 2 }), x);",
+		"let t = W { b: mk(2), c: 2.5 };",
+		"let t = W { b: idt(Box { v: 2 }), c: 3 };",
+		"let x: f64 = 1.5; let t = W { b: idt(Box { v: 2 }), c: x };",
+		"let x: u8 = 1; let t = W { b: idt(Box { v: 2 }), c: x };",
+		"let x: u8 = 1; gg(idt(Box { v: 2 }), x);",
+		"let t = W { b: idt(Box { v: 2.5 }), c: 3 };",
+		"gg(idt(Box { v: 2.5 }), 3);",
+		"let t = V { b: if (c) { Box { v: 2.5 } } else { idt(Box { v: 2 }) } };",
+		"g(if (c) { Box { v: 2.5 } } else { idt(Box { v: 2 }) });",
+		"let t = [mk(2), Box { v: 2.5 }];",
+		"let t = if (c) { mk(2) } else { Box { v: 2.5 } };",
+		"let t = [mk(2), mk(2.5)];",
+		"let t = (mk(2), 1) == (mk(2.5), 1);",
+		"let t = [idt(2), 2.5];",
+		"let t = W { b: Box { v: idt(2) }, c: 2.5 };",
+		"let t = W { b: mk(2.5), c: 2.5 }; let u: W[f32] = t;",
+	})
+}
