@@ -254,11 +254,11 @@ function with_lint(m: Manifest, section: string, key: string, val: string): Mani
 }
 
 // The keys of [android], each the name of an -apk flag with no prefix.
-const ANDROID_TEXT: string[] = ["package", "label", "icon", "banner", "key", "version_name"];
+const ANDROID_TEXT: string[] = ["package", "label", "icon", "banner", "key", "version_name", "category"];
 
 const ANDROID_SWITCHES: string[] = ["home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"];
 
-const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget"];
+const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget", "features", "usb"];
 
 const ANDROID_NUMBERS: string[] = ["min_sdk", "version_code"];
 

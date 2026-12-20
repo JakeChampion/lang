@@ -384,6 +384,9 @@ tv = false
 permissions = ["INTERNET", "ACCESS_COARSE_LOCATION"]
 assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 widget = ["text:title:Paper", "button:next:Next"]
+features = ["android.hardware.usb.host:optional", "android.software.midi"]
+category = "game"
+usb = ["class=1:subclass=3", "vendor=0x1234"]
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -398,6 +401,9 @@ widget = ["text:title:Paper", "button:next:Next"]
 		"permissions": "INTERNET,ACCESS_COARSE_LOCATION",
 		"assets":      "assets/wallpaper.jpg,assets/Roboto-Regular.ttf",
 		"widget":      "text:title:Paper,button:next:Next",
+		"features":    "android.hardware.usb.host:optional,android.software.midi",
+		"category":    "game",
+		"usb":         "class=1:subclass=3,vendor=0x1234",
 	}
 	for k, v := range want {
 		if m.Android[k] != v {
@@ -412,6 +418,9 @@ func TestParseAndroidRefusals(t *testing.T) {
 		{`tv = 1`, "[android] tv: expected true or false"},
 		{`min_sdk = "26"`, "[android] min_sdk: expected a whole number"},
 		{`assets = "a.png"`, "[android] assets: expected an array"},
+		{`features = "android.software.midi"`, "[android] features: expected an array"},
+		{`usb = "class=1"`, "[android] usb: expected an array"},
+		{`category = game`, "[android] category: "},
 		{`colour = "red"`, "[android] colour: unknown key"},
 	} {
 		_, err := Parse("[package]\nname = \"x\"\n[android]\n" + tc.line + "\n")
