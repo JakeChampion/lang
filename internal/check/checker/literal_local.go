@@ -1792,6 +1792,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	c.litCompositeReads = nil
 	c.litRecvCalls = nil
 	c.litFollowCalls = nil
+	c.litFollowLeaders = nil
 	c.litArraySteps = nil
 }
 
@@ -3432,6 +3433,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		}
 		var idx []int
 		fnArgs := map[int]*litLocal{}
+		callArgs := map[int]*litLocal{}
 		rt, direct := fn.ReturnType.(ast.ParamType)
 		followsFn := direct && rt.Name == tp || !typeMentionsParam(fn.ReturnType, tp)
 		for i := range n.Args {
@@ -3447,12 +3449,20 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 						fnArgs[i] = ll
 					}
 				}
+			default:
+				if ll := c.litCallPartLocal(n.Args[i], pt, tp); ll != nil {
+					idx = append(idx, i)
+					callArgs[i] = ll
+				}
 			}
 		}
 		open := map[int]*litLocal{}
 		leader := -1
 		for _, i := range idx {
 			ll := fnArgs[i]
+			if ll == nil {
+				ll = callArgs[i]
+			}
 			if ll == nil {
 				ll = c.litReceiverLocal(n.Args[i], argTypes[i])
 			}
@@ -3483,6 +3493,13 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			c.litFollowCalls = map[*ast.Call]bool{}
 		}
 		c.litFollowCalls[n] = true
+		if c.litFollowLeaders == nil {
+			c.litFollowLeaders = map[*ast.Call]map[int]*litLocal{}
+		}
+		if c.litFollowLeaders[n] == nil {
+			c.litFollowLeaders[n] = map[int]*litLocal{}
+		}
+		c.litFollowLeaders[n][k] = open[leader]
 		if direct && rt.Name == tp && fnArgs[leader] != nil {
 			if c.litCalls == nil {
 				c.litCalls = map[*ast.Call]*litLocal{}
@@ -3491,7 +3508,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		}
 		k := k
 		fits := func(j int) {
-			want := n.TypeArgs[k]
+			want := substituteType(paramAt(ft, j), map[string]ast.Type{tp: n.TypeArgs[k]})
 			if open[j] == nil {
 				c.settleNumeric(n.Args[j], want)
 			}
@@ -3531,6 +3548,28 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			}
 		}
 	}
+}
+
+// litCallPartLocal gives the literal group that the type parameter tp follows
+// in arg, a generic call at the parameter type pt, such as the group of `n`
+// in `mk(n)` at `Box[T]`. It is nil when no part of arg follows a group.
+func (c *checker) litCallPartLocal(arg ast.Expr, pt ast.Type, tp string) *litLocal {
+	paths, ok := paramPaths(pt, tp, nil)
+	call, fn, declared := c.genericCallProjection(arg)
+	if !ok || call == nil {
+		return nil
+	}
+	for _, path := range paths {
+		inner, ok := typeAt(declared, path).(ast.ParamType)
+		if !ok {
+			continue
+		}
+		k := slices.Index(fn.TypeParams, inner.Name)
+		if ll := c.litFollowLeaders[call][k]; ll != nil && !ll.fixed {
+			return ll
+		}
+	}
+	return nil
 }
 
 func paramAt(ft *ast.FuncType, i int) ast.Type {

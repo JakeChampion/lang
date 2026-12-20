@@ -1,6 +1,9 @@
 package checker
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A generic call that returns its type parameter shares one width with its
 // literal arguments, the literal locals among them, and a local that holds it.
@@ -254,6 +257,41 @@ func TestLiteralCallInAFloatJoinIsItsLiteral(t *testing.T) {
 			err := checkSource(t, fns+"function main(): i32 {\n  "+test.body+"\n  return 0;\n}\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
+// An integer literal local keeps its integer type through a generic call. A
+// float beside the call is refused in the first check, with the type names
+// as written (#20905).
+func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"struct W[T] { b: Box[T], c: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
+		"function gg[T](b: Box[T], c: T): void {}\n"
+	for _, test := range []struct {
+		name, body, code, want string
+	}{
+		{"float argument beside the call", "let n = 2; gg(mk(n), 2.5);", "E038", `argument 2 to "gg": expected i32, got f64`},
+		{"the local settles later", "let n = 2; gg(mk(n), 2.5); let m: u8 = n;", "E038", `argument 2 to "gg": expected u8, got f64`},
+		{"typed destination", "let n = 2; let b: Box[f64] = mk(n);", "E003", `variable "b": expected Box[f64], got Box[i32]`},
+		{"float field beside the call", "let n = 2; let t = W { b: mk(n), c: 2.5 };", "E043", `field "b": expected Box[f64], got Box[i32]`},
+		{"typed float field beside the call", "let n = 2; let x: f32 = 1.5; let t = W { b: mk(n), c: x };", "E043", `field "b": expected Box[f32], got Box[i32]`},
+		{"a tree of the local", "let n = 2; let t = W { b: mk(n + 1), c: 2.5 };", "E043", `field "b": expected Box[f64], got Box[i32]`},
+		{"integer argument beside the call", "let n = 2; gg(mk(n), 3); let m: u8 = n;", "", ""},
+		{"integer destination", "let n = 2; let b: Box[u8] = mk(n); let m: u8 = n;", "", ""},
+		{"float local", "let n = 2.0; gg(mk(n), 2.5);", "", ""},
+		{"float local in a field", "let n = 2.0; let t = W { b: mk(n), c: 2.5 }; let u: W[f32] = t;", "", ""},
+		{"literal in the call", "let t = W { b: mk(2), c: 2.5 }; gg(mk(2), 2.5);", "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.code {
+				t.Fatalf("want codes %q, got %q: %v", test.code, got, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("want %q, got %v", test.want, err)
 			}
 		})
 	}
