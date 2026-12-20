@@ -256,10 +256,10 @@ function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
       if (aa.view == ba.view) {
-        if (unknown_with_reason(aa.elem, EMPTY_ARRAY_ELEMENT)) {
+        if (empty_array_element(aa.elem)) {
           return b;
         }
-        if (unknown_with_reason(ba.elem, EMPTY_ARRAY_ELEMENT)) {
+        if (empty_array_element(ba.elem)) {
           return a;
         }
       }
@@ -9289,6 +9289,27 @@ const ARRAY_ELEMENTS_UNRESOLVED: string = "array elements leave a part without a
 
 const EMPTY_ARRAY_ELEMENT: string = "empty array literal";
 
+// The element of an empty array literal in an array whose elements did not join.
+const UNJOINED_EMPTY_ARRAY: string = "empty array literal beside an element that does not join";
+
+function empty_array_element(t: typeinfo.Type): boolean {
+  return unknown_with_reason(t, EMPTY_ARRAY_ELEMENT) || unknown_with_reason(t, UNJOINED_EMPTY_ARRAY);
+}
+
+// unjoined_array is the type of an array literal whose elements did not join.
+// It keeps the shape of the first element type.
+function unjoined_array(first: typeinfo.Type): typeinfo.Type {
+  return t_array(parts_mapped(first, unjoined_part));
+}
+
+function unjoined_part(t: typeinfo.Type): typeinfo.Type {
+  return if (unknown_with_reason(t, EMPTY_ARRAY_ELEMENT)) { t_unknown(UNJOINED_EMPTY_ARRAY) } else { t };
+}
+
+function holds_unjoined(t: typeinfo.Type): boolean {
+  return unknown_with_reason(t, UNJOINED_EMPTY_ARRAY) || typeinfo.any_child(t, holds_unjoined);
+}
+
 function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   if (a.elements.len() == 0) {
     if (a.elem_ty.len() > 0) {
@@ -9319,7 +9340,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     // An element with an error leaves an empty array in the first element
     // without a type.
     if (fault_part(et) && holds_empty_array(first)) {
-      return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
+      return unjoined_array(first);
     }
     // An element that holds an open call takes the type of the other elements.
     if (unbound_enum_argument(et) || open_join_value(a.elements[i], et, s)) {
@@ -9366,7 +9387,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     if (typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && (type_contains_unknown(first) || type_contains_unknown(et))) {
       let joined = vb_join(VbStore { t: first, e: first_expr }, VbStore { t: et, e: a.elements[i] });
       if (is_unknown(joined.t) || !array_mix_settles(first_expr, first, joined.t, s) || !array_mix_settles(a.elements[i], et, joined.t, s)) {
-        return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
+        return if (holds_empty_array(first)) { unjoined_array(first) } else { t_unknown(ARRAY_ELEMENTS_UNRESOLVED) };
       }
       first = joined.t;
       first_lit = 0;
@@ -9410,7 +9431,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     // An element that joins no way leaves an empty array in the first element
     // without a type.
     if (holds_empty_array(first)) {
-      return t_unknown(ARRAY_ELEMENTS_UNRESOLVED);
+      return unjoined_array(first);
     }
     let lit = element_literal_kind(a.elements[i], gives);
     if (array_element_preferred(a.elements[i], et, lit, first_expr, first, first_lit, s)) {
@@ -11509,14 +11530,14 @@ function pins_no_type_argument(args: typeinfo.Type[]): boolean {
 // holds_empty_array is true when a part of t, at any depth, is the element of
 // an empty array literal.
 function holds_empty_array(t: typeinfo.Type): boolean {
-  return unknown_with_reason(t, EMPTY_ARRAY_ELEMENT) || typeinfo.any_child(t, holds_empty_array);
+  return empty_array_element(t) || typeinfo.any_child(t, holds_empty_array);
 }
 
 function fault_part(t: typeinfo.Type): boolean {
   let typeinfo.TypeUnknown(_) = t else {
     return false;
   };
-  return !open_call(t) && !unknown_with_reason(t, EMPTY_ARRAY_ELEMENT);
+  return !open_call(t) && !empty_array_element(t);
 }
 
 // no_payload_pins is true for the type arguments args of a constructor call
@@ -20385,6 +20406,12 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       expr_line(mfa.obj), expr_col(mfa.obj),
     ));
   }
+  // An array whose elements did not join has no element type for a method.
+  if let typeinfo.TypeArray(open) = recv {
+    if (!is_unknown(open.elem) && holds_unjoined(open.elem) && !s.method_missing(recv, mfa.field)) {
+      return out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
+    }
+  }
   match (recv) {
     typeinfo.TypeTuple(tup) => {
       if (tuple_element_field(recv, mfa.field)) {
@@ -21501,7 +21528,7 @@ function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: S
 // for a reason other than an empty array literal.
 function holds_fault_or_open_part(t: typeinfo.Type): boolean {
   if (is_unknown(t)) {
-    return !unbound_enum_argument(t) && !unknown_with_reason(t, EMPTY_ARRAY_ELEMENT);
+    return !unbound_enum_argument(t) && !empty_array_element(t);
   }
   return typeinfo.any_child(t, holds_fault_or_open_part);
 }
