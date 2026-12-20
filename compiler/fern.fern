@@ -6764,11 +6764,8 @@ function apk_permissions(list: string): string[] {
 
 // The app of the APK. A @jni class that extends NativeActivity is the
 // activity, and NativeActivity itself is the activity otherwise. Each @jni
-// class that extends Service is a service, with the foreground service
-// types that the permissions allow. Each @jni class that extends
-// NotificationListenerService is a service that only the system binds. Each
-// @jni class that extends MediaBrowserService is an exported media browser,
-// which Android Auto binds. Each @jni class that extends ContentProvider is
+// class that extends the superclass of a kind of apk.service_kinds is a
+// service of that kind. Each @jni class that extends ContentProvider is
 // a provider with the name of the class as its authority, and each that
 // extends DocumentsProvider is a provider for the file picker of the
 // system. A @jni class that implements RecognitionListener gives the
@@ -6780,14 +6777,14 @@ function apk_app(o: ApkOpts, lib: string, classes: u8[]): apk.App {
   }
   let permissions = apk_permissions(o.permissions);
   let services: apk.Service[] = [];
-  for name in dex.subclasses_of(classes, "android.app.Service") {
-    services = services.append(apk.Service { name: name, types: apk.foreground_types(permissions), permission: "", action: "", exported: false });
-  }
-  for name in dex.subclasses_of(classes, apk.LISTENER_ACTION) {
-    services = services.append(apk.Service { name: name, types: 0, permission: apk.LISTENER_PERMISSION, action: apk.LISTENER_ACTION, exported: false });
-  }
-  for name in dex.subclasses_of(classes, "android.service.media.MediaBrowserService") {
-    services = services.append(apk.Service { name: name, types: 0, permission: "", action: apk.BROWSE_ACTION, exported: true });
+  for kind in apk.service_kinds() {
+    let types = 0;
+    if (kind.foreground) {
+      types = apk.foreground_types(permissions);
+    }
+    for name in dex.subclasses_of(classes, kind.superclass) {
+      services = services.append(apk.Service { name: name, types: types, kind: kind });
+    }
   }
   let queries: string[] = [];
   if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {

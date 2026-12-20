@@ -217,3 +217,93 @@ func TestApkCar(t *testing.T) {
 	}
 	verifyApkV2(t, raw)
 }
+
+// fern -apk gives an app with a wallpaper class and a tile class two
+// exported services that Android binds. Each has its permission and its
+// intent filter. The wallpaper also has the meta-data that names its XML
+// resource, and the tile has none.
+func TestApkBoundServices(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "boundtest.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out, "-apk-package", "dev.fern.boundtest", e2eharness.RepoPath("tests/android/bound", "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr := zipOf(t, raw)
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	if got := strings.Join(names, " "); got != "AndroidManifest.xml classes.dex resources.arsc res/xml/data_extraction_rules.xml res/xml/full_backup_content.xml res/xml/wallpaper.xml lib/arm64-v8a/libapp.so lib/x86_64/libapp.so" {
+		t.Errorf("entries = %s", got)
+	}
+	man := readZipEntry(t, zr, "AndroidManifest.xml")
+	// The manifest, the application, the uses-sdk, the activity with its
+	// meta-data, intent filter, action and category, and then two services
+	// with an intent filter and an action each, and one meta-data.
+	if n := xmlElements(t, "AndroidManifest.xml", man); n != 15 {
+		t.Errorf("the manifest has %d elements, want 15", n)
+	}
+	for _, s := range []string{
+		"dev.fern.boundtest.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper",
+		"dev.fern.boundtest.Tile", "android.permission.BIND_QUICK_SETTINGS_TILE", "android.service.quicksettings.action.QS_TILE",
+	} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	// The meta-data names the file of the wallpaper, 0x7f020002: it comes
+	// after the two files of the backup rules in the xml type.
+	if n := bytes.Count(man, []byte{8, 0, 0, 1, 2, 0, 2, 0x7f}); n != 1 {
+		t.Errorf("the manifest has %d references to the resource 0x7f020002, want 1", n)
+	}
+	// Each service is exported, and so is the activity.
+	if n := bytes.Count(man, []byte{8, 0, 0, 18, 0xff, 0xff, 0xff, 0xff}); n < 3 {
+		t.Errorf("the manifest has %d attributes that are true, want 3 or more", n)
+	}
+	table := readZipEntry(t, zr, "resources.arsc")
+	for _, s := range []string{"res/xml/wallpaper.xml", "xml", "wallpaper", "dev.fern.boundtest"} {
+		if !bytes.Contains(table, utf16le(s)) {
+			t.Errorf("the resource table has no string %q", s)
+		}
+	}
+	file := readZipEntry(t, zr, "res/xml/wallpaper.xml")
+	if n := xmlElements(t, "res/xml/wallpaper.xml", file); n != 1 {
+		t.Errorf("the file of the wallpaper has %d elements, want 1", n)
+	}
+	if !bytes.Contains(file, utf16le("wallpaper")) {
+		t.Error("the file of the wallpaper has no wallpaper element")
+	}
+	verifyApkV2(t, raw)
+	aapt, err := exec.LookPath("aapt")
+	if err != nil {
+		return
+	}
+	o, err := exec.Command(aapt, "dump", "xmltree", out, "AndroidManifest.xml").CombinedOutput()
+	if err != nil {
+		t.Fatalf("aapt dump xmltree: %v\n%s", err, o)
+	}
+	tree := string(o)
+	paper, tile := strings.Index(tree, `"dev.fern.boundtest.Paper"`), strings.Index(tree, `"dev.fern.boundtest.Tile"`)
+	if paper < 0 || tile < paper {
+		t.Fatalf("the manifest does not have the wallpaper and then the tile:\n%s", tree)
+	}
+	for _, want := range []string{`"android.permission.BIND_WALLPAPER"`, `"android.service.wallpaper.WallpaperService"`, `"android.service.wallpaper"`, "@0x7f020002"} {
+		if !strings.Contains(tree[paper:tile], want) {
+			t.Errorf("the wallpaper service has no %s:\n%s", want, tree[paper:tile])
+		}
+	}
+	for _, want := range []string{`"android.permission.BIND_QUICK_SETTINGS_TILE"`, `"android.service.quicksettings.action.QS_TILE"`} {
+		if !strings.Contains(tree[tile:], want) {
+			t.Errorf("the tile service has no %s:\n%s", want, tree[tile:])
+		}
+	}
+	if strings.Contains(tree[tile:], "meta-data") {
+		t.Errorf("the tile service has a meta-data element:\n%s", tree[tile:])
+	}
+}
