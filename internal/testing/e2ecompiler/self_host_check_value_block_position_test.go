@@ -256,3 +256,28 @@ func TestSelfHostCheckArrayOfTuplesLabelAgreesWithGo(t *testing.T) {
 		"let w = W { a: [(1, 2)] };",
 	})
 }
+
+// An element of an array literal does not join a composite first element.
+// The E034 names the first element with its number literals at the declared
+// type, when the first element can take that type.
+func TestSelfHostCheckArrayAnchorLabelAgreesWithGo(t *testing.T) {
+	before := "function h2(a: u8[][]): void {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): void {\n  "
+	linesAgreeWithGo(t, before, "\n}\n", []string{
+		"let ts: u8[][] = [[1], [true]];",
+		"let ts: f32[][] = [[1], [true]];",
+		"let ts: u8[][] = [[1, 2], [3], [true]];",
+		"let ts: u8[][][] = [[[1]], [[true]]];",
+		"let ts: (u8, i32)[] = [(1, 2), true];",
+		"let ts: u8[][] = [[p], [true]];",
+		"let ts: i64[][] = [[p], [true]];",
+		"let ts: u8[][] = [[1], [true], [2]];",
+		"let ts: u8[][] = [[1], [\"a\"], [true]];",
+		"let ts: u8[][] = [[1.5], [true]];",
+		"let ts: (f32, f32)[] = [(true, 1.0), (1, 1)];",
+		"let ts: u8[] = [1, true];",
+		"h2([[1], [true]]);",
+		"let ts: u8[][] = [[5], [p], [true]];",
+		"let ts: (u8, i32)[] = [(5, 6), (p, p), true];",
+		"let ts: (u8, i32)[] = [(5, 6), (q, p), true];",
+	})
+}
