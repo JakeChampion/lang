@@ -7212,6 +7212,9 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
   if (is_variant) {
     return with_env(v_variant_in(env.heap, variant_enum, variant_name, arg_vals), env);
   }
+  if (targs.len() == 0 && target >= 0 && !is_method) {
+    arg_vals = literal_args_joined(env.funcs.decls[target], c.args, arg_vals, env);
+  }
   if (targs.len() == 0 && target >= 0 && (!is_method || infer_assoc)) {
     targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
   }
@@ -7766,15 +7769,16 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
     fvs = fvs.append(fv);
   }
   if (targs.len() == 0) {
-    fvs = literal_fields_joined(decl, sl, fvs);
+    fvs = literal_fields_joined(decl, sl, fvs, env);
   }
   let (names, values) = declared_field_order(decl, sl.field_names, fvs);
   return with_env(VStruct(VStruct { type_name: sl.type_name, field_names: names, field_values: values, owner: sl.enum_owner, targs: struct_targs(sl.type_name, env), key: interpheap.serial(env.heap) }), env);
 }
 
-// An integer literal field of a generic struct literal takes the float type
-// that another field gives its type parameter, as the checker settles it.
-function literal_fields_joined(decl: Option[ast.StructDecl], sl: ast.ExprStructLit, fvs: Value[]): Value[] {
+// An integer literal in a field of a generic struct literal takes the float
+// type that another field gives its type parameter, as the checker settles it.
+// The literal can be in a nested struct literal.
+function literal_fields_joined(decl: Option[ast.StructDecl], sl: ast.ExprStructLit, fvs: Value[], env: Env): Value[] {
   let Some(sd) = decl else {
     return fvs;
   };
@@ -7782,23 +7786,97 @@ function literal_fields_joined(decl: Option[ast.StructDecl], sl: ast.ExprStructL
   for tp in sd.type_params {
     let width = "";
     for i in 0..sl.field_names.len() {
-      if (field_type_name(sd, sl.field_names[i]) == tp && width.len() == 0) {
-        width = float_width(fvs[i]);
+      if (width.len() == 0) {
+        width = float_width_at(fvs[i], field_type_name(sd, sl.field_names[i]), tp, env);
       }
     }
     if (width.len() > 0) {
       let settled: Value[] = [];
       for i in 0..sl.field_names.len() {
-        if (field_type_name(sd, sl.field_names[i]) == tp && ast.is_unsettled_int_literal(sl.field_values[i])) {
-          settled = settled.append(coerce_scalar(out[i], ast.scalar_code(width), width));
-        } else {
-          settled = settled.append(out[i]);
-        }
+        settled = settled.append(literal_settled_at(out[i], sl.field_values[i], field_type_name(sd, sl.field_names[i]), tp, width, env));
       }
       out = settled;
     }
   }
   return out;
+}
+
+// An integer literal in an argument of a call of the generic function fd
+// takes the float type that another argument gives its type parameter.
+function literal_args_joined(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env: Env): Value[] {
+  let out = vals;
+  let n = fd.params.len().min(args.len()).min(vals.len());
+  for tp in util.append_all(fd.type_params, fd.all_type_params) {
+    let width = "";
+    for j in 0..n {
+      if (width.len() == 0) {
+        width = float_width_at(vals[j], fd.params[j].type_name, tp, env);
+      }
+    }
+    if (width.len() > 0) {
+      for j in 0..n {
+        out = out.with(j, literal_settled_at(out[j], args[j], fd.params[j].type_name, tp, width, env));
+      }
+    }
+  }
+  return out;
+}
+
+// The float type that the value v of the declared type ty gives the type
+// parameter tp, or "". A struct value gives it through a field.
+function float_width_at(v: Value, ty: string, tp: string, env: Env): string {
+  if (ty == tp) {
+    return float_width(v);
+  }
+  let VStruct(sv) = v else {
+    return "";
+  };
+  let at = env.type_decls.first(sv.type_name);
+  let args = parser.type_args_of(ty);
+  if (at < 0 || args.len() == 0 || args.len() != env.type_decls.decls[at].type_params.len() || util.base_type_name(ty) != sv.type_name) {
+    return "";
+  }
+  let sd = env.type_decls.decls[at];
+  for i in 0..sv.field_names.len().min(sv.field_values.len()) {
+    let width = float_width_at(sv.field_values[i], parser.subst_ty(field_type_name(sd, sv.field_names[i]), sd.type_params, args), tp, env);
+    if (width.len() > 0) {
+      return width;
+    }
+  }
+  return "";
+}
+
+// The value v of the expression e at the declared type ty, where each integer
+// literal at the type parameter tp is a float of the type width. A struct
+// literal with no written type argument gives its fields the same rule.
+function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width: string, env: Env): Value {
+  if (ty == tp) {
+    if (ast.is_unsettled_int_literal(e)) {
+      return coerce_scalar(v, ast.scalar_code(width), width);
+    }
+    return v;
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return v;
+  };
+  let VStruct(sv) = v else {
+    return v;
+  };
+  let Some(sd) = literal_decl(sl, env) else {
+    return v;
+  };
+  let args = parser.type_args_of(ty);
+  if (sl.written.len() > 0 || sl.has_base || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name) {
+    return v;
+  }
+  let values = sv.field_values;
+  for i in 0..sl.field_names.len() {
+    let at = util.index_of_str(sv.field_names, sl.field_names[i]);
+    if (at >= 0 && at < values.len()) {
+      values = values.with(at, literal_settled_at(values[at], sl.field_values[i], parser.subst_ty(field_type_name(sd, sl.field_names[i]), sd.type_params, args), tp, width, env));
+    }
+  }
+  return VStruct(VStruct { ...sv, field_values: values });
 }
 
 function field_type_name(sd: ast.StructDecl, field: string): string {
