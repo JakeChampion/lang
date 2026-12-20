@@ -118,7 +118,13 @@ function fake(dir: string, now: i64): control.Device {
     read: (path: string): string => testkit.read_text(path),
     write: (path: string, text: string): void => { let ok = write_file(path, text); },
     size: (window: usize): (i32, i32) => (W, H),
-    wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => ui_test.wallpaper(w)),
+    wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => {
+      // A test holds the worker with the file "hold" in `dir`.
+      while (testkit.read_text(dir + "/hold").len() > 0) {
+        clock.sleep_millis(1i64);
+      }
+      return ui_test.wallpaper(w);
+    }),
     apps: (): paper.Entry[] => installed(dir),
     app_keys: (): string[] => keys(dir),
     launch: (key: string, x: i32, y: i32, w: i32, h: i32): boolean => {
@@ -187,10 +193,20 @@ function shown_with(name: string, props: string): Run {
 
 // As `shown_with`, with an app more for each line of `extra`.
 function shown_apps(name: string, props: string, extra: string): Run {
+  return opened(made_dir(name, props, extra));
+}
+
+// The directory of a fake device, with its files.
+function made_dir(name: string, props: string, extra: string): string {
   let dir = "/tmp/paper-control-" + name + "-" + clock.unix_millis().to_string();
   let made = create_dir_all(dir);
   let wrote = write_file(dir + "/props", props);
   let listed = write_file(dir + "/extra", extra);
+  return dir;
+}
+
+// Paper on the fake device of `dir`, after its first events.
+function opened(dir: string): Run {
   let s = control.with_density(control.new(fake(dir, 0), dir, ui_test.fonts()), 440);
   let r = Run { s: s, dir: dir, now: 0 };
   r = at(r, 0, android.Start);
@@ -585,8 +601,11 @@ function test_held_notifications(): test.TestOutcome {
 // painter holds the wallpaper at the width of the window, and the app
 // waits for the next minute.
 function test_wallpaper_from_worker(): test.TestOutcome {
-  let r = shown("wallpaper");
+  let dir = made_dir("wallpaper", "", "");
+  let held = write_file(dir + "/hold", "1");
+  let r = opened(dir);
   let first = r.s.wall.width.to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
+  let released = write_file(dir + "/hold", "");
   let steps = 0;
   while (r.s.wall_job.is_some() && steps < 3000) {
     clock.sleep_millis(10i64);
