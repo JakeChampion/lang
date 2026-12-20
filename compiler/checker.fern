@@ -21024,7 +21024,7 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: type
     } else if (concrete_instance(anchor)) {
       out = struct_instance_mix(a, anchor, s, out);
     } else if (typeinfo.is_owned_array(anchor) || typeinfo.is_array_view(anchor) || struct_name_of(anchor).len() > 0) {
-      out = element_mix(a, anchor, s, out);
+      out = element_mix(a, anchor, settle, s, out);
     } else if (union_type(anchor)) {
       out = union_mix(a, anchor, s, out);
     }
@@ -21125,6 +21125,7 @@ function prior_elements_take(a: ast.ExprArray, k: i32, ty: typeinfo.Type, s: Sco
 
 function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let gives = !reads_lit_local(ast.ExprArray(a), s);
+  let first = anchor;
   let anchor_lit = array_literal_kind(a, a.elements[0], gives);
   // A typed destination settles the literals before a typed element. The
   // element type of the literal comes first.
@@ -21162,7 +21163,8 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
             // Beside an integer literal local, a literal keeps the float type of the destination.
             let got = if (!type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s)) { bound } else if (!gives && is_integer(anchor)) { etk } else { literal_written_type(a.elements[k], etk) };
-            out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
+            let want = if (typeinfo.is_tuple(anchor) && type_eq(anchor, first)) { anchor_label(a, k, a.elements[0], anchor, settle, s) } else { type_label(anchor) };
+            out = out.append(dg_at("E034", "array element: expected " + want + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
           anchor = joined;
@@ -21467,15 +21469,35 @@ function vb_parts_take(body: ast.Stmt[], from: typeinfo.Type, to: typeinfo.Type,
   return false;
 }
 
-function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+// anchor_label is the label of anchor, the type that element k of an array
+// literal must join. The number literals of the elements before k take the
+// parts of the element type settle of the destination, when each of those
+// elements that has the type anchor can take that type. The label follows
+// element lead.
+function anchor_label(a: ast.ExprArray, k: i32, lead: ast.Expr, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope): string {
+  if (type_contains_unknown(settle)) {
+    return type_label(anchor);
+  }
+  for i in 0..k {
+    let t = check_expr(a.elements[i], s);
+    if (type_eq(t, anchor) && !literal_parts_take(a.elements[i], t, settle, s)) {
+      return type_label(anchor);
+    }
+  }
+  return value_label(lead, anchor, settle, s);
+}
+
+function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let anchor_e = a.elements[0];
   for k in 1..a.elements.len() {
     let element = a.elements[k];
     let ty = check_expr(element, s);
     if (!type_contains_unknown(ty) && (!type_eq(ty, anchor) || !type_assignable(ty, anchor, s.unions.unions)) && !array_mix_settles(element, ty, anchor, s)) {
       if (prior_elements_settle(a, k, ty, s)) {
         anchor = ty;
+        anchor_e = element;
       } else {
-        out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
+        out = out.append(dg_at("E034", "array element: expected " + anchor_label(a, k, anchor_e, anchor, settle, s) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
       }
     }
   }
@@ -22180,7 +22202,7 @@ function joined_element_diags(a: ast.ExprArray, dest: typeinfo.Type, bound: type
   if (misfit.len() > 0) {
     return util.append_diags(out, misfit);
   }
-  return array_mix_diags_at(a, t_unknown("no element destination"), bound, s, out);
+  return array_mix_diags_at(a, dest, bound, s, out);
 }
 
 // settles_at_dest is true when dest is a known element type and an element
