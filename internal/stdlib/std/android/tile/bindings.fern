@@ -57,7 +57,7 @@ pub function tile_class(e: usize): Result[TileClass, jni.JavaError] {
   let class = jni.global_class(e, "android/service/quicksettings/Tile")?;
   let id_set_label = jni.checked_id(e, class, jni.get_method_id(e, class, "setLabel", "(Ljava/lang/CharSequence;)V"))?;
   let id_set_state = jni.checked_id(e, class, jni.get_method_id(e, class, "setState", "(I)V"))?;
-  let id_set_subtitle = jni.checked_id(e, class, jni.get_method_id(e, class, "setSubtitle", "(Ljava/lang/CharSequence;)V"))?;
+  let id_set_subtitle = jni.optional_id(e, jni.get_method_id(e, class, "setSubtitle", "(Ljava/lang/CharSequence;)V"));
   let id_update_tile = jni.checked_id(e, class, jni.get_method_id(e, class, "updateTile", "()V"))?;
   return Ok(TileClass { class: class, id_set_label: id_set_label, id_set_state: id_set_state, id_set_subtitle: id_set_subtitle, id_update_tile: id_update_tile });
 }
@@ -87,8 +87,16 @@ pub function (c: TileClass) set_state(e: usize, self: Tile, a0: i32): Result[voi
   return Ok(());
 }
 
+// False when the device does not have the member of `set_subtitle`.
+pub function (c: TileClass) has_set_subtitle(): boolean {
+  return c.id_set_subtitle != 0 as usize;
+}
+
 // android.service.quicksettings.Tile.setSubtitle(Ljava/lang/CharSequence;)V
 pub function (c: TileClass) set_subtitle(e: usize, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
+  if (c.id_set_subtitle == 0 as usize) {
+    return Err(jni.absent("android.service.quicksettings.Tile.setSubtitle"));
+  }
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_subtitle, args);

@@ -129,7 +129,7 @@ function end(e: usize): void {
 // entry of the loop of the app, as `launch.start` takes it. It gives the
 // root, or 0.
 pub function root(e: usize, service: usize, thread_main: usize): usize {
-  android.start_alone(e, service, thread_main);
+  android.start_alone(e, service, thread_main, android.HOLDER_BROWSE);
   let held = jni.new_global_ref(e, service);
   if (!android.tell(e, CONNECTED, held)) {
     let dropped: usize = jni.delete_global_ref(e, held);
@@ -182,7 +182,7 @@ pub function play_from(e: usize, id: usize): void {
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of MediaBrowserService.
 pub function destroyed(e: usize, service: usize): void {
-  android.hold_loop(e, false);
+  android.hold_loop(e, android.HOLDER_BROWSE, false);
   let class = jni.find_class(e, "android/service/media/MediaBrowserService");
   if (jni.check(e).is_err()) {
     return;

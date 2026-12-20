@@ -160,7 +160,7 @@ function end(e: usize): void {
 // Starts the loop of the app with no activity, or holds the live loop,
 // until `destroyed`.
 function hold(e: usize, service: usize, thread_main: usize): void {
-  android.start_alone(e, service, thread_main);
+  android.start_alone(e, service, thread_main, android.HOLDER_TILE);
 }
 
 // The onTileAdded of the service. `thread_main` is the entry of the loop
@@ -221,7 +221,7 @@ pub function clicked(e: usize): void {
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of TileService.
 pub function destroyed(e: usize, service: usize): void {
-  android.hold_loop(e, false);
+  android.hold_loop(e, android.HOLDER_TILE, false);
   let class = jni.find_class(e, "android/service/quicksettings/TileService");
   if (jni.check(e).is_err()) {
     return;
@@ -234,7 +234,7 @@ pub function destroyed(e: usize, service: usize): void {
 
 ### `the loop`
 
-`Tile.setSubtitle` came with API level 29, so `shown` does not call it below that level. For a Java null as the label, Android shows the label of the service. That is the label of the app.
+`Tile.setSubtitle` came with API level 29, so `shown` calls it only on a device that has it. For a Java null as the label, Android shows the label of the service. That is the label of the app.
 
 ```fern
 <<the loop>>=
@@ -249,7 +249,7 @@ pub function show(ctx: usize, t: Tile, look: Look): boolean {
     return false;
   };
   defer c.release(e);
-  if let Err(err) = shown(e, c, t, look, android.sdk_version(ctx)) {
+  if let Err(err) = shown(e, c, t, look) {
     log.warn("tile: no update: " + err.message());
     return false;
   }
@@ -264,11 +264,11 @@ function text_or_null(e: usize, text: string): Result[jni.Object, jni.JavaError]
   return Ok(jni.Object { ref: jni.checked_string(e, text)? });
 }
 
-function shown(e: usize, c: bindings.TileClass, t: Tile, look: Look, sdk: i32): Result[void, jni.JavaError] {
+function shown(e: usize, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
   let tile = bindings.Tile { ref: t.held };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;
-  if (sdk >= 29) {
+  if (c.has_set_subtitle()) {
     c.set_subtitle(e, tile, text_or_null(e, look.subtitle)?)?;
   }
   return c.update_tile(e, tile);

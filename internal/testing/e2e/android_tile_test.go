@@ -75,7 +75,10 @@ static uintptr_t text(const char *s) {
   strcpy(strings[nstrings++].text, s);
   return id;
 }
+// Set for a device below API level 29, which has no Tile.setSubtitle.
+static int old_device;
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (old_device && !strcmp(name, "setSubtitle")) return 0;
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
   require(nnames < 64, "the names are full");
   names[nnames++] = strdup(name);
@@ -185,10 +188,9 @@ int main(int argc, char **argv) {
   table[170] = (uintptr_t)utf_release;
   env = (uintptr_t)table;
   uintptr_t e = (uintptr_t)&env;
-  // The pipes, the JNIEnv, the API level and the hold of the Context.
-  int *fds = (int *)ctx, *sdk = (int *)ctx + 46, *held = (int *)ctx + 60;
+  // The pipes, the JNIEnv and the hold of the Context.
+  int *fds = (int *)ctx, *held = (int *)ctx + 60;
   ctx[4] = e;
-  *sdk = 34;
   require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
   pthread_t thread;
   require(pthread_create(&thread, 0, loop, 0) == 0, "the thread of the loop");
@@ -196,16 +198,16 @@ int main(int argc, char **argv) {
   uintptr_t c = (uintptr_t)ctx;
 
   on_added(e, SERVICE);
-  require(*held == 1, "onTileAdded holds the loop");
+  require(*held == 4, "onTileAdded holds the loop");
   expect("54:0;", "onTileAdded sends Added");
   *held = 0;
   on_removed(e, SERVICE);
-  require(*held == 1, "onTileRemoved holds the loop");
+  require(*held == 4, "onTileRemoved holds the loop");
   expect("55:0;", "onTileRemoved sends Removed");
 
   *held = 0;
   on_listening(e, SERVICE);
-  require(*held == 1 && globals == 1 && frames == 0, "onStartListening holds the loop and one reference to the tile");
+  require(*held == 4 && globals == 1 && frames == 0, "onStartListening holds the loop and one reference to the tile");
   expect("56:800;", "onStartListening sends Listening with the tile");
   on_click(e);
   expect("58:0;", "onClick sends Clicked");
@@ -214,7 +216,7 @@ int main(int argc, char **argv) {
   called("setState(2);setLabel('Palette');setSubtitle('Dark');updateTile();", "a tile that is on, with a label and a subtitle");
   require(show_plain(c, TILE) == 1, "show a second time");
   called("setState(1);setLabel(null);setSubtitle(null);updateTile();", "a tile that is off, with the label of the app and no subtitle");
-  *sdk = 28;
+  old_device = 1;
   require(show_named(c, TILE) == 1, "show below API level 29");
   called("setState(2);setLabel('Palette');updateTile();", "no subtitle below API level 29");
 
@@ -223,8 +225,9 @@ int main(int argc, char **argv) {
   drop(c, TILE);
   require(globals == 0, "release deletes the reference to the tile");
 
+  *held |= 1;
   on_destroy(e, SERVICE);
-  require(*held == 0 && supers == 1 && globals == 0, "onDestroy lets the loop go and calls the onDestroy of TileService");
+  require(*held == 1 && supers == 1 && globals == 0, "onDestroy lets go the bit of the tile only, and calls the onDestroy of TileService");
 
   // A loop that does not take the event: the reference goes at once.
   int kept = fds[1];

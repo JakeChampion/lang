@@ -682,6 +682,38 @@ func TestApkJniClasses(t *testing.T) {
 			t.Errorf("classes.dex has no string %q", s)
 		}
 	}
+	// Each constructor with parameters gives them to the constructor of the
+	// superclass: invoke-direct with 2, 3 and 5 registers, and
+	// invoke-direct/range with 6. The two bytes after each opcode are the
+	// index of the method.
+	for _, c := range []struct {
+		name     string
+		op, regs []byte
+	}{
+		{"Named(String) and Cond(outer)", []byte{0x70, 0x20}, []byte{0x10, 0x00, 0x0e, 0x00}},
+		{"Stamp(long)", []byte{0x70, 0x30}, []byte{0x10, 0x02, 0x0e, 0x00}},
+		{"Quiet(String, Throwable, boolean, boolean)", []byte{0x70, 0x54}, []byte{0x10, 0x32, 0x0e, 0x00}},
+		{"Day(int, int, int, int, int)", []byte{0x76, 0x06}, []byte{0x00, 0x00, 0x0e, 0x00}},
+	} {
+		n := 0
+		for at := 0; at+8 <= len(classes); at += 2 {
+			if bytes.Equal(classes[at:at+2], c.op) && bytes.Equal(classes[at+4:at+8], c.regs) {
+				n++
+			}
+		}
+		want := 1
+		if c.op[1] == 0x20 {
+			want = 2
+		}
+		if n != want {
+			t.Errorf("classes.dex has %d constructors of the shape of %s, want %d", n, c.name, want)
+		}
+	}
+	for _, s := range []string{"Ljava/util/concurrent/locks/AbstractQueuedSynchronizer$ConditionObject;", "Ldev/fern/dextest/Cond;", "VIIIII", "VLLZZ"} {
+		if !bytes.Contains(classes, []byte(s)) {
+			t.Errorf("classes.dex has no string %q", s)
+		}
+	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
 	if !bytes.Contains(man, utf16le("dev.fern.dextest.Main")) {
 		t.Error("the manifest does not name dev.fern.dextest.Main as the activity")

@@ -7,7 +7,9 @@ The app loads its own Ping class, constructs one and calls its native
 method, which returns 7 * 6. It sets and reads the static field `fern` of
 the class. Then it reads a Java string back with
 jni.string_of, and calls a static method that returns an int and one that
-returns a string. The check requires the six lines of the app in logcat,
+returns a string. Then it makes an object of each class whose constructor
+has parameters: one argument, a long, five ints, five registers, and the
+outer instance of an inner superclass. The check requires the eleven lines of the app in logcat,
 and no crash. OUT_DIR gets logcat.
 """
 
@@ -17,7 +19,7 @@ import sys
 import time
 
 PACKAGE = "dev.fern.dextest"
-WANT = ("dextest: activity class bound", "dextest: ping 42", "dextest: field 99", "dextest: string Fern ü", "dextest: parse 42", "dextest: value 7")
+WANT = ("dextest: activity class bound", "dextest: ping 42", "dextest: field 99", "dextest: string Fern ü", "dextest: parse 42", "dextest: value 7", "dextest: named worker 1", "dextest: wide 1234567890123 2", "dextest: range 45 3", "dextest: five calm 6", "dextest: inner 4 5")
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|VerifyError|AbstractMethodError|fern: ")
 
 

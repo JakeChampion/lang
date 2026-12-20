@@ -1,0 +1,129 @@
+// A live wallpaper with no NativeActivity window: one colour, which changes
+// with the page of the home screen. It is for the check that fern -apk
+// builds a wallpaper of std/android/wallpaper, with a service class and an
+// engine class whose constructor takes the service.
+import "std/android";
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/launch";
+import "std/android/wallpaper";
+
+@jni("dev.fern.papertest.Paper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
+pub function on_create_engine(env: usize, thiz: usize): usize {
+  return wallpaper.engine(env, thiz, "dev.fern.papertest.Engine", app_main_entry());
+}
+
+@jni("dev.fern.papertest.Paper", "void onDestroy()")
+pub function on_service_destroy(env: usize, thiz: usize): void {
+  wallpaper.service_destroyed(env, thiz);
+}
+
+@jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine", "void onCreate(android.view.SurfaceHolder)")
+pub function on_create(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.created(env, thiz, holder);
+}
+
+@jni("dev.fern.papertest.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
+pub function on_surface_created(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.surface_created(env, thiz, holder);
+}
+
+@jni("dev.fern.papertest.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
+pub function on_surface_changed(env: usize, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
+  wallpaper.surface_changed(env, thiz, holder, format, width, height);
+}
+
+@jni("dev.fern.papertest.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
+pub function on_surface_destroyed(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.surface_destroyed(env, thiz, holder);
+}
+
+@jni("dev.fern.papertest.Engine", "void onVisibilityChanged(boolean)")
+pub function on_visibility_changed(env: usize, thiz: usize, visible: u8): void {
+  wallpaper.visibility(env, thiz, visible);
+}
+
+@jni("dev.fern.papertest.Engine", "void onOffsetsChanged(float, float, float, float, int, int)")
+pub function on_offsets_changed(env: usize, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): void {
+  wallpaper.offsets(env, thiz, wallpaper.Offsets { x: x, y: y, x_step: x_step, y_step: y_step, x_pixels: x_pixels, y_pixels: y_pixels });
+}
+
+@jni("dev.fern.papertest.Engine", "void onDestroy()")
+pub function on_engine_destroy(env: usize, thiz: usize): void {
+  wallpaper.engine_destroyed(env, thiz);
+}
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// `on` is the slot of the engine whose window has the canvas, or -1.
+struct App { ctx: usize, engines: wallpaper.Engines, canvas: Option[gl.Canvas], on: i32 }
+
+function app_main(ctx: usize): usize {
+  let first = App { ctx: ctx, engines: wallpaper.no_engines(), canvas: None, on: 0 - 1 };
+  let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  if let Some(c) = last.canvas {
+    gl.close(c);
+  }
+  return 0 as usize;
+}
+
+// The canvas off the window of the engine `slot`, when it is on it.
+function off(s: App, slot: i32): App {
+  if (s.on != slot) {
+    return s;
+  }
+  if let Some(c) = s.canvas {
+    return App { ...s, canvas: Some(c.detach()), on: 0 - 1 };
+  }
+  return App { ...s, on: 0 - 1 };
+}
+
+// One frame on the first engine that is drawable. The red part of the
+// colour is the place of the home screen among its pages.
+function frame(s: App): App {
+  let views = s.engines.drawable();
+  if (views.len() == 0) {
+    return s;
+  }
+  let v = views[0];
+  let Some(w) = v.window else {
+    return s;
+  };
+  let canvas = s.canvas;
+  if (canvas.is_none()) {
+    canvas = gl.open_context();
+  }
+  let Some(c) = canvas else {
+    return s;
+  };
+  if (s.on != v.engine.slot) {
+    c = c.attach(w);
+  }
+  c.clear(draw.rgb((v.offsets.x * (255.0 as f32)) as i32, 60, 120));
+  let shown = c.present();
+  android.request_frame(s.ctx);
+  return App { ...s, canvas: Some(c), on: v.engine.slot };
+}
+
+function step(own s: App, e: android.Event): App {
+  if let Some(ev) = wallpaper.event(e) {
+    let next = App { ...s, engines: s.engines.after(ev) };
+    if let wallpaper.SurfaceDestroyed(en, _) = ev {
+      return off(next, en.slot);
+    }
+    if let wallpaper.SurfaceChanged(en, _, _, _) = ev {
+      // The canvas takes the new size at its next attach.
+      return frame(off(next, en.slot));
+    }
+    return frame(next);
+  }
+  if let android.Vsync(_) = e {
+    return frame(s);
+  }
+  return s;
+}

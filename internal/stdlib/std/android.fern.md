@@ -18,7 +18,7 @@ Other modules send their own events to the loop thread with `tell`, and the loop
 
 `keep_alive` keeps the loop running after the Destroy of its activity. A music player keeps its loop alive while a track plays: then the loop gives the events of its media session and of its service to `step` with no window. A new activity of the app takes that loop over, and `start` starts no second loop.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, or the Quick Settings tile of `std/android/tile`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. A loop with no activity ends when neither the app nor a service keeps it.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, or the Quick Settings tile of `std/android/tile`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -264,7 +264,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`. The kinds from 54 to 58 belong to `std/android/tile`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 52 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -747,19 +747,27 @@ pub(package) function start(activity: usize, thread_main: usize): void {
   }
 }
 
+// The bits of `held` in the context: one for each kind of service that
+// holds the loop.
+pub(package) const HOLDER_BROWSE: i32 = 1;
+
+pub(package) const HOLDER_WALLPAPER: i32 = 2;
+
+pub(package) const HOLDER_TILE: i32 = 4;
+
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds
 // while no activity runs. The loop holds the Application of the service. A
 // live loop runs on, and no second loop starts. Either way the service
-// holds the loop until `hold_loop` lets it go. Call it on the UI thread, in a
-// callback of the service.
-pub(package) function start_alone(e: usize, service: usize, thread_main: usize): void {
+// holds the loop with the bit `holder` until `hold_loop` lets it go. Call
+// it on the UI thread, in a callback of the service.
+pub(package) function start_alone(e: usize, service: usize, thread_main: usize, holder: i32): void {
   let lock = made_lock(e);
   unsafe {
     let held: i32 = c_mutex_lock(lock);
     let live = live_loop(e);
     if (live != 0 as usize) {
-      Context.c_store_held(live, 1);
+      Context.c_store_held(live, Context.c_load_held(live) | holder);
       let freed: i32 = c_mutex_unlock(lock);
       return;
     }
@@ -769,7 +777,7 @@ pub(package) function start_alone(e: usize, service: usize, thread_main: usize):
       return;
     }
     Context.c_store_app(ctx, application_of(e, service));
-    Context.c_store_held(ctx, 1);
+    Context.c_store_held(ctx, holder);
     if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
       let ignored: i32 = c_pthread_detach(Context.c_load_thread(ctx));
     }
@@ -778,10 +786,10 @@ pub(package) function start_alone(e: usize, service: usize, thread_main: usize):
   }
 }
 
-// Lets the live loop go, or holds it again, for a service of the app. A
-// loop with no activity that nothing keeps then ends. Call it on the UI
-// thread.
-pub(package) function hold_loop(e: usize, on: boolean): void {
+// Lets the live loop go, or holds it again, for the kind of service with
+// the bit `holder`. A loop with no activity that nothing keeps then ends.
+// Call it on the UI thread.
+pub(package) function hold_loop(e: usize, holder: i32, on: boolean): void {
   let lock = number_property(e, LOCK);
   if (lock == 0 as usize) {
     return;
@@ -790,7 +798,8 @@ pub(package) function hold_loop(e: usize, on: boolean): void {
     let held: i32 = c_mutex_lock(lock);
     let live = live_loop(e);
     if (live != 0 as usize) {
-      Context.c_store_held(live, if (on) { 1 } else { 0 });
+      let bits: i32 = Context.c_load_held(live);
+      Context.c_store_held(live, if (on) { bits | holder } else { bits & ~holder });
     }
     let freed: i32 = c_mutex_unlock(lock);
   }
