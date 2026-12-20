@@ -65,7 +65,7 @@ func TestApkWallpaper(t *testing.T) {
 	want := []string{"ANativeActivity_onCreate", "Java_dev_fern_papertest_Paper_onCreateEngine", "Java_dev_fern_papertest_Paper_onDestroy",
 		"Java_dev_fern_papertest_Engine_onCreate", "Java_dev_fern_papertest_Engine_onSurfaceCreated", "Java_dev_fern_papertest_Engine_onSurfaceChanged",
 		"Java_dev_fern_papertest_Engine_onSurfaceDestroyed", "Java_dev_fern_papertest_Engine_onVisibilityChanged",
-		"Java_dev_fern_papertest_Engine_onOffsetsChanged", "Java_dev_fern_papertest_Engine_onDestroy"}
+		"Java_dev_fern_papertest_Engine_onOffsetsChanged", "Java_dev_fern_papertest_Engine_onTouchEvent", "Java_dev_fern_papertest_Engine_onDestroy"}
 	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
 		if err != nil {
@@ -130,6 +130,10 @@ pub function on_visible(e: usize, engine: usize, visible: i32): void {
 pub function on_offsets(e: usize, engine: usize, x_pixels: i32): void {
   wallpaper.offsets(e, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
 }
+pub function on_touch(e: usize, engine: usize, motion: usize): void {
+  wallpaper.touchable(e, engine, true);
+  wallpaper.touched(e, engine, motion);
+}
 pub function on_engine_destroy(e: usize, engine: usize): void {
   wallpaper.engine_destroyed(e, engine);
 }
@@ -151,10 +155,12 @@ void ANativeWindow_release(void *window) { fern_windows_held--; }
 #include <dlfcn.h>
 
 enum { SERVICE = 0x100, LOADER = 0x200, ENGINE_CLASS = 0x300, SERVICE_CLASS = 0x400, SURFACE = 0x700, ENGINE = 0x1000 };
-struct note { int32_t slot, flag, width, height; uintptr_t window; float x, y, x_step, y_step; int32_t x_pixels, y_pixels; };
+struct point { int32_t id, tool; float x, y; int64_t ns; };
+struct note { int32_t slot, flag, width, height; uintptr_t window; float x, y, x_step, y_step; int32_t x_pixels, y_pixels; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, engines, supers, *windows_held;
+enum { MOTION = 0x800 };
+static int globals, next = 5000, nnames, nstrings, engines, supers, touchable, *windows_held;
 static uintptr_t fern_field, made_with;
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[256];
@@ -207,6 +213,20 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
   }
   return fresh();
 }
+// A MotionEvent of two pointers: the second finger goes down.
+static uintptr_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  require(obj == MOTION, "a call on the MotionEvent");
+  if (is(id, "getActionMasked")) return 5;
+  if (is(id, "getActionIndex")) return 1;
+  if (is(id, "getPointerCount")) return 2;
+  if (is(id, "getPointerId")) return 7 + (int32_t)args[0];
+  if (is(id, "getToolType")) return 1 + (int32_t)args[0];
+  require(0, "a method of MotionEvent that gives an int");
+  return 0;
+}
+static int64_t jcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(obj == MOTION && is(id, "getEventTime"), "getEventTime"); return 1234; }
+static float fcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(obj == MOTION, "a place of the MotionEvent"); return (is(id, "getX") ? 100.5f : 200.25f) + (float)args[0]; }
+static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(is(id, "setTouchEventsEnabled") && args[0] == 1, "setTouchEventsEnabled(true)"); touchable++; }
 static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(is(id, "isPreview"), "isPreview"); return obj == ENGINE + 1; }
 static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of WallpaperService"); supers++; return 0; }
 static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == ENGINE_CLASS, "the field of the engine class"); return fern_field; }
@@ -240,6 +260,10 @@ static void *loop(void *arg) {
     snprintf(line, sizeof line, "%d:%d f%d %dx%d w%lx x%d/%d/%d/%d p%d,%d h%d;", m.kind, n->slot, n->flag, n->width, n->height, (unsigned long)n->window,
              (int)(n->x * 1000), (int)(n->y * 1000), (int)(n->x_step * 1000), (int)(n->y_step * 1000), n->x_pixels, n->y_pixels, *windows_held);
     strcat(seen, line);
+    for (int k = 0; m.kind == 53 && k < n->height; k++) {
+      snprintf(line, sizeof line, "(%d/%d %d,%d %ld)", n->points[k].id, n->points[k].tool, (int)(n->points[k].x * 100), (int)(n->points[k].y * 100), (long)n->points[k].ns);
+      strcat(seen, line);
+    }
     char one = 1;
     if (write(fds[3], &one, 1) != 1) break;
   }
@@ -262,9 +286,10 @@ int main(int argc, char **argv) {
   void (*on_gone)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_gone");
   void (*on_visible)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_visible");
   void (*on_offsets)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_offsets");
+  void (*on_touch)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_touch");
   void (*on_engine_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_engine_destroy");
   void (*on_service_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_service_destroy");
-  require(windows_held && make && on_create && on_surface && on_size && on_gone && on_visible && on_offsets && on_engine_destroy && on_service_destroy, "the entries");
+  require(windows_held && make && on_create && on_surface && on_size && on_gone && on_visible && on_offsets && on_touch && on_engine_destroy && on_service_destroy, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -281,6 +306,10 @@ int main(int argc, char **argv) {
   table[33] = (uintptr_t)member;
   table[36] = (uintptr_t)object;
   table[39] = (uintptr_t)bcall;
+  table[51] = (uintptr_t)icall;
+  table[54] = (uintptr_t)jcall;
+  table[57] = (uintptr_t)fcall;
+  table[63] = (uintptr_t)vcall;
   table[93] = (uintptr_t)nonvirtual;
   table[113] = (uintptr_t)member;
   table[116] = (uintptr_t)static_object;
@@ -314,6 +343,12 @@ int main(int argc, char **argv) {
   on_offsets(e, home, -270);
   expect("46:0 f0 0x0 w0 x0/0/0/0 p0,0 h0;47:0 f0 0x0 w10700 x0/0/0/0 p0,0 h1;48:0 f0 1080x2400 w10700 x0/0/0/0 p0,0 h1;50:0 f1 0x0 w0 x0/0/0/0 p0,0 h1;51:0 f0 0x0 w0 x500/250/125/1000 p-270,7 h1;", "the events of the home engine");
 
+  // A touch gives its action, the index of its pointer, and each pointer
+  // with its place and the time of the event in nanoseconds.
+  on_touch(e, home, MOTION);
+  require(touchable == 1, "touchable asks Android for the touches");
+  expect("53:0 f5 1x2 w0 x0/0/0/0 p0,0 h1;(7/1 10050,20025 1234000000)(8/2 10150,20125 1234000000)", "a touch of two pointers");
+
   // The preview of the picker: a second engine, in the next slot.
   uintptr_t preview = make(e, SERVICE);
   require(preview == ENGINE + 1 && globals == base + 2, "a second engine");
@@ -332,6 +367,7 @@ int main(int argc, char **argv) {
   expect("49:1 f0 0x0 w10701 x0/0/0/0 p0,0 h2;52:1 f0 0x0 w0 x0/0/0/0 p0,0 h1;", "an engine with no window sends no surface event, and then it is destroyed");
   require(globals == base + 1, "a destroyed engine has no global reference");
   on_visible(e, preview, 1);
+  on_touch(e, preview, MOTION);
   expect("", "an engine that is gone sends no event");
 
   // A new engine takes the free slot. An engine that is destroyed with a
@@ -374,5 +410,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_create,on_surface,on_size,on_gone,on_visible,on_offsets,on_engine_destroy,on_service_destroy", check, android)
+	androidMockCheck(t, src, "make,on_create,on_surface,on_size,on_gone,on_visible,on_offsets,on_touch,on_engine_destroy,on_service_destroy", check, android)
 }

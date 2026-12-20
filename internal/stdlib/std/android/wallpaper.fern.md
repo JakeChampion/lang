@@ -22,11 +22,14 @@ Each native method of the engine class calls the function of this module for it:
 | `void onSurfaceDestroyed(android.view.SurfaceHolder)` | `surface_destroyed` |
 | `void onVisibilityChanged(boolean)` | `visibility` |
 | `void onOffsetsChanged(float, float, float, float, int, int)` | `offsets` |
+| `void onTouchEvent(android.view.MotionEvent)` | `touched` |
 | `void onDestroy()` | `engine_destroyed` |
 
 Android binds the service while no activity of the app runs. So `engine` starts the loop of the app with no activity, or holds the live loop. The process has one loop, and each engine sends its events to that loop. `service_destroyed` lets the loop go.
 
 More than one engine can live at one time. The wallpaper picker shows a preview with its own engine while the home screen has another. Each engine has a slot from 0 to 7, and each event names its `Engine`. A ninth engine gets no slot. It is an engine that draws nothing, and the loop gets no event for it.
+
+An engine gets the touches of the home screen only after `touchable` asks for them. Call it in the native `onCreate`, after `created`. `Touched` has the action and the pointers of a touch as `Touch` of `std/android` has them. Each pointer has one place, with the time of the event: an engine does not get the places that Android collected between two events.
 
 `event` gives the event of this module in an event of the loop. `SurfaceCreated` gives the surface of the engine as an `android.Window`. Give that window to `attach` of `std/android/gl`. One canvas can draw each engine in turn: attach it to the window of an engine, draw, present, and attach it to the next window.
 
@@ -42,7 +45,7 @@ The window of an engine is valid from its `SurfaceCreated` event until the step 
 
 An event from `posted` holds memory until `release` frees it. Call `release` one time for each such event, after the step that gets it returns.
 
-The kinds 46 to 52 of `Posted` events belong to this module.
+The kinds 46 to 53 of `Posted` events belong to this module.
 
 ## Module assembly
 
@@ -87,6 +90,8 @@ const MOVED: i32 = 51;
 
 const DESTROYED: i32 = 52;
 
+const TOUCHED: i32 = 53;
+
 // An engine of the wallpaper, by its slot.
 pub struct Engine { slot: i32 }
 
@@ -98,7 +103,9 @@ pub struct Offsets { x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_
 
 // `Created` tells whether the engine is the preview of the wallpaper
 // picker. `SurfaceChanged` has the width and the height of the surface in
-// pixels. `Visible` tells whether a person can see the engine.
+// pixels. `Visible` tells whether a person can see the engine. `Touched`
+// has the action of a touch, the index of the pointer of an action 5 or 6,
+// and the pointers.
 pub enum Event {
   Created(Engine, boolean),
   SurfaceCreated(Engine, android.Window),
@@ -107,14 +114,51 @@ pub enum Event {
   Visible(Engine, boolean),
   Moved(Engine, Offsets),
   Destroyed(Engine),
+  Touched(Engine, i32, i32, android.TouchPointer[]),
 }
 
-// What an event carries from the main thread to the loop.
+// What an event carries from the main thread to the loop. For Touched,
+// `flag` is the action, `width` is the index, `height` is the number of
+// pointers, and `points` is the address of one Point for each pointer.
 @derive(ffi.CLayout)
-struct Note { slot: i32, flag: i32, width: i32, height: i32, window: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32 }
+struct Note { slot: i32, flag: i32, width: i32, height: i32, window: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32, points: usize }
+
+// A pointer of a touch, with its one place.
+@derive(ffi.CLayout)
+struct Point { id: i32, tool: i32, x: f32, y: f32, ns: i64 }
 
 function note_of(slot: i32): Note {
-  return Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0 };
+  return Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0, points: 0 as usize };
+}
+
+// The address of a new block with one Point for each of `pointers`, or 0
+// for none.
+function points_of(pointers: android.TouchPointer[]): usize {
+  if (pointers.len() == 0) {
+    return 0 as usize;
+  }
+  unsafe {
+    let size = Point.c_size();
+    let at: usize = __alloc(size as i32 * pointers.len());
+    for k in 0..pointers.len() {
+      let p = pointers[k];
+      let place = if (p.samples.len() > 0) { p.samples[p.samples.len() - 1] } else { android.TouchSample { ns: 0i64, x: 0.0 as f32, y: 0.0 as f32 } };
+      Point { id: p.id, tool: p.tool, x: place.x, y: place.y, ns: place.ns }.c_store(at + k as usize * size);
+    }
+    return at;
+  }
+}
+
+// The pointers of the `n` Points at `at`.
+function pointers_of(at: usize, n: i32): android.TouchPointer[] {
+  let out: android.TouchPointer[] = [];
+  unsafe {
+    for k in 0..n {
+      let p = Point.c_load(at + k as usize * Point.c_size());
+      out = out.append(android.TouchPointer { id: p.id, tool: p.tool, samples: [android.TouchSample { ns: p.ns, x: p.x, y: p.y }] });
+    }
+  }
+  return out;
 }
 
 function flag_of(on: boolean): i32 {
@@ -131,6 +175,7 @@ function packed(ev: Event): (i32, Note) {
     Visible(en, on) => (VISIBLE, Note { ...note_of(en.slot), flag: flag_of(on) }),
     Moved(en, o) => (MOVED, Note { ...note_of(en.slot), x: o.x, y: o.y, x_step: o.x_step, y_step: o.y_step, x_pixels: o.x_pixels, y_pixels: o.y_pixels }),
     Destroyed(en) => (DESTROYED, note_of(en.slot)),
+    Touched(en, action, index, pointers) => (TOUCHED, Note { ...note_of(en.slot), flag: action, width: index, height: pointers.len(), points: points_of(pointers) }),
   };
 }
 
@@ -156,6 +201,9 @@ function unpacked(kind: i32, n: Note): Event {
   if (kind == MOVED) {
     return Moved(en, Offsets { x: n.x, y: n.y, x_step: n.x_step, y_step: n.y_step, x_pixels: n.x_pixels, y_pixels: n.y_pixels });
   }
+  if (kind == TOUCHED) {
+    return Touched(en, n.flag, n.width, pointers_of(n.points, n.height));
+  }
   return Destroyed(en);
 }
 
@@ -165,7 +213,7 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind < CREATED || kind > DESTROYED || arg == 0 as usize) {
+  if (kind < CREATED || kind > TOUCHED || arg == 0 as usize) {
     return None;
   }
   unsafe {
@@ -194,10 +242,14 @@ pub function release(e: android.Event): void {
   let android.Posted(kind, arg) = e else {
     return;
   };
-  if (kind < CREATED || kind > DESTROYED || arg == 0 as usize) {
+  if (kind < CREATED || kind > TOUCHED || arg == 0 as usize) {
     return;
   }
   unsafe {
+    let n = Note.c_load(arg);
+    if (n.points != 0 as usize) {
+      __free(n.points, Point.c_size() as i32 * n.height);
+    }
     __free(arg, Note.c_size() as i32);
   }
 }
@@ -232,6 +284,7 @@ pub function engine_of(ev: Event): Engine {
     Visible(en, _) => en,
     Moved(en, _) => en,
     Destroyed(en) => en,
+    Touched(en, _, _, _) => en,
   };
 }
 
@@ -245,6 +298,7 @@ function changed(v: View, ev: Event): View {
     Visible(_, on) => View { ...v, visible: on },
     Moved(_, o) => View { ...v, offsets: o },
     Destroyed(_) => v,
+    Touched(_, _, _, _) => v,
   };
 }
 
@@ -507,6 +561,46 @@ pub function offsets(e: usize, engine: usize, o: Offsets): void {
     return;
   }
   let sent = send(e, Moved(Engine { slot: slot }, o));
+}
+
+// Asks Android for the touches of the home screen, or for none. Call it in
+// the onCreate of the engine.
+pub function touchable(e: usize, engine: usize, on: boolean): void {
+  let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [if (on) { 1 as usize } else { 0 as usize }]);
+}
+
+// The onTouchEvent of the engine, with its MotionEvent. The time of the
+// event is on the monotonic clock, as the time of a Touch of the loop is.
+pub function touched(e: usize, engine: usize, motion: usize): void {
+  let (table, slot) = place(e, engine);
+  if (slot < 0) {
+    return;
+  }
+  let class: usize = jni.get_object_class(e, motion);
+  let none: usize = jni.jvalue_alloc(0);
+  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionMasked", "()I"), none);
+  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionIndex", "()I"), none);
+  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getPointerCount", "()I"), none);
+  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class, "getEventTime", "()J"), none);
+  jni.free_buffer(none);
+  let id_of = jni.get_method_id(e, class, "getPointerId", "(I)I");
+  let tool_of = jni.get_method_id(e, class, "getToolType", "(I)I");
+  let x_of = jni.get_method_id(e, class, "getX", "(I)F");
+  let y_of = jni.get_method_id(e, class, "getY", "(I)F");
+  let pointers: android.TouchPointer[] = [];
+  if (jni.check(e).is_ok()) {
+    for k in 0..count {
+      let which: usize = jni.jvalues([k as usize]);
+      let sample = android.TouchSample { ns: ms as i64 * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
+      pointers = pointers.append(android.TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
+      jni.free_buffer(which);
+    }
+  }
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err() || pointers.len() == 0) {
+    return;
+  }
+  let sent = send(e, Touched(Engine { slot: slot }, action, index, pointers));
 }
 
 // The onDestroy of the engine: the loop gets Destroyed, and the slot is

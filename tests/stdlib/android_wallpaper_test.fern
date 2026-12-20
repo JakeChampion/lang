@@ -21,6 +21,21 @@ function moved(x: f32): wallpaper.Offsets {
   return wallpaper.Offsets { x: x, y: 0.5 as f32, x_step: 0.25 as f32, y_step: 1.0 as f32, x_pixels: -270, y_pixels: 0 };
 }
 
+function finger(id: i32, x: f32, y: f32): android.TouchPointer {
+  return android.TouchPointer { id: id, tool: 1, samples: [android.TouchSample { ns: 5000000i64, x: x, y: y }] };
+}
+
+function points_text(pointers: android.TouchPointer[]): string {
+  let out = "";
+  for p in pointers {
+    out += " " + p.id.to_string() + "/" + p.tool.to_string();
+    for s in p.samples {
+      out += "@" + (s.x as i32).to_string() + "," + (s.y as i32).to_string() + "," + s.ns.to_string();
+    }
+  }
+  return out;
+}
+
 // One line for an event, so a test compares what it carries.
 function text_of(ev: wallpaper.Event): string {
   let slot = wallpaper.engine_of(ev).slot.to_string();
@@ -32,6 +47,7 @@ function text_of(ev: wallpaper.Event): string {
     wallpaper.Visible(_, on) => "visible " + slot + " " + on.to_string(),
     wallpaper.Moved(_, o) => "moved " + slot + " " + ((o.x * (100.0 as f32)) as i32).to_string() + " " + ((o.y * (100.0 as f32)) as i32).to_string() + " " + ((o.x_step * (100.0 as f32)) as i32).to_string() + " " + ((o.y_step * (100.0 as f32)) as i32).to_string() + " " + o.x_pixels.to_string() + " " + o.y_pixels.to_string(),
     wallpaper.Destroyed(_) => "destroyed " + slot,
+    wallpaper.Touched(_, action, index, pointers) => "touched " + slot + " " + action.to_string() + " " + index.to_string() + points_text(pointers),
   };
 }
 
@@ -44,6 +60,7 @@ function each_event(): wallpaper.Event[] {
     wallpaper.Visible(preview(), true),
     wallpaper.Moved(home(), moved(0.75 as f32)),
     wallpaper.Destroyed(preview()),
+    wallpaper.Touched(home(), 5, 1, [finger(0, 10.0 as f32, 20.0 as f32), finger(3, 300.0 as f32, 400.0 as f32)]),
   ];
 }
 
@@ -62,11 +79,11 @@ function test_round_trip(): test.TestOutcome {
   if (got != want) {
     return test.assert_eq(got, want);
   }
-  return test.assert_eq(got, "created 1 true\nsurface 0 4096\nchanged 1 8192 1080x2400\ngone 0 4096\nvisible 1 true\nmoved 0 75 50 25 100 -270 0\ndestroyed 1\n");
+  return test.assert_eq(got, "created 1 true\nsurface 0 4096\nchanged 1 8192 1080x2400\ngone 0 4096\nvisible 1 true\nmoved 0 75 50 25 100 -270 0\ndestroyed 1\ntouched 0 5 1 0/1@10,20,5000000 3/1@300,400,5000000\n");
 }
 
 function test_other_events(): test.TestOutcome {
-  for e in [android.Posted(45, 8 as usize), android.Posted(53, 8 as usize), android.Posted(47, 0 as usize), android.Resume, android.Tick] {
+  for e in [android.Posted(45, 8 as usize), android.Posted(54, 8 as usize), android.Posted(47, 0 as usize), android.Resume, android.Tick] {
     if (wallpaper.event(e).is_some()) {
       return test.fail("an event of another module is an event of the wallpaper");
     }
@@ -148,6 +165,14 @@ function test_preview(): test.TestOutcome {
   return test.assert_eq(made + "\n" + both + "\n" + covered + "\n" + state_of(es), "0v 4096 1080x2400; 1p 8192 540x1200; draw 0\n0v 4096 1080x2400; 1pv 8192 540x1200; draw 0 1\n0 4096 1080x2400; 1pv 8192 540x1200; draw 1\n0v 4096 1080x2400; draw 0");
 }
 
+// A touch changes nothing that the engines keep.
+function test_touch_keeps_state(): test.TestOutcome {
+  let es = all(shown_home());
+  let before = state_of(es);
+  es = es.after(wallpaper.Touched(home(), 0, 0, [finger(0, 1.0 as f32, 2.0 as f32)])).after(wallpaper.Touched(preview(), 0, 0, [finger(0, 1.0 as f32, 2.0 as f32)]));
+  return test.assert_eq(state_of(es), before);
+}
+
 // A new engine takes the slot of an engine that is gone, and starts with
 // no window. An event of an engine that does not live changes nothing.
 function test_slot_again(): test.TestOutcome {
@@ -201,6 +226,7 @@ function main(): i32 {
   suite = suite.it("a hidden engine and an engine with no window are not drawable", test_hidden);
   suite = suite.it("the offsets stay through a change of the surface", test_offsets);
   suite = suite.it("a preview engine lives beside the home engine", test_preview);
+  suite = suite.it("a touch does not change the engines", test_touch_keeps_state);
   suite = suite.it("a slot is free again after its engine is gone", test_slot_again);
   suite = suite.it("an app draws only the engines that are drawable", test_app_frames);
   return suite.finish();
