@@ -10,8 +10,10 @@ import "./gles";
 import "./shaders";
 
 // A texture and the framebuffer that draws into it. The window is the
-// target with the framebuffer 0 and no texture.
-pub struct Target { texture: i32, fbo: i32, width: i32, height: i32 }
+// target with the framebuffer 0 and no texture. `x` and `y` are the place of
+// the target in its framebuffer, from the bottom left corner. They are 0 but
+// for a part of a window.
+pub struct Target { texture: i32, fbo: i32, x: i32, y: i32, width: i32, height: i32 }
 
 // Two targets for a pass that reads the last state and writes the next one.
 pub struct Pair { read: Target, write: Target }
@@ -142,7 +144,7 @@ pub struct Fluid {
 pub struct Work { passes: i64, pixels: i64, texels: i64 }
 
 function no_target(): Target {
-  return Target { texture: 0, fbo: 0, width: 0, height: 0 };
+  return Target { texture: 0, fbo: 0, x: 0, y: 0, width: 0, height: 0 };
 }
 
 function no_pair(): Pair {
@@ -250,7 +252,7 @@ function target(width: i32, height: i32, inner: i32, format: i32, kind: i32, fil
     gles.viewport(0, 0, width, height);
     gles.clear(gles.COLOR_BUFFER_BIT);
   }
-  return (Target { texture: texture, fbo: fbo, width: width, height: height }, complete);
+  return (Target { texture: texture, fbo: fbo, x: 0, y: 0, width: width, height: height }, complete);
 }
 
 // A half-float target in the format `f`.
@@ -305,7 +307,7 @@ function noise(size: i32, rng: i64): Target {
     id = gles.texture(size, size, gles.RGBA, gles.RGBA, gles.UNSIGNED_BYTE, gles.NEAREST, gles.REPEAT, buf);
     __free(buf, n);
   }
-  return Target { texture: id, fbo: 0, width: size, height: size };
+  return Target { texture: id, fbo: 0, x: 0, y: 0, width: size, height: size };
 }
 
 // The state of OpenGL ES for the passes: the square at attribute 0, no
@@ -379,7 +381,7 @@ function free_targets(t: Targets): void {
 
 // The window as a target.
 pub function (f: Fluid) window(): Target {
-  return Target { texture: 0, fbo: 0, width: f.width, height: f.height };
+  return Target { texture: 0, fbo: 0, x: 0, y: 0, width: f.width, height: f.height };
 }
 
 // The work of the GPU since the fluid opened.
@@ -404,7 +406,7 @@ function (f: Fluid) counted(t: Target): void {
 // `t` has. A pass with a blend uses it.
 function (f: Fluid) blit(t: Target): void {
   f.counted(t);
-  gles.viewport(0, 0, t.width, t.height);
+  gles.viewport(t.x, t.y, t.width, t.height);
   gles.bind_framebuffer(gles.FRAMEBUFFER, t.fbo);
   gles.draw_arrays(gles.TRIANGLE_STRIP, 0, 4);
 }
@@ -413,7 +415,7 @@ function (f: Fluid) blit(t: Target): void {
 // pixel that `t` has. A pass with no blend uses it.
 function (f: Fluid) fill(t: Target): void {
   f.counted(t);
-  gles.viewport(0, 0, t.width, t.height);
+  gles.viewport(t.x, t.y, t.width, t.height);
   gles.bind_framebuffer(gles.FRAMEBUFFER, t.fbo);
   gles.discard(t.fbo);
   gles.draw_arrays(gles.TRIANGLE_STRIP, 0, 4);
@@ -629,7 +631,7 @@ pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: boolean)
   }
   // The clear gives each pixel the background colour, and costs a phone
   // GPU no pass.
-  gles.viewport(0, 0, to.width, to.height);
+  gles.viewport(to.x, to.y, to.width, to.height);
   gles.bind_framebuffer(gles.FRAMEBUFFER, to.fbo);
   gles.clear_color(cfg.back_color.r as f32, cfg.back_color.g as f32, cfg.back_color.b as f32, 1.0 as f32);
   gles.clear(gles.COLOR_BUFFER_BIT);
@@ -657,8 +659,16 @@ pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: boolean)
 // draws gets the picture of `view`, made larger. `effects` is as for
 // `render`.
 pub function (f: Fluid) show(cfg: config.Config, effects: boolean): void {
+  f.show_on(cfg, f.window(), effects);
+}
+
+// Draws the fluid on the part `to` of the window that the context draws on.
+// The part can be larger than that window, which then shows a part of the
+// fluid. Thus one fluid shows on each window of an app, of each size.
+// `effects` is as for `render`.
+pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: boolean): void {
   if (f.view.texture == 0) {
-    f.render(cfg, f.window(), effects);
+    f.render(cfg, to, effects);
     return;
   }
   f.render(cfg, f.view, effects);
@@ -666,7 +676,13 @@ pub function (f: Fluid) show(cfg: config.Config, effects: boolean): void {
   let p = f.programs.copy;
   f.with_program(p);
   gles.uniform1i(p.at[TEXTURE], attach(f.view, 0));
-  f.fill(f.window());
+  f.fill(to);
+}
+
+// The part of a window at `x` and `y` from its bottom left corner, as a
+// target for `show_on`.
+pub function part(x: i32, y: i32, width: i32, height: i32): Target {
+  return Target { texture: 0, fbo: 0, x: x, y: y, width: width, height: height };
 }
 
 // Draws the bloom of `source` into `to`: the bright part of the dye, made

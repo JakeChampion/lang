@@ -1,0 +1,505 @@
+// The rules of the fluid as a live wallpaper: what each event of an engine
+// of std/android/wallpaper does, where the fluid shows on the surface of an
+// engine, which frames the app draws, and what a frame puts into the fluid.
+// It makes no Android call and no OpenGL ES call, so the host tests it.
+import "std/android";
+import "std/android/draw";
+import "std/android/wallpaper";
+import "std/f64";
+import "std/i64";
+import "std/rand";
+import "./clock";
+import "./color";
+import "./config";
+import "./fingers";
+import "./fluid";
+
+// The part of the width of a surface that the fluid is wider than the
+// surface. The fluid moves by that part between the first and the last page
+// of the home screen.
+pub const PARALLAX: f64 = 0.12;
+
+// The shortest time between two frames. With the battery saver on, the app
+// draws 20 frames in a second. Without it, the app draws a frame for each
+// refresh of a display of 60 or 90 Hz, and for each second refresh at
+// 120 Hz.
+pub const FRAME_NS: i64 = 11111111i64;
+
+pub const SAVER_FRAME_NS: i64 = 50000000i64;
+
+// A vsync comes a little before or after its time. A frame that is due
+// less than this time after a vsync is drawn at that vsync.
+const SLACK_NS: i64 = 2000000i64;
+
+// The longest step of the fluid with the battery saver on. The app then
+// makes one step for each frame, so the fluid moves more slowly than the
+// clock.
+pub const SAVER_STEP: f64 = 0.03333333333333333;
+
+// The time between two splats that the app makes with no touch, so that a
+// wallpaper that nobody touches shows dye.
+pub const DRIFT_NS: i64 = 2500000000i64;
+
+pub const SAVER_DRIFT_NS: i64 = 6000000000i64;
+
+// The splats of the first frame of a wallpaper.
+pub const FIRST_SPLATS: i32 = 6;
+
+// The app reads the theme and the battery saver again after this time of
+// frames.
+pub const SYSTEM_NS: i64 = 2000000000i64;
+
+// The hue of the dye of the app goes around one time in this many seconds.
+const HUE_SECONDS: f64 = 480.0;
+
+// The main colour that the system gets is one of this many hues.
+const HUES: i32 = 6;
+
+// The time of no frame.
+pub const NEVER: i64 = -1i64;
+
+// The ids of the fingers of the engine `slot` start at `slot` times this.
+const FINGER_IDS: i32 = 64;
+
+// What the app does on the phone after an event. `Attach` puts a canvas on
+// the window of an engine, in place of the one that it had. `Detach` takes
+// the canvas of an engine off its window. `Colors` gives the main colours
+// of the wallpaper to the system for one engine.
+pub enum Want { Attach(wallpaper.Engine, android.Window), Detach(wallpaper.Engine), Colors(wallpaper.Engine) }
+
+// The wallpaper. `dark` tells that the system uses the dark theme, and
+// `saver` tells that the battery saver is on. `stale` asks the app to read
+// those two again, and `system_ns` is the time of the last read.
+// `drawn_ns` is the time of the last frame, or NEVER when the next frame is
+// the first one since no engine was drawable. `drift_ns` is the time of the
+// last splat with no touch. `seeded` tells that the fluid got its first
+// splats. `hue` is the hue of the dye of the app, from 0 to 1, and `told`
+// is the key of the colours that the system has, or -1.
+pub struct Paper {
+  engines: wallpaper.Engines,
+  dark: boolean,
+  saver: boolean,
+  stale: boolean,
+  system_ns: i64,
+  fingers: fingers.Fingers,
+  clock: clock.Clock,
+  rng: i64,
+  drawn_ns: i64,
+  drift_ns: i64,
+  seeded: boolean,
+  hue: f64,
+  told: i32,
+  wants: Want[],
+}
+
+pub function new(seed: i64): Paper {
+  let (rng, hue) = color.unit(rand.rng_seed(seed));
+  return Paper {
+    engines: wallpaper.no_engines(),
+    dark: true,
+    saver: false,
+    stale: true,
+    system_ns: 0i64,
+    fingers: fingers.none(),
+    clock: clock.new(0i64),
+    rng: rng,
+    drawn_ns: NEVER,
+    drift_ns: 0i64,
+    seeded: false,
+    hue: hue,
+    told: -1,
+    wants: [],
+  };
+}
+
+// The wallpaper after the app did what it wants.
+pub function (p: Paper) done(): Paper {
+  if (p.wants.len() == 0) {
+    return p;
+  }
+  return Paper { ...p, wants: [] };
+}
+
+// A rectangle of a surface in pixels, from its bottom left corner.
+pub struct Place { x: i32, y: i32, width: i32, height: i32 }
+
+// The place of the fluid on the surface of the view `v`. The fluid is wider
+// than the surface, and the place of the home screen among its pages moves
+// it: the first page shows the left part of the fluid, and the last page
+// shows the right part.
+pub function place(v: wallpaper.View): Place {
+  let width = (v.width as f64 * (1.0 + PARALLAX)).round() as i32;
+  let x = ((v.offsets.x as f64).clamp01() * ((width - v.width) as f64)).round() as i32;
+  return Place { x: -x, y: 0, width: width, height: v.height };
+}
+
+// The place in the fluid, each part from 0 to 1 with y up, of the pixel at
+// `x` and `y` from the top left corner of the surface of the view `v`.
+pub function to_fluid(v: wallpaper.View, x: f64, y: f64): (f64, f64) {
+  let at = place(v);
+  return ((x - at.x as f64) / (at.width.max(1) as f64), 1.0 - y / (v.height.max(1) as f64));
+}
+
+// The view whose surface gives the fluid its shape: the first drawable
+// engine of the home screen, else the first drawable preview. An engine
+// with no size yet gives no shape.
+pub function (p: Paper) lead(): Option[wallpaper.View] {
+  let first: Option[wallpaper.View] = None;
+  for v in p.engines.drawable() {
+    if (v.width > 0 && v.height > 0) {
+      if (!v.preview) {
+        return Some(v);
+      }
+      if (first.is_none()) {
+        first = Some(v);
+      }
+    }
+  }
+  return first;
+}
+
+// The views that the app draws in a frame: each drawable one with a size.
+pub function (p: Paper) shown(): wallpaper.View[] {
+  let out: wallpaper.View[] = [];
+  for v in p.engines.drawable() {
+    if (v.width > 0 && v.height > 0) {
+      out = out.append(v);
+    }
+  }
+  return out;
+}
+
+// What the textures of the fluid come from: the size of the fluid in
+// pixels, the battery saver and the theme. The app gives the fluid its
+// textures again when the shape changes.
+pub struct Shape { width: i32, height: i32, saver: boolean, dark: boolean }
+
+pub function no_shape(): Shape {
+  return Shape { width: 0, height: 0, saver: false, dark: false };
+}
+
+pub function (a: Shape) same(b: Shape): boolean {
+  return a.width == b.width && a.height == b.height && a.saver == b.saver && a.dark == b.dark;
+}
+
+// The shape of the fluid now, or None while the app draws no engine.
+pub function (p: Paper) shape(): Option[Shape] {
+  let Some(v) = p.lead() else {
+    return None;
+  };
+  let at = place(v);
+  return Some(Shape { width: at.width, height: at.height, saver: p.saver, dark: p.dark });
+}
+
+// The values of the simulation for the theme `dark` and the battery saver
+// `saver`. The dark theme has a black background with the bloom and the sun
+// rays, and the light theme has a light background with neither, because
+// they add light that a light background does not show. With the battery
+// saver on, each texture has half the resolution on each side, the pressure
+// takes half the iterations, the GPU draws one pixel across one dp, and the
+// fluid has no bloom and no sun rays.
+pub function settings(dark: boolean, saver: boolean): config.Config {
+  let base = config.defaults();
+  let back = if (dark) { config.Rgb { r: 0.0, g: 0.0, b: 0.0 } } else { config.Rgb { r: 0.92, g: 0.93, b: 0.95 } };
+  let themed = config.Config { ...base, back_color: back, bloom: dark, sunrays: dark, touch_prediction: 0.0 };
+  if (!saver) {
+    return themed;
+  }
+  return config.Config { ...themed, sim_resolution: base.sim_resolution / 2, dye_resolution: base.dye_resolution / 2, pressure_iterations: base.pressure_iterations / 2, max_pixel_ratio: 1.0, bloom: false, sunrays: false };
+}
+
+pub function (p: Paper) config(): config.Config {
+  return settings(p.dark, p.saver);
+}
+
+// The size of the dye texture and of the velocity texture of a fluid of
+// the shape `s`.
+pub function grid(s: Shape): (i32, i32, i32, i32) {
+  let cfg = settings(s.dark, s.saver);
+  let (dye_w, dye_h) = config.resolution(s.width, s.height, cfg.dye_resolution);
+  let (sim_w, sim_h) = config.resolution(s.width, s.height, cfg.sim_resolution);
+  return (dye_w, dye_h, sim_w, sim_h);
+}
+
+// The shortest time between two frames.
+pub function interval_ns(saver: boolean): i64 {
+  return if (saver) { SAVER_FRAME_NS } else { FRAME_NS };
+}
+
+// The steps of the fluid for a frame of `dt` seconds, and the seconds of
+// each step.
+pub function steps(dt: f64, saver: boolean): (i32, f64) {
+  if (!saver) {
+    return clock.steps(dt);
+  }
+  if (dt <= 0.0) {
+    return (0, 0.0);
+  }
+  return (1, dt.min(SAVER_STEP));
+}
+
+// The app draws an engine now.
+pub function (p: Paper) animating(): boolean {
+  return p.shown().len() > 0;
+}
+
+// The time in milliseconds that the loop waits before the next frame at
+// `ns`: -1 while the app draws no engine, 0 when the frame comes with the
+// next vsync, and the time to the next frame when the battery saver is on.
+// The app then asks for no vsync, so the loop sleeps between two frames.
+pub function (p: Paper) wait_ms(ns: i64): i32 {
+  if (!p.animating()) {
+    return -1;
+  }
+  if (!p.saver || p.drawn_ns == NEVER) {
+    return 0;
+  }
+  let left = (p.drawn_ns + SAVER_FRAME_NS - ns) / 1000000i64;
+  return left.clamp(1i64, SAVER_FRAME_NS / 1000000i64) as i32;
+}
+
+// The app must read the theme and the battery saver at `ns`.
+pub function (p: Paper) asks_system(ns: i64): boolean {
+  return p.stale || p.animating() && ns - p.system_ns >= SYSTEM_NS;
+}
+
+// The key of the main colours: one of HUES hues, and the theme.
+function (p: Paper) colors_key(): i32 {
+  let hue = ((p.hue * (HUES as f64)) as i32).clamp(0, HUES - 1);
+  return hue * 2 + (if (p.dark) { 1 } else { 0 });
+}
+
+// The wallpaper with the colours of each engine told again, when they are
+// not the ones that the system has.
+function (p: Paper) recolored(): Paper {
+  let key = p.colors_key();
+  if (key == p.told) {
+    return p;
+  }
+  let wants = p.wants;
+  for v in p.engines.views {
+    if (!tells(wants, v.engine)) {
+      wants = wants.append(Colors(v.engine));
+    }
+  }
+  return Paper { ...p, told: key, wants: wants };
+}
+
+// `wants` has the colours for the engine `en`.
+function tells(wants: Want[], en: wallpaper.Engine): boolean {
+  for w in wants {
+    if let Colors(other) = w {
+      if (other.slot == en.slot) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The wallpaper after the app read the theme and the battery saver at
+// `ns`. A new theme gives new colours to the system.
+pub function (p: Paper) with_system(dark: boolean, saver: boolean, ns: i64): Paper {
+  return Paper { ...p, dark: dark, saver: saver, stale: false, system_ns: ns }.recolored();
+}
+
+function word(c: config.Rgb): i32 {
+  return draw.rgb((c.r.clamp01() * 255.0).round() as i32, (c.g.clamp01() * 255.0).round() as i32, (c.b.clamp01() * 255.0).round() as i32);
+}
+
+// The main colours of the wallpaper for the system: the hue of the dye, and
+// the background. Dark text is clear on the light background only.
+pub function (p: Paper) colors(): wallpaper.Colors {
+  let hue = ((p.colors_key() / 2) as f64 + 0.5) / (HUES as f64);
+  let dye = if (p.dark) { color.hsv(hue, 0.75, 0.85) } else { color.hsv(hue, 0.55, 0.7) };
+  return wallpaper.Colors { primary: word(dye), secondary: Some(word(p.config().back_color)), tertiary: None, dark_text: !p.dark, dark_theme: p.dark };
+}
+
+// The id of the finger of the pointer `id` of the engine `en`.
+function finger_id(en: wallpaper.Engine, id: i32): i32 {
+  return en.slot * FINGER_IDS + id;
+}
+
+// The wallpaper with each finger of the engine `en` off the screen.
+function (p: Paper) lifted(en: wallpaper.Engine): Paper {
+  let hands = p.fingers;
+  for f in p.fingers.all {
+    if (f.down && f.id / FINGER_IDS == en.slot) {
+      hands = hands.up(f.id);
+    }
+  }
+  return Paper { ...p, fingers: hands };
+}
+
+// The wallpaper with the place of the pointer `t` of the view `v`. A
+// pointer that is not a finger yet goes down as one, with a new colour.
+function (p: Paper) pointed(v: wallpaper.View, t: android.TouchPointer): Paper {
+  if (t.samples.len() == 0) {
+    return p;
+  }
+  let s = t.samples[t.samples.len() - 1];
+  let (x, y) = to_fluid(v, s.x as f64, s.y as f64);
+  let id = finger_id(v.engine, t.id);
+  for f in p.fingers.all {
+    if (f.id == id && f.down) {
+      return Paper { ...p, fingers: p.fingers.moved(id, x, y, s.ns) };
+    }
+  }
+  let (rng, c) = color.generate(p.rng);
+  return Paper { ...p, rng: rng, fingers: p.fingers.down(id, x, y, s.ns, c) };
+}
+
+// The wallpaper after a touch on the view `v`, with the action and the
+// index of a MotionEvent of Android. A touch on an engine with no size
+// changes nothing.
+function (p: Paper) touched(v: wallpaper.View, action: i32, index: i32, pointers: android.TouchPointer[]): Paper {
+  if (v.width <= 0 || v.height <= 0) {
+    return p;
+  }
+  // ACTION_CANCEL.
+  if (action == 3) {
+    return p.lifted(v.engine);
+  }
+  // ACTION_UP and ACTION_POINTER_UP: the pointer at `index` goes up.
+  if (action == 1 || action == 6) {
+    let out = p;
+    for k in 0..pointers.len() {
+      if (k != index) {
+        out = out.pointed(v, pointers[k]);
+      }
+    }
+    if (action == 1) {
+      return out.lifted(v.engine);
+    }
+    if (index >= 0 && index < pointers.len()) {
+      return Paper { ...out, fingers: out.fingers.up(finger_id(v.engine, pointers[index].id)) };
+    }
+    return out;
+  }
+  let out = p;
+  for t in pointers {
+    out = out.pointed(v, t);
+  }
+  return out;
+}
+
+// The wallpaper after the event `ev` of an engine at the time `ns`, with
+// what the app does for it in `wants`.
+pub function (p: Paper) after(ev: wallpaper.Event, ns: i64): Paper {
+  let en = wallpaper.engine_of(ev);
+  let before = p.engines.view(en);
+  let was = p.animating();
+  let out = Paper { ...p, engines: p.engines.after(ev) };
+  match (ev) {
+    wallpaper.Created(_, _) => {
+      // An engine that had the slot before this one is gone with no event.
+      let wants = if (before.is_some()) { out.wants.append(Detach(en)) } else { out.wants };
+      return Paper { ...out.lifted(en), stale: true, wants: wants.append(Colors(en)) }.settled(was, ns);
+    },
+    wallpaper.SurfaceChanged(_, w, _, _) => {
+      if (before.is_none()) {
+        return p;
+      }
+      return Paper { ...out, wants: out.wants.append(Attach(en, w)) }.settled(was, ns);
+    },
+    wallpaper.SurfaceDestroyed(_, _) => {
+      return Paper { ...out.lifted(en), wants: out.wants.append(Detach(en)) }.settled(was, ns);
+    },
+    wallpaper.Destroyed(_) => {
+      return Paper { ...out.lifted(en), wants: out.wants.append(Detach(en)) }.settled(was, ns);
+    },
+    wallpaper.Visible(_, on) => {
+      if (on) {
+        return Paper { ...out, stale: true }.settled(was, ns);
+      }
+      return out.lifted(en).settled(was, ns);
+    },
+    wallpaper.Touched(_, action, index, pointers) => {
+      let Some(v) = before else {
+        return p;
+      };
+      return out.touched(v, action, index, pointers);
+    },
+    _ => {
+      return out;
+    }
+  }
+}
+
+// The wallpaper after a change of its engines at `ns`. `was` tells that the
+// app drew an engine before the change. When the app starts to draw, the
+// clock starts again, so the fluid does not jump by the time that nobody
+// saw it, and the next frame is due at once.
+function (p: Paper) settled(was: boolean, ns: i64): Paper {
+  if (was || !p.animating()) {
+    return p;
+  }
+  return Paper { ...p, clock: clock.new(ns), drawn_ns: NEVER };
+}
+
+// What a frame does: `draw` tells that the app draws each engine of
+// `shown`. Before that, the fluid takes the splats and then `steps` steps
+// of `step` seconds.
+pub struct Frame { draw: boolean, splats: fluid.Splat[], steps: i32, step: f64 }
+
+function no_frame(): Frame {
+  return Frame { draw: false, splats: [], steps: 0, step: 0.0 };
+}
+
+// The next state of the generator `rng`, and a splat at a random place
+// with a push of at most `push` in a random direction, in a colour near
+// the hue `hue` with `light` times the light of the dye of a finger.
+function drift(rng: i64, hue: f64, push: f64, light: f64): (i64, fluid.Splat) {
+  let (s1, x) = color.unit(rng);
+  let (s2, y) = color.unit(s1);
+  let (s3, dx) = color.unit(s2);
+  let (s4, dy) = color.unit(s3);
+  let (s5, turn) = color.unit(s4);
+  let near = hue + (turn - 0.5) * 0.2;
+  let c = color.hsv(near - near.floor(), 1.0, 1.0);
+  return (s5, fluid.Splat { x: x, y: y, dx: push * (dx - 0.5), dy: push * (dy - 0.5), color: config.Rgb { r: c.r * 0.15 * light, g: c.g * 0.15 * light, b: c.b * 0.15 * light } });
+}
+
+// The wallpaper after the vsync or the tick at `ns`, and what the frame
+// does. No frame is due while the app draws no engine, and before the
+// shortest time between two frames ends.
+pub function (p: Paper) frame(ns: i64): (Paper, Frame) {
+  let Some(v) = p.lead() else {
+    return (p, no_frame());
+  };
+  if (p.drawn_ns != NEVER && ns - p.drawn_ns < interval_ns(p.saver) - SLACK_NS) {
+    return (p, no_frame());
+  }
+  let (ticked, dt) = p.clock.frame(ns);
+  let cfg = p.config();
+  let (hands, pushes, _) = p.fingers.frame(ns, dt, 0i64, cfg.touch_prediction);
+  let at = place(v);
+  // A move of the same number of pixels pushes the same fluid on a surface
+  // of each shape.
+  let aspect = at.width as f64 / (at.height.max(1) as f64);
+  let splats: fluid.Splat[] = [];
+  for push in pushes {
+    let dx = if (aspect < 1.0) { push.dx * aspect } else { push.dx };
+    let dy = if (aspect > 1.0) { push.dy / aspect } else { push.dy };
+    splats = splats.append(fluid.Splat { x: push.x, y: push.y, dx: dx * cfg.splat_force, dy: dy * cfg.splat_force, color: push.color });
+  }
+  let rng = p.rng;
+  let drift_ns = p.drift_ns;
+  if (!p.seeded) {
+    for i in 0..FIRST_SPLATS {
+      let (next, s) = drift(rng, p.hue, 1000.0, 10.0);
+      rng = next;
+      splats = splats.append(s);
+    }
+    drift_ns = ns;
+  } else if (ns - drift_ns >= (if (p.saver) { SAVER_DRIFT_NS } else { DRIFT_NS })) {
+    let (next, s) = drift(rng, p.hue, 600.0, 6.0);
+    rng = next;
+    splats = splats.append(s);
+    drift_ns = ns;
+  }
+  let (n, step) = steps(dt, p.saver);
+  let hue = p.hue + dt / HUE_SECONDS;
+  let out = Paper { ...p, clock: ticked, fingers: hands, rng: rng, drawn_ns: ns, drift_ns: drift_ns, seeded: true, hue: hue - hue.floor() };
+  return (out.recolored(), Frame { draw: true, splats: splats, steps: n, step: step });
+}

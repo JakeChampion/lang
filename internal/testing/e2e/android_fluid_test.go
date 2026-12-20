@@ -1,8 +1,8 @@
 package e2e
 
 import (
-	"archive/zip"
 	"bytes"
+	"debug/elf"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,7 +65,14 @@ func TestAndroidFluidGPUWork(t *testing.T) {
 
 // fern -apk builds the app from its fern.toml: a library for each ABI, the
 // icon, and the classes.dex of the accessibility classes of
-// std/android/access.
+// std/android/access and of the two classes of the live wallpaper. The
+// manifest declares the service class as a wallpaper service, with the
+// permission, the intent filter and the meta-data that the wallpaper picker
+// needs, and it has the XML resource that the meta-data names. The engine
+// class is no service. Its constructor takes the service, and it is a
+// Handler.Callback, so the app can give its colours to the system. Each
+// library exports the entry of the activity and the native methods of the
+// two classes.
 func TestAndroidFluidApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "fluid.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -78,17 +85,81 @@ func TestAndroidFluidApk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	zr := zipOf(t, raw)
 	have := map[string]bool{}
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "res/drawable/icon.png", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "res/drawable/icon.png", "res/xml/wallpaper.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		if !have[name] {
 			t.Errorf("the APK has no %s", name)
 		}
 	}
+	man := readZipEntry(t, zr, "AndroidManifest.xml")
+	for _, s := range []string{"dev.fern.fluid", "android.app.NativeActivity", "dev.fern.fluid.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	if bytes.Contains(man, utf16le("dev.fern.fluid.Engine")) {
+		t.Error("the manifest names the engine class, which is not a service")
+	}
+	classes := readZipEntry(t, zr, "classes.dex")
+	checkDex(t, classes)
+	for _, s := range []string{"Ldev/fern/fluid/Paper;", "Ldev/fern/fluid/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged", "onTouchEvent", "onComputeColors", "Landroid/app/WallpaperColors;", "Landroid/os/Handler$Callback;", "handleMessage"} {
+		if !bytes.Contains(classes, []byte(s)) {
+			t.Errorf("classes.dex has no string %q", s)
+		}
+	}
+	want := []string{"ANativeActivity_onCreate", "Java_dev_fern_fluid_Paper_onCreateEngine", "Java_dev_fern_fluid_Paper_onDestroy",
+		"Java_dev_fern_fluid_Engine_onCreate", "Java_dev_fern_fluid_Engine_onSurfaceCreated", "Java_dev_fern_fluid_Engine_onSurfaceChanged",
+		"Java_dev_fern_fluid_Engine_onSurfaceDestroyed", "Java_dev_fern_fluid_Engine_onVisibilityChanged",
+		"Java_dev_fern_fluid_Engine_onOffsetsChanged", "Java_dev_fern_fluid_Engine_onTouchEvent", "Java_dev_fern_fluid_Engine_onDestroy",
+		"Java_dev_fern_fluid_Engine_onComputeColors", "Java_dev_fern_fluid_Engine_handleMessage"}
+	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		syms, err := f.DynamicSymbols()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		exports := map[string]bool{}
+		imports := map[string]bool{}
+		for _, s := range syms {
+			if s.Section != elf.SHN_UNDEF {
+				exports[s.Name] = true
+			} else {
+				imports[s.Name] = true
+			}
+		}
+		for _, w := range want {
+			if !exports[w] {
+				t.Errorf("%s does not export %s", name, w)
+			}
+		}
+		for _, w := range []string{"ANativeWindow_fromSurface", "ANativeWindow_release", "eglCreateWindowSurface", "eglMakeCurrent"} {
+			if !imports[w] {
+				t.Errorf("%s does not import %s", name, w)
+			}
+		}
+	}
+	verifyApkV2(t, raw)
+}
+
+// paper_test.fern checks the rules of the live wallpaper on the host: the
+// events of the engines, the place of the fluid on a surface for each page
+// of the home screen, the frames with and without the battery saver, the
+// touches of each engine, and the colours for the system.
+func TestAndroidFluidPaper(t *testing.T) {
+	runAppSuite(t, fluidApp, "paper_test.fern")
+}
+
+// The fluid of the live wallpaper shows on two canvases of one context on
+// Mesa's OpenGL ES: on two sizes of surface, for the first and the last
+// page of the home screen, with the dye of a touch below the finger, on a
+// surface that went away and came back, and with the battery saver on.
+func TestAndroidFluidPaperGPU(t *testing.T) {
+	runGLCheck(t, "examples/android/fluid/paper_gpu_test.fern", "11111")
 }

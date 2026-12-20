@@ -1,0 +1,172 @@
+// Draws the fluid of the live wallpaper on two offscreen canvases of one
+// context and reads the pixels back. It is a shared object: check() gives
+// one digit for each check that passes. internal/testing/e2e loads it with
+// Mesa's OpenGL ES on the host. With FLUID_PNG set to a directory, it
+// writes the pictures there as PNG files.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/testkit";
+import "std/android/wallpaper";
+import "std/rand";
+import "./config";
+import "./paper";
+import "./sim";
+
+const W: i32 = 200;
+
+const H: i32 = 400;
+
+function saved(f: draw.Frame, name: string): void {
+  if let Some(out) = env("FLUID_PNG") {
+    let ok = testkit.save_png(f, out + "/paper-" + name + ".png");
+  }
+}
+
+// The view of an engine with a surface of `width` by `height`, and the
+// home screen at the place `x` among its pages.
+function view(slot: i32, width: i32, height: i32, x: f64): wallpaper.View {
+  let offsets = wallpaper.Offsets { x: x as f32, y: 0.0 as f32, x_step: 0.5 as f32, y_step: 1.0 as f32, x_pixels: 0, y_pixels: 0 };
+  return wallpaper.View { engine: wallpaper.Engine { slot: slot }, preview: slot != 0, visible: true, window: None, width: width, height: height, offsets: offsets };
+}
+
+// The frame that the canvas `c` shows for the fluid on the view `v`, as
+// wall.fern draws it.
+function shown(c: gl.Canvas, f: sim.Fluid, cfg: config.Config, v: wallpaper.View): draw.Frame {
+  if (c.make_current() != gl.OnSurface) {
+    return draw.offscreen(1, 1);
+  }
+  let at = paper.place(v);
+  f.show_on(cfg, sim.part(at.x, at.y, at.width, at.height), true);
+  return c.read();
+}
+
+// The sum of the red, green and blue of the pixel at x and y.
+function light(f: draw.Frame, x: i32, y: i32): i32 {
+  let p = f.pixel(x, y);
+  return (p & 255) + (p >> 8 & 255) + (p >> 16 & 255);
+}
+
+// The column of the row `y` with the most light.
+function peak(f: draw.Frame, y: i32): i32 {
+  let best = 0;
+  let most = -1;
+  for x in 0..f.width {
+    let l = light(f, x, y);
+    if (l > most) {
+      most = l;
+      best = x;
+    }
+  }
+  return best;
+}
+
+// The pixels of `f` that are lighter than the background and its dither.
+function lit(f: draw.Frame): i32 {
+  let n = 0;
+  for y in 0..f.height {
+    for x in 0..f.width {
+      if (light(f, x, y) > 150) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// Each check is a digit of the result:
+// 1. One fluid shows on two canvases of one context, of two sizes. The dye
+//    of a splat is at the same part of each surface.
+// 2. The last page of the home screen shows the fluid PARALLAX of the
+//    width of the surface to the left of the first page.
+// 3. The dye of a touch is below the finger, on the first page and on the
+//    last one.
+// 4. The surface of an engine goes away and a new one comes. The fluid
+//    keeps its dye, and the engine that stayed shows it all the time.
+// 5. The fluid of the battery saver keeps the dye, on textures of half the
+//    resolution, and the canvas shows it from a smaller picture.
+pub function check(): i32 {
+  let Some(root) = gl.open_context() else {
+    return 0;
+  };
+  let home = root.attach_offscreen(W, H);
+  let side = home.beside().attach_offscreen(W / 2, H / 2);
+  let lead = view(0, W, H, 0.0);
+  let small = view(1, W / 2, H / 2, 0.0);
+  let p = paper.new(7i64);
+  let cfg = config.Config { ...p.config(), bloom: false, sunrays: false };
+  let at = paper.place(lead);
+  let Some(first) = sim.open(cfg, at.width, at.height, 1.0, rand.rng_seed(7i64)) else {
+    let off = side.detach();
+    gl.close(home);
+    return 0;
+  };
+  let n = 0;
+
+  // The middle of the fluid is at the pixel 112 of the 224 pixels of its
+  // place, which is the pixel 56 of the small surface.
+  let f = first.splat(cfg, 0.5, 0.75, 0.0, 0.0, config.Rgb { r: 1.5, g: 0.3, b: 0.0 });
+  let big = shown(home, f, cfg, lead);
+  let little = shown(side, f, cfg, small);
+  saved(big, "1-home");
+  saved(little, "1-preview");
+  if (big.width == W && little.width == W / 2 && (peak(big, H / 4) - 112).abs() <= 3 && (peak(little, H / 8) - 56).abs() <= 3 && light(big, 112, H / 4) > 300 && light(big, 112, 3 * H / 4) < 60) {
+    n += 1;
+  }
+
+  let paged = shown(home, f, cfg, view(0, W, H, 1.0));
+  saved(paged, "2-last-page");
+  if ((peak(paged, H / 4) - 88).abs() <= 3 && testkit.differ(big, paged, 8) > 0) {
+    n += 10;
+  }
+  draw.release(big);
+  draw.release(little);
+  draw.release(paged);
+
+  // A touch on the first page, and then one on the last page that is 100
+  // pixels above it.
+  let ok = true;
+  for page in 0..2 {
+    let v = view(0, W, H, page as f64);
+    let y = 300 - 100 * page;
+    let (tx, ty) = paper.to_fluid(v, 150.0, y as f64);
+    f = f.splat(cfg, tx, ty, 0.0, 0.0, config.Rgb { r: 0.2, g: 1.5, b: 0.2 });
+    let touched = shown(home, f, cfg, v);
+    saved(touched, "3-touch-" + page.to_string());
+    ok = ok && (peak(touched, y) - 150).abs() <= 3 && light(touched, 150, y) > 300 && light(touched, 20, y) < 60;
+    draw.release(touched);
+  }
+  if (ok) {
+    n += 100;
+  }
+
+  let off = side.detach();
+  let stayed = shown(home, f, cfg, lead);
+  let none = off.make_current() == gl.NoSurface;
+  let back = off.attach_offscreen(W / 2, H / 2);
+  let again = shown(back, f, cfg, small);
+  saved(again, "4-back");
+  if (none && lit(stayed) > 50 && again.width == W / 2 && (peak(again, H / 8) - 56).abs() <= 3 && lit(again) > 20) {
+    n += 1000;
+  }
+  draw.release(stayed);
+  draw.release(again);
+
+  let saving = paper.settings(true, true);
+  let slow = f.with_keywords(saving).resized(saving, at.width, at.height, 2.0);
+  let (dye_w, dye_h, sim_w, sim_h) = paper.grid(paper.Shape { width: at.width, height: at.height, saver: true, dark: true });
+  let dim = shown(home, slow, saving, lead);
+  saved(dim, "5-saver");
+  if (slow.view.texture != 0 && slow.view.width == at.width / 2 && dye_w == 256 && sim_w == 64 && dye_h > dye_w && sim_h > sim_w && (peak(dim, H / 4) - 112).abs() <= 4 && lit(dim) > 50) {
+    n += 10000;
+  }
+  draw.release(dim);
+
+  sim.close(slow);
+  let gone = back.detach();
+  gl.close(home);
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}

@@ -1,0 +1,369 @@
+// Checks the rules of the live wallpaper on the host: the events of the
+// engines, the place of the fluid on a surface, the frames with and without
+// the battery saver, the touches, and the colours for the system.
+import "std/android";
+import "std/android/draw";
+import "std/android/wallpaper";
+import "std/test";
+import "./clock";
+import "./paper";
+
+const MS: i64 = 1000000i64;
+
+const SECOND: i64 = 1000000000i64;
+
+// The time between two refreshes of a display of 60 Hz.
+const VSYNC: i64 = 16666666i64;
+
+function home(): wallpaper.Engine {
+  return wallpaper.Engine { slot: 0 };
+}
+
+function preview(): wallpaper.Engine {
+  return wallpaper.Engine { slot: 1 };
+}
+
+function window(n: i32): android.Window {
+  return android.Window { ptr: n as usize };
+}
+
+function offsets(x: f64): wallpaper.Offsets {
+  return wallpaper.Offsets { x: x as f32, y: 0.5 as f32, x_step: 0.25 as f32, y_step: 1.0 as f32, x_pixels: 0, y_pixels: 0 };
+}
+
+// The view that gives the fluid of `p` its shape, with the home screen at
+// the place `x` among its pages.
+function paged(p: paper.Paper, x: f64): wallpaper.View {
+  let none = wallpaper.View { engine: wallpaper.Engine { slot: -1 }, preview: false, visible: false, window: None, width: 0, height: 0, offsets: offsets(0.0) };
+  return p.after(wallpaper.Moved(home(), offsets(x)), 0i64).lead().unwrap_or(none);
+}
+
+// The text of what the app does for the wallpaper `p`.
+function wants(p: paper.Paper): string {
+  let out: string[] = [];
+  for w in p.wants {
+    match (w) {
+      paper.Attach(en, win) => {
+        out = out.append("attach " + en.slot.to_string() + " " + (win.ptr as i64).to_string());
+      },
+      paper.Detach(en) => {
+        out = out.append("detach " + en.slot.to_string());
+      },
+      paper.Colors(en) => {
+        out = out.append("colors " + en.slot.to_string());
+      }
+    }
+  }
+  return out.join(", ");
+}
+
+// The wallpaper after each of `events` at `ns`, with the app done after
+// each one but the last.
+function fed(p: paper.Paper, events: wallpaper.Event[], ns: i64): paper.Paper {
+  let out = p;
+  for ev in events {
+    out = out.done().after(ev, ns);
+  }
+  return out;
+}
+
+// A wallpaper whose home screen engine shows on a surface of 1000 by 2000,
+// after the app read the dark theme and no battery saver at the time 0.
+function showing(): paper.Paper {
+  let p = fed(
+    paper.new(7i64), [
+      wallpaper.Created(home(), false),
+      wallpaper.SurfaceCreated(home(), window(4096)),
+      wallpaper.SurfaceChanged(home(), window(4096), 1000, 2000),
+      wallpaper.Visible(home(), true),
+    ],
+    0i64,
+  );
+  return p.with_system(true, false, 0i64).done();
+}
+
+// The wallpaper and the frames that drew, for a vsync each `period_ns`
+// from `from_ns` up to `to_ns`.
+function ran(p: paper.Paper, from_ns: i64, to_ns: i64, period_ns: i64): (paper.Paper, paper.Frame[]) {
+  let out = p;
+  let frames: paper.Frame[] = [];
+  let ns = from_ns;
+  while (ns < to_ns) {
+    let (next, fr) = out.frame(ns);
+    out = next.done();
+    if (fr.draw) {
+      frames = frames.append(fr);
+    }
+    ns += period_ns;
+  }
+  return (out, frames);
+}
+
+function finger(id: i32, x: f64, y: f64, ns: i64): android.TouchPointer {
+  return android.TouchPointer { id: id, tool: 1, samples: [android.TouchSample { ns: ns, x: x as f32, y: y as f32 }] };
+}
+
+function test_an_engine_gets_a_canvas_when_its_surface_has_a_size(): test.TestOutcome {
+  let p = paper.new(7i64);
+  let created = p.after(wallpaper.Created(home(), false), 0i64);
+  let surface = created.done().after(wallpaper.SurfaceCreated(home(), window(4096)), 0i64);
+  let sized = surface.done().after(wallpaper.SurfaceChanged(home(), window(4096), 1000, 2000), 0i64);
+  let again = sized.done().after(wallpaper.SurfaceChanged(home(), window(4096), 2000, 1000), 0i64);
+  let unknown = p.after(wallpaper.SurfaceChanged(preview(), window(8192), 500, 1000), 0i64);
+  return test.assert_eq(wants(created) + " | " + wants(surface) + " | " + wants(sized) + " | " + wants(again) + " | " + wants(unknown) + " | " + created.stale.to_string(), "colors 0 |  | attach 0 4096 | attach 0 4096 |  | true");
+}
+
+function test_the_app_draws_only_while_an_engine_is_visible(): test.TestOutcome {
+  let hidden = fed(paper.new(7i64), [wallpaper.Created(home(), false), wallpaper.SurfaceChanged(home(), window(4096), 1000, 2000)], 0i64);
+  let (_, none) = ran(hidden, 0i64, SECOND, VSYNC);
+  let seen = hidden.done().after(wallpaper.Visible(home(), true), SECOND);
+  let (after, some) = ran(seen, SECOND, 2i64 * SECOND, VSYNC);
+  let away = after.after(wallpaper.Visible(home(), false), 2i64 * SECOND);
+  let (_, gone) = ran(away, 2i64 * SECOND, 3i64 * SECOND, VSYNC);
+  return test.assert_eq(
+    hidden.animating().to_string() + " " + hidden.wait_ms(0i64).to_string() + " " + none.len().to_string() + " | " + seen.animating().to_string() + " " + seen.wait_ms(SECOND).to_string() + " " + some.len().to_string() + " | " + away.animating().to_string() + " " + away.wait_ms(2i64 * SECOND).to_string() + " " + gone.len().to_string(),
+    "false -1 0 | true 0 61 | false -1 0",
+  );
+}
+
+function test_the_surface_goes_and_comes_back(): test.TestOutcome {
+  let p = showing();
+  let gone = p.after(wallpaper.SurfaceDestroyed(home(), window(4096)), SECOND);
+  let (_, none) = ran(gone, SECOND, 2i64 * SECOND, VSYNC);
+  let back = fed(gone, [wallpaper.SurfaceCreated(home(), window(8192)), wallpaper.SurfaceChanged(home(), window(8192), 1000, 2000)], 2i64 * SECOND);
+  let (_, some) = ran(back, 2i64 * SECOND, 3i64 * SECOND, VSYNC);
+  return test.assert_eq(wants(gone) + " | " + gone.animating().to_string() + " " + none.len().to_string() + " | " + wants(back) + " | " + back.animating().to_string() + " " + some.len().to_string(), "detach 0 | false 0 | attach 0 8192 | true 61");
+}
+
+function test_the_preview_and_the_home_screen_live_together(): test.TestOutcome {
+  let p = fed(
+    showing(), [
+      wallpaper.Created(preview(), true),
+      wallpaper.SurfaceChanged(preview(), window(8192), 500, 900),
+      wallpaper.Visible(preview(), true),
+    ],
+    SECOND,
+  );
+  let both = p.shown().len();
+  let lead = p.lead().map((v: wallpaper.View): i32 => v.engine.slot).unwrap_or(-1);
+  let alone = p.done().after(wallpaper.Visible(home(), false), SECOND);
+  let shape = alone.shape().unwrap_or(paper.no_shape());
+  let ended = alone.done().after(wallpaper.Destroyed(preview()), SECOND);
+  return test.assert_eq(
+    both.to_string() + " " + lead.to_string() + " | " + alone.shown().len().to_string() + " " + alone.lead().map((v: wallpaper.View): i32 => v.engine.slot).unwrap_or(-1).to_string() + " " + shape.width.to_string() + "x" + shape.height.to_string() + " | " + wants(ended) + " " + ended.animating().to_string() + " " + ended.engines.views.len().to_string(),
+    "2 0 | 1 1 560x900 | detach 1 false 1",
+  );
+}
+
+function test_a_new_engine_tells_its_colours_one_time(): test.TestOutcome {
+  let p = paper.new(7i64).after(wallpaper.Created(home(), false), 0i64).with_system(true, false, 0i64);
+  let second = p.done().after(wallpaper.Created(preview(), true), SECOND).with_system(true, false, SECOND);
+  let light = second.done().with_system(false, false, 2i64 * SECOND);
+  return test.assert_eq(wants(p) + " | " + wants(second) + " | " + wants(light), "colors 0 | colors 1 | colors 0, colors 1");
+}
+
+function test_a_new_engine_of_a_slot_takes_the_canvas_of_the_old_one(): test.TestOutcome {
+  let p = showing().after(wallpaper.Created(home(), false), SECOND);
+  return test.assert_eq(wants(p) + " " + p.animating().to_string(), "detach 0, colors 0 false");
+}
+
+function test_the_fluid_follows_the_page_of_the_home_screen(): test.TestOutcome {
+  let p = showing();
+  let first = paged(p, 0.0);
+  let middle = paged(p, 0.5);
+  let last = paged(p, 1.0);
+  let far = paged(p, 3.0);
+  let text = "";
+  for v in [first, middle, last, far] {
+    let at = paper.place(v);
+    text += at.x.to_string() + "," + at.y.to_string() + " " + at.width.to_string() + "x" + at.height.to_string() + " | ";
+  }
+  let shape = p.shape().unwrap_or(paper.no_shape());
+  return test.assert_eq(text + shape.width.to_string() + "x" + shape.height.to_string(), "0,0 1120x2000 | -60,0 1120x2000 | -120,0 1120x2000 | -120,0 1120x2000 | 1120x2000");
+}
+
+function test_a_touch_is_at_its_place_in_the_fluid(): test.TestOutcome {
+  let first = paged(showing(), 0.0);
+  let last = paged(showing(), 1.0);
+  let (ax, ay) = paper.to_fluid(first, 0.0, 0.0);
+  let (bx, by) = paper.to_fluid(first, 1000.0, 2000.0);
+  let (cx, cy) = paper.to_fluid(last, 1000.0, 500.0);
+  let (dx, dy) = paper.to_fluid(last, 0.0, 1000.0);
+  let near = (ax - 0.0).abs() < 0.001 && (ay - 1.0).abs() < 0.001 && (bx - 1000.0 / 1120.0).abs() < 0.001 && (by - 0.0).abs() < 0.001 && (cx - 1.0).abs() < 0.001 && (cy - 0.75).abs() < 0.001 && (dx - 120.0 / 1120.0).abs() < 0.001 && (dy - 0.5).abs() < 0.001;
+  return test.assert_true(near);
+}
+
+function test_a_finger_that_moves_pushes_the_fluid(): test.TestOutcome {
+  let (p, first) = ran(showing(), 0i64, 100i64 * MS, VSYNC);
+  let down = p.after(wallpaper.Touched(home(), 0, 0, [finger(3, 200.0, 1000.0, 100i64 * MS)]), 100i64 * MS);
+  let out = down;
+  let pushed = 0;
+  let right = true;
+  let ns = 100i64 * MS;
+  for k in 1..20 {
+    ns += VSYNC;
+    out = out.after(wallpaper.Touched(home(), 2, 0, [finger(3, 200.0 + 20.0 * (k as f64), 1000.0, ns)]), ns);
+    let (next, fr) = out.frame(ns);
+    out = next.done();
+    for s in fr.splats {
+      pushed += 1;
+      right = right && s.dx > 0.0 && s.dy == 0.0 && (s.y - 0.5).abs() < 0.001 && s.x > 200.0 / 1120.0 && s.x < 600.0 / 1120.0;
+    }
+  }
+  let up = out.after(wallpaper.Touched(home(), 1, 0, [finger(3, 580.0, 1000.0, ns)]), ns);
+  let held = 0;
+  for f in up.fingers.all {
+    if (f.down) {
+      held += 1;
+    }
+  }
+  return test.assert_eq(first[0].splats.len().to_string() + " " + down.fingers.all.len().to_string() + " " + (pushed > 10).to_string() + " " + right.to_string() + " " + held.to_string(), paper.FIRST_SPLATS.to_string() + " 1 true true 0");
+}
+
+function test_the_fingers_of_two_engines_are_apart(): test.TestOutcome {
+  let p = fed(showing(), [wallpaper.Created(preview(), true), wallpaper.SurfaceChanged(preview(), window(8192), 500, 1000), wallpaper.Visible(preview(), true)], 0i64).done();
+  let both = p.after(wallpaper.Touched(home(), 0, 0, [finger(0, 100.0, 100.0, MS)]), MS).after(wallpaper.Touched(preview(), 0, 0, [finger(0, 100.0, 100.0, MS)]), MS);
+  let two = both.after(wallpaper.Touched(home(), 5, 1, [finger(0, 100.0, 100.0, 2i64 * MS), finger(1, 300.0, 300.0, 2i64 * MS)]), 2i64 * MS);
+  let one_up = two.after(wallpaper.Touched(home(), 6, 0, [finger(0, 100.0, 100.0, 3i64 * MS), finger(1, 300.0, 300.0, 3i64 * MS)]), 3i64 * MS);
+  let cancelled = one_up.after(wallpaper.Touched(home(), 3, 0, [finger(1, 300.0, 300.0, 4i64 * MS)]), 4i64 * MS);
+  let hidden = cancelled.after(wallpaper.Visible(preview(), false), 5i64 * MS);
+  return test.assert_eq(down(both) + " | " + down(two) + " | " + down(one_up) + " | " + down(cancelled) + " | " + down(hidden), "0 64 | 0 64 1 | 64 1 | 64 | ");
+}
+
+// The ids of the fingers of `p` that are down.
+function down(p: paper.Paper): string {
+  let ids: i32[] = [];
+  for f in p.fingers.all {
+    if (f.down) {
+      ids = ids.append(f.id);
+    }
+  }
+  let out: string[] = [];
+  for id in ids {
+    out = out.append(id.to_string());
+  }
+  return out.join(" ");
+}
+
+function test_the_battery_saver_draws_fewer_frames_on_a_smaller_grid(): test.TestOutcome {
+  let p = showing();
+  let (fast, frames) = ran(p, 0i64, SECOND, SECOND / 120i64);
+  let (_, each) = ran(p, 0i64, SECOND, SECOND / 90i64);
+  let saving = fast.with_system(true, true, SECOND).done();
+  let (slow, few) = ran(saving, SECOND, 2i64 * SECOND, SECOND / 120i64);
+  let most = 0;
+  let longest = 0.0;
+  for fr in few {
+    if (fr.steps > most) {
+      most = fr.steps;
+    }
+    if (fr.step > longest) {
+      longest = fr.step;
+    }
+  }
+  let (dw, dh, sw, sh) = paper.grid(p.shape().unwrap_or(paper.no_shape()));
+  let (sdw, sdh, ssw, ssh) = paper.grid(saving.shape().unwrap_or(paper.no_shape()));
+  let cfg = saving.config();
+  return test.assert_eq(
+    frames.len().to_string() + " " + each.len().to_string() + " " + few.len().to_string() + " " + most.to_string() + " " + (longest <= paper.SAVER_STEP).to_string() + " | " + dw.to_string() + "x" + dh.to_string() + " " + sw.to_string() + "x" + sh.to_string() + " | " + sdw.to_string() + "x" + sdh.to_string() + " " + ssw.to_string() + "x" + ssh.to_string() + " | " + cfg.bloom.to_string() + " " + cfg.sunrays.to_string() + " " + cfg.pressure_iterations.to_string() + " " + cfg.max_pixel_ratio.to_string() + " | " + fast.wait_ms(SECOND).to_string() + " " + slow.wait_ms(slow.drawn_ns + 10i64 * MS).to_string() + " " + slow.wait_ms(slow.drawn_ns + 60i64 * MS).to_string(),
+    "61 91 20 1 true | 512x914 128x229 | 256x457 64x114 | false false 10 1 | 0 40 1",
+  );
+}
+
+function test_the_steps_follow_the_clock_without_the_battery_saver(): test.TestOutcome {
+  let (n, step) = paper.steps(0.05, false);
+  let (want_n, want_step) = clock.steps(0.05);
+  let (saver_n, saver_step) = paper.steps(0.05, true);
+  let (short_n, short_step) = paper.steps(0.02, true);
+  let (none, _) = paper.steps(0.0, true);
+  return test.assert_true(n == want_n && step == want_step && saver_n == 1 && saver_step == paper.SAVER_STEP && short_n == 1 && short_step == 0.02 && none == 0);
+}
+
+function test_the_fluid_does_not_jump_after_a_time_with_no_engine(): test.TestOutcome {
+  let (p, _) = ran(showing(), 0i64, SECOND, VSYNC);
+  let away = p.after(wallpaper.Visible(home(), false), SECOND);
+  let back = away.after(wallpaper.Visible(home(), true), 60i64 * SECOND);
+  let (_, fr) = back.frame(60i64 * SECOND + VSYNC);
+  return test.assert_eq(fr.draw.to_string() + " " + fr.steps.to_string() + " " + (fr.step < 0.02).to_string() + " " + back.stale.to_string(), "true 1 true true");
+}
+
+function test_a_wallpaper_that_nobody_touches_gets_dye(): test.TestOutcome {
+  let (p, frames) = ran(showing(), 0i64, 10i64 * SECOND, VSYNC);
+  let splats = 0;
+  for fr in frames {
+    splats += fr.splats.len();
+  }
+  let (_, saved) = ran(showing().with_system(true, true, 0i64).done(), 0i64, 13i64 * SECOND, VSYNC);
+  let few = 0;
+  for fr in saved {
+    few += fr.splats.len();
+  }
+  return test.assert_eq(splats.to_string() + " " + few.to_string() + " " + p.seeded.to_string(), (paper.FIRST_SPLATS + 3).to_string() + " " + (paper.FIRST_SPLATS + 2).to_string() + " true");
+}
+
+function test_the_app_reads_the_system_again_while_it_draws(): test.TestOutcome {
+  let p = showing();
+  let hidden = p.after(wallpaper.Visible(home(), false), SECOND).with_system(true, false, SECOND);
+  return test.assert_eq(
+    paper.new(7i64).asks_system(0i64).to_string() + " " + p.asks_system(SECOND).to_string() + " " + p.asks_system(paper.SYSTEM_NS).to_string() + " " + hidden.asks_system(60i64 * SECOND).to_string() + " " + hidden.after(wallpaper.Visible(home(), true), 60i64 * SECOND).asks_system(60i64 * SECOND).to_string(),
+    "true false true false true",
+  );
+}
+
+function test_the_system_gets_the_colours_of_the_theme_and_of_the_dye(): test.TestOutcome {
+  let dark = showing();
+  let light = dark.with_system(false, false, SECOND);
+  let same = light.done().with_system(false, true, 2i64 * SECOND);
+  let d = dark.colors();
+  let l = light.colors();
+  // The hue of the dye goes to the next of its six parts in 80 seconds.
+  let (later, told) = recolored(light.done(), 2i64 * SECOND, 83i64 * SECOND);
+  let (turned, _) = recolored(at_hue(light.done(), 0.99), 2i64 * SECOND, 12i64 * SECOND);
+  return test.assert_eq(
+    d.dark_theme.to_string() + " " + d.dark_text.to_string() + " " + (d.secondary.unwrap_or(1) == draw.rgb(0, 0, 0)).to_string() + " | " + l.dark_theme.to_string() + " " + l.dark_text.to_string() + " " + (l.secondary.unwrap_or(0) == draw.rgb(235, 237, 242)).to_string() + " " + (d.primary != l.primary).to_string() + " | " + wants(light) + " | " + wants(same) + " | " + (later.colors().primary != l.primary).to_string() + " " + told.to_string() + " " + (turned.hue < 0.1).to_string(),
+    "true false true | false true true true | colors 0 |  | true 1 true",
+  );
+}
+
+// The wallpaper `p` after a frame each VSYNC from `from_ns` up to
+// `to_ns`, and the count of the times that it gave its colours to the
+// system.
+function recolored(p: paper.Paper, from_ns: i64, to_ns: i64): (paper.Paper, i32) {
+  let out = p;
+  let told = 0;
+  let ns = from_ns;
+  while (ns < to_ns) {
+    let (next, _) = out.frame(ns);
+    told += next.wants.len();
+    out = next.done();
+    ns += VSYNC;
+  }
+  return (out, told);
+}
+
+// The wallpaper `p` with the hue `hue` of its dye, and the colours of that
+// hue told.
+function at_hue(p: paper.Paper, hue: f64): paper.Paper {
+  return paper.Paper { ...p, hue: hue }.with_system(p.dark, p.saver, p.system_ns).done();
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/fluid paper");
+  r = r.it("an engine gets a canvas when its surface has a size", test_an_engine_gets_a_canvas_when_its_surface_has_a_size);
+  r = r.it("the app draws only while an engine is visible", test_the_app_draws_only_while_an_engine_is_visible);
+  r = r.it("the surface goes and comes back", test_the_surface_goes_and_comes_back);
+  r = r.it("the preview and the home screen live together", test_the_preview_and_the_home_screen_live_together);
+  r = r.it("a new engine tells its colours one time", test_a_new_engine_tells_its_colours_one_time);
+  r = r.it("a new engine of a slot takes the canvas of the old one", test_a_new_engine_of_a_slot_takes_the_canvas_of_the_old_one);
+  r = r.it("the fluid follows the page of the home screen", test_the_fluid_follows_the_page_of_the_home_screen);
+  r = r.it("a touch is at its place in the fluid", test_a_touch_is_at_its_place_in_the_fluid);
+  r = r.it("a finger that moves pushes the fluid", test_a_finger_that_moves_pushes_the_fluid);
+  r = r.it("the fingers of two engines are apart", test_the_fingers_of_two_engines_are_apart);
+  r = r.it("the battery saver draws fewer frames on a smaller grid", test_the_battery_saver_draws_fewer_frames_on_a_smaller_grid);
+  r = r.it("the steps follow the clock without the battery saver", test_the_steps_follow_the_clock_without_the_battery_saver);
+  r = r.it("the fluid does not jump after a time with no engine", test_the_fluid_does_not_jump_after_a_time_with_no_engine);
+  r = r.it("a wallpaper that nobody touches gets dye", test_a_wallpaper_that_nobody_touches_gets_dye);
+  r = r.it("the app reads the system again while it draws", test_the_app_reads_the_system_again_while_it_draws);
+  r = r.it("the system gets the colours of the theme and of the dye", test_the_system_gets_the_colours_of_the_theme_and_of_the_dye);
+  return r.finish();
+}
