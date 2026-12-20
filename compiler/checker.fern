@@ -15227,7 +15227,166 @@ function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.T
       return targets[i];
     }
   }
+  if (is_unknown(targets[0])) {
+    for i in 1..targets.len() {
+      if (local_float_clash(e, t, targets[i], s).len() > 0) {
+        return targets[i];
+      }
+    }
+  }
   return t;
+}
+
+// reads_int_local is true when e is a tree of integer literals and of reads
+// of integer literal locals, with at least one read.
+function reads_int_local(e: ast.Expr, s: Scope): boolean {
+  let names = s.lit_locals.names;
+  for name in s.lit_values.names {
+    if let Some(lv) = s.lit_values.find(name) {
+      if (is_integer(lv.ty)) {
+        names = names.append(name);
+      }
+    }
+  }
+  return unsettled_tree(e, util.name_index(names)) && !unsettled_tree(e, util.name_index([]));
+}
+
+// local_float_clash gives the E043 of each field of a struct literal in e
+// that reads an integer literal local where the sibling type `to` has a float.
+// It gives nothing when another part of e does not yield to `to`.
+function local_float_clash(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): util.Diag[] {
+  let none: util.Diag[] = [];
+  let parts: VbStore[] = [];
+  if let ast.ExprStructLit(sl) = e {
+    return struct_lit_float_clash(sl, from, to, s);
+  }
+  if let ast.ExprCall(c) = e {
+    if let typeinfo.TypeUnion(tu) = to {
+      if (parser.is_value_block(c) || !constructor_destination(c, to, s)) {
+        return none;
+      }
+      for k in 0..c.args.len() {
+        let slot = ctor_payload_slot(s, tu.name, ctor_variant_name(c), k);
+        if (slot >= 0 && slot < tu.args.len()) {
+          parts = parts.append(VbStore { e: c.args[k], t: tu.args[slot] });
+        }
+      }
+    }
+  } else {
+    parts = ctor_payload_parts(e, to);
+  }
+  let out: util.Diag[] = [];
+  for part in parts {
+    let have = check_expr(part.e, s);
+    if (type_eq(have, part.t)) {
+      continue;
+    }
+    let inner = local_float_clash(part.e, have, part.t, s);
+    if (inner.len() == 0 && !composite_lit_yields(part.e, have, part.t, true, s)) {
+      return none;
+    }
+    out = util.append_diags(out, inner);
+  }
+  return out;
+}
+
+function struct_lit_float_clash(sl: ast.ExprStructLit, from: typeinfo.Type, to: typeinfo.Type, s: Scope): util.Diag[] {
+  let none: util.Diag[] = [];
+  let typeinfo.TypeStruct(fs) = from else {
+    return none;
+  };
+  let typeinfo.TypeStruct(ts) = to else {
+    return none;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return none;
+  };
+  if (sl.written.len() > 0 || sl.has_base || fs.name != ts.name || fs.args.len() != ts.args.len() || sig.type_params.len() != ts.args.len()) {
+    return none;
+  }
+  let out: util.Diag[] = [];
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi < 0 || fi >= sig.field_type_names.len()) {
+      return none;
+    }
+    let r = parser.parse_type_ref(sig.field_type_names[fi]);
+    if (!type_ref_names_any(r, sig.type_params)) {
+      continue;
+    }
+    let want = type_from_ref_subst(r, sig.type_params, ts.args, s.type_names());
+    let value = sl.field_values[i];
+    let have = check_expr(value, s);
+    if (type_eq(have, want)) {
+      continue;
+    }
+    if (floats_over_ints(have, want) && part_reads_int_local(value, s)) {
+      out = out.append(dg_at("E043", "field \"" + sl.field_names[i] + "\": expected " + type_label(want) + ", got " + value_label(value, have, want, s), expr_line(value), expr_col(value)));
+      continue;
+    }
+    let inner = local_float_clash(value, have, want, s);
+    if (inner.len() == 0 && !literal_yields(value, want, s, true) && !composite_lit_yields(value, have, want, true, s)) {
+      return none;
+    }
+    out = util.append_diags(out, inner);
+  }
+  return out;
+}
+
+// floats_over_ints is true when want is have with a float in the place of an
+// integer in one part or more.
+function floats_over_ints(have: typeinfo.Type, want: typeinfo.Type): boolean {
+  if (is_integer(have)) {
+    return is_float(want);
+  }
+  if let typeinfo.TypeArray(h) = have {
+    if let typeinfo.TypeArray(w) = want {
+      return floats_over_ints(h.elem, w.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(h) = have {
+    if let typeinfo.TypeTuple(w) = want {
+      return floats_over_int_parts(h.elements, w.elements);
+    }
+  }
+  if let typeinfo.TypeUnion(h) = have {
+    if let typeinfo.TypeUnion(w) = want {
+      return h.name == w.name && floats_over_int_parts(h.args, w.args);
+    }
+  }
+  return false;
+}
+
+function floats_over_int_parts(have: typeinfo.Type[], want: typeinfo.Type[]): boolean {
+  if (have.len() != want.len()) {
+    return false;
+  }
+  let any = false;
+  for i in 0..have.len() {
+    if (floats_over_ints(have[i], want[i])) {
+      any = true;
+    } else if (!type_eq(have[i], want[i])) {
+      return false;
+    }
+  }
+  return any;
+}
+
+// part_reads_int_local is reads_int_local for e, or for a part of the array
+// literal, the tuple literal or the variant constructor call e.
+function part_reads_int_local(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprCall(c) = e {
+    if (!parser.is_value_block(c) && lit_variant_ctor(c, s)) {
+      return c.args.any((arg: ast.Expr): boolean => part_reads_int_local(arg, s));
+    }
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any((el: ast.Expr): boolean => part_reads_int_local(el, s));
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any((el: ast.Expr): boolean => part_reads_int_local(el, s));
+  }
+  return reads_int_local(e, s);
 }
 
 // struct_lit_at_dest is true when e is a struct literal with no written type
@@ -15557,7 +15716,7 @@ function mx_if_branch_types(f: ast.StmtIf, dest: typeinfo.Type, s: Scope): typei
 function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[]): util.Diag[] {
   let out: util.Diag[] = [];
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c) && !is_unknown(want)) {
+    if (parser.is_value_block(c)) {
       out = mx_iife_arms(c, lm, want, s, unions, enums);
       return util.append_diags(out, mx_stmts(lm.body, lambda_body_scope(lm, s).with_block_ret(want), unions, enums));
     }
@@ -15713,6 +15872,7 @@ function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arm
   }
   for i in 0..arms.len() {
     if (!type_eq(types[i], settled[i])) {
+      out = util.append_diags(out, local_float_clash(arms[i], types[i], settled[i], s));
       out = util.append_diags(out, dest_value_diags(arms[i], settled[i], s));
     }
   }
@@ -15727,7 +15887,8 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
     types = types.append(store.t);
     exprs = exprs.append(store.e);
   }
-  let fold = mx_fold_arms(mx_arm_types(types, exprs, want, s), exprs, unions, enums, false, true);
+  let settled = mx_arm_types(types, exprs, want, s);
+  let fold = mx_fold_arms(settled, exprs, unions, enums, false, true);
   if (fold.ok) {
     return [];
   }
@@ -21100,7 +21261,16 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
       anchor = ty;
       anchor_expr = element;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
-      out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
+      let (clash, moves) = mix_float_clash(a, k, ty, anchor, s);
+      if (moves) {
+        anchor = ty;
+        anchor_expr = element;
+      }
+      if (clash.len() > 0) {
+        out = util.append_diags(out, clash);
+      } else {
+        out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
+      }
     }
   }
   return out;
@@ -21160,7 +21330,14 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         } else if (is_unknown(joined)) {
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
-          if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
+          let (clash, moves) = mix_float_clash(a, k, etk, anchor, s);
+          if (clash.len() > 0) {
+            out = util.append_diags(out, clash);
+            if (moves) {
+              anchor = etk;
+              anchor_lit = 0;
+            }
+          } else if (!typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s)) {
             // Beside an integer literal local, a literal keeps the float type of the destination.
             let got = if (!type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s)) { bound } else if (!gives && is_integer(anchor)) { etk } else { literal_written_type(a.elements[k], etk) };
             let want = if (typeinfo.is_tuple(anchor) && type_eq(anchor, first)) { anchor_label(a, k, a.elements[0], anchor, settle, s) } else { type_label(anchor) };
@@ -21493,9 +21670,13 @@ function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.T
     let element = a.elements[k];
     let ty = check_expr(element, s);
     if (!type_contains_unknown(ty) && (!type_eq(ty, anchor) || !type_assignable(ty, anchor, s.unions.unions)) && !array_mix_settles(element, ty, anchor, s)) {
-      if (prior_elements_settle(a, k, ty, s)) {
+      let (clash, moves) = mix_float_clash(a, k, ty, anchor, s);
+      if (prior_elements_settle(a, k, ty, s) || moves) {
+        out = util.append_diags(out, clash);
         anchor = ty;
         anchor_e = element;
+      } else if (clash.len() > 0) {
+        out = util.append_diags(out, clash);
       } else {
         out = out.append(dg_at("E034", "array element: expected " + anchor_label(a, k, anchor_e, anchor, settle, s) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
       }
@@ -21512,6 +21693,33 @@ function prior_elements_settle(a: ast.ExprArray, k: i32, want: typeinfo.Type, s:
     }
   }
   return true;
+}
+
+// prior_elements_clash gives the E043 of each element before index k that
+// reads an integer literal local where want has a float. It gives nothing when
+// another of those elements does not take the type want.
+function prior_elements_clash(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  for i in 0..k {
+    let have = check_expr(a.elements[i], s);
+    let clash = local_float_clash(a.elements[i], have, want, s);
+    if (clash.len() == 0 && !array_mix_settles(a.elements[i], have, want, s)) {
+      return [];
+    }
+    out = util.append_diags(out, clash);
+  }
+  return out;
+}
+
+// mix_float_clash gives the E043 of the elements of a that read an integer
+// literal local where element k of the type etk, or the anchor, has a float.
+// The second result is true when the elements before k take the type etk.
+function mix_float_clash(a: ast.ExprArray, k: i32, etk: typeinfo.Type, anchor: typeinfo.Type, s: Scope): (util.Diag[], boolean) {
+  let prior = prior_elements_clash(a, k, etk, s);
+  if (prior.len() > 0) {
+    return (prior, true);
+  }
+  return (local_float_clash(a.elements[k], etk, anchor, s), false);
 }
 
 function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type, s: Scope): boolean {
@@ -21547,8 +21755,14 @@ function struct_instance_mix(a: ast.ExprArray, first: typeinfo.Type, s: Scope, o
   for k in 1..a.elements.len() {
     let etk = check_expr(a.elements[k], s);
     if (concrete_instance(etk) && struct_name_of(etk) == struct_name_of(anchor) && typeinfo.spelling(etk) != typeinfo.spelling(anchor)) {
+      let (clash, moves) = mix_float_clash(a, k, etk, anchor, s);
       if (prior_elements_settle(a, k, etk, s)) {
         anchor = etk;
+      } else if (clash.len() > 0) {
+        out = util.append_diags(out, clash);
+        if (moves) {
+          anchor = etk;
+        }
       } else if (!array_mix_settles(a.elements[k], etk, anchor, s)) {
         out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
       }
