@@ -83,6 +83,20 @@ can give the name alone. Give an object type of a method with its full name,
 such as `android.content.Intent`. `String` and `Object` are the two
 exceptions.
 
+The head can give the parameters of the constructor after the name of the
+class. The constructor gives each parameter to the constructor of the
+superclass, in the same order. For example,
+`@jni("dev.fern.demo.Board(android.content.Context) extends android.view.View", "void onDraw(android.graphics.Canvas)")`
+declares a view that Java code makes with `new Board(context)`. A head with
+parameters must name a superclass.
+
+A superclass that is an inner class takes its outer instance as the first
+argument of its constructor. Mark that parameter with `outer`. For example,
+`@jni("dev.fern.demo.Paper(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine", "void onVisibilityChanged(boolean)")`.
+Only the first parameter can have the mark. The Java source of `-jni-java`
+then calls `a0.super()`, and the DEX constructor is the same with or without
+the mark. Do not mark the parameter of a static nested class.
+
 `-jni-dex FILE` writes the bound classes to a DEX file, with no Java source.
 Each class gets a public constructor and a static initializer that calls
 `System.loadLibrary`. `fern -apk` uses this flag. An app with `@jni` classes

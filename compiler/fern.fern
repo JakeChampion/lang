@@ -1291,16 +1291,58 @@ function norc_redirected(m: parser.Module, funcs: ast.FuncDecl[], from: string[]
 // A JNI method from @jni(class, declaration). The declaration is Java:
 // "[static] result name(type, ...)". `symbol` is the JNI symbol of the
 // generated wrapper that calls `func`.
-struct JniMethod { func: ast.FuncDecl, class: string, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
+struct JniMethod { func: ast.FuncDecl, class: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
 
 // The class argument of @jni: a class name, with "extends S" and
 // "implements A, B" after it as a Java class head has them. `superclass` is
-// "" when the head does not name one.
-struct JavaClassHead { ok: boolean, name: string, superclass: string, interfaces: string[] }
+// "" when the head does not name one. `ctor` has the types of the
+// parameters of the constructor, which "(T, ...)" after the name gives.
+// `outer` tells that the first one is the outer instance of a superclass
+// that is an inner class. `why` tells why a head with `ok` false is bad.
+struct JavaClassHead { ok: boolean, why: string, name: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[] }
+
+const HEAD_SHAPE: string = "is not \"name[(type, ...)] [extends class] [implements interface, ...]\"";
+
+// The parameters of the constructor in the head `head`, which starts as
+// "name(": the name, the types, whether the first type has "outer" before
+// it, and "" or why the parameters are bad.
+function java_ctor(head: string, open: i32): (string, string[], boolean, string) {
+  let types: string[] = [];
+  if (head[head.len() - 1] != b')') {
+    return ("", types, false, HEAD_SHAPE);
+  }
+  let outer = false;
+  let parts = slice_unchecked(head, open + 1, head.len() - 1).split(",");
+  for k in 0..parts.len() {
+    let t = parts[k].trim();
+    if (t.starts_with("outer ")) {
+      if (k > 0) {
+        return ("", types, false, "has \"outer\" before a parameter that is not the first");
+      }
+      outer = true;
+      t = slice_unchecked(t, 6, t.len()).trim();
+    }
+    if (!jni_type_ok(t)) {
+      return ("", types, false, HEAD_SHAPE);
+    }
+    types = types.append(t);
+  }
+  return (slice_unchecked(head, 0, open).trim(), types, outer, "");
+}
+
+// A Java type of a parameter: a primitive type or a class, with "[]" after
+// it for each dimension of an array.
+function jni_type_ok(t: string): boolean {
+  let base = t;
+  while (base.ends_with("[]")) {
+    base = slice_unchecked(base, 0, base.len() - 2).to_owned();
+  }
+  return jni_type_name_ok(base);
+}
 
 function java_class_head(text: string): JavaClassHead {
   let none: string[] = [];
-  let bad = JavaClassHead { ok: false, name: "", superclass: "", interfaces: none };
+  let bad = JavaClassHead { ok: false, why: HEAD_SHAPE, name: "", ctor: none, outer: false, superclass: "", interfaces: none };
   let rest = text.trim();
   let interfaces: string[] = [];
   let at = util.index_of_sub(rest, " implements ");
@@ -1321,14 +1363,40 @@ function java_class_head(text: string): JavaClassHead {
       return bad;
     }
   }
+  let ctor: string[] = [];
+  let outer = false;
+  if let Some(open) = rest.index_of("(") {
+    let (name, types, marked, why) = java_ctor(rest, open);
+    if (why.len() > 0) {
+      return JavaClassHead { ...bad, why: why };
+    }
+    if (superclass.len() == 0) {
+      return JavaClassHead { ...bad, why: "has constructor parameters and no superclass to give them to" };
+    }
+    rest = name;
+    ctor = types;
+    outer = marked;
+  }
   if (!jni_name_ok(rest)) {
     return bad;
   }
-  return JavaClassHead { ok: true, name: rest, superclass: superclass, interfaces: interfaces };
+  return JavaClassHead { ok: true, why: "", name: rest, ctor: ctor, outer: outer, superclass: superclass, interfaces: interfaces };
 }
 
 function has_head(jm: JniMethod): boolean {
   return jm.superclass.len() > 0 || jm.interfaces.len() > 0;
+}
+
+// The parameters of the constructor as the head of `jm` writes them.
+function ctor_text(jm: JniMethod): string {
+  if (jm.ctor.len() == 0) {
+    return "";
+  }
+  let out = "(";
+  if (jm.outer) {
+    out += "outer ";
+  }
+  return out + jm.ctor.join(", ") + ")";
 }
 
 // The head as Java source writes it: a nested type has "." in place of "$".
@@ -1356,13 +1424,13 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
     let head = jm;
     for other in methods {
       if (other.class == jm.class && has_head(other)) {
-        if (has_head(head) && head_text(head) != head_text(other)) {
-          return (out, "@jni " + other.func.name + ": class " + jm.class + " is declared as" + head_text(head) + " and as" + head_text(other));
+        if (has_head(head) && ctor_text(head) + head_text(head) != ctor_text(other) + head_text(other)) {
+          return (out, "@jni " + other.func.name + ": class " + jm.class + " is declared as" + ctor_text(head) + head_text(head) + " and as" + ctor_text(other) + head_text(other));
         }
         head = other;
       }
     }
-    out = out.append(JniMethod { ...jm, superclass: head.superclass, interfaces: head.interfaces });
+    out = out.append(JniMethod { ...jm, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces });
   }
   return (out, "");
 }
@@ -1432,7 +1500,7 @@ function jni_mangle(s: string): string {
 
 function jni_bad(f: ast.FuncDecl, why: string): (JniMethod, string) {
   let none: string[] = [];
-  return (JniMethod { func: f, class: "", superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
+  return (JniMethod { func: f, class: "", ctor: none, outer: false, superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
 }
 
 // A parsed Java declaration "[static] result name(type, ...)". `ok` is
@@ -1496,7 +1564,7 @@ function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl): string {
 function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMethod, string) {
   let head = java_class_head(class_text);
   if (!head.ok) {
-    return jni_bad(f, "the class \"" + class_text + "\" is not \"name [extends class] [implements interface, ...]\"");
+    return jni_bad(f, "the class \"" + class_text + "\" " + head.why);
   }
   let class = head.name;
   let jd = java_decl(class, decl);
@@ -1512,7 +1580,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMeth
     params = params.append(f.params[k + 2].name);
   }
   let symbol = "Java_" + jni_mangle(class) + "_" + jni_mangle(jd.name);
-  return (JniMethod { func: f, class: class, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "");
+  return (JniMethod { func: f, class: class, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "");
 }
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
@@ -1648,7 +1716,7 @@ function jni_java_method(jm: JniMethod): string {
 // The header and the static block of `class`. A class with a head, such as
 // "implements Runnable", is public. A class of static methods alone and no
 // head is final, with a private constructor.
-function jni_java_head(class: string, library: string, all_static: boolean, head: string): string {
+function jni_java_head(class: string, library: string, all_static: boolean, head: string, ctor_body: string): string {
   let dot: i32 = -1;
   for i in 0..class.len() {
     if (class[i] == b'.') {
@@ -1662,6 +1730,9 @@ function jni_java_head(class: string, library: string, all_static: boolean, head
   }
   let mods = "";
   let ctor = "";
+  if (ctor_body.len() > 0) {
+    ctor = "\n    public " + simple + ctor_body;
+  }
   if (head.len() > 0) {
     mods = "public ";
   } else if (all_static) {
@@ -1671,20 +1742,45 @@ function jni_java_head(class: string, library: string, all_static: boolean, head
   return out + mods + "class " + simple + head + " {\n    static {\n        System.loadLibrary(\"" + library + "\");\n    }\n\n    // The state of the native library, for its callbacks.\n    public static long fern;\n" + ctor + "\n";
 }
 
+// The parameters and the body of the constructor of the class of `jm` as
+// Java source, or "" for the default constructor. It gives each parameter
+// to the constructor of the superclass. The outer instance of an inner
+// superclass goes before ".super".
+function jni_java_ctor(jm: JniMethod): string {
+  if (jm.ctor.len() == 0) {
+    return "";
+  }
+  let params: string[] = [];
+  let args: string[] = [];
+  for k in 0..jm.ctor.len() {
+    params = params.append(jm.ctor[k].replace("$", ".") + " a" + util.i32_to_string(k));
+    if (k > 0 || !jm.outer) {
+      args = args.append("a" + util.i32_to_string(k));
+    }
+  }
+  let call = "super";
+  if (jm.outer) {
+    call = "a0.super";
+  }
+  return "(" + params.join(", ") + ") {\n        " + call + "(" + args.join(", ") + ");\n    }\n";
+}
+
 // The Java source of `class`: its JNI methods as native declarations, and
 // the static block that loads `library`.
 function jni_java_class(class: string, library: string, methods: JniMethod[]): string {
   let all_static = true;
   let body = "";
   let head = "";
+  let ctor = "";
   for jm in methods {
     if (jm.class == class) {
       all_static = all_static && jm.is_static;
       body += jni_java_method(jm);
       head = head_text(jm);
+      ctor = jni_java_ctor(jm);
     }
   }
-  return jni_java_head(class, library, all_static, head) + body + "}\n";
+  return jni_java_head(class, library, all_static, head, ctor) + body + "}\n";
 }
 
 // The library name that System.loadLibrary takes for `out_path`, such as
@@ -1747,7 +1843,11 @@ function jni_dex_classes(methods: JniMethod[]): dex.Class[] {
       for i in jm.interfaces {
         ifaces = ifaces.append(dex.descriptor(i));
       }
-      out = out.append(dex.Class { name: dex.descriptor(jm.class), superclass: dex.descriptor(superclass), interfaces: ifaces, methods: [] });
+      let ctor: string[] = [];
+      for t in jm.ctor {
+        ctor = ctor.append(dex.descriptor(t));
+      }
+      out = out.append(dex.Class { name: dex.descriptor(jm.class), ctor: ctor, superclass: dex.descriptor(superclass), interfaces: ifaces, methods: [] });
     }
     let k = util.index_of_str(names, jm.class);
     let params: string[] = [];

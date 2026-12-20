@@ -2,7 +2,8 @@
 // writer of fern -apk. On create, it loads its Ping class through the class
 // loader of the activity, constructs one, and calls its native method. The
 // call reaches the Fern export only when ART has loaded the class, run its
-// static initializer and bound the method. The result goes to logcat.
+// static initializer and bound the method. The result goes to logcat. It
+// also makes an object of each class whose constructor has parameters.
 import "std/jni";
 import "std/log";
 
@@ -18,6 +19,93 @@ pub function ping(env: usize, thiz: usize, n: i32): i32 {
 
 @jni("dev.fern.dextest.Ping", "void run()")
 pub function run(env: usize, thiz: usize): void {}
+
+// A class whose constructor gives one argument to the constructor of its
+// superclass.
+@jni("dev.fern.dextest.Named(java.lang.String) extends java.lang.Thread", "int mark()")
+pub function named_mark(env: usize, thiz: usize): i32 {
+  return 1;
+}
+
+// A long takes two registers of the constructor.
+@jni("dev.fern.dextest.Stamp(long) extends java.util.Date", "int mark()")
+pub function stamp_mark(env: usize, thiz: usize): i32 {
+  return 2;
+}
+
+// Five registers, the most that invoke-direct names.
+@jni("dev.fern.dextest.Quiet(java.lang.String, java.lang.Throwable, boolean, boolean) extends java.lang.Exception", "int mark()")
+pub function quiet_mark(env: usize, thiz: usize): i32 {
+  return 6;
+}
+
+// Six registers, so the constructor uses invoke-direct/range.
+@jni("dev.fern.dextest.Day(int, int, int, int, int) extends java.util.Date", "int mark()")
+pub function day_mark(env: usize, thiz: usize): i32 {
+  return 3;
+}
+
+@jni("dev.fern.dextest.Sync extends java.util.concurrent.locks.AbstractQueuedSynchronizer", "int mark()")
+pub function sync_mark(env: usize, thiz: usize): i32 {
+  return 4;
+}
+
+// The superclass is an inner class, so the first argument of the
+// constructor is its outer instance.
+@jni("dev.fern.dextest.Cond(outer java.util.concurrent.locks.AbstractQueuedSynchronizer) extends java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject", "int mark()")
+pub function cond_mark(env: usize, thiz: usize): i32 {
+  return 5;
+}
+
+// A new object of the class `name` of the app, from the constructor with
+// the signature `sig` and the jvalue array `args`, and its class.
+function made(env: usize, loader: usize, load: usize, name: string, sig: string, args: usize): (usize, usize) {
+  let named: usize = jni.jvalues([jni.new_string(env, name)]);
+  let class: usize = jni.call_object_method_a(env, loader, load, named);
+  jni.free_buffer(named);
+  return (jni.new_object_a(env, class, jni.get_method_id(env, class, "<init>", sig), args), class);
+}
+
+// The mark of `obj`, which its native method gives.
+function mark_of(env: usize, obj: usize, class: usize): i32 {
+  let none: usize = jni.jvalue_alloc(0);
+  let got: i32 = jni.call_int_method_a(env, obj, jni.get_method_id(env, class, "mark", "()I"), none);
+  jni.free_buffer(none);
+  return got;
+}
+
+// Makes an object of each class that has a constructor with parameters,
+// and logs what the constructor of its superclass kept.
+function constructors(env: usize, loader: usize, load: usize): void {
+  let none: usize = jni.jvalue_alloc(0);
+  let text: usize = jni.jvalues([jni.new_string(env, "worker")]);
+  let (named, named_class) = made(env, loader, load, "dev.fern.dextest.Named", "(Ljava/lang/String;)V", text);
+  let name: usize = jni.call_object_method_a(env, named, jni.get_method_id(env, named_class, "getName", "()Ljava/lang/String;"), none);
+  log.warn("dextest: named " + jni.string_of(env, name) + " " + mark_of(env, named, named_class).to_string());
+  let ms: usize = jni.jvalue_alloc(1);
+  let set: usize = jni.jvalue_set_long(ms, 0, 1234567890123i64);
+  let (stamp, stamp_class) = made(env, loader, load, "dev.fern.dextest.Stamp", "(J)V", ms);
+  let time: usize = jni.call_long_method_a(env, stamp, jni.get_method_id(env, stamp_class, "getTime", "()J"), none);
+  log.warn("dextest: wide " + (time as i64).to_string() + " " + mark_of(env, stamp, stamp_class).to_string());
+  let fields: usize = jni.jvalues([126 as usize, 0 as usize, 2 as usize, 3 as usize, 45 as usize]);
+  let (day, day_class) = made(env, loader, load, "dev.fern.dextest.Day", "(IIIII)V", fields);
+  let minutes: i32 = jni.call_int_method_a(env, day, jni.get_method_id(env, day_class, "getMinutes", "()I"), none);
+  log.warn("dextest: range " + minutes.to_string() + " " + mark_of(env, day, day_class).to_string());
+  let parts: usize = jni.jvalues([jni.new_string(env, "calm"), 0 as usize, 0 as usize, 0 as usize]);
+  let (quiet, quiet_class) = made(env, loader, load, "dev.fern.dextest.Quiet", "(Ljava/lang/String;Ljava/lang/Throwable;ZZ)V", parts);
+  let message: usize = jni.call_object_method_a(env, quiet, jni.get_method_id(env, quiet_class, "getMessage", "()Ljava/lang/String;"), none);
+  log.warn("dextest: five " + jni.string_of(env, message) + " " + mark_of(env, quiet, quiet_class).to_string());
+  jni.free_buffer(parts);
+  let (sync, sync_class) = made(env, loader, load, "dev.fern.dextest.Sync", "()V", none);
+  let outer: usize = jni.jvalues([sync]);
+  let (cond, cond_class) = made(env, loader, load, "dev.fern.dextest.Cond", "(Ljava/util/concurrent/locks/AbstractQueuedSynchronizer;)V", outer);
+  log.warn("dextest: inner " + mark_of(env, sync, sync_class).to_string() + " " + mark_of(env, cond, cond_class).to_string());
+  jni.free_buffer(none);
+  jni.free_buffer(text);
+  jni.free_buffer(ms);
+  jni.free_buffer(fields);
+  jni.free_buffer(outer);
+}
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   unsafe {
@@ -49,6 +137,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
     let string_class: usize = jni.find_class(env, "java/lang/String");
     let value: usize = jni.call_static_object_method_a(env, string_class, jni.get_static_method_id(env, string_class, "valueOf", "(I)Ljava/lang/String;"), seven);
     log.warn("dextest: value " + jni.string_of(env, value));
+    constructors(env, loader, load);
     jni.free_buffer(digits);
     jni.free_buffer(no_args);
     jni.free_buffer(name);
