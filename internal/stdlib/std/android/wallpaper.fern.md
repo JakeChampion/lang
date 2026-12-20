@@ -395,8 +395,13 @@ pub function engine(e: usize, service: usize, class_name: string, thread_main: u
   if (jni.check(e).is_err() || class == 0 as usize) {
     return 0 as usize;
   }
+  let ctor = jni.optional_id(e, jni.get_method_id(e, class, "<init>", ENGINE_CTOR));
+  if (ctor == 0 as usize) {
+    let dropped: usize = jni.delete_local_ref(e, class);
+    return 0 as usize;
+  }
   let args: usize = jni.jvalues([service]);
-  let made: usize = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", ENGINE_CTOR), args);
+  let made: usize = jni.new_object_a(e, class, ctor, args);
   jni.free_buffer(args);
   if (jni.check(e).is_err() || made == 0 as usize) {
     let dropped: usize = jni.delete_local_ref(e, class);
