@@ -197,7 +197,10 @@ static uintptr_t text(const char *s) {
   strcpy(strings[nstrings++].text, s);
   return id;
 }
+// Set for an engine class that has no constructor from the service.
+static int no_ctor;
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (no_ctor && cls == ENGINE_CLASS && !strcmp(name, "<init>")) return 0;
   if (!strcmp(name, "<init>")) snprintf(ctor_sig, sizeof ctor_sig, "%s", sig);
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
   require(nnames < 64, "the names are full");
@@ -414,6 +417,10 @@ int main(int argc, char **argv) {
 
   on_service_destroy(e, SERVICE);
   require(supers == 1 && *held == 1, "the service calls the onDestroy of WallpaperService, and lets go its bit only");
+
+  no_ctor = 1;
+  require(make(e, SERVICE) == 0 && globals == base, "a class with no constructor from the service makes no engine");
+  no_ctor = 0;
 
   // Nine engines: the ninth has no slot, and sends no event.
   uintptr_t many[9];
