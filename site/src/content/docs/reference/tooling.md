@@ -462,6 +462,15 @@ binds it to a Java native method. The compiler checks each Fern type against
 the width of its Java type, and exports the function under its JNI symbol.
 `-jni-java DIR` writes the Java class of each bound class under `DIR`.
 
+The class argument can be a class head:
+`name[(type, ...)] [extends class] [implements interface, ...]`. The types
+after the name are the parameters of the constructor, which gives each one
+to the constructor of the superclass. For example,
+`"dev.fern.demo.Board(android.content.Context) extends android.view.View"`.
+When the superclass is an inner class, put `outer` before the first type,
+which is its outer instance:
+`"dev.fern.demo.Paper(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine"`.
+
 On the Android targets, each line that a program writes to stderr also goes
 to logcat at priority W. An abort report goes to logcat at priority F. The
 tag is `fern`, so `adb logcat -s fern` shows them.

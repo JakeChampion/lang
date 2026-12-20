@@ -1,6 +1,6 @@
 // The DEX classes of fern -apk: Java classes whose methods are native
 // methods, for an app with no Java source. Each class gets a public
-// constructor with no arguments, which calls the constructor of its
+// constructor, which gives its arguments to the constructor of its
 // superclass, a static initializer, which calls System.loadLibrary, and the
 // field `public static long fern` for the state of the library. ART then
 // binds each native method to its Java_ export in that library.
@@ -12,7 +12,8 @@ import "./util";
 
 pub struct Method { name: string, is_static: boolean, ret: string, params: string[] }
 
-pub struct Class { name: string, superclass: string, interfaces: string[], methods: Method[] }
+// `ctor` has the descriptors of the parameters of the constructor.
+pub struct Class { name: string, ctor: string[], superclass: string, interfaces: string[], methods: Method[] }
 
 // The DEX descriptor of Java type `t`: "int" is "I", "java.lang.String" is
 // "Ljava/lang/String;", and "int[]" is "[I". "String" and "Object" name
@@ -41,11 +42,29 @@ function clinit(library: string): dexfile.Code {
   return dexfile.Code { registers: 1, ins: 0, outs: 1, units: [0x1A, 0, 0x1071, 0, 0, 0x0E], fixups: [name, load], tries: [], catches: [] };
 }
 
-// The constructor: invoke-direct {v0} on the constructor of the
-// superclass, then return-void.
-function init(superclass: string): dexfile.Code {
-  let call = dexfile.Fixup { at: 1, kind: dexfile.METHOD, text: superclass, name: "<init>", ret: "V", params: [] };
-  return dexfile.Code { registers: 1, ins: 1, outs: 1, units: [0x1070, 0, 0, 0x0E], fixups: [call], tries: [], catches: [] };
+// The constructor: invoke-direct on the constructor of the superclass with
+// `this` and each parameter, then return-void. The registers hold the
+// arguments alone, so v0 is `this` and the parameters follow. A long or a
+// double takes two registers. invoke-direct names 5 registers at most, and
+// invoke-direct/range takes more.
+function init(superclass: string, params: string[]): dexfile.Code {
+  let n = 1;
+  for p in params {
+    n += if (p == "J" || p == "D") { 2 } else { 1 };
+  }
+  let call = dexfile.Fixup { at: 1, kind: dexfile.METHOD, text: superclass, name: "<init>", ret: "V", params: params };
+  let units: i32[] = [0x76 | n << 8, 0, 0, 0x0E];
+  if (n <= 5) {
+    let first = 0;
+    for k in 0..n {
+      if (k < 4) {
+        first |= k << 4 * k;
+      }
+    }
+    let fifth = if (n == 5) { 4 } else { 0 };
+    units = [0x70 | fifth << 8 | n << 12, 0, first, 0x0E];
+  }
+  return dexfile.Code { registers: n, ins: n, outs: n, units: units, fixups: [call], tries: [], catches: [] };
 }
 
 const ACC_PUBLIC: i32 = 1;
@@ -63,7 +82,7 @@ const FIELD: string = "fern";
 function class_of(c: Class, library: string): dexfile.Class {
   let methods: dexfile.Method[] = [
     dexfile.Method { name: "<clinit>", ret: "V", params: [], access: ACC_STATIC | dexfile.ACC_CONSTRUCTOR, code: Some(clinit(library)) },
-    dexfile.Method { name: "<init>", ret: "V", params: [], access: ACC_PUBLIC | dexfile.ACC_CONSTRUCTOR, code: Some(init(c.superclass)) },
+    dexfile.Method { name: "<init>", ret: "V", params: c.ctor, access: ACC_PUBLIC | dexfile.ACC_CONSTRUCTOR, code: Some(init(c.superclass, c.ctor)) },
   ];
   for m in c.methods {
     methods = methods.append(dexfile.Method { name: m.name, ret: m.ret, params: m.params, access: ACC_PUBLIC | ACC_NATIVE | (if (m.is_static) { ACC_STATIC } else { 0 }), code: None });

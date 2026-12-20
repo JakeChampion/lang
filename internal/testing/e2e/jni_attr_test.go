@@ -132,6 +132,51 @@ pub function caught(env: usize, thiz: usize, thread: usize, e: usize): void {
 	}
 }
 
+// The head gives the parameters of the constructor after the name. The
+// constructor gives each one to the constructor of the superclass. With
+// "outer", the first one is the outer instance of an inner superclass, and
+// the Java source writes it before ".super".
+func TestJNIJavaConstructor(t *testing.T) {
+	const src = `@jni("dev.fern.demo.Named(java.lang.ThreadGroup, java.lang.Runnable, java.lang.String, long) extends java.lang.Thread", "void go()")
+pub function go(env: usize, thiz: usize): void {
+}
+
+@jni("dev.fern.demo.Sync extends java.util.concurrent.locks.AbstractQueuedSynchronizer", "void go()")
+pub function sync_go(env: usize, thiz: usize): void {
+}
+
+@jni("dev.fern.demo.Cond(outer java.util.concurrent.locks.AbstractQueuedSynchronizer) extends java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject", "void go()")
+pub function cond_go(env: usize, thiz: usize): void {
+}
+
+@jni("dev.fern.demo.Cond", "void stop()")
+pub function cond_stop(env: usize, thiz: usize): void {
+}
+`
+	java, out, err := jniBuild(t, src, "-shared")
+	if err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	dir := filepath.Join(java, "dev", "fern", "demo")
+	for name, want := range map[string]string{
+		"Named.java": "    public Named(java.lang.ThreadGroup a0, java.lang.Runnable a1, java.lang.String a2, long a3) {\n        super(a0, a1, a2, a3);\n    }\n\n    public native void go();\n",
+		"Cond.java":  "public class Cond extends java.util.concurrent.locks.AbstractQueuedSynchronizer.ConditionObject {\n    static {\n        System.loadLibrary(\"demo\");\n    }\n\n    // The state of the native library, for its callbacks.\n    public static long fern;\n\n    public Cond(java.util.concurrent.locks.AbstractQueuedSynchronizer a0) {\n        a0.super();\n    }\n\n    public native void go();\n    public native void stop();\n}\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(got), want) {
+			t.Errorf("%s =\n%s\nwant it to have\n%s", name, got, want)
+		}
+	}
+	if javac, err := exec.LookPath("javac"); err == nil {
+		if o, err := exec.Command(javac, "-d", t.TempDir(), filepath.Join(dir, "Named.java"), filepath.Join(dir, "Sync.java"), filepath.Join(dir, "Cond.java")).CombinedOutput(); err != nil {
+			t.Errorf("javac: %v\n%s", err, o)
+		}
+	}
+}
+
 func TestJNIAttributeRefusals(t *testing.T) {
 	cases := []struct {
 		name, src string
@@ -140,8 +185,14 @@ func TestJNIAttributeRefusals(t *testing.T) {
 	}{
 		{"width", `@jni("a.B", "static int f(int)") pub function f(env: usize, cls: usize, n: i64): i32 { return 0; }`, true, "parameter n is i64, but the Java int needs i32"},
 		{"two heads", "@jni(\"a.B implements java.lang.Runnable\", \"void run()\") pub function f(env: usize, o: usize): void { }\n@jni(\"a.B extends java.lang.Thread\", \"void go()\") pub function g(env: usize, o: usize): void { }", true, "class a.B is declared as implements java.lang.Runnable and as extends java.lang.Thread"},
-		{"bad head", `@jni("a.B implements", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name [extends class] [implements interface, ...]\""},
-		{"nested own class", `@jni("a.B$C implements java.lang.Runnable", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name [extends class] [implements interface, ...]\""},
+		{"bad head", `@jni("a.B implements", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name[(type, ...)] [extends class] [implements interface, ...]\""},
+		{"nested own class", `@jni("a.B$C implements java.lang.Runnable", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name[(type, ...)] [extends class] [implements interface, ...]\""},
+		{"outer not first", `@jni("a.B(int, outer a.C) extends a.D", "void run()") pub function f(env: usize, o: usize): void { }`, true, "has \"outer\" before a parameter that is not the first"},
+		{"constructor with no superclass", `@jni("a.B(int)", "void run()") pub function f(env: usize, o: usize): void { }`, true, "has constructor parameters and no superclass to give them to"},
+		{"open constructor", `@jni("a.B(int extends a.D", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name[(type, ...)] [extends class] [implements interface, ...]\""},
+		{"empty constructor", `@jni("a.B() extends a.D", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name[(type, ...)] [extends class] [implements interface, ...]\""},
+		{"bad parameter type", `@jni("a.B(in t) extends a.D", "void run()") pub function f(env: usize, o: usize): void { }`, true, "is not \"name[(type, ...)] [extends class] [implements interface, ...]\""},
+		{"two constructors", "@jni(\"a.B(int) extends a.D\", \"void run()\") pub function f(env: usize, o: usize): void { }\n@jni(\"a.B(long) extends a.D\", \"void go()\") pub function g(env: usize, o: usize): void { }", true, "class a.B is declared as(int) extends a.D and as(long) extends a.D"},
 		{"char", `@jni("a.B", "static int f(char)") pub function f(env: usize, cls: usize, c: u8): i32 { return 0; }`, true, "parameter c is u8, but the Java char needs i32"},
 		{"result", `@jni("a.B", "static boolean f()") pub function f(env: usize, cls: usize): i32 { return 0; }`, true, "the result is i32, but the Java boolean needs u8"},
 		{"arity", `@jni("a.B", "static int f(int, int)") pub function f(env: usize, cls: usize, n: i32): i32 { return 0; }`, true, "so it needs 4 parameters (it has 3)"},
