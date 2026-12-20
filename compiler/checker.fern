@@ -322,12 +322,16 @@ function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
 }
 
 // join_open_struct_args gives an open argument of one struct the argument of
-// the other. A struct local of literals reads with its open arguments open.
+// the other, and an open part of an argument the part of the other. A struct
+// local of literals reads with its open arguments open.
 function join_open_struct_args(a: typeinfo.Type[], b: typeinfo.Type[]): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   for i in 0..a.len() {
+    let joined = join_result_types(a[i], b[i]);
     if (unknown_with_reason(a[i], OPEN_STRUCT_ARGUMENT)) {
       out = out.append(b[i]);
+    } else if (holds_any_unknown(a[i]) && !is_unknown(joined)) {
+      out = out.append(joined);
     } else {
       out = out.append(a[i]);
     }
@@ -14752,6 +14756,13 @@ function mx_arm_compatible(a: VbStore, b: VbStore, elem: boolean, assigns: boole
       }
     }
   }
+  if let typeinfo.TypeStruct(sa) = a.t {
+    if let typeinfo.TypeStruct(sb) = b.t {
+      if (sa.name == sb.name && !mx_struct_args_compatible(sa.args, sb.args, assigns, unions, enums)) {
+        return false;
+      }
+    }
+  }
   if (type_eq(a.t, b.t) || type_assignable(a.t, b.t, unions) || type_assignable(b.t, a.t, unions)) {
     return true;
   }
@@ -14829,10 +14840,7 @@ function mx_parts_compatible(a: VbStore, b: VbStore, elem: boolean, assigns: boo
     typeinfo.TypeStruct(sa) => {
       match (b.t) {
         typeinfo.TypeStruct(sb) => {
-          if (sa.name == sb.name) {
-            return type_args_agree(sa.args, sb.args);
-          }
-          return false;
+          return sa.name == sb.name;
         },
         _ => {
           return false;
@@ -14843,6 +14851,25 @@ function mx_parts_compatible(a: VbStore, b: VbStore, elem: boolean, assigns: boo
       return false;
     }
   }
+}
+
+// mx_struct_args_compatible is type_args_agree for the type arguments of two
+// struct arms. A pair of arguments with an open part, such as `Result[i32, _]`
+// and `Result[string, _]`, must also agree in its other parts.
+function mx_struct_args_compatible(a: typeinfo.Type[], b: typeinfo.Type[], assigns: boolean, unions: UnionSig[], enums: parser.EnumDecl[]): boolean {
+  if (!type_args_agree(a, b)) {
+    return false;
+  }
+  if (a.len() != b.len()) {
+    return true;
+  }
+  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  for i in 0..a.len() {
+    if (!is_unknown(a[i]) && !is_unknown(b[i]) && !mx_component_compatible(VbStore { t: a[i], e: none }, VbStore { t: b[i], e: none }, false, assigns, unions, enums)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A component of an arm keeps its type: a variant does not widen to its
@@ -15365,7 +15392,7 @@ function floats_over_int_parts(have: typeinfo.Type[], want: typeinfo.Type[]): bo
   for i in 0..have.len() {
     if (floats_over_ints(have[i], want[i])) {
       any = true;
-    } else if (!type_eq(have[i], want[i])) {
+    } else if (!type_eq(have[i], want[i]) && !(is_unknown(have[i]) && is_unknown(want[i]))) {
       return false;
     }
   }
@@ -15871,8 +15898,8 @@ function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arm
     return out;
   }
   for i in 0..arms.len() {
+    out = util.append_diags(out, local_float_clash(arms[i], types[i], settled[i], s));
     if (!type_eq(types[i], settled[i])) {
-      out = util.append_diags(out, local_float_clash(arms[i], types[i], settled[i], s));
       out = util.append_diags(out, dest_value_diags(arms[i], settled[i], s));
     }
   }

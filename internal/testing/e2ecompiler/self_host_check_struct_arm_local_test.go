@@ -48,3 +48,25 @@ func TestSelfHostCheckStructArmLocalBesideFloatAgreesWithGo(t *testing.T) {
 		"let a: Box[f64] = if (c) { Box { v: x } } else { Box { v: 2.5 } };",
 	})
 }
+
+// Two struct arms whose type arguments hold an open part, such as the error
+// type of `Ok(1)`, join only when their other parts agree (#20921).
+func TestSelfHostCheckStructArmOpenPartAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\nfunction main(): i32 {\n  let c = true;\n  let x = 1;\n  let y: i32 = 1;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = if (c) { Box { v: Ok(y) } } else { Box { v: Ok(\"s\") } };",
+		"let a = if (c) { Box { v: Ok(y) } } else { Box { v: Ok(2.5) } };",
+		"let a = if (c) { Box { v: Err(y) } } else { Box { v: Err(2.5) } };",
+		"let a = if (c) { Box { v: (Ok(y), 1) } } else { Box { v: (Ok(\"s\"), 1) } };",
+		"let p = Box { v: Ok(y) }; let q = Box { v: Ok(\"s\") }; let a = if (c) { p } else { q };",
+		"let a = match (y) { 1 => Box { v: Ok(y) }, 2 => Box { v: Err(\"e\") }, _ => Box { v: Ok(\"s\") } };",
+		"let a = if (c) { Box { v: Ok(x) } } else { Box { v: Ok(2.5) } };",
+		// The open part of one arm takes the part of the other.
+		"let a = if (c) { Box { v: Ok(y) } } else { Box { v: Err(\"s\") } };",
+		"let a = if (c) { Box { v: Ok(y) } } else { Box { v: Ok(3) } };",
+		"let a = if (c) { Box { v: Ok(1) } } else { Box { v: Ok(2.5) } };",
+		"let a = if (c) { Box { v: None } } else { Box { v: Some(3) } };",
+		"let a = if (c) { Box { v: [Ok(y)] } } else { Box { v: [Err(\"s\")] } };",
+		"let a: Box[Result[i32, string]] = if (c) { Box { v: Ok(y) } } else { Box { v: Err(\"s\") } };",
+	})
+}
