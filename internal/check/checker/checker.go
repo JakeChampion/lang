@@ -6114,7 +6114,10 @@ type checker struct {
 	litFuncFollowed map[ast.Expr]bool
 	// litFollowCalls holds the generic calls whose type argument follows
 	// the first open literal argument that settles.
-	litFollowCalls    map[*ast.Call]bool
+	litFollowCalls map[*ast.Call]bool
+	// litFollowLeaders holds, for each type parameter index of such a call,
+	// the literal group that the type argument follows.
+	litFollowLeaders  map[*ast.Call]map[int]*litLocal
 	litArraySteps     map[*ast.Call]litArrayStep
 	litIdents         map[*ast.Ident]*litLocal
 	litFloatIdents    map[*ast.Ident]*litLocal
@@ -16786,8 +16789,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if complete && !clashed {
 				for _, f := range n.Fields {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
-						c.settleNumeric(f.Value, substituteType(ft, sub))
+						want := substituteType(ft, sub)
+						c.settleNumeric(f.Value, want)
+						if got := c.keptIntCallType(f.Value, want); got != nil {
+							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
+							clashed = true
+						}
 					}
+				}
+				if clashed {
+					return nil
 				}
 				n.TypeArgs = args
 				c.recordOwnLitType(n, sd, ownSub, baseArgs)
@@ -18823,6 +18834,21 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 	if len(es) == 0 {
 		return nil
 	}
+	if _, bare := t.(ast.ParamType); !bare {
+		var called []ast.Expr
+		var rest []ast.Expr
+		for _, e := range es {
+			// The hint of the call settles its literal arguments. A literal local needs the group.
+			if call, ok := e.(*ast.Call); ok && c.genericCallOf(call) != nil && !c.shadowedGenericCalls[call] && c.readsLitLocal(call) {
+				called = append(called, c.callParamExprs(call, t, tp)...)
+			} else {
+				rest = append(rest, e)
+			}
+		}
+		if len(called) > 0 {
+			return append(called, c.paramExprs(t, tp, rest)...)
+		}
+	}
 	switch tt := t.(type) {
 	case ast.ParamType:
 		if tt.Name == tp {
@@ -18860,6 +18886,30 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 		return out
 	}
 	return nil
+}
+
+// callParamExprs is the arguments of the generic call that give the type
+// parameter tp of the type t, where the result type of the call has a type
+// parameter of its own at each place of tp in t.
+func (c *checker) callParamExprs(call *ast.Call, t ast.Type, tp string) []ast.Expr {
+	fn := c.genericCallOf(call)
+	paths, ok := paramPaths(t, tp, nil)
+	if !ok {
+		return nil
+	}
+	var out []ast.Expr
+	for _, path := range paths {
+		inner, ok := typeAt(fn.ReturnType, path).(ast.ParamType)
+		if !ok {
+			continue
+		}
+		for j, p := range fn.Params {
+			if j < len(call.Args) {
+				out = append(out, c.paramExprs(p.Type, inner.Name, []ast.Expr{call.Args[j]})...)
+			}
+		}
+	}
+	return out
 }
 
 // enumParamExprs is the payloads of the variant calls of es that give the
@@ -19275,8 +19325,45 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 				c.settleParamParts(fn, call, j, tp, want)
 			}
 		}
+		// An integer literal local does not become a float, so the type
+		// argument that it binds stays an integer.
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] }) {
+			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
+			continue
+		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// keptIntCallType gives the type of the generic call e with its integer
+// type arguments, when a type argument of e follows an integer literal local
+// and want has a float at a place of that type parameter. An integer local
+// does not become a float. It is nil for each other value.
+func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) ast.Type {
+	call, fn, declared := c.genericCallProjection(e)
+	if call == nil {
+		return nil
+	}
+	kept := false
+	sub := make(map[string]ast.Type, len(fn.TypeParams))
+	for k, tp := range fn.TypeParams {
+		sub[tp] = call.TypeArgs[k]
+		ll := c.litFollowLeaders[call][k]
+		if ll == nil || ll.float {
+			continue
+		}
+		paths, _ := paramPaths(declared, tp, nil)
+		if slices.ContainsFunc(paths, func(path []int) bool { return isFloat(typeAt(want, path)) }) {
+			if isPolymorphicNumeric(sub[tp]) {
+				sub[tp] = c.polymorphicIntDefault()
+			}
+			kept = true
+		}
+	}
+	if !kept {
+		return nil
+	}
+	return c.resolveProj(substituteType(declared, sub))
 }
 
 // argsRefuseTypeArg reports an argument of call at a place of the type
