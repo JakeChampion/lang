@@ -229,3 +229,30 @@ func TestSelfHostCheckArrayElementLabelAgreesWithGo(t *testing.T) {
 		"let ts = [true, 1];",
 	})
 }
+
+// A tuple element of an array literal does not fit the declared type. The
+// label of the value names a number literal part as written. A typed part
+// takes the part of the declared type only when it widens with no loss.
+func TestSelfHostCheckArrayOfTuplesLabelAgreesWithGo(t *testing.T) {
+	before := "struct W { a: (u8, boolean)[] }\nfunction h(a: (u8, boolean)[]): void {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): (u8, boolean)[] {\n  let ts2: (u8, boolean)[] = [];\n  "
+	linesAgreeWithGo(t, before, "\n  return ts2;\n}\n", []string{
+		"let ts: (f32, f32)[] = [(true, 1.0)];",
+		"let ts: (f32, f32)[] = [(true, 1)];",
+		"let ts: (f32, f32)[][] = [[(true, 1.0)]];",
+		"let ts: (boolean, f32)[] = [(1, 1.0)];",
+		"let ts: (f32, f32)[] = [(true, 1.0), (1, 1)];",
+		"let ts: (u8, boolean)[] = [(1, 2), (3, 4)];",
+		"let ts: ((u8, boolean), i32)[] = [((1, 2), 3)];",
+		"let ts: ((f32, boolean)[], i32) = ([(1.5, 2)], 3);",
+		"let ts: (i64, boolean)[] = [(1, 2)];",
+		"let ts: (i64, boolean)[] = [(p, 2)];",
+		"let ts: (i64, boolean)[] = [(1 as u8, 2)];",
+		"let ts: (u8, boolean)[] = [(q, 2)];",
+		"let ts: (f64, boolean)[] = [(1.5, 2)];",
+		"let ts: (u8, boolean) = (1, 2);",
+		"h([(1, 2)]);",
+		"ts2 = [(1, 2)];",
+		"return [(1, 2)];",
+		"let w = W { a: [(1, 2)] };",
+	})
+}
