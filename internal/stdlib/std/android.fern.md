@@ -18,7 +18,7 @@ Other modules send their own events to the loop thread with `tell`, and the loop
 
 `keep_alive` keeps the loop running after the Destroy of its activity. A music player keeps its loop alive while a track plays: then the loop gives the events of its media session and of its service to `step` with no window. A new activity of the app takes that loop over, and `start` starts no second loop.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. A loop with no activity ends when neither the app nor a service keeps it.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, or the Quick Settings tile of `std/android/tile`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. A loop with no activity ends when neither the app nor a service keeps it.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -264,7 +264,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`. The kinds from 54 to 58 belong to `std/android/tile`. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=

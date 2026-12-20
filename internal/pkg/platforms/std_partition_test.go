@@ -79,6 +79,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/speech/bindings":             "cabi",
 	"std/android/testkit":                     "atomics,cabi,fs,now",
 	"std/android/text":                        "atomics,cabi,fs,now",
+	"std/android/tile":                        "atomics,cabi,log,now",
+	"std/android/tile/bindings":               "cabi",
 	"std/android/trace":                       "cabi",
 	"std/android/ui":                          "arena,atomics,cabi,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
 	"std/android/ui/app":                      "arena,atomics,cabi,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
