@@ -60,7 +60,7 @@ source plus expected output and any implementation can be run against it
 `fern -check`). So a diagnostic rule with only Go-side coverage is a rule
 the compiler is never checked against.
 
-**95 of 116** codes are pinned by a conformance case. The table
+**96 of 117** codes are pinned by a conformance case. The table
 below is verified against reality by `TestDiagnosticsIndexIsAccurate`:
 a code with no explanation, an explanation with no row, a claimed case
 that does not exist or does not actually emit the code, and a `—` on a
@@ -187,6 +187,7 @@ language does not have. It is deleted.
 | `E107` | a generic function, struct or enum has no last instance | `diag_e107` |
 | `E108` | a nested function of a group captures a name declared after the first function of the group | `diag_e108` |
 | `E109` | a cell that borrows its content leaves the function | `diag_e109` |
+| `E110` | a pattern binds a name that has the form of a constant name, and the file declares no such constant | `diag_e110` |
 | `P001` | Unexpected token (parse error) | `diag_p001` |
 | `P002` | Numeric literal error | `diag_p002` |
 | `P003` | Left-hand side of assignment is not assignable | `diag_p003` |

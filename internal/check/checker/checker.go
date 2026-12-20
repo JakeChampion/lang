@@ -710,6 +710,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	for _, cd := range prog.Consts {
 		c.consts[cd.Name] = cd
 	}
+	c.constNames = constNamesInOrder(prog)
 
 	c.resolveTypeNames(prog)
 
@@ -6081,6 +6082,7 @@ type checker struct {
 	// without `pub`.
 	methodViewers map[string]map[string]bool
 	consts        map[string]*ast.ConstDecl
+	constNames    []string
 	constTypes    map[string]ast.Type
 	constBusy     map[string]bool
 	traitNames    map[string]bool
@@ -12264,6 +12266,9 @@ func (c *checker) checkMatch(n *ast.Match, s *scope) {
 }
 
 func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
+	for _, arm := range n.Arms {
+		c.constShapedBinders(arm.P, arm.PlainBinders())
+	}
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
@@ -12587,6 +12592,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 			} else if gt := c.checkExpr(arm.Guard, armScope); gt != nil && !ast.Equal(gt, ast.BoolType{}) {
 				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 			}
+			c.constShapedBinders(arm.P, []string{arm.ScalarBinding})
 			c.checkBlock(arm.Body, armScope)
 			continue
 		}
@@ -12650,6 +12656,54 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 	}
 	if !sawWildcard && !closesBool(tagT, closing) {
 		c.errfCode(n.P, "E030", "%s", literalMatchNotExhaustive(tagT))
+	}
+}
+
+// constShaped is true for a name with the form of a constant name: two or
+// more characters, each an upper-case letter, a digit or `_`, with a letter first.
+// constNamesInOrder gives the names of the consts of prog in source order.
+func constNamesInOrder(prog *ast.Program) []string {
+	decls := append(append([]*ast.ConstDecl{}, prog.FoldedConsts...), prog.Consts...)
+	sort.SliceStable(decls, func(i, j int) bool {
+		a, b := decls[i].P, decls[j].P
+		return a.Line < b.Line || a.Line == b.Line && a.Col < b.Col
+	})
+	seen := map[string]bool{}
+	var out []string
+	for _, cd := range decls {
+		if !seen[cd.Name] {
+			seen[cd.Name] = true
+			out = append(out, cd.Name)
+		}
+	}
+	return out
+}
+
+func constShaped(name string) bool {
+	if len(name) < 2 || name[0] < 'A' || name[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		ch := name[i]
+		if !(ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// A const name in a pattern is a literal after the parse. A name with the
+// form of a constant name that still binds names no const of its file.
+func (c *checker) constShapedBinders(pos ast.Position, names []string) {
+	for _, name := range names {
+		if !constShaped(name) {
+			continue
+		}
+		hint := ""
+		if near := diag.Suggest(name, c.constNames); near != "" {
+			hint = " — did you mean `" + near + "`?"
+		}
+		c.errfCode(pos, "E110", "pattern binds the new name `%s` and matches every value: no const `%s` is declared in this file%s", name, name, hint)
 	}
 }
 
@@ -12931,6 +12985,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 			} else if gt := c.checkExpr(arm.Guard, armScope); gt != nil && !ast.Equal(gt, ast.BoolType{}) {
 				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 			}
+			c.constShapedBinders(arm.P, []string{arm.ScalarBinding})
 			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
 			continue
 		}
@@ -13251,6 +13306,9 @@ func (c *checker) checkMatchExpr(n *ast.MatchExpr, s *scope, want ast.Type) ast.
 }
 
 func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) ast.Type {
+	for _, arm := range n.Arms {
+		c.constShapedBinders(arm.P, arm.PlainBinders())
+	}
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
