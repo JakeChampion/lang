@@ -190,10 +190,14 @@ const valueBlockAfter = "\n}\nfunction h(x: i32): Box[u8] {\n  return " + valueB
 // linesAgreeWithGo checks that the two checkers give the same diagnostics,
 // at the same positions, for the program before + line + after of each line.
 func linesAgreeWithGo(t *testing.T, before, after string, lines []string) {
+	linesAgreeOn(t, regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`), before, after, lines)
+}
+
+// linesAgreeOn compares the part of each diagnostic that lead takes.
+func linesAgreeOn(t *testing.T, lead *regexp.Regexp, before, after string, lines []string) {
 	cli := e2eharness.SelfHostCLI(t)
 	root := e2eharness.SelfHostStdlibRoot(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
-	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
 	for _, line := range lines {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
@@ -320,5 +324,19 @@ func TestSelfHostCheckGenericCallBesideFloatAgreesWithGo(t *testing.T) {
 		"let t = [idt(2), 2.5];",
 		"let t = W { b: Box { v: idt(2) }, c: 2.5 };",
 		"let t = W { b: mk(2.5), c: 2.5 }; let u: W[f32] = t;",
+		"let n = 2; let t = W { b: mk(2), c: 2.5 }; let m: i32 = n;",
+	})
+}
+
+// An integer literal local keeps its integer type through a generic call
+// beside a float (#20916). The Go checker writes mangled type names in these
+// messages (#20905), thus the comparison stops after the code.
+func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction main(): i32 {\n  "
+	linesAgreeOn(t, regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\]`), before, "\n  return 0;\n}\n", []string{
+		"let n = 2; let t = W { b: mk(n), c: 2.5 };",
+		"let n = 2; let t = W { b: mk(n + 1), c: 2.5 };",
+		"let n = 2; let m = n; let t = W { b: mk(m), c: 2.5 };",
+		"let n = 2; let t = W { b: mk(n), c: 2.5 }; let m: i32 = n;",
 	})
 }
