@@ -11386,11 +11386,12 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: M
 }
 
 // int_literal_arg is true for an argument that binds a type parameter after
-// the typed arguments do: an integer literal, or a struct literal with no
-// written type argument whose fields are each such a value.
-function int_literal_arg(e: ast.Expr): boolean {
+// the typed arguments do: an integer literal, or a literal of a generic
+// struct with no written type argument whose fields are each such a value.
+function int_literal_arg(e: ast.Expr, funcs: MFns): boolean {
   if let ast.ExprStructLit(sl) = e {
-    return sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all(int_literal_arg);
+    let si = gstruct_index(funcs.structs, sl.type_name);
+    return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): boolean => int_literal_arg(v, funcs));
   }
   return ast.int_literal_tree(e);
 }
@@ -11398,7 +11399,7 @@ function int_literal_arg(e: ast.Expr): boolean {
 function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: boolean): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
-    if (i < args.len() && int_literal_arg(args[i]) == literals) {
+    if (i < args.len() && int_literal_arg(args[i], funcs) == literals) {
       let ct = mono_infer(args[i], env, funcs);
       let pattern = fd.params[i].type_name;
       if (pattern != "fn" && is_fn_contract_tag(pattern) && fd.params[i].fn_ret.len() > 0) {
@@ -13569,7 +13570,7 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: MFns): str
   // A typed field binds a type parameter before an integer literal field does.
   for literals in [false, true] {
     for k in 0..sl.field_names.len().min(sl.field_values.len()) {
-      if (int_literal_arg(sl.field_values[k]) != literals) {
+      if (int_literal_arg(sl.field_values[k], funcs) != literals) {
         continue;
       }
       for f in sd.fields {
