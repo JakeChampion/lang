@@ -51036,7 +51036,9 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // now is the position of the statement that the walk is in. fixed_at holds
 // the position where each group took its width, and ofilled_at the position
 // where each open local took its fill. -1 is not yet.
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[] }
+// omarks holds the type of each open local with the marker of each literal
+// part, for a match on the local or on a part of it.
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -51375,7 +51377,7 @@ function lit_open_enum_args(v: ast.StmtVar, t: typeinfo.Type, s: Scope, st: LitI
   let marked = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
   let hole = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: holes });
   let given = typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: parts });
-  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")), oparts: st.oparts.append(given), oinits: st.oinits.append(v.init), oscopes: st.oscopes.append(s), ofilled_at: st.ofilled_at.append(-1i64) });
+  return (marked, LitInfer { ...st, okeys: st.okeys.append(lit_var_site(v)), otypes: st.otypes.append(hole), ofills: st.ofills.append(t_unknown("open")), oparts: st.oparts.append(given), omarks: st.omarks.append(given), oinits: st.oinits.append(v.init), oscopes: st.oscopes.append(s), ofilled_at: st.ofilled_at.append(-1i64) });
 }
 
 // literal_union_call is true when e is a call of a generic function whose
@@ -52559,18 +52561,25 @@ function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typei
 
 // lit_call_whole gives the marked type of the composite literals that bind
 // the result type parameter of c as a whole, such as `id((2, 3))`, or as
-// the elements of an array, such as `first([(2, 3)])`.
+// the elements of an array, such as `first([(2, 3)])`. A variant argument
+// that holds no number literal, such as `Err("x")`, gives its known parts.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let none = t_unknown("not a whole literal call");
   let tp = sig.ret_type_name;
   let whole = none;
   let found = false;
   let out = st;
+  let plain: typeinfo.Type[] = [];
   for p in 0..c.args.len() {
     let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p], s);
     if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
+        let pt = check_expr(c.args[p], s);
+        if (!elements && lit_ctor_literal(c.args[p], s) && !holds_poly_literal(pt)) {
+          plain = plain.append(pt);
+          continue;
+        }
         return (none, st, false);
       }
       if (elements) {
@@ -52587,7 +52596,13 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
       return (none, st, false);
     }
   }
-  return (whole, out, found);
+  if (!found) {
+    return (none, st, false);
+  }
+  for pt in plain {
+    whole = joined_holes(whole, pt);
+  }
+  return (whole, out, true);
 }
 
 // whole_literal_elements is true for an array literal whose elements are each
@@ -52622,6 +52637,10 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
   if (!ok) {
+    if let ast.ExprArray(_) = a {
+      let (vt, vst, branches) = lit_value_composite(a, s, st);
+      return lit_open_composite_parts(a, vt, vst, branches, s, st);
+    }
     return (none, st, false);
   }
   return (at, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, p)), ptypes: next.ptypes.append(at) }, true);
@@ -53801,11 +53820,49 @@ function lit_scrutinee(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
   return (lit_open_args_marked(whole, out), out);
 }
 
+// lit_open_local_part is the type, with its literal holes, of an element or a
+// tuple part of an open local that no use filled. It is unknown for any other
+// value.
+function lit_open_local_part(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Type {
+  let none = t_unknown("not a part of an open local");
+  if let ast.ExprIndex(ix) = e {
+    if let typeinfo.TypeArray(a) = lit_open_root(ix.array, s, st) {
+      return a.elem;
+    }
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let typeinfo.TypeTuple(tt) = lit_open_root(fa.obj, s, st) {
+      let at = digit_string_to_i32(fa.field);
+      if (at >= 0 && at < tt.elements.len()) {
+        return tt.elements[at];
+      }
+    }
+  }
+  return none;
+}
+
+// lit_open_root is the type of the parts of the open local that e reads, or
+// of a part of it.
+function lit_open_root(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Type {
+  if let ast.ExprIdent(id) = e {
+    let k = lit_open_id(s.lookup(id.name));
+    if (k >= 0 && is_unknown(st.ofills[k])) {
+      return st.omarks[k];
+    }
+    return t_unknown("not an open local");
+  }
+  return lit_open_local_part(e, s, st);
+}
+
 function lit_scrutinee_whole(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let out = lit_arg(e, s, st);
   let placed = lit_field_place(e, s, st);
   if (!is_unknown(placed)) {
     return (placed, out);
+  }
+  let part = lit_open_local_part(e, s, out);
+  if (union_type(part)) {
+    return (part, out);
   }
   let whole = check_expr(e, s);
   if let ast.ExprCall(call) = e {
@@ -53857,11 +53914,24 @@ function lit_open_args_marked(t: typeinfo.Type, st: LitInfer): typeinfo.Type {
   for i in 0..union_arity(st.oscopes[k], hu.name) {
     if (i >= hu.args.len() || open_hole(hu.args[i])) {
       args = args.append(lit_open_arg_marker(k, i));
+    } else if (literal_hole(hu.args[i]) && is_unknown(st.ofills[k])) {
+      args = args.append(lit_open_part_arg(st.omarks[k], i, hu.args[i]));
     } else {
       args = args.append(hu.args[i]);
     }
   }
   return typeinfo.TypeUnion(typeinfo.TypeUnion { ...hu, args: args });
+}
+
+// lit_open_part_arg is argument i of the enum type parts, which holds the
+// marker of each literal. It is hole when parts does not give the argument.
+function lit_open_part_arg(parts: typeinfo.Type, i: i32, hole: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeUnion(pu) = parts {
+    if (i < pu.args.len()) {
+      return pu.args[i];
+    }
+  }
+  return hole;
 }
 
 // open_hole is true for an open argument of an open local that is not a
@@ -58583,6 +58653,31 @@ function lit_composite_local_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, b
   return (t, next, found);
 }
 
+// lit_open_composite_parts is the type of the tuple or array literal e of an
+// open local, with a marker for each literal part. An element type of an
+// array can keep an open argument. vt, vst and branches are the result of
+// lit_value_composite for e.
+function lit_open_composite_parts(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
+  if let ast.ExprArray(a) = e {
+    if (a.elements.len() == 0 || mixed_literal_parts(a.elements, s)) {
+      return (vt, st, false);
+    }
+    let joined = array_elem_type_of(check_expr(e, s));
+    let (elem, next, any, agree) = lit_column(a.elements, joined, t_unknown("no float join"), true, s, lit_join_start(a.elements, s, st));
+    return (t_array(elem), next, any && agree);
+  }
+  if let ast.ExprTuple(_) = e {
+    return lit_composite_part_of(e, vt, vst, branches, s, st);
+  }
+  if let ast.ExprCall(c) = e {
+    let (ct, cst, found, bn, bt) = lit_call_local_bound(c, s, st);
+    if (found && union_type(ct)) {
+      return (ct, lit_scrutinee_parts(c, bn, bt, s, cst), true);
+    }
+  }
+  return (vt, st, false);
+}
+
 // lit_composite_part is lit_composite_local for a part of a composite. An
 // open local part keeps its marker, so the composite can link it.
 function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -60602,9 +60697,15 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         }
         if (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s)) {
           let ost = lit_expr(v.init, s, wst);
-          let k = ost.okeys.len();
           let holes = literal_holes(v.init, open_type, s);
-          return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(holes), ofills: ost.ofills.append(t_unknown("open")), oparts: ost.oparts.append(holes), oinits: ost.oinits.append(v.init), oscopes: ost.oscopes.append(s), ofilled_at: ost.ofilled_at.append(-1i64) });
+          let marks = holes;
+          let (ct, cs, cfound) = lit_open_composite_parts(v.init, vt, vst, branches, s, wst);
+          if (cfound) {
+            ost = cs;
+            marks = ct;
+          }
+          let k = ost.okeys.len();
+          return (s.bind(v.name, lit_open_marker(k, cmp_method_receiver(open_type))), LitInfer { ...ost, okeys: ost.okeys.append(lit_var_site(v)), otypes: ost.otypes.append(holes), ofills: ost.ofills.append(t_unknown("open")), oparts: ost.oparts.append(holes), omarks: ost.omarks.append(marks), oinits: ost.oinits.append(v.init), oscopes: ost.oscopes.append(s), ofilled_at: ost.ofilled_at.append(-1i64) });
         }
         let inferred = lit_init(v.init, s, wst);
         if (ast.var_binds_itself(v)) {
@@ -60732,6 +60833,9 @@ function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Ty
   let placed = lit_field_place(fr.iter, s, st);
   if (!is_unknown(placed)) {
     return (placed, lit_expr(fr.iter, s, st));
+  }
+  if let typeinfo.TypeArray(open) = lit_open_root(fr.iter, s, st) {
+    return (typeinfo.TypeArray(open), lit_expr(fr.iter, s, st));
   }
   return (check_expr(fr.iter, s), lit_expr(fr.iter, s, st));
 }
@@ -62272,7 +62376,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [] })))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
