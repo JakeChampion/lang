@@ -56818,7 +56818,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     let (blocked, linked) = lit_block_arg(c, i, s, out);
     if (i < gwants.len() && settled_type(gwants[i]) && lit_ctor_literal(c.args[i], s)) {
       out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
-    } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s)))) {
+    } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s) || lit_holds_open_call(c.args[i], s)))) {
       out = lit_demand(c.args[i], gwants[i], s, out);
     } else if (linked) {
       out = blocked;
@@ -56880,9 +56880,30 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
     if (is_unknown(want) && k < sig.param_type_names.len()) {
       want = gcall_part_want(c, sig, k, wn, wt, s, ts);
     }
+    if (is_unknown(want) && k < sig.param_type_names.len()) {
+      want = gcall_float_part_want(c, sig, k, s);
+    }
     out = out.append(want);
   }
   return out;
+}
+
+// gcall_float_part_want is the type of parameter k of sig for an argument
+// that is an open generic call, when a float literal argument binds the type
+// parameter that the parameter names in a part. The result of sig does not
+// name that type parameter, so no use of the result gives it a width.
+function gcall_float_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope): typeinfo.Type {
+  for tp in sig.typevars {
+    if (type_ref_names_any(sig_ret_ref(sig), [tp]) || !lit_part_param(sig, k, tp) || !lit_holds_open_call(c.args[k], s)) {
+      continue;
+    }
+    for j in 0..sig.param_type_names.len().min(c.args.len()) {
+      if (sig.param_type_names[j] == tp && float_value_leaf(c.args[j], s)) {
+        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [typeinfo.t_f64()], s.type_names());
+      }
+    }
+  }
+  return t_unknown("no float argument");
 }
 
 // gcall_part_want is the type of parameter k of sig when the parameter names
@@ -58211,7 +58232,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (marked, st, true);
     }
   }
-  if (lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s)) {
+  if (lit_open_call_value(e, s) || lit_call_place(e, s)) {
     let (ct, cst, found) = lit_call_or_field_local(e, s, st);
     if (found) {
       return (ct, cst, true);
@@ -59039,6 +59060,107 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   return (typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: args }), out, true);
 }
 
+// lit_struct_call_ids gives the literal groups that the generic calls in the
+// fields of sl bind to tp in a part of the field type, such as the group of
+// `mk(2)` for `b: Box[T]`.
+function lit_struct_call_ids(sl: ast.ExprStructLit, sig: StructSig, tp: string, s: Scope, st: LitInfer): (i32[], LitInfer) {
+  let ids: i32[] = [];
+  let out = st;
+  for i in 0..sl.field_names.len() {
+    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (fi < 0 || fi >= sig.field_type_names.len() || !lit_open_call_value(sl.field_values[i], s)) {
+      continue;
+    }
+    let r = parser.parse_type_ref(sig.field_type_names[fi]);
+    if (r.args.len() == 0 && r.array_depth == 0 || !type_ref_names_any(r, [tp])) {
+      continue;
+    }
+    if let ast.ExprCall(c) = sl.field_values[i] {
+      let (at, next, ok) = lit_call_local(c, s, out);
+      let (pok, parts) = lit_ref_part_types(r, at, tp, []);
+      if (ok && pok) {
+        out = next;
+        for part in parts {
+          if (lit_id(part) >= 0) {
+            ids = ids.append(lit_id(part));
+          }
+        }
+      }
+    }
+  }
+  return (ids, out);
+}
+
+// lit_holds_open_call is true when e, or a part of the composite literal e,
+// is a generic call that lit_open_call_value takes.
+function lit_holds_open_call(e: ast.Expr, s: Scope): boolean {
+  if (lit_open_call_value(e, s)) {
+    return true;
+  }
+  let held = (x: ast.Expr) => lit_holds_open_call(x, s);
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(held);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(held);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(held);
+  }
+  return false;
+}
+
+// lit_open_call_value is true for a call of a generic function whose result
+// type names a type parameter that only literals bind. A generic struct
+// literal with an integer literal, such as `Box { v: 2 }`, binds as a
+// literal does when it is the whole argument.
+function lit_open_call_value(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if (parser.is_value_block(c) || lit_variant_ctor(c, s)) {
+    return false;
+  }
+  return gcall_open_result(e, s) || lit_whole_struct_call(c, s);
+}
+
+// lit_whole_struct_call is true when a generic struct literal of literals is
+// each argument of c that binds the result type parameter of c.
+function lit_whole_struct_call(c: ast.ExprCall, s: Scope): boolean {
+  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+    return false;
+  };
+  let tp = sig.ret_type_name;
+  if (!util.has_str(sig.typevars, tp) || c.type_args.len() > 0) {
+    return false;
+  }
+  let found = false;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == tp) {
+      if (!lit_open_struct_literal(c.args[k], s)) {
+        return false;
+      }
+      found = true;
+    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      return false;
+    }
+  }
+  return found;
+}
+
+// lit_open_struct_literal is true for a literal of a generic struct with no
+// written type argument, when it holds an integer literal and each field
+// takes literals.
+function lit_open_struct_literal(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprStructLit(sl) = e else {
+    return false;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return false;
+  };
+  return sig.type_params.len() > 0 && sl.written.len() == 0 && lit_holds_int_literal(e) && lit_struct_of_typed_fields(e, s);
+}
+
 // lit_int_local is true when t is the marker of a group that holds an integer
 // literal local. A float beside it gives the type argument, and the local
 // keeps its integer type.
@@ -59595,11 +59717,11 @@ function spread_struct_args(sl: ast.ExprStructLit, sig: StructSig, largs: typein
 // lit_field_want is the type a field of a generic struct literal demands. An
 // open enum local takes the whole field type. A read of an integer literal
 // local takes a settled integer field type, and keeps its own type beside a
-// float.
+// float. A generic call that only literals bind takes the whole field type.
 function lit_field_want(value: ast.Expr, sig: StructSig, j: i32, largs: typeinfo.Type[], s: Scope): typeinfo.Type {
   if (largs.len() == sig.type_params.len()) {
     let field = type_from_ref_subst(parser.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
-    if (lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && lit_local_read(value, s)) {
+    if (lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && lit_local_read(value, s) || lit_open_call_value(value, s) && !type_contains_unknown(field) && !holds_poly_literal(field)) {
       return field;
     }
   }
@@ -60779,6 +60901,24 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
         lits = true;
         int_reads = int_reads.append(b);
       }
+    }
+    let (call_ids, called) = lit_struct_call_ids(sl, sig, sig.type_params[ti], s, out);
+    out = called;
+    let call_ints: i32[] = [];
+    for id in call_ids {
+      if (lit_float_group(out, [id])) {
+        floats = true;
+        float_reads = float_reads.append(id);
+      } else {
+        call_ints = call_ints.append(id);
+      }
+    }
+    if (call_ints.len() > 0 && floats && !lits) {
+      out = lit_open_as_float(out, call_ints);
+      float_reads = float_reads.concat(call_ints);
+    } else if (call_ints.len() > 0) {
+      lits = true;
+      int_reads = int_reads.concat(call_ints);
     }
     if (lits && !floats && !typed) {
       let k = out.parent.len();
