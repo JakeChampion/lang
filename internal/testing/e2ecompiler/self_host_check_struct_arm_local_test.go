@@ -70,3 +70,41 @@ func TestSelfHostCheckStructArmOpenPartAgreesWithGo(t *testing.T) {
 		"let a: Box[Result[i32, string]] = if (c) { Box { v: Ok(y) } } else { Box { v: Err(\"s\") } };",
 	})
 }
+
+// The elements of an array literal, and the parts of a tuple or an array in a
+// join, compare the known parts of a type argument that holds an open part
+// (#20921).
+func TestSelfHostCheckOpenPartInArrayAndTupleAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\nfunction main(): i32 {\n  let c = true;\n  let x = 1;\n  let y: i32 = 1;\n  let z: i32 = 2;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(\"s\") }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Err(\"s\") }, Box { v: Ok(\"t\") }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Err(\"s\") }, Box { v: Err(1) }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(z) }, Box { v: Ok(\"s\") }];",
+		"let a = [Box { v: Ok(x) }, Box { v: Ok(2.5) }];",
+		"let a = [Box { v: Ok(1) }, Box { v: Ok(\"s\") }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(2.5) }];",
+		"let a = [Box { v: Ok(1 as u8) }, Box { v: Ok(y) }];",
+		"let a = [[Box { v: Ok(y) }], [Box { v: Ok(\"s\") }]];",
+		"let a = [(Box { v: Ok(y) }, 1), (Box { v: Ok(\"s\") }, 2)];",
+		"let a = [Some(Box { v: Ok(y) }), Some(Box { v: Ok(\"s\") })];",
+		"let a = if (c) { [Box { v: Ok(y) }] } else { [Box { v: Ok(\"s\") }] };",
+		"let a = if (c) { (Box { v: Ok(y) }, 1) } else { (Box { v: Ok(\"s\") }, 2) };",
+		"let a = if (c) { Some(Box { v: Ok(y) }) } else { Some(Box { v: Ok(\"s\") }) };",
+		"let a = if (c) { [Ok(y)] } else { [Ok(\"s\")] };",
+		"let a = if (c) { (Ok(y), 1) } else { (Ok(\"s\"), 2) };",
+		// The elements join.
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(z) }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Err(z) }];",
+		"let a = [Box { v: Ok(1) }, Box { v: Ok(2.5) }];",
+		"let a = [Box { v: Ok(2.5) }, Box { v: Ok(1) }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(1) }];",
+		"let a = [Box { v: Ok(1) }, Box { v: Err(\"s\") }, Box { v: Ok(2.5) }];",
+		"let a = [[Box { v: Ok(y) }], [Box { v: Ok(z) }]];",
+		"let a = (Box { v: Ok(y) }, Box { v: Ok(\"s\") });",
+		"let a = if (c) { [Box { v: Ok(y) }] } else { [Box { v: Err(\"s\") }] };",
+		"let a = if (c) { [None] } else { [Some(y)] };",
+		"let a: Box[Result[i32, string]][] = [Box { v: Ok(y) }, Box { v: Ok(\"s\") }];",
+		"let a: Box[Result[i32, string]][] = [Box { v: Ok(y) }, Box { v: Err(\"s\") }];",
+	})
+}
