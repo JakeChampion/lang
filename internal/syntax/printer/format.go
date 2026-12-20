@@ -2638,7 +2638,7 @@ func formatType(t ast.Type) string {
 				out += "own "
 			}
 			if i < len(x.ParamNames) && x.ParamNames[i] != "" {
-				out += x.ParamNames[i] + ":"
+				out += x.ParamNames[i] + ": "
 			}
 			out += formatType(p)
 		}
