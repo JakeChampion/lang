@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +22,20 @@ func TestFunctionTypeParameterNames(t *testing.T) {
 	h, ok := prog.Funcs[0].Params[1].Type.(*ast.FuncType)
 	if !ok || h.String() != "(i64) => (i64) => i64" {
 		t.Errorf("h = %v, want (i64) => (i64) => i64", prog.Funcs[0].Params[1].Type)
+	}
+	if !slices.Equal(g.ParamNames, []string{"x", "y"}) {
+		t.Errorf("g.ParamNames = %q, want x and y", g.ParamNames)
+	}
+	prog, err = Parse("function f(g: (i64, n: i64) => i64, h: (i64) => i64, k: (m: i64) => i64): void { }\n")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	some, none, other := prog.Funcs[0].Params[0].Type.(*ast.FuncType), prog.Funcs[0].Params[1].Type.(*ast.FuncType), prog.Funcs[0].Params[2].Type.(*ast.FuncType)
+	if !slices.Equal(some.ParamNames, []string{"", "n"}) || none.ParamNames != nil {
+		t.Errorf("ParamNames = %q and %q, want an empty name then n, and nil", some.ParamNames, none.ParamNames)
+	}
+	if !ast.Equal(none, other) {
+		t.Errorf("%v and %v are not equal: the names must not be part of the type", none, other)
 	}
 	_, err = Parse("function main(): void { let t: (x: i64, y: i64) = (1, 2); }\n")
 	if err == nil || !strings.Contains(err.Error(), `expected ")", got ":"`) {

@@ -2495,6 +2495,32 @@ function main(): i32 {
   return (one + two) as i32;
 }
 `},
+	{"build-calls", `import "core/map";
+
+function main(): i32 {
+  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+    b.append(7);
+    // The second element.
+    b.append(8);
+    if (true) { b.swap(0, 1); } else { b.append(9); }
+    for i in 0..2 { b.append(i); }
+    match (1) { 1 => { b.append(1); }, _ => {} }
+  });
+  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): void => { b.insert("a", 1); });
+  if (Array.build((b: ArrayBuilder[i32]): void => { b.append(1); }).len() > 1) { return 1; }
+  return xs[0] + m.len();
+}
+`},
+	{"function-type-parameter-names", `struct Holder { cb: (x: i64, y: string) => i64 }
+function call2(f: (a: i64, own b: string) => i64, g: (i64, n: i64) => (m: i64) => i64, h: once (k: i64) => i64): i64 { return f(1, "s"); }
+
+function main(): i32 {
+  let f: (x: i64, own y: string) => i64 = (x: i64, own y: string) => x + y.len();
+  let fs: ((q: i64) => i64)[] = [];
+  let g = f as (p: i64, own s: string) => i64;
+  return (g(1, "s") + fs.len()) as i32;
+}
+`},
 }
 
 func typeChecks(src string) error {

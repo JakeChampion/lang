@@ -2530,9 +2530,12 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		ownMarkers := p.parenListIsFuncParams()
 		var elems []ast.Type
 		var owns []bool
+		var names []string
+		named := false
 		if !p.match(lexer.Punct, ")") {
 			for {
 				isOwn := false
+				name := ""
 				if ownMarkers && p.peek().Kind == lexer.Ident && p.peek().Text == "own" &&
 					p.i+1 < len(p.tokens) && !(p.tokens[p.i+1].Kind == lexer.Punct &&
 					(p.tokens[p.i+1].Text == "," || p.tokens[p.i+1].Text == ")")) {
@@ -2541,7 +2544,8 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 				}
 				if ownMarkers && p.recvParams == nil && p.peek().Kind == lexer.Ident && p.peekAt(1).Kind == lexer.Punct && p.peekAt(1).Text == ":" {
 					// A parameter of a function type can have a name.
-					p.advance()
+					name = p.advance().Text
+					named = true
 					p.advance()
 				}
 				pt, err := p.parseType()
@@ -2550,6 +2554,7 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 				}
 				elems = append(elems, pt)
 				owns = append(owns, isOwn)
+				names = append(names, name)
 				if _, ok := p.accept(lexer.Punct, ","); !ok {
 					break
 				}
@@ -2564,7 +2569,10 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 			if err != nil {
 				return nil, err
 			}
-			base = &ast.FuncType{Params: elems, ParamOwn: ast.OwnFlags(owns, len(elems)), Result: ret, ResultOwn: retOwn}
+			if !named {
+				names = nil
+			}
+			base = &ast.FuncType{Params: elems, ParamOwn: ast.OwnFlags(owns, len(elems)), ParamNames: names, Result: ret, ResultOwn: retOwn}
 		} else if len(elems) >= 2 {
 			base = ast.TupleType{Elems: elems}
 		} else if len(elems) == 1 {
@@ -5661,7 +5669,7 @@ func (p *parser) maybeDesugarArrayBuild(call *ast.Call) (ast.Expr, error) {
 	for _, s := range lam.Body.Stmts {
 		stmts = append(stmts, rewriteBuilderStmt(s, bname))
 	}
-	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}}, nil
+	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}, Written: call}, nil
 }
 
 func arrayBuilderElem(t ast.Type) ast.Type {
@@ -5678,6 +5686,8 @@ func arrayBuilderElem(t ast.Type) ast.Type {
 	return nil
 }
 
+// rewriteBuilderStmt gives a copy of each statement that it changes. The
+// written call keeps the statements of the lambda.
 func rewriteBuilderStmt(s ast.Stmt, b string) ast.Stmt {
 	switch n := s.(type) {
 	case *ast.ExprStmt:
@@ -5686,40 +5696,50 @@ func rewriteBuilderStmt(s ast.Stmt, b string) ast.Stmt {
 		}
 		return n
 	case *ast.Block:
-		n.Stmts = rewriteBuilderStmts(n.Stmts, b)
-		return n
+		return rewriteBuilderBlock(n, b)
 	case *ast.If:
-		n.Then = rewriteBuilderStmt(n.Then, b)
+		c := *n
+		c.Then = rewriteBuilderStmt(n.Then, b)
 		if n.Else != nil {
-			n.Else = rewriteBuilderStmt(n.Else, b)
+			c.Else = rewriteBuilderStmt(n.Else, b)
 		}
-		return n
+		return &c
 	case *ast.While:
-		n.Body = rewriteBuilderStmt(n.Body, b)
-		return n
+		c := *n
+		c.Body = rewriteBuilderStmt(n.Body, b)
+		return &c
 	case *ast.Loop:
-		n.Body = rewriteBuilderStmt(n.Body, b)
-		return n
+		c := *n
+		c.Body = rewriteBuilderStmt(n.Body, b)
+		return &c
 	case *ast.For:
-		n.Body = rewriteBuilderStmt(n.Body, b)
-		return n
+		c := *n
+		c.Body = rewriteBuilderStmt(n.Body, b)
+		return &c
 	case *ast.ForEach:
-		n.Body = rewriteBuilderStmt(n.Body, b)
-		return n
+		c := *n
+		c.Body = rewriteBuilderStmt(n.Body, b)
+		return &c
 	case *ast.Match:
-		for _, arm := range n.Arms {
-			arm.Body.Stmts = rewriteBuilderStmts(arm.Body.Stmts, b)
+		c := *n
+		c.Arms = make([]*ast.MatchArm, len(n.Arms))
+		for i, arm := range n.Arms {
+			a := *arm
+			a.Body = rewriteBuilderBlock(arm.Body, b)
+			c.Arms[i] = &a
 		}
-		return n
+		return &c
 	}
 	return s
 }
 
-func rewriteBuilderStmts(stmts []ast.Stmt, b string) []ast.Stmt {
-	for i, s := range stmts {
-		stmts[i] = rewriteBuilderStmt(s, b)
+func rewriteBuilderBlock(n *ast.Block, b string) *ast.Block {
+	c := *n
+	c.Stmts = make([]ast.Stmt, len(n.Stmts))
+	for i, s := range n.Stmts {
+		c.Stmts[i] = rewriteBuilderStmt(s, b)
 	}
-	return stmts
+	return &c
 }
 
 func isBuilderMutation(c *ast.Call, b string) bool {
@@ -5772,7 +5792,7 @@ func (p *parser) maybeDesugarMapBuild(call *ast.Call) (ast.Expr, error) {
 	for _, s := range lam.Body.Stmts {
 		stmts = append(stmts, rewriteBuilderStmt(s, bname))
 	}
-	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}}, nil
+	return &ast.BlockExpr{P: pos, Stmts: stmts, Tail: &ast.Ident{P: pos, Name: bname}, Written: call}, nil
 }
 
 func mapBuilderArgs(t ast.Type) []ast.Type {
