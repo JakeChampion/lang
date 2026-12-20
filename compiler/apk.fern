@@ -54,15 +54,49 @@ const WIDGET_INFO_ID: i32 = 2130903040;
 
 pub const WIDGET_ITEM_ID: i32 = 2130968576;
 
-// A service of the app: its Java class, and its foreground service types as
-// the flags of android:foregroundServiceType, or 0. A service that only the
-// system binds names the permission that the binder needs and the action of
-// its intent filter, or has "" for both. Other apps can bind an exported
-// service, such as a media browser that Android Auto binds.
-pub struct Service { name: string, types: i32, permission: string, action: string, exported: boolean }
+// A kind of service: the Java superclass of its classes, and the manifest
+// entry of each of them. `foreground` gives the service the foreground
+// service types of the app. `permission` is the permission that the binder
+// needs, and `action` is the action of the intent filter, each "" for none.
+// Other apps can bind an exported service. `meta` is the name of the
+// meta-data element that names an XML resource, and `xml` is the name of
+// that resource and of its root element, each "" for none.
+pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string }
 
 // The action of a media browser service, which Android Auto binds.
 pub const BROWSE_ACTION: string = "android.media.browse.MediaBrowserService";
+
+// The kinds of service that fern -apk declares, in the order of their
+// services in the manifest. SystemUI binds a tile, and a wallpaper has the
+// intent filter by which the wallpaper picker finds it, so each is exported.
+pub function service_kinds(): ServiceKind[] {
+  return [
+    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: "wallpaper" },
+    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "" },
+  ];
+}
+
+// A service of the app: its Java class, its kind, and its foreground
+// service types as the flags of android:foregroundServiceType, or 0.
+pub struct Service { name: string, types: i32, kind: ServiceKind }
+
+// The names of the XML resources of the services, each one time.
+function service_xml(app: App): string[] {
+  let out: string[] = [];
+  for sv in app.services {
+    if (sv.kind.xml.len() > 0 && !util.has_str(out, sv.kind.xml)) {
+      out = out.append(sv.kind.xml);
+    }
+  }
+  return out;
+}
+
+function service_xml_path(name: string): string {
+  return "res/xml/" + name + ".xml";
+}
 
 // The action of the recognition service of a SpeechRecognizer. From
 // Android 11 an app sees that service only with a query for this action.
@@ -76,7 +110,7 @@ pub const CAR_PATH: string = "res/xml/automotive_app_desc.xml";
 
 // True when the app has a media browser service, so Android Auto shows it.
 pub function for_car(app: App): boolean {
-  return app.services.any((sv: Service): boolean => sv.action == BROWSE_ACTION);
+  return app.services.any((sv: Service): boolean => sv.kind.action == BROWSE_ACTION);
 }
 
 // The file of Android Auto: the app uses the media templates.
@@ -102,7 +136,8 @@ function backup_exclusions(): androidxml.Element[] {
 pub struct XmlFile { path: string, root: androidxml.Element }
 
 // The XML files of the resources: the layout and the provider file of the
-// widget, and the file of Android Auto.
+// widget, the file of Android Auto, the backup rules, and the file of each
+// kind of service that has one, which is its root element alone.
 pub function xml_files(app: App): XmlFile[] {
   let out: XmlFile[] = [];
   if (app.widget.provider.len() > 0) {
@@ -116,6 +151,9 @@ pub function xml_files(app: App): XmlFile[] {
     let rules = androidxml.element("data-extraction-rules", [], [androidxml.element("cloud-backup", [], excludes), androidxml.element("device-transfer", [], excludes)]);
     out = out.append(XmlFile { path: EXTRACTION_PATH, root: rules });
     out = out.append(XmlFile { path: BACKUP_PATH, root: androidxml.element("full-backup-content", [], excludes) });
+  }
+  for name in service_xml(app) {
+    out = out.append(XmlFile { path: service_xml_path(name), root: androidxml.element(name, [], []) });
   }
   return out;
 }
@@ -143,11 +181,6 @@ pub function dex_files(app: App): Asset[] {
   }
   return out;
 }
-
-// The permission and the action of a notification listener service.
-pub const LISTENER_PERMISSION: string = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE";
-
-pub const LISTENER_ACTION: string = "android.service.notification.NotificationListenerService";
 
 // The theme of a home screen, Theme.DeviceDefault.Wallpaper.NoTitleBar: the
 // status bar shows, and the wallpaper is behind the window, so Android uses
@@ -252,18 +285,21 @@ function documents_element(name: string): androidxml.Element {
   return androidxml.element("provider", [text_attr("name", name), text_attr("permission", MANAGE_DOCUMENTS), flag("exported", true), text_attr("authorities", name), flag("grantUriPermissions", true)], [filter]);
 }
 
-function service_element(sv: Service): androidxml.Element {
+function service_element(app: App, sv: Service): androidxml.Element {
   let attrs: androidxml.Attr[] = [text_attr("name", sv.name)];
-  if (sv.permission.len() > 0) {
-    attrs = attrs.append(text_attr("permission", sv.permission));
+  if (sv.kind.permission.len() > 0) {
+    attrs = attrs.append(text_attr("permission", sv.kind.permission));
   }
-  attrs = attrs.append(flag("exported", sv.exported));
+  attrs = attrs.append(flag("exported", sv.kind.exported));
   if (sv.types != 0) {
     attrs = attrs.append(attr("foregroundServiceType", androidxml.INT_HEX, sv.types));
   }
   let kids: androidxml.Element[] = [];
-  if (sv.action.len() > 0) {
-    kids = [androidxml.element("intent-filter", [], [named("action", sv.action)])];
+  if (sv.kind.action.len() > 0) {
+    kids = [androidxml.element("intent-filter", [], [named("action", sv.kind.action)])];
+  }
+  if (sv.kind.meta.len() > 0) {
+    kids = kids.append(androidxml.element("meta-data", [text_attr("name", sv.kind.meta), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", sv.kind.xml))], []));
   }
   return androidxml.element("service", attrs, kids);
 }
@@ -370,7 +406,7 @@ pub function manifest_tree(app: App): androidxml.Element {
   let meta = androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], []);
   let parts: androidxml.Element[] = [androidxml.element("activity", activity_attrs, [meta, androidxml.element("intent-filter", [], filter)])];
   for sv in app.services {
-    parts = parts.append(service_element(sv));
+    parts = parts.append(service_element(app, sv));
   }
   for name in app.providers {
     parts = parts.append(provider_element(name));
@@ -444,7 +480,8 @@ pub const WIDGET_INFO_PATH: string = "res/xml/widget.xml";
 // The types of the resource table, of package 0x7f. The type 1, drawable,
 // has the icon and the banner, each when the app has it. With a widget, the
 // type 2 has its layout, the type 3 has its provider file, and the type 4
-// has the IDs of its items.
+// has the IDs of its items. The XML files of the services come last in
+// their type.
 pub function res_types(app: App): ResType[] {
   let images: Res[] = [];
   if (app.icon.len() > 0) {
@@ -470,6 +507,9 @@ pub function res_types(app: App): ResType[] {
   }
   if (!app.backup) {
     xml = xml.append(Res { key: "data_extraction_rules", path: EXTRACTION_PATH }).append(Res { key: "full_backup_content", path: BACKUP_PATH });
+  }
+  for name in service_xml(app) {
+    xml = xml.append(Res { key: name, path: service_xml_path(name) });
   }
   if (xml.len() > 0) {
     names = names.append("xml");
@@ -501,7 +541,7 @@ pub function resource_id(app: App, kind: string, key: string): i32 {
 
 // True when the app has a resource.
 pub function has_resources(app: App): boolean {
-  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app);
+  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0;
 }
 
 // The spec chunk and the type chunk of `t` in the default configuration.
