@@ -7690,7 +7690,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     }
     // Only a parameter of a function type, whose ")" is followed by "=>", has a name.
     if (tpk == ":" && telem_name && topen.ends_with("(") && p.punct_at(tparen_ends[tparen_ends.len() - 1] + 1) == "=>") {
-      tbuf += ":";
+      tbuf += ": ";
       p = p.advance();
       tprev_word = false;
       tprev_prefix = false;
