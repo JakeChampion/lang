@@ -11403,7 +11403,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 	case *ast.ExprStmt:
-		c.checkExpr(n.Expr, s)
+		// No use settles a value that the statement drops.
+		c.promoteIntLiterals(n.Expr, c.checkExpr(n.Expr, s))
 		c.checkUnusedCollectionResult(n.Expr)
 	case *ast.Match:
 		c.checkMatch(n, s)
@@ -15696,6 +15697,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.followOpenReceiver(n, n.Args[0])
 				}
 				c.followLitArgs(n, genericFn, recvIsArg0, sub)
+				c.promoteArgsOfSettledParams(n, genericFn, ft, recvIsArg0, sub)
 				return result
 			}
 			if !recvRefused {
@@ -18420,7 +18422,12 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		}
 		// A float call that only literal arguments bind takes the width of
 		// its first use.
-		if c.openFloatCall(x) || c.litCalls[x] != nil || slices.ContainsFunc(x.TypeArgs, openComposite) {
+		if c.openFloatCall(x) || c.litCalls[x] != nil {
+			return
+		}
+		// The parts of an open composite type argument keep their width open too.
+		if slices.ContainsFunc(x.TypeArgs, openComposite) {
+			c.promoteCallArgs(x)
 			return
 		}
 		// A call that only integer literals bind acts as its literals, so it becomes such a float call.
@@ -18484,6 +18491,46 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.BlockExpr:
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
+		}
+	}
+}
+
+// promoteArgsOfSettledParams makes each integer literal of an argument of the
+// generic call a float literal, where a type parameter that the result of fn
+// does not name gives it a float type with no width. A use of the result can
+// still settle the other type parameters.
+func (c *checker) promoteArgsOfSettledParams(call *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, recvIsArg0 bool, sub map[string]ast.Type) {
+	settled := map[string]ast.Type{}
+	for _, tp := range fn.TypeParams {
+		if bound, ok := sub[tp]; ok && !typeMentionsParam(ft.Result, tp) {
+			settled[tp] = bound
+		}
+	}
+	if len(settled) == 0 {
+		return
+	}
+	for i, arg := range call.Args {
+		if i < len(ft.Params) && !(recvIsArg0 && i == 0) {
+			c.promoteIntLiterals(arg, substituteType(ft.Params[i], settled))
+		}
+	}
+}
+
+// promoteCallArgs makes each integer literal of an argument of the generic
+// call a float literal, where the type arguments of the call give that
+// argument a float type with no width.
+func (c *checker) promoteCallArgs(call *ast.Call) {
+	_, fn, _ := c.genericCallProjection(call)
+	if fn == nil || len(call.TypeArgs) != len(fn.TypeParams) {
+		return
+	}
+	sub := make(map[string]ast.Type, len(fn.TypeParams))
+	for k, tp := range fn.TypeParams {
+		sub[tp] = call.TypeArgs[k]
+	}
+	for j, p := range fn.Params {
+		if j < len(call.Args) {
+			c.promoteIntLiterals(call.Args[j], substituteType(p.Type, sub))
 		}
 	}
 }
