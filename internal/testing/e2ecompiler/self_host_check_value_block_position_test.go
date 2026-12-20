@@ -157,6 +157,7 @@ func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
 	oracle := e2eharness.BuildLangBinForInterp(t)
 	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
 	const open = "match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
+	const split = "match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
 	for _, line := range []string{
 		"g(match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } });",
 		"g(match (x) { 0 => Box { v: 1 as u8 }, _ => Box { v: 3 } });",
@@ -169,11 +170,24 @@ func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
 		"k(" + open + ");",
 		"let a: Box[u8] = " + open + ";",
 		"let a: Box[u8] = match (x) { 0 => Box { v: 3 }, _ => Box { v: 2 as i64 } };",
+		"let t = (" + split + ", 1);",
+		"let t = ((" + split + ", 1), 2);",
+		"let t = [(" + split + ", 1)];",
+		"let t = W { b: " + split + " };",
+		"let t = (match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } }, 1);",
+		"let t = W { b: match (x) { 0 => Box { v: 3 }, _ => Box { v: 1 as u8 } } };",
+		"let t = (if (c) { Box { v: 1 as u8 } } else { Box { v: 2 as i64 } }, 1);",
+		"let t: (Box[u8], i32) = (" + split + ", 1);",
+		"let t: W[u8] = W { b: " + split + " };",
+		"let t = W[u8] { b: " + split + " };",
+		"let t = V { b: " + split + " };",
+		"let t: Box[u8][] = [" + split + "];",
+		"let t: (V, i32) = (V { b: " + split + " }, 2);",
 	} {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
 			p := filepath.Join(t.TempDir(), "prog.fern")
-			src := "struct Box[T] {\n  v: T,\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: boolean, x: i32): void {\n  " + line + "\n}\nfunction h(x: i32): Box[u8] {\n  return " + open + ";\n}\nfunction main(): i32 { return 0; }\n"
+			src := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n}\nstruct V {\n  b: Box[u8],\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: boolean, x: i32): void {\n  " + line + "\n}\nfunction h(x: i32): Box[u8] {\n  return " + open + ";\n}\nfunction main(): i32 { return 0; }\n"
 			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
 			}
