@@ -235,8 +235,22 @@ func writtenBreak(b *ast.Binary) bool {
 	return left > 0 && op > left || right > op
 }
 
+// written gives the call that the parser replaced with a block, or e.
+func written(e ast.Expr) ast.Expr {
+	if be, ok := e.(*ast.BlockExpr); ok && be.Written != nil {
+		return be.Written
+	}
+	return e
+}
+
+// asBlock gives e when it is a block that the source has.
+func asBlock(e ast.Expr) (*ast.BlockExpr, bool) {
+	be, ok := e.(*ast.BlockExpr)
+	return be, ok && be.Written == nil
+}
+
 func firstLine(e ast.Expr) int {
-	switch x := e.(type) {
+	switch x := written(e).(type) {
 	case *ast.Binary:
 		return firstLine(x.Left)
 	case *ast.Call:
@@ -272,7 +286,7 @@ func lastLine(e ast.Expr) int {
 			ln++
 		}
 	}
-	switch x := e.(type) {
+	switch x := written(e).(type) {
 	case *ast.Binary:
 		more(x.Left, x.Right)
 	case *ast.Unary:
@@ -1139,7 +1153,7 @@ func isSingleLineStmt(s ast.Stmt) bool {
 // formatBranch writes an if branch whose brace opens on line open.
 func (f *formatter) formatBranch(e ast.Expr, open int) {
 	// An unsafe block is the value of the branch, not the braces of it.
-	if be, ok := e.(*ast.BlockExpr); ok && !be.Unsafe {
+	if be, ok := asBlock(e); ok && !be.Unsafe {
 		f.formatValueBody(be.P.Line, be.Stmts, be.Tail)
 		return
 	}
@@ -1156,7 +1170,7 @@ func (f *formatter) formatElseBranch(e ast.Expr, chained bool, open int) {
 }
 
 func (f *formatter) formatArmBody(e ast.Expr) {
-	if be, ok := e.(*ast.BlockExpr); ok && !be.Unsafe {
+	if be, ok := asBlock(e); ok && !be.Unsafe {
 		f.formatValueBody(be.P.Line, be.Stmts, be.Tail)
 		return
 	}
@@ -1244,14 +1258,14 @@ func (f *formatter) formatLetElseValue(m *ast.MatchExpr, depth int) {
 	f.formatExpr(m.Tag, precLowest)
 	f.b.WriteString(" else ")
 	els := m.Arms[len(m.Arms)-1].Body
-	if be, ok := els.(*ast.BlockExpr); ok {
+	if be, ok := asBlock(els); ok {
 		f.formatBody(be.Stmts, be.Tail, true)
 	} else {
 		f.formatBody(nil, els, true)
 	}
 	f.b.WriteByte(';')
 	rest := m.Arms[0].Body
-	if be, ok := rest.(*ast.BlockExpr); ok {
+	if be, ok := asBlock(rest); ok {
 		if len(be.Stmts) > 0 || be.Tail != nil {
 			f.b.WriteByte('\n')
 			f.formatBodyContent(be.Stmts, be.Tail, depth, m.P.Line)
@@ -1308,7 +1322,7 @@ func (f *formatter) formatAssert(x *ast.If) {
 }
 
 func headerNeedsParens(e ast.Expr) bool {
-	switch x := e.(type) {
+	switch x := written(e).(type) {
 	case *ast.StructLit, *ast.MapLit, *ast.BlockExpr:
 		return true
 	case *ast.FieldAccess:
@@ -1467,7 +1481,7 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		} else {
 			f.b.WriteString("defer ")
 		}
-		if be, ok := x.Expr.(*ast.BlockExpr); ok && !be.Unsafe {
+		if be, ok := asBlock(x.Expr); ok && !be.Unsafe {
 			f.formatBody(be.Stmts, be.Tail, f.spansLines(be.Stmts))
 		} else {
 			f.formatExpr(x.Expr, precLowest)
@@ -1896,7 +1910,7 @@ func isHiddenScalar(r rune) bool {
 }
 
 func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
-	switch x := e.(type) {
+	switch x := written(e).(type) {
 	case *ast.CastExpr:
 		needsParens := parentPrec >= precCast
 		if needsParens {
@@ -1904,7 +1918,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		}
 		f.formatExpr(x.Inner, precUnary)
 		f.b.WriteString(" as ")
-		f.b.WriteString(x.Target.String())
+		f.b.WriteString(formatType(x.Target))
 		if needsParens {
 			f.b.WriteByte(')')
 		}
@@ -1915,7 +1929,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		}
 		f.formatExpr(x.Inner, precUnary)
 		f.b.WriteString(" as? ")
-		f.b.WriteString(x.Target.String())
+		f.b.WriteString(formatType(x.Target))
 		if needsParens {
 			f.b.WriteByte(')')
 		}
@@ -2622,6 +2636,9 @@ func formatType(t ast.Type) string {
 			}
 			if x.OwnAt(i) {
 				out += "own "
+			}
+			if i < len(x.ParamNames) && x.ParamNames[i] != "" {
+				out += x.ParamNames[i] + ":"
 			}
 			out += formatType(p)
 		}

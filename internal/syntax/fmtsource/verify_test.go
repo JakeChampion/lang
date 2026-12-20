@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestVerifyAcceptsTheFormatOfAWrittenForm(t *testing.T) {
+	for _, tc := range []struct{ name, src string }{
+		{"build call", "function f(): i32[] {\n  return Array.build((b: ArrayBuilder[i32]): void => { b.append(7); if (true) { b.swap(0, 0); } });\n}\n"},
+		{"parameter names of a function type", "struct Holder { cb: (x: i64, own y: string) => i64 }\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := Format(tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := Verify(tc.src, out); err != nil {
+				t.Errorf("Verify refused the output: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 func TestVerifyAcceptsWhatTheFormatterCanChange(t *testing.T) {
 	for _, tc := range []struct{ name, src, out string }{
 		{"layout", "function f(): i32 { return 1; }\n", "function f(): i32 {\n  return 1;\n}\n"},

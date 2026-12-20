@@ -121,10 +121,14 @@ type TupleType struct {
 	Elems []Type
 }
 type FuncType struct {
-	Params    []Type
-	ParamOwn  []bool
-	Result    Type
-	ResultOwn bool
+	Params   []Type
+	ParamOwn []bool
+	// ParamNames holds the written name of each parameter, or "" for a
+	// parameter without a name. It is nil when no parameter has a name. The
+	// names are not part of the type.
+	ParamNames []string
+	Result     Type
+	ResultOwn  bool
 	// Once marks `once (A) => B`: a call consumes the function, and the body
 	// of a `once` lambda owns its captures.
 	Once bool
@@ -509,7 +513,7 @@ func SubstSelf(t Type, self Type) Type {
 		for i, pt := range tt.Params {
 			params[i] = SubstSelf(pt, self)
 		}
-		return &FuncType{Params: params, ParamOwn: tt.ParamOwn, Result: SubstSelf(tt.Result, self), ResultOwn: tt.ResultOwn, Once: tt.Once}
+		return &FuncType{Params: params, ParamOwn: tt.ParamOwn, ParamNames: tt.ParamNames, Result: SubstSelf(tt.Result, self), ResultOwn: tt.ResultOwn, Once: tt.Once}
 	case ProjType:
 		return ProjType{Base: SubstSelf(tt.Base, self), Name: tt.Name}
 	default:
@@ -1216,6 +1220,9 @@ type BlockExpr struct {
 	// Unsafe marks `unsafe { …; e }`: its statements and value accept the
 	// obligations of unsafe calls.
 	Unsafe bool
+	// Written is the `Array.build` or `Map.build` call that the parser
+	// replaced with this block. Only the formatter reads it.
+	Written *Call
 }
 type BoolLit struct {
 	P     Position

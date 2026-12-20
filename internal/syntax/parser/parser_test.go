@@ -3520,6 +3520,69 @@ func TestArrayBuildDesugars(t *testing.T) {
 	}
 }
 
+// The block of a build call keeps the call as the source has it. The
+// statements of the lambda stay as they are.
+func TestBuildCallKeepsItsWrittenForm(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		appends   int
+	}{
+		{"Array", `function f(): i32[] {
+  return Array.build((b: ArrayBuilder[i32]): void => {
+    b.append(1);
+    if (true) { b.append(2); } else { b.append(3); }
+    while (true) { b.append(4); }
+    loop { b.append(5); }
+    for x in [6] { b.append(x); }
+    match (1) { 1 => { b.append(7); }, _ => {} }
+  });
+}`, 7},
+		{"Map", `function f(): Map[i32, i32] {
+  return Map.build((b: MapBuilder[i32, i32]): void => {
+    b.insert(1, 2);
+    if (true) { b.insert(3, 4); }
+  });
+}`, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prog, err := Parse(tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block := prog.Funcs[0].Body.Stmts[0].(*ast.Return).Value.(*ast.BlockExpr)
+			if block.Written == nil {
+				t.Fatal("the block has no written call")
+			}
+			fa, ok := block.Written.Callee.(*ast.FieldAccess)
+			if !ok || fa.Field != "build" || fa.Target.(*ast.Ident).Name != tc.name {
+				t.Fatalf("the written callee is %v, want %s.build", block.Written.Callee, tc.name)
+			}
+			lam := block.Written.Args[0].(*ast.Lambda)
+			if len(lam.Body.Stmts)+1 != len(block.Stmts) {
+				t.Fatalf("the lambda has %d statements and the block has %d", len(lam.Body.Stmts), len(block.Stmts))
+			}
+			assigns := func(stmts []ast.Stmt) int {
+				n := 0
+				for _, s := range stmts {
+					ast.Walk(s, func(x ast.Node) bool {
+						if _, ok := x.(*ast.Assign); ok {
+							n++
+						}
+						return true
+					})
+				}
+				return n
+			}
+			if n := assigns(lam.Body.Stmts); n != 0 {
+				t.Errorf("the written lambda has %d assignments, want 0", n)
+			}
+			if n := assigns(block.Stmts); n != tc.appends {
+				t.Errorf("the block has %d assignments to the builder, want %d", n, tc.appends)
+			}
+		})
+	}
+}
+
 func TestArrayBuildMalformed(t *testing.T) {
 	if _, err := Parse(`function f(): i32[] { return Array.build(42); }`); err == nil {
 		t.Error("Array.build with a non-lambda argument should be a parse error")
