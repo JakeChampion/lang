@@ -34,7 +34,9 @@ import "./util";
 // the app must see. `activities` are the activities after the first one.
 // `filters` are the intent filters of the first activity after its launcher
 // filter.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[] }
+// `config_changes` are the bits of CONFIG_BITS that each activity handles
+// more than CONFIG_CHANGES.
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32 }
 
 // One more activity of the app: the Java class `name`, which extends
 // android.app.NativeActivity and loads the library of the app. `label` is
@@ -65,6 +67,13 @@ pub const NEVER_FOR_LOCATION: i32 = 65536;
 // A feature of the device that the app uses. `version` is the lowest
 // version of the feature that the app needs, or -1 for none.
 pub struct Feature { name: string, required: boolean, version: i32 }
+
+// The names of android:configChanges that an app can give, and the bit of
+// each one. With a bit, Android keeps each activity of the app at that
+// change of the configuration, and std/android gives the change to the app.
+pub const CONFIG_NAMES: string[] = ["mcc", "mnc", "locale", "touchscreen", "keyboard", "keyboardHidden", "navigation", "orientation", "screenLayout", "uiMode", "screenSize", "smallestScreenSize", "density", "layoutDirection", "colorMode", "grammaticalGender", "fontWeightAdjustment", "fontScale"];
+
+pub const CONFIG_BITS: i32[] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 268435456, 1073741824];
 
 // The names of android:appCategory, each at its value.
 pub const CATEGORIES: string[] = ["game", "audio", "video", "image", "social", "news", "maps", "productivity", "accessibility"];
@@ -478,8 +487,8 @@ function feature_element(f: Feature): androidxml.Element {
   return androidxml.element("uses-feature", attrs, []);
 }
 
-// The configuration changes that each activity handles: keyboardHidden,
-// orientation and screenSize.
+// The configuration changes that each activity handles with no key of the
+// app: keyboardHidden, orientation and screenSize.
 const CONFIG_CHANGES: i32 = 1184;
 
 // The meta-data that names the library of a NativeActivity.
@@ -514,7 +523,7 @@ function activity_element(app: App, a: Activity): androidxml.Element {
   if (app.icon.len() > 0) {
     attrs = attrs.append(attr("icon", androidxml.REFERENCE, ICON_ID));
   }
-  attrs = attrs.append(text_attr("name", a.name)).append(flag("exported", a.exported)).append(attr("configChanges", androidxml.INT_HEX, CONFIG_CHANGES)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
+  attrs = attrs.append(text_attr("name", a.name)).append(flag("exported", a.exported)).append(attr("configChanges", androidxml.INT_HEX, CONFIG_CHANGES | app.config_changes)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
   let kids: androidxml.Element[] = [lib_meta(app)];
   if (a.filter.actions.len() > 0) {
     kids = kids.append(filter_element(a.filter));
@@ -592,7 +601,7 @@ pub function manifest_tree(app: App): androidxml.Element {
   // An app with picture-in-picture also keeps its activity when the window
   // changes size or layout (CONFIG_SCREEN_LAYOUT and
   // CONFIG_SMALLEST_SCREEN_SIZE), as it does in the small window.
-  let changes = CONFIG_CHANGES;
+  let changes = CONFIG_CHANGES | app.config_changes;
   if (app.pip) {
     changes |= 2304;
   }

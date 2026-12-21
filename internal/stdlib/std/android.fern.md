@@ -28,6 +28,12 @@ When the loop has no activity and the app does not keep it alive, `step` gets a 
 
 `density`, `night_mode`, `rtl_layout`, `font_scale`, `languages` and `battery_saver` read the system through the Context that `activity_object` gives. Thus each one is correct in a loop that never had an activity.
 
+The loop gives two events of the life of the process as `Posted` events. `Posted(CONFIGURATION, 0)` tells that the configuration changed, such as the night mode, the languages, the font scale or the density. The functions above then give the new values. The event comes from the activity in front. While the loop has no activity, it comes from the Application.
+
+Android keeps an activity only at the changes that its manifest names. At each other change, Android destroys the activity and makes it again. `fern -apk` names `keyboardHidden`, `orientation` and `screenSize`, and the `config_changes` key of `fern.toml` names more.
+
+`Posted(MEMORY, level)` tells that the system needs memory, and `level` is one of the `TRIM_` constants. Free the caches that the app can make again. `start` registers one `dev.fern.android.Memory` of `std/android/launch` on the Application for these events, one time for the process.
+
 A module that makes more than one Java object of one listener class can tell their events apart with senders. `add_sender` keeps a number that names an object, such as the audio session of a media player, and gives it a slot from 0 to 7. In a callback, `sender_slot` gives the slot of the number of the object. The module puts that slot in its event. `drop_sender` frees the slot. The loop thread writes the slots, and a callback reads them with atomic loads. Thus neither one waits for a lock.
 
 A lock of the process guards the live loop. `start`, `tell` and the end of a loop with no activity take it, so a new activity does not take over a loop that ends.
@@ -252,7 +258,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35 and 59 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35, 59, 61 and 62 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. Kind 61, `CONFIGURATION`, tells that the configuration changed, and kind 62, `MEMORY`, tells that the system needs memory. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -319,6 +325,34 @@ const BACK: i32 = 35;
 // The kind of the `Posted` event that tells that another activity of the
 // app is now in front of the loop. `activity_name` gives its class.
 pub const FRONT: i32 = 59;
+
+// The kind of the `Posted` event that tells that the configuration
+// changed. Its argument is 0.
+pub const CONFIGURATION: i32 = 61;
+
+// The kind of the `Posted` event that tells that the system needs memory.
+// Its argument is one of the TRIM_ levels.
+pub const MEMORY: i32 = 62;
+
+// The levels of ComponentCallbacks2.onTrimMemory. The app runs and the
+// device has less memory at each of the three RUNNING levels.
+pub const TRIM_RUNNING_MODERATE: i32 = 5;
+
+pub const TRIM_RUNNING_LOW: i32 = 10;
+
+pub const TRIM_RUNNING_CRITICAL: i32 = 15;
+
+// The app shows nothing now.
+pub const TRIM_UI_HIDDEN: i32 = 20;
+
+// The app is in the list of processes that Android can end, nearer to its
+// end at each of these three levels. The loop gives TRIM_COMPLETE for
+// onLowMemory too.
+pub const TRIM_BACKGROUND: i32 = 40;
+
+pub const TRIM_MODERATE: i32 = 60;
+
+pub const TRIM_COMPLETE: i32 = 80;
 
 function lifecycle_event(kind: i32): Event {
   if (kind == START) {
@@ -461,6 +495,13 @@ function on_input_destroyed_entry(): usize;
 
 @callback("on_content_rect")
 function on_content_rect_entry(): usize;
+
+@callback("on_configuration")
+function on_configuration_entry(): usize;
+
+// The system property that tells that the Application of the process has
+// its `Memory` object.
+const MEMORY_HOOK: string = "dev.fern.android.memory";
 
 // The system property that names the context of the live loop of the
 // process. A component that can outlive the activity, such as a service,
@@ -697,7 +738,7 @@ function hook(activity: usize, ctx: usize): void {
   unsafe {
     NativeActivity.c_store_instance(activity, ctx);
     let cb: usize = NativeActivity.c_load_callbacks(activity);
-    Callbacks { ...Callbacks.c_load(cb), on_start: on_start_entry(), on_resume: on_resume_entry(), on_pause: on_pause_entry(), on_stop: on_stop_entry(), on_destroy: on_destroy_entry(), on_window_focus_changed: on_focus_entry(), on_native_window_created: on_window_created_entry(), on_native_window_resized: on_window_resized_entry(), on_native_window_redraw_needed: on_window_redraw_entry(), on_native_window_destroyed: on_window_destroyed_entry(), on_input_queue_created: on_input_created_entry(), on_input_queue_destroyed: on_input_destroyed_entry(), on_content_rect_changed: on_content_rect_entry() }.c_store(cb);
+    Callbacks { ...Callbacks.c_load(cb), on_start: on_start_entry(), on_resume: on_resume_entry(), on_pause: on_pause_entry(), on_stop: on_stop_entry(), on_destroy: on_destroy_entry(), on_window_focus_changed: on_focus_entry(), on_native_window_created: on_window_created_entry(), on_native_window_resized: on_window_resized_entry(), on_native_window_redraw_needed: on_window_redraw_entry(), on_native_window_destroyed: on_window_destroyed_entry(), on_input_queue_created: on_input_created_entry(), on_input_queue_destroyed: on_input_destroyed_entry(), on_content_rect_changed: on_content_rect_entry(), on_configuration_changed: on_configuration_entry() }.c_store(cb);
   }
 }
 
@@ -906,6 +947,7 @@ pub(package) function start(activity: usize, thread_main: usize): void {
       return;
     }
     Context.c_store_app(ctx, application(e, activity));
+    hook_memory(e, NativeActivity.c_load_clazz(activity), Context.c_load_app(ctx));
     hook_requests(ctx);
     hook(activity, ctx);
     if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
@@ -947,11 +989,62 @@ pub(package) function start_alone(e: usize, service: usize, thread_main: usize, 
       return;
     }
     Context.c_store_app(ctx, application_of(e, service));
+    hook_memory(e, service, Context.c_load_app(ctx));
     Context.c_store_held(ctx, holder);
     if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
       let ignored: i32 = c_pthread_detach(Context.c_load_thread(ctx));
     }
     set_property(e, LIVE, (ctx as u64).to_string());
+    let freed: i32 = c_mutex_unlock(lock);
+  }
+}
+
+// Registers a `Memory` of `std/android/launch` on the Application `app`,
+// one time for the process. The class loader of the Context `obj` has the
+// class. An APK with no such class gets no MEMORY event.
+function hook_memory(e: usize, obj: usize, app: usize): void {
+  if (app == 0 as usize || number_property(e, MEMORY_HOOK) != 0 as usize) {
+    return;
+  }
+  let class: usize = jni.load_class(e, obj, "dev.fern.android.Memory");
+  if (class == 0 as usize) {
+    let cleared: usize = jni.exception_clear(e);
+    return;
+  }
+  let it: usize = new_plain(e, class);
+  let a: usize = jni.delete_local_ref(e, class);
+  if let Ok(contexts) = bindings.context_class(e) {
+    if let Ok(_) = contexts.register_component_callbacks(e, bindings.Context { ref: app }, jni.Object { ref: it }) {
+      set_property(e, MEMORY_HOOK, "1");
+    }
+    contexts.release(e);
+  }
+  let b: usize = jni.delete_local_ref(e, it);
+}
+
+// onTrimMemory of the `Memory` object of the process, on the UI thread.
+pub(package) function memory_trimmed(env: usize, level: i32): void {
+  let sent = tell(env, MEMORY, level as usize);
+}
+
+// onLowMemory of the `Memory` object of the process, on the UI thread.
+pub(package) function memory_low(env: usize): void {
+  let sent = tell(env, MEMORY, TRIM_COMPLETE as usize);
+}
+
+// onConfigurationChanged of the `Memory` object of the process, on the UI
+// thread. A loop with an activity gets the change from that activity.
+pub(package) function application_configured(env: usize): void {
+  let lock = number_property(env, LOCK);
+  if (lock == 0 as usize) {
+    return;
+  }
+  unsafe {
+    let held: i32 = c_mutex_lock(lock);
+    let ctx = live_loop(env);
+    if (ctx != 0 as usize && Context.c_load_activity(ctx) == 0 as usize) {
+      let reply = deliver(ctx, CONFIGURATION, 0 as usize);
+    }
     let freed: i32 = c_mutex_unlock(lock);
   }
 }
@@ -1093,6 +1186,10 @@ function on_stop(activity: usize): void {
 
 function on_destroy(activity: usize): void {
   send(activity, DESTROY, 0 as usize);
+}
+
+function on_configuration(activity: usize): void {
+  send(activity, CONFIGURATION, 0 as usize);
 }
 
 function on_focus(activity: usize, focused: i32): void {

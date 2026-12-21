@@ -14,10 +14,12 @@ name: Android
 # -apk writes, and its check requires that ART loads, constructs and binds
 # them. tests/android/activities is an app with two activities, and its
 # check requires that the one loop of the app serves both.
-# check requires that the one loop of the app serves both.
 # tests/android/intents is an app with intent filters that have data, and
 # its check requires that Android finds each activity from its filter and
 # that the loop reads each intent.
+# tests/android/lifecycle is an app that keeps its activity at a change of
+# the night mode, and its check requires the CONFIGURATION and MEMORY
+# events of std/android.
 # tests/android/dexer is a Java program that fern -dex compiles to a
 # DEX file, with no D8. ART runs it on the emulator through app_process, and
 # its output must be the output of the JVM. tests/android/audio checks
@@ -162,6 +164,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-dextest.apk -apk-package dev.fern.dextest tests/android/dex/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-activitiestest.apk tests/android/activities/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-intentstest.apk tests/android/intents/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-lifecycletest.apk tests/android/lifecycle/app.fern
           ./bin/fern -o build/android-stopwatch/audio-tone-test tests/android/audio/tone_test.fern
           build/android-stopwatch/audio-tone-test
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
@@ -250,6 +253,7 @@ jobs:
             build/android-stopwatch/fern-dextest.apk
             build/android-stopwatch/fern-activitiestest.apk
             build/android-stopwatch/fern-intentstest.apk
+            build/android-stopwatch/fern-lifecycletest.apk
             build/android-stopwatch/dexer.dex
             build/android-stopwatch/fern-audiotest.apk
             build/android-stopwatch/fern-audiodevice.apk
@@ -360,6 +364,7 @@ jobs:
             python3 tests/android/dex/emulator_check.py build/android-stopwatch/fern-dextest.apk build/android-stopwatch/emulator/dex || echo "tests/android/dex" >> build/android-stopwatch/emulator/failed
             python3 tests/android/activities/emulator_check.py build/android-stopwatch/fern-activitiestest.apk build/android-stopwatch/emulator/activities || echo "tests/android/activities" >> build/android-stopwatch/emulator/failed
             python3 tests/android/intents/emulator_check.py build/android-stopwatch/fern-intentstest.apk build/android-stopwatch/emulator/intents || echo "tests/android/intents" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/lifecycle/emulator_check.py build/android-stopwatch/fern-lifecycletest.apk build/android-stopwatch/emulator/lifecycle || echo "tests/android/lifecycle" >> build/android-stopwatch/emulator/failed
             python3 tests/android/dexer/emulator_check.py build/android-stopwatch/dexer.dex tests/android/dexer/expected.txt build/android-stopwatch/emulator/dexer || echo "tests/android/dexer" >> build/android-stopwatch/emulator/failed
             python3 tests/android/audio/emulator_check.py build/android-stopwatch/fern-audiotest.apk build/android-stopwatch/emulator/audio || echo "tests/android/audio" >> build/android-stopwatch/emulator/failed
             python3 tests/android/audio/device_run.py build/android-stopwatch/fern-audiodevice.apk build/android-stopwatch/emulator/audio-device --seconds 30 --allow-emulator || echo "tests/android/audio device run" >> build/android-stopwatch/emulator/failed

@@ -296,7 +296,7 @@ const ANDROID_TEXT: string[] = ["package", "label", "icon", "banner", "tile_icon
 
 const ANDROID_SWITCHES: string[] = ["home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"];
 
-const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget", "features", "usb"];
+const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget", "features", "usb", "config_changes"];
 
 const ANDROID_NUMBERS: string[] = ["min_sdk", "version_code"];
 

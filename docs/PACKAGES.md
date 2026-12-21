@@ -78,7 +78,9 @@ permissions = ["INTERNET", "ACCESS_COARSE_LOCATION"]
 assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 ```
 
-`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets` and `dex` are relative to the directory of `fern.toml`. The keys are `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category` (strings), `min_sdk` and `version_code` (numbers), `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` (true or false), and `permissions`, `assets`, `dex`, `widget`, `features` and `usb` (arrays of strings). Any other key is a manifest error.
+`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets` and `dex` are relative to the directory of `fern.toml`.
+
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `dex`, `widget`, `features`, `usb` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
@@ -176,6 +178,17 @@ With `tv`, the manifest also has the leanback feature and the touch screen featu
 N is a decimal number, or a hex number after `0x`. For example, `class=1:subclass=3` is each class-compliant MIDI device.
 
 With `usb`, the activity gets an intent filter for `android.hardware.usb.action.USB_DEVICE_ATTACHED` and a `meta-data` element. The APK gets the resource `res/xml/device_filter.xml`, with one `usb-device` element for each item. `usb` does not add the feature `android.hardware.usb.host`. Give it in `features`.
+
+### Changes of the configuration
+
+```toml
+[android]
+config_changes = ["uiMode", "locale", "fontScale", "density"]
+```
+
+The configuration of a device changes when a person sets the night mode, the languages or the font size. It also changes when a person attaches a keyboard or a display. By default, Android then destroys each activity and makes it again, and the loop of the app ends. `config_changes` names the changes at which Android keeps each activity of the app. `std/android` then gives the change to the app as a `Posted` event of the kind `CONFIGURATION`. The app reads the new values, for example with `night_mode`, and draws its window again.
+
+Each item is a name of `android:configChanges`: `mcc`, `mnc`, `locale`, `touchscreen`, `keyboard`, `keyboardHidden`, `navigation`, `orientation`, `screenLayout`, `uiMode`, `screenSize`, `smallestScreenSize`, `density`, `layoutDirection`, `colorMode`, `grammaticalGender`, `fontWeightAdjustment` and `fontScale`. Each activity has `keyboardHidden`, `orientation` and `screenSize` with no key. The flag `-apk-config-changes` takes the same names, with commas between them. A name that is not in the list is an error, and `fern -apk` writes no APK.
 
 ## macOS apps: `[macos]`
 
