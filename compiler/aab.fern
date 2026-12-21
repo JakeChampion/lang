@@ -89,6 +89,9 @@ pub function files(app: apk.App, libs: apk.Lib[]): apk.Entry[] {
   if (app.banner.len() > 0) {
     out = out.append(entry(BASE + apk.BANNER_PATH, app.banner));
   }
+  for sv in apk.iconed(app) {
+    out = out.append(entry(BASE + apk.service_icon_path(sv.kind.icon), sv.icon));
+  }
   for x in apk.xml_files(app) {
     out = out.append(entry(BASE + x.path, androidxml.proto(x.root)));
   }
