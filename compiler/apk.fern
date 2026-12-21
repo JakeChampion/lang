@@ -112,28 +112,67 @@ pub const WIDGET_ITEM_ID: i32 = 2130968576;
 // needs, and `action` is the action of the intent filter, each "" for none.
 // Other apps can bind an exported service. `meta` is the name of the
 // meta-data element that names an XML resource, and `xml` is the name of
-// that resource and of its root element, each "" for none.
-pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string }
+// that resource and of its root element, each "" for none. `icon` is the
+// name of the drawable resource of the icon of its services, or "" for a
+// kind whose services show no icon.
+pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string, icon: string }
 
 // The action of a media browser service, which Android Auto binds.
 pub const BROWSE_ACTION: string = "android.media.browse.MediaBrowserService";
+
+// The drawable resource of the icon of a Quick Settings tile.
+pub const TILE_ICON: string = "tile";
 
 // The kinds of service that fern -apk declares, in the order of their
 // services in the manifest. SystemUI binds a tile, and a wallpaper has the
 // intent filter by which the wallpaper picker finds it, so each is exported.
 pub function service_kinds(): ServiceKind[] {
   return [
-    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "" },
-    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "" },
-    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "" },
-    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: "wallpaper" },
-    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "" },
+    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "", icon: "" },
+    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "", icon: "" },
+    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "", icon: "" },
+    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: "wallpaper", icon: "" },
+    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "", icon: TILE_ICON },
   ];
 }
 
 // A service of the app: its Java class, its kind, and its foreground
-// service types as the flags of android:foregroundServiceType, or 0.
-pub struct Service { name: string, types: i32, kind: ServiceKind }
+// service types as the flags of android:foregroundServiceType, or 0. `icon`
+// is the PNG of its icon, or is empty: then Android shows the icon of the
+// app for it.
+pub struct Service { name: string, types: i32, kind: ServiceKind, icon: u8[] }
+
+// `services`, where each service whose kind has the icon resource `name`
+// has the icon `png`.
+pub function with_icon(services: Service[], name: string, png: u8[]): Service[] {
+  let out: Service[] = [];
+  for sv in services {
+    if (sv.kind.icon == name) {
+      out = out.append(Service { ...sv, icon: png });
+    } else {
+      out = out.append(sv);
+    }
+  }
+  return out;
+}
+
+// The services that have an icon, one for each icon resource.
+pub function iconed(app: App): Service[] {
+  let out: Service[] = [];
+  let names: string[] = [];
+  for sv in app.services {
+    if (sv.icon.len() > 0 && !util.has_str(names, sv.kind.icon)) {
+      names = names.append(sv.kind.icon);
+      out = out.append(sv);
+    }
+  }
+  return out;
+}
+
+// The place in the archive of the icon resource `name` of a service.
+pub function service_icon_path(name: string): string {
+  return "res/drawable/" + name + ".png";
+}
 
 // The names of the XML resources of the services, each one time.
 function service_xml(app: App): string[] {
@@ -342,7 +381,11 @@ function documents_element(name: string): androidxml.Element {
 }
 
 function service_element(app: App, sv: Service): androidxml.Element {
-  let attrs: androidxml.Attr[] = [text_attr("name", sv.name)];
+  let attrs: androidxml.Attr[] = [];
+  if (sv.icon.len() > 0) {
+    attrs = [attr("icon", androidxml.REFERENCE, resource_id(app, "drawable", sv.kind.icon))];
+  }
+  attrs = attrs.append(text_attr("name", sv.name));
   if (sv.kind.permission.len() > 0) {
     attrs = attrs.append(text_attr("permission", sv.kind.permission));
   }
@@ -575,7 +618,8 @@ pub const WIDGET_LAYOUT_PATH: string = "res/layout/widget.xml";
 pub const WIDGET_INFO_PATH: string = "res/xml/widget.xml";
 
 // The types of the resource table, of package 0x7f. The type 1, drawable,
-// has the icon and the banner, each when the app has it. With a widget, the
+// has the icon and the banner, each when the app has it, and then the
+// icons of the services. With a widget, the
 // type 2 has its layout, the type 3 has its provider file, and the type 4
 // has the IDs of its items. The XML files of the services and then the
 // file of the USB devices come last in their type.
@@ -586,6 +630,9 @@ pub function res_types(app: App): ResType[] {
   }
   if (app.banner.len() > 0) {
     images = images.append(Res { key: "banner", path: BANNER_PATH });
+  }
+  for sv in iconed(app) {
+    images = images.append(Res { key: sv.kind.icon, path: service_icon_path(sv.kind.icon) });
   }
   let names = ["drawable"];
   let all = [images];
@@ -641,7 +688,7 @@ pub function resource_id(app: App, kind: string, key: string): i32 {
 
 // True when the app has a resource.
 pub function has_resources(app: App): boolean {
-  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || app.usb.len() > 0;
+  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || iconed(app).len() > 0 || app.usb.len() > 0;
 }
 
 // The spec chunk and the type chunk of `t` in the default configuration.
@@ -1023,6 +1070,9 @@ function signed(app: App, libs: Lib[], key: ecdsa.PrivateKey): u8[] {
   }
   if (app.banner.len() > 0) {
     entries = entries.append(Entry { name: BANNER_PATH, data: app.banner, deflated: false });
+  }
+  for sv in iconed(app) {
+    entries = entries.append(Entry { name: service_icon_path(sv.kind.icon), data: sv.icon, deflated: false });
   }
   for x in xml_files(app) {
     entries = entries.append(Entry { name: x.path, data: androidxml.binary(x.root), deflated: false });
