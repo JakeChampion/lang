@@ -1,0 +1,98 @@
+import "std/android/draw";
+import "std/test";
+import "../look";
+import "../matrix";
+import "./board";
+import "./keys";
+import "./recognizer";
+import "./screen";
+
+// The number of pixels of the colour `color` in the rectangle `r`.
+function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
+  let n = 0;
+  for y in r.y..r.y + r.h {
+    for x in r.x..r.x + r.w {
+      if (f.pixel(x, y) == color) {
+        n = n + 1;
+      }
+    }
+  }
+  return n;
+}
+
+// How many of `flags` are true, of how many.
+function score(flags: boolean[]): string {
+  let n = 0;
+  for f in flags {
+    if (f) {
+      n = n + 1;
+    }
+  }
+  return n.to_string() + " of " + flags.len().to_string();
+}
+
+function button(m: board.Model, key_label: string): look.Rect {
+  for b in m.buttons(1080, 660) {
+    if (b.label == key_label) {
+      return b.rect;
+    }
+  }
+  return look.Rect { x: 0, y: 0, w: 0, h: 0 };
+}
+
+function test_typing_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  screen.paint(f, m);
+  let q = button(m, "Q");
+  let mic = button(m, "MIC");
+  let strip = keys.strip(1080, 660);
+  let (shifted, _) = board.update(m, board.Pressed(keys.Shift));
+  let plain = count(f, button(m, "+"), look.ink());
+  screen.paint(f, shifted);
+  let lit = count(f, button(m, "+"), look.ink());
+  let out = [count(f, q, look.surface()) > q.w * q.h / 2, count(f, q, look.ink()) > 0, count(f, mic, look.red()) > 0, count(f, strip, look.red()) == 0, lit > plain * 4];
+  return test.assert_eq(score(out), "5 of 5");
+}
+
+function test_dictation_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (asking, _) = board.update(board.start(), board.Pressed(keys.Mic));
+  let (m, _) = board.update(asking, board.Before(""));
+  screen.paint(f, m);
+  let stop = button(m, "STOP");
+  let strip = keys.strip(1080, 660);
+  let out = [count(f, stop, look.red()) > stop.w * stop.h / 2, count(f, strip, look.red()) > 0, count(f, button(board.start(), "Q"), look.surface()) == 0];
+  return test.assert_eq(score(out), "3 of 3");
+}
+
+// The font has each character of the words that the app draws.
+function test_words(): test.TestOutcome {
+  let words = screen.page_lines().append("STARTING").append("LISTENING").append("FINISHING");
+  for b in keys.typing(1080, 660) {
+    words = words.append(b.label);
+  }
+  for b in keys.dictation(1080, 660) {
+    words = words.append(b.label);
+  }
+  for w in words {
+    if (!matrix.covers(w)) {
+      return test.fail("the font does not draw \"" + w + "\"");
+    }
+  }
+  let f = draw.offscreen(720, 1280);
+  defer draw.release(f);
+  screen.page(f);
+  let all = look.Rect { x: 0, y: 0, w: 720, h: 1280 };
+  return test.assert_true(count(f, all, look.bg()) < 720 * 1280);
+}
+
+function main(): i32 {
+  let r = test.new("dictate screen");
+  r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
+  r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
+  r = r.it("the font draws each word of the app", test_words);
+  return r.finish();
+}

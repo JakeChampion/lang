@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Drives the keyboard APK on a running Android device or emulator.
+
+Usage: emulator_check.py APK TODO_APK OUT_DIR
+
+It installs the keyboard and the to-do app, which has a text field. It
+starts the activity of the keyboard and requires its page. Then it selects
+the keyboard as the input method and taps the text field of the to-do
+app. It finds the keys by the red label of the microphone key. It taps the
+keys H, I and space, and then the microphone key. The stub recognizer
+gives its words, and the check requires the red dot of a dictation. The
+enter key adds the item, the back key closes the to-do app, and the check
+requires the line of that app in logcat with the text. It fails on a crash
+in logcat. At the end it gives the device its first input method again.
+OUT_DIR gets the frames and logcat.
+"""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
+from emulator import adb, count, crashes, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+
+PACKAGE = "dev.fern.dictate"
+METHOD = PACKAGE + "/.Keys"
+TODO = "dev.fern.todo"
+# The primary color of the to-do app, in its light theme and its dark theme.
+PRIMARY = ((103, 80, 164), (208, 188, 255))
+RED = (215, 25, 33)
+INK = (255, 255, 255)
+# The height of the keys in dp, as app.fern has it.
+HEIGHT_DP = 260
+MIN_PIXELS = 40
+WANT = "hi this is the stub recognizer."
+
+
+def middle(pixels, width, colors, box):
+    """The middle of the pixels in `box`, which is x0, y0, x1 and y1, that
+    have one of `colors`, and how many there are."""
+    x0, y0, x1, y1 = box
+    n = sx = sy = 0
+    for y in range(y0, y1):
+        row = y * width * 4
+        for x in range(x0, x1):
+            at = row + x * 4
+            if (pixels[at], pixels[at + 1], pixels[at + 2]) in colors:
+                n += 1
+                sx += x
+                sy += y
+    if n == 0:
+        return 0, 0, 0
+    return sx // n, sy // n, n
+
+
+def key_at(width, view_top, view_h, row, column):
+    """The middle of the key in the row `row` of four whose middle is at
+    `column` of 20 half columns, as keys.fern puts the keys."""
+    strip = view_h // 5
+    row_h = (view_h - strip) // 4
+    return width * column // 20, view_top + strip + row * row_h + row_h // 2
+
+
+def tap(x, y):
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1)
+
+
+def type_and_dictate(out):
+    adb("shell", "am", "start", "-W", "-n", TODO + "/android.app.NativeActivity")
+    x = y = n = 0
+    deadline = time.time() + 30
+    while time.time() < deadline and n < 100:
+        time.sleep(1)
+        width, height, pixels = screen(out, "todo")
+        x, y, n = middle(pixels, width, PRIMARY, (0, 0, width, height))
+    if n < 100:
+        fail("the Add button of the to-do app is not on the screen")
+        return
+    adb("shell", "input", "tap", str(width // 4), str(y))
+
+    # The label of the microphone key is the only red on the screen.
+    mx = my = n = 0
+    deadline = time.time() + 30
+    while time.time() < deadline and n < MIN_PIXELS:
+        time.sleep(1)
+        width, height, pixels = screen(out, "keys")
+        mx, my, n = middle(pixels, width, (RED,), (0, height // 2, width, height))
+    print(f"keys: {width}x{height}, microphone key at {mx},{my} with {n} pixels", flush=True)
+    if n < MIN_PIXELS:
+        fail("the keys are not on the screen: no red label of the microphone key")
+        return
+
+    density = int(re.findall(r"density: (\d+)", adb("shell", "wm", "density"))[-1])
+    view_h = HEIGHT_DP * density // 160
+    strip = view_h // 5
+    row_h = (view_h - strip) // 4
+    view_top = my - strip - 3 * row_h - row_h // 2
+    dot_box = (0, view_top, strip, view_top + strip)
+    keys_box = (0, view_top + strip, width, min(height, view_top + view_h))
+    tap(*key_at(width, view_top, view_h, 1, 12))  # H
+    tap(*key_at(width, view_top, view_h, 0, 15))  # I
+    tap(*key_at(width, view_top, view_h, 3, 10))  # space
+    screen(out, "typed")
+    adb("shell", "input", "tap", str(mx), str(my))
+
+    # A dictation shows a red dot at the left of the strip.
+    dot = 0
+    deadline = time.time() + 5
+    while time.time() < deadline and dot < MIN_PIXELS:
+        width, height, pixels = screen(out, "listening")
+        _, _, dot = middle(pixels, width, (RED,), dot_box)
+    if dot < MIN_PIXELS:
+        fail("the strip has no red dot after a tap on the microphone key")
+
+    # The keys for text come back when the stub recognizer has its last word.
+    n = 0
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        time.sleep(1)
+        width, height, pixels = screen(out, "done")
+        _, _, dot = middle(pixels, width, (RED,), dot_box)
+        _, _, n = middle(pixels, width, (RED,), keys_box)
+        if dot == 0 and n >= MIN_PIXELS:
+            break
+    else:
+        fail("the dictation did not end")
+
+    adb("shell", "input", "keyevent", "66")
+    time.sleep(1)
+    screen(out, "added")
+    m = None
+    for _ in range(3):
+        adb("shell", "input", "keyevent", "4")
+        m = wait_for(r"todo: closed with (\d+) items, (\d+) left: (.*)", timeout=5)
+        if m:
+            break
+    if not m:
+        fail("the back key did not close the to-do app")
+    elif (m.group(1), m.group(3).strip()) != ("1", WANT):
+        fail(f"the to-do app closed with {m.group(0)!r}, not with {WANT!r}")
+
+
+def main(apk, todo_apk, out):
+    subprocess.run(["mkdir", "-p", out], check=True)
+    adb("install", "-r", apk)
+    adb("install", "-r", todo_apk)
+    adb("logcat", "-c")
+
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+    ink = 0
+    deadline = time.time() + 30
+    while time.time() < deadline and ink < MIN_PIXELS:
+        time.sleep(1)
+        _, _, pixels = screen(out, "page")
+        ink = count(pixels, INK)
+    if ink < MIN_PIXELS:
+        fail("the page of the activity has no text")
+    adb("shell", "input", "keyevent", "4")
+
+    before = adb("shell", "settings", "get", "secure", "default_input_method").strip()
+    # An emulator with a hardware keyboard shows no input method without this.
+    soft = adb("shell", "settings", "get", "secure", "show_ime_with_hard_keyboard").strip()
+    adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+    adb("shell", "ime", "enable", METHOD)
+    adb("shell", "ime", "set", METHOD)
+    try:
+        type_and_dictate(out)
+    finally:
+        if before and before != "null":
+            adb("shell", "ime", "set", before, check=False)
+        adb("shell", "ime", "disable", METHOD, check=False)
+        if soft in ("0", "1"):
+            adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", soft, check=False)
+        else:
+            adb("shell", "settings", "delete", "secure", "show_ime_with_hard_keyboard", check=False)
+
+    log = logcat()
+    with open(f"{out}/logcat.txt", "w") as f:
+        f.write(log)
+    for line in crashes(log):
+        fail("logcat: " + line)
+
+    if failures:
+        print(f"{len(failures)} failures", flush=True)
+    finish(out)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

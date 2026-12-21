@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for the keyboard. Build it with
+#   fern -apk dictate.apk examples/android/dictate/app.fern
+[package]
+name = "dictate"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.dictate"
+label = "Fern Dictate"
+min_sdk = 28

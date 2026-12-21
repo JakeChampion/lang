@@ -1,6 +1,15 @@
 package e2e
 
-import "testing"
+import (
+	"archive/zip"
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
 
 const dictateApp = "examples/android/dictate"
 
@@ -9,4 +18,63 @@ const dictateApp = "examples/android/dictate"
 // cancel discards the provisional text.
 func TestAndroidDictateTranscript(t *testing.T) {
 	runAppSuite(t, dictateApp, "transcript_test.fern")
+}
+
+// board_test.fern checks the states of the keyboard: a key gives text, the
+// microphone key starts a dictation after the text before the cursor
+// arrives, and a hidden keyboard cancels the dictation.
+func TestAndroidDictateBoard(t *testing.T) {
+	runAppSuite(t, dictateApp, "board_test.fern")
+}
+
+// keys_test.fern checks where the keys are, and the stub recognizer.
+func TestAndroidDictateKeys(t *testing.T) {
+	runAppSuite(t, dictateApp, "keys_test.fern")
+}
+
+// screen_test.fern checks the picture of the keys on a frame in memory.
+func TestAndroidDictateScreen(t *testing.T) {
+	runAppSuite(t, dictateApp, "screen_test.fern")
+}
+
+// fern -apk builds the keyboard from its fern.toml. The manifest declares
+// the input method, and the APK asks for no permission.
+func TestAndroidDictateApk(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "dictate.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
+		e2eharness.RepoPath(dictateApp, "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, f := range zr.File {
+		have[f.Name] = true
+	}
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "res/xml/method.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		if !have[name] {
+			t.Errorf("the APK has no %s", name)
+		}
+	}
+	dex := readZipEntry(t, zr, "classes.dex")
+	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board"} {
+		if !bytes.Contains(dex, []byte(class)) {
+			t.Errorf("classes.dex has no class %s", class)
+		}
+	}
+	manifest := readZipEntry(t, zr, "AndroidManifest.xml")
+	if !bytes.Contains(manifest, utf16le("android.permission.BIND_INPUT_METHOD")) {
+		t.Error("the manifest does not declare the input method")
+	}
+	if bytes.Contains(manifest, utf16le("uses-permission")) {
+		t.Error("the manifest asks for a permission")
+	}
 }

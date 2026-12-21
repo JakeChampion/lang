@@ -4,18 +4,49 @@ This is the keyboard of issue #20956: an input method that writes what a
 person says into the text field that has the focus. The recognition runs
 on the phone, and no audio and no text leaves it.
 
-The app is not complete. This directory has its parts as they land:
+The app is not complete. It has the keys and the flow of a dictation, with
+a stub in the place of the recognizer. The stub uses no microphone: it
+gives the words "this is the stub recognizer", one at a time. The app asks
+for no permission.
 
-- `transcript.fern` keeps the text of one dictation. The recognizer gives
-  partial results while the person speaks, and then a final result. The
-  module gives the edits for the editor: a partial result replaces the
-  provisional text, a final result commits one time, and a cancel discards
-  the provisional text. The text before the cursor decides the space and
-  the capital letter of the first word.
+- `app.fern` has the two Java classes of `std/android/ime`: the service
+  `Keys` that Android binds as the input method, and the view `Board` that
+  shows the keys. Its activity shows how to turn the keyboard on.
+- `keys.fern` has the place of each key. `board.fern` has the states of the
+  keyboard: a key gives text, and the microphone key starts a dictation
+  with two keys, CANCEL and STOP. `screen.fern` draws the keys.
+
+A dictation has two modules:
+
+- `recognizer.fern` has the results that a recognizer gives, and the stub.
+- `transcript.fern` keeps the text of one dictation, and gives the edits
+  for the editor. A partial result replaces the provisional text, a final
+  result commits one time, and a cancel discards the provisional text.
+  The text before the cursor decides the space and the capital letter of
+  the first word.
+
+These parts are not there yet:
+
+- The font has capital letters only, so the keys show capital letters.
+- The enter key writes a new line. It does not do the action of the editor.
+- There are no keys for digits and symbols, and a held key does not repeat.
+
+Build the app and install it:
+
+```sh
+fern -apk dictate.apk examples/android/dictate/app.fern
+adb install dictate.apk
+adb shell ime enable dev.fern.dictate/.Keys
+adb shell ime set dev.fern.dictate/.Keys
+```
 
 Run the tests on the computer:
 
 ```sh
-fern -o transcript_test examples/android/dictate/transcript_test.fern
-./transcript_test
+for t in transcript board keys screen; do
+  fern -o "$t" "examples/android/dictate/${t}_test.fern" && "./$t"
+done
 ```
+
+`emulator_check.py` drives the keyboard on an emulator, in the text field
+of `examples/android/todo`. The Android workflow runs it.

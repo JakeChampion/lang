@@ -1,0 +1,83 @@
+// The pictures of the app: the keys of the keyboard, and the page of the
+// activity. It draws on a frame and does no other I/O.
+import "std/android/draw";
+import "../look";
+import "../matrix";
+import "./board";
+import "./keys";
+
+function key(f: draw.Frame, b: keys.Button, m: board.Model): void {
+  let r = b.rect;
+  match (b.key) {
+    keys.Stop => {
+      look.pill(f, r, b.label, look.red(), look.ink());
+      return;
+    },
+    keys.Cancel => {
+      look.outlined(f, r, b.label, look.muted());
+      return;
+    },
+    _ => {}
+  }
+  let fill = look.surface();
+  let text = look.ink();
+  match (b.key) {
+    keys.Shift => {
+      if (m.shift) {
+        fill = look.ink();
+        text = look.bg();
+      }
+    },
+    keys.Mic => {
+      text = look.red();
+    },
+    _ => {}
+  }
+  f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, fill);
+  if (b.label.len() > 0) {
+    look.dots_in(f, r, b.label, look.label_pitch(r), text);
+  }
+}
+
+// The keys of the state `m` on the whole frame. While the microphone can
+// be active, the strip has a red dot and the state in red.
+pub function paint(f: draw.Frame, m: board.Model): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let strip = keys.strip(f.width, f.height);
+  let color = look.muted();
+  if (m.dictating()) {
+    color = look.red();
+    f.disc(strip.h / 2, strip.h / 2, strip.h / 5, color);
+  }
+  let status = m.status();
+  if (status.len() > 0) {
+    look.dots_in(f, strip, status, (strip.h / 14).max(1), color);
+  }
+  for b in m.buttons(f.width, f.height) {
+    key(f, b, m);
+  }
+}
+
+// The lines of the page of the activity.
+pub function page_lines(): string[] {
+  return ["FERN DICTATE", "", "1. OPEN ANDROID SETTINGS", "2. FIND ON-SCREEN KEYBOARD", "3. TURN ON FERN DICTATE", "4. SELECT IT IN A TEXT FIELD"];
+}
+
+// The page of the activity: how to turn the keyboard on.
+pub function page(f: draw.Frame): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let lines = page_lines();
+  let widest = lines[0];
+  for line in lines {
+    if (line.len() > widest.len()) {
+      widest = line;
+    }
+  }
+  let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1));
+  let line_h = matrix.height(pitch) * 2;
+  let top = (f.height - line_h * lines.len()) / 2;
+  for k in 0..lines.len() {
+    let color = if (k == 0) { look.ink() } else { look.muted() };
+    matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
+  }
+}
