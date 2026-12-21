@@ -1,0 +1,17 @@
+# The settings of `fern -apk` for the check of an app with two activities.
+# Build it with
+#   fern -apk activities.apk tests/android/activities/app.fern
+[package]
+name = "activitiestest"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.activitiestest"
+label = "Fern Activities Test"
+
+[[android.activity]]
+name = "dev.fern.activitiestest.Second"
+label = "Second"
+exported = true
+actions = ["dev.fern.activitiestest.SECOND"]
+categories = ["android.intent.category.DEFAULT"]
