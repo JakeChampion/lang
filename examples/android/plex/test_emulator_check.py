@@ -164,6 +164,12 @@ class AdbTests(unittest.TestCase):
         self.assertEqual(calls, [["shell", "true"], ["wait-for-device"], ["shell", "true"],
                                  ["wait-for-device"], ["shell", "true"]])
 
+    def test_a_connection_that_adbd_closed_runs_again(self):
+        calls, fake = self.fake_adb([(1, "adb: error: closed\n"), (0, "")])
+        with fake:
+            self.assertEqual(check.adb("shell", "true"), "out")
+        self.assertEqual(calls, [["shell", "true"], ["wait-for-device"], ["shell", "true"]])
+
     def test_a_command_that_fails_on_the_device_runs_once(self):
         calls, fake = self.fake_adb([(1, "Failure [INSTALL_FAILED_INVALID_APK]\n")])
         with fake, self.assertRaises(subprocess.CalledProcessError) as raised:
