@@ -40,7 +40,9 @@ function sheet(): ui.Sheet {
   return ui.Sheet { title: "Home apps", rows: rows, buttons: [ui.Row { text: "Done", sub: "", check: -1, act: "done" }], field: false, text: "", hint: "", scroll: 0 };
 }
 
-// The result has one digit per check. The last check uses an empty wallpaper layer.
+// The result has one digit per check. The fourth check uses an empty
+// wallpaper layer. The last check draws home for the wallpaper of the system:
+// the scrim stays translucent where no node draws.
 pub function check(): i32 {
   let fs = ui_test.fonts();
   let v = ui_test.home_view();
@@ -86,7 +88,18 @@ pub function check(): i32 {
   }
   draw.release(first_got);
   draw.release(first_want);
-  let dq = painter.detach(dp1);
+  let clear = ui.View { ...v, system_wall: true };
+  let through = ui.nodes(fs, clear);
+  let (clear_got, dp2) = gpu_frame(dp1, [scene.Pass { nodes: through, dy: 0, alpha: 1.0 }], ui.background(clear));
+  let clear_want = draw.offscreen(m.w, m.h);
+  clear_want.store(0, 0, m.w, m.h, ui.scrim());
+  let cache = scene.render(clear_want, fs, face.new_cache(), through);
+  if (testkit.differ(clear_got, clear_want, TOLERANCE) == 0 && clear_got.pixel(2, 2) == ui.scrim()) {
+    n += 10000;
+  }
+  draw.release(clear_got);
+  draw.release(clear_want);
+  let dq = painter.detach(dp2);
   return n;
 }
 

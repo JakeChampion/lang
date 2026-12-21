@@ -91,6 +91,7 @@ class BackNavigationTests(unittest.TestCase):
                             wait_for=device.wait_for, paper_part=device.frame,
                             open_clock=lambda: None, finish=lambda out=None: None,
                             check_filter=lambda out, width, height: None, check_held_intent=lambda out: None,
+                            check_wallpaper=lambda out, width, height: None,
                             fail=device.failures.append), patch.object(check.time, "sleep"):
             check.main("paper.apk", "notify.apk", out)
         return device.failures
@@ -443,6 +444,119 @@ class FilterTests(unittest.TestCase):
         self.assertIsNone(check.free_point(node("all", (0, 0, 320, 640)), 320, 640))
 
 
+
+
+def window_dump(fmt):
+    """The windows of a device with the window of Paper, as the window
+    manager prints them. An empty `fmt` gives attributes with no format."""
+    attr = f" fmt={fmt}" if fmt else ""
+    return ("  Window #3 Window{a1 u0 com.android.systemui.wallpapers.ImageWallpaper}:\n"
+            "    mAttrs={(0,0)(fillxfill) ty=WALLPAPER fmt=RGBX_8888 wanim=0x1030317}\n"
+            "  Window #7 Window{b2 u0 dev.fern.paper/dev.fern.paper.Home}:\n"
+            "    mDisplayId=0 rootTaskId=1 mSession=Session{c3}\n"
+            f"    mAttrs={{(0,0)(fillxfill) sim={{adjust=resize}} ty=BASE_APPLICATION{attr}\n"
+            "      fl=LAYOUT_IN_SCREEN SHOW_WALLPAPER}\n"
+            "    Requested w=320 h=640 mLayoutSeq=58\n"
+            "    mSurface=Surface(name=Home) fmt=ignored\n"
+            "  Window #8 Window{d4 u0 StatusBar}:\n"
+            "    mAttrs={(0,0)(fillx66) ty=STATUS_BAR fmt=TRANSLUCENT}\n"
+            "  mWallpaperTarget=Window{b2 u0 dev.fern.paper/dev.fern.paper.Home}\n")
+
+
+class Wall:
+    """A device for check_wallpaper. `formats` is whether the window takes
+    the pixel format that Paper asks for, `clears` is whether the picture
+    of Paper leaves the home screen, and `picker` is whether the settings
+    have the row of the wallpaper picker. That row is below the last line
+    of the sheet, so it has a node only after a drag in the sheet."""
+
+    def __init__(self, *, taps=True, formats=True, clears=True, picker=True, returns=True):
+        self.scrolled = False
+        self.taps = taps
+        self.formats = formats
+        self.clears = clears
+        self.picker = picker
+        self.returns = returns
+        self.system = False
+        self.screen = "home"
+        self.log = []
+        self.failures = []
+
+    def adb(self, *args, **kwargs):
+        if args[:3] == ("shell", "input", "swipe") and args[3:5] == args[5:7]:
+            self.screen = "settings"
+            self.scrolled = False
+        elif args[:3] == ("shell", "input", "swipe") and self.screen == "settings":
+            self.scrolled = int(args[4]) == 50 and int(args[6]) < 50
+        elif args[:3] == ("shell", "input", "tap") and self.screen == "settings":
+            self.screen = "home"
+            if self.taps and int(args[4]) == 150 and (self.returns or not self.system):
+                self.system = not self.system
+                self.log.append("paper: translucent " + str(self.system).lower())
+        elif args == ("shell", "input", "keyevent", "KEYCODE_BACK"):
+            self.screen = "home"
+        elif args == ("shell", "cat", "/sdcard/paper-ui.xml"):
+            if self.screen != "settings":
+                return node("9:06", (0, 0, 320, 100))
+            rows = node("Temperature: °C", (0, 0, 320, 100))
+            rows += node("Background: " + ("system wallpaper" if self.system else "Paper"), (0, 100, 320, 200))
+            if self.system and self.picker and self.scrolled:
+                rows += node("Choose a wallpaper", (0, 200, 320, 300))
+            return rows
+        return ""
+
+    def shell(self, *args):
+        if args[:1] == ("cat",):
+            return "auto\t1\nsystem_wallpaper\t" + ("1" if self.system else "0") + "\n"
+        if args == ("dumpsys", "window", "windows"):
+            return window_dump("RGBA_8888" if self.system and self.formats else "RGB_565")
+        return ""
+
+    def frame(self, out, name, top_half=False):
+        return 320, 640, 0.0 if self.system and self.clears else 0.106
+
+    def wait_for(self, pattern, timeout=30):
+        return re.search(pattern, "\n".join(self.log))
+
+
+class WallpaperTests(unittest.TestCase):
+    def run_wall(self, wall):
+        clock = iter(range(0, 100000, 1))
+        with tempfile.TemporaryDirectory() as out, patch.multiple(check, adb=wall.adb, shell=wall.shell,
+                            wait_for=wall.wait_for, paper_part=wall.frame,
+                            fail=wall.failures.append), patch.object(check.time, "sleep"), \
+                patch.object(check.time, "monotonic", side_effect=lambda: next(clock)):
+            check.check_wallpaper(out, 320, 640)
+        return wall.failures
+
+    def test_the_wallpaper_of_the_system_shows_and_the_picture_of_paper_comes_back(self):
+        wall = Wall()
+        self.assertEqual(self.run_wall(wall), [])
+        self.assertFalse(wall.system)
+        self.assertEqual(wall.log, ["paper: translucent true", "paper: translucent false"])
+
+    def test_a_tap_that_does_not_change_the_setting_fails(self):
+        self.assertEqual(self.run_wall(Wall(taps=False)), ["a tap on the background row did not select the wallpaper of the system"])
+
+    def test_an_opaque_window_fails(self):
+        self.assertEqual(self.run_wall(Wall(formats=False)), ["the window of Paper has the pixel format RGB_565, which has no alpha"])
+
+    def test_the_picture_of_paper_over_the_wallpaper_fails(self):
+        self.assertEqual(self.run_wall(Wall(clears=False)), ["the home screen has 0.106 of the paper colour over the wallpaper of the system"])
+
+    def test_settings_with_no_picker_row_fail(self):
+        self.assertEqual(self.run_wall(Wall(picker=False)), ["the settings have no row for the wallpaper picker"])
+
+    def test_a_setting_that_does_not_go_back_fails(self):
+        self.assertEqual(self.run_wall(Wall(returns=False)), ["a tap on the background row did not select the picture of Paper"])
+
+    def test_window_format_reads_the_window_of_paper(self):
+        self.assertEqual(check.window_format(window_dump("RGBA_8888")), "RGBA_8888")
+        self.assertEqual(check.window_format(window_dump("RGB_565")), "RGB_565")
+
+    def test_window_format_does_not_read_another_window(self):
+        self.assertIsNone(check.window_format(window_dump("")))
+        self.assertIsNone(check.window_format("  Window #3 Window{a1 u0 ImageWallpaper}:\n    mAttrs={fmt=RGBA_8888}\n"))
 
 
 class HeldIntentTests(unittest.TestCase):

@@ -44,6 +44,12 @@ pub function cream(): i32 {
   return draw.rgb(255, 244, 230);
 }
 
+// The shade over the wallpaper of the system: black at 60%. The ink on it
+// has a contrast of 4.5 to 1 or more on each wallpaper.
+pub function scrim(): i32 {
+  return draw.rgba(0, 0, 0, 153);
+}
+
 // --- metrics
 
 // The window is w by h. `d` is the pixels of one density-independent pixel.
@@ -140,6 +146,17 @@ pub struct View {
   note: string,
   // The layer of the wallpaper at the width of the window.
   wall: draw.Frame,
+  // The home screen shows the wallpaper of the system, not `wall`.
+  system_wall: boolean,
+}
+
+// The colour under the nodes of the screen. The window is translucent while
+// `system_wall` is set, so the scrim lets the wallpaper of the system show.
+pub function background(v: View): i32 {
+  if (v.system_wall && v.layer == HOME) {
+    return scrim();
+  }
+  return v.m.pal.paper;
 }
 
 pub function no_pause(): Pause {
@@ -382,7 +399,10 @@ pub function fav_scroll_limit(m: Metrics, f: face.Fonts, v: View): i32 {
 }
 
 function home_base(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
-  let ns: scene.Node[] = [wallpaper_node(m, v.wall)];
+  let ns: scene.Node[] = [];
+  if (!v.system_wall) {
+    ns = ns.append(wallpaper_node(m, v.wall));
+  }
   let date_px = dp(m, 21.0);
   let dw = face.spaced_width(f, face.BOLD, date_px, -10, v.date);
   ns = ns.append(tap(node((m.w - dw) / 2, date_y(m), dw, face.line(f, face.BOLD, date_px), Label(v.date, date_px, face.BOLD, -10, m.pal.ink)), "calendar"));
@@ -494,6 +514,11 @@ function favourites(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   let area = node(x, top, widest, bottom - top, scene.Blank);
   ns = cat([in_list(area, "fav", top, bottom)], ns);
   // The faded edges of a list that scrolls, as Android's ScrollView draws.
+  // They paint the wallpaper of Paper, so the wallpaper of the system has
+  // none.
+  if (v.system_wall) {
+    return ns;
+  }
   let edge = dp(m, 24.0);
   if (v.fav_scroll > 0) {
     ns = ns.append(fade_node(m, v.wall, x - dp(m, 12.0), top, width + dp(m, 24.0), edge, true));

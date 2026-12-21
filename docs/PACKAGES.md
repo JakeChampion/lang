@@ -84,6 +84,10 @@ These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
+`home = true` makes the app a home screen. Android offers it as the home app. The theme of the app puts the wallpaper of the system behind its window. NativeActivity starts with an opaque window, so the wallpaper stays hidden. `translucent` of `std/android` gives the window a pixel format with an alpha.
+
+The wallpaper then shows through each pixel that the app draws with an alpha below 1. A live wallpaper gets the touches of the home screen from the system. `examples/android/paper` shows the wallpaper in this way.
+
 `dex` gives the DEX files of Java libraries that the app calls, as `-apk-dex` does. `fern -dex OUT FILE...` writes such a file from class files and JAR files. The DEX file of the @jni classes is `classes.dex` in the APK. The files of `dex` come after it, as `classes2.dex`, `classes3.dex` and so on.
 
 ### More than one activity: `[[android.activity]]`

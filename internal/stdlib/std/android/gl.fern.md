@@ -20,7 +20,7 @@ A `Texture` holds the pixels of an offscreen frame of `std/android/draw`. Those 
 
 A frame of the app has these steps:
 
-1. `clear` fills the window with one colour.
+1. `clear` fills the window with one colour. The window holds premultiplied pixels with their alpha. So a colour with an alpha below 1 lets the thing behind the window show, on a window that `translucent` of `std/android` made translucent.
 2. `draw` puts a texture at a position, and `draw_part` puts a part of it on a rectangle. Each one has an alpha and a clip to a band of rows. `draw_part` also has a `Fade`, a ramp of the alpha between two rows. A part on a larger rectangle repeats its nearest texels, so a texture of one pixel fills a rectangle with one colour.
 3. `present` shows the frame. The display shows it at its next vsync. It gives `Lost` when the device lost the context, for example after a GPU reset. The textures are then gone: the app closes the canvas and opens a new one.
 
@@ -927,11 +927,13 @@ pub function (c: Canvas) read(): draw.Frame {
 }
 
 // Fills the window, or the layer between `begin_layer` and `end_layer`,
-// with `color`.
+// with `color`. The window keeps the alpha of `color`, so an alpha of 0
+// leaves it transparent.
 pub function (c: Canvas) clear(color: i32): void {
   gl_scissor(0, 0, c.width, c.height);
   let a = (color >> 24 & 255) as f32 / 255.0;
-  gl_clear_color((color & 255) as f32 / 255.0, (color >> 8 & 255) as f32 / 255.0, (color >> 16 & 255) as f32 / 255.0, a);
+  let part = a / 255.0;
+  gl_clear_color((color & 255) as f32 * part, (color >> 8 & 255) as f32 * part, (color >> 16 & 255) as f32 * part, a);
   gl_clear(GL_COLOR_BUFFER_BIT);
 }
 
