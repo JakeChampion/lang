@@ -1,5 +1,6 @@
 // A live wallpaper with no NativeActivity window: one colour, which changes
-// with the page of the home screen. It is for the check that fern -apk
+// with the page of the home screen. The system gets the main colours of the
+// wallpaper, which follow its dark theme. It is for the check that fern -apk
 // builds a wallpaper of std/android/wallpaper, with a service class and an
 // engine class whose constructor takes the service.
 import "std/android";
@@ -18,7 +19,7 @@ pub function on_service_destroy(env: usize, thiz: usize): void {
   wallpaper.service_destroyed(env, thiz);
 }
 
-@jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine", "void onCreate(android.view.SurfaceHolder)")
+@jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
 pub function on_create(env: usize, thiz: usize, holder: usize): void {
   wallpaper.created(env, thiz, holder);
 }
@@ -51,6 +52,16 @@ pub function on_offsets_changed(env: usize, thiz: usize, x: f32, y: f32, x_step:
 @jni("dev.fern.papertest.Engine", "void onDestroy()")
 pub function on_engine_destroy(env: usize, thiz: usize): void {
   wallpaper.engine_destroyed(env, thiz);
+}
+
+@jni("dev.fern.papertest.Engine", "android.app.WallpaperColors onComputeColors()")
+pub function on_compute_colors(env: usize, thiz: usize): usize {
+  return wallpaper.colors(env, thiz);
+}
+
+@jni("dev.fern.papertest.Engine", "boolean handleMessage(android.os.Message)")
+pub function on_message(env: usize, thiz: usize, msg: usize): u8 {
+  return wallpaper.message(env, thiz, msg);
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
@@ -110,9 +121,19 @@ function frame(s: App): App {
   return App { ...s, canvas: Some(c), on: v.engine.slot };
 }
 
+// The main colours of the wallpaper for the theme of the system.
+function colors(ctx: usize): wallpaper.Colors {
+  let dark = android.night_mode(ctx);
+  let primary = if (dark) { draw.rgb(20, 30, 60) } else { draw.rgb(120, 60, 120) };
+  return wallpaper.Colors { primary: primary, secondary: None, tertiary: None, dark_text: !dark, dark_theme: dark };
+}
+
 function step(own s: App, e: android.Event): App {
   if let Some(ev) = wallpaper.event(e) {
     let next = App { ...s, engines: s.engines.after(ev) };
+    if let wallpaper.Created(en, _) = ev {
+      let sent = wallpaper.set_colors(s.ctx, "dev.fern.papertest.Engine", en, colors(s.ctx));
+    }
     if let wallpaper.SurfaceDestroyed(en, _) = ev {
       return off(next, en.slot);
     }

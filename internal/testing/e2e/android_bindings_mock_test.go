@@ -24,6 +24,7 @@ static int32_t (*on_int)(uintptr_t obj, const char *name, const uintptr_t *args)
 static int32_t (*on_static_int)(const char *cls, const char *name, const uintptr_t *args);
 static int (*on_boolean)(uintptr_t obj, const char *name, const uintptr_t *args);
 static void (*on_void)(uintptr_t obj, const char *name, const uintptr_t *args);
+static int32_t (*on_int_field)(uintptr_t obj, const char *name);
 static float (*on_float_field)(uintptr_t obj, const char *name);
 
 static void fail(const char *what, const char *name) { fprintf(stderr, "JNI mock: %s %s\n", what, name); abort(); }
@@ -80,6 +81,11 @@ static void void_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_t 
   if (!on_void) fail("a void call:", member_name(id));
   on_void(obj, member_name(id), args);
 }
+static int32_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
+  assert(obj);
+  if (!on_int_field) fail("an int field:", member_name(id));
+  return on_int_field(obj, member_name(id));
+}
 static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
   assert(obj);
   if (!on_float_field) fail("a float field:", member_name(id));
@@ -116,7 +122,7 @@ static uintptr_t mock_ctx(void) {
   uintptr_t entries[][2] = {{6, (uintptr_t)find}, {15, (uintptr_t)exception}, {17, (uintptr_t)clear}, {19, (uintptr_t)push},
     {20, (uintptr_t)pop}, {21, (uintptr_t)global}, {22, (uintptr_t)delete_global}, {23, (uintptr_t)delete_local},
     {31, (uintptr_t)class_of}, {33, (uintptr_t)member}, {36, (uintptr_t)object}, {39, (uintptr_t)boolean_call},
-    {51, (uintptr_t)int_call}, {63, (uintptr_t)void_call}, {94, (uintptr_t)member}, {102, (uintptr_t)float_field},
+    {51, (uintptr_t)int_call}, {63, (uintptr_t)void_call}, {94, (uintptr_t)member}, {100, (uintptr_t)int_field}, {102, (uintptr_t)float_field},
     {113, (uintptr_t)member}, {116, (uintptr_t)static_object}, {131, (uintptr_t)static_int}, {144, (uintptr_t)member},
     {163, (uintptr_t)string}, {168, (uintptr_t)utf_length}, {169, (uintptr_t)utf_chars}, {170, (uintptr_t)utf_release},
     {172, (uintptr_t)object_array}, {174, (uintptr_t)set_element}};

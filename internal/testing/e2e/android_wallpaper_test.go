@@ -14,8 +14,9 @@ import (
 // fern -apk builds the wallpaper of tests/android/wallpaper. The manifest
 // declares the service class, and not the engine class, as a wallpaper
 // service. The constructor of the engine class takes the service and gives
-// it to the constructor of WallpaperService.Engine. Each library exports
-// the native methods of the two classes.
+// it to the constructor of WallpaperService.Engine. The engine class is a
+// Handler.Callback, so the app can give its colours to the system. Each
+// library exports the native methods of the two classes.
 func TestApkWallpaper(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "papertest.apk")
@@ -46,7 +47,7 @@ func TestApkWallpaper(t *testing.T) {
 	}
 	classes := readZipEntry(t, zr, "classes.dex")
 	checkDex(t, classes)
-	for _, s := range []string{"Ldev/fern/papertest/Paper;", "Ldev/fern/papertest/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged"} {
+	for _, s := range []string{"Ldev/fern/papertest/Paper;", "Ldev/fern/papertest/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged", "onComputeColors", "Landroid/app/WallpaperColors;", "Landroid/os/Handler$Callback;", "handleMessage"} {
 		if !bytes.Contains(classes, []byte(s)) {
 			t.Errorf("classes.dex has no string %q", s)
 		}
@@ -65,7 +66,8 @@ func TestApkWallpaper(t *testing.T) {
 	want := []string{"ANativeActivity_onCreate", "Java_dev_fern_papertest_Paper_onCreateEngine", "Java_dev_fern_papertest_Paper_onDestroy",
 		"Java_dev_fern_papertest_Engine_onCreate", "Java_dev_fern_papertest_Engine_onSurfaceCreated", "Java_dev_fern_papertest_Engine_onSurfaceChanged",
 		"Java_dev_fern_papertest_Engine_onSurfaceDestroyed", "Java_dev_fern_papertest_Engine_onVisibilityChanged",
-		"Java_dev_fern_papertest_Engine_onOffsetsChanged", "Java_dev_fern_papertest_Engine_onDestroy"}
+		"Java_dev_fern_papertest_Engine_onOffsetsChanged", "Java_dev_fern_papertest_Engine_onDestroy",
+		"Java_dev_fern_papertest_Engine_onComputeColors", "Java_dev_fern_papertest_Engine_handleMessage"}
 	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
 		if err != nil {
@@ -107,6 +109,9 @@ func TestApkWallpaper(t *testing.T) {
 // until the loop took SurfaceDestroyed. Two engines live at one time. An
 // engine that is gone frees its slot and its global reference, and the end
 // of the service lets the loop go and keeps the bit of another service.
+// set_colors makes the WallpaperColors of an engine and sends it to the
+// Handler of the engine. The main thread keeps it, tells Android to read
+// the colours, and gives it to each onComputeColors.
 func TestAndroidWallpaper(t *testing.T) {
 	const src = `import "std/android/wallpaper";
 pub function make(e: usize, service: usize): usize {
@@ -136,6 +141,16 @@ pub function on_engine_destroy(e: usize, engine: usize): void {
 pub function on_service_destroy(e: usize, service: usize): void {
   wallpaper.service_destroyed(e, service);
 }
+pub function paint(ctx: usize, slot: i32, primary: i32, dark_text: i32): i32 {
+  let c = wallpaper.Colors { primary: primary, secondary: Some(-2136294452), tertiary: None, dark_text: dark_text != 0, dark_theme: false };
+  return if (wallpaper.set_colors(ctx, "dev.fern.papertest.Engine", wallpaper.Engine { slot: slot }, c)) { 1 } else { 0 };
+}
+pub function on_message(e: usize, engine: usize, msg: usize): i32 {
+  return wallpaper.message(e, engine, msg) as i32;
+}
+pub function on_colors(e: usize, engine: usize): usize {
+  return wallpaper.colors(e, engine);
+}
 `
 	const android = `
 int fern_windows_held;
@@ -150,14 +165,20 @@ void ANativeWindow_release(void *window) { fern_windows_held--; }
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { SERVICE = 0x100, LOADER = 0x200, ENGINE_CLASS = 0x300, SERVICE_CLASS = 0x400, SURFACE = 0x700, ENGINE = 0x1000 };
+enum { SERVICE = 0x100, LOADER = 0x200, ENGINE_CLASS = 0x300, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, COLORS_CLASS = 0x330, COLOR_CLASS = 0x340,
+       SERVICE_CLASS = 0x400, APPLICATION = 0x500, SURFACE = 0x700, ENGINE = 0x1000, HANDLER = 0x20000, COLOR = 0x30000, PALETTE = 0x40000, MESSAGE = 0x50000 };
 struct note { int32_t slot, flag, width, height; uintptr_t window; float x, y, x_step, y_step; int32_t x_pixels, y_pixels; };
 struct message { int32_t kind; uintptr_t arg; };
 
 static int globals, next = 5000, nnames, nstrings, engines, supers, *windows_held;
 static uintptr_t fern_field, made_with;
 static const char *names[64];
-static struct { uintptr_t id; char text[96]; } strings[256];
+static struct { uintptr_t id; char text[96]; } strings[512];
+static int callbacks, no_colors, handlers, ncolors, palettes, hinted, sends, notified;
+static uintptr_t handler_engine, sent_handler, sent_colors, computed, palette_args[4];
+static uint32_t color_words[4];
+static char ctor_sig[128];
+static uintptr_t (*on_colors)(uintptr_t, uintptr_t);
 static char seen[4096];
 static uintptr_t ctx[40];
 static pthread_mutex_t lock;
@@ -170,7 +191,7 @@ static const char *string_of(uintptr_t id) {
   return 0;
 }
 static uintptr_t text(const char *s) {
-  require(nstrings < 256, "the strings are full");
+  require(nstrings < 512, "the strings are full");
   uintptr_t id = fresh();
   strings[nstrings].id = id;
   strcpy(strings[nstrings++].text, s);
@@ -179,16 +200,30 @@ static uintptr_t text(const char *s) {
 // Set for an engine class that has no constructor from the service.
 static int no_ctor;
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
-  if (no_ctor && !strcmp(name, "<init>")) return 0;
+  if (no_ctor && cls == ENGINE_CLASS && !strcmp(name, "<init>")) return 0;
+  if (!strcmp(name, "<init>")) snprintf(ctor_sig, sizeof ctor_sig, "%s", sig);
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
   require(nnames < 64, "the names are full");
   names[nnames++] = strdup(name);
   return nnames;
 }
 static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
-static uintptr_t find_class(uintptr_t e, const char *name) { return strstr(name, "WallpaperService") ? SERVICE_CLASS : fresh(); }
+static uintptr_t find_class(uintptr_t e, const char *name) {
+  if (!strcmp(name, "android/os/Handler")) return HANDLER_CLASS;
+  if (!strcmp(name, "android/os/Handler$Callback")) return CALLBACK_CLASS;
+  if (!strcmp(name, "android/app/WallpaperColors")) return no_colors ? 0 : COLORS_CLASS;
+  if (!strcmp(name, "android/graphics/Color")) return COLOR_CLASS;
+  return strstr(name, "WallpaperService") ? SERVICE_CLASS : fresh();
+}
+static uintptr_t instance(uintptr_t e, uintptr_t obj, uintptr_t cls) { require(cls == CALLBACK_CLASS, "the engine is a Handler.Callback or not"); return callbacks; }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return obj >= ENGINE && obj < ENGINE + 16 ? ENGINE_CLASS : fresh(); }
 static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) {
+  if (cls == HANDLER_CLASS) { handler_engine = args[1]; return HANDLER + handlers++; }
+  if (cls == COLORS_CLASS) {
+    hinted = strstr(ctor_sig, ";I)V") != 0;
+    for (int k = 0; k < 4; k++) palette_args[k] = args[k];
+    return PALETTE + palettes++;
+  }
   require(cls == ENGINE_CLASS && is(ctor, "<init>"), "the constructor of the engine class");
   made_with = args[0];
   return ENGINE + engines++;
@@ -197,6 +232,12 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   if (is(id, "getClassLoader")) return LOADER;
   if (is(id, "loadClass")) { require(obj == LOADER && !strcmp(string_of(args[0]), "dev.fern.papertest.Engine"), "the engine class by its name"); return ENGINE_CLASS; }
   if (is(id, "getSurface")) return SURFACE + (obj & 15);
+  if (is(id, "obtainMessage")) {
+    require((int)args[0] == 1, "the command of the colours");
+    sent_handler = obj;
+    sent_colors = args[3];
+    return MESSAGE;
+  }
   return fresh();
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
@@ -208,8 +249,23 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
     snprintf(number, sizeof number, "%lu", (unsigned long)value);
     return text(number);
   }
+  if (is(id, "valueOf")) {
+    require(cls == COLOR_CLASS && ncolors < 4, "a Color of a colour word");
+    color_words[ncolors] = (uint32_t)args[0];
+    return COLOR + ncolors++;
+  }
   return fresh();
 }
+// Android reads the colours of an engine in its notifyColorsChanged.
+static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "sendToTarget")) { require(obj == MESSAGE, "the message goes to its Handler"); sends++; return; }
+  require(is(id, "notifyColorsChanged"), "notifyColorsChanged");
+  notified++;
+  computed = on_colors(e, obj);
+}
+static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE, "a field of the message"); return is(id, "what") ? 1 : 0; }
+static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_colors; }
+static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
 static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(is(id, "isPreview"), "isPreview"); return obj == ENGINE + 1; }
 static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of WallpaperService"); supers++; return 0; }
 static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == ENGINE_CLASS, "the field of the engine class"); return fern_field; }
@@ -267,7 +323,10 @@ int main(int argc, char **argv) {
   void (*on_offsets)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_offsets");
   void (*on_engine_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_engine_destroy");
   void (*on_service_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_service_destroy");
-  require(windows_held && make && on_create && on_surface && on_size && on_gone && on_visible && on_offsets && on_engine_destroy && on_service_destroy, "the entries");
+  int32_t (*paint)(uintptr_t, int32_t, int32_t, int32_t) = dlsym(lib, "paint");
+  int32_t (*on_message)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_message");
+  on_colors = dlsym(lib, "on_colors");
+  require(windows_held && make && on_create && on_surface && on_size && on_gone && on_visible && on_offsets && on_engine_destroy && on_service_destroy && paint && on_message && on_colors, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -279,6 +338,12 @@ int main(int argc, char **argv) {
   table[22] = (uintptr_t)delete_global;
   table[23] = (uintptr_t)release;
   table[24] = (uintptr_t)same;
+  table[25] = (uintptr_t)new_local;
+  table[32] = (uintptr_t)instance;
+  table[63] = (uintptr_t)vcall;
+  table[94] = (uintptr_t)member;
+  table[95] = (uintptr_t)object_field;
+  table[100] = (uintptr_t)int_field;
   table[30] = (uintptr_t)new_object;
   table[31] = (uintptr_t)get_class;
   table[33] = (uintptr_t)member;
@@ -296,7 +361,7 @@ int main(int argc, char **argv) {
   table[170] = (uintptr_t)utf_release;
   env = (uintptr_t)table;
   uintptr_t e = (uintptr_t)&env;
-  int *fds = (int *)ctx, *held = (int *)ctx + 60;
+  int *fds = (int *)ctx, *held = (int *)ctx + 58;
   require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
   pthread_t thread;
   require(pthread_create(&thread, 0, loop, 0) == 0, "the thread of the loop");
@@ -368,6 +433,49 @@ int main(int argc, char **argv) {
   for (int k = 0; k < 9; k++) on_engine_destroy(e, many[k]);
   require(globals == base, "each engine is gone");
 
+  // The context of the loop for set_colors: its JNIEnv, the Application
+  // in the place of an activity, and the API level.
+  ctx[4] = e;
+  ctx[21] = APPLICATION;
+  ctx[23] = 31;
+  uintptr_t plain = make(e, SERVICE);
+  require(globals == base + 1 && handlers == 0, "an engine class that is not a Handler.Callback has no Handler");
+  require(paint((uintptr_t)ctx, 0, (int32_t)0xff332211, 1) == 0 && sends == 0 && palettes == 0, "an engine with no Handler takes no colours");
+  require(on_colors(e, plain) == 0, "an engine with no colours gives null");
+  on_engine_destroy(e, plain);
+
+  callbacks = 1;
+  uintptr_t tinted = make(e, SERVICE);
+  require(globals == base + 2 && handlers == 1 && handler_engine == tinted, "an engine has a Handler that gives each message to it");
+  require(on_colors(e, tinted) == 0, "an engine gives null before the app gives its colours");
+  ncolors = 0;
+  require(paint((uintptr_t)ctx, 0, (int32_t)0xff332211, 1) == 1, "set_colors makes the colours and sends them");
+  require(sends == 1 && sent_handler == HANDLER && sent_colors == PALETTE, "the colours go to the Handler of the engine");
+  require(ncolors == 2 && color_words[0] == 0xff112233 && color_words[1] == 0x80ccbbaa, "each pixel word is a colour of android.graphics.Color");
+  require(palette_args[0] == COLOR && palette_args[1] == COLOR + 1 && palette_args[2] == 0 && (int)palette_args[3] == 1 && hinted, "from API level 31 the constructor takes the hints");
+  require(globals == base + 2 && notified == 0, "the loop thread keeps no reference, and tells Android nothing");
+  require(on_message(e, tinted, MESSAGE) == 1 && notified == 1 && computed == PALETTE, "the main thread keeps the colours, and Android reads them in notifyColorsChanged");
+  require(globals == base + 3 && on_colors(e, tinted) == PALETTE, "the engine holds its colours for the next onComputeColors");
+
+  // Below API level 31 the constructor takes no hints. New colours take
+  // the place of the old ones.
+  ctx[23] = 30;
+  ncolors = 0;
+  require(paint((uintptr_t)ctx, 0, (int32_t)0xff000000, 1) == 1 && sent_colors == PALETTE + 1 && !hinted && color_words[0] == 0xff000000, "the constructor with no hints");
+  require(on_message(e, tinted, MESSAGE) == 1 && notified == 2 && computed == PALETTE + 1 && globals == base + 3, "new colours take the place of the old ones");
+
+  // A device below API level 27 has no WallpaperColors. A slot with no
+  // engine takes no colours.
+  no_colors = 1;
+  require(paint((uintptr_t)ctx, 0, 0, 0) == 0 && sends == 2, "no colours with no WallpaperColors class");
+  no_colors = 0;
+  require(paint((uintptr_t)ctx, 1, 0, 0) == 0 && paint((uintptr_t)ctx, 8, 0, 0) == 0 && paint((uintptr_t)ctx, -1, 0, 0) == 0 && sends == 2, "no colours for a slot with no engine");
+
+  on_engine_destroy(e, tinted);
+  require(globals == base, "an engine that is gone holds no Handler and no colours");
+  require(on_message(e, tinted, MESSAGE) == 1 && notified == 2 && on_colors(e, tinted) == 0, "a message for an engine that is gone does nothing");
+  callbacks = 0;
+
   // When the loop is gone, a surface still comes and goes, and the engine
   // holds no window after.
   seen[0] = 0;
@@ -381,5 +489,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_create,on_surface,on_size,on_gone,on_visible,on_offsets,on_engine_destroy,on_service_destroy", check, android)
+	androidMockCheck(t, src, "make,on_create,on_surface,on_size,on_gone,on_visible,on_offsets,on_engine_destroy,on_service_destroy,paint,on_message,on_colors", check, android)
 }
