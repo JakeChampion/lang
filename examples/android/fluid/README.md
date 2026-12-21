@@ -8,6 +8,9 @@ It is the Android app of the web page
 NativeActivity with no Java code of its own. The simulation runs on the GPU,
 in the GLSL shaders of the page, through OpenGL ES 3.
 
+The app is a live wallpaper also. [Live wallpaper](#live-wallpaper) tells
+how to set it.
+
 Build it and put it on a phone:
 
 ```sh
@@ -56,6 +59,55 @@ To leave kid mode, hold the faint ring in the top right corner for 3
 seconds. The ring fills while you hold it. The app then takes its pin off.
 A keyboard leaves with `K`. TalkBack leaves with a double tap on the ring,
 because a person who uses TalkBack cannot hold a button.
+
+## Live wallpaper
+
+The same APK has the wallpaper service `dev.fern.fluid.Paper`. `fern -apk`
+finds the service class in `app.fern`. It writes the permission, the intent
+filter and the XML resource that the wallpaper picker needs. No flag is
+necessary.
+
+To set the wallpaper on a phone:
+
+1. Install the APK.
+2. Hold a finger on an empty part of the home screen.
+3. Select "Wallpaper & style", and then the list of the live wallpapers.
+4. Select "Fluid", and then "Set wallpaper".
+
+This command opens the preview of the picker directly:
+
+```sh
+adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER \
+  --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT \
+  dev.fern.fluid/dev.fern.fluid.Paper
+```
+
+| Case | What the wallpaper does |
+|---|---|
+| A finger on an empty part of the home screen | The finger pushes dye through the fluid, as in the app |
+| No touch | Each 2.5 seconds, the wallpaper adds one soft splat, so it always shows dye |
+| The pages of the home screen | The fluid is 12% wider than the screen. The first page shows its left part, and the last page shows its right part |
+| No engine that a person can see | The wallpaper draws no frame, and the loop of the app sleeps. A window that covers the home screen does this, and a screen that is off |
+| A display of 60 or 90 Hz | One frame for each refresh |
+| A display of 120 Hz | One frame for each second refresh |
+| The battery saver | 20 frames in a second, and the loop sleeps between two frames. Each texture has half the resolution on each side. The pressure takes 10 iterations. The fluid has no bloom and no sun rays, and it moves more slowly, with one step for each frame |
+| The dark theme | A black background, with the bloom and the sun rays |
+| The light theme | A light background, with no bloom and no sun rays |
+| The colours of the system | The wallpaper gives the system the hue of its dye and the colour of its background. The hue goes around one time in 8 minutes. The system gets new colours when the hue goes to the next of 6 parts, and when the theme changes |
+| The preview of the picker | The preview and the home screen each have an engine. One fluid shows on the two surfaces |
+| An engine that loses its surface | The fluid stays, and it shows again on the new surface |
+
+The wallpaper reads the theme and the battery saver when an engine becomes
+visible, and then each 2 seconds while it draws. Android gives no event for
+them to a service with no activity.
+
+The app and the wallpaper are in one process with one loop, and they draw
+with one OpenGL ES context. Each has its own fluid. The wallpaper ignores
+the settings of the Intent, the dialog and "Remove animations".
+
+These parts of issue #20884 are not in the app yet: the Quick Settings tile
+that changes the palette, and a settings activity for the picker. The frame
+time and the battery use on a phone are not measured yet.
 
 ## Animations of the system
 
@@ -202,6 +254,10 @@ number outside its range takes the nearest limit. `dithering_resolution`
 takes the nearest power of two. The app writes a value that it cannot read
 to its log, and ignores it.
 
+The app reads the settings one time, from the Intent of the first activity
+of its process. While the wallpaper runs, the process lives, and a new
+activity does not read them again.
+
 | Setting | Default | Range |
 |---|---|---|
 | `sim_resolution` | 128 | 16 to 512 |
@@ -264,10 +320,14 @@ to its log, and ignores it.
 | `overlay.fern` | The places and the pictures of the controls |
 | `screen.fern` | The frame: the fluid and the controls over it |
 | `device.fern` | The JNI calls: the animation setting, the pin, the gallery. The priority of the loop |
+| `paper.fern` | The rules of the wallpaper: the events of the engines, the place of the fluid on a surface, the frames, the touches and the colours |
+| `wall.fern` | The wallpaper on the phone: a canvas for each engine, one fluid, and the frames on each engine that a person can see |
 
 `std/android/gl` makes the OpenGL ES context and draws the controls.
 `sim.fern` draws the fluid with its own OpenGL ES calls on that context, and
-`resume` of the canvas follows them.
+`resume` of the canvas follows them. `std/android/wallpaper` gives the
+events of the engines to the loop. Each engine has a canvas of `beside` on
+the context of the app, and `show_on` of `sim.fern` draws the fluid on it.
 
 ## Tests
 
@@ -286,6 +346,9 @@ These tests run on the host:
   of what the app measured.
 - `TestAndroidFluidOverlay` runs `overlay_test.fern` on the host: the
   places of the controls and what TalkBack reads.
+- `TestAndroidFluidPaper` runs `paper_test.fern` on the host: the rules of
+  the wallpaper for the events of its engines, the pages of the home screen,
+  the battery saver, the touches and the colours.
 
 These tests run with Mesa's OpenGL ES on the host:
 
@@ -293,16 +356,25 @@ These tests run with Mesa's OpenGL ES on the host:
   controls over it.
 - `TestAndroidFluidGPUWork` runs `work_check.fern`: the work of the GPU in
   a second of the app and of the page.
+- `TestAndroidFluidPaperGPU` runs `paper_gpu_test.fern`: one fluid on two
+  canvases of one context, for each page of the home screen. It also checks
+  a touch, a surface that went away and came back, and the battery saver.
 
 These tests use the APK:
 
-- `TestAndroidFluidApk` builds the APK and checks its entries.
+- `TestAndroidFluidApk` builds the APK and checks its entries, the
+  wallpaper service in its manifest, and the native methods that the
+  library of each ABI exports.
 - `emulator_check.py` drives the APK on an emulator in the Android lane of
   CI. It swipes with one finger and with two fingers, and prints the
   details that the app wrote to its log.
+- `wallpaper_check.py` sets the wallpaper on that emulator with the
+  wallpaper picker and UI Automator. It requires a fluid that moves on the
+  preview and on the home screen, and two engines at one time.
+  `test_wallpaper_check.py` checks its parts that need no device.
 
-With `FLUID_PNG` set to a directory, `overlay_test.fern` and `gpu_test.fern`
-write their pictures there as PNG files.
+With `FLUID_PNG` set to a directory, `overlay_test.fern`, `gpu_test.fern`
+and `paper_gpu_test.fern` write their pictures there as PNG files.
 
 ## Credits
 

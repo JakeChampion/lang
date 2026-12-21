@@ -3,12 +3,18 @@
 // own. fluid.fern holds its behaviour, sim.fern runs the simulation on the
 // GPU, and overlay.fern draws the controls. This file gives them the window,
 // the GPU context and the system calls of the phone.
+//
+// The app is a live wallpaper also. Android binds the service
+// dev.fern.fluid.Paper, and each engine of it sends its events to the loop
+// of this file. paper.fern holds the rules of the wallpaper, and wall.fern
+// draws its fluid on the surface of each engine.
 import "std/android";
 import "std/android/launch";
 import "std/android/access";
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/text";
+import "std/android/wallpaper";
 import "std/f64";
 import "std/i64";
 import "std/log";
@@ -23,6 +29,7 @@ import "./report";
 import "./screen";
 import "./sim";
 import "./trail";
+import "./wall";
 import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
@@ -32,11 +39,75 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
+@jni("dev.fern.fluid.Paper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
+pub function on_create_engine(env: usize, thiz: usize): usize {
+  return wallpaper.engine(env, thiz, wall.ENGINE, app_main_entry());
+}
+
+@jni("dev.fern.fluid.Paper", "void onDestroy()")
+pub function on_service_destroy(env: usize, thiz: usize): void {
+  wallpaper.service_destroyed(env, thiz);
+}
+
+@jni("dev.fern.fluid.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
+pub function on_engine_create(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.created(env, thiz, holder);
+  wallpaper.touchable(env, thiz, true);
+}
+
+@jni("dev.fern.fluid.Engine", "void onTouchEvent(android.view.MotionEvent)")
+pub function on_engine_touch(env: usize, thiz: usize, motion: usize): void {
+  wallpaper.touched(env, thiz, motion);
+}
+
+@jni("dev.fern.fluid.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
+pub function on_surface_created(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.surface_created(env, thiz, holder);
+}
+
+@jni("dev.fern.fluid.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
+pub function on_surface_changed(env: usize, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
+  wallpaper.surface_changed(env, thiz, holder, format, width, height);
+}
+
+@jni("dev.fern.fluid.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
+pub function on_surface_destroyed(env: usize, thiz: usize, holder: usize): void {
+  wallpaper.surface_destroyed(env, thiz, holder);
+}
+
+@jni("dev.fern.fluid.Engine", "void onVisibilityChanged(boolean)")
+pub function on_visibility_changed(env: usize, thiz: usize, visible: u8): void {
+  wallpaper.visibility(env, thiz, visible);
+}
+
+@jni("dev.fern.fluid.Engine", "void onOffsetsChanged(float, float, float, float, int, int)")
+pub function on_offsets_changed(env: usize, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): void {
+  wallpaper.offsets(env, thiz, wallpaper.Offsets { x: x, y: y, x_step: x_step, y_step: y_step, x_pixels: x_pixels, y_pixels: y_pixels });
+}
+
+@jni("dev.fern.fluid.Engine", "void onDestroy()")
+pub function on_engine_destroy(env: usize, thiz: usize): void {
+  wallpaper.engine_destroyed(env, thiz);
+}
+
+@jni("dev.fern.fluid.Engine", "android.app.WallpaperColors onComputeColors()")
+pub function on_compute_colors(env: usize, thiz: usize): usize {
+  return wallpaper.colors(env, thiz);
+}
+
+@jni("dev.fern.fluid.Engine", "boolean handleMessage(android.os.Message)")
+pub function on_engine_message(env: usize, thiz: usize, msg: usize): u8 {
+  return wallpaper.message(env, thiz, msg);
+}
+
 // `unfit` tells that the GPU cannot run the simulation. `spoken` names the
 // items that the accessibility service has. `touches` has the touch events
 // since the last line of the log. `work` is the work of the GPU when the
 // second that runs started, and `priority` tells that the loop has the
-// priority of a thread that draws.
+// priority of a thread that draws. `canvas` is on the window of the
+// activity, or on no window. `walls` has the engines of the wallpaper, whose
+// canvases draw with the context of `canvas`. `asked` tells that the app
+// read the settings of the Intent of an activity.
 struct App {
   ctx: usize,
   model: fluid.Model,
@@ -52,16 +123,18 @@ struct App {
   touches: report.Touch,
   work: i64,
   priority: boolean,
+  walls: wall.Walls,
+  asked: boolean,
 }
 
 function now_ms(): i64 {
   return clock.monotonic_nanos() / 1000000i64;
 }
 
-// The values of the simulation, with each setting that the Intent of the
-// activity has as a string extra.
-function settings(ctx: usize): config.Config {
-  let cfg = config.defaults();
+// The values `base` of the simulation, with each setting that the Intent of
+// the activity has as a string extra.
+function settings(ctx: usize, base: config.Config): config.Config {
+  let cfg = base;
   for key in config.keys() {
     let raw = android.intent_extra(ctx, key);
     if (raw.len() > 0) {
@@ -93,7 +166,7 @@ function app_main(ctx: usize): usize {
   log.info("fluid: still " + still.to_string());
   let first = App {
     ctx: ctx,
-    model: fluid.new(settings(ctx), still, rand.rng_seed_from_os(), clock.monotonic_nanos()),
+    model: fluid.new(settings(ctx, config.defaults()), still, rand.rng_seed_from_os(), clock.monotonic_nanos()),
     fs: system_fonts(ctx),
     window: 0 as usize,
     canvas: None,
@@ -106,8 +179,10 @@ function app_main(ctx: usize): usize {
     touches: report.no_touch(),
     work: 0i64,
     priority: priority,
+    walls: wall.new(rand.rng_seed_from_os()),
+    asked: !android.detached(ctx),
   };
-  let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => rest(s));
   closed(last);
   log.info("fluid: destroyed");
   return 0 as usize;
@@ -115,6 +190,7 @@ function app_main(ctx: usize): usize {
 
 // Frees what the app has on the GPU.
 function closed(s: App): void {
+  wall.close(s.walls);
   if let Some(f) = s.fluid {
     sim.close(f);
   }
@@ -142,13 +218,72 @@ function report(a: fluid.Model, b: fluid.Model): void {
 }
 
 function step(own s: App, e: android.Event): App {
+  if let Some(ev) = wallpaper.event(e) {
+    let on = with_context(s);
+    return paced(recovered(App { ...on, walls: wall.on_event(on.ctx, on.walls, on.canvas, ev, clock.monotonic_nanos()) }));
+  }
   let before = s.model;
-  let out = effects(on_event(s, e));
+  let out = effects(on_event(papered(s, e), e));
   report(before, out.model);
   if (out.window != 0 as usize && out.model.animating(now_ms())) {
     android.request_frame(out.ctx);
   }
-  return out;
+  return paced(out);
+}
+
+// The time in milliseconds that the loop waits for an event before a Tick:
+// the time to the next frame of a wallpaper that draws at a low rate, or -1
+// for no Tick.
+function rest(s: App): i32 {
+  let wait = s.walls.wait_ms(clock.monotonic_nanos());
+  if (wait > 0) {
+    return wait;
+  }
+  return -1;
+}
+
+// Asks for the next vsync when the wallpaper draws a frame at it.
+function paced(own s: App): App {
+  if (s.walls.wait_ms(clock.monotonic_nanos()) == 0) {
+    android.request_frame(s.ctx);
+  }
+  return s;
+}
+
+// The app with a context of the GPU, when the device gives one. The
+// wallpaper needs it while the activity has no window.
+function with_context(own s: App): App {
+  if (s.canvas.is_some()) {
+    return s;
+  }
+  return App { ...s, canvas: gl.open_context() };
+}
+
+// The app with a new context of the GPU, when the wallpaper lost the one
+// before it.
+function recovered(own s: App): App {
+  if (s.walls.lost) {
+    return lost(s);
+  }
+  return s;
+}
+
+// The app after the frame of the wallpaper for a vsync or a tick.
+function papered(own s: App, e: android.Event): App {
+  if (!s.walls.paper.animating()) {
+    return s;
+  }
+  match (e) {
+    android.Vsync(ns) => {
+      return recovered(App { ...s, walls: wall.frame(s.ctx, s.walls, s.canvas, ns) });
+    },
+    android.Tick => {
+      return recovered(App { ...s, walls: wall.frame(s.ctx, s.walls, s.canvas, clock.monotonic_nanos()) });
+    },
+    _ => {
+      return s;
+    }
+  }
 }
 
 function on_event(own s: App, e: android.Event): App {
@@ -158,7 +293,7 @@ function on_event(own s: App, e: android.Event): App {
       // runs at its fastest rate, while the window shows.
       android.unbatched_touch(s.ctx, true);
       android.prefer_fast_display(s.ctx);
-      return on_window(s, w);
+      return on_window(configured(s), w);
     },
     android.WindowResized(w) => {
       return on_window(s, w);
@@ -219,6 +354,16 @@ function on_event(own s: App, e: android.Event): App {
       return s;
     }
   }
+}
+
+// The app with the settings of the Intent of its first activity, when the
+// wallpaper started the loop with no activity.
+function configured(own s: App): App {
+  if (s.asked || android.detached(s.ctx)) {
+    return s;
+  }
+  let cfg = settings(s.ctx, s.model.cfg);
+  return App { ...s, asked: true, model: fluid.Model { ...s.model, cfg: cfg } };
 }
 
 // The touches with one more event, which has the pointers `pointers`.
@@ -375,6 +520,10 @@ function frame(own s: App, ns: i64, started_ns: i64): App {
   let Some(c) = out.canvas else {
     return plain(out);
   };
+  // A canvas of the wallpaper can have the draws of the context.
+  if (c.make_current() == gl.ContextLost) {
+    return lost(out);
+  }
   if let Some(f) = out.fluid {
     f.show(m.cfg, fr.effects);
     c.resume();
@@ -424,14 +573,25 @@ function reported(own s: App, second: pace.Second): App {
 }
 
 // The app with a new context of the GPU, after the device lost the one
-// before it. The fluid and the pictures went with that context.
+// before it. The fluids and the pictures went with that context.
 function lost(own s: App): App {
   log.warn("fluid: the GPU context is lost");
+  let walls = wall.released(s.walls);
+  let window = s.window;
   if let Some(c) = s.canvas {
     gl.close(c);
   }
-  let window = android.Window { ptr: s.window };
-  return on_window(App { ...s, canvas: None, fluid: None, art: screen.no_art(), pace: pace.Pace { ...s.pace, sent: [] }, work: 0i64 }, window);
+  let bare = App { ...s, canvas: None, fluid: None, art: screen.no_art(), pace: pace.Pace { ...s.pace, sent: [] }, work: 0i64, walls: walls };
+  if (window == 0 as usize) {
+    return rewalled(with_context(bare));
+  }
+  return rewalled(on_window(bare, android.Window { ptr: window }));
+}
+
+// The app with a canvas on the window of each engine of the wallpaper
+// again.
+function rewalled(own s: App): App {
+  return App { ...s, walls: wall.restored(s.walls, s.canvas) };
 }
 
 // Shows the text of a device with no OpenGL ES, on the pixels of the window.

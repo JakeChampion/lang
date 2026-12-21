@@ -56,7 +56,10 @@ name: Android
 # of the picker in the app when the back key closes the picker.
 # examples/android/fluid is a fluid simulation in OpenGL ES shaders: its
 # check puts dye on the screen with a swipe, pauses the fluid from the
-# dialog, and saves a picture to the gallery.
+# dialog, and saves a picture to the gallery. The app is a live wallpaper
+# also: wallpaper_check.py sets it with the wallpaper picker and UI
+# Automator, and requires a fluid that moves on the preview and on the home
+# screen, with two engines at one time.
 # examples/android/tune is a music player: its check plays a tune that the
 # app made, and reads the time of the track when the back key closes the app.
 # examples/android/paper is a home screen: its check makes it the home app,
@@ -117,6 +120,8 @@ jobs:
         run: python3 -B -m unittest discover -s examples/android/paper -p 'test_*.py'
       - name: Check the Files emulator helpers
         run: python3 -B -m unittest discover -s examples/android/files -p 'test_*.py'
+      - name: Check the Fluid wallpaper assertions
+        run: python3 -B -m unittest discover -s examples/android/fluid -p 'test_*.py'
       - name: Check the Tune provider assertions
         run: python3 -B -m unittest discover -s examples/android/tune -p 'test_*.py'
       - name: Check the assertions of the remote desktop client check
@@ -395,6 +400,7 @@ jobs:
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
             python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed

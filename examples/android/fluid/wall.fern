@@ -1,0 +1,278 @@
+// The fluid on the surfaces of the engines of a live wallpaper. paper.fern
+// holds the rules. This file does on the phone what they want: it puts a
+// canvas of std/android/gl on the window of each engine, runs one fluid for
+// all of them, and draws that fluid on each engine that a person can see.
+import "std/android";
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/wallpaper";
+import "std/clock";
+import "std/log";
+import "std/rand";
+import "./paper";
+import "./sim";
+
+// The @jni class of the engines, which app.fern declares.
+pub const ENGINE: string = "dev.fern.fluid.Engine";
+
+// The log has one line about the frames after this time of frames.
+const REPORT_NS: i64 = 5000000000i64;
+
+// The canvas on the window of the engine of the slot `slot`.
+struct Surface { slot: i32, canvas: gl.Canvas }
+
+// `shape` is the shape that the fluid has. `unfit` tells that the GPU
+// cannot run the simulation, and `lost` tells that the device lost the
+// context of the GPU in the last frame. `frames` is the count of the frames
+// since `since_ns`, and `longest_ns` is the longest time that one of them
+// took.
+pub struct Walls {
+  paper: paper.Paper,
+  surfaces: Surface[],
+  fluid: Option[sim.Fluid],
+  shape: paper.Shape,
+  unfit: boolean,
+  lost: boolean,
+  frames: i32,
+  longest_ns: i64,
+  since_ns: i64,
+}
+
+pub function new(seed: i64): Walls {
+  return Walls { paper: paper.new(seed), surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false, frames: 0, longest_ns: 0i64, since_ns: 0i64 };
+}
+
+// The time in milliseconds that the loop waits for the next frame of the
+// wallpaper, as `wait_ms` of paper.fern gives it.
+pub function (w: Walls) wait_ms(ns: i64): i32 {
+  return w.paper.wait_ms(ns);
+}
+
+// The wallpaper after the app read the theme and the battery saver, when
+// the rules ask for them.
+function synced(ctx: usize, p: paper.Paper, ns: i64): paper.Paper {
+  if (!p.asks_system(ns)) {
+    return p;
+  }
+  let dark = android.night_mode(ctx);
+  let saver = android.battery_saver(ctx);
+  if (p.stale || dark != p.dark || saver != p.saver) {
+    log.info("fluid: paper dark " + dark.to_string() + " saver " + saver.to_string());
+  }
+  return p.with_system(dark, saver, ns);
+}
+
+// The walls with no canvas on the window of the engine `en`.
+function detached(w: Walls, en: wallpaper.Engine): Walls {
+  let rest: Surface[] = [];
+  for s in w.surfaces {
+    if (s.slot == en.slot) {
+      let off = s.canvas.detach();
+    } else {
+      rest = rest.append(s);
+    }
+  }
+  return Walls { ...w, surfaces: rest };
+}
+
+// The walls with a canvas of the context of `root` on the window `window`
+// of the engine `en`, in place of the canvas that the engine had.
+function attached(w: Walls, root: Option[gl.Canvas], en: wallpaper.Engine, window: android.Window): Walls {
+  let rest = detached(w, en);
+  let Some(r) = root else {
+    return rest;
+  };
+  let c = r.beside().attach(window);
+  if (!c.attached()) {
+    log.warn("fluid: paper surface " + en.slot.to_string() + " takes no canvas");
+    return rest;
+  }
+  log.info("fluid: paper surface " + en.slot.to_string() + " " + c.width.to_string() + "x" + c.height.to_string());
+  return Walls { ...rest, surfaces: rest.surfaces.append(Surface { slot: en.slot, canvas: c }) };
+}
+
+// Does on the phone what the rules want.
+function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
+  let wants = w.paper.wants;
+  let out = w;
+  for want in wants {
+    match (want) {
+      paper.Attach(en, window) => {
+        out = attached(out, root, en, window);
+      },
+      paper.Detach(en) => {
+        out = detached(out, en);
+      },
+      paper.Colors(en) => {
+        let sent = wallpaper.set_colors(ctx, ENGINE, en, out.paper.colors());
+        log.info("fluid: paper colors " + en.slot.to_string() + " " + sent.to_string());
+      }
+    }
+  }
+  return Walls { ...out, paper: out.paper.done() };
+}
+
+function event_line(ev: wallpaper.Event): string {
+  let slot = wallpaper.engine_of(ev).slot.to_string();
+  return match (ev) {
+    wallpaper.Created(_, preview) => "created " + slot + " preview " + preview.to_string(),
+    wallpaper.SurfaceChanged(_, _, width, height) => "size " + slot + " " + width.to_string() + "x" + height.to_string(),
+    wallpaper.SurfaceDestroyed(_, _) => "surface gone " + slot,
+    wallpaper.Visible(_, on) => "visible " + slot + " " + on.to_string(),
+    wallpaper.Destroyed(_) => "destroyed " + slot,
+    wallpaper.Touched(_, action, _, pointers) => if (action == 0) { "touch " + slot + " " + pointers.len().to_string() } else { "" },
+    _ => "",
+  };
+}
+
+// The walls after the event `ev` of an engine at `ns`. `root` is a canvas
+// of the context that each canvas of an engine draws with, or None for a
+// device with no OpenGL ES.
+pub function on_event(ctx: usize, w: Walls, root: Option[gl.Canvas], ev: wallpaper.Event, ns: i64): Walls {
+  let line = event_line(ev);
+  if (line.len() > 0) {
+    log.info("fluid: paper " + line);
+  }
+  let p = synced(ctx, w.paper.after(ev, ns), ns);
+  return effects(ctx, Walls { ...w, paper: p }, root);
+}
+
+// The walls with a fluid of the shape that the rules give.
+function shaped(ctx: usize, w: Walls): Walls {
+  let Some(s) = w.paper.shape() else {
+    return w;
+  };
+  if (w.unfit || w.fluid.is_some() && s.same(w.shape)) {
+    return w;
+  }
+  let cfg = w.paper.config();
+  // The count of the pixels across one dp.
+  let ratio = android.density(ctx) as f64 / 160.0;
+  if let Some(f) = w.fluid {
+    return Walls { ...w, fluid: Some(f.with_keywords(cfg).resized(cfg, s.width, s.height, ratio)), shape: s };
+  }
+  let f = sim.open(cfg, s.width, s.height, ratio, rand.rng_seed_from_os());
+  log.info("fluid: paper gpu " + f.is_some().to_string());
+  return Walls { ...w, fluid: f, unfit: f.is_none(), shape: s };
+}
+
+function canvas_of(w: Walls, slot: i32): Option[gl.Canvas] {
+  for s in w.surfaces {
+    if (s.slot == slot) {
+      return Some(s.canvas);
+    }
+  }
+  return None;
+}
+
+// Shows one frame of the fluid on each engine that the rules show, or
+// black for a GPU that cannot run the simulation. It is false when the
+// device lost the context.
+function shown(w: Walls, effects: boolean): boolean {
+  let cfg = w.paper.config();
+  let first = effects;
+  for v in w.paper.shown() {
+    let Some(c) = canvas_of(w, v.engine.slot) else {
+      continue;
+    };
+    let aimed = c.make_current();
+    if (aimed == gl.ContextLost) {
+      return false;
+    }
+    if (aimed != gl.OnSurface) {
+      continue;
+    }
+    if let Some(f) = w.fluid {
+      let at = paper.place(v);
+      f.show_on(cfg, sim.part(at.x, at.y, at.width, at.height), first);
+      first = false;
+    } else {
+      c.resume();
+      c.clear(draw.rgb(0, 0, 0));
+    }
+    if (c.present() == gl.Lost) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The walls with one more frame that took `took_ns`, and a line in the log
+// for each REPORT_NS of frames.
+function counted(w: Walls, ns: i64, took_ns: i64): Walls {
+  let frames = w.frames + 1;
+  let longest = if (took_ns > w.longest_ns) { took_ns } else { w.longest_ns };
+  if (w.since_ns == 0i64) {
+    log.info("fluid: paper first frame on " + w.paper.shown().len().to_string() + " engines");
+    return Walls { ...w, frames: 0, longest_ns: 0i64, since_ns: ns };
+  }
+  if (ns - w.since_ns < REPORT_NS) {
+    return Walls { ...w, frames: frames, longest_ns: longest };
+  }
+  log.info("fluid: paper drew " + frames.to_string() + " frames, longest " + (longest / 1000000i64).to_string() + " ms, on " + w.paper.shown().len().to_string() + " engines");
+  return Walls { ...w, frames: 0, longest_ns: 0i64, since_ns: ns };
+}
+
+// The walls after the vsync or the tick at `ns`. When a frame is due, the
+// fluid takes its splats and its steps, and each engine that a person can
+// see shows it. `root` is as for `on_event`.
+pub function frame(ctx: usize, w: Walls, root: Option[gl.Canvas], ns: i64): Walls {
+  let started = clock.monotonic_nanos();
+  let (p, fr) = synced(ctx, w.paper, ns).frame(ns);
+  let out = effects(ctx, Walls { ...w, paper: p }, root);
+  if (!fr.draw) {
+    return out;
+  }
+  let fitted = shaped(ctx, out);
+  let cfg = fitted.paper.config();
+  let fl = fitted.fluid;
+  if let Some(f) = fl {
+    let next = f;
+    for sp in fr.splats {
+      next = next.splat(cfg, sp.x, sp.y, sp.dx, sp.dy, sp.color);
+    }
+    for i in 0..fr.steps {
+      next = next.step(cfg, fr.step);
+    }
+    fl = Some(next);
+  }
+  let moved = Walls { ...fitted, fluid: fl };
+  if (!shown(moved, true)) {
+    return Walls { ...moved, lost: true };
+  }
+  return counted(moved, ns, clock.monotonic_nanos() - started);
+}
+
+// The walls with no canvas and no fluid, after the device lost the context
+// of the GPU. The fluid went with that context.
+pub function released(w: Walls): Walls {
+  for s in w.surfaces {
+    let off = s.canvas.detach();
+  }
+  return Walls { ...w, surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false };
+}
+
+// The walls with a canvas of the context of `root` on the window of each
+// engine that has one, after `released`.
+pub function restored(w: Walls, root: Option[gl.Canvas]): Walls {
+  let out = w;
+  for v in w.paper.engines.views {
+    if let Some(window) = v.window {
+      if (v.width > 0 && v.height > 0) {
+        out = attached(out, root, v.engine, window);
+      }
+    }
+  }
+  return out;
+}
+
+// Frees what the wallpaper has on the GPU, before the app closes the
+// context.
+pub function close(w: Walls): void {
+  if let Some(f) = w.fluid {
+    sim.close(f);
+  }
+  for s in w.surfaces {
+    let off = s.canvas.detach();
+  }
+}
