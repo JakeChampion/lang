@@ -13,7 +13,7 @@ function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
   for y in r.y..r.y + r.h {
     for x in r.x..r.x + r.w {
       if (f.pixel(x, y) == color) {
-        n = n + 1;
+        n += 1;
       }
     }
   }
@@ -25,7 +25,7 @@ function score(flags: boolean[]): string {
   let n = 0;
   for f in flags {
     if (f) {
-      n = n + 1;
+      n += 1;
     }
   }
   return n.to_string() + " of " + flags.len().to_string();

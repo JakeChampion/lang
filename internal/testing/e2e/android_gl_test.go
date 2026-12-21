@@ -73,7 +73,8 @@ func loadCheck(t *testing.T, src, want string, env []string) {
 // the pixels that OpenGL ES 2 drew. The texture stays when the canvas moves
 // to a new surface. Glyphs draw from two pages of an atlas. An external
 // texture draws in the rectangle that fit gives, with bars beside it. The
-// canvas draws again after OpenGL ES calls of the app and resume.
+// canvas draws again after OpenGL ES calls of the app and resume. A clear
+// keeps the alpha of its colour, with the colour premultiplied.
 func TestAndroidGLCanvas(t *testing.T) {
 	runGLCheck(t, "tests/android/gl/check.fern", "1111111111")
 }
@@ -135,9 +136,10 @@ func TestAndroidGLFrameTimes(t *testing.T) {
 }
 
 // The GPU painter of Paper draws home, the app list sliding in over home,
-// a dialog, and home with an empty wallpaper layer as the CPU draws them.
+// a dialog, home with an empty wallpaper layer, and home on the translucent
+// scrim for the wallpaper of the system, as the CPU draws them.
 func TestAndroidPaperGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/paper/gpu_test.fern", "1111")
+	runGLCheck(t, "examples/android/paper/gpu_test.fern", "11111")
 }
 
 // The painter of std/android/ui draws a page of elements, the page with

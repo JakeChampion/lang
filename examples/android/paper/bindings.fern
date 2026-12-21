@@ -426,6 +426,8 @@ pub const INTENT_ACTION_DELETE: string = "android.intent.action.DELETE";
 
 pub const INTENT_ACTION_MAIN: string = "android.intent.action.MAIN";
 
+pub const INTENT_ACTION_SET_WALLPAPER: string = "android.intent.action.SET_WALLPAPER";
+
 pub const INTENT_ACTION_VIEW: string = "android.intent.action.VIEW";
 
 pub const INTENT_ACTION_WEB_SEARCH: string = "android.intent.action.WEB_SEARCH";

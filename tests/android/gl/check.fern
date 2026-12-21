@@ -29,6 +29,19 @@ function near(a: i32, b: i32): boolean {
   return true;
 }
 
+// True when a clear keeps the alpha of its colour, with the colour
+// premultiplied: white at half alpha, and then no colour.
+function clears(c: gl.Canvas): boolean {
+  c.clear(draw.rgba(255, 255, 255, 128));
+  let half = c.read();
+  c.clear(0);
+  let none = c.read();
+  let ok = near(half.pixel(1, 1), draw.rgba(128, 128, 128, 128)) && none.pixel(1, 1) == 0;
+  draw.release(half);
+  draw.release(none);
+  return ok;
+}
+
 // Each check is a digit of the result: the clear colour, a premultiplied
 // texture over it, a stretched part, the alpha ramp, the row clip, the
 // layer at half alpha, the texture drawn again on a new surface after the
@@ -77,6 +90,9 @@ pub function check(): i32 {
     n += 100000;
   }
   draw.release(f);
+  if (n % 10 == 1 && !clears(c)) {
+    n -= 1;
+  }
   let off = c.detach();
   let k = off.attach_offscreen(16, 8);
   k.clear(bg);

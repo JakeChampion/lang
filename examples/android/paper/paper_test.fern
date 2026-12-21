@@ -85,11 +85,18 @@ function test_moved(): test.TestOutcome {
 
 function test_settings_round_trip(): test.TestOutcome {
   let s = paper.with_name(paper.defaults(), "a/b", "My\tMail");
-  s = paper.Settings { ...s, favourites: ["a/b", "c/d"], hidden: ["e/f"], mindful: ["c/d"], music: "x.music", units: "c", auto_open: false, search_hidden: false, filter_on: true, allowed: ["com.phone"], allowed_set: true, asked_location: true };
+  s = paper.Settings { ...s, favourites: ["a/b", "c/d"], hidden: ["e/f"], mindful: ["c/d"], music: "x.music", units: "c", auto_open: false, search_hidden: false, filter_on: true, allowed: ["com.phone"], allowed_set: true, asked_location: true, system_wallpaper: true };
   s = paper.with_block(s, "c/d", 5000i64, 1000i64);
   let text = paper.format_settings(s);
   let saved = paper.parse_settings(text);
-  return test.assert_eq(!saved.search_hidden && paper.format_settings(saved) == text, true);
+  return test.assert_eq(!saved.search_hidden && saved.system_wallpaper && paper.format_settings(saved) == text, true);
+}
+
+// A settings file from before the key keeps the wallpaper of Paper.
+function test_system_wallpaper_default(): test.TestOutcome {
+  let old = paper.parse_settings("music\tx.music\nauto\t1\n");
+  let on = paper.parse_settings("system_wallpaper\t1\n");
+  return test.assert_eq(paper.defaults().system_wallpaper.to_string() + " " + old.system_wallpaper.to_string() + " " + on.system_wallpaper.to_string(), "false false true");
 }
 
 function test_blocks(): test.TestOutcome {
@@ -163,6 +170,7 @@ function main(): i32 {
   r = r.it("an empty name restores the app's name", test_rename_back);
   r = r.it("move a home app", test_moved);
   r = r.it("settings file round trip", test_settings_round_trip);
+  r = r.it("the wallpaper of Paper is the default background", test_system_wallpaper_default);
   r = r.it("blocks end", test_blocks);
   r = r.it("notification filter rules", test_holds);
   r = r.it("held notifications round trip", test_held_round_trip);

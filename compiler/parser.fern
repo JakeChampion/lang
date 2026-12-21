@@ -9488,7 +9488,9 @@ pub function builtin_function_names(): string[] {
     "proc_wait_any",
     "proc_wait_any_nohang",
     "proc_exec_as",
+    "proc_new_session",
     "pipe",
+    "pty_open",
     "chdir", "signal_mask", "signal_disposition",
     "chroot", "setuid", "setgid", "setgroups",
     "process_alive",
@@ -9657,12 +9659,7 @@ pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
     wsf = wsf.append(bare_field("cols", "i64"));
     structs = structs.append(ast.StructDecl { name: "WinSize", fields: wsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
-  if (!name_declared(structs, "Pipe")) {
-    let pf: ast.StructFieldDecl[] = [];
-    pf = pf.append(bare_field("r", "Reader"));
-    pf = pf.append(bare_field("w", "Writer"));
-    structs = structs.append(ast.StructDecl { name: "Pipe", fields: pf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
+  structs = add_builtin_pipes(structs);
   if (!name_declared(structs, "ProcessResult")) {
     let prf: ast.StructFieldDecl[] = [];
     prf = prf.append(bare_field("stdout", "string"));
@@ -9702,6 +9699,24 @@ pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
     hsf = hsf.append(bare_field("trailers", "HeaderMap"));
     hsf = hsf.append(bare_field("background", "Option[() => void]"));
     structs = structs.append(ast.StructDecl { name: "HttpResponse", fields: hsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  return structs;
+}
+
+// The results of `pipe` and of `pty_open`.
+function add_builtin_pipes(structs: ast.StructDecl[]): ast.StructDecl[] {
+  if (!name_declared(structs, "Pipe")) {
+    let pf: ast.StructFieldDecl[] = [];
+    pf = pf.append(bare_field("r", "Reader"));
+    pf = pf.append(bare_field("w", "Writer"));
+    structs = structs.append(ast.StructDecl { name: "Pipe", fields: pf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "Pty")) {
+    let tf: ast.StructFieldDecl[] = [];
+    tf = tf.append(bare_field("r", "Reader"));
+    tf = tf.append(bare_field("w", "Writer"));
+    tf = tf.append(bare_field("slave", "Reader"));
+    structs = structs.append(ast.StructDecl { name: "Pty", fields: tf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
   return structs;
 }
@@ -13949,7 +13964,7 @@ pub function is_reserved_struct_name(name: string): boolean {
   let reserved: string[] = [
     "BodySource", "ByteStream", "Cell", "ChunkProducer", "Dir", "DirEntry", "DirEntryBytes", "FileStat",
     "FsStat", "HeaderMap", "HttpRequest", "HttpResponse", "Map",
-    "MountEntry", "Pipe", "ProcessResult",
+    "MountEntry", "Pipe", "ProcessResult", "Pty",
     "Reader", "Socket", "WinSize", "Writer",
   ];
   return util.index_of_str(reserved, name) >= 0;

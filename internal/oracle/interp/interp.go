@@ -1701,6 +1701,8 @@ func New() *Interp {
 	i.Builtins["proc_exec"] = &Builtin{Fn: builtinProcExec}
 	i.Builtins["proc_exec_as"] = &Builtin{Fn: builtinProcExecAs}
 	i.Builtins["pipe"] = &Builtin{Fn: builtinPipe}
+	i.Builtins["pty_open"] = &Builtin{Fn: builtinPtyOpen}
+	i.Builtins["proc_new_session"] = &Builtin{Fn: builtinProcNewSession}
 	i.Builtins["process_alive"] = &Builtin{Fn: builtinProcessAlive}
 	i.Builtins["signal_send"] = &Builtin{Fn: builtinSignalSend}
 	i.Builtins["set_process_group"] = &Builtin{Fn: builtinSetProcessGroup}
@@ -3480,6 +3482,18 @@ func builtinProcWaitpidNohang(_ *Interp, args []Value) (Value, error) {
 	return Number(-10), nil
 }
 
+// builtinProcNewSession gives -ENOSYS: the interpreter has no fork, and a
+// new session would take the interpreter itself from its terminal.
+func builtinProcNewSession(_ *Interp, args []Value) (Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("proc_new_session: expected 1 arg, got %d", len(args))
+	}
+	if _, ok := args[0].(Number); !ok {
+		return nil, fmt.Errorf("proc_new_session: expected number arg, got %T", args[0])
+	}
+	return Number(-38), nil
+}
+
 func builtinProcWaitpidStatus(_ *Interp, args []Value) (Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("proc_waitpid_status: expected 1 arg, got %d", len(args))
@@ -5094,6 +5108,39 @@ func builtinPipe(i *Interp, args []Value) (Value, error) {
 	return resultOk(&Struct{
 		TypeName: "Pipe",
 		Fields:   map[string]Value{"r": end("Reader", rf), "w": end("Writer", wf)},
+	}), nil
+}
+
+// builtinPtyOpen opens a pseudo-terminal. The two ends of the master are two
+// descriptors of one open file, so each end closes alone.
+func builtinPtyOpen(i *Interp, args []Value) (Value, error) {
+	if len(args) != 0 {
+		return nil, fmt.Errorf("pty_open: expected 0 args, got %d", len(args))
+	}
+	master, slave, err := tty.OpenPTY()
+	if err != nil {
+		return resultErr(classifyIoError("/dev/ptmx", err)), nil
+	}
+	wfd, err := syscall.Dup(int(master.Fd()))
+	if err != nil {
+		master.Close()
+		slave.Close()
+		return resultErr(classifyIoError("/dev/ptmx", err)), nil
+	}
+	syscall.CloseOnExec(wfd)
+	end := func(name string, f *os.File) Value {
+		id := i.nextFd
+		i.nextFd++
+		i.openFiles[id] = f
+		return &Struct{TypeName: name, Fields: map[string]Value{"fd": Number(id)}}
+	}
+	return resultOk(&Struct{
+		TypeName: "Pty",
+		Fields: map[string]Value{
+			"r":     end("Reader", master),
+			"w":     end("Writer", os.NewFile(uintptr(wfd), "/dev/ptmx")),
+			"slave": end("Reader", slave),
+		},
 	}), nil
 }
 

@@ -8396,8 +8396,8 @@ function emit_arm64_quarantine_data(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
-function emit_proc_wait_runtime(s: asmcore.EmitState): asmcore.EmitState {
-  for name in ir.proc_wait_names() {
+function emit_proc_leaf_runtime(s: asmcore.EmitState): asmcore.EmitState {
+  for name in ir.proc_leaf_names() {
     if (s.has_need(name)) {
       s = emit_runtime("__fern_" + name, s);
     }
@@ -8620,7 +8620,7 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: boolean): asmcore
     "udp_sendto_bytes", "udp_sendto_bytes_u8", "udp_sendmmsg", "udp_sendmmsg_u8", "udp_recvmmsg", "udp_recvmmsg_u8",
     "eprint", "tcp_listen_with", "tcp_socket_ctl", "udp_bind", "udp_bind_with", "udp_connect", "udp_sendto", "udp_recvfrom", "tcp_connect_with", "unix_listen", "unix_connect", "vsock_connect", "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv_u8", "ring_send_zc_u8", "tcp_recv_into", "tcp_ktls_u8", "udp_multicast_u8", "udp_bind_shared_u8", "tcp_sendfile",
     "tcp_listen_with_u8", "udp_bind_u8", "udp_bind_with_u8", "udp_connect_u8", "udp_sendto_u8", "udp_recvfrom_u8", "tcp_connect_with_u8", "tcp_addr_into_u8",
-    "isatty", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe",
+    "isatty", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "pty_open",
     "rlimit_nofile", "signal_ignore", "signal_default", "signal_catch", "signal_mask",
     "signal_disposition", "access",
     "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
@@ -13199,9 +13199,7 @@ function emit_rt_collections_and_proc_part_5(s: asmcore.EmitState, darwin: boole
     if (s.has_need("set_extproc")) {
       fs_roots = fs_roots + " " + "__fern_set_extproc";
     }
-    if (s.has_need("pipe")) {
-      fs_roots = fs_roots + " " + (if (tgt == "arm64-darwin") { "__fern_pipe_from" } else { "__fern_pipe" });
-    }
+    fs_roots += asmcore.runtime_pipe_roots(s, darwin);
     fs_roots += asmcore.runtime_dir_roots(s);
     if (s.has_need("chown_at")) {
       fs_roots = fs_roots + " " + "__fern_chown_at";
@@ -13355,7 +13353,7 @@ function emit_rt_collections_and_proc_part_7(s: asmcore.EmitState, darwin: boole
   if (s.has_need("poll")) {
     s = emit_runtime("__fern_poll", s);
   }
-  s = emit_proc_wait_runtime(s);
+  s = emit_proc_leaf_runtime(s);
   if (s.has_need("worker_region")) {
     s = emit_runtime("__fern_worker_region", s);
   }
@@ -15083,7 +15081,7 @@ function needs_fs_runtime(s: asmcore.EmitState): boolean {
     "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec",
     "remove_file", "create_dir_all", "create_dir", "remove_dir",
     "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at", "truncate",
-    "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "set_file_times", "writer_set_times", "read_link", "read_link_bytes", "map_file",
+    "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "pty_open", "set_file_times", "writer_set_times", "read_link", "read_link_bytes", "map_file",
     "getcwd", "chdir", "chroot", "setuid", "setgid", "setgroups", "umask", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache", "sync",
     "temp_dir", "stat", "lstat", "statfs", "mounts", "sysctl", "access", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes",
     "remove_dir_all", "open_file", "open_with", "writer_write", "write_some", "splice_forever",

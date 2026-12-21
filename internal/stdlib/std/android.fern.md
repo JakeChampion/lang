@@ -190,6 +190,9 @@ function c_activity_finish(activity: usize): void;
 @import("libandroid.so", "ANativeActivity_setWindowFlags")
 function c_activity_window_flags(activity: usize, add: i32, remove: i32): void;
 
+@import("libandroid.so", "ANativeActivity_setWindowFormat")
+function c_activity_window_format(activity: usize, format: i32): void;
+
 @import("libandroid.so", "AAssetManager_open")
 function c_asset_open(manager: usize, name: usize, mode: i32): usize;
 
@@ -418,7 +421,7 @@ function message_event(kind: i32, arg: usize): Event {
 
 The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the motion event of the `Touch` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
 
-Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window.
+Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window. `translucent` needs no request of this kind: NativeActivity sets the format of its window on the UI thread for a call from each thread.
 
 `NativeActivity` and `Callbacks` have the fields of `ANativeActivity` and `ANativeActivityCallbacks` in `android/native_activity.h`, in their order. `@derive(ffi.CLayout)` gives each field its C offset.
 
@@ -2109,6 +2112,31 @@ pub function keep_screen_on(ctx: usize, on: boolean): void {
       c_activity_window_flags(activity, 128, 0);
     } else {
       c_activity_window_flags(activity, 0, 128);
+    }
+  }
+}
+
+// WINDOW_FORMAT_RGBA_8888, a window format with an alpha.
+const FORMAT_TRANSLUCENT: i32 = 1;
+
+// WINDOW_FORMAT_RGB_565, the window format that NativeActivity starts with.
+const FORMAT_OPAQUE: i32 = 4;
+
+// Makes the window translucent, or opaque again. The thing behind a
+// translucent window shows through each pixel that the app draws with an
+// alpha below 1. In an app with `home` set, that thing is the wallpaper of
+// the system. Android makes a new surface for the window, so the
+// WindowDestroyed and WindowCreated events follow.
+pub function translucent(ctx: usize, on: boolean): void {
+  if (detached(ctx)) {
+    return;
+  }
+  unsafe {
+    let activity: usize = Context.c_load_activity(ctx);
+    if (on) {
+      c_activity_window_format(activity, FORMAT_TRANSLUCENT);
+    } else {
+      c_activity_window_format(activity, FORMAT_OPAQUE);
     }
   }
 }
