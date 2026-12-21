@@ -1634,15 +1634,70 @@ pub function jni_methods(m: parser.Module): (JniMethod[], string) {
         let none: JniMethod[] = [];
         return (none, bad);
       }
-      if (util.has_str(symbols, jm.symbol)) {
-        let none: JniMethod[] = [];
-        return (none, "@jni " + b.func_name + ": " + jm.class + "." + jm.name + " is bound twice, and JNI overloads are not supported");
-      }
       symbols = symbols.append(jm.symbol);
       out = out.append(jm);
     }
   }
-  return jni_unify_heads(out);
+  let (named, twice) = jni_overload_symbols(out, symbols);
+  if (twice.len() > 0) {
+    let none: JniMethod[] = [];
+    return (none, twice);
+  }
+  return jni_unify_heads(named);
+}
+
+// The JNI form of the argument signature of `jm`, which follows the two
+// underscores in the long symbol of an overloaded native method.
+function jni_mangle_signature(jm: JniMethod): string {
+  let out = "";
+  for t in jm.types {
+    for c in dex.descriptor(t).bytes() {
+      if (c == b'/') {
+        out += "_";
+      } else if (c == b'_') {
+        out += "_1";
+      } else if (c == b';') {
+        out += "_2";
+      } else if (c == b'[') {
+        out += "_3";
+      } else if (c == b'$') {
+        out += "_00024";
+      } else {
+        unsafe {
+          out += string_from_bytes_unchecked([c]);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The methods with the long symbol on each method that shares its class
+// and its name with another, or a refusal: two methods with the same
+// parameter types. `short` has the short symbol of each method. The VM
+// looks for the short symbol first, so no method of an overloaded name
+// keeps it.
+function jni_overload_symbols(methods: JniMethod[], short: string[]): (JniMethod[], string) {
+  let out: JniMethod[] = [];
+  let seen: string[] = [];
+  for k in 0..methods.len() {
+    let jm = methods[k];
+    let shared = false;
+    for j in 0..short.len() {
+      if (j != k && short[j] == short[k]) {
+        shared = true;
+      }
+    }
+    if (shared) {
+      jm = JniMethod { ...jm, symbol: jm.symbol + "__" + jni_mangle_signature(jm) };
+    }
+    if (util.has_str(seen, jm.symbol)) {
+      return (out, "@jni " + jm.func.name + ": " + jm.class + "." + jm.name + " is bound twice with the same parameter types");
+    }
+    seen = seen.append(jm.symbol);
+    out = out.append(jm);
+  }
+  return (out, "");
 }
 
 // The call of the Fern function of `jm`, with each Java argument extended.
@@ -1701,7 +1756,7 @@ function jni_java_method(jm: JniMethod): string {
     if (k > 0) {
       args += ", ";
     }
-    args = args + jm.types[k] + " " + jm.params[k];
+    args = args + jm.types[k].replace("$", ".") + " " + jm.params[k];
   }
   let st = "";
   if (has_head(jm)) {
@@ -1710,7 +1765,7 @@ function jni_java_method(jm: JniMethod): string {
   if (jm.is_static) {
     st += "static ";
   }
-  return "    " + st + "native " + jm.result + " " + jm.name + "(" + args + ");\n";
+  return "    " + st + "native " + jm.result.replace("$", ".") + " " + jm.name + "(" + args + ");\n";
 }
 
 // The header and the static block of `class`. A class with a head, such as
