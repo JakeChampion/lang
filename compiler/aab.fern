@@ -99,7 +99,7 @@ pub function files(app: apk.App, libs: apk.Lib[]): apk.Entry[] {
     out = out.append(entry(BASE + "assets/" + a.name, a.data));
   }
   for l in libs {
-    out = out.append(entry(BASE + "lib/" + l.abi + "/lib" + app.lib + ".so", l.image));
+    out = out.append(entry(BASE + "lib/" + l.abi + "/lib" + l.name + ".so", l.image));
   }
   return out;
 }
