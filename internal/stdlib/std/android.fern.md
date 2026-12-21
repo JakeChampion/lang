@@ -22,7 +22,7 @@ An app can have more than one activity: each `[[android.activity]]` table of its
 
 Another activity comes in front in three cases: Android makes a new activity of the app, an activity that is not in front gets its Start or its Resume, or the activity in front gets its Destroy while the loop has another activity. In the last case the newest of the other activities comes in front, and `step` gets no Destroy event. Each time, the loop first gives `WindowDestroyed` for the window that the old activity has. It also lets the input queue of that activity go. Then `step` gets `Posted(FRONT, 0)`, and `activity_name` gives the Java class of the activity that is now in front. An activity can come back in front with the window that it had. Then `WindowCreated` for that window comes after the `FRONT` event. The first activity of a loop gives no `FRONT` event. An activity that takes over a loop with no activity gives one. A loop keeps 8 activities that are not in front, and it finishes an activity that comes after them.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, or the Quick Settings tile of `std/android/tile`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, or the input method of `std/android/ime`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -252,7 +252,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35 and 59 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35 and 59 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. The kinds from 60 to 67 belong to `std/android/ime`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -925,6 +925,8 @@ pub(package) const HOLDER_WALLPAPER: i32 = 2;
 
 pub(package) const HOLDER_TILE: i32 = 4;
 
+pub(package) const HOLDER_IME: i32 = 8;
+
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds
 // while no activity runs. The loop holds the Application of the service. A
@@ -1459,6 +1461,81 @@ pub struct TouchSample { ns: i64, x: f32, y: f32 }
 // Android collected since the event before it, and then the place of the
 // event.
 pub struct TouchPointer { id: i32, tool: i32, samples: TouchSample[] }
+
+// A pointer of a touch that a Java class got, with its one place.
+@derive(ffi.CLayout)
+struct Point { id: i32, tool: i32, x: f32, y: f32, ns: i64 }
+
+// The address of a new block with one Point for each of `pointers`, or 0
+// for none. `free_points` frees it.
+pub(package) function points_of(pointers: TouchPointer[]): usize {
+  if (pointers.len() == 0) {
+    return 0 as usize;
+  }
+  unsafe {
+    let size = Point.c_size();
+    let at: usize = __alloc(size as i32 * pointers.len());
+    for k in 0..pointers.len() {
+      let p = pointers[k];
+      let place = if (p.samples.len() > 0) { p.samples[p.samples.len() - 1] } else { TouchSample { ns: 0i64, x: 0.0 as f32, y: 0.0 as f32 } };
+      Point { id: p.id, tool: p.tool, x: place.x, y: place.y, ns: place.ns }.c_store(at + k as usize * size);
+    }
+    return at;
+  }
+}
+
+// The pointers of the `n` Points at `at`.
+pub(package) function pointers_of(at: usize, n: i32): TouchPointer[] {
+  let out: TouchPointer[] = [];
+  unsafe {
+    for k in 0..n {
+      let p = Point.c_load(at + k as usize * Point.c_size());
+      out = out.append(TouchPointer { id: p.id, tool: p.tool, samples: [TouchSample { ns: p.ns, x: p.x, y: p.y }] });
+    }
+  }
+  return out;
+}
+
+// Frees the block of `n` Points at `at`, or does nothing for 0.
+pub(package) function free_points(at: usize, n: i32): void {
+  if (at != 0 as usize) {
+    unsafe {
+      __free(at, Point.c_size() as i32 * n);
+    }
+  }
+}
+
+// The touch of the android.view.MotionEvent `motion`: its action, the
+// index of the pointer of an action 5 or 6, and the pointers. Each pointer
+// has one place, with the time of the event on the monotonic clock. It is
+// None when the event has no pointer or a call throws.
+pub(package) function motion_touch(e: usize, motion: usize): Option[(i32, i32, TouchPointer[])] {
+  let class: usize = jni.get_object_class(e, motion);
+  let none: usize = jni.jvalue_alloc(0);
+  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionMasked", "()I"), none);
+  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionIndex", "()I"), none);
+  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getPointerCount", "()I"), none);
+  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class, "getEventTime", "()J"), none);
+  jni.free_buffer(none);
+  let id_of = jni.get_method_id(e, class, "getPointerId", "(I)I");
+  let tool_of = jni.get_method_id(e, class, "getToolType", "(I)I");
+  let x_of = jni.get_method_id(e, class, "getX", "(I)F");
+  let y_of = jni.get_method_id(e, class, "getY", "(I)F");
+  let pointers: TouchPointer[] = [];
+  if (jni.check(e).is_ok()) {
+    for k in 0..count {
+      let which: usize = jni.jvalues([k as usize]);
+      let sample = TouchSample { ns: ms as i64 * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
+      pointers = pointers.append(TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
+      jni.free_buffer(which);
+    }
+  }
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err() || pointers.len() == 0) {
+    return None;
+  }
+  return Some((action, index, pointers));
+}
 
 // The pointers of the `Touch` event of the step that runs now. It is empty
 // outside the step of a `Touch` event. Call it on the loop thread.
