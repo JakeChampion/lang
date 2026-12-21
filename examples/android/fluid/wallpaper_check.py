@@ -2,10 +2,13 @@
 """Drives the live wallpaper of the Fluid APK on a running Android device
 or emulator.
 
-Usage: wallpaper_check.py APK OUT_DIR
+Usage: wallpaper_check.py APK OUT_DIR [OTHER_APK]
 
-It installs the APK, which fern -apk wrote, and opens the preview of the
-wallpaper picker with the intent
+It installs the APK, which fern -apk wrote. It starts the settings activity
+of the wallpaper, changes one setting with a tap, and requires that a new
+process of the app reads that setting from its file.
+
+Then it opens the preview of the wallpaper picker with the intent
 android.service.wallpaper.CHANGE_LIVE_WALLPAPER. It requires the engine of
 the preview in the log of the app, and a fluid on its surface. It sets the
 wallpaper with the buttons of the picker, which UI Automator finds. On the
@@ -13,8 +16,21 @@ home screen it then requires the engine of the home screen, frames of a
 fluid that moves, a touch, the colours for the system, the dark theme and
 the battery saver of the system in the app, no frame while a window covers
 the wallpaper, and a second engine for a preview while the first one
-lives. It fails on a crash in logcat. OUT_DIR gets the frames, the trees of
-UI Automator and logcat.
+lives.
+
+Then it adds the Quick Settings tile of the app with cmd statusbar, and
+clicks it. It requires the next palette in the log of the app, new colours
+for the system, and dye of the palette on the home screen. It starts the
+settings activity again, in the loop that the wallpaper holds, and changes
+the palette there.
+
+OTHER_APK is the APK of tests/android/wallpaper, a second live wallpaper.
+With it, the check sets that wallpaper in place of the one of the app.
+Android then destroys the service of the app, and the check requires that
+the loop of the app ends after the onDestroy of the service.
+
+It fails on a crash in logcat. OUT_DIR gets the frames, the trees of UI
+Automator and logcat.
 
 At its end the check removes the app, so the device has its first wallpaper
 again.
@@ -32,6 +48,14 @@ from emulator import adb, crashes, fail, finish, logcat, screen, wait_for  # noq
 
 PACKAGE = "dev.fern.fluid"
 SERVICE = PACKAGE + "/" + PACKAGE + ".Paper"
+SETTINGS = PACKAGE + "/" + PACKAGE + ".Settings"
+TILE = PACKAGE + "/" + PACKAGE + ".Palette"
+# The package and the service of tests/android/wallpaper.
+OTHER_PACKAGE = "dev.fern.papertest"
+OTHER_SERVICE = OTHER_PACKAGE + "/" + OTHER_PACKAGE + ".Paper"
+# The palettes of the app, in the order that a click on the tile goes
+# through them.
+PALETTES = ["cycle", "ember", "forest", "ocean", "violet"]
 TREE = "/sdcard/fluid-wallpaper-ui.xml"
 
 # The buttons of the wallpaper picker that set a wallpaper, from the one
@@ -67,10 +91,64 @@ def wait_more(pattern, before, timeout=30):
     return False
 
 
-def is_set():
-    """The system has the service of the app as its wallpaper."""
+def is_set(service=SERVICE):
+    """The system has the service `service` as its wallpaper."""
     state = adb("shell", "dumpsys", "wallpaper", check=False)
-    return re.search(r"[wW]allpaperComponent=ComponentInfo\{" + re.escape(SERVICE) + r"\}", state) is not None
+    return re.search(r"[wW]allpaperComponent=ComponentInfo\{" + re.escape(service) + r"\}", state) is not None
+
+
+def row_place(log, word):
+    """The middle of the row `word` of the settings screen, from the last
+    line that the app wrote about it in `log`, or None."""
+    found = re.findall(r"fluid: settings row " + re.escape(word) + r" (\d+),(\d+)", log)
+    if not found:
+        return None
+    return int(found[-1][0]), int(found[-1][1])
+
+
+def last_prefs(log):
+    """The palette, the drift and the thrift that the last loop of the app
+    read at its start, from `log`, or None."""
+    found = re.findall(r"fluid: prefs palette (\w+) drift (true|false) thrift (true|false)", log)
+    if not found:
+        return None
+    return found[-1][0], found[-1][1] == "true", found[-1][2] == "true"
+
+
+def palette_now(log):
+    """The palette of the app at the end of `log`: the one of the last
+    change, else the one that the last loop read at its start, else the
+    default."""
+    at = -1
+    word = PALETTES[0]
+    for m in re.finditer(r"fluid: (?:prefs palette|palette) (\w+)", log):
+        if m.start() > at:
+            at = m.start()
+            word = m.group(1)
+    return word
+
+
+def next_palette(word):
+    """The palette that a click on the tile selects after `word`."""
+    return PALETTES[(PALETTES.index(word) + 1) % len(PALETTES)]
+
+
+def ended_after(log, first, second):
+    """True when `log` has a match of `second` after its last match of
+    `first`."""
+    at = [m.end() for m in re.finditer(first, log)]
+    return bool(at) and re.search(second, log[at[-1]:]) is not None
+
+
+def warmth(pixels, step=4):
+    """The mean of the red channel less the blue channel of `pixels`, when
+    one pixel in each `step` is read."""
+    total = 0
+    n = 0
+    for at in range(0, len(pixels) - 3, 4 * step):
+        total += pixels[at] - pixels[at + 2]
+        n += 1
+    return total / n if n else 0.0
 
 
 def buttons(xml):
@@ -114,28 +192,195 @@ def choose(found):
     return None
 
 
-def confirm(out):
-    """Taps the buttons of the picker until the system has the wallpaper of
-    the app. False when it does not get it in 8 taps."""
+def confirm(out, service=SERVICE, name="picker"):
+    """Taps the buttons of the picker until the system has the wallpaper
+    `service`. False when it does not get it in 8 taps. The trees go to
+    OUT with the name `name`."""
     for step in range(8):
         deadline = time.time() + 5
         while time.time() < deadline:
-            if is_set():
+            if is_set(service):
                 return True
             time.sleep(0.5)
-        found = buttons(dump(out, f"picker-{step}"))
+        found = buttons(dump(out, f"{name}-{step}"))
         target = choose(found)
         if not target:
             print("picker: no button among " + ", ".join(sorted({name for name, _, _ in found})), flush=True)
             continue
         print(f"picker: tap {target[0]!r} at {target[1]},{target[2]}", flush=True)
         adb("shell", "input", "tap", str(target[1]), str(target[2]))
-    return is_set()
+    return is_set(service)
 
 
-def open_preview():
+def open_preview(service=SERVICE):
     adb("shell", "am", "start", "-W", "-a", "android.service.wallpaper.CHANGE_LIVE_WALLPAPER",
-        "--ecn", "android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT", SERVICE, check=False)
+        "--ecn", "android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT", service, check=False)
+
+
+def open_settings(out, name):
+    """Starts the settings activity, and waits for its window and for the
+    places of its rows. OUT gets its tree and its frame with the name
+    `name`. False when the app wrote no line about the window."""
+    windows = len(lines(r"fluid: settings window \d+x\d+"))
+    adb("shell", "am", "start", "-W", "-n", SETTINGS, check=False)
+    if not wait_more(r"fluid: settings window \d+x\d+", windows, 30):
+        fail(f"{name}: the settings activity gave no window to the loop of the app")
+        dump(out, name + "-no-window")
+        return False
+    # The insets of the window come after the window, and move the rows.
+    time.sleep(2)
+    found = buttons(dump(out, name))
+    screen(out, name)
+    print(f"{name}: the tree has " + ", ".join(sorted({text for text, _, _ in found})), flush=True)
+    return True
+
+
+def tap_row(word, expect, name):
+    """Taps the row `word` of the settings screen, and requires a new line
+    of the app that matches `expect`."""
+    place = row_place(logcat(), word)
+    if not place:
+        fail(f"{name}: the app wrote no place for the row {word} of the settings screen")
+        return False
+    before = len(lines(expect))
+    adb("shell", "input", "tap", str(place[0]), str(place[1]))
+    if not wait_more(expect, before, 15):
+        fail(f"{name}: a tap on the row {word} at {place[0]},{place[1]} gave no line {expect!r}")
+        return False
+    return True
+
+
+def settings_file(out):
+    """The checks of the settings activity with no wallpaper: a tap changes
+    a setting, and a new process of the app reads it from the file."""
+    if not open_settings(out, "settings"):
+        return
+    first = last_prefs(logcat())
+    if first != (PALETTES[0], True, True):
+        fail(f"the app started with the settings {first}, not with the defaults")
+    if not tap_row("drift", r"fluid: drift false", "settings"):
+        return
+    screen(out, "settings-drift-off")
+    # No wallpaper is set, so the stop of the app changes no wallpaper.
+    adb("shell", "am", "force-stop", PACKAGE)
+    loops = len(lines(r"fluid: prefs palette"))
+    if not open_settings(out, "settings-again"):
+        return
+    if not wait_more(r"fluid: prefs palette", loops, 15):
+        fail("the new process of the app wrote no line about its settings")
+    elif last_prefs(logcat()) != (PALETTES[0], False, True):
+        fail(f"the new process of the app read the settings {last_prefs(logcat())}, not the drift that the tap turned off")
+    # The wallpaper needs its splats with no touch for the checks below.
+    tap_row("drift", r"fluid: drift true", "settings-again")
+    ended = len(lines(r"fluid: destroyed"))
+    adb("shell", "input", "keyevent", "4")
+    if not wait_more(r"fluid: destroyed", ended, 20):
+        fail("the loop of the app did not end after the back key closed the settings activity")
+
+
+def dye(out, name, width, height):
+    """The warmth of the home screen with new dye of a swipe on it, after
+    the dye of the palette before it went away."""
+    time.sleep(8)
+    adb("shell", "input", "swipe", str(width // 4), str(height // 2), str(3 * width // 4), str(height * 3 // 5), "600")
+    _, _, pixels = screen(out, name)
+    warm = warmth(pixels)
+    print(f"{name}: warmth {warm:.3f}", flush=True)
+    return warm
+
+
+def click_tile(out, name):
+    """Opens the Quick Settings panel, clicks the tile, and closes the
+    panel. It requires the next palette in the log of the app, new colours
+    for the system, and a tile that took what the app shows on it. It gives
+    the palette that the app has then."""
+    word = next_palette(palette_now(logcat()))
+    # Android shows the tile when its page of the panel shows, or at the
+    # click. The line has "true" when the tile took its state and its texts.
+    listening = len(lines(r"fluid: tile listening true"))
+    adb("shell", "cmd", "statusbar", "expand-settings", check=False)
+    time.sleep(2)
+    changes = len(lines(rf"fluid: palette {word}\b"))
+    told = len(lines(r"fluid: paper colors \d+ true"))
+    adb("shell", "cmd", "statusbar", "click-tile", TILE, check=False)
+    if not wait_more(rf"fluid: palette {word}\b", changes, 20):
+        fail(f"{name}: a click on the tile did not select the palette {word}")
+    elif not wait_more(r"fluid: paper colors \d+ true", told, 20):
+        fail(f"{name}: the system did not take the colours of the palette {word}")
+    if len(lines(r"fluid: tile listening true")) <= listening:
+        fail(f"{name}: the tile did not take its state and its texts from the app")
+    time.sleep(1)
+    found = buttons(dump(out, name))
+    screen(out, name)
+    print(f"{name}: the tree has " + ", ".join(sorted({text for text, _, _ in found})), flush=True)
+    adb("shell", "cmd", "statusbar", "collapse", check=False)
+    return palette_now(logcat())
+
+
+def tile(out):
+    """The checks of the Quick Settings tile, while the wallpaper shows on
+    the home screen. The dark theme has a black background, on which the
+    dye shows its colour."""
+    width, height, _ = screen(out, "tile-home")
+    dark = len(lines(r"fluid: paper dark true saver"))
+    adb("shell", "cmd", "uimode", "night", "yes", check=False)
+    if not wait_more(r"fluid: paper dark true saver", dark, 20):
+        fail("the app did not read the dark theme of the system before the checks of the tile")
+    adb("shell", "cmd", "statusbar", "add-tile", TILE, check=False)
+    # Each click selects the next palette: ember is warm, and ocean is not.
+    warm = None
+    cold = None
+    for step in range(len(PALETTES)):
+        now = click_tile(out, f"tile-{step}")
+        if now == "ember":
+            warm = dye(out, "tile-ember", width, height)
+        if now == "ocean":
+            cold = dye(out, "tile-ocean", width, height)
+            break
+    if warm is None or cold is None:
+        fail("the clicks on the tile did not select the palettes ember and ocean")
+    elif warm - cold < 1.0:
+        fail(f"the home screen is not more red with the palette ember ({warm:.3f}) than with the palette ocean ({cold:.3f})")
+    adb("shell", "cmd", "uimode", "night", "no", check=False)
+
+    # The settings activity takes over the loop that the wallpaper holds.
+    if open_settings(out, "settings-live"):
+        word = next_palette(palette_now(logcat()))
+        tap_row("palette", rf"fluid: palette {word}\b", "settings-live")
+        screen(out, "settings-live-palette")
+        adb("shell", "input", "keyevent", "4")
+    adb("shell", "cmd", "statusbar", "remove-tile", TILE, check=False)
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(2)
+    # Android gives onTileAdded and onTileRemoved when it binds the service
+    # for them, which this check does not require.
+    for event in ("added", "removed", "stopped", "service destroyed"):
+        print(f"tile: {len(lines('fluid: tile ' + event))} lines of the app about {event}", flush=True)
+
+
+def replaced(out, other):
+    """Sets the wallpaper of the APK `other` in place of the one of the
+    app, and requires that the loop of the app ends after the onDestroy of
+    its service."""
+    adb("install", "-r", other)
+    gone = len(lines(r"fluid: paper service destroyed"))
+    open_preview(OTHER_SERVICE)
+    if not confirm(out, OTHER_SERVICE, "other-picker"):
+        fail("the picker did not set the second wallpaper: dumpsys wallpaper does not name " + OTHER_SERVICE)
+        screen(out, "other-not-set")
+        return
+    adb("shell", "input", "keyevent", "3")
+    if not wait_more(r"fluid: paper service destroyed", gone, 60):
+        fail("Android did not destroy the service of the wallpaper after another wallpaper took its place")
+        return
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        if ended_after(logcat(), r"fluid: paper service destroyed", r"fluid: destroyed"):
+            return
+        time.sleep(0.5)
+    log = logcat()
+    held = len(re.findall(r"fluid: tile service destroyed", log))
+    fail(f"the loop of the app did not end after the onDestroy of the service of the wallpaper: {held} lines about the onDestroy of the service of the tile")
 
 
 def colours(pixels, step=16):
@@ -287,11 +532,14 @@ def home_screen(out):
         fail("the engine of the home screen is not visible again")
 
 
-def main(apk, out):
+def main(apk, out, other=None):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
+    # The app starts with the default settings.
+    adb("shell", "pm", "clear", PACKAGE)
     adb("logcat", "-c")
     try:
+        settings_file(out)
         open_preview()
         preview = wait_for(r"fluid: paper created (\d+) preview true", 60)
         if not preview:
@@ -312,6 +560,9 @@ def main(apk, out):
                 screen(out, "not-set")
             else:
                 home_screen(out)
+                tile(out)
+                if other:
+                    replaced(out, other)
 
         log = logcat()
         with open(f"{out}/logcat.txt", "w") as f:
@@ -326,13 +577,17 @@ def main(apk, out):
         adb("shell", "cmd", "uimode", "night", "no", check=False)
         adb("shell", "cmd", "power", "set-mode", "0", check=False)
         adb("shell", "cmd", "battery", "reset", check=False)
+        adb("shell", "cmd", "statusbar", "collapse", check=False)
+        adb("shell", "cmd", "statusbar", "remove-tile", TILE, check=False)
         adb("shell", "input", "keyevent", "3", check=False)
-        # The device has its first wallpaper again without the app.
+        # The device has its first wallpaper again without the two apps.
         adb("uninstall", PACKAGE, check=False)
+        if other:
+            adb("uninstall", OTHER_PACKAGE, check=False)
     finish(out)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:])
