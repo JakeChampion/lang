@@ -709,7 +709,7 @@ func TestApkJniClasses(t *testing.T) {
 			t.Errorf("classes.dex has %d constructors of the shape of %s, want %d", n, c.name, want)
 		}
 	}
-	for _, s := range []string{"Ljava/util/concurrent/locks/AbstractQueuedSynchronizer$ConditionObject;", "Ldev/fern/dextest/Cond;", "VIIIII", "VLLZZ"} {
+	for _, s := range []string{"Ljava/util/concurrent/locks/AbstractQueuedSynchronizer$ConditionObject;", "Ldev/fern/dextest/Cond;", "VIIIII", "VLLZZ", "Ldev/fern/dextest/Over;", "pick"} {
 		if !bytes.Contains(classes, []byte(s)) {
 			t.Errorf("classes.dex has no string %q", s)
 		}
