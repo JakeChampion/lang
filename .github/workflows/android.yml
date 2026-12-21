@@ -44,6 +44,8 @@ name: Android
 # that the check gives the emulator, through a @jni LocationListener.
 # tests/android/pty checks std/pty in an app: the shell of the device on a
 # pseudo-terminal, its size, the interrupt key, and its exit status.
+# tests/android/ble checks std/android/ble: Android loads the two callback
+# classes of the module, and a scan and a connection start and stop.
 # tests/android/camera checks std/android/camera: frames of the emulated back
 # camera through the Ready event of the loop.
 # tests/android/program checks fern -apk -apk-program: the app starts the
@@ -191,6 +193,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-clipboardtest.apk -apk-package dev.fern.clipboardtest -apk-label "Fern Clipboard Test" tests/android/clipboard/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-programtest.apk -apk-package dev.fern.programtest -apk-program tests/android/program/tool.fern tests/android/program/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-i18ntest.apk -apk-package dev.fern.i18ntest tests/android/i18n/app.fern
@@ -281,6 +284,7 @@ jobs:
             build/android-stopwatch/fern-clipboardtest.apk
             build/android-stopwatch/fern-locationtest.apk
             build/android-stopwatch/fern-ptytest.apk
+            build/android-stopwatch/fern-bletest.apk
             build/android-stopwatch/fern-cameratest.apk
             build/android-stopwatch/fern-programtest.apk
             build/android-stopwatch/fern-i18ntest.apk
@@ -394,6 +398,7 @@ jobs:
             python3 tests/android/clipboard/emulator_check.py build/android-stopwatch/fern-clipboardtest.apk build/android-stopwatch/emulator/clipboard || echo "tests/android/clipboard" >> build/android-stopwatch/emulator/failed
             python3 tests/android/location/emulator_check.py build/android-stopwatch/fern-locationtest.apk build/android-stopwatch/emulator/location || echo "tests/android/location" >> build/android-stopwatch/emulator/failed
             python3 tests/android/pty/emulator_check.py build/android-stopwatch/fern-ptytest.apk build/android-stopwatch/emulator/pty || echo "tests/android/pty" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/ble/emulator_check.py build/android-stopwatch/fern-bletest.apk build/android-stopwatch/emulator/ble || echo "tests/android/ble" >> build/android-stopwatch/emulator/failed
             python3 tests/android/camera/emulator_check.py build/android-stopwatch/fern-cameratest.apk build/android-stopwatch/emulator/camera || echo "tests/android/camera" >> build/android-stopwatch/emulator/failed
             python3 tests/android/program/emulator_check.py build/android-stopwatch/fern-programtest.apk build/android-stopwatch/emulator/program || echo "tests/android/program" >> build/android-stopwatch/emulator/failed
             python3 tests/android/i18n/emulator_check.py build/android-stopwatch/fern-i18ntest.apk build/android-stopwatch/emulator/i18n || echo "tests/android/i18n" >> build/android-stopwatch/emulator/failed
@@ -410,6 +415,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/noisy/bindings.spec | diff -u internal/stdlib/std/android/noisy/bindings.fern - || echo "bindings of std/android/noisy" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/notify/bindings.spec | diff -u internal/stdlib/std/android/notify/bindings.fern - || echo "bindings of std/android/notify" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/p2p/bindings.spec | diff -u internal/stdlib/std/android/p2p/bindings.fern - || echo "bindings of std/android/p2p" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/ble/bindings.spec | diff -u internal/stdlib/std/android/ble/bindings.fern - || echo "bindings of std/android/ble" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/player/bindings.spec | diff -u internal/stdlib/std/android/player/bindings.fern - || echo "bindings of std/android/player" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/widget/bindings.spec | diff -u internal/stdlib/std/android/widget/bindings.fern - || echo "bindings of std/android/widget" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/location/bindings.spec | diff -u internal/stdlib/std/android/location/bindings.fern - || echo "bindings of std/android/location" >> build/android-stopwatch/emulator/failed

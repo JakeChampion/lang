@@ -71,8 +71,9 @@ Play, and the first is now fixed:
    now has each of them. A date picker is still missing.
 
 5. **Device features.** Fern now has the camera, the sensors, the
-   location and notifications. There is no Bluetooth LE, no NFC, no push,
-   and no scheduled background work.
+   location and notifications. `std/android/ble` has the central role of
+   Bluetooth LE. There is no peripheral role, no NFC, no push, and no
+   scheduled background work.
 
 6. **Developer tools.** There is no hot reload, no preview and no
    documented debugger workflow on a phone. A release build compiles both
