@@ -19,7 +19,7 @@ pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
 pub const CONTEXT_POWER_SERVICE: string = "power";
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize, id_register_component_callbacks: usize }
+pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_application_info: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize, id_register_component_callbacks: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -27,6 +27,7 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_check_self_permission = jni.checked_id(e, class, jni.get_method_id(e, class, "checkSelfPermission", "(Ljava/lang/String;)I"))?;
   let id_get_application_context = jni.checked_id(e, class, jni.get_method_id(e, class, "getApplicationContext", "()Landroid/content/Context;"))?;
+  let id_get_application_info = jni.checked_id(e, class, jni.get_method_id(e, class, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;"))?;
   let id_get_cache_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getCacheDir", "()Ljava/io/File;"))?;
   let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
   let id_get_files_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getFilesDir", "()Ljava/io/File;"))?;
@@ -35,7 +36,7 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let id_get_resources = jni.checked_id(e, class, jni.get_method_id(e, class, "getResources", "()Landroid/content/res/Resources;"))?;
   let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
   let id_register_component_callbacks = jni.checked_id(e, class, jni.get_method_id(e, class, "registerComponentCallbacks", "(Landroid/content/ComponentCallbacks;)V"))?;
-  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service, id_register_component_callbacks: id_register_component_callbacks });
+  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_application_info: id_get_application_info, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service, id_register_component_callbacks: id_register_component_callbacks });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -62,6 +63,15 @@ pub function (c: ContextClass) get_application_context(e: usize, self: Context):
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Context { ref: got });
+}
+
+// android.content.Context.getApplicationInfo()Landroid/content/pm/ApplicationInfo;
+pub function (c: ContextClass) get_application_info(e: usize, self: Context): Result[ApplicationInfo, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_application_info, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ApplicationInfo { ref: got });
 }
 
 // android.content.Context.getCacheDir()Ljava/io/File;
@@ -403,6 +413,49 @@ pub function (c: IntentClass) get_string_extra(e: usize, self: Intent, a0: strin
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, got);
   return Ok(text);
+}
+
+// A android.content.pm.ApplicationInfo.
+pub struct ApplicationInfo { ref: usize }
+
+pub function (x: ApplicationInfo) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ApplicationInfo) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.pm.ApplicationInfo and the IDs of its members.
+pub struct ApplicationInfoClass { class: usize, id_native_library_dir: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function application_info_class(e: usize): Result[ApplicationInfoClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/pm/ApplicationInfo")?;
+  let id_native_library_dir = jni.checked_id(e, class, jni.get_field_id(e, class, "nativeLibraryDir", "Ljava/lang/String;"))?;
+  return Ok(ApplicationInfoClass { class: class, id_native_library_dir: id_native_library_dir });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ApplicationInfoClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.pm.ApplicationInfo.nativeLibraryDir
+pub function (c: ApplicationInfoClass) native_library_dir(e: usize, self: ApplicationInfo): Result[string, jni.JavaError] {
+  let got = jni.invoke(e, jni.GET_FIELD + 0, self.ref, c.id_native_library_dir, 0 as usize);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+pub function (c: ApplicationInfoClass) set_native_library_dir(e: usize, self: ApplicationInfo, value: string): Result[void, jni.JavaError] {
+  let text = jni.checked_string(e, value)?;
+  defer jni.delete_local_ref(e, text);
+  jni.invoke(e, jni.SET_FIELD + 0, self.ref, c.id_native_library_dir, text);
+  return jni.check(e);
 }
 
 // A android.content.pm.PackageManager.
@@ -2782,7 +2835,7 @@ pub function (c: RectClass) offset(e: usize, self: Rect, a0: i32, a1: i32): Resu
 }
 
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, power_manager: PowerManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
+pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, application_info: ApplicationInfoClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, power_manager: PowerManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -2808,6 +2861,8 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   made = made.append(file.class);
   let intent = deleted_on_error(e, intent_class(e), made)?;
   made = made.append(intent.class);
+  let application_info = deleted_on_error(e, application_info_class(e), made)?;
+  made = made.append(application_info.class);
   let package_manager = deleted_on_error(e, package_manager_class(e), made)?;
   made = made.append(package_manager.class);
   let key_character_map = deleted_on_error(e, key_character_map_class(e), made)?;
@@ -2893,7 +2948,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let accessibility_node_info = deleted_on_error(e, accessibility_node_info_class(e), made)?;
   made = made.append(accessibility_node_info.class);
   let rect = deleted_on_error(e, rect_class(e), made)?;
-  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, power_manager: power_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle, accessibility_event: accessibility_event, accessibility_record: accessibility_record, view_parent: view_parent, list: list, accessibility_node_info: accessibility_node_info, rect: rect });
+  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, application_info: application_info, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, power_manager: power_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle, accessibility_event: accessibility_event, accessibility_record: accessibility_record, view_parent: view_parent, list: list, accessibility_node_info: accessibility_node_info, rect: rect });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -2902,6 +2957,7 @@ pub function (c: Classes) release(e: usize): void {
   c.activity.release(e);
   c.file.release(e);
   c.intent.release(e);
+  c.application_info.release(e);
   c.package_manager.release(e);
   c.key_character_map.release(e);
   c.settings_system.release(e);

@@ -1,7 +1,8 @@
-android.content.Context getPackageName getNoBackupFilesDir getCacheDir getFilesDir checkSelfPermission getContentResolver getSystemService(Ljava/lang/String;)Ljava/lang/Object; getResources getApplicationContext registerComponentCallbacks AUDIO_SERVICE INPUT_METHOD_SERVICE POWER_SERVICE
+android.content.Context getPackageName getApplicationInfo getNoBackupFilesDir getCacheDir getFilesDir checkSelfPermission getContentResolver getSystemService(Ljava/lang/String;)Ljava/lang/Object; getResources getApplicationContext registerComponentCallbacks AUDIO_SERVICE INPUT_METHOD_SERVICE POWER_SERVICE
 android.app.Activity getIntent requestPermissions setVolumeControlStream moveTaskToBack getWindow getWindowManager setRequestedOrientation isInPictureInPictureMode()Z? setPictureInPictureParams? getOnBackInvokedDispatcher? addContentView
 java.io.File getAbsolutePath
 android.content.Intent getAction getStringExtra
+android.content.pm.ApplicationInfo nativeLibraryDir
 android.content.pm.PackageManager PERMISSION_GRANTED
 android.view.KeyCharacterMap load get(II)I
 android.provider.Settings$System getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I SCREEN_BRIGHTNESS

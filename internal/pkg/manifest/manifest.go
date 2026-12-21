@@ -606,7 +606,7 @@ var (
 	androidKeys = appKeys{
 		text:     []string{"package", "label", "icon", "banner", "tile_icon", "key", "version_name", "category"},
 		switches: []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"},
-		lists:    []string{"permissions", "assets", "dex", "widget", "features", "usb", "config_changes"},
+		lists:    []string{"permissions", "assets", "programs", "dex", "widget", "features", "usb", "config_changes"},
 		numbers:  []string{"min_sdk", "version_code"},
 	}
 	macosKeys = appKeys{

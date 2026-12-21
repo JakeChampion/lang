@@ -12,7 +12,7 @@ When `timeout` gives 0, `run` gives `Tick` after the event that is ready, if one
 
 The two threads take turns in the Fern code of the library: `__fern_busy` is a lock, and a C call gives it back. A thread that waits for the lock gets the next turn, so a loop thread that is busy does not keep the UI thread out.
 
-The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `Insets` gives the parts at its edges that the system bars and the keyboard cover. `asset` reads a file that `fern -apk -apk-asset` put in the APK.
+The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `Insets` gives the parts at its edges that the system bars and the keyboard cover. `asset` reads a file that `fern -apk -apk-asset` put in the APK. `program_path` gives the executable of a program that `fern -apk -apk-program` put in the APK.
 
 Other modules send their own events to the loop thread with `tell`, and the loop gives them to `step` as `Posted` events. `tell` sends to the live loop of the process, which `live_loop` names. `std/android/service` runs a foreground service, `std/android/p2p` uses Wi-Fi Direct, `std/android/focus` asks for the audio focus, and `std/android/noisy` tells when the headphones come out. Each one decodes its `Posted` events. A module whose Java object takes each call on the main thread sends its commands there with `std/android/handler`. An app that uses none of them does not carry their code.
 
@@ -1938,6 +1938,37 @@ pub function no_backup_dir(ctx: usize): string {
 // and does not back it up.
 pub function cache_dir(ctx: usize): string {
   return context_dir(ctx, Cache);
+}
+
+// The path of the executable of the program `name` that `fern -apk` put in
+// the APK with `-apk-program`, or "" when the Context gives no directory.
+// Android extracts the program at install, and the app can start that file
+// with `std/process` or `std/pty`. An app cannot start a file that it wrote
+// to its own directories. Call it on the loop thread.
+pub function program_path(ctx: usize, name: string): string {
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return "";
+  }
+  defer end_frame(e);
+  let Ok(contexts) = bindings.context_class(e) else {
+    return "";
+  };
+  defer contexts.release(e);
+  let Ok(infos) = bindings.application_info_class(e) else {
+    return "";
+  };
+  defer infos.release(e);
+  let Ok(info) = contexts.get_application_info(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return "";
+  };
+  if (info.is_null()) {
+    return "";
+  }
+  return match (infos.native_library_dir(e, info)) {
+    Ok(dir) => if (dir.len() == 0) { "" } else { dir + "/lib" + name + ".so" },
+    Err(_) => "",
+  };
 }
 
 // A directory of the app that a Context gives.
