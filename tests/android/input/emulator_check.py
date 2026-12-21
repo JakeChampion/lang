@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import emulator  # noqa: E402
@@ -43,12 +44,23 @@ def has_class(source, want):
     return source & want == want
 
 
+def wait_touches(count, timeout=20):
+    """True when the app wrote `count` touch lines or more within `timeout`
+    seconds."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if len(touches(emulator.logcat())) >= count:
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def tap(source, want, name):
     """Sends a tap from `source`, and requires a touch line whose source
     has each bit of `want`."""
     before = len(touches(emulator.logcat()))
     adb("shell", "input", source, "tap", "160", "320")
-    if not emulator.wait_for(r"(?s)(input: touch .*){%d}" % (before + 1), 20):
+    if not wait_touches(before + 1):
         fail(f"{name}: the app got no touch")
         return
     got = touches(emulator.logcat())[before]
