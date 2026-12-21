@@ -240,15 +240,15 @@ static void *loop(void *arg) {
   struct message m;
   while (read(fds[0], &m, sizeof m) == sizeof m) {
     char line[200];
-    if (m.kind == 66) {
+    if (m.kind == 69) {
       int32_t n = *(int32_t *)m.arg;
-      snprintf(line, sizeof line, "66:'%.*s';", (int)n, (const char *)m.arg + 4);
+      snprintf(line, sizeof line, "69:'%.*s';", (int)n, (const char *)m.arg + 4);
     } else if (!m.arg) {
       snprintf(line, sizeof line, "%d;", m.kind);
     } else {
       struct note *n = (struct note *)m.arg;
       snprintf(line, sizeof line, "%d:f%d %dx%d w%lx h%d;", m.kind, n->flag, n->width, n->height, (unsigned long)n->window, *windows_held);
-      if (m.kind == 65) snprintf(line + strlen(line), sizeof line - strlen(line), "(%d/%d %d,%d %ld)", n->points[0].id, n->points[0].tool, (int)(n->points[0].x * 100), (int)(n->points[0].y * 100), (long)n->points[0].ns);
+      if (m.kind == 68) snprintf(line + strlen(line), sizeof line - strlen(line), "(%d/%d %d,%d %ld)", n->points[0].id, n->points[0].tool, (int)(n->points[0].x * 100), (int)(n->points[0].y * 100), (long)n->points[0].ns);
     }
     strcat(seen, line);
     char one = 1;
@@ -349,9 +349,9 @@ int main(int argc, char **argv) {
   on_start(e, SERVICE, INFO, 1);
   on_surface(e, board, HOLDER);
   on_size(e, board, HOLDER, 1080, 660);
-  expect("60:f1 131073x6 w0 h0;62:f0 0x0 w10700 h1;63:f0 1080x660 w10700 h1;", "the keys start for an editor and get a surface");
+  expect("63:f1 131073x6 w0 h0;65:f0 0x0 w10700 h1;66:f0 1080x660 w10700 h1;", "the keys start for an editor and get a surface");
   require(on_touch(e, board, MOTION) == 1, "the view takes the touch");
-  expect("65:f0 0x1 w0 h1;(3/1 10050,20025 1234000000)", "a touch of one pointer");
+  expect("68:f0 0x1 w0 h1;(3/1 10050,20025 1234000000)", "a touch of one pointer");
 
   // Each command goes to the Handler, and the main thread runs it.
   require(do_commit(c) == 1 && sends == 1 && sent_what == 1 && !strcmp(string_of(sent_obj), "Hello"), "commit sends its text");
@@ -361,29 +361,29 @@ int main(int argc, char **argv) {
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
   called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);", "the calls of the InputConnection");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
-  expect("66:'Dear Sam,';", "the text before the cursor comes as Before");
+  expect("69:'Dear Sam,';", "the text before the cursor comes as Before");
   require(do_hide(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && hides == 1, "hide closes the keys");
 
   // With no editor, a command does nothing, and ask_before gives "".
   has_editor = 0;
   require(do_commit(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && calls[0] == 0, "a commit with no editor");
   require(do_ask(c, 8) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "ask_before with no editor");
-  expect("66:'';", "an empty text with no editor");
+  expect("69:'';", "an empty text with no editor");
   has_editor = 1;
 
   // A new view takes the place of the old one: the window of the old view
   // goes, and its callbacks send nothing.
   uintptr_t turned = make(e, SERVICE);
   require(turned == VIEW + 1 && globals == 3 && handlers == 1 && *windows_held == 0, "a second view, with no second Handler");
-  expect("64:f0 0x0 w10700 h1;", "the window of the old view goes");
+  expect("67:f0 0x0 w10700 h1;", "the window of the old view goes");
   on_surface(e, turned, HOLDER + 1);
   on_gone(e, board, HOLDER);
   on_size(e, board, HOLDER, 5, 5);
   require(on_touch(e, board, MOTION) == 1, "the old view takes its touch");
-  expect("62:f0 0x0 w10701 h1;", "the old view sends nothing");
+  expect("65:f0 0x0 w10701 h1;", "the old view sends nothing");
   on_finish(e);
   on_gone(e, turned, HOLDER + 1);
-  expect("61;64:f0 0x0 w10701 h1;", "the keys go, and then the surface");
+  expect("64;67:f0 0x0 w10701 h1;", "the keys go, and then the surface");
   require(*windows_held == 0, "the view holds no window after SurfaceDestroyed");
 
   // A view class with no constructor from a context gives null, and the
@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
   on_surface(e, turned, HOLDER + 1);
   seen[0] = 0;
   on_destroy(e, SERVICE);
-  expect("64:f0 0x0 w10701 h1;67;", "onDestroy takes the window and sends Destroyed");
+  expect("67:f0 0x0 w10701 h1;70;", "onDestroy takes the window and sends Destroyed");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
   require(do_commit(c) == 0 && sends == 8, "no command after onDestroy");
 

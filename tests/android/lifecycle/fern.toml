@@ -1,0 +1,11 @@
+# The settings of `fern -apk` for the check of the events of the life of
+# the process. Build it with
+#   fern -apk lifecycle.apk tests/android/lifecycle/app.fern
+[package]
+name = "lifecycletest"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.lifecycletest"
+label = "Fern Lifecycle Test"
+config_changes = ["uiMode"]

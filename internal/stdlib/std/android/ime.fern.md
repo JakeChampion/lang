@@ -60,7 +60,7 @@ Call `commit`, `compose`, `finish`, `delete`, `ask_before` and `hide` on the loo
 
 An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
 
-The kinds 60 to 67 of `Posted` events belong to this module.
+The kinds 63 to 70 of `Posted` events belong to this module.
 
 ## Module assembly
 
@@ -99,21 +99,21 @@ The argument of `Started`, of the surface events and of `Touched` is the address
 
 ```fern
 <<events>>=
-const STARTED: i32 = 60;
+const STARTED: i32 = 63;
 
-const FINISHED: i32 = 61;
+const FINISHED: i32 = 64;
 
-const SURFACE_CREATED: i32 = 62;
+const SURFACE_CREATED: i32 = 65;
 
-const SURFACE_CHANGED: i32 = 63;
+const SURFACE_CHANGED: i32 = 66;
 
-const SURFACE_DESTROYED: i32 = 64;
+const SURFACE_DESTROYED: i32 = 67;
 
-const TOUCHED: i32 = 65;
+const TOUCHED: i32 = 68;
 
-const BEFORE: i32 = 66;
+const BEFORE: i32 = 69;
 
-const DESTROYED: i32 = 67;
+const DESTROYED: i32 = 70;
 
 // The editor that the keys are for. `input_type` is the inputType of its
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the

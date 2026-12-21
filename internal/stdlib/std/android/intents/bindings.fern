@@ -1,0 +1,217 @@
+// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
+import "std/jni";
+
+// A android.app.Activity.
+pub struct Activity { ref: usize }
+
+pub function (x: Activity) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Activity) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.app.Activity and the IDs of its members.
+pub struct ActivityClass { class: usize, id_get_intent: usize, id_set_intent: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/app/Activity")?;
+  let id_get_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntent", "()Landroid/content/Intent;"))?;
+  let id_set_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "setIntent", "(Landroid/content/Intent;)V"))?;
+  return Ok(ActivityClass { class: class, id_get_intent: id_get_intent, id_set_intent: id_set_intent });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ActivityClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.app.Activity.getIntent()Landroid/content/Intent;
+pub function (c: ActivityClass) get_intent(e: usize, self: Activity): Result[Intent, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_intent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
+// android.app.Activity.setIntent(Landroid/content/Intent;)V
+pub function (c: ActivityClass) set_intent(e: usize, self: Activity, a0: Intent): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_intent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.content.Intent.
+pub struct Intent { ref: usize }
+
+pub function (x: Intent) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Intent) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: Intent) as_parcelable(): Parcelable {
+  return Parcelable { ref: x.ref };
+}
+
+// The class android.content.Intent and the IDs of its members.
+pub struct IntentClass { class: usize, id_get_action: usize, id_get_data_string: usize, id_get_int_extra: usize, id_get_parcelable_extra: usize, id_get_string_extra: usize, id_get_type: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/Intent")?;
+  let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
+  let id_get_data_string = jni.checked_id(e, class, jni.get_method_id(e, class, "getDataString", "()Ljava/lang/String;"))?;
+  let id_get_int_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntExtra", "(Ljava/lang/String;I)I"))?;
+  let id_get_parcelable_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;"))?;
+  let id_get_string_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;"))?;
+  let id_get_type = jni.checked_id(e, class, jni.get_method_id(e, class, "getType", "()Ljava/lang/String;"))?;
+  return Ok(IntentClass { class: class, id_get_action: id_get_action, id_get_data_string: id_get_data_string, id_get_int_extra: id_get_int_extra, id_get_parcelable_extra: id_get_parcelable_extra, id_get_string_extra: id_get_string_extra, id_get_type: id_get_type });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: IntentClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.Intent.getAction()Ljava/lang/String;
+pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// android.content.Intent.getDataString()Ljava/lang/String;
+pub function (c: IntentClass) get_data_string(e: usize, self: Intent): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_data_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// android.content.Intent.getIntExtra(Ljava/lang/String;I)I
+pub function (c: IntentClass) get_int_extra(e: usize, self: Intent, a0: string, a1: i32): Result[i32, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_int_extra, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+// android.content.Intent.getParcelableExtra(Ljava/lang/String;)Landroid/os/Parcelable;
+pub function (c: IntentClass) get_parcelable_extra(e: usize, self: Intent, a0: string): Result[Parcelable, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_parcelable_extra, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Parcelable { ref: got });
+}
+
+// android.content.Intent.getStringExtra(Ljava/lang/String;)Ljava/lang/String;
+pub function (c: IntentClass) get_string_extra(e: usize, self: Intent, a0: string): Result[string, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_string_extra, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// android.content.Intent.getType()Ljava/lang/String;
+pub function (c: IntentClass) get_type(e: usize, self: Intent): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_type, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// A android.os.Parcelable.
+pub struct Parcelable { ref: usize }
+
+pub function (x: Parcelable) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Parcelable) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.os.Parcelable and the IDs of its members.
+pub struct ParcelableClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function parcelable_class(e: usize): Result[ParcelableClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/Parcelable")?;
+  return Ok(ParcelableClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ParcelableClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// The struct of IDs of each class of this module.
+pub struct Classes { activity: ActivityClass, intent: IntentClass, parcelable: ParcelableClass }
+
+// `r`, after the deletion of the classes `made` if `r` is an error.
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+  if let Err(_) = r {
+    for class in made {
+      jni.delete_global_ref(e, class);
+    }
+  }
+  return r;
+}
+
+// Makes the struct of IDs of each class. Call it one time, and call
+// `release` when the app does not call Java again. One lookup for each
+// class, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function classes(e: usize): Result[Classes, jni.JavaError] {
+  let made: usize[] = [];
+  let activity = deleted_on_error(e, activity_class(e), made)?;
+  made = made.append(activity.class);
+  let intent = deleted_on_error(e, intent_class(e), made)?;
+  made = made.append(intent.class);
+  let parcelable = deleted_on_error(e, parcelable_class(e), made)?;
+  return Ok(Classes { activity: activity, intent: intent, parcelable: parcelable });
+}
+
+// Deletes the reference to each class. Do not use `c` after this call.
+pub function (c: Classes) release(e: usize): void {
+  c.activity.release(e);
+  c.intent.release(e);
+  c.parcelable.release(e);
+}

@@ -1,0 +1,30 @@
+import "std/android";
+import "std/android/intents";
+import "std/test";
+
+function held_of(e: android.Event): string {
+  return match (intents.event(e)) {
+    Some(i) => (i.held as u64).to_string(),
+    None => "none",
+  };
+}
+
+function the_kind(): test.TestOutcome {
+  return test.assert_eq(held_of(android.Posted(60, 7 as usize)), "7");
+}
+
+function other_events(): test.TestOutcome {
+  for e in [android.Posted(59, 1 as usize), android.Posted(61, 1 as usize), android.Posted(100, 60 as usize), android.Resume] {
+    if (held_of(e) != "none") {
+      return test.fail("an event of another kind is an intent");
+    }
+  }
+  return test.assert_true(true);
+}
+
+function main(): i32 {
+  let suite = test.new("Android intents");
+  suite = suite.it("kind 60 is the intent that arrived", the_kind);
+  suite = suite.it("other events are not", other_events);
+  return suite.finish();
+}

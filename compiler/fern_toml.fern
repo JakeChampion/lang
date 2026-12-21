@@ -37,6 +37,8 @@ pub struct Manifest {
   macos_vals: string[],
   // The [[android.activity]] tables, in their order.
   activities: Table[],
+  // The [[android.intent_filter]] tables, in their order.
+  intent_filters: Table[],
   err: string,
   err_line: i32,
 }
@@ -95,7 +97,7 @@ function is_integer_text(s: string): boolean {
 pub function parse(src: string): Manifest {
   let m = Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: [], members: [],
-    excl_pkg: [], excl_ver: [], lint_keys: [], lint_vals: [], android_keys: [], android_vals: [], macos_keys: [], macos_vals: [], activities: [], err: "", err_line: 0,
+    excl_pkg: [], excl_ver: [], lint_keys: [], lint_vals: [], android_keys: [], android_vals: [], macos_keys: [], macos_vals: [], activities: [], intent_filters: [], err: "", err_line: 0,
   };
   let package_line = 1;
   let workspace = false;
@@ -112,6 +114,11 @@ pub function parse(src: string): Manifest {
     if (line == ACTIVITY_HEADER) {
       section = ACTIVITY_SECTION;
       m = Manifest { ...m, activities: m.activities.append(Table { keys: [], vals: [] }) };
+      continue;
+    }
+    if (line == FILTER_HEADER) {
+      section = FILTER_SECTION;
+      m = Manifest { ...m, intent_filters: m.intent_filters.append(Table { keys: [], vals: [] }) };
       continue;
     }
     if (line[0] == b'[') {
@@ -147,7 +154,7 @@ pub function diagnostic(path: string, m: Manifest): string {
 function section_error(section: string, seen: string[]): string {
   let known: string[] = ["package", "dependencies", "workspace", "exclude", "lint", "lint.options", "android", "macos"];
   if (!util.has_str(known, section)) {
-    return "unknown section [" + section + "] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [[android.activity]], [macos])";
+    return "unknown section [" + section + "] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [[android.activity]], [[android.intent_filter]], [macos])";
   }
   if (util.has_str(seen, "[" + section + "]")) {
     return "duplicate section [" + section + "]";
@@ -175,7 +182,16 @@ function with_entry(m: Manifest, section: string, line: string, at: i32, seen: s
   let key = slice_unchecked(line, 0, eq).trim();
   let val = slice_unchecked(line, eq + 1, line.len()).trim();
   if (section == ACTIVITY_SECTION) {
-    return with_activity(m, key, val);
+    return match (with_row(m.activities, ACTIVITY_HEADER, key, val, ACTIVITY_TEXT, ACTIVITY_SWITCHES, ACTIVITY_LISTS)) {
+      Ok(rows) => Manifest { ...m, activities: rows },
+      Err(message) => failed(m, message),
+    };
+  }
+  if (section == FILTER_SECTION) {
+    return match (with_row(m.intent_filters, FILTER_HEADER, key, val, [], [], FILTER_LISTS)) {
+      Ok(rows) => Manifest { ...m, intent_filters: rows },
+      Err(message) => failed(m, message),
+    };
   }
   if (section.len() > 0 && util.has_str(seen, section + "\n" + key)) {
     return failed(m, "duplicate key " + docsummary.quote(key) + " in [" + section + "]");
@@ -280,7 +296,7 @@ const ANDROID_TEXT: string[] = ["package", "label", "icon", "banner", "tile_icon
 
 const ANDROID_SWITCHES: string[] = ["home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"];
 
-const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget", "features", "usb"];
+const ANDROID_LISTS: string[] = ["permissions", "assets", "dex", "widget", "features", "usb", "config_changes"];
 
 const ANDROID_NUMBERS: string[] = ["min_sdk", "version_code"];
 
@@ -290,29 +306,38 @@ const ACTIVITY_TEXT: string[] = ["name", "label"];
 
 const ACTIVITY_SWITCHES: string[] = ["exported", "wallpaper_settings"];
 
-const ACTIVITY_LISTS: string[] = ["actions", "categories"];
+const ACTIVITY_LISTS: string[] = ["actions", "categories", "data"];
 
 const ACTIVITY_HEADER: string = "[[android.activity]]";
 
 const ACTIVITY_SECTION: string = "android.activity";
 
-// The manifest with the key `key` in its last [[android.activity]] table.
-function with_activity(m: Manifest, key: string, val: string): Manifest {
-  let last = m.activities.len() - 1;
-  let t = m.activities[last];
+// The keys of an [[android.intent_filter]] table, which gives the first
+// activity of the app one more intent filter.
+const FILTER_LISTS: string[] = ["actions", "categories", "data"];
+
+const FILTER_HEADER: string = "[[android.intent_filter]]";
+
+const FILTER_SECTION: string = "android.intent_filter";
+
+// The tables `rows` with the key `key` in the last one. `header` is the
+// header of each table, and `text`, `switches` and `lists` are its keys.
+function with_row(rows: Table[], header: string, key: string, val: string, text: string[], switches: string[], lists: string[]): Result[Table[], string] {
+  let last = rows.len() - 1;
+  let t = rows[last];
   if (util.has_str(t.keys, key)) {
-    return failed(m, "duplicate key " + docsummary.quote(key) + " in " + ACTIVITY_HEADER);
+    return Err("duplicate key " + docsummary.quote(key) + " in " + header);
   }
-  match (table_value(key, val, ACTIVITY_TEXT, ACTIVITY_SWITCHES, ACTIVITY_LISTS, [])) {
+  match (table_value(key, val, text, switches, lists, [])) {
     Ok(value) => {
-      let rows: Table[] = [];
+      let out: Table[] = [];
       for k in 0..last {
-        rows = rows.append(m.activities[k]);
+        out = out.append(rows[k]);
       }
-      return Manifest { ...m, activities: rows.append(Table { keys: t.keys.append(key), vals: t.vals.append(value) }) };
+      return Ok(out.append(Table { keys: t.keys.append(key), vals: t.vals.append(value) }));
     },
     Err(message) => {
-      return failed(m, ACTIVITY_HEADER + " " + key + ": " + message);
+      return Err(header + " " + key + ": " + message);
     }
   }
 }

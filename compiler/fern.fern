@@ -2672,6 +2672,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-feature", "NAMES", ["-apk"], "with -apk: the comma-separated features of the device that the app uses (uses-feature), each a full name such as android.hardware.usb.host; the options of a feature come after its name, each after a colon: optional, for a feature that the app can run without, and version=N for the lowest version of the feature, as in android.hardware.vulkan.version:version=0x401000"),
       sub_flag("-apk-category", "NAME", ["-apk"], "with -apk: the category of the app (android:appCategory): game, audio, video, image, social, news, maps, productivity or accessibility; Android gives Game Mode to a game"),
       sub_flag("-apk-usb", "DEVICES", ["-apk"], "with -apk: the comma-separated USB devices that start the activity when a person attaches one; each device has one or more of vendor=N, product=N, class=N, subclass=N and protocol=N with colons between them, as in class=1:subclass=3 for a MIDI device, and N is decimal, or hex after 0x"),
+      sub_flag("-apk-config-changes", "NAMES", ["-apk"], "with -apk: the comma-separated changes of the configuration at which Android keeps each activity of the app (android:configChanges), such as uiMode,locale,fontScale; each activity has keyboardHidden, orientation and screenSize with no flag; std/android gives each change to the app as a Posted event of the kind CONFIGURATION"),
       sub_flag("-apk-icon", "FILE", ["-apk"], "with -apk: the PNG of the launcher icon (default: the icon of the system)"),
       sub_flag("-apk-banner", "FILE", ["-apk"], "with -apk: the PNG of the banner on the launcher of Android TV, 320 by 180 pixels"),
       sub_flag("-apk-tile-icon", "FILE", ["-apk"], "with -apk: the PNG of the icon of the Quick Settings tile, of which Android shows the shape in one colour (default: the icon of the app); the app has a @jni class that extends android.service.quicksettings.TileService"),
@@ -3224,7 +3225,7 @@ function read_manifest(dir_slash: string): fern_toml.Manifest {
   let no_excl: string[] = [];
   return fern_toml.Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: no_deps, members: no_members,
-    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, activities: [], err: "", err_line: 0,
+    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, activities: [], intent_filters: [], err: "", err_line: 0,
   };
 }
 
@@ -6507,10 +6508,10 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, activities: fern_toml.Table[], run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
 
 function is_android_flag(name: string): boolean {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
+  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -6529,6 +6530,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-feature" => ApkOpts { ...o, features: f.value },
     "-apk-category" => ApkOpts { ...o, category: f.value },
     "-apk-usb" => ApkOpts { ...o, usb: f.value },
+    "-apk-config-changes" => ApkOpts { ...o, config_changes: f.value },
     "-apk-min-sdk" => ApkOpts { ...o, min_sdk: f.value },
     "-apk-version-code" => ApkOpts { ...o, version_code: f.value },
     "-apk-version-name" => ApkOpts { ...o, version_name: f.value },
@@ -6917,9 +6919,25 @@ function apk_usb(list: string): (apk.UsbDevice[], string) {
   return (out, "");
 }
 
+// The bits of the -apk-config-changes list, or the error.
+function apk_config_changes(list: string): (i32, string) {
+  let bits = 0;
+  if (list.len() == 0) {
+    return (bits, "");
+  }
+  for name in list.split(",") {
+    let k = util.index_of_str(apk.CONFIG_NAMES, name.to_owned());
+    if (k < 0) {
+      return (bits, "fern: -apk-config-changes takes names of android:configChanges, which are " + apk.CONFIG_NAMES.join(", ") + " (got \"" + name.to_owned() + "\")");
+    }
+    bits |= apk.CONFIG_BITS[k];
+  }
+  return (bits, "");
+}
+
 // The parts of the manifest that the -apk-permission, -apk-feature,
-// -apk-category and -apk-usb values give.
-struct ApkDetail { permissions: apk.Permission[], features: apk.Feature[], category: string, usb: apk.UsbDevice[] }
+// -apk-category, -apk-usb and -apk-config-changes values give.
+struct ApkDetail { permissions: apk.Permission[], features: apk.Feature[], category: string, usb: apk.UsbDevice[], config_changes: i32 }
 
 // The detail of the options `o`. The second value is the first error.
 function apk_detail(o: ApkOpts): (ApkDetail, string) {
@@ -6930,8 +6948,9 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
   if (o.category.len() > 0 && !util.has_str(apk.CATEGORIES, o.category)) {
     category_bad = "fern: -apk-category takes one of " + apk.CATEGORIES.join(", ") + " (got \"" + o.category + "\")";
   }
-  let bad = or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad);
-  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb }, bad);
+  let (config_changes, config_bad) = apk_config_changes(o.config_changes);
+  let bad = or_text(or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad), config_bad);
+  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb, config_changes: config_changes }, bad);
 }
 
 // The app of the APK. A @jni class that extends NativeActivity, and that no
@@ -6965,7 +6984,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
   if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {
     queries = queries.append(apk.RECOGNITION_ACTION);
   }
-  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [] };
+  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes };
   if (o.min_sdk.len() > 0) {
     app = apk.App { ...app, min_sdk: size_bytes(o.min_sdk) as i32 };
   }
@@ -7081,21 +7100,113 @@ function toml_list(text: string): string[] {
   return out;
 }
 
+// The kinds of the items of a `data` key, and the manifest attribute of
+// each.
+const DATA_KINDS: string[] = ["scheme", "host", "path", "path_prefix", "path_pattern", "mime"];
+
+const DATA_ATTRS: string[] = ["scheme", "host", "path", "pathPrefix", "pathPattern", "mimeType"];
+
+// True when `text` is the scheme of a URI in the form that Android
+// compares: a lower-case letter, then lower-case letters, digits, "+", "-"
+// and ".".
+function uri_scheme(text: string): boolean {
+  for i in 0..text.len() {
+    let c = text[i];
+    let letter = c >= b'a' && c <= b'z';
+    if (!(letter || i > 0 && (c >= b'0' && c <= b'9' || c == b'+' || c == b'-' || c == b'.'))) {
+      return false;
+    }
+  }
+  return text.len() > 0;
+}
+
+// The data of the items `items` of a `data` key, or the error. An item is
+// KIND:VALUE. Android ignores a host with no scheme and a path with no
+// host, so each is an error.
+function apk_filter_data(items: string[]): (apk.Data[], string) {
+  let out: apk.Data[] = [];
+  for item in items {
+    let colon = util.index_of_byte(item, b':', 0);
+    let kind = if (colon < 0) { -1 } else { util.index_of_str(DATA_KINDS, slice_unchecked(item, 0, colon).to_owned()) };
+    if (kind < 0 || colon + 1 == item.len()) {
+      return (out, "takes items such as scheme:https, host:example.com, path:/a, path_prefix:/a/, path_pattern:/a/.* and mime:application/pdf (got \"" + item + "\")");
+    }
+    let value = slice_unchecked(item, colon + 1, item.len()).to_owned();
+    let attr = DATA_ATTRS[kind];
+    if (attr == "scheme" && !uri_scheme(value)) {
+      return (out, "a scheme has lower-case letters, digits, \"+\", \"-\" and \".\" after its first letter, and no \":\" (got \"" + value + "\")");
+    }
+    let slash = util.index_of_byte(value, b'/', 0);
+    if (attr == "mimeType" && (slash <= 0 || slash + 1 == value.len() || util.index_of_byte(value, b'/', slash + 1) >= 0)) {
+      return (out, "a MIME type is TYPE/SUBTYPE, such as application/pdf or image/* (got \"" + value + "\")");
+    }
+    if (kind >= 2 && kind <= 4 && value[0] != b'/') {
+      return (out, "a path starts with \"/\" (got \"" + value + "\")");
+    }
+    out = out.append(apk.Data { attr: attr, value: value });
+  }
+  let has = (attr: string): boolean => out.any((d: apk.Data): boolean => d.attr == attr);
+  if (has("host") && !has("scheme")) {
+    return (out, "a host needs a scheme, and the items have none");
+  }
+  if ((has("path") || has("pathPrefix") || has("pathPattern")) && !has("host")) {
+    return (out, "a path needs a host, and the items have none");
+  }
+  return (out, "");
+}
+
+// The intent filter of the keys `actions`, `categories` and `data` of the
+// table `t`, whose header is `header`. `who` names the activity in an
+// error. The second value is the error when the keys make no valid filter.
+function apk_filter(t: fern_toml.Table, header: string, who: string): (apk.IntentFilter, string) {
+  let (data, data_bad) = apk_filter_data(toml_list(fern_toml.table_get(t, "data")));
+  let f = apk.IntentFilter { actions: toml_list(fern_toml.table_get(t, "actions")), categories: toml_list(fern_toml.table_get(t, "categories")), data: data };
+  if (data_bad.len() > 0) {
+    return (f, "fern: " + header + " data: " + data_bad);
+  }
+  if (f.categories.len() > 0 && f.actions.len() == 0) {
+    return (f, "fern: " + header + " categories: an intent filter needs an action, and " + who + " has no actions");
+  }
+  if (f.data.len() > 0 && f.actions.len() == 0) {
+    return (f, "fern: " + header + " data: an intent filter needs an action, and " + who + " has no actions");
+  }
+  return (f, "");
+}
+
+// The intent filters of the [[android.intent_filter]] tables `rows`, which
+// the first activity gets. The second value is the error when a table is
+// not valid.
+function apk_filter_rows(rows: fern_toml.Table[]): (apk.IntentFilter[], string) {
+  let out: apk.IntentFilter[] = [];
+  for t in rows {
+    let (f, bad) = apk_filter(t, "[[android.intent_filter]]", "the table");
+    if (bad.len() > 0) {
+      return (out, bad);
+    }
+    if (f.actions.len() == 0) {
+      return (out, "fern: [[android.intent_filter]] actions: an intent filter needs an action, and the table has none");
+    }
+    out = out.append(f);
+  }
+  return (out, "");
+}
+
 // The activity of one [[android.activity]] table. The second value is the
 // error when the table is not valid after the activities `seen`.
 function apk_activity(t: fern_toml.Table, seen: apk.Activity[]): (apk.Activity, string) {
   let name = fern_toml.table_get(t, "name");
-  let a = apk.Activity { name: name, label: fern_toml.table_get(t, "label"), exported: fern_toml.table_get(t, "exported") == "true", actions: toml_list(fern_toml.table_get(t, "actions")), categories: toml_list(fern_toml.table_get(t, "categories")), wallpaper_settings: fern_toml.table_get(t, "wallpaper_settings") == "true" };
+  let (filter, filter_bad) = apk_filter(t, "[[android.activity]]", name);
+  let a = apk.Activity { name: name, label: fern_toml.table_get(t, "label"), exported: fern_toml.table_get(t, "exported") == "true", filter: filter, wallpaper_settings: fern_toml.table_get(t, "wallpaper_settings") == "true" };
   if (!java_class_name(name)) {
     return (a, "fern: [[android.activity]] name takes the full name of a Java class, such as dev.fern.app.Settings (got \"" + name + "\")");
   }
   if (name == NATIVE_ACTIVITY || seen.any((s: apk.Activity): boolean => s.name == name)) {
     return (a, "fern: [[android.activity]] name: " + name + " is the class of another activity of the app");
   }
-  if (a.categories.len() > 0 && a.actions.len() == 0) {
-    return (a, "fern: [[android.activity]] categories: an intent filter needs an action, and " + name + " has no actions");
+  if (filter_bad.len() > 0) {
+    return (a, filter_bad);
   }
-  if (a.actions.len() > 0 && !a.exported) {
+  if (filter.actions.len() > 0 && !a.exported) {
     return (a, "fern: [[android.activity]] actions: other apps send the intents of an intent filter, and " + name + " does not have exported = true");
   }
   if (a.wallpaper_settings && seen.any((s: apk.Activity): boolean => s.wallpaper_settings)) {
@@ -7279,6 +7390,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     features: or_text(o.features, fern_toml.android(m, "features")),
     category: or_text(o.category, fern_toml.android(m, "category")),
     usb: or_text(o.usb, fern_toml.android(m, "usb")),
+    config_changes: or_text(o.config_changes, fern_toml.android(m, "config_changes")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
     version_name: or_text(o.version_name, fern_toml.android(m, "version_name")),
@@ -7292,6 +7404,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     assets: assets,
     widget: or_text(o.widget, fern_toml.android(m, "widget")),
     activities: m.activities,
+    filters: m.intent_filters,
   }, "");
 }
 
@@ -7354,6 +7467,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(rows_bad);
     return 2;
   }
+  let (filters, filters_bad) = apk_filter_rows(o.filters);
+  if (filters_bad.len() > 0) {
+    eprint(filters_bad);
+    return 2;
+  }
   let (icon, icon_bad) = apk_png(o.icon, "-apk-icon");
   if (icon_bad.len() > 0) {
     eprint(icon_bad);
@@ -7409,7 +7527,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(widget_bad);
     return 2;
   }
-  let (tiled, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget }, o.tile_icon);
+  let (tiled, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget, filters: filters }, o.tile_icon);
   if (tile_bad.len() > 0) {
     eprint(tile_bad);
     return 2;
@@ -8007,7 +8125,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", activities: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",
