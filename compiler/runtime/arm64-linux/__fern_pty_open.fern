@@ -1,0 +1,35 @@
+function __fern_pty_open(): Result[Pty, IoError] {
+  match (__fern_open_res("/dev/ptmx", 258, 0)) {
+    Err(e) => {
+      return Err(e);
+    },
+    Ok(m) => {
+      // TIOCSPTLCK with 0 unlocks the slave, and TIOCGPTN gives its number.
+      let buf = __raw_scratch(8);
+      __store_i32(buf, 0);
+      let rc = __syscall3(29, m as i64, 1074025521, buf as i64) as i32;
+      if (rc >= 0) {
+        rc = __syscall3(29, m as i64, 2147767344 as i64, buf as i64) as i32;
+      }
+      if (rc < 0) {
+        __syscall3(57, m as i64, 0, 0);
+        return Err(__fern_io_error(-rc, "/dev/ptmx"));
+      }
+      match (__fern_open_res(__fern_pty_slave_path(__load_i32(buf)), 258, 0)) {
+        Err(e) => {
+          __syscall3(57, m as i64, 0, 0);
+          return Err(e);
+        },
+        Ok(s) => {
+          let w = __syscall3(25, m as i64, 1030, 3) as i32;
+          if (w < 0) {
+            __syscall3(57, m as i64, 0, 0);
+            __syscall3(57, s as i64, 0, 0);
+            return Err(__fern_io_error(-w, "/dev/ptmx"));
+          }
+          return Ok(Pty { r: m, w: w, slave: s });
+        }
+      }
+    }
+  }
+}

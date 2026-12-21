@@ -8133,8 +8133,9 @@ function host_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered 
   };
 }
 
-function proc_wait_op(name: string): ir.Op {
+function proc_leaf_op(name: string): ir.Op {
   return match (name) {
+    "proc_new_session" => ir.op_proc_new_session(),
     "proc_waitpid_nohang" => ir.op_proc_waitpid_nohang(),
     "proc_waitpid_status" => ir.op_proc_waitpid_status(),
     "proc_wait_any" => ir.op_proc_wait_any(),
@@ -8224,8 +8225,8 @@ function os_query_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if (ins.str == "umask") {
     return Lowered { found: true, r: emit(r, ir.op_umask()) };
   }
-  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang"], ins.str)) {
-    return Lowered { found: true, r: emit(r, proc_wait_op(ins.str)) };
+  if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"], ins.str)) {
+    return Lowered { found: true, r: emit(r, proc_leaf_op(ins.str)) };
   }
   if (is_worker_site(ins.str)) {
     return worker_site(r, ins);
@@ -8305,6 +8306,10 @@ function os_floor_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "set_extproc" => Lowered { found: true, r: emit(r, ir.op_set_extproc()) },
     _ => os_floor_process_site(r, ins),
   };
+}
+
+function pipe_op(name: string): ir.Op {
+  return if (name == "pipe") { ir.op_pipe() } else { ir.op_pty_open() };
 }
 
 function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
@@ -8449,8 +8454,8 @@ function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowe
   if (ins.str == "proc_exec_as") {
     return Lowered { found: true, r: emit(r, ir.op_proc_exec_as()) };
   }
-  if (ins.str == "pipe") {
-    return Lowered { found: true, r: emit(r, ir.op_pipe()) };
+  if (util.has_str(["pipe", "pty_open"], ins.str)) {
+    return Lowered { found: true, r: emit(r, pipe_op(ins.str)) };
   }
   if (ins.str == "wasm_timer_pollable") {
     return Lowered { found: true, r: emit(r, ir.op_wasm_timer_pollable()) };

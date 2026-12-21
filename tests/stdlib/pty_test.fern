@@ -1,0 +1,204 @@
+import "std/test";
+import "std/pty";
+import "std/string";
+
+function text(b: u8[]): string {
+  return unsafe { string_from_bytes_unchecked(b) };
+}
+
+// The bytes that a child writes, up to `n` of them or the end of its
+// output. A child that writes nothing for 20 seconds ends the read.
+function read_reply(c: pty.Child, n: i32): string {
+  let got: u8[] = [];
+  while (got.len() < n && poll([c.output.fd], 20000) == 0) {
+    let chunk = pty.read(c, n - got.len());
+    if (chunk.len() == 0) {
+      break;
+    }
+    got = got.concat(chunk);
+  }
+  return text(got);
+}
+
+// All the bytes that a child writes.
+function read_all(c: pty.Child): u8[] {
+  let got: u8[] = [];
+  while (true) {
+    let chunk = pty.read(c, 65536);
+    if (chunk.len() == 0) {
+      break;
+    }
+    got = got.concat(chunk);
+  }
+  return got;
+}
+
+// The output and the exit status of a program that runs to its end.
+function ran(program: string, args: string[]): string {
+  let Ok(c) = pty.spawn(program, args, 24, 80) else {
+    return "no start";
+  };
+  let out = text(read_all(c));
+  let (status, signal) = pty.finish(c);
+  return out + "|" + status.to_string() + "|" + signal.to_string();
+}
+
+// The three standard descriptors of the child are a terminal, and the
+// terminal changes a line feed of the output to a carriage return and a
+// line feed.
+function test_child_sees_terminal(): test.TestOutcome {
+  let got = ran("sh", ["-c", "test -t 0 && test -t 1 && test -t 2 && echo terminal"]);
+  return test.assert_eq(got, "terminal\r\n|0|0");
+}
+
+// The terminal echoes a line that the caller writes, and `cat` gets the
+// line and writes it again. The end-of-file key ends the input of `cat`.
+function test_echo(): test.TestOutcome {
+  let Ok(c) = pty.spawn("cat", [], 24, 80) else {
+    return test.fail("spawn cat");
+  };
+  let _ = c.input.write("hello\n");
+  let reply = read_reply(c, 14);
+  let _ = c.input.write_bytes([4 as u8]);
+  let (status, signal) = pty.wait(c);
+  pty.close(c);
+  return test.assert_eq_array([reply, status.to_string(), signal.to_string()], ["hello\r\nhello\r\n", "0", "0"]);
+}
+
+// The child and the caller read the size that `spawn` set.
+function test_window_size(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sh", ["-c", "stty size"], 31, 97) else {
+    return test.fail("spawn stty");
+  };
+  let seen = match (pty.size(c)) {
+    Ok(ws) => ws.rows.to_string() + " " + ws.cols.to_string(),
+    Err(_) => "error",
+  };
+  let out = text(read_all(c));
+  let (status, _) = pty.finish(c);
+  return test.assert_eq_array([seen, out, status.to_string()], ["31 97", "31 97\r\n", "0"]);
+}
+
+// A change of the size gives SIGWINCH to the shell, and the shell reads
+// the new size.
+function test_resize_signals_child(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sh", ["-c", "trap 'stty size; exit 0' WINCH; echo ready; while :; do sleep 0.05; done"], 24, 80) else {
+    return test.fail("spawn sh");
+  };
+  let ready = read_reply(c, 7);
+  let resized = match (pty.resize(c, 40, 120)) {
+    Ok(_) => "resized",
+    Err(_) => "error",
+  };
+  let size = read_reply(c, 8);
+  let (status, signal) = pty.wait(c);
+  pty.close(c);
+  return test.assert_eq_array([ready, resized, size, status.to_string(), signal.to_string()], ["ready\r\n", "resized", "40 120\r\n", "0", "0"]);
+}
+
+// The interrupt key gives SIGINT to the foreground process group. Only a
+// controlling terminal does that.
+function test_interrupt_key(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sleep", ["30"], 24, 80) else {
+    return test.fail("spawn sleep");
+  };
+  let _ = c.input.write_bytes([3 as u8]);
+  let (status, signal) = pty.wait(c);
+  pty.close(c);
+  return test.assert_eq_array([status, signal], [130, 2]);
+}
+
+function test_status_and_signal(): test.TestOutcome {
+  let got = [ran("sh", ["-c", "exit 7"]), ran("/bin/sh", ["-c", "kill -9 $$"])];
+  return test.assert_eq_array(got, ["|7|0", "|137|9"]);
+}
+
+// The caller gets each byte of a large output: 20,000 lines, each with a
+// carriage return that the terminal adds.
+function test_large_output(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sh", ["-c", "i=0; while [ $i -lt 20000 ]; do echo line $i; i=$((i+1)); done"], 24, 80) else {
+    return test.fail("spawn sh");
+  };
+  let n = read_all(c).len();
+  let (status, _) = pty.finish(c);
+  return test.assert_eq_array([n, status], [228890, 0]);
+}
+
+// `start` runs the program on a pseudo-terminal that the caller opened and
+// set the size of.
+function test_open_and_start(): test.TestOutcome {
+  let Ok(p) = pty.open() else {
+    return test.fail("open");
+  };
+  let terminals = p.slave.isatty() && p.r.isatty();
+  let _ = p.slave.set_window_size(10, 20);
+  let Ok(c) = pty.start(p, "sh", ["-c", "stty size"]) else {
+    return test.fail("start");
+  };
+  let out = text(read_all(c));
+  let (status, _) = pty.finish(c);
+  return test.assert_eq_array([terminals.to_string(), out, status.to_string()], ["true", "10 20\r\n", "0"]);
+}
+
+// A program that does not start is an error, and leaves no descriptor open.
+function test_errors_and_descriptors(): test.TestOutcome {
+  let Ok(probe) = open_reader("/dev/null") else {
+    return test.fail("first probe");
+  };
+  let available = probe.fd;
+  probe.close();
+  let missing = match (pty.spawn("no-such-program-of-the-test", [], 24, 80)) {
+    Ok(_) => "started",
+    Err(NotFound(_)) => "not found",
+    Err(_) => "other",
+  };
+  let denied = match (pty.spawn("/", [], 24, 80)) {
+    Ok(_) => "started",
+    Err(PermissionDenied(_)) => "denied",
+    Err(_) => "other",
+  };
+  let Ok(p) = pty.open() else {
+    return test.fail("open");
+  };
+  let unstarted = match (pty.start(p, "no-such-program-of-the-test", [])) {
+    Ok(_) => "started",
+    Err(NotFound(_)) => "not found",
+    Err(_) => "other",
+  };
+  let exited = ran("sh", ["-c", "exit 3"]);
+  let Ok(next) = open_reader("/dev/null") else {
+    return test.fail("last probe");
+  };
+  defer next.close();
+  return test.assert_eq_array([missing, denied, unstarted, exited, next.fd.to_string()], ["not found", "denied", "not found", "|3|0", available.to_string()]);
+}
+
+// The child gets the terminal as its standard input when the caller closed
+// its own.
+function test_spawn_after_closed_stdin(): test.TestOutcome {
+  let _ = stdin().close();
+  let Ok(c) = pty.spawn("cat", [], 24, 80) else {
+    return test.fail("spawn cat");
+  };
+  let _ = c.input.write("kept\n");
+  let reply = read_reply(c, 12);
+  let _ = c.input.write_bytes([4 as u8]);
+  let (status, _) = pty.wait(c);
+  pty.close(c);
+  return test.assert_eq_array([reply, status.to_string()], ["kept\r\nkept\r\n", "0"]);
+}
+
+function main(): i32 {
+  let r = test.new("pty");
+  r = r.it("the child sees a terminal", test_child_sees_terminal);
+  r = r.it("echo", test_echo);
+  r = r.it("window size", test_window_size);
+  r = r.it("a resize signals the child", test_resize_signals_child);
+  r = r.it("the interrupt key", test_interrupt_key);
+  r = r.it("exit status and terminating signal", test_status_and_signal);
+  r = r.it("large output", test_large_output);
+  r = r.it("open and start", test_open_and_start);
+  r = r.it("errors and descriptors", test_errors_and_descriptors);
+  r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
+  return r.finish();
+}

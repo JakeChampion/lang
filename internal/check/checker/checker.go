@@ -442,6 +442,14 @@ func builtinStructDecls() []*ast.StructDecl {
 				{Name: "w", Type: ast.StructType{Name: "Writer"}},
 			},
 		},
+		{
+			Name: "Pty",
+			Fields: []ast.Param{
+				{Name: "r", Type: ast.StructType{Name: "Reader"}},
+				{Name: "w", Type: ast.StructType{Name: "Writer"}},
+				{Name: "slave", Type: ast.StructType{Name: "Reader"}},
+			},
+		},
 		{Name: "Map", TypeParams: []string{"K", "V"}},
 		{Name: "Cell", TypeParams: []string{"T"}},
 	}
@@ -1526,6 +1534,13 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 	c.info.FuncSigs["pipe"] = &ast.FuncType{
 		Result: ast.EnumType{Name: "Result", Args: []ast.Type{ast.StructType{Name: "Pipe"}, ioErrType}},
+	}
+	c.info.FuncSigs["pty_open"] = &ast.FuncType{
+		Result: ast.EnumType{Name: "Result", Args: []ast.Type{ast.StructType{Name: "Pty"}, ioErrType}},
+	}
+	c.info.FuncSigs["proc_new_session"] = &ast.FuncType{
+		Params: []ast.Type{ast.NumberType{}},
+		Result: ast.NumberType{},
 	}
 	c.info.FuncSigs["statfs"] = &ast.FuncType{
 		Params: []ast.Type{ast.StringType{}},
