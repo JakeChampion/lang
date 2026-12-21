@@ -84,6 +84,32 @@ By default, APKs exclude app data from Android cloud backup and device-to-device
 
 `dex` gives the DEX files of Java libraries that the app calls, as `-apk-dex` does. `fern -dex OUT FILE...` writes such a file from class files and JAR files. The DEX file of the @jni classes is `classes.dex` in the APK. The files of `dex` come after it, as `classes2.dex`, `classes3.dex` and so on.
 
+### More than one activity: `[[android.activity]]`
+
+```toml
+[[android.activity]]
+name = "dev.fern.paper.Settings"
+label = "Paper settings"
+exported = true
+wallpaper_settings = true
+
+[[android.activity]]
+name = "dev.fern.paper.Share"
+exported = true
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+```
+
+Each `[[android.activity]]` table gives the app one more activity after its first one. No `-apk-` flag gives an activity. The keys are `name` and `label` (strings), `exported` and `wallpaper_settings` (true or false), and `actions` and `categories` (arrays of strings). Any other key is a manifest error. A table that is not valid is an error, and `fern -apk` writes no APK.
+
+- `name` is the full name of the Java class of the activity, and each table must have it. When the app has a @jni class with that name, the class must extend `android.app.NativeActivity`. For each other name, `fern -apk` writes a class that extends `android.app.NativeActivity`, in a DEX file of its own before the files of `dex`.
+- `label` is the name that Android shows for the activity. The default is the label of the app.
+- `exported` lets other apps start the activity. The default is false.
+- `actions` and `categories` give the activity one intent filter. A table with `actions` must have `exported = true`, and a table with `categories` must have `actions`.
+- `wallpaper_settings` makes the activity the settings activity of the live wallpaper of the app: the XML resource of the wallpaper names it in `android:settingsActivity`. The app must have a @jni class that extends `android.service.wallpaper.WallpaperService`, and one table at most can have the key. The wallpaper picker is another app, so give the table `exported = true`.
+
+Each activity is a NativeActivity that loads the library of the app in the process of the app. It has the standard launch mode. The one loop of `std/android` serves all the activities: `internal/stdlib/std/android.fern.md` tells how the loop moves from one activity to the next.
+
 `widget` gives the app a widget of the home screen. Each string is an item of its row: `text:NAME:LABEL` is a text, and `button:NAME:LABEL` is a button. The app has one @jni class that extends `android.appwidget.AppWidgetProvider`, and `std/android/widget` gives the items their texts and the actions of their taps.
 
 ### Permissions, features, the category and USB devices

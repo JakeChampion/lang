@@ -1,0 +1,43 @@
+// A NativeActivity app with two activities, for the checks that fern -apk
+// declares each activity and that the one loop of std/android serves both.
+// The loop writes a line to logcat when it starts, at each activity that
+// comes in front, at each window, and at its Destroy. The back key ends the
+// activity in front.
+import "std/android";
+import "std/android/launch";
+import "std/log";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+struct App { ctx: usize }
+
+function app_main(ctx: usize): usize {
+  log.warn("activities: loop " + android.activity_name(ctx));
+  let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  return 0 as usize;
+}
+
+function step(own s: App, e: android.Event): App {
+  if let android.Posted(kind, _) = e {
+    if (kind == android.FRONT) {
+      log.warn("activities: front " + android.activity_name(s.ctx));
+    }
+  }
+  if let android.WindowCreated(_) = e {
+    log.warn("activities: window " + android.activity_name(s.ctx));
+  }
+  if let android.Key(code, action) = e {
+    if (code == 4 && action == 1) {
+      android.finish(s.ctx);
+    }
+  }
+  if let android.Destroy = e {
+    log.warn("activities: destroy");
+  }
+  return s;
+}

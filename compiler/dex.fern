@@ -147,6 +147,21 @@ pub function has_implementer(b: [u8], iface: string): boolean {
   return false;
 }
 
+// True when DEX file `b` defines the class `name`, a Java name.
+pub function has_class(b: [u8], name: string): boolean {
+  if (b.len() < 112) {
+    return false;
+  }
+  let want = descriptor(name);
+  let defs = get32(b, 100);
+  for k in 0..get32(b, 96) {
+    if (type_name(b, get32(b, defs + 32 * k)) == want) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The Java name of the first class in DEX file `b` whose superclass is
 // `superclass`, a Java name, or "" when there is none.
 pub function subclass_of(b: [u8], superclass: string): string {
