@@ -11911,17 +11911,16 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 		return true
 	}
 	if el.Literal != nil {
-		if num, ok := elT.(ast.NumberType); ok && el.RangeHi != nil {
-			el.RangeUnsigned = !num.IsSigned()
-		}
-		litT := c.checkExpr(el.Literal, s)
-		if litT != nil {
-			c.promoteIntLiterals(el.Literal, elT)
-			c.settleNumeric(el.Literal, elT)
-			litT = c.postSettleType(el.Literal, litT)
-			if !c.assignable(litT, elT) {
-				c.errfCode(pos, "E035", "literal pattern of type %s does not match tuple element %d of type %s", litT, k, elT)
+		c.checkPatElemLiteral(pos, el.Literal, "literal pattern", k, elT, s)
+		if el.RangeHi != nil {
+			switch num := elT.(type) {
+			case ast.NumberType:
+				el.RangeUnsigned = !num.IsSigned()
+			case ast.FloatType:
+			default:
+				c.errfCode(pos, "E035", "range patterns require a numeric scrutinee, got %s", elT)
 			}
+			c.checkPatElemLiteral(pos, el.RangeHi, "range pattern bound", k, elT, s)
 		}
 		return true
 	}
@@ -11938,6 +11937,21 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	}
 	armScope.bindPayload(el.Name, elT)
 	return false
+}
+
+// checkPatElemLiteral settles the literal lit of a pattern part to the type elT
+// of that part, and reports a literal of a different type.
+func (c *checker) checkPatElemLiteral(pos ast.Position, lit ast.Expr, subject string, k int, elT ast.Type, s *scope) {
+	litT := c.checkExpr(lit, s)
+	if litT == nil {
+		return
+	}
+	c.promoteIntLiterals(lit, elT)
+	c.settleNumeric(lit, elT)
+	litT = c.postSettleType(lit, litT)
+	if !c.assignable(litT, elT) {
+		c.errfCode(pos, "E035", "%s of type %s does not match tuple element %d of type %s", subject, litT, k, elT)
+	}
 }
 
 func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) bool {

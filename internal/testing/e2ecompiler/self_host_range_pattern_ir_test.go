@@ -72,6 +72,14 @@ function main(): i32 { return cls(7) * 100 + cls(9223372036854775808) * 10 + cls
     return match (o) { Some(5..=9223372036854775808) => 1, Some(_) => 2, None => 0 };
 }
 function main(): i32 { return cls(Some(7)) * 100 + cls(Some(9223372036854775809)) * 10 + cls(None); }`},
+	{"i32-payload-range", `function cls(o: Option[i32]): i32 {
+    return match (o) { Some(5..=10) => 1, Some(-3..0) => 2, Some(_) => 3, None => 0 };
+}
+function main(): i32 { return cls(Some(10)) * 100 + cls(Some(-1)) * 10 + cls(Some(0)) + cls(None); }`},
+	{"f64-payload-range", `function cls(o: Option[f64]): i32 {
+    return match (o) { Some(0.5..=1.5) => 1, Some(1.5..2.5) => 2, Some(_) => 3, None => 0 };
+}
+function main(): i32 { return cls(Some(1.5)) * 100 + cls(Some(2.0)) * 10 + cls(Some(2.5)) + cls(None); }`},
 }
 
 func TestSelfHostRangePatternX86_64(t *testing.T) {

@@ -116,6 +116,22 @@ function main(): i32 { return cls(7) * 100 + cls(9223372036854775808) * 10 + cls
 function main(): i32 { return cls(Some(7)) * 100 + cls(Some(9223372036854775809)) * 10 + cls(None); }`,
 		want: 120,
 	},
+	{
+		name: "i32_payload_range",
+		src: `function cls(o: Option[i32]): i32 {
+  return match (o) { Some(5..=10) => 1, Some(-3..0) => 2, Some(_) => 3, None => 0 };
+}
+function main(): i32 { return cls(Some(10)) * 100 + cls(Some(-1)) * 10 + cls(Some(0)) + cls(None); }`,
+		want: 123,
+	},
+	{
+		name: "f64_payload_range",
+		src: `function cls(o: Option[f64]): i32 {
+  return match (o) { Some(0.5..=1.5) => 1, Some(1.5..2.5) => 2, Some(_) => 3, None => 0 };
+}
+function main(): i32 { return cls(Some(1.5)) * 100 + cls(Some(2.0)) * 10 + cls(Some(2.5)) + cls(None); }`,
+		want: 123,
+	},
 }
 
 func TestRangePatternX86_64(t *testing.T) {
@@ -134,7 +150,7 @@ func TestRangePatternX86_64(t *testing.T) {
 }
 
 func TestRangePatternWasm(t *testing.T) {
-	for _, name := range []string{"exclusive", "expr_form", "u32_range_above_i32", "u64_range_across_i64", "u64_payload_range_across_i64"} {
+	for _, name := range []string{"exclusive", "expr_form", "u32_range_above_i32", "u64_range_across_i64", "u64_payload_range_across_i64", "i32_payload_range", "f64_payload_range"} {
 		tc := rangePatternCaseByName(t, name)
 		t.Run(name, func(t *testing.T) {
 			if got := runWasm(t, tc.src); got != tc.want {
