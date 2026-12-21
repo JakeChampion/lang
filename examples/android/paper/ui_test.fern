@@ -74,7 +74,7 @@ pub function home_view(): ui.View {
       favs = favs.append(a);
     }
   }
-  return ui.View { m: metrics(), layer: ui.HOME, date: "Thursday, August 21", time: "9:06", weather: Some(paper.Weather { temp: 77.0, high: 82.0, low: 74.0, code: 3 }), weather_note: "", favourites: favs, fav_scroll: 0, held: 3, hint: true, query: "", typing: false, results: apps, dim: [], list_scroll: 0, sheet: None, pause: ui.no_pause(), note: "", wall: ui.wallpaper_layer(wallpaper(W)) };
+  return ui.View { m: metrics(), layer: ui.HOME, date: "Thursday, August 21", time: "9:06", weather: Some(paper.Weather { temp: 77.0, high: 82.0, low: 74.0, code: 3 }), weather_note: "", favourites: favs, fav_scroll: 0, held: 3, hint: true, query: "", typing: false, results: apps, dim: [], list_scroll: 0, sheet: None, pause: ui.no_pause(), note: "", wall: ui.wallpaper_layer(wallpaper(W)), system_wall: false };
 }
 
 function draw_view(v: ui.View, name: string): draw.Frame {
@@ -180,6 +180,58 @@ function test_dark_wallpaper(): test.TestOutcome {
     [t.pixel(0, 0), t.pixel(1, 0), t.pixel(2, 0), t.pixel(3, 0)],
     [draw.rgb(8, 9, 12), draw.rgb(7, 8, 11), draw.rgb(56, 45, 0), draw.rgb(6, 13, 15)],
   );
+}
+
+// The relative luminance of the opaque pixel word `color`, as WCAG gives it.
+function luminance(color: i32): f64 {
+  let sum = 0.0;
+  let weights = [0.2126, 0.7152, 0.0722];
+  for ch in 0..3 {
+    let v = (color >> 8 * ch & 255) as f64 / 255.0;
+    let linear = v / 12.92;
+    if (v > 0.03928) {
+      linear = ((v + 0.055) / 1.055).pow(2.4);
+    }
+    sum += weights[ch] * linear;
+  }
+  return sum;
+}
+
+// With the wallpaper of the system, home draws no wallpaper of its own and
+// no faded edge, and its background is the scrim. Each pixel with no text
+// stays transparent under the nodes. The other screens stay opaque. The ink
+// on the scrim over a white wallpaper has a contrast of 4.5 to 1 or more.
+function test_system_wallpaper(): test.TestOutcome {
+  let favs: paper.Entry[] = [];
+  for i in 0..30 {
+    favs = favs.append(paper.entry("p" + i.to_string(), "C", "App " + i.to_string(), ""));
+  }
+  let v = ui.View { ...home_view(), favourites: favs, fav_scroll: 40, system_wall: true };
+  let ns = ui.nodes(fonts(), v);
+  let painted = 0;
+  for n in ns {
+    let key = scene.paint_key(n);
+    if (key.starts_with("custom|wall|") || key.starts_with("custom|fade|")) {
+      painted += 1;
+    }
+  }
+  let own = 0;
+  for n in ui.nodes(fonts(), ui.View { ...v, system_wall: false }) {
+    let key = scene.paint_key(n);
+    if (key.starts_with("custom|wall|") || key.starts_with("custom|fade|")) {
+      own += 1;
+    }
+  }
+  let f = draw.offscreen(W, H);
+  f.store(0, 0, W, H, 0);
+  let c = scene.render(f, fonts(), face.new_cache(), ns);
+  let clear = f.pixel(2, 2) == 0 && f.pixel(W - 3, H - 3) == 0;
+  draw.release(f);
+  let pal = v.m.pal;
+  let shaded = draw.over(ui.scrim(), draw.rgb(255, 255, 255));
+  let contrast = (luminance(pal.ink) + 0.05) / (luminance(shaded) + 0.05);
+  let backgrounds = (ui.background(v) == ui.scrim()).to_string() + " " + (ui.background(ui.View { ...v, layer: ui.DRAWER }) == pal.paper).to_string() + " " + (ui.background(home_view()) == pal.paper).to_string();
+  return test.assert_eq(painted.to_string() + " " + own.to_string() + " " + clear.to_string() + " " + backgrounds + " " + (contrast >= 4.5).to_string(), "0 3 true true true true true");
 }
 
 // The app list has a column of the first letters of the apps on each edge,
@@ -379,6 +431,7 @@ function main(): i32 {
   r = r.it("home for an accessibility service", test_home_access);
   r = r.it("app list lists Paper", test_drawer);
   r = r.it("the wallpaper uses near-black colors", test_dark_wallpaper);
+  r = r.it("the wallpaper of the system shows behind home", test_system_wallpaper);
   r = r.it("the letter index of the app list", test_letter_index);
   r = r.it("app list search", test_drawer_search);
   r = r.it("app menu sheet", test_sheet);

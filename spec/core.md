@@ -624,6 +624,8 @@ is the number of slots it leaves.
 | `udp_multicast` | 596 | 4 | 1 |
 | `int_to_f32` | 597 | 1 | 1 |
 | `udp_bind_shared` | 598 | 2 | 1 |
+| `pty_open` | 599 | 0 | 1 |
+| `proc_new_session` | 600 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

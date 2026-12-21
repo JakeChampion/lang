@@ -462,6 +462,10 @@ binds it to a Java native method. The compiler checks each Fern type against
 the width of its Java type, and exports the function under its JNI symbol.
 `-jni-java DIR` writes the Java class of each bound class under `DIR`.
 
+Two functions can bind two methods of one class that have the same name and
+different parameter types. The JNI symbol of each one then has the parameter
+types, as the JNI specification writes them for an overloaded native method.
+
 The class argument can be a class head:
 `name[(type, ...)] [extends class] [implements interface, ...]`. The types
 after the name are the parameters of the constructor, which gives each one

@@ -8,7 +8,7 @@ android.app.PendingIntent send(Landroid/content/Context;ILandroid/content/Intent
 android.content.ComponentName unflattenFromString
 android.content.ContentResolver -
 android.content.Context getPackageManager startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V getContentResolver()Landroid/content/ContentResolver; getFilesDir()Ljava/io/File; getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-android.content.Intent <init>(Ljava/lang/String;)V <init>(Ljava/lang/String;Landroid/net/Uri;)V addCategory addFlags setComponent putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent; makeMainSelectorActivity ACTION_MAIN ACTION_VIEW ACTION_WEB_SEARCH ACTION_DELETE CATEGORY_LAUNCHER CATEGORY_APP_MUSIC FLAG_ACTIVITY_NEW_TASK FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+android.content.Intent <init>(Ljava/lang/String;)V <init>(Ljava/lang/String;Landroid/net/Uri;)V addCategory addFlags setComponent putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent; makeMainSelectorActivity ACTION_MAIN ACTION_VIEW ACTION_WEB_SEARCH ACTION_DELETE ACTION_SET_WALLPAPER CATEGORY_LAUNCHER CATEGORY_APP_MUSIC FLAG_ACTIVITY_NEW_TASK FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
 android.content.pm.ActivityInfo -
 android.content.pm.ApplicationInfo -
 android.content.pm.PackageItemInfo name packageName

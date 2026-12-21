@@ -23,6 +23,8 @@ var gatedBuiltins = map[string]string{
 	"proc_exec":            "proc",
 	"proc_exec_as":         "proc",
 	"pipe":                 "proc",
+	"pty_open":             "proc",
+	"proc_new_session":     "proc",
 	"reader_from_fd":       "proc",
 	"process_alive":        "proc",
 	"signal_send":          "proc",

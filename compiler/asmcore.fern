@@ -278,23 +278,24 @@ pub struct ArgRule { nr: i32, arg: i32, values: i32[], mask: i32 }
 // The rules of one architecture. The mapping calls take no executable
 // protection. A socket is AF_UNIX, AF_INET, AF_INET6 or AF_VSOCK. A prctl is one of
 // PR_SET_PDEATHSIG, PR_SET_DUMPABLE, PR_GET_TAGGED_ADDR_CTRL and
-// PR_PAC_GET_ENABLED_KEYS. An ioctl is one of the eight terminal and
-// reflink requests. A setsockopt level is SOL_IP, SOL_SOCKET, SOL_TCP,
-// SOL_UDP, SOL_IPV6 or SOL_TLS. Its option is one the runtime sets.
-// A fcntl command is F_DUPFD, F_SETFD, F_GETFL, F_SETFL, F_SETPIPE_SZ or
-// F_GETPIPE_SZ, so no lock, owner or signal command passes. The flags of an
-// openat carry only the bits the runtime and the open options set, so
-// O_ASYNC, O_PATH, O_TMPFILE and an undefined bit are killed. The runtime
-// forks through clone with SIGCHLD alone, so no call makes a namespace.
+// PR_PAC_GET_ENABLED_KEYS. An ioctl is one of the eleven terminal,
+// pseudo-terminal and reflink requests. A setsockopt level is SOL_IP,
+// SOL_SOCKET, SOL_TCP, SOL_UDP, SOL_IPV6 or SOL_TLS. Its option is one the
+// runtime sets. A fcntl command is F_SETFD, F_GETFL, F_SETFL,
+// F_DUPFD_CLOEXEC, F_SETPIPE_SZ or F_GETPIPE_SZ, so no lock, owner or signal
+// command passes. The flags of an openat carry only the bits the runtime and
+// the open options set, so O_ASYNC, O_PATH, O_TMPFILE and an undefined bit
+// are killed. The runtime forks through clone with SIGCHLD alone, so no call
+// makes a namespace.
 pub function arg_rules(target: string): ArgRule[] {
-  let ioctls: i32[] = [21505, 21506, 21507, 21508, 21521, 21523, 21524, 1074041865];
-  let fcntls: i32[] = [0, 2, 3, 4, 1031, 1032];
+  let ioctls: i32[] = [21505, 21506, 21507, 21508, 21518, 21521, 21523, 21524, 1074025521, 1074041865, -2147199952];
+  let fcntls: i32[] = [2, 3, 4, 1030, 1031, 1032];
   let sockopts: i32[] = [1, 2, 6, 9, 13, 15, 17, 18, 19, 20, 21, 26, 31, 32, 33, 34, 35, 36, 51, 66, 104];
   if (target == "arm64-linux" || target == "arm64-android") {
     return [
       ArgRule { nr: 25, arg: 1, values: fcntls, mask: 0 },
       ArgRule { nr: 29, arg: 1, values: ioctls, mask: 0 },
-      ArgRule { nr: 56, arg: 2, values: [], mask: 2145525822 },
+      ArgRule { nr: 56, arg: 2, values: [], mask: 2145525820 },
       ArgRule { nr: 167, arg: 0, values: [1, 4, 56, 61], mask: 0 },
       ArgRule { nr: 198, arg: 0, values: [1, 2, 10, 40], mask: 0 },
       ArgRule { nr: 208, arg: 1, values: [0, 1, 6, 17, 41, 282], mask: 0 },
@@ -315,7 +316,7 @@ pub function arg_rules(target: string): ArgRule[] {
     ArgRule { nr: 56, arg: 0, values: [17], mask: 0 },
     ArgRule { nr: 72, arg: 1, values: fcntls, mask: 0 },
     ArgRule { nr: 157, arg: 0, values: [1, 4, 56, 61], mask: 0 },
-    ArgRule { nr: 257, arg: 2, values: [], mask: 2145427518 },
+    ArgRule { nr: 257, arg: 2, values: [], mask: 2145427516 },
     ArgRule { nr: 329, arg: 2, values: [], mask: 4 },
   ];
 }
@@ -3387,6 +3388,7 @@ function builtin_i32_names(): string[] {
     "proc_waitpid",
     "proc_waitpid_nohang",
     "proc_waitpid_status",
+    "proc_new_session",
     "proc_wait_any",
     "proc_wait_any_nohang",
     "proc_exec",
@@ -6191,6 +6193,18 @@ pub function sha256_k(): u32[] {
   ];
 }
 
+// The roots of `pipe` and of `pty_open`. Darwin enters `pipe` through its own stub.
+pub function runtime_pipe_roots(s: EmitState, darwin: boolean): string {
+  let out = "";
+  if (s.has_need("pipe")) {
+    out = out + " " + (if (darwin) { "__fern_pipe_from" } else { "__fern_pipe" });
+  }
+  if (s.has_need("pty_open")) {
+    out = out + " " + "__fern_pty_open";
+  }
+  return out;
+}
+
 pub function runtime_dir_roots(s: EmitState): string {
   let out = "";
   if (s.has_need("open_dir")) {
@@ -6290,8 +6304,8 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  if (op.starts_with("proc_wait")) {
-    return ir.is_proc_wait_op(ir.kind_id(op));
+  if (op.starts_with("proc_")) {
+    return util.has_str(ir.proc_leaf_names(), op);
   }
   let sock = ssa_socket_kind(op);
   if (sock >= 0) {
@@ -6320,7 +6334,7 @@ pub function ssa_host_need(op: string): string {
     "open_dir", "dir_open", "dir_entries", "dir_stat", "dir_access", "dir_unlink", "dir_chmod", "dir_chown", "dir_open_file",
     "getxattr", "lgetxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr_bytes", "lgetxattr_bytes_u8",
     "setxattr", "lsetxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr_bytes", "lsetxattr_bytes_u8",
-    "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
+    "pipe", "pty_open", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",

@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wallpaper_check  # noqa: E402
@@ -52,6 +53,27 @@ class WallpaperCheckTest(unittest.TestCase):
         self.assertEqual(wallpaper_check.warmth(blue, 1), -190.0)
         self.assertEqual(wallpaper_check.warmth(red + blue, 1), 0.0)
         self.assertEqual(wallpaper_check.warmth(b"", 1), 0.0)
+
+    def test_the_check_asks_for_the_battery_saver_until_the_system_has_it(self):
+        calls = []
+
+        def adb(*args, check=True):
+            calls.append(" ".join(args))
+            asked = calls.count("shell cmd power set-mode 1")
+            return ("1\n" if asked >= 3 else "0\n") if args[1] == "settings" else ""
+
+        with mock.patch.object(wallpaper_check, "adb", adb), mock.patch.object(wallpaper_check.time, "sleep"):
+            self.assertTrue(wallpaper_check.saver_on())
+        self.assertEqual(calls[0], "shell cmd battery unplug")
+        self.assertEqual(calls.count("shell cmd power set-mode 1"), 3)
+        self.assertEqual(calls[-1], "shell settings get global low_power")
+
+    def test_a_system_that_refuses_the_battery_saver_gives_false(self):
+        def adb(*args, check=True):
+            return "0\n" if args[1] == "settings" else ""
+
+        with mock.patch.object(wallpaper_check, "adb", adb), mock.patch.object(wallpaper_check.time, "sleep"):
+            self.assertFalse(wallpaper_check.saver_on(timeout=0.05))
 
 
 if __name__ == "__main__":

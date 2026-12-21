@@ -1,0 +1,210 @@
+# Terminal
+
+This directory has the first part of a terminal emulator for Android: the
+parser of escape sequences and the screen. The two are pure Fern with no
+Android call, and all their tests run on the host.
+
+It is not an app yet. [What it does not have](#what-it-does-not-have) lists
+the parts that come later.
+
+## What it has
+
+| File | Contents |
+|---|---|
+| `vt.fern` | The parser. It reads bytes and gives actions: print, execute, ESC, CSI, OSC and DCS. |
+| `grid.fern` | The screen. It does the actions on the cells, the cursor, the modes and the scrollback. |
+| `cell.fern` | The four words of a cell: the character, the colours, the attributes and the link. |
+| `width.fern` | The number of cells of a character: 0, 1 or 2. |
+| `scrollback.fern` | The lines that left the top of the primary screen. |
+| `term.fern` | The parser and the screen as one value, with `feed` and `resize`. |
+| `throughput.fern` | The measurement of [Throughput](#throughput). |
+
+A caller makes a terminal, gives it each chunk that the program writes, and
+reads the screen:
+
+```fern
+import "./term";
+
+let t = term.new(24, 80, 100000);
+t = t.feed(chunk);
+```
+
+`t.screen.word(y, x, k)` is the word `k` of the cell at the row `y` and the
+column `x`. `t.screen.damaged(y)` tells that the row `y` changed, and
+`shown` clears the flags. `t.screen.out` holds the replies for the program,
+and `flushed` clears them. `t.screen.clips` holds the clipboard requests,
+and `answered` clears them.
+
+### The parser
+
+The parser is the state machine of Paul Williams for DEC terminals, with
+UTF-8 in the ground state. A chunk can end at any byte: in a character, in
+an escape sequence or in a string.
+
+- A run of printable ASCII bytes is one action, which names its bytes in the
+  chunk.
+- A byte sequence that is not correct UTF-8 gives U+FFFD. The parser reads
+  the byte that stopped the sequence again.
+- A C1 control as a character (U+0080 to U+009F) does nothing. A byte from
+  0x80 to 0x9F that is not part of a character is not correct UTF-8.
+- BEL or `ESC \` ends a string. CAN, SUB, or ESC with a different byte after
+  it drops the string.
+- A sequence has at most 32 parameters, and the parser drops the others. A
+  number is 65535 at most. A string has at most 1 MiB, and the parser drops
+  a string that is longer.
+- A sub-parameter comes after a colon, as in `38:2::255:0:0`.
+
+### The screen
+
+A cell is four 32-bit words in one flat array. A scroll moves the numbers of
+the rows and no cell.
+
+A wide character has two cells. A combining mark, a variation selector, a
+skin tone and the characters around a zero width joiner join the cell before
+them. Two regional indicators are one flag.
+
+The width data has two sources. `std/unicode` gives the `Extend`, `ZWJ` and
+`Emoji_Presentation` properties. `width.fern` has a table of the wide and
+fullwidth ranges of Unicode 15.1, because the standard library has no such
+table. A terminal reads the width of a character from a table of two levels
+that it makes from the two sources.
+
+The scrollback keeps the lines that leave the top of the primary screen. It
+drops its oldest line when it is full. The alternate screen gives it no
+line. A scroll region that does not start at the first row gives it no line.
+
+A new size keeps the text, but it does not join the rows of a long line
+again.
+
+## Sequences
+
+The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
+"Yes".
+
+| Sequence | Name | Supported |
+|---|---|---|
+| Printable text, UTF-8 | | Yes, with autowrap and the pending wrap |
+| `BEL` | | Yes: `bells` counts them |
+| `BS`, `HT`, `LF`, `VT`, `FF`, `CR` | | Yes |
+| `SO`, `SI` | Shift to G1, to G0 | Yes |
+| `ESC ( 0`, `ESC ) 0`, `ESC ( B`, `ESC ) B` | DEC special graphics, ASCII | Yes |
+| `ESC 7`, `ESC 8` | DECSC, DECRC | Yes |
+| `ESC D`, `ESC E`, `ESC M` | IND, NEL, RI | Yes |
+| `ESC H` | HTS | Yes |
+| `ESC c` | RIS | Yes: it clears the scrollback also |
+| `ESC =`, `ESC >` | DECKPAM, DECKPNM | Yes: the mode is a flag for the caller |
+| `ESC # 8` | DECALN | Yes |
+| `CSI A`, `B`, `C`, `D`, `E`, `F` | CUU, CUD, CUF, CUB, CNL, CPL | Yes |
+| `CSI G`, `` CSI ` ``, `CSI d`, `CSI H`, `CSI f` | CHA, HPA, VPA, CUP, HVP | Yes |
+| `CSI a`, `CSI e` | HPR, VPR | Yes |
+| `CSI I`, `CSI Z` | CHT, CBT | Yes |
+| `CSI J` | ED 0, 1, 2 and 3 | Yes: ED 3 clears the scrollback |
+| `CSI K` | EL 0, 1 and 2 | Yes |
+| `CSI X` | ECH | Yes |
+| `CSI @`, `CSI P` | ICH, DCH | Yes |
+| `CSI L`, `CSI M` | IL, DL | Yes |
+| `CSI S`, `CSI T` | SU, SD | Yes |
+| `CSI r` | DECSTBM | Yes |
+| `CSI b` | REP | Yes |
+| `CSI g` | TBC 0 and 3 | Yes |
+| `CSI s`, `CSI u` | Save and restore the cursor | Yes |
+| `CSI m` | SGR 0, 1, 2, 3, 4, 7, 9, 21 to 24, 27, 29 | Yes |
+| `CSI m` | SGR 30 to 37, 39, 40 to 47, 49, 90 to 97, 100 to 107 | Yes |
+| `CSI m` | SGR 38 and 48 with `5;n`, `2;r;g;b`, `5:n`, `2::r:g:b` and `2:r:g:b` | Yes |
+| `CSI m` | SGR 58 | Read and ignored |
+| `CSI m` | SGR 5, 6, 8, 53, and `4:n` underline styles | Not yet: `4:n` is a plain underline |
+| `CSI 5 n`, `CSI 6 n`, `CSI ? 6 n` | DSR | Yes |
+| `CSI c`, `CSI > c` | DA1, DA2 | Yes: `ESC [ ? 62 ; 22 c` and `ESC [ > 1 ; 10 ; 0 c` |
+| `CSI ! p` | DECSTR | Yes |
+| `CSI SP q` | DECSCUSR | Yes: the shape is a number for the caller |
+| `CSI ? 1 h` | DECCKM | Yes: a flag for the caller |
+| `CSI ? 6 h`, `CSI ? 7 h` | DECOM, DECAWM | Yes |
+| `CSI ? 25 h` | DECTCEM | Yes: a flag for the caller |
+| `CSI ? 47 h`, `? 1047 h`, `? 1048 h`, `? 1049 h` | Alternate screen, cursor | Yes |
+| `CSI ? 1000 h`, `? 1002 h`, `? 1003 h`, `? 1006 h` | Mouse modes | Yes: flags for the caller |
+| `CSI ? 2004 h` | Bracketed paste | Yes: a flag for the caller |
+| `CSI ? 1004 h`, `? 2026 h`, `? 2027 h` | Focus, synchronized output, grapheme clusters | Not yet |
+| `CSI 4 h` | IRM | Not yet |
+| `CSI ? 5 h`, `CSI ? 12 h` | DECSCNM, cursor blink | Not yet |
+| `CSI $ p` | DECRQM | Not yet |
+| `CSI ? J`, `CSI ? K`, `CSI " q` | DECSED, DECSEL, DECSCA | Not yet |
+| `CSI t` | Window operations | Not yet |
+| `CSI > u`, `CSI = u` | Kitty keyboard protocol | Not yet |
+| `OSC 0`, `OSC 2` | Title | Yes |
+| `OSC 8` | Hyperlink | Yes: the cell has the number of the link |
+| `OSC 52` | Clipboard | The caller gets the request. The terminal does not read or write a clipboard. |
+| `OSC 4`, `10`, `11`, `12`, `104`, `110`, `111`, `112` | Colours of the palette | Not yet |
+| `OSC 7`, `OSC 133` | Directory, shell marks | Not yet |
+| `DCS`, `SOS`, `PM`, `APC` | | The parser reads them, and the screen ignores them. No Sixel and no DECRQSS. |
+
+## What it does not have
+
+- The pseudo-terminal and the shell process.
+- The Android app: the activity, the service that keeps a session, and the
+  notification.
+- The code that draws the cells, the fonts and the cursor.
+- The keys, the soft keyboard, the mouse reports and the paste.
+- The selection and the copy of text.
+- The join of the rows of a long line at a new width. A row that is too long
+  for the new width loses its end.
+- The removal of old entries from the cluster table and the link table. Each
+  table stops at 65,536 entries, and RIS clears it. After that, a new mark
+  does not join its cell and new text has no link.
+- A smaller form of the scrollback. A cell of a line uses 16 bytes.
+
+## Tests
+
+`go test ./internal/testing/e2e/ -run TestAndroidTerminal` builds each suite
+for the host and runs it. One suite also runs alone:
+
+```sh
+fern -o grid_test examples/android/terminal/grid_test.fern
+(cd examples/android/terminal && ../../../grid_test)
+```
+
+Two tests use random input. The first test sends the same bytes three
+times: as one chunk, one byte at a time, and in chunks of random sizes. Each
+time, the terminal gets a new size at two points. The three screens must be
+the same.
+
+The second test checks the cells after each chunk:
+
+- The cursor is on the screen.
+- A wide character has its two halves.
+- A cell names a cluster and a link that are in their tables.
+- An erased cell has no attribute and no link.
+
+## Throughput
+
+`throughput.fern` sends five types of output through one terminal. The
+terminal has 50 rows, 132 columns and a scrollback of 100,000 lines. The
+program sends chunks of 64 KiB and clears the damage flags after each chunk.
+It first sends 32 MiB that it does not measure, so that the scrollback is
+full.
+
+```sh
+fern -o throughput examples/android/terminal/throughput.fern
+./throughput 100
+```
+
+These are the numbers of three runs of that command on 2026-12-21. One MB
+is 1,048,576 bytes. The compiler was the commit `91e78d96` of `main`.
+
+The machine was a cloud container with Linux 6.18 on x86-64. It had 4 cores
+of an Intel Xeon at 2.3 GHz and 15 GB of memory. The load average was
+below 1 during the runs.
+
+| Output | What it is | MB/s, three runs | Allocations for each MB |
+|---|---|---|---|
+| `plain` | Lines of ASCII words, as in a log file | 103.5, 103.1, 102.3 | 0.0 |
+| `coloured` | The same words with an SGR sequence before each word | 71.8, 69.3, 71.8 | 0.0 |
+| `unicode` | Accents, wide characters, marks that join, and emoji | 41.1, 41.3, 40.4 | 23,901.9 |
+| `screen` | Cursor addresses, erases and short text on the alternate screen | 71.7, 72.2, 72.1 | 0.2 |
+| `mixed` | `plain`, `coloured` and `unicode` in turn | 61.8, 61.3, 58.8 | 7,962.9 |
+
+The numbers are for this parser and this screen only. They include no
+pseudo-terminal and no code that draws. No other terminal ran on this
+machine, so there is no comparison.
+
+The allocations of `unicode` come from the lookup of a cluster in a `Map`:
+each `get` that finds its key makes one allocation.

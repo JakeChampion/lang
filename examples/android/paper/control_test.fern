@@ -135,6 +135,7 @@ function fake(dir: string, now: i64): control.Device {
       log_line(dir, "open " + what + " " + arg);
       return true;
     },
+    translucent: (on: boolean): void => log_line(dir, "translucent " + on.to_string()),
     notifications: (): void => log_line(dir, "notifications"),
     show_field: (text: string, action: i32): void => field_line(dir, "show " + action.to_string() + " " + text),
     set_field: (text: string): void => field_line(dir, "set " + text),
@@ -156,6 +157,7 @@ function fake(dir: string, now: i64): control.Device {
     },
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => {
       let ok = write_file(dir + "/frames", testkit.read_text(dir + "/frames") + frame_line(passes) + "\n");
+      let kept = write_file(dir + "/background", background.to_string());
       return p;
     },
     detach_gpu: (p: painter.Painter): painter.Painter => {
@@ -617,6 +619,44 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   return test.assert_eq(first + ", " + then, "0 true true, " + W.to_string() + " true");
 }
 
+// The background of the last frame that the fake device presented.
+function background(r: Run): string {
+  return testkit.read_text(r.dir + "/background");
+}
+
+// The background setting makes the window translucent and draws home on the
+// scrim with no wallpaper of Paper. The settings then have a row that opens
+// the wallpaper picker. The app list stays on the paper. The app keeps the
+// setting: when it starts again, it makes the window translucent and
+// decodes no wallpaper. The setting turned off gives the wallpaper of Paper
+// on an opaque window again.
+function test_system_wallpaper_setting(): test.TestOutcome {
+  let r = long_at(shown("system-wallpaper"), W / 2, 1300);
+  let before = find(r, "background").say + ", " + (find(r, "wallpaper").y == -100).to_string() + ", " + (background(r) == ui.palette().paper.to_string()).to_string();
+  r = tap(r, "background");
+  r = at(r, 16, android.Vsync(16000000i64));
+  let saved = paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE));
+  let on = saved.system_wallpaper.to_string() + " " + (background(r) == ui.scrim().to_string()).to_string() + " " + logged(r);
+  r = long_at(r, W / 2, 1300);
+  let row = find(r, "background").say;
+  r = tap(r, "wallpaper");
+  let picker = logged(r).replace("\n", "; ");
+  r = swipe(r, 2000, 900);
+  let list = (background(r) == ui.palette().paper.to_string()).to_string();
+  let dir = r.dir;
+  control.close(r.s);
+  let cleared = write_file(dir + "/log", "");
+  let again = opened(dir);
+  let restart = logged(again) + " " + again.s.wall_job.is_none().to_string() + " " + (background(again) == ui.scrim().to_string()).to_string();
+  again = tap(long_at(again, W / 2, 1300), "background");
+  let off = logged(again).replace("\n", "; ") + " " + again.s.wall_job.is_some().to_string();
+  control.close(again.s);
+  return test.assert_eq(
+    [before, on, row, picker, list, restart, off].join(" | "),
+    "Background: Paper, true, true | true true translucent true | Background: system wallpaper | translucent true; open wallpaper | true | translucent true true true | translucent true; translucent false true",
+  );
+}
+
 function main(): i32 {
   let r = test.new("android paper control");
   r = r.it("the wallpaper comes from a worker after the first frame", test_wallpaper_from_worker);
@@ -642,5 +682,6 @@ function main(): i32 {
   r = r.it("the painter keeps its images while the window is away", test_gpu_kept_without_window);
   r = r.it("the frame overlay shows the gaps between frames", test_frame_overlay);
   r = r.it("open a held notification", test_held_notifications);
+  r = r.it("the background setting shows the wallpaper of the system", test_system_wallpaper_setting);
   return r.finish();
 }

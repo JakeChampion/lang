@@ -199,7 +199,10 @@ func TestJNIAttributeRefusals(t *testing.T) {
 		{"env", `@jni("a.B", "static int f()") pub function f(env: i32, cls: usize): i32 { return 0; }`, true, "the JNIEnv* and the jobject or jclass come first, each as usize"},
 		{"declaration", `@jni("a.B", "static f") pub function f(env: usize, cls: usize): i32 { return 0; }`, true, "is not \"[static] result name(type, ...)\""},
 		{"twice", `@jni("a.B", "static int f()") pub function f(env: usize, cls: usize): i32 { return 0; }
-@jni("a.B", "static int f()") pub function g(env: usize, cls: usize): i32 { return 0; }`, true, "a.B.f is bound twice"},
+@jni("a.B", "static int f()") pub function g(env: usize, cls: usize): i32 { return 0; }`, true, "a.B.f is bound twice with the same parameter types"},
+		{"twice among overloads", `@jni("a.B", "static int f(int)") pub function f(env: usize, cls: usize, n: i32): i32 { return 0; }
+@jni("a.B", "static int f(long)") pub function g(env: usize, cls: usize, n: i64): i32 { return 0; }
+@jni("a.B", "static int f(int)") pub function h(env: usize, cls: usize, n: i32): i32 { return 0; }`, true, "a.B.f is bound twice with the same parameter types"},
 		{"executable", `@jni("a.B", "static int f()") pub function f(env: usize, cls: usize): i32 { return 0; }
 function main(): i32 { return 0; }`, false, "a JNI method needs -shared and a native target"},
 		{"no methods", `pub function f(): i32 { return 0; }`, true, "-jni-java: the program has no @jni function"},
@@ -304,18 +307,6 @@ public class Check {
 // each argument and each result from its Java width, so the Fern function
 // sees the Java value and Java sees the Fern result wrapped to its type.
 func TestJNINarrowTypesRoundTrip(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if runtime.GOOS != "linux" || host == "" {
-		t.Skipf("-shared does not build for %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	javac, err := exec.LookPath("javac")
-	if err != nil {
-		t.Skip("javac not on PATH")
-	}
-	java, err := exec.LookPath("java")
-	if err != nil {
-		t.Skip("java not on PATH")
-	}
 	const src = `@jni("dev.fern.narrow.Narrow", "static int widen(byte, short, char)")
 pub function widen(env: usize, cls: usize, b: i32, s: i32, c: i32): i32 {
   return b * 1000000 + s * 10 + c;
@@ -336,19 +327,7 @@ pub function next(env: usize, cls: usize, c: i32): i32 {
   return c + 1;
 }
 `
-	dir := t.TempDir()
-	path := filepath.Join(dir, "lib.fern")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	javaDir := filepath.Join(dir, "java")
-	so := filepath.Join(dir, "libnarrow.so")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-shared", "-jni-java", javaDir, "-o", so, path, e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	check := `package dev.fern.narrow;
+	const check = `package dev.fern.narrow;
 
 public class Check {
     static void expect(String what, long got, long want) {
@@ -381,16 +360,102 @@ public class Check {
     }
 }
 `
-	checkPath := filepath.Join(javaDir, "dev", "fern", "narrow", "Check.java")
+	jniJavaRoundTrip(t, src, "narrow", "Narrow", check)
+}
+
+// A JVM loads the library of the @jni functions of src and runs the main
+// method of the Java class Check, which prints "ok". The class of the
+// functions is dev.fern.NAME.CLASS, and check is the source of Check in the
+// same package.
+func jniJavaRoundTrip(t *testing.T, src, name, class, check string) {
+	t.Helper()
+	host := e2eharness.HostSelfHostTarget()
+	if runtime.GOOS != "linux" || host == "" {
+		t.Skipf("-shared does not build for %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("javac not on PATH")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not on PATH")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "lib.fern")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	javaDir := filepath.Join(dir, "java")
+	so := filepath.Join(dir, "lib"+name+".so")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-shared", "-jni-java", javaDir, "-o", so, path, e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	pkg := filepath.Join(javaDir, "dev", "fern", name)
+	checkPath := filepath.Join(pkg, "Check.java")
 	if err := os.WriteFile(checkPath, []byte(check), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	classes := filepath.Join(dir, "classes")
-	if out, err := exec.Command(javac, "-d", classes, filepath.Join(javaDir, "dev", "fern", "narrow", "Narrow.java"), checkPath).CombinedOutput(); err != nil {
+	if out, err := exec.Command(javac, "-d", classes, filepath.Join(pkg, class+".java"), checkPath).CombinedOutput(); err != nil {
 		t.Fatalf("javac: %v\n%s", err, out)
 	}
-	out, err := exec.Command(java, "-Djava.library.path="+dir, "-cp", classes, "dev.fern.narrow.Check").CombinedOutput()
+	out, err := exec.Command(java, "-Djava.library.path="+dir, "-cp", classes, "dev.fern."+name+".Check").CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "ok") {
 		t.Fatalf("round trip: %v\n%s", err, out)
 	}
+}
+
+// Two native methods of one class with the same name are overloads. Each
+// one gets the long JNI symbol, which has the parameter types, and the VM
+// binds each call to the function of its types.
+func TestJNIOverloadsRoundTrip(t *testing.T) {
+	const src = `@jni("dev.fern.over.Over", "static int pick(int)")
+pub function pick_int(env: usize, cls: usize, n: i32): i32 {
+  return n + 1;
+}
+
+@jni("dev.fern.over.Over", "static int pick(long)")
+pub function pick_long(env: usize, cls: usize, n: i64): i32 {
+  return (n as i32) + 2;
+}
+
+@jni("dev.fern.over.Over", "static int pick(byte[], int)")
+pub function pick_bytes(env: usize, cls: usize, b: usize, n: i32): i32 {
+  return n + 3;
+}
+
+@jni("dev.fern.over.Over", "static int pick(String, java.util.Map$Entry)")
+pub function pick_entry(env: usize, cls: usize, s: usize, entry: usize): i32 {
+  return 4;
+}
+
+@jni("dev.fern.over.Over", "static int pick_one(int)")
+pub function pick_one(env: usize, cls: usize, n: i32): i32 {
+  return n + 5;
+}
+`
+	const check = `package dev.fern.over;
+
+public class Check {
+    static void expect(String what, int got, int want) {
+        if (got != want) {
+            System.out.println(what + ": got " + got + ", want " + want);
+            System.exit(1);
+        }
+    }
+
+    public static void main(String[] args) {
+        expect("pick(int)", Over.pick(10), 11);
+        expect("pick(long)", Over.pick(10L), 12);
+        expect("pick(byte[], int)", Over.pick(new byte[2], 10), 13);
+        expect("pick(String, Map.Entry)", Over.pick("a", null), 4);
+        expect("pick_one(int)", Over.pick_one(10), 15);
+        System.out.println("ok");
+    }
+}
+`
+	jniJavaRoundTrip(t, src, "over", "Over", check)
 }

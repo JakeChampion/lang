@@ -1,0 +1,202 @@
+// Measures how many megabytes each second the parser and the screen take, on
+// the host. Each row of the result is one type of output of a program.
+//
+//   fern -o throughput throughput.fern && ./throughput [megabytes [name]]
+import "std/bench";
+import "std/clock";
+import "std/i32";
+import "std/rand";
+import "./term";
+
+// The number of bytes that one read of a pseudo-terminal gives.
+const CHUNK: i32 = 65536;
+
+const ROWS: i32 = 50;
+
+const COLS: i32 = 132;
+
+const LINES: i32 = 100000;
+
+const WARM: i64 = 33554432i64;
+
+const WORDS: string[] = ["error", "warning", "note", "compiling", "src/main.fern", "linked", "0x7ffd3a10", "ok", "128", "the", "quick", "brown", "fox", "->", "{}", "done."];
+
+function added(own out: u8[], text: string): u8[] {
+  for b in text {
+    out = out.append(b);
+  }
+  return out;
+}
+
+// Lines of words, as the output of `cat` of a log file.
+function plain(seed: i64, size: i32): u8[] {
+  let out: u8[] = [];
+  let state = rand.rng_seed(seed);
+  let column = 0;
+  while (out.len() < size) {
+    let (next, pick) = rand.rng_below(state, WORDS.len() + 2);
+    state = next;
+    if (pick >= WORDS.len() || column > 100) {
+      out = added(out, "\r\n");
+      column = 0;
+      continue;
+    }
+    out = added(added(out, WORDS[pick]), " ");
+    column += WORDS[pick].len() + 1;
+  }
+  return out;
+}
+
+// Words with a colour change before each word, as the output of a compiler
+// or of `ls --color`.
+function coloured(seed: i64, size: i32): u8[] {
+  let out: u8[] = [];
+  let state = rand.rng_seed(seed);
+  let column = 0;
+  while (out.len() < size) {
+    let (next, pick) = rand.rng_below(state, WORDS.len() + 2);
+    let (after, colour) = rand.rng_below(next, 256);
+    state = after;
+    if (pick >= WORDS.len() || column > 100) {
+      out = added(out, "\x1b[0m\r\n");
+      column = 0;
+      continue;
+    }
+    let pen = match (colour % 4) {
+      0 => f"\x1b[1;{31 + colour % 7}m",
+      1 => f"\x1b[38;5;{colour}m",
+      2 => f"\x1b[38;2;{colour};{255 - colour};128m",
+      _ => "\x1b[0;4m",
+    };
+    out = added(added(added(out, pen), WORDS[pick]), " ");
+    column += WORDS[pick].len() + 1;
+  }
+  return out;
+}
+
+// Cursor addresses, erases and short text, as a full-screen program that
+// draws the screen again and again.
+function screen(seed: i64, size: i32): u8[] {
+  let out = added([], "\x1b[?1049h");
+  let state = rand.rng_seed(seed);
+  while (out.len() < size) {
+    let (next, row) = rand.rng_below(state, ROWS);
+    let (after, col) = rand.rng_below(next, COLS - 20);
+    let (last, pick) = rand.rng_below(after, WORDS.len());
+    state = last;
+    out = added(out, f"\x1b[{row + 1};{col + 1}H\x1b[K\x1b[7m{WORDS[pick]}\x1b[27m {row}");
+    if (pick == 0) {
+      out = added(out, "\x1b[5;40r\x1b[40;1H\n\n\x1b[r");
+    }
+  }
+  return out;
+}
+
+// Text of more than one byte for each character: accents, wide characters,
+// marks that join, and emoji.
+function unicode(seed: i64, size: i32): u8[] {
+  let parts = ["Übergröße ", "naïve café ", "日本語のテキスト ", "한국어 ", "éä ", "😀👍🏽 ", "─│┌┐ ", "Ελληνικά ", "кириллица "];
+  let out: u8[] = [];
+  let state = rand.rng_seed(seed);
+  let count = 0;
+  while (out.len() < size) {
+    let (next, pick) = rand.rng_below(state, parts.len());
+    state = next;
+    out = added(out, parts[pick]);
+    count += 1;
+    if (count % 8 == 0) {
+      out = added(out, "\r\n");
+    }
+  }
+  return out;
+}
+
+// The index of the byte after the first line feed at or after `from`.
+function line_end(data: [u8], from: i32): i32 {
+  let i = from;
+  while (i < data.len() && data[i] != b'\n') {
+    i += 1;
+  }
+  return if (i < data.len()) { i + 1 } else { data.len() };
+}
+
+// The other types of output that scroll, in turn, some lines of each.
+function mixed(seed: i64, size: i32): u8[] {
+  let out: u8[] = [];
+  let all = [plain(seed, size / 3), coloured(seed + 1, size / 3), unicode(seed + 2, size / 3)];
+  let at = [0, 0, 0];
+  let turn = 0;
+  while (at[turn] < all[turn].len()) {
+    let to = line_end(all[turn], at[turn] + 2048);
+    for b in all[turn][at[turn]:to] {
+      out = out.append(b);
+    }
+    at = at.with(turn, to);
+    turn = (turn + 1) % 3;
+  }
+  return out;
+}
+
+function tenths(value: i64): string {
+  return f"{value / 10}.{value % 10}";
+}
+
+// Sends `total` bytes of `data` from the byte `from`, in chunks of `CHUNK`
+// bytes. It starts `data` again at its end. Gives the place of the next
+// byte and the number of bytes that it sent.
+function pumped(own t: term.Term, data: [u8], from: i32, total: i64): (term.Term, i32, i64) {
+  let sent = 0i64;
+  let at = from;
+  while (sent < total) {
+    let to = if (at + CHUNK > data.len()) { data.len() } else { at + CHUNK };
+    t = t.feed(data[at:to]);
+    t = term.Term { ...t, screen: t.screen.shown() };
+    sent += (to - at) as i64;
+    at = if (to == data.len()) { 0 } else { to };
+  }
+  return (t, at, sent);
+}
+
+// Sends `megabytes` megabytes of `data` through one terminal. Prints the
+// rate and the allocations for each megabyte.
+function measured(name: string, data: [u8], megabytes: i32): void {
+  // The scrollback is full after this, thus no array grows in the measurement.
+  let (warm, from, _) = pumped(term.new(ROWS, COLS, LINES), data, 0, WARM);
+  let allocations = bench.alloc_count();
+  let start = clock.monotonic_nanos();
+  let (t, _, sent) = pumped(warm, data, from, megabytes as i64 * 1048576i64);
+  let nanos = clock.monotonic_nanos() - start;
+  let rate = sent * 10i64 / 1048576i64 * 1000000000i64 / nanos;
+  let each = bench.allocs_after(allocations) * 10i64 * 1048576i64 / sent;
+  print(f"{name}: {sent / 1048576i64} MB in {nanos / 1000000i64} ms, {tenths(rate)} MB/s, {tenths(each)} allocations for each MB, {t.screen.history.count} lines of scrollback");
+}
+
+function main(): i32 {
+  let megabytes = 100;
+  let argv = args();
+  if (argv.len() > 1) {
+    megabytes = match (i32.parse_i32(argv[1])) {
+      Ok(n) => n,
+      Err(_) => {
+        eprint("usage: throughput [megabytes [name]]");
+        return 2;
+      },
+    };
+  }
+  let only = if (argv.len() > 2) { argv[2] } else { "" };
+  let size = 4 * 1048576;
+  for name in ["plain", "coloured", "unicode", "screen", "mixed"] {
+    if (only != "" && only != name) {
+      continue;
+    }
+    let data = match (name) {
+      "plain" => plain(1i64, size),
+      "coloured" => coloured(2i64, size),
+      "unicode" => unicode(3i64, size),
+      "screen" => screen(4i64, size),
+      _ => mixed(5i64, size),
+    };
+    measured(name, data, megabytes);
+  }
+  return 0;
+}

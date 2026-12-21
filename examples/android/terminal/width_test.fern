@@ -1,0 +1,112 @@
+// Checks the width of characters on the host: known characters, the first
+// and the last code point of ranges, and each code point of the properties
+// that the table reads from `std/unicode`.
+import "std/test";
+import "std/unicode";
+import "./width";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function test_known_characters(): test.TestOutcome {
+  let t = width.table();
+  return all_of([
+    test.assert_eq(t.of(0x41), 1),
+    test.assert_eq(t.of(0xe9), 1),
+    // The soft hyphen is below U+0300.
+    test.assert_eq(t.of(0xad), 1),
+    test.assert_eq(t.of(0x3b1), 1),
+    test.assert_eq(t.of(0x2500), 1),
+    test.assert_eq(t.of(0x4e2d), 2),
+    test.assert_eq(t.of(0xac00), 2),
+    test.assert_eq(t.of(0xff21), 2),
+    test.assert_eq(t.of(0x1f600), 2),
+    test.assert_eq(t.of(0x301), 0),
+    test.assert_eq(t.of(width.ZWJ), 0),
+    test.assert_eq(t.of(0xfe0f), 0),
+    test.assert_eq(t.of(0x1f3fd), 0),
+    test.assert_eq(t.of(0xe0100), 0),
+    // A mark in a wide range joins the cell before it.
+    test.assert_eq(t.of(0x3099), 0),
+    test.assert_eq(t.of(0x302a), 0),
+    // A regional indicator is wide, and two of them are one flag.
+    test.assert_eq(t.of(0x1f1ef), 2),
+    test.assert_true(width.is_regional(0x1f1e6)),
+    test.assert_true(width.is_regional(0x1f1ff)),
+    test.assert_false(width.is_regional(0x1f200)),
+  ]);
+}
+
+function test_the_ends_of_ranges(): test.TestOutcome {
+  let t = width.table();
+  return all_of([
+    test.assert_eq(t.of(0x2ff), 1),
+    test.assert_eq(t.of(0x300), 0),
+    // Hangul: the first consonants are wide, and the vowels join them.
+    test.assert_eq(t.of(0x10ff), 1),
+    test.assert_eq(t.of(0x1100), 2),
+    test.assert_eq(t.of(0x115f), 2),
+    test.assert_eq(t.of(0x1160), 0),
+    test.assert_eq(t.of(0x11ff), 0),
+    test.assert_eq(t.of(0x1200), 1),
+    // A range that ends in a block, and a range of many blocks.
+    test.assert_eq(t.of(0x4dbf), 2),
+    test.assert_eq(t.of(0x4dc0), 1),
+    test.assert_eq(t.of(0x4dff), 1),
+    test.assert_eq(t.of(0x4e00), 2),
+    test.assert_eq(t.of(0xa48c), 2),
+    test.assert_eq(t.of(0xa48d), 1),
+    test.assert_eq(t.of(0x1ffff), 1),
+    test.assert_eq(t.of(0x20000), 2),
+    test.assert_eq(t.of(0x2fffd), 2),
+    test.assert_eq(t.of(0x2fffe), 1),
+    test.assert_eq(t.of(0x30000), 2),
+    test.assert_eq(t.of(0x3fffd), 2),
+    test.assert_eq(t.of(0x3fffe), 1),
+    test.assert_eq(t.of(0x10ffff), 1),
+    // A number that is not a code point.
+    test.assert_eq(t.of(0x110000), 1),
+    test.assert_eq(t.of(0x7fffffff), 1),
+    test.assert_eq(t.of(-1), 1),
+  ]);
+}
+
+// Each code point from U+0300 of the ranges of `name` has the width `w`.
+// With `or_joins`, it can have the width 0 also: a skin tone is an emoji
+// that joins the cell before it.
+function agrees(t: width.Table, name: string, w: i32, or_joins: boolean): test.TestOutcome {
+  let Some(ranges) = unicode.property_ranges(name) else {
+    return test.fail(f"std/unicode has no property {name}");
+  };
+  if (ranges.len() == 0) {
+    return test.fail(f"the property {name} has no range");
+  }
+  for r in 0..ranges.len() / 2 {
+    for cp in ranges[r * 2]..=ranges[r * 2 + 1] {
+      let got = t.of(cp);
+      if (cp >= 0x300 && got != w && !(or_joins && got == 0)) {
+        return test.fail(f"{name}: the code point {cp} has the width {got}, not {w}");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_the_properties(): test.TestOutcome {
+  let t = width.table();
+  return all_of([agrees(t, "gcb=Extend", 0, false), agrees(t, "gcb=ZWJ", 0, false), agrees(t, "Emoji_Presentation", 2, true)]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal width");
+  r = r.it("known characters have their width", test_known_characters);
+  r = r.it("the first and the last code point of a range", test_the_ends_of_ranges);
+  r = r.it("the table agrees with the properties of std/unicode", test_the_properties);
+  return r.finish();
+}

@@ -1,0 +1,540 @@
+// The parser of the byte stream of a terminal. It reads the control
+// functions of ECMA-48 as the DEC terminals and xterm do. Its states are
+// those that Paul Williams described for the VT500 series. The text is
+// UTF-8.
+//
+// `parse` reads bytes and writes actions. A chunk of bytes can end at any
+// place, also in a UTF-8 sequence or in a control sequence: the parser keeps
+// the part that it read.
+//
+// The actions are numbers in the array `ops`, so one action allocates
+// nothing. A run of printable ASCII is one action that names a range of the
+// chunk, and the parser does not copy the bytes.
+//
+// These are the differences from the parser of Williams:
+//
+// - A byte from 0x80 is a part of a UTF-8 sequence. It is not a C1 control.
+//   A C1 control that UTF-8 encodes (U+0080 to U+009F) does nothing.
+// - A colon in the parameters starts a sub-parameter, as in `38:2::r:g:b`.
+// - A string ends with BEL or with ST (ESC \). CAN, SUB, or ESC before a
+//   byte that is not `\`, ends the string with no action.
+//
+// It makes no Android call, so the host tests it.
+
+// The actions. The words after the number of the action are its operands.
+//
+//   OP_PRINT_RUN  start, end      printable ASCII: bytes start..end of the chunk
+//   OP_PRINT      code point      one character that is not ASCII
+//   OP_EXEC       byte            a C0 control
+//   OP_ESC        head            an escape sequence
+//   OP_CSI        head, n, n parameters
+//   OP_OSC        start, length   an operating system command, in `text`
+//   OP_DCS        head, n, n parameters, start, length
+//
+// A head is the final byte, the private marker in the next 8 bits (0 for
+// none), and the intermediate bytes in the next 16 bits (the first one
+// low).
+pub const OP_PRINT_RUN: i32 = 1;
+
+pub const OP_PRINT: i32 = 2;
+
+pub const OP_EXEC: i32 = 3;
+
+pub const OP_ESC: i32 = 4;
+
+pub const OP_CSI: i32 = 5;
+
+pub const OP_OSC: i32 = 6;
+
+pub const OP_DCS: i32 = 7;
+
+// A parameter is a number from 0 to MOST. A larger number is MOST.
+pub const MOST: i32 = 65535;
+
+// The sequence gave no number for the parameter.
+pub const OMITTED: i32 = 0x10000;
+
+// The parameter comes after a colon: it is a sub-parameter of the parameter
+// before it.
+pub const SUB: i32 = 0x20000;
+
+// A sequence keeps its first MAX_PARAMS parameters.
+pub const MAX_PARAMS: i32 = 32;
+
+// A string of more bytes than this gives no action.
+pub const MAX_STRING: i32 = 1048576;
+
+// The number of words of `ops`. `parse` stops when the next action can be
+// too large for the room that is left.
+const OPS: i32 = 4096;
+
+const LARGEST_OP: i32 = MAX_PARAMS + 5;
+
+// The states.
+const GROUND: i32 = 0;
+
+const ESCAPE: i32 = 1;
+
+const ESCAPE_INTERMEDIATE: i32 = 2;
+
+const CSI_ENTRY: i32 = 3;
+
+const CSI_PARAM: i32 = 4;
+
+const CSI_INTERMEDIATE: i32 = 5;
+
+const CSI_IGNORE: i32 = 6;
+
+// A DCS state is the CSI state of the same step, and DCS more. A DCS has
+// no state for CSI_IGNORE: it is then a string with no action.
+const DCS: i32 = 4;
+
+const DCS_ENTRY: i32 = 7;
+
+// The states from here read a string.
+const DCS_PASSTHROUGH: i32 = 10;
+
+const OSC_STRING: i32 = 11;
+
+// A string of SOS, PM or APC, or of a DCS that is not correct. The parser
+// reads it and gives no action.
+const OTHER_STRING: i32 = 12;
+
+const ESC: i32 = 0x1b;
+
+const CAN: i32 = 0x18;
+
+const SUB_CONTROL: i32 = 0x1a;
+
+const BEL: i32 = 0x07;
+
+const DEL: i32 = 0x7f;
+
+pub const REPLACEMENT: i32 = 0xfffd;
+
+// `ops` holds `nops` words of actions, and `next` is the first byte of the
+// chunk that `parse` did not read. `text` holds the strings of the OSC and
+// DCS actions of `ops`, and the start of a string that has no end yet,
+// from `text_from`.
+//
+// `need` is the number of bytes that the UTF-8 sequence in progress still
+// needs. `scalar` is the part of its code point. The next byte must be from
+// `low` to `high`.
+//
+// `marker`, `inter`, `inter_count`, `params`, `count`, `value` and `colon`
+// are the control sequence in progress. `value` is -1 before the first
+// digit of a parameter. `started` tells that the sequence has a parameter.
+// `stopped` is the state of the string that an ESC stopped, or 0.
+pub struct Parser {
+  state: i32,
+  need: i32,
+  scalar: i32,
+  low: i32,
+  high: i32,
+  marker: i32,
+  inter: i32,
+  inter_count: i32,
+  params: i32[],
+  count: i32,
+  value: i32,
+  colon: boolean,
+  started: boolean,
+  final_byte: i32,
+  stopped: i32,
+  text: u8[],
+  text_from: i32,
+  too_long: boolean,
+  ops: i32[],
+  nops: i32,
+  next: i32,
+}
+
+function zeros(n: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n {
+    out = out.append(0);
+  }
+  return out;
+}
+
+pub function new(): Parser {
+  return Parser {
+    state: GROUND,
+    need: 0,
+    scalar: 0,
+    low: 0x80,
+    high: 0xbf,
+    marker: 0,
+    inter: 0,
+    inter_count: 0,
+    params: zeros(MAX_PARAMS),
+    count: 0,
+    value: -1,
+    colon: false,
+    started: false,
+    final_byte: 0,
+    stopped: 0,
+    text: [],
+    text_from: 0,
+    too_long: false,
+    ops: zeros(OPS),
+    nops: 0,
+    next: 0,
+  };
+}
+
+// The number of a parameter, or `otherwise` when the sequence gave none.
+pub function number(param: i32, otherwise: i32): i32 {
+  if ((param & OMITTED) != 0) {
+    return otherwise;
+  }
+  return param & MOST;
+}
+
+pub function is_sub(param: i32): boolean {
+  return (param & SUB) != 0;
+}
+
+pub function final_of(head: i32): u8 {
+  return (head & 0xff) as u8;
+}
+
+pub function marker_of(head: i32): u8 {
+  return (head >> 8 & 0xff) as u8;
+}
+
+// The intermediate bytes: the first one in the low 8 bits, the second one
+// in the next 8 bits.
+pub function intermediates_of(head: i32): i32 {
+  return head >> 16 & 0xffff;
+}
+
+function (own p: Parser) op2(op: i32, a: i32): Parser {
+  let n = p.nops;
+  return Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a), nops: n + 2 };
+}
+
+function (own p: Parser) op3(op: i32, a: i32, b: i32): Parser {
+  let n = p.nops;
+  return Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a).with(n + 2, b), nops: n + 3 };
+}
+
+// Starts a control sequence or an escape sequence.
+function (own p: Parser) clear(): Parser {
+  return Parser { ...p, marker: 0, inter: 0, inter_count: 0, count: 0, value: -1, colon: false, started: false, stopped: 0 };
+}
+
+// Keeps the first two intermediate bytes. The count tells of the others.
+function (own p: Parser) collect(b: i32): Parser {
+  if (p.inter_count >= 2) {
+    return Parser { ...p, inter_count: 3 };
+  }
+  return Parser { ...p, inter: p.inter | b << p.inter_count * 8, inter_count: p.inter_count + 1 };
+}
+
+function (own p: Parser) digit(d: i32): Parser {
+  let v = if (p.value < 0) { d } else { p.value * 10 + d };
+  return Parser { ...p, value: if (v > MOST) { MOST } else { v }, started: true };
+}
+
+// Ends the parameter in progress.
+function (own p: Parser) push(): Parser {
+  if (p.count >= MAX_PARAMS) {
+    return Parser { ...p, value: -1 };
+  }
+  let v = if (p.value < 0) { OMITTED } else { p.value };
+  if (p.colon) {
+    v |= SUB;
+  }
+  return Parser { ...p, params: p.params.with(p.count, v), count: p.count + 1, value: -1 };
+}
+
+// A `;` or a `:` after a parameter.
+function (own p: Parser) separator(colon: boolean): Parser {
+  p = p.push();
+  return Parser { ...p, colon: colon, started: true };
+}
+
+function (p: Parser) head(b: i32): i32 {
+  return b | p.marker << 8 | p.inter << 16;
+}
+
+function (own p: Parser) esc_dispatch(b: i32): Parser {
+  if (p.inter_count > 2) {
+    return p;
+  }
+  let head = p.head(b);
+  return p.op2(OP_ESC, head);
+}
+
+// Writes the head and the parameters of the sequence in progress.
+function (own p: Parser) sequence(op: i32, b: i32): Parser {
+  if (p.started) {
+    p = p.push();
+  }
+  let n = p.nops;
+  let ops = p.ops.with(n, op).with(n + 1, p.head(b)).with(n + 2, p.count);
+  for k in 0..p.count {
+    ops = ops.with(n + 3 + k, p.params[k]);
+  }
+  return Parser { ...p, ops: ops, nops: n + 3 + p.count };
+}
+
+function (own p: Parser) csi_dispatch(b: i32): Parser {
+  if (p.inter_count > 2) {
+    return p;
+  }
+  return p.sequence(OP_CSI, b);
+}
+
+// Starts a string after the text that `ops` names.
+function (own p: Parser) string_start(): Parser {
+  return Parser { ...p, text_from: p.text.len(), too_long: false };
+}
+
+function (own p: Parser) string_byte(b: u8): Parser {
+  if (p.text.len() - p.text_from >= MAX_STRING) {
+    return Parser { ...p, too_long: true };
+  }
+  return Parser { ...p, text: p.text.append(b) };
+}
+
+// Removes the string in progress.
+function (own p: Parser) string_drop(): Parser {
+  return Parser { ...p, text: p.text.truncate(p.text_from), stopped: 0 };
+}
+
+// The end of the string of the state `state`, at BEL or ST.
+function (own p: Parser) string_end(state: i32): Parser {
+  if (p.too_long || state != OSC_STRING && state != DCS_PASSTHROUGH) {
+    return p.string_drop();
+  }
+  let from = p.text_from;
+  let n = p.text.len() - from;
+  if (state == OSC_STRING) {
+    p = p.op3(OP_OSC, from, n);
+  } else {
+    let last = p.final_byte;
+    p = p.sequence(OP_DCS, last);
+    let at = p.nops;
+    p = Parser { ...p, ops: p.ops.with(at, from).with(at + 1, n), nops: at + 2 };
+  }
+  return Parser { ...p, text_from: p.text.len(), stopped: 0 };
+}
+
+// Moves the string in progress to the start of `text`, and removes the
+// strings of the actions that the caller read.
+function (own p: Parser) text_kept(): Parser {
+  if (p.state < DCS_PASSTHROUGH && p.stopped == 0) {
+    return Parser { ...p, text: p.text.truncate(0), text_from: 0 };
+  }
+  let from = p.text_from;
+  if (from == 0) {
+    return p;
+  }
+  let text = p.text;
+  let n = text.len() - from;
+  for k in 0..n {
+    text = text.with(k, text[from + k]);
+  }
+  return Parser { ...p, text: text.truncate(n), text_from: 0 };
+}
+
+// One byte of the parameters and the intermediate bytes of a CSI or of a
+// DCS. `step` is the CSI state of the step. It gives the next step, or -1
+// at the final byte.
+function (own p: Parser) control_byte(step: i32, b: i32): (Parser, i32) {
+  if (b >= 0x40) {
+    return (p, if (step == CSI_IGNORE) { GROUND } else { -1 });
+  }
+  if (step == CSI_IGNORE) {
+    return (p, CSI_IGNORE);
+  }
+  if (b < 0x30) {
+    return (p.collect(b), CSI_INTERMEDIATE);
+  }
+  if (step == CSI_INTERMEDIATE) {
+    return (p, CSI_IGNORE);
+  }
+  if (b <= 0x39) {
+    return (p.digit(b - 0x30), CSI_PARAM);
+  }
+  if (b == 0x3a || b == 0x3b) {
+    return (p.separator(b == 0x3a), CSI_PARAM);
+  }
+  if (step == CSI_ENTRY) {
+    return (Parser { ...p, marker: b }, CSI_PARAM);
+  }
+  return (p, CSI_IGNORE);
+}
+
+// A byte of an escape sequence. It gives the next state.
+function (own p: Parser) escape_byte(state: i32, b: i32): (Parser, i32) {
+  if (b < 0x30) {
+    return (p.collect(b), ESCAPE_INTERMEDIATE);
+  }
+  if (state == ESCAPE_INTERMEDIATE) {
+    return (p.esc_dispatch(b), GROUND);
+  }
+  return match (b) {
+    0x5b => (p.clear(), CSI_ENTRY),
+    0x50 => (p.clear(), DCS_ENTRY),
+    0x5d => (p.string_start(), OSC_STRING),
+    0x58 | 0x5e | 0x5f => (p, OTHER_STRING),
+    _ => (p.esc_dispatch(b), GROUND),
+  };
+}
+
+// The first byte of a UTF-8 sequence. It gives the code point to print, or
+// -1 when the sequence needs more bytes.
+function (own p: Parser) lead(b: i32): (Parser, i32) {
+  if (b >= 0xc2 && b <= 0xdf) {
+    return (Parser { ...p, need: 1, scalar: b & 0x1f, low: 0x80, high: 0xbf }, -1);
+  }
+  if (b >= 0xe0 && b <= 0xef) {
+    let low = if (b == 0xe0) { 0xa0 } else { 0x80 };
+    let high = if (b == 0xed) { 0x9f } else { 0xbf };
+    return (Parser { ...p, need: 2, scalar: b & 0x0f, low: low, high: high }, -1);
+  }
+  if (b >= 0xf0 && b <= 0xf4) {
+    let low = if (b == 0xf0) { 0x90 } else { 0x80 };
+    let high = if (b == 0xf4) { 0x8f } else { 0xbf };
+    return (Parser { ...p, need: 3, scalar: b & 0x07, low: low, high: high }, -1);
+  }
+  return (p, REPLACEMENT);
+}
+
+// Prints a code point that the UTF-8 decoder gave. A C1 control does
+// nothing.
+function (own p: Parser) scalar_op(cp: i32): Parser {
+  if (cp >= 0x80 && cp <= 0x9f) {
+    return p;
+  }
+  return p.op2(OP_PRINT, cp);
+}
+
+// Reads `bytes` from `from`. It stops at the end of the chunk, or when
+// `ops` is full: `next` is then the byte to continue from. The caller reads
+// the actions before the next call, because each call starts `ops` again.
+pub function (own p: Parser) parse(bytes: [u8], from: i32): Parser {
+  p = p.text_kept();
+  p = Parser { ...p, nops: 0 };
+  let end = bytes.len();
+  let i = from;
+  let state = p.state;
+  while (i < end && p.nops + LARGEST_OP <= OPS) {
+    let b = bytes[i] as i32;
+    if (state == GROUND && p.need == 0 && b >= 0x20 && b < DEL) {
+      let start = i;
+      i += 1;
+      while (i < end && bytes[i] >= b' ' && bytes[i] < 0x7fu8) {
+        i += 1;
+      }
+      p = p.op3(OP_PRINT_RUN, start, i);
+      continue;
+    }
+    if (p.need > 0) {
+      if (b >= p.low && b <= p.high) {
+        let cp = p.scalar << 6 | b & 0x3f;
+        p = Parser { ...p, need: p.need - 1, scalar: cp, low: 0x80, high: 0xbf };
+        if (p.need == 0) {
+          p = p.scalar_op(cp);
+        }
+        i += 1;
+        continue;
+      }
+      // The sequence stops before this byte, which the next turn reads.
+      p = Parser { ...p, need: 0 };
+      p = p.op2(OP_PRINT, REPLACEMENT);
+      continue;
+    }
+    i += 1;
+    if (state >= DCS_PASSTHROUGH) {
+      if (b == ESC) {
+        p = Parser { ...p, stopped: state };
+        state = ESCAPE;
+      } else if (b == CAN || b == SUB_CONTROL) {
+        p = p.string_drop();
+        state = GROUND;
+      } else if (b == BEL && state == OSC_STRING) {
+        p = p.string_end(state);
+        state = GROUND;
+      } else if (state == OSC_STRING && b >= 0x20 || state == DCS_PASSTHROUGH && b != DEL) {
+        p = p.string_byte(b as u8);
+      }
+      continue;
+    }
+    if (b == ESC) {
+      p = p.clear();
+      state = ESCAPE;
+      continue;
+    }
+    if (b == CAN || b == SUB_CONTROL) {
+      if (p.stopped != 0) {
+        p = p.string_drop();
+      }
+      state = GROUND;
+      continue;
+    }
+    if (b < 0x20) {
+      // A DCS does not execute the controls in it.
+      if (state < DCS_ENTRY) {
+        p = p.op2(OP_EXEC, b);
+      }
+      continue;
+    }
+    if (state == GROUND) {
+      if (b >= 0x80) {
+        let (next, cp) = p.lead(b);
+        p = next;
+        if (cp >= 0) {
+          p = p.op2(OP_PRINT, cp);
+        }
+      }
+      continue;
+    }
+    if (b >= DEL) {
+      continue;
+    }
+    if (state == ESCAPE && p.stopped != 0) {
+      // The ESC stopped a string. Only ESC \ ends it with an action.
+      let stopped = p.stopped;
+      if (b == 0x5c) {
+        p = p.string_end(stopped);
+        state = GROUND;
+        continue;
+      }
+      p = p.string_drop().clear();
+    }
+    if (state <= ESCAPE_INTERMEDIATE) {
+      let (next, to) = p.escape_byte(state, b);
+      p = next;
+      state = to;
+      continue;
+    }
+    let dcs = state >= DCS_ENTRY;
+    let (next, step) = p.control_byte(if (dcs) { state - DCS } else { state }, b);
+    p = next;
+    if (step >= 0) {
+      state = if (!dcs) { step } else if (step == CSI_IGNORE) { OTHER_STRING } else { step + DCS };
+    } else if (dcs) {
+      p = p.string_start();
+      p = Parser { ...p, final_byte: b };
+      state = if (p.inter_count > 2) { OTHER_STRING } else { DCS_PASSTHROUGH };
+    } else {
+      p = p.csi_dispatch(b);
+      state = GROUND;
+    }
+  }
+  return Parser { ...p, state: state, next: i };
+}
+
+// The end of the input. A UTF-8 sequence in progress is not complete.
+pub function (own p: Parser) finish(): Parser {
+  p = Parser { ...p, nops: 0 };
+  if (p.need > 0) {
+    p = Parser { ...p, need: 0 };
+    p = p.op2(OP_PRINT, REPLACEMENT);
+  }
+  return p;
+}

@@ -24,17 +24,17 @@ type sandboxArgValues struct {
 
 var sandboxValueRules = map[string][]sandboxArgValues{
 	"x86-64": {
-		{16, 1, []int64{21505, 21506, 21507, 21508, 21521, 21523, 21524, 1074041865}},
+		{16, 1, []int64{21505, 21506, 21507, 21508, 21518, 21521, 21523, 21524, 1074025521, 1074041865, 2147767344}},
 		{41, 0, []int64{1, 2, 10, 40}},
 		{54, 1, []int64{0, 1, 6, 17, 41, 282}},
 		{54, 2, []int64{1, 2, 6, 9, 13, 15, 17, 18, 19, 20, 21, 26, 31, 32, 33, 34, 35, 36, 51, 66, 104}},
 		{56, 0, []int64{17}},
-		{72, 1, []int64{0, 2, 3, 4, 1031, 1032}},
+		{72, 1, []int64{2, 3, 4, 1030, 1031, 1032}},
 		{157, 0, []int64{1, 4, 56, 61}},
 	},
 	"arm64": {
-		{29, 1, []int64{21505, 21506, 21507, 21508, 21521, 21523, 21524, 1074041865}},
-		{25, 1, []int64{0, 2, 3, 4, 1031, 1032}},
+		{29, 1, []int64{21505, 21506, 21507, 21508, 21518, 21521, 21523, 21524, 1074025521, 1074041865, 2147767344}},
+		{25, 1, []int64{2, 3, 4, 1030, 1031, 1032}},
 		{167, 0, []int64{1, 4, 56, 61}},
 		{198, 0, []int64{1, 2, 10, 40}},
 		{208, 1, []int64{0, 1, 6, 17, 41, 282}},
@@ -47,24 +47,25 @@ var sandboxValueRules = map[string][]sandboxArgValues{
 // runtime source passes: the openat flags. The mapping rules take only a
 // literal protection from the heap and guard helpers, so no scan covers them.
 var sandboxMaskRules = map[string][]sandboxArgMask{
-	"x86-64": {{257, 2, 0x7fe0a03e}},
-	"arm64":  {{56, 2, 0x7fe2203e}},
+	"x86-64": {{257, 2, 0x7fe0a03c}},
+	"arm64":  {{56, 2, 0x7fe2203c}},
 }
 
 // sandboxFlagExpressions names the openat flag expressions of the runtime that
 // are not literals, with the union of the bits each one carries on each
 // architecture: the open options of __fern_open_flags, the four flag words of
-// open_file, and the directory and no-follow bits the dir helpers add.
+// open_file, the read and write access of pty_open, and the directory and
+// no-follow bits the dir helpers add.
 var sandboxFlagExpressions = map[string]map[string]int64{
 	"x86-64": {
-		"f as i64":                0x1f5fc1,
-		"flags as i64":            0x1f5fc1,
+		"f as i64":                0x1f5fc3,
+		"flags as i64":            0x1f5fc3,
 		"(65536 | 524288) as i64": 65536 | 524288,
 		"65536 | 131072":          65536 | 131072,
 	},
 	"arm64": {
-		"f as i64":                0x1ddfc1,
-		"flags as i64":            0x1ddfc1,
+		"f as i64":                0x1ddfc3,
+		"flags as i64":            0x1ddfc3,
 		"(16384 | 524288) as i64": 16384 | 524288,
 		"16384 | 32768":           16384 | 32768,
 	},

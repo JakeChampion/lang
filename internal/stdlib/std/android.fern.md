@@ -12,7 +12,7 @@ When `timeout` gives 0, `run` gives `Tick` after the event that is ready, if one
 
 The two threads take turns in the Fern code of the library: `__fern_busy` is a lock, and a C call gives it back. A thread that waits for the lock gets the next turn, so a loop thread that is busy does not keep the UI thread out.
 
-The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `Insets` gives the parts at its edges that the system bars and the keyboard cover. `asset` reads a file that `fern -apk -apk-asset` put in the APK.
+The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `Insets` gives the parts at its edges that the system bars and the keyboard cover. `asset` reads a file that `fern -apk -apk-asset` put in the APK. `program_path` gives the executable of a program that `fern -apk -apk-program` put in the APK.
 
 Other modules send their own events to the loop thread with `tell`, and the loop gives them to `step` as `Posted` events. `tell` sends to the live loop of the process, which `live_loop` names. `std/android/service` runs a foreground service, `std/android/p2p` uses Wi-Fi Direct, `std/android/focus` asks for the audio focus, and `std/android/noisy` tells when the headphones come out. Each one decodes its `Posted` events. A module whose Java object takes each call on the main thread sends its commands there with `std/android/handler`. An app that uses none of them does not carry their code.
 
@@ -166,6 +166,24 @@ function c_key_meta(event: usize): i32;
 @import("libandroid.so", "AInputEvent_getDeviceId")
 function c_event_device(event: usize): i32;
 
+@import("libandroid.so", "AInputEvent_getSource")
+function c_event_source(event: usize): i32;
+
+@import("libandroid.so", "AKeyEvent_getRepeatCount")
+function c_key_repeat(event: usize): i32;
+
+@import("libandroid.so", "AMotionEvent_getButtonState")
+function c_motion_buttons(event: usize): i32;
+
+@import("libandroid.so", "AMotionEvent_getMetaState")
+function c_motion_meta(event: usize): i32;
+
+@import("libandroid.so", "AMotionEvent_getAxisValue")
+function c_motion_axis(event: usize, axis: i32, pointer: usize): f32;
+
+@import("libandroid.so", "AMotionEvent_getHistoricalAxisValue")
+function c_motion_historical_axis(event: usize, axis: i32, pointer: usize, at: usize): f32;
+
 @import("libandroid.so", "ANativeWindow_toSurface")
 function c_window_to_surface(env: usize, window: usize): usize;
 
@@ -189,6 +207,9 @@ function c_activity_finish(activity: usize): void;
 
 @import("libandroid.so", "ANativeActivity_setWindowFlags")
 function c_activity_window_flags(activity: usize, add: i32, remove: i32): void;
+
+@import("libandroid.so", "ANativeActivity_setWindowFormat")
+function c_activity_window_format(activity: usize, format: i32): void;
 
 @import("libandroid.so", "AAssetManager_open")
 function c_asset_open(manager: usize, name: usize, mode: i32): usize;
@@ -238,7 +259,17 @@ function c_mutex_unlock(mutex: usize): i32;
 
 ### `events`
 
-`Touch` has the action of the pointer: 0 down, 1 up, 2 move and 3 cancel, and the place of the first pointer. When more than one finger is on the screen, the action 5 tells that one more finger went down, and the action 6 tells that a finger went up while others stay. `touch_pointers` gives each pointer of the event, and `touch_index` gives the pointer of an action 5 or 6. Android can give one `Touch` event for more than one place of a finger that moves: it collects the places between two frames of the display. `touch_pointers` gives each place with its time, for an app that draws a path or needs the speed of a finger. `unbatched_touch` asks Android for each place at once. While TalkBack explores by touch, a finger on the screen comes as a hover pointer instead: 7 hover move, 9 hover enter and 10 hover exit. `Key` has the Android key code and the action: 0 down and 1 up. Key code 4 is the back key. The volume keys and the mute key (24, 25 and 164) come as `Key` events too, and then the system changes the volume. The headset hook and the media keys (79, 85 to 90, 126 and 127) come as `Key` events too, and then the system gives them to the media session that plays.
+`Touch` has the action of the pointer: 0 down, 1 up, 2 move and 3 cancel, and the place of the first pointer. When more than one finger is on the screen, the action 5 tells that one more finger went down, and the action 6 tells that a finger went up while others stay. `touch_pointers` gives each pointer of the event, and `touch_index` gives the pointer of an action 5 or 6. Android can give one `Touch` event for more than one place of a finger that moves: it collects the places between two frames of the display. `touch_pointers` gives each place with its time, for an app that draws a path or needs the speed of a finger. `unbatched_touch` asks Android for each place at once. While TalkBack explores by touch, a finger on the screen comes as a hover pointer instead: 7 hover move, 9 hover enter and 10 hover exit.
+
+A `Touch` event comes from a device with a place on the screen: a touch screen, a pen, a mouse or a touchpad. A mouse or a pen that moves with no button down gives the hover actions too. The action 8 is a move of a wheel, and the actions 11 and 12 tell that a button went down or up.
+
+Three functions read the `Touch` event of the step that runs. `motion_source` gives its source. `motion_buttons` gives the buttons that are down, and `motion_meta` gives the modifier keys that are down. `motion_axis` gives the values of one axis of a pointer, such as `AXIS_PRESSURE` and `AXIS_TILT` of a pen or `AXIS_VSCROLL` of a wheel. It gives one value for each sample of `touch_pointers`.
+
+A gamepad gives its buttons as `Key` events. Its sticks, its triggers and its D-pad give motion events that have no place on the screen. By default the loop leaves those events to Android, which makes D-pad keys of them. Thus an app that only reads keys works with a gamepad. After `joystick_events`, the loop gives each one as `Joystick` with the number of the device, and `motion_axis` with the pointer 0 reads each axis.
+
+`Key` has the Android key code and the action: 0 down and 1 up. Key code 4 is the back key. The volume keys and the mute key (24, 25 and 164) come as `Key` events too, and then the system changes the volume. The headset hook and the media keys (79, 85 to 90, 126 and 127) come as `Key` events too, and then the system gives them to the media session that plays.
+
+In the step of a `Key` event, `key_meta` gives the modifier keys that are down. `key_source` and `key_device` tell where the key comes from. `key_repeat` counts the repeats of a key that a person holds.
 
 From Android 13 the system gives the back key and the back gesture to a callback of the activity, to the input queue, or to both. The loop gives one `Key` down and one `Key` up of key code 4 for each back. The app decides what back does, for example with `finish` or `to_background`.
 
@@ -278,6 +309,7 @@ pub enum Event {
   Insets(i32, i32, i32, i32),
   Vsync(i64),
   Touch(i32, f32, f32),
+  Joystick(i32),
   Key(i32, i32),
   Char(i32),
   Text(string),
@@ -420,9 +452,9 @@ function message_event(kind: i32, arg: usize): Event {
 
 ### `the UI thread`
 
-The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the motion event of the `Touch` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
+The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the input event of the `Touch`, `Joystick` or `Key` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
 
-Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window.
+Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window. `translucent` needs no request of this kind: NativeActivity sets the format of its window on the UI thread for a call from each thread.
 
 `NativeActivity` and `Callbacks` have the fields of `ANativeActivity` and `ANativeActivityCallbacks` in `android/native_activity.h`, in their order. `@derive(ffi.CLayout)` gives each field its C offset.
 
@@ -430,7 +462,7 @@ Only the UI thread can change the views of the activity. `immersive` sets bit 0 
 <<the UI thread>>=
 // The context block of an activity, which both threads share.
 @derive(ffi.CLayout)
-struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, motion: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize }
+struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, input: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize }
 
 // ANativeActivity.
 @derive(ffi.CLayout)
@@ -456,6 +488,9 @@ const FRAME_ARRIVED: i32 = 2;
 const FLAG_IMMERSIVE: i32 = 1;
 
 const FLAG_IMMERSIVE_SET: i32 = 2;
+
+// The app asked for `Joystick` events.
+const FLAG_JOYSTICK: i32 = 4;
 
 // View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY, FULLSCREEN, HIDE_NAVIGATION,
 // LAYOUT_STABLE, LAYOUT_FULLSCREEN and LAYOUT_HIDE_NAVIGATION.
@@ -713,7 +748,7 @@ function free_context(ctx: usize): void {
 function new_bare_context(activity: usize, vm: usize, sdk: i32): usize {
   unsafe {
     let ctx: usize = __alloc(Context.c_size() as i32);
-    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, motion: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8) }.c_store(ctx);
+    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, input: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8) }.c_store(ctx);
     for k in 0..SENDERS {
       __store_i64(Context.c_load_senders(ctx) + (k * 8) as usize, 0i64);
     }
@@ -1570,7 +1605,7 @@ pub struct TouchPointer { id: i32, tool: i32, samples: TouchSample[] }
 pub function touch_pointers(ctx: usize): TouchPointer[] {
   let out: TouchPointer[] = [];
   unsafe {
-    let ev: usize = Context.c_load_motion(ctx);
+    let ev: usize = motion_of(ctx);
     if (ev == 0 as usize) {
       return out;
     }
@@ -1595,11 +1630,254 @@ pub function touch_pointers(ctx: usize): TouchPointer[] {
 // action, and outside the step of a `Touch` event.
 pub function touch_index(ctx: usize): i32 {
   unsafe {
-    let ev: usize = Context.c_load_motion(ctx);
+    let ev: usize = motion_of(ctx);
     if (ev == 0 as usize) {
       return 0;
     }
     return c_motion_action(ev) >> 8 & 255;
+  }
+}
+
+const EVENT_KEY: i32 = 1;
+
+const EVENT_MOTION: i32 = 2;
+
+// The input event of the step that runs now when it has the type `kind`,
+// or 0.
+function input_of(ctx: usize, kind: i32): usize {
+  unsafe {
+    let ev: usize = Context.c_load_input(ctx);
+    if (ev == 0 as usize || c_event_type(ev) != kind) {
+      return 0 as usize;
+    }
+    return ev;
+  }
+}
+
+// The motion event of the `Touch` or `Joystick` step that runs now, or 0.
+function motion_of(ctx: usize): usize {
+  return input_of(ctx, EVENT_MOTION);
+}
+
+// The bits of a source that tell its class: a pointer has a place on the
+// screen, and a joystick has axes only.
+const SOURCE_CLASS_POINTER: i32 = 2;
+
+const SOURCE_CLASS_JOYSTICK: i32 = 16;
+
+// The sources of an input event. A source is a set of bits, and one device
+// can have more than one: test a source `s` with `(s & SOURCE_MOUSE) ==
+// SOURCE_MOUSE`.
+pub const SOURCE_KEYBOARD: i32 = 257;
+
+pub const SOURCE_DPAD: i32 = 513;
+
+pub const SOURCE_GAMEPAD: i32 = 1025;
+
+pub const SOURCE_TOUCHSCREEN: i32 = 4098;
+
+pub const SOURCE_MOUSE: i32 = 8194;
+
+pub const SOURCE_STYLUS: i32 = 16386;
+
+pub const SOURCE_JOYSTICK: i32 = 16777232;
+
+// The axes of a motion event. PRESSURE is from 0 to 1 for a pen. SIZE is
+// the part of the screen that a finger covers. ORIENTATION is the angle of
+// a pen in radians, 0 for a pen that points up the screen, and TILT is its
+// angle from the line that stands on the screen. DISTANCE is that of a pen
+// that hovers. VSCROLL and HSCROLL are the steps of a wheel in an event
+// with the action 8. X, Y, Z and RZ are the two sticks of a gamepad, from
+// -1 to 1. HAT_X and HAT_Y are its D-pad, and LTRIGGER and RTRIGGER are its
+// triggers, from 0 to 1.
+pub const AXIS_X: i32 = 0;
+
+pub const AXIS_Y: i32 = 1;
+
+pub const AXIS_PRESSURE: i32 = 2;
+
+pub const AXIS_SIZE: i32 = 3;
+
+pub const AXIS_ORIENTATION: i32 = 8;
+
+pub const AXIS_VSCROLL: i32 = 9;
+
+pub const AXIS_HSCROLL: i32 = 10;
+
+pub const AXIS_Z: i32 = 11;
+
+pub const AXIS_RX: i32 = 12;
+
+pub const AXIS_RY: i32 = 13;
+
+pub const AXIS_RZ: i32 = 14;
+
+pub const AXIS_HAT_X: i32 = 15;
+
+pub const AXIS_HAT_Y: i32 = 16;
+
+pub const AXIS_LTRIGGER: i32 = 17;
+
+pub const AXIS_RTRIGGER: i32 = 18;
+
+pub const AXIS_DISTANCE: i32 = 24;
+
+pub const AXIS_TILT: i32 = 25;
+
+// The buttons of `motion_buttons`: the three buttons of a mouse, its back
+// and forward buttons, and the two buttons of a pen.
+pub const BUTTON_PRIMARY: i32 = 1;
+
+pub const BUTTON_SECONDARY: i32 = 2;
+
+pub const BUTTON_TERTIARY: i32 = 4;
+
+pub const BUTTON_BACK: i32 = 8;
+
+pub const BUTTON_FORWARD: i32 = 16;
+
+pub const BUTTON_STYLUS_PRIMARY: i32 = 32;
+
+pub const BUTTON_STYLUS_SECONDARY: i32 = 64;
+
+// The keys of `motion_meta` and `key_meta` that are down.
+pub const META_SHIFT: i32 = 1;
+
+pub const META_ALT: i32 = 2;
+
+pub const META_CTRL: i32 = 4096;
+
+pub const META_META: i32 = 65536;
+
+// The source of the `Touch` or `Joystick` event of the step that runs now.
+// It is 0 outside such a step. Call it on the loop thread.
+pub function motion_source(ctx: usize): i32 {
+  let ev = motion_of(ctx);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_event_source(ev);
+  }
+}
+
+// The number of the device of the `Touch` or `Joystick` event of the step
+// that runs now. It is 0 outside such a step.
+pub function motion_device(ctx: usize): i32 {
+  let ev = motion_of(ctx);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_event_device(ev);
+  }
+}
+
+// The BUTTON_ bits of the buttons that are down in the `Touch` event of the
+// step that runs now. It is 0 outside such a step.
+pub function motion_buttons(ctx: usize): i32 {
+  let ev = motion_of(ctx);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_motion_buttons(ev);
+  }
+}
+
+// The META_ bits of the keys that are down in the `Touch` or `Joystick`
+// event of the step that runs now. It is 0 outside such a step.
+pub function motion_meta(ctx: usize): i32 {
+  let ev = motion_of(ctx);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_motion_meta(ev);
+  }
+}
+
+// The values of the axis `axis` of the pointer with the index `pointer` in
+// the `Touch` or `Joystick` event of the step that runs now, from the
+// oldest. They go with the samples of `touch_pointers`: the last one is
+// the value of the event. A `Joystick` event has the one pointer 0. It is
+// empty outside such a step and for a pointer that the event does not have.
+// An axis that the device does not have gives 0.
+pub function motion_axis(ctx: usize, pointer: i32, axis: i32): f32[] {
+  let out: f32[] = [];
+  let ev = motion_of(ctx);
+  if (ev == 0 as usize) {
+    return out;
+  }
+  unsafe {
+    if (pointer < 0 || pointer >= c_motion_pointer_count(ev) as i32) {
+      return out;
+    }
+    let at = pointer as usize;
+    for i in 0..c_motion_history_size(ev) as i32 {
+      out = out.append(c_motion_historical_axis(ev, axis, at, i as usize));
+    }
+    return out.append(c_motion_axis(ev, axis, at));
+  }
+}
+
+// With `on`, the loop gives a `Joystick` event for each move of a stick, a
+// trigger or the D-pad of a gamepad. Without it, the loop leaves those
+// events to Android, which makes D-pad keys of the left stick and of the
+// D-pad. Call it on the loop thread.
+pub function joystick_events(ctx: usize, on: boolean): void {
+  unsafe {
+    let flags: i32 = Context.c_load_flags(ctx);
+    Context.c_store_flags(ctx, if (on) { flags | FLAG_JOYSTICK } else { flags & ~FLAG_JOYSTICK });
+  }
+}
+
+// The META_ bits of the keys that are down in the `Key` event of the step
+// that runs now. It is 0 outside such a step. Call it on the loop thread.
+pub function key_meta(ctx: usize): i32 {
+  let ev = input_of(ctx, EVENT_KEY);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_key_meta(ev);
+  }
+}
+
+// The source of the `Key` event of the step that runs now, such as
+// SOURCE_KEYBOARD or SOURCE_GAMEPAD. It is 0 outside such a step.
+pub function key_source(ctx: usize): i32 {
+  let ev = input_of(ctx, EVENT_KEY);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_event_source(ev);
+  }
+}
+
+// The number of the device of the `Key` event of the step that runs now.
+// It is 0 outside such a step.
+pub function key_device(ctx: usize): i32 {
+  let ev = input_of(ctx, EVENT_KEY);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_event_device(ev);
+  }
+}
+
+// The number of times that the key of the `Key` event of the step that
+// runs now repeated: 0 for the first down of a key that a person holds.
+// It is 0 outside such a step.
+pub function key_repeat(ctx: usize): i32 {
+  let ev = input_of(ctx, EVENT_KEY);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    return c_key_repeat(ev);
   }
 }
 
@@ -1662,22 +1940,28 @@ function input[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
       if (c_queue_pre_dispatch(lp.queue, ev) == 0) {
         let kind: i32 = c_event_type(ev);
         let handled = 0;
-        if (kind == 2) {
+        Context.c_store_input(lp.ctx, ev);
+        if (kind == EVENT_MOTION && (c_event_source(ev) & SOURCE_CLASS_POINTER) != 0) {
           let action: i32 = c_motion_action(ev) & 255;
           let x: f32 = c_motion_x(ev, 0 as usize);
           let y: f32 = c_motion_y(ev, 0 as usize);
           hover(lp.ctx, action, x as i32, y as i32);
-          Context.c_store_motion(lp.ctx, ev);
           state = step(state, Touch(action, x, y));
-          Context.c_store_motion(lp.ctx, 0 as usize);
           handled = 1;
-        } else if (kind == 1 && back_by_callback(lp.ctx, c_key_code(ev))) {
+        } else if (kind == EVENT_MOTION) {
+          // Android makes D-pad keys of a joystick event that the app did
+          // not handle.
+          if ((c_event_source(ev) & SOURCE_CLASS_JOYSTICK) != 0 && (Context.c_load_flags(lp.ctx) & FLAG_JOYSTICK) != 0) {
+            state = step(state, Joystick(c_event_device(ev)));
+            handled = 1;
+          }
+        } else if (kind == EVENT_KEY && back_by_callback(lp.ctx, c_key_code(ev))) {
           if (queue_back(lp.ctx, c_key_action(ev), clock.monotonic_nanos())) {
             state = step(state, Key(KEY_BACK, 0));
             state = step(state, Key(KEY_BACK, 1));
           }
           handled = 1;
-        } else if (kind == 1) {
+        } else if (kind == EVENT_KEY) {
           let code: i32 = c_key_code(ev);
           let action: i32 = c_key_action(ev);
           state = step(state, Key(code, action));
@@ -1691,6 +1975,7 @@ function input[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
             handled = 1;
           }
         }
+        Context.c_store_input(lp.ctx, 0 as usize);
         c_queue_finish_event(lp.queue, ev, handled);
       }
     }
@@ -1945,6 +2230,37 @@ pub function cache_dir(ctx: usize): string {
   return context_dir(ctx, Cache);
 }
 
+// The path of the executable of the program `name` that `fern -apk` put in
+// the APK with `-apk-program`, or "" when the Context gives no directory.
+// Android extracts the program at install, and the app can start that file
+// with `std/process` or `std/pty`. An app cannot start a file that it wrote
+// to its own directories. Call it on the loop thread.
+pub function program_path(ctx: usize, name: string): string {
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return "";
+  }
+  defer end_frame(e);
+  let Ok(contexts) = bindings.context_class(e) else {
+    return "";
+  };
+  defer contexts.release(e);
+  let Ok(infos) = bindings.application_info_class(e) else {
+    return "";
+  };
+  defer infos.release(e);
+  let Ok(info) = contexts.get_application_info(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return "";
+  };
+  if (info.is_null()) {
+    return "";
+  }
+  return match (infos.native_library_dir(e, info)) {
+    Ok(dir) => if (dir.len() == 0) { "" } else { dir + "/lib" + name + ".so" },
+    Err(_) => "",
+  };
+}
+
 // A directory of the app that a Context gives.
 enum AppDir { NoBackup, Cache, Files }
 
@@ -2040,6 +2356,31 @@ pub function keep_screen_on(ctx: usize, on: boolean): void {
       c_activity_window_flags(activity, 128, 0);
     } else {
       c_activity_window_flags(activity, 0, 128);
+    }
+  }
+}
+
+// WINDOW_FORMAT_RGBA_8888, a window format with an alpha.
+const FORMAT_TRANSLUCENT: i32 = 1;
+
+// WINDOW_FORMAT_RGB_565, the window format that NativeActivity starts with.
+const FORMAT_OPAQUE: i32 = 4;
+
+// Makes the window translucent, or opaque again. The thing behind a
+// translucent window shows through each pixel that the app draws with an
+// alpha below 1. In an app with `home` set, that thing is the wallpaper of
+// the system. Android makes a new surface for the window, so the
+// WindowDestroyed and WindowCreated events follow.
+pub function translucent(ctx: usize, on: boolean): void {
+  if (detached(ctx)) {
+    return;
+  }
+  unsafe {
+    let activity: usize = Context.c_load_activity(ctx);
+    if (on) {
+      c_activity_window_format(activity, FORMAT_TRANSLUCENT);
+    } else {
+      c_activity_window_format(activity, FORMAT_OPAQUE);
     }
   }
 }

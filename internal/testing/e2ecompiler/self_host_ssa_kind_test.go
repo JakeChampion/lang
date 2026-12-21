@@ -108,7 +108,9 @@ func TestSelfHostSSAKindRegistry(t *testing.T) {
 		"semantic59=array_zero\n" +
 		"semantic60=storage_bytes\n" +
 		"semantic61=arr_swap\n" +
-		"semantic_count=61\n"
+		"semantic62=map_slot\n" +
+		"semantic63=map_slot_get\n" +
+		"semantic_count=63\n"
 
 	cmd := exec.Command(bin)
 	out, _ := cmd.Output()

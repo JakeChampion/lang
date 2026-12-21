@@ -3,7 +3,8 @@
 // loader of the activity, constructs one, and calls its native method. The
 // call reaches the Fern export only when ART has loaded the class, run its
 // static initializer and bound the method. The result goes to logcat. It
-// also makes an object of each class whose constructor has parameters.
+// also makes an object of each class whose constructor has parameters, and
+// it calls each of two overloaded native methods.
 import "std/jni";
 import "std/log";
 
@@ -55,6 +56,32 @@ pub function sync_mark(env: usize, thiz: usize): i32 {
 @jni("dev.fern.dextest.Cond(outer java.util.concurrent.locks.AbstractQueuedSynchronizer) extends java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject", "int mark()")
 pub function cond_mark(env: usize, thiz: usize): i32 {
   return 5;
+}
+
+// Two native methods of one class with the same name. ART binds each one
+// to the export that has its parameter types in the symbol.
+@jni("dev.fern.dextest.Over", "static int pick(int)")
+pub function pick_int(env: usize, cls: usize, n: i32): i32 {
+  return n + 1;
+}
+
+@jni("dev.fern.dextest.Over", "static int pick(byte[], int)")
+pub function pick_bytes(env: usize, cls: usize, bytes: usize, n: i32): i32 {
+  return n + 2;
+}
+
+// Calls each overload of Over.pick, and logs the two results.
+function overloads(env: usize, loader: usize, load: usize): void {
+  let named: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Over")]);
+  let class: usize = jni.call_object_method_a(env, loader, load, named);
+  let one: usize = jni.jvalues([10 as usize]);
+  let two: usize = jni.jvalues([0 as usize, 10 as usize]);
+  let by_int: i32 = jni.call_static_int_method_a(env, class, jni.get_static_method_id(env, class, "pick", "(I)I"), one);
+  let by_bytes: i32 = jni.call_static_int_method_a(env, class, jni.get_static_method_id(env, class, "pick", "([BI)I"), two);
+  log.warn("dextest: overload " + by_int.to_string() + " " + by_bytes.to_string());
+  jni.free_buffer(named);
+  jni.free_buffer(one);
+  jni.free_buffer(two);
 }
 
 // A new object of the class `name` of the app, from the constructor with
@@ -138,6 +165,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
     let value: usize = jni.call_static_object_method_a(env, string_class, jni.get_static_method_id(env, string_class, "valueOf", "(I)Ljava/lang/String;"), seven);
     log.warn("dextest: value " + jni.string_of(env, value));
     constructors(env, loader, load);
+    overloads(env, loader, load);
     jni.free_buffer(digits);
     jni.free_buffer(no_args);
     jni.free_buffer(name);

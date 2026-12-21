@@ -1218,8 +1218,9 @@ type BlockExpr struct {
 	Stmts []Stmt
 	Tail  Expr
 	// Unsafe marks `unsafe { …; e }`: its statements and value accept the
-	// obligations of unsafe calls.
+	// obligations of unsafe calls. Brace is then the brace after `unsafe`.
 	Unsafe bool
+	Brace  Position
 	// Written is the `Array.build` or `Map.build` call that the parser
 	// replaced with this block. Only the formatter reads it.
 	Written *Call
@@ -1783,9 +1784,11 @@ type TuplePatElem struct {
 	NestedTypes         []Type
 	RangeHi             Expr
 	RangeInclusive      bool
-	AtBinding           string
-	IsStruct            bool
-	RestWritten         bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned bool
+	AtBinding     string
+	IsStruct      bool
+	RestWritten   bool
 }
 
 type MatchArm struct {
@@ -1796,16 +1799,18 @@ type MatchArm struct {
 	VariantModule string
 	// StructName is the struct that a bare pattern with braces names in its
 	// module. The pattern is of that struct when the scrutinee is one.
-	StructName      string
-	Bindings        []string
-	BindingTypes    []Type
-	NamedFields     bool
-	FieldNames      []string
-	RestWritten     bool
-	IsWildcard      bool
-	Literal         Expr
-	RangeHi         Expr
-	RangeInclusive  bool
+	StructName     string
+	Bindings       []string
+	BindingTypes   []Type
+	NamedFields    bool
+	FieldNames     []string
+	RestWritten    bool
+	IsWildcard     bool
+	Literal        Expr
+	RangeHi        Expr
+	RangeInclusive bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned   bool
 	TupleElems      []TuplePatElem
 	Guard           Expr
 	AtBinding       string
@@ -1839,16 +1844,18 @@ type MatchExprArm struct {
 	VariantModule string
 	// StructName is the struct that a bare pattern with braces names in its
 	// module. The pattern is of that struct when the scrutinee is one.
-	StructName      string
-	Bindings        []string
-	BindingTypes    []Type
-	NamedFields     bool
-	FieldNames      []string
-	RestWritten     bool
-	IsWildcard      bool
-	Literal         Expr
-	RangeHi         Expr
-	RangeInclusive  bool
+	StructName     string
+	Bindings       []string
+	BindingTypes   []Type
+	NamedFields    bool
+	FieldNames     []string
+	RestWritten    bool
+	IsWildcard     bool
+	Literal        Expr
+	RangeHi        Expr
+	RangeInclusive bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned   bool
 	TupleElems      []TuplePatElem
 	Guard           Expr
 	AtBinding       string
@@ -1858,6 +1865,8 @@ type MatchExprArm struct {
 	Payloads        []*TuplePatElem
 	AltCont         bool
 	Body            Expr
+	// BodyOpen is the brace that opens a body that was written as a block.
+	BodyOpen Position
 }
 
 // PatternExprs gives the expressions of the pattern of a: each literal and
@@ -2346,7 +2355,10 @@ type Program struct {
 	CapGrants         map[string][]string
 	Comments          []Comment
 	BlankLines        []int
-	TypeRefs          []TypeRef
+	// BraceCloses gives the line of the brace that closes the brace at each
+	// position. Only the formatter reads it.
+	BraceCloses map[Position]int
+	TypeRefs    []TypeRef
 }
 
 type TypeRef struct {

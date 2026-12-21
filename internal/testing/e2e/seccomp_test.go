@@ -243,6 +243,23 @@ function main(): i32 {
     print("caught");
     return 0;
 }`},
+		{"pseudo-terminal", `function main(): i32 {
+    stdin().close();
+    let Ok(p) = pty_open() else { return 1; };
+    if (!p.slave.isatty()) { return 2; }
+    let pid: i32 = proc_fork();
+    if (pid < 0) { return 3; }
+    if (pid == 0) {
+        match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(4); } }
+        exit(0 - proc_new_session(0));
+    }
+    let code: i32 = proc_waitpid(pid);
+    p.r.close();
+    p.w.close();
+    p.slave.close();
+    print("session");
+    return code;
+}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

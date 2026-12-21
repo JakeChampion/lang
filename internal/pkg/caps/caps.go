@@ -123,6 +123,8 @@ var BuiltinCaps = map[string]string{
 	"__worker_unmap":       "subprocess",
 	"proc_exec":            "subprocess",
 	"proc_exec_as":         "subprocess",
+	"proc_new_session":     "subprocess",
+	"pty_open":             "subprocess",
 	"process_alive":        "subprocess",
 	"signal_send":          "subprocess",
 	"set_process_group":    "subprocess",

@@ -289,6 +289,9 @@ function intent_for(ctx: usize, e: usize, j: bindings.Classes, what: string, arg
   if (what == "home-settings") {
     return value_or(j.intent.new_string(e, "android.settings.HOME_SETTINGS"), no_intent());
   }
+  if (what == "wallpaper") {
+    return value_or(j.intent.new_string(e, bindings.INTENT_ACTION_SET_WALLPAPER), no_intent());
+  }
   if (what == "listener-settings") {
     return value_or(j.intent.new_string(e, "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), no_intent());
   }
@@ -788,6 +791,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     app_keys: (): string[] => app_keys(ctx),
     launch: (key: string, x: i32, y: i32, w: i32, h: i32): boolean => launch(ctx, key, x, y, w, h),
     open: (what: string, arg: string): boolean => open(ctx, what, arg),
+    translucent: (on: boolean): void => translucent(ctx, on),
     notifications: (): void => expand_notifications(ctx),
     show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
     set_field: (text: string): void => keyboard.set_text(ctx, text),
@@ -808,6 +812,11 @@ function device(ctx: usize, wall: u8[]): control.Device {
     detach_gpu: (p: painter.Painter): painter.Painter => painter.detach(p),
     close_gpu: (p: painter.Painter): painter.Painter => painter.close(p),
   };
+}
+
+function translucent(ctx: usize, on: boolean): void {
+  log.info("paper: translucent " + on.to_string());
+  android.translucent(ctx, on);
 }
 
 function attach_gpu(p: painter.Painter, window: usize): painter.Painter {

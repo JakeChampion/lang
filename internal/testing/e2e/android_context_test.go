@@ -27,10 +27,11 @@ pub function tongues(ctx: usize): i32 {
   return 2;
 }
 pub function away(ctx: usize): void { to_background(ctx); }
+pub function tool(ctx: usize): i32 { return if (program_path(ctx, "list") == "/data/app/x/lib/arm64/liblist.so") { 1 } else { 0 }; }
 `
 	const check = androidBindingsMock + `
-enum { MAP = 400, ZONE, INTENT, FILES, NO_BACKUP, CACHE, RESOURCES, CONFIGURATION, LOCALES };
-static int asked, moved, throw_extra;
+enum { MAP = 400, ZONE, INTENT, FILES, NO_BACKUP, CACHE, RESOURCES, CONFIGURATION, LOCALES, INFO };
+static int asked, moved, throw_extra, no_directory;
 static uintptr_t statics(const char *cls, const char *name, const uintptr_t *args) {
   if (!strcmp(name, "load")) { assert(!strcmp(cls, "android/view/KeyCharacterMap") && (int)args[0] == 3); return MAP; }
   assert(!strcmp(name, "getDefault") && !strcmp(cls, "java/util/TimeZone"));
@@ -54,11 +55,16 @@ static uintptr_t objects(uintptr_t obj, const char *name, const uintptr_t *args)
   if (!strcmp(name, "getNoBackupFilesDir")) { assert(obj == ACTIVITY); return NO_BACKUP; }
   if (!strcmp(name, "getCacheDir")) { assert(obj == ACTIVITY); return CACHE; }
   if (!strcmp(name, "getAbsolutePath")) return java_text(obj == FILES ? "/data/app" : obj == NO_BACKUP ? "/data/nb" : "/c");
+  if (!strcmp(name, "getApplicationInfo")) { assert(obj == ACTIVITY); return INFO; }
   if (!strcmp(name, "getResources")) { assert(obj == ACTIVITY); return RESOURCES; }
   if (!strcmp(name, "getConfiguration")) { assert(obj == RESOURCES); return CONFIGURATION; }
   if (!strcmp(name, "getLocales")) { assert(obj == CONFIGURATION); return LOCALES; }
   assert(!strcmp(name, "toLanguageTags") && obj == LOCALES);
   return java_text("en-GB,fr");
+}
+static uintptr_t fields(uintptr_t obj, const char *name) {
+  assert(!strcmp(name, "nativeLibraryDir") && obj == INFO);
+  return no_directory ? 0 : java_text("/data/app/x/lib/arm64");
 }
 static void voids(uintptr_t obj, const char *name, const uintptr_t *args) {
   assert(!strcmp(name, "requestPermissions") && obj == ACTIVITY && args[0] == ARRAY && (int)args[1] == 1 && array_count == 2);
@@ -77,9 +83,10 @@ int main(int argc, char **argv) {
   int (*allowed)(uintptr_t) = dlsym(lib, "allowed"), (*zone)(uintptr_t) = dlsym(lib, "zone"), (*tongues)(uintptr_t) = dlsym(lib, "tongues");
   int (*action)(uintptr_t, uintptr_t) = dlsym(lib, "action");
   void (*ask)(uintptr_t) = dlsym(lib, "ask"), (*away)(uintptr_t) = dlsym(lib, "away");
-  assert(typed && extra && dirs && allowed && zone && tongues && action && ask && away);
+  int (*tool)(uintptr_t) = dlsym(lib, "tool");
+  assert(typed && extra && dirs && allowed && zone && tongues && action && ask && away && tool);
   uintptr_t ctx = mock_ctx();
-  on_static_object = statics; on_int = ints; on_object = objects; on_void = voids; on_boolean = booleans;
+  on_static_object = statics; on_int = ints; on_object = objects; on_void = voids; on_boolean = booleans; on_object_field = fields;
   assert(typed(ctx) == 65); clean();
   assert(extra(ctx) == 5); clean();
   // getStringExtra throws: no text, and no exception stays.
@@ -94,8 +101,12 @@ int main(int argc, char **argv) {
   assert(tongues(ctx) == 2); clean();
   away(ctx); clean();
   assert(moved == 1);
+  assert(tool(ctx) == 1); clean();
+  // The application has no library directory: no path.
+  no_directory = 1;
+  assert(tool(ctx) == 0); clean();
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "typed,extra,action,dirs,allowed,ask,zone,tongues,away", check)
+	androidJNIMockCheck(t, src, "typed,extra,action,dirs,allowed,ask,zone,tongues,away,tool", check)
 }

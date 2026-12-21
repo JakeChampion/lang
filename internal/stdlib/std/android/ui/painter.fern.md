@@ -145,7 +145,8 @@ pub function with_size(p: Painter, w: i32, h: i32): Painter {
 ```fern
 <<frames>>=
 // Clears the window to `background`, draws the passes in their order, and
-// shows the frame.
+// shows the frame. A `background` with an alpha below 255 lets the thing
+// behind a translucent window show where no node covers it.
 pub function present(own p: Painter, passes: scene.Pass[], background: i32): Painter {
   return present_over(p, passes, background, (c: gl.Canvas): void => {});
 }
