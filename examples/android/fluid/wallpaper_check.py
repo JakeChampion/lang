@@ -41,10 +41,9 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, crashes, fail, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, buttons, class_errors, confirm_wallpaper, crashes, dump, ended_after, fail, finish, lines, logcat, open_wallpaper_preview, screen, wait_for, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.fluid"
 SERVICE = PACKAGE + "/" + PACKAGE + ".Paper"
@@ -56,46 +55,6 @@ OTHER_SERVICE = OTHER_PACKAGE + "/" + OTHER_PACKAGE + ".Paper"
 # The palettes of the app, in the order that a click on the tile goes
 # through them.
 PALETTES = ["cycle", "ember", "forest", "ocean", "violet"]
-TREE = "/sdcard/fluid-wallpaper-ui.xml"
-
-# The buttons of the wallpaper picker that set a wallpaper, from the one
-# that the check taps first. A picker shows the button of the preview, and
-# then asks which screen gets the wallpaper.
-BUTTONS = [
-    r"home( screen)? (and|&) lock screens?",
-    r"home screen",
-    r"set wallpaper",
-    r"apply",
-    r"set",
-    r"ok",
-]
-
-# The errors of a class that ART cannot use, which the crash lines of
-# tests/android/emulator.py do not all have.
-CLASS_ERRORS = re.compile(r"NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|IncompatibleClassChangeError")
-
-
-def lines(pattern):
-    """Each match of `pattern` in logcat."""
-    return re.findall(pattern, logcat())
-
-
-def wait_more(pattern, before, timeout=30):
-    """True when logcat has more matches of `pattern` than `before` within
-    `timeout` seconds."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if len(lines(pattern)) > before:
-            return True
-        time.sleep(0.5)
-    return False
-
-
-def is_set(service=SERVICE):
-    """The system has the service `service` as its wallpaper."""
-    state = adb("shell", "dumpsys", "wallpaper", check=False)
-    return re.search(r"[wW]allpaperComponent=ComponentInfo\{" + re.escape(service) + r"\}", state) is not None
-
 
 def row_place(log, word):
     """The middle of the row `word` of the settings screen, from the last
@@ -133,13 +92,6 @@ def next_palette(word):
     return PALETTES[(PALETTES.index(word) + 1) % len(PALETTES)]
 
 
-def ended_after(log, first, second):
-    """True when `log` has a match of `second` after its last match of
-    `first`."""
-    at = [m.end() for m in re.finditer(first, log)]
-    return bool(at) and re.search(second, log[at[-1]:]) is not None
-
-
 def warmth(pixels, step=4):
     """The mean of the red channel less the blue channel of `pixels`, when
     one pixel in each `step` is read."""
@@ -149,72 +101,6 @@ def warmth(pixels, step=4):
         total += pixels[at] - pixels[at + 2]
         n += 1
     return total / n if n else 0.0
-
-
-def buttons(xml):
-    """The name and the middle of each node of a uiautomator dump that has
-    a text or a content description."""
-    try:
-        tree = ET.fromstring(xml)
-    except ET.ParseError:
-        return []
-    out = []
-    for node in tree.iter("node"):
-        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
-        if not bounds:
-            continue
-        x, y, right, bottom = map(int, bounds.groups())
-        if right <= x or bottom <= y:
-            continue
-        for name in (node.get("text"), node.get("content-desc")):
-            if name:
-                out.append((name.strip(), (x + right) // 2, (y + bottom) // 2))
-    return out
-
-
-def dump(out, step):
-    # A dump that fails must not give the tree of the screen before it.
-    adb("shell", "rm", "-f", TREE, check=False)
-    adb("shell", "uiautomator", "dump", TREE, check=False)
-    xml = adb("shell", "cat", TREE, check=False)
-    with open(f"{out}/{step}.xml", "w") as f:
-        f.write(xml)
-    return xml
-
-
-def choose(found):
-    """The node of `found` that the check taps: the first one whose name is
-    a button of BUTTONS, in the order of BUTTONS. None when there is none."""
-    for pattern in BUTTONS:
-        for name, x, y in found:
-            if re.fullmatch(pattern, name, re.IGNORECASE):
-                return name, x, y
-    return None
-
-
-def confirm(out, service=SERVICE, name="picker"):
-    """Taps the buttons of the picker until the system has the wallpaper
-    `service`. False when it does not get it in 8 taps. The trees go to
-    OUT with the name `name`."""
-    for step in range(8):
-        deadline = time.time() + 5
-        while time.time() < deadline:
-            if is_set(service):
-                return True
-            time.sleep(0.5)
-        found = buttons(dump(out, f"{name}-{step}"))
-        target = choose(found)
-        if not target:
-            print("picker: no button among " + ", ".join(sorted({name for name, _, _ in found})), flush=True)
-            continue
-        print(f"picker: tap {target[0]!r} at {target[1]},{target[2]}", flush=True)
-        adb("shell", "input", "tap", str(target[1]), str(target[2]))
-    return is_set(service)
-
-
-def open_preview(service=SERVICE):
-    adb("shell", "am", "start", "-W", "-a", "android.service.wallpaper.CHANGE_LIVE_WALLPAPER",
-        "--ecn", "android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT", service, check=False)
 
 
 def open_settings(out, name):
@@ -367,8 +253,8 @@ def replaced(out, other):
     its service."""
     adb("install", "-r", other)
     gone = len(lines(r"fluid: paper service destroyed"))
-    open_preview(OTHER_SERVICE)
-    if not confirm(out, OTHER_SERVICE, "other-picker"):
+    open_wallpaper_preview(OTHER_SERVICE)
+    if not confirm_wallpaper(out, OTHER_SERVICE, "other-picker"):
         fail("the picker did not set the second wallpaper: dumpsys wallpaper does not name " + OTHER_SERVICE)
         screen(out, "other-not-set")
         return
@@ -516,7 +402,7 @@ def home_screen(out):
     # lives.
     previews = len(lines(r"fluid: paper created \d+ preview true"))
     gone = len(lines(rf"fluid: paper destroyed {slot}\b"))
-    open_preview()
+    open_wallpaper_preview(SERVICE)
     if not wait_more(r"fluid: paper created \d+ preview true", previews, 30):
         fail("the picker made no engine for its preview while the wallpaper was set")
     else:
@@ -543,7 +429,7 @@ def main(apk, out, other=None):
     adb("logcat", "-c")
     try:
         settings_file(out)
-        open_preview()
+        open_wallpaper_preview(SERVICE)
         preview = wait_for(r"fluid: paper created (\d+) preview true", 60)
         if not preview:
             fail("the picker made no engine for its preview: no line of it in logcat")
@@ -558,7 +444,7 @@ def main(apk, out, other=None):
             time.sleep(2)
             if not moving(out, "preview"):
                 fail("the preview of the picker shows no fluid that moves")
-            if not confirm(out):
+            if not confirm_wallpaper(out, SERVICE):
                 fail("the picker did not set the wallpaper: dumpsys wallpaper does not name " + SERVICE)
                 screen(out, "not-set")
             else:
@@ -572,10 +458,8 @@ def main(apk, out, other=None):
             f.write(log)
         for line in crashes(log):
             fail("logcat: " + line)
-        everything = adb("logcat", "-d", "-v", "brief", check=False)
-        for line in everything.splitlines():
-            if PACKAGE in line and CLASS_ERRORS.search(line):
-                fail("logcat: " + line)
+        for line in class_errors(PACKAGE):
+            fail("logcat: " + line)
     finally:
         adb("shell", "cmd", "uimode", "night", "no", check=False)
         adb("shell", "cmd", "power", "set-mode", "0", check=False)
