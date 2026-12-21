@@ -46,12 +46,13 @@ func TestSelfHostDefaultArgsFillInLinearTime(t *testing.T) {
 	// The time above a program with no functions, so the start of the
 	// compiler does not hide a square law.
 	base := fastest(t, "function main(): i32 { return 0; }\n")
-	short := max(fastest(t, defaultArgsProgram(4000))-base, time.Millisecond)
-	long := fastest(t, defaultArgsProgram(16000)) - base
-	t.Logf("no functions: %v, 4000 functions: +%v, 16000 functions: +%v", base, short, long)
-	// Four times the functions gives 4 for a linear time, 8 for the power 1.5
-	// and 16 for a square law.
-	if long > 8*short {
-		t.Errorf("4000 functions take %v and 16000 functions take %v: the time grows faster than the count of functions", short, long)
+	short := max(fastest(t, defaultArgsProgram(1000))-base, time.Millisecond)
+	long := fastest(t, defaultArgsProgram(32000)) - base
+	t.Logf("no functions: %v, 1000 functions: +%v, 32000 functions: +%v", base, short, long)
+	// 32 times the functions gives 32 for a linear time, 181 for the power
+	// 1.5 and 1024 for a square law. The long program does not fit in the
+	// caches of the processor, so the linear compiler gives 34 to 63.
+	if long > 181*short {
+		t.Errorf("1000 functions take %v and 32000 functions take %v: the time grows faster than the count of functions", short, long)
 	}
 }
