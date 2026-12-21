@@ -1,8 +1,10 @@
 // Checks the rules of the live wallpaper on the host: the events of the
 // engines, the place of the fluid on a surface, the frames with and without
-// the battery saver, the touches, and the colours for the system.
+// the battery saver, the touches, the colours for the system, and the
+// settings of the wallpaper.
 import "std/android";
 import "std/android/draw";
+import "std/android/tile";
 import "std/android/wallpaper";
 import "std/test";
 import "./clock";
@@ -347,6 +349,111 @@ function at_hue(p: paper.Paper, hue: f64): paper.Paper {
   return paper.Paper { ...p, hue: hue }.with_system(p.dark, p.saver, p.system_ns).done();
 }
 
+// The wallpaper `p` with the palette `palette`, and the app done.
+function painted(p: paper.Paper, palette: paper.Palette): paper.Paper {
+  return p.with_prefs(paper.Prefs { ...p.prefs, palette: palette }).done();
+}
+
+function test_the_settings_go_to_a_text_and_come_back(): test.TestOutcome {
+  let back = true;
+  for palette in paper.palettes() {
+    for drift in [true, false] {
+      for thrift in [true, false] {
+        let s = paper.Prefs { palette: palette, drift: drift, thrift: thrift };
+        back = back && paper.prefs_from(paper.prefs_text(s)).same(s);
+      }
+    }
+  }
+  let d = paper.default_prefs();
+  let part = paper.prefs_from("thrift=false\r\npalette=ocean\n");
+  let bad = paper.prefs_from("palette=mud\ndrift=no\nthrift\n\nnoise");
+  return test.assert_eq(
+    back.to_string() + " | " + paper.prefs_text(d) + "| " + paper.prefs_from("").same(d).to_string() + " " + bad.same(d).to_string() + " | " + paper.prefs_text(part).replace("\n", " "),
+    "true | palette=cycle\ndrift=true\nthrift=true\n| true true | palette=ocean drift=true thrift=false ",
+  );
+}
+
+function test_a_click_on_the_tile_selects_the_next_palette(): test.TestOutcome {
+  let s = paper.default_prefs();
+  let out: string[] = [];
+  for k in 0..paper.palettes().len() + 1 {
+    let look = paper.tile_look(s);
+    out = out.append(paper.palette_word(s.palette) + " " + tile.state_code(look.state).to_string() + " " + look.label + " " + look.subtitle);
+    s = paper.Prefs { ...s, palette: paper.next_palette(s.palette) };
+  }
+  return test.assert_eq(out.join(" | "), "cycle 1 Fluid palette All colours | ember 2 Fluid palette Ember | forest 2 Fluid palette Forest | ocean 2 Fluid palette Ocean | violet 2 Fluid palette Violet | cycle 1 Fluid palette All colours");
+}
+
+function test_a_palette_of_one_hue_gives_dye_of_that_hue(): test.TestOutcome {
+  let ocean = painted(showing(), paper.Ocean);
+  let (drifted, frames) = ran(ocean, 0i64, 10i64 * SECOND, VSYNC);
+  let blue = true;
+  let splats = 0;
+  for fr in frames {
+    for s in fr.splats {
+      splats += 1;
+      blue = blue && s.color.r == 0.0 && s.color.b > 0.0 && s.color.b >= s.color.g;
+    }
+  }
+  let ns = 10i64 * SECOND;
+  let touched = drifted.after(wallpaper.Touched(home(), 0, 0, [finger(3, 200.0, 1000.0, ns)]), ns);
+  let fingers = 0;
+  for f in touched.fingers.all {
+    fingers += 1;
+    blue = blue && f.color.r == 0.0 && f.color.b > 0.0 && f.color.b >= f.color.g;
+  }
+  let ember = painted(showing(), paper.Ember);
+  let (_, warm) = ran(ember, 0i64, SECOND, VSYNC);
+  let red = true;
+  for s in warm[0].splats {
+    red = red && s.color.b <= s.color.r * 0.31 && s.color.g <= s.color.r * 0.61;
+  }
+  return test.assert_eq(splats.to_string() + " " + fingers.to_string() + " " + blue.to_string() + " " + red.to_string(), (paper.FIRST_SPLATS + 3).to_string() + " 1 true true");
+}
+
+function test_a_new_palette_gives_new_colours_to_the_system(): test.TestOutcome {
+  let p = fed(showing(), [wallpaper.Created(preview(), true)], 0i64).done();
+  let cycle = p.colors().primary;
+  let ocean = p.with_prefs(paper.Prefs { ...p.prefs, palette: paper.Ocean });
+  let same = ocean.done().with_prefs(paper.Prefs { ...ocean.prefs, drift: false });
+  // The main colour of a palette of one hue stays while the time goes on.
+  let (later, told) = recolored(ocean.done(), 0i64, 200i64 * SECOND);
+  let back = later.with_prefs(paper.default_prefs());
+  let c = ocean.colors();
+  return test.assert_eq(
+    wants(ocean) + " | " + wants(same) + " | " + (c.primary != cycle).to_string() + " " + (c.primary == draw.rgb(54, 139, 217)).to_string() + " " + (later.colors().primary == c.primary).to_string() + " " + told.to_string() + " | " + wants(back),
+    "colors 0, colors 1 |  | true true true 0 | colors 0, colors 1",
+  );
+}
+
+function test_the_wallpaper_adds_no_splat_with_the_drift_off(): test.TestOutcome {
+  let still = showing().with_prefs(paper.Prefs { ...paper.default_prefs(), drift: false }).done();
+  let (p, frames) = ran(still, 0i64, 10i64 * SECOND, VSYNC);
+  let splats = 0;
+  for fr in frames {
+    splats += fr.splats.len();
+  }
+  let ns = 10i64 * SECOND;
+  let down = p.after(wallpaper.Touched(home(), 0, 0, [finger(3, 200.0, 1000.0, ns)]), ns);
+  let moved = down.after(wallpaper.Touched(home(), 2, 0, [finger(3, 400.0, 1000.0, ns + VSYNC)]), ns + VSYNC);
+  let (_, pushed) = moved.frame(ns + VSYNC);
+  let (_, first) = p.with_prefs(paper.default_prefs()).done().frame(ns + VSYNC);
+  return test.assert_eq(frames.len().to_string() + " " + splats.to_string() + " " + p.seeded.to_string() + " | " + pushed.splats.len().to_string() + " | " + first.splats.len().to_string(), "601 0 false | 1 | " + paper.FIRST_SPLATS.to_string());
+}
+
+function test_the_settings_can_ignore_the_battery_saver(): test.TestOutcome {
+  let full = showing().with_prefs(paper.Prefs { ...paper.default_prefs(), thrift: false }).with_system(true, true, 0i64).done();
+  let (drew, frames) = ran(full, 0i64, SECOND, SECOND / 120i64);
+  let (dw, dh, sw, sh) = paper.grid(full.shape().unwrap_or(paper.no_shape()));
+  let cfg = full.config();
+  let slow = full.with_prefs(paper.default_prefs());
+  let (sdw, sdh, _, _) = paper.grid(slow.shape().unwrap_or(paper.no_shape()));
+  return test.assert_eq(
+    full.saver.to_string() + " " + full.saving().to_string() + " " + frames.len().to_string() + " " + drew.wait_ms(drew.drawn_ns + MS).to_string() + " " + dw.to_string() + "x" + dh.to_string() + " " + sw.to_string() + "x" + sh.to_string() + " " + cfg.bloom.to_string() + " | " + slow.saving().to_string() + " " + sdw.to_string() + "x" + sdh.to_string(),
+    "true false 61 0 512x914 128x229 true | true 256x457",
+  );
+}
+
 function main(): i32 {
   let r = test.new("examples/android/fluid paper");
   r = r.it("an engine gets a canvas when its surface has a size", test_an_engine_gets_a_canvas_when_its_surface_has_a_size);
@@ -365,5 +472,11 @@ function main(): i32 {
   r = r.it("a wallpaper that nobody touches gets dye", test_a_wallpaper_that_nobody_touches_gets_dye);
   r = r.it("the app reads the system again while it draws", test_the_app_reads_the_system_again_while_it_draws);
   r = r.it("the system gets the colours of the theme and of the dye", test_the_system_gets_the_colours_of_the_theme_and_of_the_dye);
+  r = r.it("the settings go to a text and come back", test_the_settings_go_to_a_text_and_come_back);
+  r = r.it("a click on the tile selects the next palette", test_a_click_on_the_tile_selects_the_next_palette);
+  r = r.it("a palette of one hue gives dye of that hue", test_a_palette_of_one_hue_gives_dye_of_that_hue);
+  r = r.it("a new palette gives new colours to the system", test_a_new_palette_gives_new_colours_to_the_system);
+  r = r.it("the wallpaper adds no splat with the drift off", test_the_wallpaper_adds_no_splat_with_the_drift_off);
+  r = r.it("the settings can ignore the battery saver", test_the_settings_can_ignore_the_battery_saver);
   return r.finish();
 }

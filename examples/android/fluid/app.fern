@@ -8,12 +8,18 @@
 // dev.fern.fluid.Paper, and each engine of it sends its events to the loop
 // of this file. paper.fern holds the rules of the wallpaper, and wall.fern
 // draws its fluid on the surface of each engine.
+//
+// The wallpaper has settings. The Quick Settings tile of the service
+// dev.fern.fluid.Palette changes its palette. The activity
+// dev.fern.fluid.Settings, which fern.toml declares, shows each setting, and
+// sheet.fern holds its screen. The loop of this file serves them also.
 import "std/android";
 import "std/android/launch";
 import "std/android/access";
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/text";
+import "std/android/tile";
 import "std/android/wallpaper";
 import "std/f64";
 import "std/i64";
@@ -25,8 +31,10 @@ import "./device";
 import "./fluid";
 import "./overlay";
 import "./pace";
+import "./paper";
 import "./report";
 import "./screen";
+import "./sheet";
 import "./sim";
 import "./trail";
 import "./wall";
@@ -46,8 +54,48 @@ pub function on_create_engine(env: usize, thiz: usize): usize {
 
 @jni("dev.fern.fluid.Paper", "void onDestroy()")
 pub function on_service_destroy(env: usize, thiz: usize): void {
+  log.info("fluid: paper service destroyed");
   wallpaper.service_destroyed(env, thiz);
 }
+
+@jni("dev.fern.fluid.Palette extends android.service.quicksettings.TileService", "void onTileAdded()")
+pub function on_tile_added(env: usize, thiz: usize): void {
+  tile.added(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.fluid.Palette", "void onTileRemoved()")
+pub function on_tile_removed(env: usize, thiz: usize): void {
+  tile.removed(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.fluid.Palette", "void onStartListening()")
+pub function on_tile_listening(env: usize, thiz: usize): void {
+  tile.listening(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.fluid.Palette", "void onStopListening()")
+pub function on_tile_stopped(env: usize, thiz: usize): void {
+  tile.stopped(env);
+}
+
+@jni("dev.fern.fluid.Palette", "void onClick()")
+pub function on_tile_click(env: usize, thiz: usize): void {
+  tile.clicked(env);
+}
+
+@jni("dev.fern.fluid.Palette", "void onDestroy()")
+pub function on_tile_destroy(env: usize, thiz: usize): void {
+  log.info("fluid: tile service destroyed");
+  tile.destroyed(env, thiz);
+}
+
+// The class of the settings activity of the wallpaper, which fern.toml
+// declares.
+const SETTINGS: string = "dev.fern.fluid.Settings";
+
+// The name of the file of the settings of the wallpaper, in the directory
+// of the private files of the app.
+const PREFS_FILE: string = "/wallpaper.txt";
 
 @jni("dev.fern.fluid.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
 pub function on_engine_create(env: usize, thiz: usize, holder: usize): void {
@@ -107,7 +155,12 @@ pub function on_engine_message(env: usize, thiz: usize, msg: usize): u8 {
 // priority of a thread that draws. `canvas` is on the window of the
 // activity, or on no window. `walls` has the engines of the wallpaper, whose
 // canvases draw with the context of `canvas`. `asked` tells that the app
-// read the settings of the Intent of an activity.
+// read the settings of the Intent of its first activity that shows the
+// fluid. `prefs_path` is the file
+// of the settings of the wallpaper. `tile` is the Quick Settings tile while
+// Android shows it. `settings` tells that the activity in front is the
+// settings activity, whose window shows `sheet` and not the fluid, and
+// `stale` tells that the window does not show the screen as it is now.
 struct App {
   ctx: usize,
   model: fluid.Model,
@@ -125,6 +178,11 @@ struct App {
   priority: boolean,
   walls: wall.Walls,
   asked: boolean,
+  prefs_path: string,
+  tile: Option[tile.Tile],
+  settings: boolean,
+  sheet: sheet.Sheet,
+  stale: boolean,
 }
 
 function now_ms(): i64 {
@@ -164,6 +222,10 @@ function app_main(ctx: usize): usize {
   log.info("fluid: priority " + priority.to_string());
   let still = device.still(ctx);
   log.info("fluid: still " + still.to_string());
+  let prefs_path = android.data_dir(ctx) + PREFS_FILE;
+  let prefs = paper.prefs_from(read_file(prefs_path).unwrap_or(""));
+  log.info("fluid: prefs " + prefs_line(prefs));
+  let sheet_first = android.activity_name(ctx) == SETTINGS;
   let first = App {
     ctx: ctx,
     model: fluid.new(settings(ctx, config.defaults()), still, rand.rng_seed_from_os(), clock.monotonic_nanos()),
@@ -179,8 +241,13 @@ function app_main(ctx: usize): usize {
     touches: report.no_touch(),
     work: 0i64,
     priority: priority,
-    walls: wall.new(rand.rng_seed_from_os()),
-    asked: !android.detached(ctx),
+    walls: wall.new(rand.rng_seed_from_os(), prefs),
+    asked: !android.detached(ctx) && !sheet_first,
+    prefs_path: prefs_path,
+    tile: None,
+    settings: sheet_first,
+    sheet: sheet.new(),
+    stale: false,
   };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => rest(s));
   closed(last);
@@ -190,6 +257,9 @@ function app_main(ctx: usize): usize {
 
 // Frees what the app has on the GPU.
 function closed(s: App): void {
+  if let Some(t) = s.tile {
+    tile.release(s.ctx, t);
+  }
   wall.close(s.walls);
   if let Some(f) = s.fluid {
     sim.close(f);
@@ -222,13 +292,223 @@ function step(own s: App, e: android.Event): App {
     let on = with_context(s);
     return paced(recovered(App { ...on, walls: wall.on_event(on.ctx, on.walls, on.canvas, ev, clock.monotonic_nanos()) }));
   }
-  let before = s.model;
-  let out = effects(on_event(papered(s, e), e));
+  if let Some(ev) = tile.event(e) {
+    return paced(sheeted(on_tile(s, ev)));
+  }
+  let at = fronted(s, e);
+  if (at.settings) {
+    return paced(sheeted(on_sheet(papered(at, e), e)));
+  }
+  let before = at.model;
+  let out = effects(on_event(papered(at, e), e));
   report(before, out.model);
   if (out.window != 0 as usize && out.model.animating(now_ms())) {
     android.request_frame(out.ctx);
   }
   return paced(out);
+}
+
+// The settings of the wallpaper in one line of the log.
+function prefs_line(p: paper.Prefs): string {
+  return "palette " + paper.palette_word(p.palette) + " drift " + p.drift.to_string() + " thrift " + p.thrift.to_string();
+}
+
+// The app with the settings `prefs` of the wallpaper. The file of the
+// settings gets them, the wallpaper obeys them, and the tile and the
+// settings screen show them.
+function chose(own s: App, prefs: paper.Prefs): App {
+  let before = s.walls.paper.prefs;
+  if (prefs.same(before)) {
+    return s;
+  }
+  if (paper.palette_word(prefs.palette) != paper.palette_word(before.palette)) {
+    log.info("fluid: palette " + paper.palette_word(prefs.palette));
+  }
+  flag("drift", before.drift, prefs.drift);
+  flag("thrift", before.thrift, prefs.thrift);
+  if (write_file(s.prefs_path, paper.prefs_text(prefs)).is_err()) {
+    log.warn("fluid: the settings are not in " + s.prefs_path);
+  }
+  if let Some(t) = s.tile {
+    let shown = tile.show(s.ctx, t, paper.tile_look(prefs));
+  }
+  return App { ...s, walls: wall.with_prefs(s.ctx, s.walls, s.canvas, prefs), stale: true };
+}
+
+// The app after the event `ev` of the Quick Settings tile. A click selects
+// the next palette.
+function on_tile(own s: App, ev: tile.Event): App {
+  match (ev) {
+    tile.Added => {
+      log.info("fluid: tile added");
+      return s;
+    },
+    tile.Removed => {
+      log.info("fluid: tile removed");
+      return s;
+    },
+    tile.Listening(t) => {
+      if let Some(old) = s.tile {
+        tile.release(s.ctx, old);
+      }
+      let shown = tile.show(s.ctx, t, paper.tile_look(s.walls.paper.prefs));
+      log.info("fluid: tile listening " + shown.to_string());
+      return App { ...s, tile: Some(t) };
+    },
+    tile.Stopped => {
+      if let Some(old) = s.tile {
+        tile.release(s.ctx, old);
+      }
+      log.info("fluid: tile stopped");
+      return App { ...s, tile: None };
+    },
+    tile.Clicked => {
+      let prefs = s.walls.paper.prefs;
+      return chose(s, paper.Prefs { ...prefs, palette: paper.next_palette(prefs.palette) });
+    }
+  }
+}
+
+// The app after the event `e`, with the activity that is in front now. The
+// loop tells when another activity comes in front, and a new window is the
+// window of the activity in front.
+function fronted(own s: App, e: android.Event): App {
+  let moved = false;
+  if let android.Posted(kind, _) = e {
+    moved = kind == android.FRONT;
+  }
+  if let android.WindowCreated(_) = e {
+    moved = true;
+  }
+  if (!moved) {
+    return s;
+  }
+  let settings = android.activity_name(s.ctx) == SETTINGS;
+  flag("settings", s.settings, settings);
+  return App { ...s, settings: settings };
+}
+
+// The app with the settings screen on the window `w`.
+function sheet_window(own s: App, w: android.Window): App {
+  let on = windowed(s, w);
+  log.info("fluid: settings window " + on.mt.width.to_string() + "x" + on.mt.height.to_string());
+  return sheet_laid_out(on);
+}
+
+// The app with the places of the rows of the settings screen for its
+// window. The log gets the middle of each row.
+function sheet_laid_out(own s: App): App {
+  let l = sheet.layout(s.fs, s.mt);
+  let all = sheet.rows();
+  for i in 0..all.len() {
+    let (x, y) = l.middle(i);
+    log.info("fluid: settings row " + sheet.word(all[i]) + " " + x.to_string() + "," + y.to_string());
+  }
+  return App { ...s, sheet: sheet.Sheet { ...s.sheet, layout: l }, stale: true };
+}
+
+// The app after a tap on the row `r` of the settings screen.
+function tapped(own s: App, r: sheet.Row): App {
+  let prefs = sheet.tapped(s.walls.paper.prefs, r);
+  return chose(s, prefs);
+}
+
+// The app after the event `e`, while the settings activity is in front.
+function on_sheet(own s: App, e: android.Event): App {
+  if let android.WindowCreated(w) = e {
+    return sheet_window(s, w);
+  }
+  if let android.WindowResized(w) = e {
+    return sheet_window(s, w);
+  }
+  if let android.WindowDestroyed(_) = e {
+    return off_window(s);
+  }
+  if let android.Insets(_, top, _, bottom) = e {
+    return sheet_laid_out(App { ...s, mt: overlay.Metrics { ...s.mt, top: top, bottom: bottom } });
+  }
+  if let android.Touch(action, x, y) = e {
+    let (next, row) = s.sheet.touched(action, x as f64, y as f64);
+    let out = App { ...s, sheet: next, stale: s.stale || next.pressed != s.sheet.pressed };
+    if let Some(r) = row {
+      return tapped(out, r);
+    }
+    return out;
+  }
+  if let android.Key(code, action) = e {
+    // The back key and the Escape key, when they go up.
+    if ((code == 4 || code == 111) && action == 1) {
+      android.finish(s.ctx);
+    }
+    return s;
+  }
+  if let android.Access(id, _) = e {
+    if let Some(r) = sheet.row_of(id) {
+      return tapped(s, r);
+    }
+    return s;
+  }
+  if let android.WindowRedraw(_) = e {
+    return App { ...s, stale: true };
+  }
+  if let android.Resume = e {
+    return App { ...s, stale: true };
+  }
+  return s;
+}
+
+// The app with the settings screen as it is now on the window of the
+// settings activity, when the window shows an older one.
+function sheeted(own s: App): App {
+  if (!s.stale || !s.settings || s.window == 0 as usize) {
+    return s;
+  }
+  let prefs = s.walls.paper.prefs;
+  let l = s.sheet.layout;
+  let key = "settings " + paper.prefs_text(prefs) + s.mt.width.to_string() + "x" + s.mt.height.to_string();
+  if (key != s.spoken) {
+    access.publish(s.ctx, sheet.items(l, prefs));
+  }
+  let out = App { ...s, stale: false, spoken: key };
+  let Some(c) = out.canvas else {
+    return plain_sheet(out);
+  };
+  // A canvas of the wallpaper can have the draws of the context.
+  let aimed = c.make_current();
+  // After a lost context, the screen shows again at the next vsync.
+  if (aimed == gl.ContextLost) {
+    android.request_frame(out.ctx);
+    return lost(out);
+  }
+  if (aimed != gl.OnSurface) {
+    return out;
+  }
+  c.resume();
+  let painted = App { ...out, art: screen.paint_sheet(out.art, c, out.fs, out.mt, l, prefs, out.sheet.pressed) };
+  if (c.present() == gl.Lost) {
+    android.request_frame(painted.ctx);
+    return lost(painted);
+  }
+  return painted;
+}
+
+// Shows the settings screen on the pixels of the window, for a device with
+// no OpenGL ES.
+function plain_sheet(own s: App): App {
+  let w = android.Window { ptr: s.window };
+  let f = w.lock();
+  if (f.width == 0) {
+    return s;
+  }
+  // The picture is premultiplied, so its copy with no blend is the picture
+  // over black.
+  f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
+  let l = s.sheet.layout;
+  let rows = sheet.frame(s.fs, s.mt, l, s.walls.paper.prefs, s.sheet.pressed);
+  f.blit(rows, l.x, l.y);
+  draw.release(rows);
+  android.post(f);
+  return s;
 }
 
 // The time in milliseconds that the loop waits for an event before a Tick:
@@ -356,8 +636,9 @@ function on_event(own s: App, e: android.Event): App {
   }
 }
 
-// The app with the settings of the Intent of its first activity, when the
-// wallpaper started the loop with no activity.
+// The app with the settings of the Intent of its first activity that shows
+// the fluid, when the wallpaper, the tile or the settings activity started
+// the loop.
 function configured(own s: App): App {
   if (s.asked || android.detached(s.ctx)) {
     return s;
@@ -413,12 +694,9 @@ function laid_out(s: App): App {
   return App { ...s, model: s.model.laid_out(l) };
 }
 
-// The app on the window `w`: the canvas draws on it, and the fluid has its
-// size.
-function on_window(own s: App, w: android.Window): App {
-  let width = w.width();
-  let height = w.height();
-  log.info("fluid: window " + width.to_string() + "x" + height.to_string());
+// The app with its canvas on the window `w`, and with the size of that
+// window.
+function windowed(own s: App, w: android.Window): App {
   let scale = android.density(s.ctx) as f64 / 160.0;
   let canvas: Option[gl.Canvas] = None;
   if let Some(c) = s.canvas {
@@ -426,19 +704,29 @@ function on_window(own s: App, w: android.Window): App {
   } else if let Some(c) = gl.open_context() {
     canvas = Some(c.attach(w));
   }
-  let fl = s.fluid;
-  let unfit = s.unfit;
-  if (canvas.is_some() && !unfit) {
+  let mt = overlay.Metrics { ...s.mt, width: w.width(), height: w.height(), scale: scale, font: scale * android.font_scale(s.ctx) };
+  return App { ...s, window: w.ptr, canvas: canvas, mt: mt };
+}
+
+// The app on the window `w`: the canvas draws on it, and the fluid has its
+// size.
+function on_window(own s: App, w: android.Window): App {
+  let sized = windowed(s, w);
+  let width = sized.mt.width;
+  let height = sized.mt.height;
+  log.info("fluid: window " + width.to_string() + "x" + height.to_string());
+  let fl = sized.fluid;
+  let unfit = sized.unfit;
+  if (sized.canvas.is_some() && !unfit) {
     if let Some(f) = fl {
-      fl = Some(f.resized(s.model.cfg, width, height, scale));
+      fl = Some(f.resized(sized.model.cfg, width, height, sized.mt.scale));
     } else {
-      fl = sim.open(s.model.cfg, width, height, scale, rand.rng_seed_from_os());
+      fl = sim.open(sized.model.cfg, width, height, sized.mt.scale, rand.rng_seed_from_os());
       unfit = fl.is_none();
       log.info("fluid: gpu " + (!unfit).to_string());
     }
   }
-  let mt = overlay.Metrics { ...s.mt, width: width, height: height, scale: scale, font: scale * android.font_scale(s.ctx) };
-  let on = laid_out(App { ...s, window: w.ptr, canvas: canvas, fluid: fl, unfit: unfit, mt: mt });
+  let on = laid_out(App { ...sized, fluid: fl, unfit: unfit });
   return App { ...on, model: on.model.woke(clock.monotonic_nanos()) };
 }
 
@@ -584,6 +872,9 @@ function lost(own s: App): App {
   let bare = App { ...s, canvas: None, fluid: None, art: screen.no_art(), pace: pace.Pace { ...s.pace, sent: [] }, work: 0i64, walls: walls };
   if (window == 0 as usize) {
     return rewalled(with_context(bare));
+  }
+  if (bare.settings) {
+    return rewalled(sheet_window(bare, android.Window { ptr: window }));
   }
   return rewalled(on_window(bare, android.Window { ptr: window }));
 }

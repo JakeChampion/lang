@@ -8,6 +8,8 @@ import "std/array";
 import "std/f64";
 import "./fluid";
 import "./overlay";
+import "./paper";
+import "./sheet";
 import "./sim";
 
 pub const UNFIT: string = "This animation needs OpenGL ES 3 with float render targets, which this device does not provide.";
@@ -21,15 +23,16 @@ function no_slot(): Slot {
 }
 
 // The pictures of the controls. `backdrop` is one dark pixel, which the
-// canvas makes as large as the window behind the dialog.
-pub struct Art { button: Slot, panel: Slot, list: Slot, exit: Slot, note: Slot, backdrop: gl.Texture }
+// canvas makes as large as the window behind the dialog. `sheet` is the
+// picture of the settings screen of the wallpaper.
+pub struct Art { button: Slot, panel: Slot, list: Slot, exit: Slot, note: Slot, sheet: Slot, backdrop: gl.Texture }
 
 pub function no_art(): Art {
-  return Art { button: no_slot(), panel: no_slot(), list: no_slot(), exit: no_slot(), note: no_slot(), backdrop: gl.Texture { id: 0, width: 0, height: 0 } };
+  return Art { button: no_slot(), panel: no_slot(), list: no_slot(), exit: no_slot(), note: no_slot(), sheet: no_slot(), backdrop: gl.Texture { id: 0, width: 0, height: 0 } };
 }
 
 pub function free_art(a: Art): void {
-  for s in [a.button, a.panel, a.list, a.exit, a.note] {
+  for s in [a.button, a.panel, a.list, a.exit, a.note, a.sheet] {
     gl.free(s.tex);
   }
   gl.free(a.backdrop);
@@ -76,6 +79,17 @@ function backdrop(t: gl.Texture): gl.Texture {
   let out = gl.texture(f);
   draw.release(f);
   return out;
+}
+
+// Draws the settings screen of the wallpaper on the canvas, in place of
+// the fluid and its controls: the rows of `l` for the settings `s`, with the
+// row `pressed` below a finger. It gives the pictures that it made.
+pub function paint_sheet(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metrics, l: sheet.Layout, s: paper.Prefs, pressed: i32): Art {
+  c.clear(sheet.back());
+  let key = paper.prefs_text(s) + pressed.to_string() + " " + l.w.to_string() + "x" + l.h.to_string() + "@" + mt.font.to_string();
+  let slot = fresh(before.sheet, key, (): draw.Frame => sheet.frame(fs, mt, l, s, pressed));
+  c.draw(slot.tex, l.x, l.y, 1.0, 0, mt.height);
+  return Art { ...before, sheet: slot };
 }
 
 // Draws the controls of the model `m` on the canvas, over the fluid, at

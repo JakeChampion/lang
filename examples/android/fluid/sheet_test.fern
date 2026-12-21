@@ -1,0 +1,140 @@
+// Checks the settings screen of the wallpaper on the host: the places of
+// its rows, its picture, what a tap does and what an accessibility service
+// reads. With FLUID_PNG set to a directory, it writes the picture there as
+// a PNG file.
+import "std/android";
+import "std/android/draw";
+import "std/android/testkit";
+import "std/android/text";
+import "std/test";
+import "./overlay";
+import "./overlay_test";
+import "./paper";
+import "./sheet";
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with a status
+// bar of 80 pixels and a navigation bar of 60 pixels.
+function phone(): overlay.Metrics {
+  return overlay.Metrics { width: 1080, height: 2400, top: 80, bottom: 60, scale: 2.75, font: 2.75 };
+}
+
+// The same phone on its side.
+function turned(): overlay.Metrics {
+  return overlay.Metrics { width: 2400, height: 1080, top: 80, bottom: 0, scale: 2.75, font: 2.75 };
+}
+
+function line(s: paper.Prefs): string {
+  return paper.prefs_text(s).replace("\n", " ").trim().to_owned();
+}
+
+function test_the_rows_are_in_the_window(): test.TestOutcome {
+  let fs = overlay_test.test_fonts();
+  let ok = true;
+  for mt in [phone(), turned()] {
+    let l = sheet.layout(fs, mt);
+    ok = ok && l.rows.len() == sheet.rows().len() && l.x >= 0 && l.x + l.w <= mt.width && l.y >= mt.top && l.y + l.h <= mt.height - mt.bottom;
+    let below = 0;
+    for r in l.rows {
+      ok = ok && r.x == 0 && r.w == l.w && r.y >= below && r.y + r.h <= l.h && r.h >= (48.0 * mt.scale) as i32;
+      below = r.y + r.h;
+    }
+  }
+  return test.assert_true(ok);
+}
+
+function test_a_tap_on_a_row_changes_its_setting(): test.TestOutcome {
+  let d = paper.default_prefs();
+  let out: string[] = [];
+  for r in sheet.rows() {
+    let next = sheet.tapped(d, r);
+    out = out.append(sheet.word(r) + ": " + sheet.value(d, r) + " " + sheet.is_on(d, r).to_string() + " > " + sheet.value(next, r) + " " + sheet.is_on(next, r).to_string() + " " + line(next));
+  }
+  return test.assert_eq(out.join(" | "), "palette: All colours false > Ember true palette=ember drift=true thrift=true | drift: On true > Off false palette=cycle drift=false thrift=true | thrift: On true > Off false palette=cycle drift=true thrift=false");
+}
+
+// The word of the row that a touch tapped, or "none".
+function tap(got: Option[sheet.Row]): string {
+  if let Some(r) = got {
+    return sheet.word(r);
+  }
+  return "none";
+}
+
+function test_a_finger_taps_the_row_where_it_went_down(): test.TestOutcome {
+  let t = sheet.Sheet { ...sheet.new(), layout: sheet.layout(overlay_test.test_fonts(), phone()) };
+  let (x0, y0) = t.layout.middle(0);
+  let (x1, y1) = t.layout.middle(1);
+  let (down, at_down) = t.touched(0, x1 as f64, y1 as f64);
+  let (moved, at_move) = down.touched(2, x1 as f64 + 4.0, y1 as f64);
+  let (up, at_up) = moved.touched(1, x1 as f64 + 4.0, y1 as f64);
+  let (away, _) = t.touched(0, x1 as f64, y1 as f64);
+  let (left, other) = away.touched(1, x0 as f64, y0 as f64);
+  let (off, _) = t.touched(0, 2.0, 2.0);
+  let (none, outside) = off.touched(1, 2.0, 2.0);
+  let (cancelled, at_cancel) = down.touched(3, x1 as f64, y1 as f64);
+  return test.assert_eq(
+    down.pressed.to_string() + " " + tap(at_down) + " " + moved.pressed.to_string() + " " + tap(at_move) + " " + up.pressed.to_string() + " " + tap(at_up) + " | " + left.pressed.to_string() + " " + tap(other) + " | " + off.pressed.to_string() + " " + none.pressed.to_string() + " " + tap(outside) + " | " + cancelled.pressed.to_string() + " " + tap(at_cancel) + " | " + t.layout.at(x0 as f64, y0 as f64).to_string(),
+    "1 none 1 none -1 drift | -1 none | -1 -1 none | -1 none | 0",
+  );
+}
+
+// The count of the pixels of the part `r` of `f` that have some of the
+// colour `color` and more than half of the cover.
+function inked(f: draw.Frame, r: sheet.Layout, row: i32, color: i32): i32 {
+  let at = r.rows[row];
+  let n = 0;
+  for y in at.y..at.y + at.h {
+    for x in at.x..at.x + at.w {
+      let p = f.pixel(x, y);
+      if ((p >> 24 & 255) > 127 && (p & 16777215) == (color & 16777215)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+function test_the_picture_shows_each_row_and_its_value(): test.TestOutcome {
+  let fs = overlay_test.test_fonts();
+  let mt = phone();
+  let l = sheet.layout(fs, mt);
+  let d = paper.default_prefs();
+  let off = paper.Prefs { ...d, drift: false };
+  let first = sheet.frame(fs, mt, l, d, -1);
+  let second = sheet.frame(fs, mt, l, off, 2);
+  // A row that is on has its value and its edge in the accent colour.
+  let got = (first.width == l.w).to_string() + " " + (first.height == l.h).to_string() + " | " + (inked(first, l, 0, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.accent()) > 200).to_string() + " " + (inked(first, l, 2, overlay.accent()) > 200).to_string() + " | " + (inked(second, l, 1, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.ink()) > 200).to_string() + " " + (inked(second, l, 1, overlay.ink()) > 200).to_string();
+  if let Some(out) = env("FLUID_PNG") {
+    let whole = draw.offscreen(mt.width, mt.height);
+    whole.fill(0, 0, mt.width, mt.height, sheet.back());
+    overlay_test.over(whole, second, l.x, l.y, 0, mt.height);
+    let ok = testkit.save_png(whole, out + "/settings.png");
+    draw.release(whole);
+  }
+  draw.release(first);
+  draw.release(second);
+  return test.assert_eq(got, "true true | true true true | true true true");
+}
+
+function test_an_accessibility_service_reads_each_row(): test.TestOutcome {
+  let l = sheet.layout(overlay_test.test_fonts(), phone());
+  let items = sheet.items(l, paper.Prefs { ...paper.default_prefs(), palette: paper.Ocean, thrift: false });
+  let out: string[] = [];
+  let placed = true;
+  for it in items {
+    out = out.append(it.id.to_string() + ":" + it.text.split(".")[0] + ":" + it.actions.to_string());
+    placed = placed && it.x == l.x && it.w == l.w && it.y >= l.y && it.y + it.h <= l.y + l.h && it.h > 0;
+  }
+  let rows = tap(sheet.row_of(10)) + " " + tap(sheet.row_of(12)) + " " + tap(sheet.row_of(13)) + " " + tap(sheet.row_of(0));
+  return test.assert_eq(out.join("|") + " / " + placed.to_string() + " / " + rows, "0:Fluid wallpaper:0|10:Palette, Ocean:" + android.ACCESS_CLICK.to_string() + "|11:Splats with no touch, On:" + android.ACCESS_CLICK.to_string() + "|12:Slow down with the battery saver, Off:" + android.ACCESS_CLICK.to_string() + " / true / palette thrift none none");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/fluid sheet");
+  r = r.it("the rows are in the window", test_the_rows_are_in_the_window);
+  r = r.it("a tap on a row changes its setting", test_a_tap_on_a_row_changes_its_setting);
+  r = r.it("a finger taps the row where it went down", test_a_finger_taps_the_row_where_it_went_down);
+  r = r.it("the picture shows each row and its value", test_the_picture_shows_each_row_and_its_value);
+  r = r.it("an accessibility service reads each row", test_an_accessibility_service_reads_each_row);
+  return r.finish();
+}

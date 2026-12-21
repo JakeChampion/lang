@@ -38,8 +38,9 @@ pub struct Walls {
   since_ns: i64,
 }
 
-pub function new(seed: i64): Walls {
-  return Walls { paper: paper.new(seed), surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false, frames: 0, longest_ns: 0i64, since_ns: 0i64 };
+// The walls of a wallpaper with the settings `prefs`.
+pub function new(seed: i64, prefs: paper.Prefs): Walls {
+  return Walls { paper: paper.new(seed).with_prefs(prefs), surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false, frames: 0, longest_ns: 0i64, since_ns: 0i64 };
 }
 
 // The time in milliseconds that the loop waits for the next frame of the
@@ -110,6 +111,12 @@ function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
     }
   }
   return Walls { ...out, paper: out.paper.done() };
+}
+
+// The walls with the settings `prefs` of the wallpaper. `root` is as for
+// `on_event`.
+pub function with_prefs(ctx: usize, w: Walls, root: Option[gl.Canvas], prefs: paper.Prefs): Walls {
+  return effects(ctx, Walls { ...w, paper: w.paper.with_prefs(prefs) }, root);
 }
 
 function event_line(ev: wallpaper.Event): string {

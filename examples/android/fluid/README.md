@@ -9,7 +9,9 @@ NativeActivity with no Java code of its own. The simulation runs on the GPU,
 in the GLSL shaders of the page, through OpenGL ES 3.
 
 The app is a live wallpaper also. [Live wallpaper](#live-wallpaper) tells
-how to set it.
+how to set it. The wallpaper has a Quick Settings tile and a settings
+screen, which [Settings of the wallpaper](#settings-of-the-wallpaper)
+describes.
 
 Build it and put it on a phone:
 
@@ -105,9 +107,41 @@ The app and the wallpaper are in one process with one loop, and they draw
 with one OpenGL ES context. Each has its own fluid. The wallpaper ignores
 the settings of the Intent, the dialog and "Remove animations".
 
-These parts of issue #20884 are not in the app yet: the Quick Settings tile
-that changes the palette, and a settings activity for the picker. The frame
-time and the battery use on a phone are not measured yet.
+The frame time and the battery use on a phone are not measured yet.
+
+### Settings of the wallpaper
+
+The wallpaper has three settings. The table above shows what the wallpaper
+does with the default of each one.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Palette | All colours | The colours of the dye. "All colours" has each hue, and its main hue goes around one time in 8 minutes. "Ember", "Forest", "Ocean" and "Violet" each have the hues near one hue. The dye of a finger, the splats with no touch and the colours for the system follow the palette |
+| Splats with no touch | On | With the setting off, only a finger adds dye |
+| Slow down with the battery saver | On | With the setting off, the wallpaper ignores the battery saver of the system |
+
+The APK has the tile service `dev.fern.fluid.Palette`. `fern -apk` finds the
+class in `app.fern`, and `tile_icon` of `fern.toml` gives its icon. To add
+the tile, edit the Quick Settings panel and drag "Fluid" into it. A tap on
+the tile selects the next palette. The tile shows "Fluid palette" and the
+name of the palette. It is on for each palette of one hue.
+
+The APK has the settings activity `dev.fern.fluid.Settings`, which
+`fern.toml` declares with `wallpaper_settings`. The wallpaper picker shows a
+settings button for the wallpaper, which opens the activity. The activity
+shows one row for each setting, and a tap on a row changes its setting.
+TalkBack reads each row with its value. The back key closes the activity.
+This command opens it directly:
+
+```sh
+adb shell am start -n dev.fern.fluid/dev.fern.fluid.Settings
+```
+
+The app keeps the settings in the file `wallpaper.txt` of its private
+files. Each loop of the app reads the file when it starts. Thus the
+settings stay when Android stops the process, and the tile changes the
+palette while the app has no activity. The settings activity and the tile
+are in the loop of the app and the wallpaper.
 
 ## Animations of the system
 
@@ -255,8 +289,9 @@ takes the nearest power of two. The app writes a value that it cannot read
 to its log, and ignores it.
 
 The app reads the settings one time, from the Intent of the first activity
-of its process. While the wallpaper runs, the process lives, and a new
-activity does not read them again.
+of its loop that shows the fluid. While the wallpaper runs, the loop lives,
+and a new activity does not read them again. These settings are not the
+[settings of the wallpaper](#settings-of-the-wallpaper).
 
 | Setting | Default | Range |
 |---|---|---|
@@ -305,7 +340,7 @@ activity does not read them again.
 
 | File | Contents |
 |---|---|
-| `app.fern` | The activity: the window, the GPU context, the events and the system calls |
+| `app.fern` | The activities, the wallpaper service and the tile service: the window, the GPU context, the events and the system calls |
 | `fluid.fern` | The behaviour: what a touch, a key and a frame do |
 | `config.fern` | The values of the simulation and the reader of the settings |
 | `clock.fern` | The time step of each frame |
@@ -320,7 +355,8 @@ activity does not read them again.
 | `overlay.fern` | The places and the pictures of the controls |
 | `screen.fern` | The frame: the fluid and the controls over it |
 | `device.fern` | The JNI calls: the animation setting, the pin, the gallery. The priority of the loop |
-| `paper.fern` | The rules of the wallpaper: the events of the engines, the place of the fluid on a surface, the frames, the touches and the colours |
+| `paper.fern` | The rules of the wallpaper: the events of the engines, the place of the fluid on a surface, the frames, the touches and the colours. Its settings, their text in the file, and what the tile shows |
+| `sheet.fern` | The settings screen of the wallpaper: the places of its rows, its picture, and what a tap does |
 | `wall.fern` | The wallpaper on the phone: a canvas for each engine, one fluid, and the frames on each engine that a person can see |
 
 `std/android/gl` makes the OpenGL ES context and draws the controls.
@@ -350,10 +386,19 @@ These tests run on the host:
   the wallpaper for the events of its engines, the pages of the home screen,
   the battery saver, the touches and the colours.
 
+These tests of the settings of the wallpaper run on the host:
+
+- `TestAndroidFluidPaper` also checks the text of the settings, the palette
+  of the tile, the splats with no touch, and the battery saver that the
+  settings ignore.
+- `TestAndroidFluidSheet` runs `sheet_test.fern`: the places of the rows of
+  the settings screen, its picture, what a tap does, and what TalkBack
+  reads.
+
 These tests run with Mesa's OpenGL ES on the host:
 
-- `TestAndroidFluidGPU` runs `gpu_test.fern`: the simulation, and the
-  controls over it.
+- `TestAndroidFluidGPU` runs `gpu_test.fern`: the simulation, the controls
+  over it, and the settings screen of the wallpaper.
 - `TestAndroidFluidGPUWork` runs `work_check.fern`: the work of the GPU in
   a second of the app and of the page.
 - `TestAndroidFluidPaperGPU` runs `paper_gpu_test.fern`: one fluid on two
@@ -362,19 +407,30 @@ These tests run with Mesa's OpenGL ES on the host:
 
 These tests use the APK:
 
-- `TestAndroidFluidApk` builds the APK and checks its entries, the
-  wallpaper service in its manifest, and the native methods that the
-  library of each ABI exports.
+- `TestAndroidFluidApk` builds the APK and checks its entries. It checks
+  the wallpaper service, the tile service and the settings activity in its
+  manifest. It also checks the settings activity in the XML resource of the
+  wallpaper, and the native methods that the library of each ABI exports.
 - `emulator_check.py` drives the APK on an emulator in the Android lane of
   CI. It swipes with one finger and with two fingers, and prints the
   details that the app wrote to its log.
 - `wallpaper_check.py` sets the wallpaper on that emulator with the
   wallpaper picker and UI Automator. It requires a fluid that moves on the
   preview and on the home screen, and two engines at one time.
-  `test_wallpaper_check.py` checks its parts that need no device.
 
-With `FLUID_PNG` set to a directory, `overlay_test.fern`, `gpu_test.fern`
-and `paper_gpu_test.fern` write their pictures there as PNG files.
+`wallpaper_check.py` also does the checks below.
+`test_wallpaper_check.py` checks its parts that need no device.
+
+- It changes a setting in the settings activity, and requires that a new
+  process of the app reads it.
+- It adds the tile with `cmd statusbar`, clicks it, and requires the next
+  palette and its dye on the home screen.
+- It sets the wallpaper of `tests/android/wallpaper` in place of Fluid.
+  Then the loop of the app must end after the `onDestroy` of the service.
+
+With `FLUID_PNG` set to a directory, `overlay_test.fern`,
+`sheet_test.fern`, `gpu_test.fern` and `paper_gpu_test.fern` write their
+pictures there as PNG files.
 
 ## Credits
 

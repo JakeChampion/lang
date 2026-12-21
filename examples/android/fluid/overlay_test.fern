@@ -48,7 +48,7 @@ function inside(inner: fluid.Rect, outer: fluid.Rect): boolean {
 }
 
 // Draws the premultiplied frame `src` over the opaque frame `f`.
-function over(f: draw.Frame, src: draw.Frame, x: i32, y: i32, clip0: i32, clip1: i32): void {
+pub function over(f: draw.Frame, src: draw.Frame, x: i32, y: i32, clip0: i32, clip1: i32): void {
   for row in 0..src.height {
     if (y + row >= clip0 && y + row < clip1) {
       for col in 0..src.width {
