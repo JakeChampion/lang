@@ -1218,8 +1218,9 @@ type BlockExpr struct {
 	Stmts []Stmt
 	Tail  Expr
 	// Unsafe marks `unsafe { …; e }`: its statements and value accept the
-	// obligations of unsafe calls.
+	// obligations of unsafe calls. Brace is then the brace after `unsafe`.
 	Unsafe bool
+	Brace  Position
 	// Written is the `Array.build` or `Map.build` call that the parser
 	// replaced with this block. Only the formatter reads it.
 	Written *Call
@@ -1858,6 +1859,8 @@ type MatchExprArm struct {
 	Payloads        []*TuplePatElem
 	AltCont         bool
 	Body            Expr
+	// BodyOpen is the brace that opens a body that was written as a block.
+	BodyOpen Position
 }
 
 // PatternExprs gives the expressions of the pattern of a: each literal and
@@ -2346,7 +2349,10 @@ type Program struct {
 	CapGrants         map[string][]string
 	Comments          []Comment
 	BlankLines        []int
-	TypeRefs          []TypeRef
+	// BraceCloses gives the line of the brace that closes the brace at each
+	// position. Only the formatter reads it.
+	BraceCloses map[Position]int
+	TypeRefs    []TypeRef
 }
 
 type TypeRef struct {

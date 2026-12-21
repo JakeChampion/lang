@@ -440,6 +440,94 @@ function main(): i32 {
   return k(0) + a + n(1) + d(P { x: 1, y: 2 }) + s(0);
 }
 `},
+	{"value-arm-block-comments", `enum E { A, B(i32), C }
+
+function f(n: i32): i32 {
+  return match (n) {
+    1 => {
+      // Before the value.
+      n + 1
+    },
+    2 => { n + 2 },
+    3 => {
+      n + 3  // After the value, on its line.
+    },
+    4 | 5 => {
+      // Two patterns.
+      n + 4
+    },
+    6 => n + 6,  // After a bare arm.
+    _ => 0,
+  };
+}
+
+function g(e: E): i32 {
+  let v = match (e) {
+    A => {
+      // A variant.
+      1
+    },
+    B(x) when x > 0 => {
+      // A guard.
+      x
+    },
+    _ => { 0 },
+  };
+  return v;
+}
+
+function main(): i32 {
+  return f(1) + g(A);
+}
+`},
+	{"comment-after-the-value-of-a-block", `function f(n: i32): i32 {
+  return if (n > 0) {
+    n + 1
+    // After the value of a then branch.
+  } else {
+    0
+    // After the value of an else branch.
+  };
+}
+
+function g(n: i32): i32 {
+  return match (n) {
+    1 => {
+      let m = n;
+      m + 1
+      // After the value, with a statement before it.
+    },
+    2 => {
+      n + 2
+      // After the value of an arm.
+    },
+    3 => {
+      n + 3
+
+      // After a blank line.
+      // Two lines.
+    },
+    _ => 0,
+  };
+}
+
+function h(n: i32): i32 {
+  let v = if (n > 1) {
+    // Before.
+    1
+    // After.
+  } else { 2 };
+  let w = unsafe {
+    n + v
+    // After the value of an unsafe block.
+  };
+  return w;
+}
+
+function main(): i32 {
+  return f(1) + g(1) + h(1);
+}
+`},
 	{"match-value-with-divergent-arm", `enum ProbeError { Missing }
 function probe(value: Option[i32]): Result[i32, ProbeError] {
   let number: i32 = match (value) {

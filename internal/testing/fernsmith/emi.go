@@ -69,7 +69,7 @@ func emiStep(src string, rng *rand.Rand) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	prog.Comments, prog.BlankLines = nil, nil
+	prog.Comments, prog.BlankLines, prog.BraceCloses = nil, nil, nil
 	w := &emiWalk{}
 	for _, fn := range prog.Funcs {
 		if fn.Body == nil || fn.Name == "emi_false" || fn.Name == "emi_true" {
