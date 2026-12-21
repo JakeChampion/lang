@@ -228,6 +228,7 @@ int main(int argc, char **argv) {
   *held |= 1;
   on_destroy(e, SERVICE);
   require(*held == 1 && supers == 1 && globals == 0, "onDestroy lets go the bit of the tile only, and calls the onDestroy of TileService");
+  expect("0:0;", "onDestroy wakes the loop, so that it reads its holders again");
 
   // A loop that does not take the event: the reference goes at once.
   int kept = fds[1];

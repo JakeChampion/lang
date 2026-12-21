@@ -348,7 +348,10 @@ def tile(out):
         word = next_palette(palette_now(logcat()))
         tap_row("palette", rf"fluid: palette {word}\b", "settings-live")
         screen(out, "settings-live-palette")
+        left = len(lines(r"fluid: settings false"))
         adb("shell", "input", "keyevent", "4")
+        if not wait_more(r"fluid: settings false", left, 20):
+            fail("settings-live: the back key did not end the settings activity")
     adb("shell", "cmd", "statusbar", "remove-tile", TILE, check=False)
     adb("shell", "input", "keyevent", "3")
     time.sleep(2)

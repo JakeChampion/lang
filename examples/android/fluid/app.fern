@@ -371,8 +371,13 @@ function on_tile(own s: App, ev: tile.Event): App {
 
 // The app after the event `e`, with the activity that is in front now. The
 // loop tells when another activity comes in front, and a new window is the
-// window of the activity in front.
+// window of the activity in front. Destroy ends the activity in front, and
+// a loop that a service keeps then has no activity.
 function fronted(own s: App, e: android.Event): App {
+  if let android.Destroy = e {
+    flag("settings", s.settings, false);
+    return App { ...s, settings: false };
+  }
   let moved = false;
   if let android.Posted(kind, _) = e {
     moved = kind == android.FRONT;
