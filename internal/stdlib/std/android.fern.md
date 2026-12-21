@@ -22,6 +22,8 @@ A service of the app can start the loop when no activity runs, such as the media
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
+`density`, `night_mode`, `rtl_layout`, `font_scale`, `languages` and `battery_saver` read the system through the Context that `activity_object` gives. Thus each one is correct in a loop that never had an activity.
+
 A module that makes more than one Java object of one listener class can tell their events apart with senders. `add_sender` keeps a number that names an object, such as the audio session of a media player, and gives it a slot from 0 to 7. In a callback, `sender_slot` gives the slot of the number of the object. The module puts that slot in its event. `drop_sender` frees the slot. The loop thread writes the slots, and a callback reads them with atomic loads. Thus neither one waits for a lock.
 
 A lock of the process guards the live loop. `start`, `tell` and the end of a loop with no activity take it, so a new activity does not take over a loop that ends.
@@ -195,24 +197,6 @@ function c_choreographer(): usize;
 
 @import("libandroid.so", "AChoreographer_postFrameCallback")
 function c_post_frame(choreographer: usize, callback: usize, data: usize): void;
-
-@import("libandroid.so", "AConfiguration_new")
-function c_config_new(): usize;
-
-@import("libandroid.so", "AConfiguration_fromAssetManager")
-function c_config_from_assets(config: usize, manager: usize): void;
-
-@import("libandroid.so", "AConfiguration_getDensity")
-function c_config_density(config: usize): i32;
-
-@import("libandroid.so", "AConfiguration_getUiModeNight")
-function c_config_night(config: usize): i32;
-
-@import("libandroid.so", "AConfiguration_getLayoutDirection")
-function c_config_layout_direction(config: usize): i32;
-
-@import("libandroid.so", "AConfiguration_delete")
-function c_config_delete(config: usize): void;
 
 @import("libc.so", "pipe2")
 function c_pipe2(fds: usize, flags: i32): i32;
@@ -400,7 +384,7 @@ Only the UI thread can change the views of the activity. `immersive` sets bit 0 
 <<the UI thread>>=
 // The context block of an activity, which both threads share.
 @derive(ffi.CLayout)
-struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, dpi: i32, night: i32, motion: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32 }
+struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, motion: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32 }
 
 // ANativeActivity.
 @derive(ffi.CLayout)
@@ -667,7 +651,7 @@ function new_context(activity: usize): usize {
 function new_bare_context(activity: usize, vm: usize, sdk: i32): usize {
   unsafe {
     let ctx: usize = __alloc(Context.c_size() as i32);
-    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, dpi: 0, night: 0, motion: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0 }.c_store(ctx);
+    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, motion: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0 }.c_store(ctx);
     for k in 0..SENDERS {
       __store_i64(Context.c_load_senders(ctx) + (k * 8) as usize, 0i64);
     }
@@ -2082,41 +2066,32 @@ pub function asset(ctx: usize, name: string): Option[u8[]] {
 // The density of the screen in dots per inch: 160 is one pixel for each
 // density-independent pixel.
 pub function density(ctx: usize): i32 {
-  unsafe {
-    if (detached(ctx)) {
-      return Context.c_load_dpi(ctx).max(160);
-    }
-    let config: usize = c_config_new();
-    c_config_from_assets(config, NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx)));
-    let dpi: i32 = c_config_density(config);
-    c_config_delete(config);
-    if (dpi <= 0 || dpi == 65534 || dpi == 65535) {
-      dpi = 160;
-    }
-    Context.c_store_dpi(ctx, dpi);
-    return dpi;
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return 160;
   }
+  defer end_frame(e);
+  let Ok(dpi) = configured_density(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return 160;
+  };
+  if (dpi <= 0) {
+    return 160;
+  }
+  return dpi;
 }
 
-// ACONFIGURATION_UI_MODE_NIGHT_YES.
-const UI_MODE_NIGHT_YES: i32 = 2;
-
-// ACONFIGURATION_LAYOUTDIR_RTL.
-const LAYOUTDIR_RTL: i32 = 2;
-
-// The layout of the activity is right to left: the language of the person
-// is written right to left, or the developer options force it.
+// The layout is right to left: the language of the person is written right
+// to left, or the developer options force it.
 pub function rtl_layout(ctx: usize): boolean {
-  unsafe {
-    if (detached(ctx)) {
-      return false;
-    }
-    let config: usize = c_config_new();
-    c_config_from_assets(config, NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx)));
-    let dir: i32 = c_config_layout_direction(config);
-    c_config_delete(config);
-    return dir == LAYOUTDIR_RTL;
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return false;
   }
+  defer end_frame(e);
+  let Ok(direction) = configured_direction(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return false;
+  };
+  return direction == bindings.VIEW_LAYOUT_DIRECTION_RTL;
 }
 
 // The scale of the text of the system, which the person sets as the font
@@ -2150,10 +2125,28 @@ function configured(e: usize, context: bindings.Context): Result[Configured, jni
   return Ok(Configured { class: bindings.configuration_class(e)?, config: config });
 }
 
+function configured_density(e: usize, context: bindings.Context): Result[i32, jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  return c.class.density_dpi(e, c.config);
+}
+
+function configured_direction(e: usize, context: bindings.Context): Result[i32, jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  return c.class.get_layout_direction(e, c.config);
+}
+
 function configured_scale(e: usize, context: bindings.Context): Result[f32, jni.JavaError] {
   let c = configured(e, context)?;
   defer c.class.release(e);
   return c.class.font_scale(e, c.config);
+}
+
+function configured_ui_mode(e: usize, context: bindings.Context): Result[i32, jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  return c.class.ui_mode(e, c.config);
 }
 
 function configured_tags(e: usize, context: bindings.Context): Result[string, jni.JavaError] {
@@ -2167,17 +2160,41 @@ function configured_tags(e: usize, context: bindings.Context): Result[string, jn
 // The system uses the dark theme. Android starts an activity again when the
 // theme changes, unless its manifest handles the change of uiMode itself.
 pub function night_mode(ctx: usize): boolean {
-  unsafe {
-    if (detached(ctx)) {
-      return Context.c_load_night(ctx) == UI_MODE_NIGHT_YES;
-    }
-    let config: usize = c_config_new();
-    c_config_from_assets(config, NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx)));
-    let night: i32 = c_config_night(config);
-    c_config_delete(config);
-    Context.c_store_night(ctx, night);
-    return night == UI_MODE_NIGHT_YES;
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return false;
   }
+  defer end_frame(e);
+  let Ok(mode) = configured_ui_mode(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return false;
+  };
+  return (mode & bindings.CONFIGURATION_UI_MODE_NIGHT_MASK) == bindings.CONFIGURATION_UI_MODE_NIGHT_YES;
+}
+
+// The battery saver of the system is on. An app draws at a low rate, or
+// does less work, while it is on.
+pub function battery_saver(ctx: usize): boolean {
+  let e: usize = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return false;
+  }
+  defer end_frame(e);
+  let Ok(saving) = power_save_mode(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return false;
+  };
+  return saving;
+}
+
+function power_save_mode(e: usize, context: bindings.Context): Result[boolean, jni.JavaError] {
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let pm = contexts.get_system_service(e, context, bindings.CONTEXT_POWER_SERVICE)?;
+  if (pm.is_null()) {
+    return Ok(false);
+  }
+  let managers = bindings.power_manager_class(e)?;
+  defer managers.release(e);
+  return managers.is_power_save_mode(e, bindings.PowerManager { ref: pm.ref });
 }
 
 // The languages of the person, the first one the best, as tags of BCP 47

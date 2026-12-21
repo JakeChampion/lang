@@ -238,7 +238,7 @@ void *ANativeWindow_toSurface(void *env, void *native_window) {
 }
 void *mock_player_context(void) {
     for (int i=0; i<OBJECT_COUNT; i++) objects[i].kind = i;
-    context[2] = (uintptr_t)activity; context[4] = (uintptr_t)&env_table; context[29] = (uintptr_t)senders; activity[3] = (uintptr_t)(objects + ACTIVITY);
+    context[2] = (uintptr_t)activity; context[4] = (uintptr_t)&env_table; context[28] = (uintptr_t)senders; activity[3] = (uintptr_t)(objects + ACTIVITY);
     table[6] = find_class; table[15] = exception_occurred; table[19] = push; table[20] = pop;
     table[21] = new_global; table[22] = delete_global; table[23] = delete_local; table[30] = new_object;
     table[31] = get_class; table[33] = method_id; table[36] = object_call; table[39] = boolean_call;
