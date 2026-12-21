@@ -22,15 +22,67 @@ import "./util";
 
 // `activity` is the Java class of the activity, and `dex` holds the classes
 // of the app, or is empty.
-// `permissions` are the full names of the permissions the app uses, and
-// `min_sdk` is the lowest API level it runs on. `icon` is the PNG of the
+// `permissions` are the permissions the app uses, `features` are the
+// features it declares, and `min_sdk` is the lowest API level it runs on.
+// `category` is a name of CATEGORIES, or "". `usb` are the USB devices
+// that start the activity when a person attaches one. `icon` is the PNG of the
 // launcher icon, or is empty. `compress` deflates the libraries. `home`
 // makes the activity a home screen, and `assets` go under assets/.
 // `providers` are the Java classes of the content providers, and
 // `documents` are those of the documents providers.
 // `queries` are the intent actions of the components of other apps that
 // the app must see.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: string[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[] }
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[] }
+
+// A permission of the app: its full name, the highest API level that
+// gives it, or 0 for each level, and the flags of
+// android:usesPermissionFlags.
+pub struct Permission { name: string, max_sdk: i32, flags: i32 }
+
+// The flag of android:usesPermissionFlags that says the app does not find
+// the location of the device with the permission.
+pub const NEVER_FOR_LOCATION: i32 = 65536;
+
+// A feature of the device that the app uses. `version` is the lowest
+// version of the feature that the app needs, or -1 for none.
+pub struct Feature { name: string, required: boolean, version: i32 }
+
+// The names of android:appCategory, each at its value.
+pub const CATEGORIES: string[] = ["game", "audio", "video", "image", "social", "news", "maps", "productivity", "accessibility"];
+
+// The keys of a USB device of fern -apk, and the attribute of the
+// usb-device element that each key gives.
+pub const USB_KEYS: string[] = ["vendor", "product", "class", "subclass", "protocol"];
+
+const USB_ATTRS: string[] = ["vendor-id", "product-id", "class", "subclass", "protocol"];
+
+// A filter for USB devices: the value of each key of USB_KEYS, or -1 for
+// a key that the filter does not have.
+pub struct UsbDevice { values: i32[] }
+
+// The action of the intent that starts the activity when a person attaches
+// a USB device, which is also the name of the meta-data of its filters.
+const USB_ATTACHED: string = "android.hardware.usb.action.USB_DEVICE_ATTACHED";
+
+const USB_XML: string = "device_filter";
+
+const USB_PATH: string = "res/xml/device_filter.xml";
+
+// The file of the USB devices: one usb-device element for each filter.
+// UsbManager reads each attribute as text.
+function usb_filters(devices: UsbDevice[]): androidxml.Element {
+  let kids: androidxml.Element[] = [];
+  for d in devices {
+    let attrs: androidxml.Attr[] = [];
+    for k in 0..USB_ATTRS.len() {
+      if (d.values[k] >= 0) {
+        attrs = attrs.append(androidxml.text_attr(USB_ATTRS[k], 0, util.i32_to_string(d.values[k])));
+      }
+    }
+    kids = kids.append(androidxml.element("usb-device", attrs, []));
+  }
+  return androidxml.element("resources", [], kids);
+}
 
 // The app widget of the home screen: the Java class of its provider, which
 // extends android.appwidget.AppWidgetProvider, and the items of its row. An
@@ -54,15 +106,49 @@ const WIDGET_INFO_ID: i32 = 2130903040;
 
 pub const WIDGET_ITEM_ID: i32 = 2130968576;
 
-// A service of the app: its Java class, and its foreground service types as
-// the flags of android:foregroundServiceType, or 0. A service that only the
-// system binds names the permission that the binder needs and the action of
-// its intent filter, or has "" for both. Other apps can bind an exported
-// service, such as a media browser that Android Auto binds.
-pub struct Service { name: string, types: i32, permission: string, action: string, exported: boolean }
+// A kind of service: the Java superclass of its classes, and the manifest
+// entry of each of them. `foreground` gives the service the foreground
+// service types of the app. `permission` is the permission that the binder
+// needs, and `action` is the action of the intent filter, each "" for none.
+// Other apps can bind an exported service. `meta` is the name of the
+// meta-data element that names an XML resource, and `xml` is the name of
+// that resource and of its root element, each "" for none.
+pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string }
 
 // The action of a media browser service, which Android Auto binds.
 pub const BROWSE_ACTION: string = "android.media.browse.MediaBrowserService";
+
+// The kinds of service that fern -apk declares, in the order of their
+// services in the manifest. SystemUI binds a tile, and a wallpaper has the
+// intent filter by which the wallpaper picker finds it, so each is exported.
+pub function service_kinds(): ServiceKind[] {
+  return [
+    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "" },
+    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: "wallpaper" },
+    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "" },
+  ];
+}
+
+// A service of the app: its Java class, its kind, and its foreground
+// service types as the flags of android:foregroundServiceType, or 0.
+pub struct Service { name: string, types: i32, kind: ServiceKind }
+
+// The names of the XML resources of the services, each one time.
+function service_xml(app: App): string[] {
+  let out: string[] = [];
+  for sv in app.services {
+    if (sv.kind.xml.len() > 0 && !util.has_str(out, sv.kind.xml)) {
+      out = out.append(sv.kind.xml);
+    }
+  }
+  return out;
+}
+
+function service_xml_path(name: string): string {
+  return "res/xml/" + name + ".xml";
+}
 
 // The action of the recognition service of a SpeechRecognizer. From
 // Android 11 an app sees that service only with a query for this action.
@@ -76,7 +162,7 @@ pub const CAR_PATH: string = "res/xml/automotive_app_desc.xml";
 
 // True when the app has a media browser service, so Android Auto shows it.
 pub function for_car(app: App): boolean {
-  return app.services.any((sv: Service): boolean => sv.action == BROWSE_ACTION);
+  return app.services.any((sv: Service): boolean => sv.kind.action == BROWSE_ACTION);
 }
 
 // The file of Android Auto: the app uses the media templates.
@@ -102,7 +188,9 @@ function backup_exclusions(): androidxml.Element[] {
 pub struct XmlFile { path: string, root: androidxml.Element }
 
 // The XML files of the resources: the layout and the provider file of the
-// widget, and the file of Android Auto.
+// widget, the file of Android Auto, the backup rules, the file of each
+// kind of service that has one, which is its root element alone, and the
+// file of the USB devices.
 pub function xml_files(app: App): XmlFile[] {
   let out: XmlFile[] = [];
   if (app.widget.provider.len() > 0) {
@@ -116,6 +204,12 @@ pub function xml_files(app: App): XmlFile[] {
     let rules = androidxml.element("data-extraction-rules", [], [androidxml.element("cloud-backup", [], excludes), androidxml.element("device-transfer", [], excludes)]);
     out = out.append(XmlFile { path: EXTRACTION_PATH, root: rules });
     out = out.append(XmlFile { path: BACKUP_PATH, root: androidxml.element("full-backup-content", [], excludes) });
+  }
+  for name in service_xml(app) {
+    out = out.append(XmlFile { path: service_xml_path(name), root: androidxml.element(name, [], []) });
+  }
+  if (app.usb.len() > 0) {
+    out = out.append(XmlFile { path: USB_PATH, root: usb_filters(app.usb) });
   }
   return out;
 }
@@ -144,11 +238,6 @@ pub function dex_files(app: App): Asset[] {
   return out;
 }
 
-// The permission and the action of a notification listener service.
-pub const LISTENER_PERMISSION: string = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE";
-
-pub const LISTENER_ACTION: string = "android.service.notification.NotificationListenerService";
-
 // The theme of a home screen, Theme.DeviceDefault.Wallpaper.NoTitleBar: the
 // status bar shows, and the wallpaper is behind the window, so Android uses
 // the transitions of a home screen.
@@ -159,17 +248,17 @@ const APP_THEME: i32 = 16973834;
 
 // The flags of android:foregroundServiceType that `permissions` allow: each
 // FOREGROUND_SERVICE_<TYPE> permission gives the flag of its type.
-pub function foreground_types(permissions: string[]): i32 {
+pub function foreground_types(permissions: Permission[]): i32 {
   let names: string[] = ["DATA_SYNC", "MEDIA_PLAYBACK", "PHONE_CALL", "LOCATION", "CONNECTED_DEVICE", "MEDIA_PROJECTION", "CAMERA", "MICROPHONE", "HEALTH", "REMOTE_MESSAGING", "SYSTEM_EXEMPTED"];
   let types = 0;
   for p in permissions {
-    let k = util.index_of_str(names, p.replace("android.permission.FOREGROUND_SERVICE_", ""));
-    if (p.starts_with("android.permission.FOREGROUND_SERVICE_") && k >= 0) {
+    let k = util.index_of_str(names, p.name.replace("android.permission.FOREGROUND_SERVICE_", ""));
+    if (p.name.starts_with("android.permission.FOREGROUND_SERVICE_") && k >= 0) {
       types |= 1 << k;
     }
-  }
-  if (util.has_str(permissions, "android.permission.FOREGROUND_SERVICE_SPECIAL_USE")) {
-    types |= 1073741824;
+    if (p.name == "android.permission.FOREGROUND_SERVICE_SPECIAL_USE") {
+      types |= 1073741824;
+    }
   }
   return types;
 }
@@ -204,9 +293,9 @@ function prefixed(b: [u8]): u8[] {
 }
 
 // The framework attributes of the files of an app, and their resource IDs.
-const ATTR_NAMES: string[] = ["theme", "label", "icon", "name", "permission", "hasCode", "debuggable", "exported", "taskAffinity", "clearTaskOnLaunch", "stateNotNeeded", "excludeFromRecents", "authorities", "grantUriPermissions", "launchMode", "configChanges", "value", "resource", "textSize", "textColor", "gravity", "orientation", "id", "background", "padding", "layout_width", "layout_height", "minWidth", "minHeight", "text", "maxLines", "layout_weight", "minSdkVersion", "versionCode", "versionName", "windowSoftInputMode", "updatePeriodMillis", "initialLayout", "targetSdkVersion", "allowBackup", "required", "resizeMode", "banner", "resumeWhilePausing", "extractNativeLibs", "fullBackupContent", "usesCleartextTraffic", "resizeableActivity", "supportsPictureInPicture", "foregroundServiceType", "dataExtractionRules", "enableOnBackInvokedCallback"];
+const ATTR_NAMES: string[] = ["theme", "label", "icon", "name", "permission", "hasCode", "debuggable", "exported", "taskAffinity", "clearTaskOnLaunch", "stateNotNeeded", "excludeFromRecents", "authorities", "grantUriPermissions", "launchMode", "configChanges", "value", "resource", "textSize", "textColor", "gravity", "orientation", "id", "background", "padding", "layout_width", "layout_height", "minWidth", "minHeight", "text", "maxLines", "layout_weight", "minSdkVersion", "versionCode", "versionName", "windowSoftInputMode", "updatePeriodMillis", "initialLayout", "targetSdkVersion", "maxSdkVersion", "allowBackup", "required", "resizeMode", "banner", "resumeWhilePausing", "extractNativeLibs", "fullBackupContent", "usesCleartextTraffic", "resizeableActivity", "supportsPictureInPicture", "version", "appCategory", "foregroundServiceType", "dataExtractionRules", "usesPermissionFlags", "enableOnBackInvokedCallback"];
 
-const ATTR_IDS: i32[] = [16842752, 16842753, 16842754, 16842755, 16842758, 16842764, 16842767, 16842768, 16842770, 16842773, 16842774, 16842775, 16842776, 16842779, 16842781, 16842783, 16842788, 16842789, 16842901, 16842904, 16842927, 16842948, 16842960, 16842964, 16842965, 16842996, 16842997, 16843071, 16843072, 16843087, 16843091, 16843137, 16843276, 16843291, 16843292, 16843307, 16843344, 16843345, 16843376, 16843392, 16843406, 16843619, 16843762, 16843954, 16844010, 16844011, 16844012, 16844022, 16844023, 16844185, 16844350, 16844396];
+const ATTR_IDS: i32[] = [16842752, 16842753, 16842754, 16842755, 16842758, 16842764, 16842767, 16842768, 16842770, 16842773, 16842774, 16842775, 16842776, 16842779, 16842781, 16842783, 16842788, 16842789, 16842901, 16842904, 16842927, 16842948, 16842960, 16842964, 16842965, 16842996, 16842997, 16843071, 16843072, 16843087, 16843091, 16843137, 16843276, 16843291, 16843292, 16843307, 16843344, 16843345, 16843376, 16843377, 16843392, 16843406, 16843619, 16843762, 16843954, 16844010, 16844011, 16844012, 16844022, 16844023, 16844057, 16844101, 16844185, 16844350, 16844356, 16844396];
 
 // An attribute of the android namespace.
 function attr(name: string, kind: i32, data: i32): androidxml.Attr {
@@ -252,18 +341,21 @@ function documents_element(name: string): androidxml.Element {
   return androidxml.element("provider", [text_attr("name", name), text_attr("permission", MANAGE_DOCUMENTS), flag("exported", true), text_attr("authorities", name), flag("grantUriPermissions", true)], [filter]);
 }
 
-function service_element(sv: Service): androidxml.Element {
+function service_element(app: App, sv: Service): androidxml.Element {
   let attrs: androidxml.Attr[] = [text_attr("name", sv.name)];
-  if (sv.permission.len() > 0) {
-    attrs = attrs.append(text_attr("permission", sv.permission));
+  if (sv.kind.permission.len() > 0) {
+    attrs = attrs.append(text_attr("permission", sv.kind.permission));
   }
-  attrs = attrs.append(flag("exported", sv.exported));
+  attrs = attrs.append(flag("exported", sv.kind.exported));
   if (sv.types != 0) {
     attrs = attrs.append(attr("foregroundServiceType", androidxml.INT_HEX, sv.types));
   }
   let kids: androidxml.Element[] = [];
-  if (sv.action.len() > 0) {
-    kids = [androidxml.element("intent-filter", [], [named("action", sv.action)])];
+  if (sv.kind.action.len() > 0) {
+    kids = [androidxml.element("intent-filter", [], [named("action", sv.kind.action)])];
+  }
+  if (sv.kind.meta.len() > 0) {
+    kids = kids.append(androidxml.element("meta-data", [text_attr("name", sv.kind.meta), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", sv.kind.xml))], []));
   }
   return androidxml.element("service", attrs, kids);
 }
@@ -280,6 +372,40 @@ function receiver_element(w: Widget): androidxml.Element {
   return androidxml.element("receiver", [text_attr("name", w.provider), flag("exported", true)], [filter, meta]);
 }
 
+function permission_element(p: Permission): androidxml.Element {
+  let attrs: androidxml.Attr[] = [text_attr("name", p.name)];
+  if (p.max_sdk > 0) {
+    attrs = attrs.append(attr("maxSdkVersion", androidxml.INT_DEC, p.max_sdk));
+  }
+  if (p.flags != 0) {
+    attrs = attrs.append(attr("usesPermissionFlags", androidxml.INT_HEX, p.flags));
+  }
+  return androidxml.element("uses-permission", attrs, []);
+}
+
+// The features of the manifest. An app for a TV runs on a phone too, so it
+// has the two features of a TV, neither of them required, before its own.
+// A feature of the app replaces the feature of a TV with its name.
+function features(app: App): Feature[] {
+  let out: Feature[] = [];
+  if (app.tv) {
+    for name in [LEANBACK, TOUCHSCREEN] {
+      if (!app.features.any((f: Feature): boolean => f.name == name)) {
+        out = out.append(Feature { name: name, required: false, version: -1 });
+      }
+    }
+  }
+  return out.concat(app.features);
+}
+
+function feature_element(f: Feature): androidxml.Element {
+  let attrs: androidxml.Attr[] = [text_attr("name", f.name), flag("required", f.required)];
+  if (f.version >= 0) {
+    attrs = attrs.append(attr("version", androidxml.INT_DEC, f.version));
+  }
+  return androidxml.element("uses-feature", attrs, []);
+}
+
 // The AndroidManifest.xml of `app`: one NativeActivity that loads
 // lib<app.lib>.so, with the launcher intent filter. A home screen also has
 // the home categories, so Android offers it as the home app. An app for a
@@ -288,13 +414,10 @@ function receiver_element(w: Widget): androidxml.Element {
 pub function manifest_tree(app: App): androidxml.Element {
   let top: androidxml.Element[] = [androidxml.element("uses-sdk", [attr("minSdkVersion", androidxml.INT_DEC, app.min_sdk), attr("targetSdkVersion", androidxml.INT_DEC, TARGET_SDK)], [])];
   for p in app.permissions {
-    top = top.append(named("uses-permission", p));
+    top = top.append(permission_element(p));
   }
-  if (app.tv) {
-    // An app for a TV runs on a phone too, so neither feature is required.
-    for f in [LEANBACK, TOUCHSCREEN] {
-      top = top.append(androidxml.element("uses-feature", [text_attr("name", f), flag("required", false)], []));
-    }
+  for f in features(app) {
+    top = top.append(feature_element(f));
   }
   if (app.queries.len() > 0) {
     let intents: androidxml.Element[] = [];
@@ -328,11 +451,15 @@ pub function manifest_tree(app: App): androidxml.Element {
   if (app.cleartext) {
     app_attrs = app_attrs.append(flag("usesCleartextTraffic", true));
   }
-  // The back key goes to the OnBackInvokedCallback of std/android from
-  // Android 13, as it must for an app that targets Android 16.
+  let category = util.index_of_str(CATEGORIES, app.category);
+  if (category >= 0) {
+    app_attrs = app_attrs.append(attr("appCategory", androidxml.INT_DEC, category));
+  }
   if (!app.backup) {
     app_attrs = app_attrs.append(attr("dataExtractionRules", androidxml.REFERENCE, resource_id(app, "xml", "data_extraction_rules")));
   }
+  // The back key goes to the OnBackInvokedCallback of std/android from
+  // Android 13, as it must for an app that targets Android 16.
   app_attrs = app_attrs.append(flag("enableOnBackInvokedCallback", true));
   activity_attrs = activity_attrs.append(text_attr("name", app.activity)).append(flag("exported", true));
   if (app.home) {
@@ -368,9 +495,15 @@ pub function manifest_tree(app: App): androidxml.Element {
     filter = filter.append(named("category", "android.intent.category.HOME")).append(named("category", "android.intent.category.DEFAULT"));
   }
   let meta = androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], []);
-  let parts: androidxml.Element[] = [androidxml.element("activity", activity_attrs, [meta, androidxml.element("intent-filter", [], filter)])];
+  let activity_kids: androidxml.Element[] = [meta, androidxml.element("intent-filter", [], filter)];
+  if (app.usb.len() > 0) {
+    // UsbManager finds the filters in the meta-data with the name of the
+    // action.
+    activity_kids = activity_kids.append(androidxml.element("intent-filter", [], [named("action", USB_ATTACHED)])).append(androidxml.element("meta-data", [text_attr("name", USB_ATTACHED), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", USB_XML))], []));
+  }
+  let parts: androidxml.Element[] = [androidxml.element("activity", activity_attrs, activity_kids)];
   for sv in app.services {
-    parts = parts.append(service_element(sv));
+    parts = parts.append(service_element(app, sv));
   }
   for name in app.providers {
     parts = parts.append(provider_element(name));
@@ -444,7 +577,8 @@ pub const WIDGET_INFO_PATH: string = "res/xml/widget.xml";
 // The types of the resource table, of package 0x7f. The type 1, drawable,
 // has the icon and the banner, each when the app has it. With a widget, the
 // type 2 has its layout, the type 3 has its provider file, and the type 4
-// has the IDs of its items.
+// has the IDs of its items. The XML files of the services and then the
+// file of the USB devices come last in their type.
 pub function res_types(app: App): ResType[] {
   let images: Res[] = [];
   if (app.icon.len() > 0) {
@@ -470,6 +604,12 @@ pub function res_types(app: App): ResType[] {
   }
   if (!app.backup) {
     xml = xml.append(Res { key: "data_extraction_rules", path: EXTRACTION_PATH }).append(Res { key: "full_backup_content", path: BACKUP_PATH });
+  }
+  for name in service_xml(app) {
+    xml = xml.append(Res { key: name, path: service_xml_path(name) });
+  }
+  if (app.usb.len() > 0) {
+    xml = xml.append(Res { key: USB_XML, path: USB_PATH });
   }
   if (xml.len() > 0) {
     names = names.append("xml");
@@ -501,7 +641,7 @@ pub function resource_id(app: App, kind: string, key: string): i32 {
 
 // True when the app has a resource.
 pub function has_resources(app: App): boolean {
-  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app);
+  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || app.usb.len() > 0;
 }
 
 // The spec chunk and the type chunk of `t` in the default configuration.

@@ -1,0 +1,385 @@
+package e2e
+
+import (
+	"bytes"
+	"debug/elf"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+// fern -apk builds the wallpaper of tests/android/wallpaper. The manifest
+// declares the service class, and not the engine class, as a wallpaper
+// service. The constructor of the engine class takes the service and gives
+// it to the constructor of WallpaperService.Engine. Each library exports
+// the native methods of the two classes.
+func TestApkWallpaper(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "papertest.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out, "-apk-package", "dev.fern.papertest", e2eharness.RepoPath("tests/android/wallpaper", "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr := zipOf(t, raw)
+	man := readZipEntry(t, zr, "AndroidManifest.xml")
+	for _, s := range []string{"dev.fern.papertest.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	if bytes.Contains(man, utf16le("dev.fern.papertest.Engine")) {
+		t.Error("the manifest names the engine class, which is not a service")
+	}
+	// The manifest, the uses-sdk, the application, the activity with its
+	// meta-data, intent filter, action and category, and one service with
+	// an intent filter, an action and a meta-data.
+	if n := xmlElements(t, "AndroidManifest.xml", man); n != 12 {
+		t.Errorf("the manifest has %d elements, want 12", n)
+	}
+	classes := readZipEntry(t, zr, "classes.dex")
+	checkDex(t, classes)
+	for _, s := range []string{"Ldev/fern/papertest/Paper;", "Ldev/fern/papertest/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged"} {
+		if !bytes.Contains(classes, []byte(s)) {
+			t.Errorf("classes.dex has no string %q", s)
+		}
+	}
+	// invoke-direct {v0, v1}: the engine and the service go to the
+	// constructor of the superclass.
+	found := false
+	for at := 0; at+8 <= len(classes); at += 2 {
+		if bytes.Equal(classes[at:at+2], []byte{0x70, 0x20}) && bytes.Equal(classes[at+4:at+8], []byte{0x10, 0x00, 0x0e, 0x00}) {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("classes.dex has no constructor that gives one argument to the constructor of its superclass")
+	}
+	want := []string{"ANativeActivity_onCreate", "Java_dev_fern_papertest_Paper_onCreateEngine", "Java_dev_fern_papertest_Paper_onDestroy",
+		"Java_dev_fern_papertest_Engine_onCreate", "Java_dev_fern_papertest_Engine_onSurfaceCreated", "Java_dev_fern_papertest_Engine_onSurfaceChanged",
+		"Java_dev_fern_papertest_Engine_onSurfaceDestroyed", "Java_dev_fern_papertest_Engine_onVisibilityChanged",
+		"Java_dev_fern_papertest_Engine_onOffsetsChanged", "Java_dev_fern_papertest_Engine_onDestroy"}
+	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		syms, err := f.DynamicSymbols()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		have := map[string]bool{}
+		needs := map[string]bool{}
+		for _, s := range syms {
+			if s.Section != elf.SHN_UNDEF {
+				have[s.Name] = true
+			} else {
+				needs[s.Name] = true
+			}
+		}
+		for _, w := range want {
+			if !have[w] {
+				t.Errorf("%s does not export %s", name, w)
+			}
+		}
+		for _, w := range []string{"ANativeWindow_fromSurface", "ANativeWindow_release"} {
+			if !needs[w] {
+				t.Errorf("%s does not import %s", name, w)
+			}
+		}
+	}
+	verifyApkV2(t, raw)
+}
+
+// The engines of std/android/wallpaper on a fake JNI, with a thread of the
+// harness in the place of the loop of the app. engine makes an object of
+// the engine class with the service as the argument of its constructor,
+// holds the loop with the bit of the wallpaper, and gives the engine a
+// slot. Each callback of an engine sends its event with that slot and
+// waits for the loop. A surface gives a window, which the engine holds
+// until the loop took SurfaceDestroyed. Two engines live at one time. An
+// engine that is gone frees its slot and its global reference, and the end
+// of the service lets the loop go and keeps the bit of another service.
+func TestAndroidWallpaper(t *testing.T) {
+	const src = `import "std/android/wallpaper";
+pub function make(e: usize, service: usize): usize {
+  return wallpaper.engine(e, service, "dev.fern.papertest.Engine", 0 as usize);
+}
+pub function on_create(e: usize, engine: usize, holder: usize): void {
+  wallpaper.created(e, engine, holder);
+}
+pub function on_surface(e: usize, engine: usize, holder: usize): void {
+  wallpaper.surface_created(e, engine, holder);
+}
+pub function on_size(e: usize, engine: usize, holder: usize, width: i32, height: i32): void {
+  wallpaper.surface_changed(e, engine, holder, 1, width, height);
+}
+pub function on_gone(e: usize, engine: usize, holder: usize): void {
+  wallpaper.surface_destroyed(e, engine, holder);
+}
+pub function on_visible(e: usize, engine: usize, visible: i32): void {
+  wallpaper.visibility(e, engine, visible as u8);
+}
+pub function on_offsets(e: usize, engine: usize, x_pixels: i32): void {
+  wallpaper.offsets(e, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
+}
+pub function on_engine_destroy(e: usize, engine: usize): void {
+  wallpaper.engine_destroyed(e, engine);
+}
+pub function on_service_destroy(e: usize, service: usize): void {
+  wallpaper.service_destroyed(e, service);
+}
+`
+	const android = `
+int fern_windows_held;
+void *ANativeWindow_fromSurface(void *env, void *surface) { fern_windows_held++; return (void *)((unsigned long)surface + 0x10000); }
+void ANativeWindow_release(void *window) { fern_windows_held--; }
+`
+	const check = `#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <dlfcn.h>
+
+enum { SERVICE = 0x100, LOADER = 0x200, ENGINE_CLASS = 0x300, SERVICE_CLASS = 0x400, SURFACE = 0x700, ENGINE = 0x1000 };
+struct note { int32_t slot, flag, width, height; uintptr_t window; float x, y, x_step, y_step; int32_t x_pixels, y_pixels; };
+struct message { int32_t kind; uintptr_t arg; };
+
+static int globals, next = 5000, nnames, nstrings, engines, supers, *windows_held;
+static uintptr_t fern_field, made_with;
+static const char *names[64];
+static struct { uintptr_t id; char text[96]; } strings[256];
+static char seen[4096];
+static uintptr_t ctx[40];
+static pthread_mutex_t lock;
+static int live;
+
+static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "wallpaper: %s (globals=%d windows=%d)\nseen: %s\n", what, globals, *windows_held, seen); exit(1); } }
+static uintptr_t fresh(void) { return next++; }
+static const char *string_of(uintptr_t id) {
+  for (int k = 0; k < nstrings; k++) if (strings[k].id == id) return strings[k].text;
+  return 0;
+}
+static uintptr_t text(const char *s) {
+  require(nstrings < 256, "the strings are full");
+  uintptr_t id = fresh();
+  strings[nstrings].id = id;
+  strcpy(strings[nstrings++].text, s);
+  return id;
+}
+// Set for an engine class that has no constructor from the service.
+static int no_ctor;
+static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (no_ctor && !strcmp(name, "<init>")) return 0;
+  for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
+  require(nnames < 64, "the names are full");
+  names[nnames++] = strdup(name);
+  return nnames;
+}
+static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
+static uintptr_t find_class(uintptr_t e, const char *name) { return strstr(name, "WallpaperService") ? SERVICE_CLASS : fresh(); }
+static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return obj >= ENGINE && obj < ENGINE + 16 ? ENGINE_CLASS : fresh(); }
+static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) {
+  require(cls == ENGINE_CLASS && is(ctor, "<init>"), "the constructor of the engine class");
+  made_with = args[0];
+  return ENGINE + engines++;
+}
+static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getClassLoader")) return LOADER;
+  if (is(id, "loadClass")) { require(obj == LOADER && !strcmp(string_of(args[0]), "dev.fern.papertest.Engine"), "the engine class by its name"); return ENGINE_CLASS; }
+  if (is(id, "getSurface")) return SURFACE + (obj & 15);
+  return fresh();
+}
+static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getProperty")) {
+    char number[32];
+    const char *key = string_of(args[0]);
+    uintptr_t value = !strcmp(key, "dev.fern.android.lock") ? (uintptr_t)&lock : live ? (uintptr_t)ctx : 0;
+    if (!value) return text("");
+    snprintf(number, sizeof number, "%lu", (unsigned long)value);
+    return text(number);
+  }
+  return fresh();
+}
+static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(is(id, "isPreview"), "isPreview"); return obj == ENGINE + 1; }
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of WallpaperService"); supers++; return 0; }
+static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == ENGINE_CLASS, "the field of the engine class"); return fern_field; }
+static void set_long(uintptr_t e, uintptr_t cls, uintptr_t field, uintptr_t value) { require(cls == ENGINE_CLASS, "the field of the engine class"); fern_field = value; }
+static uintptr_t same(uintptr_t e, uintptr_t a, uintptr_t b) { return a == b; }
+static uintptr_t new_global(uintptr_t e, uintptr_t ref) { globals++; return ref; }
+static void delete_global(uintptr_t e, uintptr_t ref) { require(globals > 0, "a global reference deleted twice"); globals--; }
+static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
+  char s[96];
+  require(n < 96, "a short string");
+  for (uintptr_t i = 0; i < n; i++) s[i] = (char)units[i];
+  s[n] = 0;
+  return text(s);
+}
+static int32_t utf_length(uintptr_t e, uintptr_t s) { return (int32_t)strlen(string_of(s)); }
+static const char *utf_chars(uintptr_t e, uintptr_t s, uintptr_t copy) { return string_of(s); }
+static void utf_release(uintptr_t e, uintptr_t s, const char *chars) {}
+static int32_t push(uintptr_t e, int32_t n) { return 0; }
+static uintptr_t pop(uintptr_t e, uintptr_t keep) { return 0; }
+static uintptr_t none(uintptr_t e) { return 0; }
+static void release(uintptr_t e, uintptr_t ref) {}
+
+// The loop of the app: it writes what each event carries, with the number
+// of windows that the engines hold at that time, and then it replies.
+static void *loop(void *arg) {
+  int *fds = (int *)ctx;
+  struct message m;
+  while (read(fds[0], &m, sizeof m) == sizeof m) {
+    struct note *n = (struct note *)m.arg;
+    char line[160];
+    snprintf(line, sizeof line, "%d:%d f%d %dx%d w%lx x%d/%d/%d/%d p%d,%d h%d;", m.kind, n->slot, n->flag, n->width, n->height, (unsigned long)n->window,
+             (int)(n->x * 1000), (int)(n->y * 1000), (int)(n->x_step * 1000), (int)(n->y_step * 1000), n->x_pixels, n->y_pixels, *windows_held);
+    strcat(seen, line);
+    char one = 1;
+    if (write(fds[3], &one, 1) != 1) break;
+  }
+  return 0;
+}
+static void expect(const char *want, const char *what) {
+  require(!strcmp(seen, want), what);
+  seen[0] = 0;
+}
+int main(int argc, char **argv) {
+  void *lib = dlopen(argv[1], RTLD_NOW);
+  if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  void *android = dlopen("libandroid.so", RTLD_NOW);
+  if (!android) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  windows_held = dlsym(android, "fern_windows_held");
+  uintptr_t (*make)(uintptr_t, uintptr_t) = dlsym(lib, "make");
+  void (*on_create)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_create");
+  void (*on_surface)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_surface");
+  void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
+  void (*on_gone)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_gone");
+  void (*on_visible)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_visible");
+  void (*on_offsets)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_offsets");
+  void (*on_engine_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_engine_destroy");
+  void (*on_service_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_service_destroy");
+  require(windows_held && make && on_create && on_surface && on_size && on_gone && on_visible && on_offsets && on_engine_destroy && on_service_destroy, "the entries");
+  static uintptr_t table[240];
+  static uintptr_t env;
+  table[6] = (uintptr_t)find_class;
+  table[15] = (uintptr_t)none;
+  table[17] = (uintptr_t)none;
+  table[19] = (uintptr_t)push;
+  table[20] = (uintptr_t)pop;
+  table[21] = (uintptr_t)new_global;
+  table[22] = (uintptr_t)delete_global;
+  table[23] = (uintptr_t)release;
+  table[24] = (uintptr_t)same;
+  table[30] = (uintptr_t)new_object;
+  table[31] = (uintptr_t)get_class;
+  table[33] = (uintptr_t)member;
+  table[36] = (uintptr_t)object;
+  table[39] = (uintptr_t)bcall;
+  table[93] = (uintptr_t)nonvirtual;
+  table[113] = (uintptr_t)member;
+  table[116] = (uintptr_t)static_object;
+  table[144] = (uintptr_t)member;
+  table[151] = (uintptr_t)get_long;
+  table[160] = (uintptr_t)set_long;
+  table[163] = (uintptr_t)new_string;
+  table[168] = (uintptr_t)utf_length;
+  table[169] = (uintptr_t)utf_chars;
+  table[170] = (uintptr_t)utf_release;
+  env = (uintptr_t)table;
+  uintptr_t e = (uintptr_t)&env;
+  int *fds = (int *)ctx, *held = (int *)ctx + 60;
+  require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
+  pthread_t thread;
+  require(pthread_create(&thread, 0, loop, 0) == 0, "the thread of the loop");
+  live = 1;
+  // The media browser of the app holds the loop too.
+  *held = 1;
+
+  int base = globals;
+  uintptr_t home = make(e, SERVICE);
+  require(home == ENGINE && made_with == SERVICE, "engine makes an object of the class with the service");
+  require(*held == 3, "engine holds the loop with the bit of the wallpaper");
+  require(globals == base + 1 && seen[0] == 0, "an engine has one global reference, and no event before onCreate");
+
+  on_create(e, home, 0x900);
+  on_surface(e, home, 0x900);
+  on_size(e, home, 0x900, 1080, 2400);
+  on_visible(e, home, 1);
+  on_offsets(e, home, -270);
+  expect("46:0 f0 0x0 w0 x0/0/0/0 p0,0 h0;47:0 f0 0x0 w10700 x0/0/0/0 p0,0 h1;48:0 f0 1080x2400 w10700 x0/0/0/0 p0,0 h1;50:0 f1 0x0 w0 x0/0/0/0 p0,0 h1;51:0 f0 0x0 w0 x500/250/125/1000 p-270,7 h1;", "the events of the home engine");
+
+  // The preview of the picker: a second engine, in the next slot.
+  uintptr_t preview = make(e, SERVICE);
+  require(preview == ENGINE + 1 && globals == base + 2, "a second engine");
+  on_create(e, preview, 0x901);
+  on_surface(e, preview, 0x901);
+  on_visible(e, preview, 1);
+  on_visible(e, home, 0);
+  expect("46:1 f1 0x0 w0 x0/0/0/0 p0,0 h1;47:1 f0 0x0 w10701 x0/0/0/0 p0,0 h2;50:1 f1 0x0 w0 x0/0/0/0 p0,0 h2;50:0 f0 0x0 w0 x0/0/0/0 p0,0 h2;", "the preview engine beside the home engine");
+
+  // The loop takes SurfaceDestroyed while the engine holds the window.
+  on_gone(e, preview, 0x901);
+  require(*windows_held == 1, "the window of the preview is let go after the loop took the event");
+  on_gone(e, preview, 0x901);
+  on_size(e, preview, 0x901, 1, 1);
+  on_engine_destroy(e, preview);
+  expect("49:1 f0 0x0 w10701 x0/0/0/0 p0,0 h2;52:1 f0 0x0 w0 x0/0/0/0 p0,0 h1;", "an engine with no window sends no surface event, and then it is destroyed");
+  require(globals == base + 1, "a destroyed engine has no global reference");
+  on_visible(e, preview, 1);
+  expect("", "an engine that is gone sends no event");
+
+  // A new engine takes the free slot. An engine that is destroyed with a
+  // window gives SurfaceDestroyed first.
+  uintptr_t again = make(e, SERVICE);
+  require(again == ENGINE + 2, "a third engine");
+  on_create(e, again, 0x902);
+  on_surface(e, again, 0x902);
+  on_engine_destroy(e, again);
+  expect("46:1 f0 0x0 w0 x0/0/0/0 p0,0 h1;47:1 f0 0x0 w10702 x0/0/0/0 p0,0 h2;49:1 f0 0x0 w10702 x0/0/0/0 p0,0 h2;52:1 f0 0x0 w0 x0/0/0/0 p0,0 h1;", "a new engine in the slot of an engine that is gone");
+
+  on_engine_destroy(e, home);
+  expect("49:0 f0 0x0 w10700 x0/0/0/0 p0,0 h1;52:0 f0 0x0 w0 x0/0/0/0 p0,0 h0;", "the home engine goes");
+  require(globals == base && *windows_held == 0, "no engine holds a reference or a window");
+
+  on_service_destroy(e, SERVICE);
+  require(supers == 1 && *held == 1, "the service calls the onDestroy of WallpaperService, and lets go its bit only");
+
+  no_ctor = 1;
+  require(make(e, SERVICE) == 0 && globals == base, "a class with no constructor from the service makes no engine");
+  no_ctor = 0;
+
+  // Nine engines: the ninth has no slot, and sends no event.
+  uintptr_t many[9];
+  for (int k = 0; k < 9; k++) many[k] = make(e, SERVICE);
+  require(globals == base + 8, "eight engines have a slot");
+  on_create(e, many[8], 0x903);
+  on_surface(e, many[8], 0x903);
+  expect("", "an engine with no slot sends no event");
+  require(*windows_held == 0, "an engine with no slot holds no window");
+  for (int k = 0; k < 9; k++) on_engine_destroy(e, many[k]);
+  require(globals == base, "each engine is gone");
+
+  // When the loop is gone, a surface still comes and goes, and the engine
+  // holds no window after.
+  seen[0] = 0;
+  uintptr_t alone = make(e, SERVICE);
+  live = 0;
+  on_surface(e, alone, 0x904);
+  require(*windows_held == 1, "an engine holds its window with no loop");
+  on_gone(e, alone, 0x904);
+  on_engine_destroy(e, alone);
+  require(*windows_held == 0 && globals == base && seen[0] == 0, "an engine with no loop leaves nothing");
+  return 0;
+}
+`
+	androidMockCheck(t, src, "make,on_create,on_surface,on_size,on_gone,on_visible,on_offsets,on_engine_destroy,on_service_destroy", check, android)
+}

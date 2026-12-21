@@ -1291,16 +1291,58 @@ function norc_redirected(m: parser.Module, funcs: ast.FuncDecl[], from: string[]
 // A JNI method from @jni(class, declaration). The declaration is Java:
 // "[static] result name(type, ...)". `symbol` is the JNI symbol of the
 // generated wrapper that calls `func`.
-struct JniMethod { func: ast.FuncDecl, class: string, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
+struct JniMethod { func: ast.FuncDecl, class: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
 
 // The class argument of @jni: a class name, with "extends S" and
 // "implements A, B" after it as a Java class head has them. `superclass` is
-// "" when the head does not name one.
-struct JavaClassHead { ok: boolean, name: string, superclass: string, interfaces: string[] }
+// "" when the head does not name one. `ctor` has the types of the
+// parameters of the constructor, which "(T, ...)" after the name gives.
+// `outer` tells that the first one is the outer instance of a superclass
+// that is an inner class. `why` tells why a head with `ok` false is bad.
+struct JavaClassHead { ok: boolean, why: string, name: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[] }
+
+const HEAD_SHAPE: string = "is not \"name[(type, ...)] [extends class] [implements interface, ...]\"";
+
+// The parameters of the constructor in the head `head`, which starts as
+// "name(": the name, the types, whether the first type has "outer" before
+// it, and "" or why the parameters are bad.
+function java_ctor(head: string, open: i32): (string, string[], boolean, string) {
+  let types: string[] = [];
+  if (head[head.len() - 1] != b')') {
+    return ("", types, false, HEAD_SHAPE);
+  }
+  let outer = false;
+  let parts = slice_unchecked(head, open + 1, head.len() - 1).split(",");
+  for k in 0..parts.len() {
+    let t = parts[k].trim();
+    if (t.starts_with("outer ")) {
+      if (k > 0) {
+        return ("", types, false, "has \"outer\" before a parameter that is not the first");
+      }
+      outer = true;
+      t = slice_unchecked(t, 6, t.len()).trim();
+    }
+    if (!jni_type_ok(t)) {
+      return ("", types, false, HEAD_SHAPE);
+    }
+    types = types.append(t);
+  }
+  return (slice_unchecked(head, 0, open).trim(), types, outer, "");
+}
+
+// A Java type of a parameter: a primitive type or a class, with "[]" after
+// it for each dimension of an array.
+function jni_type_ok(t: string): boolean {
+  let base = t;
+  while (base.ends_with("[]")) {
+    base = slice_unchecked(base, 0, base.len() - 2).to_owned();
+  }
+  return jni_type_name_ok(base);
+}
 
 function java_class_head(text: string): JavaClassHead {
   let none: string[] = [];
-  let bad = JavaClassHead { ok: false, name: "", superclass: "", interfaces: none };
+  let bad = JavaClassHead { ok: false, why: HEAD_SHAPE, name: "", ctor: none, outer: false, superclass: "", interfaces: none };
   let rest = text.trim();
   let interfaces: string[] = [];
   let at = util.index_of_sub(rest, " implements ");
@@ -1321,14 +1363,40 @@ function java_class_head(text: string): JavaClassHead {
       return bad;
     }
   }
+  let ctor: string[] = [];
+  let outer = false;
+  if let Some(open) = rest.index_of("(") {
+    let (name, types, marked, why) = java_ctor(rest, open);
+    if (why.len() > 0) {
+      return JavaClassHead { ...bad, why: why };
+    }
+    if (superclass.len() == 0) {
+      return JavaClassHead { ...bad, why: "has constructor parameters and no superclass to give them to" };
+    }
+    rest = name;
+    ctor = types;
+    outer = marked;
+  }
   if (!jni_name_ok(rest)) {
     return bad;
   }
-  return JavaClassHead { ok: true, name: rest, superclass: superclass, interfaces: interfaces };
+  return JavaClassHead { ok: true, why: "", name: rest, ctor: ctor, outer: outer, superclass: superclass, interfaces: interfaces };
 }
 
 function has_head(jm: JniMethod): boolean {
   return jm.superclass.len() > 0 || jm.interfaces.len() > 0;
+}
+
+// The parameters of the constructor as the head of `jm` writes them.
+function ctor_text(jm: JniMethod): string {
+  if (jm.ctor.len() == 0) {
+    return "";
+  }
+  let out = "(";
+  if (jm.outer) {
+    out += "outer ";
+  }
+  return out + jm.ctor.join(", ") + ")";
 }
 
 // The head as Java source writes it: a nested type has "." in place of "$".
@@ -1356,13 +1424,13 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
     let head = jm;
     for other in methods {
       if (other.class == jm.class && has_head(other)) {
-        if (has_head(head) && head_text(head) != head_text(other)) {
-          return (out, "@jni " + other.func.name + ": class " + jm.class + " is declared as" + head_text(head) + " and as" + head_text(other));
+        if (has_head(head) && ctor_text(head) + head_text(head) != ctor_text(other) + head_text(other)) {
+          return (out, "@jni " + other.func.name + ": class " + jm.class + " is declared as" + ctor_text(head) + head_text(head) + " and as" + ctor_text(other) + head_text(other));
         }
         head = other;
       }
     }
-    out = out.append(JniMethod { ...jm, superclass: head.superclass, interfaces: head.interfaces });
+    out = out.append(JniMethod { ...jm, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces });
   }
   return (out, "");
 }
@@ -1432,7 +1500,7 @@ function jni_mangle(s: string): string {
 
 function jni_bad(f: ast.FuncDecl, why: string): (JniMethod, string) {
   let none: string[] = [];
-  return (JniMethod { func: f, class: "", superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
+  return (JniMethod { func: f, class: "", ctor: none, outer: false, superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
 }
 
 // A parsed Java declaration "[static] result name(type, ...)". `ok` is
@@ -1496,7 +1564,7 @@ function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl): string {
 function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMethod, string) {
   let head = java_class_head(class_text);
   if (!head.ok) {
-    return jni_bad(f, "the class \"" + class_text + "\" is not \"name [extends class] [implements interface, ...]\"");
+    return jni_bad(f, "the class \"" + class_text + "\" " + head.why);
   }
   let class = head.name;
   let jd = java_decl(class, decl);
@@ -1512,7 +1580,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMeth
     params = params.append(f.params[k + 2].name);
   }
   let symbol = "Java_" + jni_mangle(class) + "_" + jni_mangle(jd.name);
-  return (JniMethod { func: f, class: class, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "");
+  return (JniMethod { func: f, class: class, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "");
 }
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
@@ -1648,7 +1716,7 @@ function jni_java_method(jm: JniMethod): string {
 // The header and the static block of `class`. A class with a head, such as
 // "implements Runnable", is public. A class of static methods alone and no
 // head is final, with a private constructor.
-function jni_java_head(class: string, library: string, all_static: boolean, head: string): string {
+function jni_java_head(class: string, library: string, all_static: boolean, head: string, ctor_body: string): string {
   let dot: i32 = -1;
   for i in 0..class.len() {
     if (class[i] == b'.') {
@@ -1662,6 +1730,9 @@ function jni_java_head(class: string, library: string, all_static: boolean, head
   }
   let mods = "";
   let ctor = "";
+  if (ctor_body.len() > 0) {
+    ctor = "\n    public " + simple + ctor_body;
+  }
   if (head.len() > 0) {
     mods = "public ";
   } else if (all_static) {
@@ -1671,20 +1742,45 @@ function jni_java_head(class: string, library: string, all_static: boolean, head
   return out + mods + "class " + simple + head + " {\n    static {\n        System.loadLibrary(\"" + library + "\");\n    }\n\n    // The state of the native library, for its callbacks.\n    public static long fern;\n" + ctor + "\n";
 }
 
+// The parameters and the body of the constructor of the class of `jm` as
+// Java source, or "" for the default constructor. It gives each parameter
+// to the constructor of the superclass. The outer instance of an inner
+// superclass goes before ".super".
+function jni_java_ctor(jm: JniMethod): string {
+  if (jm.ctor.len() == 0) {
+    return "";
+  }
+  let params: string[] = [];
+  let args: string[] = [];
+  for k in 0..jm.ctor.len() {
+    params = params.append(jm.ctor[k].replace("$", ".") + " a" + util.i32_to_string(k));
+    if (k > 0 || !jm.outer) {
+      args = args.append("a" + util.i32_to_string(k));
+    }
+  }
+  let call = "super";
+  if (jm.outer) {
+    call = "a0.super";
+  }
+  return "(" + params.join(", ") + ") {\n        " + call + "(" + args.join(", ") + ");\n    }\n";
+}
+
 // The Java source of `class`: its JNI methods as native declarations, and
 // the static block that loads `library`.
 function jni_java_class(class: string, library: string, methods: JniMethod[]): string {
   let all_static = true;
   let body = "";
   let head = "";
+  let ctor = "";
   for jm in methods {
     if (jm.class == class) {
       all_static = all_static && jm.is_static;
       body += jni_java_method(jm);
       head = head_text(jm);
+      ctor = jni_java_ctor(jm);
     }
   }
-  return jni_java_head(class, library, all_static, head) + body + "}\n";
+  return jni_java_head(class, library, all_static, head, ctor) + body + "}\n";
 }
 
 // The library name that System.loadLibrary takes for `out_path`, such as
@@ -1747,7 +1843,11 @@ function jni_dex_classes(methods: JniMethod[]): dex.Class[] {
       for i in jm.interfaces {
         ifaces = ifaces.append(dex.descriptor(i));
       }
-      out = out.append(dex.Class { name: dex.descriptor(jm.class), superclass: dex.descriptor(superclass), interfaces: ifaces, methods: [] });
+      let ctor: string[] = [];
+      for t in jm.ctor {
+        ctor = ctor.append(dex.descriptor(t));
+      }
+      out = out.append(dex.Class { name: dex.descriptor(jm.class), ctor: ctor, superclass: dex.descriptor(superclass), interfaces: ifaces, methods: [] });
     }
     let k = util.index_of_str(names, jm.class);
     let params: string[] = [];
@@ -2568,7 +2668,10 @@ function flag_groups(): FlagGroup[] {
       mode_flag("-apk", "OUT", "build FILE for arm64-android and x86-64-android, and write a signed NativeActivity APK to OUT, or an Android App Bundle for Google Play when OUT ends in .aab; the [android] table of the fern.toml of FILE gives the -apk- settings that no flag gives"),
       sub_flag("-apk-package", "NAME", ["-apk"], "with -apk: the Android package name (default dev.fern.LIB, where FILE is LIB.fern)"),
       sub_flag("-apk-label", "TEXT", ["-apk"], "with -apk: the name of the app on the launcher (default LIB)"),
-      sub_flag("-apk-permission", "NAMES", ["-apk"], "with -apk: the comma-separated permissions the app uses, such as RECORD_AUDIO; a name with no dot is in android.permission; each FOREGROUND_SERVICE_TYPE permission, such as FOREGROUND_SERVICE_MICROPHONE, gives that foreground service type to each @jni class that extends android.app.Service"),
+      sub_flag("-apk-permission", "NAMES", ["-apk"], "with -apk: the comma-separated permissions the app uses, such as RECORD_AUDIO; a name with no dot is in android.permission; the options of a permission come after its name, each after a colon: neverForLocation (android:usesPermissionFlags), and maxSdkVersion=LEVEL for a permission that only the API levels to LEVEL need, as in BLUETOOTH_SCAN:neverForLocation,BLUETOOTH:maxSdkVersion=30; each FOREGROUND_SERVICE_TYPE permission, such as FOREGROUND_SERVICE_MICROPHONE, gives that foreground service type to each @jni class that extends android.app.Service"),
+      sub_flag("-apk-feature", "NAMES", ["-apk"], "with -apk: the comma-separated features of the device that the app uses (uses-feature), each a full name such as android.hardware.usb.host; the options of a feature come after its name, each after a colon: optional, for a feature that the app can run without, and version=N for the lowest version of the feature, as in android.hardware.vulkan.version:version=0x401000"),
+      sub_flag("-apk-category", "NAME", ["-apk"], "with -apk: the category of the app (android:appCategory): game, audio, video, image, social, news, maps, productivity or accessibility; Android gives Game Mode to a game"),
+      sub_flag("-apk-usb", "DEVICES", ["-apk"], "with -apk: the comma-separated USB devices that start the activity when a person attaches one; each device has one or more of vendor=N, product=N, class=N, subclass=N and protocol=N with colons between them, as in class=1:subclass=3 for a MIDI device, and N is decimal, or hex after 0x"),
       sub_flag("-apk-icon", "FILE", ["-apk"], "with -apk: the PNG of the launcher icon (default: the icon of the system)"),
       sub_flag("-apk-banner", "FILE", ["-apk"], "with -apk: the PNG of the banner on the launcher of Android TV, 320 by 180 pixels"),
       sub_flag("-apk-dex", "FILES", ["-apk"], "with -apk: the comma-separated DEX files of Java libraries that the app calls, such as the output of tools/media3/fetch, after the DEX file of the @jni classes"),
@@ -6403,10 +6506,10 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, dex: string, key: string, permissions: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, run: boolean }
 
 function is_android_flag(name: string): boolean {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-dex", "-apk-key", "-apk-permission", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
+  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -6421,6 +6524,9 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-dex" => ApkOpts { ...o, dex: f.value },
     "-apk-key" => ApkOpts { ...o, key: f.value },
     "-apk-permission" => ApkOpts { ...o, permissions: f.value },
+    "-apk-feature" => ApkOpts { ...o, features: f.value },
+    "-apk-category" => ApkOpts { ...o, category: f.value },
+    "-apk-usb" => ApkOpts { ...o, usb: f.value },
     "-apk-min-sdk" => ApkOpts { ...o, min_sdk: f.value },
     "-apk-version-code" => ApkOpts { ...o, version_code: f.value },
     "-apk-version-name" => ApkOpts { ...o, version_name: f.value },
@@ -6645,55 +6751,216 @@ function apk_version_ok(text: string): boolean {
   return n >= 1i64 && n <= apk.MAX_VERSION_CODE;
 }
 
-// The full names of the -apk-permission list. A name with no dot is in
-// android.permission.
-function apk_permissions(list: string): string[] {
-  let out: string[] = [];
-  if (list.len() == 0) {
-    return out;
+// The whole number `text`, in decimal, or in hex after 0x. It is -1 when
+// `text` is not such a number, or is more than 2147483647.
+function apk_number(text: string): i32 {
+  let base = 10i64;
+  let from = 0;
+  if (text.starts_with("0x")) {
+    base = 16i64;
+    from = 2;
   }
-  for name in list.split(",") {
-    let n = name.trim();
-    if (!n.contains(".")) {
-      n = "android.permission." + n;
+  if (text.len() == from || text.len() > from + 10) {
+    return -1;
+  }
+  let n = 0i64;
+  for i in from..text.len() {
+    let d = util.hex_value(text[i]) as i64;
+    if (d < 0i64 || d >= base) {
+      return -1;
     }
-    out = out.append(n);
+    n = n * base + d;
   }
-  return out;
+  if (n > 2147483647i64) {
+    return -1;
+  }
+  return n as i32;
+}
+
+// The parts of an item of an -apk list: its name, then each option that
+// comes after a colon.
+function apk_item(text: string): string[] {
+  let parts: string[] = [];
+  for part in text.split(":") {
+    parts = parts.append(part.trim().to_owned());
+  }
+  return parts;
+}
+
+// The key and the value of the option KEY=VALUE. The value of an option
+// with no `=` is "".
+function apk_option(text: string): (string, string) {
+  let eq = util.index_of_sub(text, "=");
+  if (eq < 0) {
+    return (text, "");
+  }
+  return (slice_unchecked(text, 0, eq).to_owned(), slice_unchecked(text, eq + 1, text.len()).to_owned());
+}
+
+// The permission of an item of the -apk-permission list, or the error. A
+// name with no dot is in android.permission.
+function apk_permission(text: string): (apk.Permission, string) {
+  let parts = apk_item(text);
+  let p = apk.Permission { name: parts[0], max_sdk: 0, flags: 0 };
+  if (p.name.len() == 0) {
+    return (p, "fern: -apk-permission takes permissions such as RECORD_AUDIO, and \"" + text + "\" has no name");
+  }
+  if (!p.name.contains(".")) {
+    p = apk.Permission { ...p, name: "android.permission." + p.name };
+  }
+  for k in 1..parts.len() {
+    let (key, value) = apk_option(parts[k]);
+    if (parts[k] == "neverForLocation") {
+      p = apk.Permission { ...p, flags: apk.NEVER_FOR_LOCATION };
+    } else if (key == "maxSdkVersion" && apk_number(value) >= 1) {
+      p = apk.Permission { ...p, max_sdk: apk_number(value) };
+    } else {
+      return (p, "fern: -apk-permission: the options of a permission are neverForLocation and maxSdkVersion=LEVEL, and \"" + parts[k] + "\" of " + parts[0] + " is not one");
+    }
+  }
+  return (p, "");
+}
+
+// The permissions of the -apk-permission list, or the error.
+function apk_permissions(list: string): (apk.Permission[], string) {
+  let out: apk.Permission[] = [];
+  if (list.len() == 0) {
+    return (out, "");
+  }
+  for text in list.split(",") {
+    let (p, bad) = apk_permission(text.to_owned());
+    if (bad.len() > 0) {
+      return (out, bad);
+    }
+    out = out.append(p);
+  }
+  return (out, "");
+}
+
+// The feature of an item of the -apk-feature list, or the error.
+function apk_feature(text: string): (apk.Feature, string) {
+  let parts = apk_item(text);
+  let f = apk.Feature { name: parts[0], required: true, version: -1 };
+  if (!f.name.contains(".")) {
+    return (f, "fern: -apk-feature takes the full names of features, such as android.hardware.usb.host, and \"" + text + "\" has none");
+  }
+  for k in 1..parts.len() {
+    let (key, value) = apk_option(parts[k]);
+    if (parts[k] == "optional") {
+      f = apk.Feature { ...f, required: false };
+    } else if (key == "version" && apk_number(value) >= 0) {
+      f = apk.Feature { ...f, version: apk_number(value) };
+    } else {
+      return (f, "fern: -apk-feature: the options of a feature are optional and version=N, and \"" + parts[k] + "\" of " + f.name + " is not one");
+    }
+  }
+  return (f, "");
+}
+
+// The features of the -apk-feature list, or the error.
+function apk_features(list: string): (apk.Feature[], string) {
+  let out: apk.Feature[] = [];
+  if (list.len() == 0) {
+    return (out, "");
+  }
+  for text in list.split(",") {
+    let (f, bad) = apk_feature(text.to_owned());
+    if (bad.len() > 0) {
+      return (out, bad);
+    }
+    if (out.any((seen: apk.Feature): boolean => seen.name == f.name)) {
+      return (out, "fern: -apk-feature: the feature " + f.name + " is there two times");
+    }
+    out = out.append(f);
+  }
+  return (out, "");
+}
+
+// The USB device of an item of the -apk-usb list, or the error. A vendor
+// and a product are 16-bit numbers, and the other keys are 8-bit numbers.
+function apk_usb_device(text: string): (apk.UsbDevice, string) {
+  let values: i32[] = [];
+  for k in 0..apk.USB_KEYS.len() {
+    values = values.append(-1);
+  }
+  for part in apk_item(text) {
+    let (key, value) = apk_option(part);
+    let k = util.index_of_str(apk.USB_KEYS, key);
+    let n = apk_number(value);
+    if (k < 0 || values[k] >= 0) {
+      return (apk.UsbDevice { values: values }, "fern: -apk-usb takes devices such as vendor=0x1234:product=0x5678 or class=1:subclass=3, each key one time, and \"" + text + "\" is not one");
+    }
+    let most = if (k < 2) { 65535 } else { 255 };
+    if (n < 0 || n > most) {
+      return (apk.UsbDevice { values: values }, "fern: -apk-usb: " + key + " takes a whole number from 0 to " + util.i32_to_string(most) + " (got \"" + value + "\")");
+    }
+    values = values.with(k, n);
+  }
+  return (apk.UsbDevice { values: values }, "");
+}
+
+// The USB devices of the -apk-usb list, or the error.
+function apk_usb(list: string): (apk.UsbDevice[], string) {
+  let out: apk.UsbDevice[] = [];
+  if (list.len() == 0) {
+    return (out, "");
+  }
+  for text in list.split(",") {
+    let (d, bad) = apk_usb_device(text.to_owned());
+    if (bad.len() > 0) {
+      return (out, bad);
+    }
+    out = out.append(d);
+  }
+  return (out, "");
+}
+
+// The parts of the manifest that the -apk-permission, -apk-feature,
+// -apk-category and -apk-usb values give.
+struct ApkDetail { permissions: apk.Permission[], features: apk.Feature[], category: string, usb: apk.UsbDevice[] }
+
+// The detail of the options `o`. The second value is the first error.
+function apk_detail(o: ApkOpts): (ApkDetail, string) {
+  let (permissions, permissions_bad) = apk_permissions(o.permissions);
+  let (features, features_bad) = apk_features(o.features);
+  let (usb, usb_bad) = apk_usb(o.usb);
+  let category_bad = "";
+  if (o.category.len() > 0 && !util.has_str(apk.CATEGORIES, o.category)) {
+    category_bad = "fern: -apk-category takes one of " + apk.CATEGORIES.join(", ") + " (got \"" + o.category + "\")";
+  }
+  let bad = or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad);
+  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb }, bad);
 }
 
 // The app of the APK. A @jni class that extends NativeActivity is the
 // activity, and NativeActivity itself is the activity otherwise. Each @jni
-// class that extends Service is a service, with the foreground service
-// types that the permissions allow. Each @jni class that extends
-// NotificationListenerService is a service that only the system binds. Each
-// @jni class that extends MediaBrowserService is an exported media browser,
-// which Android Auto binds. Each @jni class that extends ContentProvider is
+// class that extends the superclass of a kind of apk.service_kinds is a
+// service of that kind. Each @jni class that extends ContentProvider is
 // a provider with the name of the class as its authority, and each that
 // extends DocumentsProvider is a provider for the file picker of the
 // system. A @jni class that implements RecognitionListener gives the
 // manifest the query for the recognition service.
-function apk_app(o: ApkOpts, lib: string, classes: u8[]): apk.App {
+function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk.App {
   let activity = dex.subclass_of(classes, "android.app.NativeActivity");
   if (activity.len() == 0) {
     activity = "android.app.NativeActivity";
   }
-  let permissions = apk_permissions(o.permissions);
+  let permissions = detail.permissions;
   let services: apk.Service[] = [];
-  for name in dex.subclasses_of(classes, "android.app.Service") {
-    services = services.append(apk.Service { name: name, types: apk.foreground_types(permissions), permission: "", action: "", exported: false });
-  }
-  for name in dex.subclasses_of(classes, apk.LISTENER_ACTION) {
-    services = services.append(apk.Service { name: name, types: 0, permission: apk.LISTENER_PERMISSION, action: apk.LISTENER_ACTION, exported: false });
-  }
-  for name in dex.subclasses_of(classes, "android.service.media.MediaBrowserService") {
-    services = services.append(apk.Service { name: name, types: 0, permission: "", action: apk.BROWSE_ACTION, exported: true });
+  for kind in apk.service_kinds() {
+    let types = 0;
+    if (kind.foreground) {
+      types = apk.foreground_types(permissions);
+    }
+    for name in dex.subclasses_of(classes, kind.superclass) {
+      services = services.append(apk.Service { name: name, types: types, kind: kind });
+    }
   }
   let queries: string[] = [];
   if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {
     queries = queries.append(apk.RECOGNITION_ACTION);
   }
-  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries };
+  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries };
   if (o.min_sdk.len() > 0) {
     app = apk.App { ...app, min_sdk: size_bytes(o.min_sdk) as i32 };
   }
@@ -6887,6 +7154,9 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     dex: or_text(o.dex, toml_paths(g.dir, fern_toml.android(m, "dex"))),
     key: or_text(o.key, toml_path(g.dir, fern_toml.android(m, "key"))),
     permissions: or_text(o.permissions, fern_toml.android(m, "permissions")),
+    features: or_text(o.features, fern_toml.android(m, "features")),
+    category: or_text(o.category, fern_toml.android(m, "category")),
+    usb: or_text(o.usb, fern_toml.android(m, "usb")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
     version_name: or_text(o.version_name, fern_toml.android(m, "version_name")),
@@ -6951,6 +7221,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint("fern: -apk-version-code takes a whole number from 1 to " + util.i64_to_string(apk.MAX_VERSION_CODE) + " (got \"" + o.version_code + "\")");
     return 2;
   }
+  let (detail, detail_bad) = apk_detail(o);
+  if (detail_bad.len() > 0) {
+    eprint(detail_bad);
+    return 2;
+  }
   let (icon, icon_bad) = apk_png(o.icon, "-apk-icon");
   if (icon_bad.len() > 0) {
     eprint(icon_bad);
@@ -7006,7 +7281,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(widget_bad);
     return 2;
   }
-  let app = apk.App { ...apk_app(o, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget };
+  let app = apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget };
   let package = apk.write(app, libs, d);
   if (bundle) {
     package = aab.write(app, libs, d);
@@ -7595,7 +7870,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", dex: "", key: "", permissions: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",
