@@ -170,7 +170,8 @@ def server(files):
 
 # adb writes these when it did not send the command to the device. The
 # Android TV image restarts adbd just after it boots.
-TRANSPORT = re.compile(r"device offline|device '[^']*' not found|no devices/emulators found")
+TRANSPORT = re.compile(r"device offline|device '[^']*' not found|no devices/emulators found|^(adb: )?error: closed$",
+                       re.MULTILINE)
 
 
 def adb(*args, check=True, timeout=60):
