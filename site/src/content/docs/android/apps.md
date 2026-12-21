@@ -1,0 +1,84 @@
+---
+title: Download the apps
+description: Install the Android apps that are written in Fern — a launcher, a Plex client, a file explorer, a music player and more — from the nightly build of the repository.
+sidebar:
+  order: 4
+---
+
+Each app on this page is written in Fern only. The source of each app is
+in [`examples/android`][examples] in the repository.
+
+The [nightly release][nightly] builds each app from `main` one time each
+day. Each link on this page gets the newest build. The APKs run on arm64
+phones and on x86-64 emulators.
+
+| App | What it is | Download | Source |
+|-----|------------|----------|--------|
+| Paper | A minimal home screen | [`fern-paper.apk`][paper] | [`paper`][paper-src] |
+| Fluid | A fluid simulation on the GPU | [`fern-fluid.apk`][fluid] | [`fluid`][fluid-src] |
+| Plex | A Plex client for phones and TVs | [`fern-plex.apk`][plex] | [`plex`][plex-src] |
+| Files | A file explorer with SMB and WebDAV | [`fern-files.apk`][files] | [`files`][files-src] |
+| Tune | A music player | [`fern-tune.apk`][tune] | [`tune`][tune-src] |
+| Story Deck | An app for Yoto players | [`fern-story-deck.apk`][story-deck] | [`yoto`][story-deck-src] |
+| Press | An image converter | [`fern-press.apk`][press] | [`press`][press-src] |
+| Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
+| Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
+| To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
+| Counter | A counter of `std/android/ui` | [`fern-counter.apk`][counter] | [`counter`][counter-src] |
+| Native | The smallest NativeActivity | [`fern-native.apk`][native] | [`native`][native-src] |
+
+## Install an app
+
+1. Open this page on the phone and tap the download link of the app.
+2. Open the downloaded file. Android asks for permission to install
+   apps from the browser. Give the permission.
+3. Tap **Install**.
+
+With a computer, `adb install fern-paper.apk` does the same.
+
+## Check a download
+
+Each APK has a SHA-256 sum next to it in the release. Add `.sha256` to
+the address of the APK to get the sum. Then compare the sum with the
+output of this command:
+
+```sh
+shasum -a 256 fern-paper.apk
+```
+
+## Updates
+
+The [notes of the nightly release][nightly] say which key signed the
+APKs.
+
+- With the release key, each nightly installs over the one before it.
+  The data of the app stays.
+- With a one-off key, a nightly does not install over an earlier one.
+  Uninstall the app first. This deletes the data of the app.
+
+[examples]: https://github.com/JakeChampion/lang/tree/main/examples/android
+[nightly]: https://github.com/JakeChampion/lang/releases/tag/nightly
+[paper]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-paper.apk
+[fluid]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-fluid.apk
+[plex]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-plex.apk
+[files]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-files.apk
+[tune]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-tune.apk
+[story-deck]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-story-deck.apk
+[press]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-press.apk
+[walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
+[stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
+[todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
+[counter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-counter.apk
+[native]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-native.apk
+[paper-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/paper
+[fluid-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/fluid
+[plex-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/plex
+[files-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/files
+[tune-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/tune
+[story-deck-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/yoto
+[press-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/press
+[walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
+[stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
+[todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo
+[counter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/counter
+[native-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/native

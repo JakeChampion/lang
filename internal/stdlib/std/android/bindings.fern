@@ -19,7 +19,7 @@ pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
 pub const CONTEXT_POWER_SERVICE: string = "power";
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize }
+pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize, id_register_component_callbacks: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -34,7 +34,8 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let id_get_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;"))?;
   let id_get_resources = jni.checked_id(e, class, jni.get_method_id(e, class, "getResources", "()Landroid/content/res/Resources;"))?;
   let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
-  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service });
+  let id_register_component_callbacks = jni.checked_id(e, class, jni.get_method_id(e, class, "registerComponentCallbacks", "(Landroid/content/ComponentCallbacks;)V"))?;
+  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service, id_register_component_callbacks: id_register_component_callbacks });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -129,6 +130,16 @@ pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: s
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
+}
+
+// android.content.Context.registerComponentCallbacks(Landroid/content/ComponentCallbacks;)V
+pub function (c: ContextClass) register_component_callbacks(e: usize, self: Context, a0: jni.Object): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_register_component_callbacks, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
 }
 
 // A android.app.Activity.

@@ -32,8 +32,9 @@ func TestAndroidNativeFace(t *testing.T) {
 	}
 }
 
-// The NativeActivity library exports ANativeActivity_onCreate alone, and
-// needs libandroid.so and libc.so, on both Android ABIs.
+// The NativeActivity library exports ANativeActivity_onCreate and the
+// methods of the @jni classes of std/android/launch, and needs
+// libandroid.so and libc.so, on both Android ABIs.
 func TestAndroidNativeLibrary(t *testing.T) {
 	for _, tc := range []struct {
 		target  string
@@ -74,8 +75,8 @@ func TestAndroidNativeLibrary(t *testing.T) {
 					exports = append(exports, s.Name)
 				}
 			}
-			if strings.Join(exports, " ") != "ANativeActivity_onCreate Java_dev_fern_android_Back_onBackInvoked Java_dev_fern_android_Insets_onApplyWindowInsets" {
-				t.Errorf("exports = %v, want ANativeActivity_onCreate and the methods of the back callback and the insets listener", exports)
+			if strings.Join(exports, " ") != "ANativeActivity_onCreate Java_dev_fern_android_Back_onBackInvoked Java_dev_fern_android_Insets_onApplyWindowInsets Java_dev_fern_android_Memory_onTrimMemory Java_dev_fern_android_Memory_onLowMemory Java_dev_fern_android_Memory_onConfigurationChanged" {
+				t.Errorf("exports = %v, want ANativeActivity_onCreate and the methods of the back callback, the insets listener and the Memory object", exports)
 			}
 		})
 	}

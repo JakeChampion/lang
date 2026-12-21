@@ -165,7 +165,7 @@ func TestAndroidCounterApk(t *testing.T) {
 		}
 	}
 	classes := readZipEntry(t, zr, "classes.dex")
-	for _, c := range []string{"Ldev/fern/android/Back;", "Ldev/fern/android/Insets;", "onBackInvoked", "onApplyWindowInsets"} {
+	for _, c := range []string{"Ldev/fern/android/Back;", "Ldev/fern/android/Insets;", "Ldev/fern/android/Memory;", "onBackInvoked", "onApplyWindowInsets", "onTrimMemory", "onLowMemory", "onConfigurationChanged"} {
 		if !bytes.Contains(classes, []byte(c)) {
 			t.Errorf("classes.dex has no %s", c)
 		}
