@@ -1,0 +1,36 @@
+// A NativeActivity app with a @jni class that extends TileService, for the
+// check that fern -apk declares the service of a Quick Settings tile with
+// its permission, its intent filter and its icon.
+import "std/android/tile";
+
+@jni("dev.fern.tiletest.Palette extends android.service.quicksettings.TileService", "void onTileAdded()")
+pub function on_tile_added(env: usize, thiz: usize): void {
+  tile.added(env, thiz, 0 as usize);
+}
+
+@jni("dev.fern.tiletest.Palette", "void onTileRemoved()")
+pub function on_tile_removed(env: usize, thiz: usize): void {
+  tile.removed(env, thiz, 0 as usize);
+}
+
+@jni("dev.fern.tiletest.Palette", "void onStartListening()")
+pub function on_start_listening(env: usize, thiz: usize): void {
+  tile.listening(env, thiz, 0 as usize);
+}
+
+@jni("dev.fern.tiletest.Palette", "void onStopListening()")
+pub function on_stop_listening(env: usize, thiz: usize): void {
+  tile.stopped(env);
+}
+
+@jni("dev.fern.tiletest.Palette", "void onClick()")
+pub function on_click(env: usize, thiz: usize): void {
+  tile.clicked(env);
+}
+
+@jni("dev.fern.tiletest.Palette", "void onDestroy()")
+pub function on_destroy(env: usize, thiz: usize): void {
+  tile.destroyed(env, thiz);
+}
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
