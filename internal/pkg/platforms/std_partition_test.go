@@ -51,6 +51,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/handler/bindings":            "cabi",
 	"std/android/icons":                       "",
 	"std/android/image":                       "atomics,cabi,now",
+	"std/android/intents":                     "atomics,cabi,now",
+	"std/android/intents/bindings":            "cabi",
 	"std/android/keyboard":                    "atomics,cabi,now",
 	"std/android/keystore":                    "cabi",
 	"std/android/keystore/bindings":           "cabi",
