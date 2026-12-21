@@ -21,6 +21,7 @@ func TestAppKeysMatchCompiler(t *testing.T) {
 		"ANDROID_TEXT": androidKeys.text, "ANDROID_SWITCHES": androidKeys.switches, "ANDROID_LISTS": androidKeys.lists, "ANDROID_NUMBERS": androidKeys.numbers,
 		"MACOS_TEXT": macosKeys.text, "MACOS_SWITCHES": macosKeys.switches, "MACOS_LISTS": macosKeys.lists,
 		"ACTIVITY_TEXT": activityKeys.text, "ACTIVITY_SWITCHES": activityKeys.switches, "ACTIVITY_LISTS": activityKeys.lists,
+		"FILTER_LISTS": filterKeys.lists,
 	}
 	for name, want := range lists {
 		m := regexp.MustCompile(`const ` + name + `: string\[\] = \[([^\]]*)\];`).FindSubmatch(raw)
@@ -36,7 +37,7 @@ func TestAppKeysMatchCompiler(t *testing.T) {
 		}
 	}
 	_, err = androidKeys.value("colour", `"red"`)
-	if err == nil || !strings.Contains(err.Error(), "package, label, icon, banner, tile_icon, key, version_name, category, min_sdk, version_code, home, tv, pip, compress, cleartext, backup, debuggable, permissions, assets, dex, widget, features, usb") {
+	if err == nil || !strings.Contains(err.Error(), "package, label, icon, banner, tile_icon, key, version_name, category, min_sdk, version_code, home, tv, pip, compress, cleartext, backup, debuggable, permissions, assets, dex, widget, features, usb, config_changes") {
 		t.Errorf("the refusal of an unknown key does not list the keys: %v", err)
 	}
 	_, err = macosKeys.value("colour", `"red"`)
@@ -74,7 +75,7 @@ func TestActivityTables(t *testing.T) {
 		t.Errorf("the [android] table lost its label: %v", m.Android)
 	}
 	for _, tc := range []struct{ body, want string }{
-		{"theme = \"dark\"\n", "[[android.activity]] theme: unknown key (supported: name, label, exported, wallpaper_settings, actions, categories)"},
+		{"theme = \"dark\"\n", "[[android.activity]] theme: unknown key (supported: name, label, exported, wallpaper_settings, actions, categories, data)"},
 		{"exported = \"yes\"\n", "[[android.activity]] exported: expected true or false"},
 		{"actions = \"android.intent.action.SEND\"\n", "[[android.activity]] actions: expected an array"},
 		{"name = \"a.B\"\nname = \"a.C\"\n", "duplicate key \"name\" in [[android.activity]]"},
@@ -86,6 +87,47 @@ func TestActivityTables(t *testing.T) {
 	}
 	if _, err := Parse("[package]\nname = \"hi\"\n\n[[android.service]]\nname = \"a.B\"\n"); err == nil || !strings.Contains(err.Error(), "unknown section [[android.service]]") {
 		t.Errorf("an unknown array of tables: %v", err)
+	}
+}
+
+// Each [[android.intent_filter]] table parses into one entry of
+// IntentFilters, in order, and an [[android.activity]] table takes a data
+// key. A key that the table does not have, a key of the wrong form and a key
+// that comes twice in one table are refused.
+func TestIntentFilterTables(t *testing.T) {
+	m, err := Parse("[package]\nname = \"hi\"\n\n[[android.intent_filter]]\nactions = [\"android.intent.action.VIEW\"]\ncategories = [\"android.intent.category.DEFAULT\"]\ndata = [\"scheme:https\", \"host:example.com\"]\n\n[[android.activity]]\nname = \"dev.fern.hi.Share\"\ndata = [\"mime:text/plain\"]\n\n[[android.intent_filter]]\nactions = [\"android.intent.action.SEND\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]string{
+		{"actions": "android.intent.action.VIEW", "categories": "android.intent.category.DEFAULT", "data": "scheme:https,host:example.com"},
+		{"actions": "android.intent.action.SEND"},
+	}
+	if len(m.IntentFilters) != len(want) {
+		t.Fatalf("got %d intent filters, want %d", len(m.IntentFilters), len(want))
+	}
+	for i, row := range want {
+		if len(m.IntentFilters[i]) != len(row) {
+			t.Errorf("intent filter %d has the keys %v, want %v", i, m.IntentFilters[i], row)
+		}
+		for k, v := range row {
+			if m.IntentFilters[i][k] != v {
+				t.Errorf("IntentFilters[%d][%q] = %q, want %q", i, k, m.IntentFilters[i][k], v)
+			}
+		}
+	}
+	if len(m.Activities) != 1 || m.Activities[0]["data"] != "mime:text/plain" {
+		t.Errorf("the activity table lost its data: %v", m.Activities)
+	}
+	for _, tc := range []struct{ body, want string }{
+		{"name = \"a.B\"\n", "[[android.intent_filter]] name: unknown key (supported: actions, categories, data)"},
+		{"data = \"scheme:https\"\n", "[[android.intent_filter]] data: expected an array"},
+		{"actions = [\"a\"]\nactions = [\"b\"]\n", "duplicate key \"actions\" in [[android.intent_filter]]"},
+	} {
+		_, err := Parse("[package]\nname = \"hi\"\n\n[[android.intent_filter]]\n" + tc.body)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: got %v, want %q", tc.body, err, tc.want)
+		}
 	}
 }
 

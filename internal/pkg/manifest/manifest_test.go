@@ -387,23 +387,25 @@ widget = ["text:title:Paper", "button:next:Next"]
 features = ["android.hardware.usb.host:optional", "android.software.midi"]
 category = "game"
 usb = ["class=1:subclass=3", "vendor=0x1234"]
+config_changes = ["uiMode", "locale"]
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"package":     "dev.fern.paper",
-		"label":       "Paper",
-		"icon":        "icon.png",
-		"min_sdk":     "26",
-		"home":        "true",
-		"tv":          "false",
-		"permissions": "INTERNET,ACCESS_COARSE_LOCATION",
-		"assets":      "assets/wallpaper.jpg,assets/Roboto-Regular.ttf",
-		"widget":      "text:title:Paper,button:next:Next",
-		"features":    "android.hardware.usb.host:optional,android.software.midi",
-		"category":    "game",
-		"usb":         "class=1:subclass=3,vendor=0x1234",
+		"package":        "dev.fern.paper",
+		"label":          "Paper",
+		"icon":           "icon.png",
+		"min_sdk":        "26",
+		"home":           "true",
+		"tv":             "false",
+		"permissions":    "INTERNET,ACCESS_COARSE_LOCATION",
+		"assets":         "assets/wallpaper.jpg,assets/Roboto-Regular.ttf",
+		"widget":         "text:title:Paper,button:next:Next",
+		"features":       "android.hardware.usb.host:optional,android.software.midi",
+		"category":       "game",
+		"usb":            "class=1:subclass=3,vendor=0x1234",
+		"config_changes": "uiMode,locale",
 	}
 	for k, v := range want {
 		if m.Android[k] != v {
@@ -420,6 +422,7 @@ func TestParseAndroidRefusals(t *testing.T) {
 		{`assets = "a.png"`, "[android] assets: expected an array"},
 		{`features = "android.software.midi"`, "[android] features: expected an array"},
 		{`usb = "class=1"`, "[android] usb: expected an array"},
+		{`config_changes = "uiMode"`, "[android] config_changes: expected an array"},
 		{`category = game`, "[android] category: "},
 		{`colour = "red"`, "[android] colour: unknown key"},
 	} {

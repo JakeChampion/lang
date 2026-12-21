@@ -623,6 +623,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"android_p2p", langSrcAbs(t, "tests/stdlib/android_p2p_test.fern"), ""},
 		{"android_icons", langSrcAbs(t, "tests/stdlib/android_icons_test.fern"), ""},
 		{"android_tile", langSrcAbs(t, "tests/stdlib/android_tile_test.fern"), ""},
+		{"android_intents", langSrcAbs(t, "tests/stdlib/android_intents_test.fern"), ""},
 		{"android_video_policy", langSrcAbs(t, "tests/stdlib/android_video_policy_test.fern"), ""},
 		{"video_audio_clock", langSrcAbs(t, "tests/stdlib/video_audio_clock_test.fern"), ""},
 		{"android_video_source", langSrcAbs(t, "tests/stdlib/android_video_source_test.fern"), ""},
