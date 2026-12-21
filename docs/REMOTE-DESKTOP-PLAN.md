@@ -85,6 +85,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Window pixels, EGL and GLES, vsync | Present | `Window.lock` and `Window.post` in `std/android`, `std/android/gl`. Example: `examples/android/fluid`. |
 | Touch, with each pointer | Present | `Touch` and `touch_pointers` in `std/android`. |
 | Hardware keys and characters | Present | `Key` and `Char` events in `std/android`. |
+| Pen, mouse and gamepad | Present | `motion_source`, `motion_buttons`, `motion_axis` and the `Joystick` event in `std/android`. `key_source` tells a gamepad button from a keyboard key. `tests/android/input` sends each one on the emulator with `adb shell input`. No run with a physical pen, mouse or gamepad is on record. |
 | On-screen keyboard | Present | `std/android/keyboard` gives the text of a hidden field, not key presses. `edit` in `examples/remote/android/input.fern` compares the text with its last value to make key and text messages. |
 | Lifecycle, orientation, insets, saved state | Present | `std/android`, `std/android/ui`. |
 | H.264 decode to a surface | Present | `std/android/video`: `open`, `input`, `submit`, `output`, `release`, `set_output_surface`, `flush`. `std/video/nal` converts Annex B and makes the codec configuration. |
