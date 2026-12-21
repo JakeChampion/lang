@@ -572,7 +572,7 @@ type appKeys struct{ text, switches, lists, numbers []string }
 // step.
 var (
 	androidKeys = appKeys{
-		text:     []string{"package", "label", "icon", "banner", "key", "version_name", "category"},
+		text:     []string{"package", "label", "icon", "banner", "tile_icon", "key", "version_name", "category"},
 		switches: []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"},
 		lists:    []string{"permissions", "assets", "dex", "widget", "features", "usb"},
 		numbers:  []string{"min_sdk", "version_code"},

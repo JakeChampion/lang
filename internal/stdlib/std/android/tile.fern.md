@@ -1,0 +1,281 @@
+# Android Quick Settings tiles
+
+This module gives the callbacks of a Quick Settings tile to the loop of an app of `std/android`. It also lets the loop change what the tile shows.
+
+## Model
+
+The app declares a @jni class that extends `android.service.quicksettings.TileService`. `fern -apk` declares that service with the permission and the intent filter of a tile. Each native method of the class calls the function of this module for it:
+
+| Java method | Function |
+|---|---|
+| `void onTileAdded()` | `added` |
+| `void onTileRemoved()` | `removed` |
+| `void onStartListening()` | `listening` |
+| `void onStopListening()` | `stopped` |
+| `void onClick()` | `clicked` |
+| `void onDestroy()` | `destroyed` |
+
+Android binds the service while no activity of the app runs. So `added`, `removed` and `listening` start the loop of the app with no activity, or hold the live loop. `destroyed` lets the loop go, and then it calls the `onDestroy` of `TileService`.
+
+`event` gives the event of this module in an event of the loop. Android shows the tile from `Listening` to `Stopped`. `Listening` carries the `Tile`, and `show` gives it a `Look`: a state, a label and a subtitle. The loop can call `show` again at each `Clicked` event, or when the state of the app changes. At `Stopped`, the loop calls `release`.
+
+A tile that is `Active` has the colour of a control that is on. A tile that is `Unavailable` takes no clicks. A label of "" shows the label of the app. The subtitle shows from Android 10, and "" shows none.
+
+`toggled` gives the state after a click on a tile that is on or off.
+
+## Contracts
+
+`added`, `removed`, `listening`, `stopped`, `clicked` and `destroyed` run on the main thread, in the native methods of the app. Call each other function on the loop thread.
+
+Each `Listening` event holds a global reference to the tile until `release`. Call `release` one time for each `Listening` event, and do not use the `Tile` after that.
+
+The kinds 54 to 58 of `Posted` events belong to this module.
+
+## Module assembly
+
+```fern
+<<*>>=
+<<module introduction>>
+
+<<events>>
+
+<<the service>>
+
+<<the loop>>
+```
+
+### `module introduction`
+
+```fern
+<<module introduction>>=
+// This module gives the callbacks of a Quick Settings tile to the loop of
+// the app, and changes what the tile shows.
+import "std/android";
+import "std/android/tile/bindings";
+import "std/jni";
+import "std/log";
+```
+
+### `events`
+
+`Listening` carries a global reference to the `android.service.quicksettings.Tile` as its argument. Each other event has the argument 0.
+
+```fern
+<<events>>=
+const ADDED: i32 = 54;
+
+const REMOVED: i32 = 55;
+
+const LISTENING: i32 = 56;
+
+const STOPPED: i32 = 57;
+
+const CLICKED: i32 = 58;
+
+// The tile that Android shows.
+pub struct Tile { held: usize }
+
+// `Added` and `Removed` tell that a person put the tile in the Quick
+// Settings panel, or took it out. Android shows the tile from `Listening`
+// to `Stopped`.
+pub enum Event { Added, Removed, Listening(Tile), Stopped, Clicked }
+
+// The event of this module in the event `e` of the loop, or None.
+pub function event(e: android.Event): Option[Event] {
+  let android.Posted(kind, arg) = e else {
+    return None;
+  };
+  if (kind == ADDED) {
+    return Some(Added);
+  }
+  if (kind == REMOVED) {
+    return Some(Removed);
+  }
+  if (kind == LISTENING) {
+    return Some(Listening(Tile { held: arg }));
+  }
+  if (kind == STOPPED) {
+    return Some(Stopped);
+  }
+  if (kind == CLICKED) {
+    return Some(Clicked);
+  }
+  return None;
+}
+
+// A tile that is `Unavailable` takes no clicks. A tile that is `Active` has
+// the colour of a control that is on.
+pub enum State { Unavailable, Inactive, Active }
+
+// What the tile shows. A label of "" shows the label of the app, and a
+// subtitle of "" shows none.
+pub struct Look { state: State, label: string, subtitle: string }
+
+// Tile.STATE_UNAVAILABLE, STATE_INACTIVE or STATE_ACTIVE for `s`.
+pub function state_code(s: State): i32 {
+  return match (s) {
+    Unavailable => 0,
+    Inactive => 1,
+    Active => 2,
+  };
+}
+
+// The state after a click: `Active` and `Inactive` change places.
+pub function toggled(s: State): State {
+  return match (s) {
+    Unavailable => Unavailable,
+    Inactive => Active,
+    Active => Inactive,
+  };
+}
+```
+
+### `the service`
+
+A callback can be the first call into a new process. Each callback that can come first starts the loop. A `Listening` event that no loop takes deletes the reference that it made.
+
+```fern
+<<the service>>=
+// Starts a local frame, or is false when an exception waits or the frame
+// cannot start.
+function begin(e: usize): boolean {
+  if (e == 0 as usize) {
+    return false;
+  }
+  let pending = jni.exception_occurred(e);
+  if (pending != 0 as usize) {
+    jni.delete_local_ref(e, pending);
+    return false;
+  }
+  if (!jni.push_local_frame(e, 16)) {
+    return false;
+  }
+  return true;
+}
+
+function end(e: usize): void {
+  jni.pop_local_frame(e, 0 as usize);
+}
+
+// Starts the loop of the app with no activity, or holds the live loop,
+// until `destroyed`.
+function hold(e: usize, service: usize, thread_main: usize): void {
+  android.start_alone(e, service, thread_main, android.HOLDER_TILE);
+}
+
+// The onTileAdded of the service. `thread_main` is the entry of the loop
+// of the app, as `launch.start` takes it.
+pub function added(e: usize, service: usize, thread_main: usize): void {
+  hold(e, service, thread_main);
+  let sent = android.tell(e, ADDED, 0 as usize);
+}
+
+// The onTileRemoved of the service.
+pub function removed(e: usize, service: usize, thread_main: usize): void {
+  hold(e, service, thread_main);
+  let sent = android.tell(e, REMOVED, 0 as usize);
+}
+
+// A global reference to the tile of the service, or 0.
+function tile_of(e: usize, service: usize): usize {
+  if (!begin(e)) {
+    return 0 as usize;
+  }
+  defer end(e);
+  let Ok(c) = bindings.tile_service_class(e) else {
+    return 0 as usize;
+  };
+  defer c.release(e);
+  let Ok(t) = c.get_qs_tile(e, bindings.TileService { ref: service }) else {
+    return 0 as usize;
+  };
+  if (t.is_null()) {
+    return 0 as usize;
+  }
+  return jni.new_global_ref(e, t.ref);
+}
+
+// The onStartListening of the service: Android shows the tile.
+pub function listening(e: usize, service: usize, thread_main: usize): void {
+  hold(e, service, thread_main);
+  let held = tile_of(e, service);
+  if (held == 0 as usize) {
+    log.warn("tile: the service has no tile");
+    return;
+  }
+  if (!android.tell(e, LISTENING, held)) {
+    let dropped: usize = jni.delete_global_ref(e, held);
+  }
+}
+
+// The onStopListening of the service.
+pub function stopped(e: usize): void {
+  let sent = android.tell(e, STOPPED, 0 as usize);
+}
+
+// The onClick of the service.
+pub function clicked(e: usize): void {
+  let sent = android.tell(e, CLICKED, 0 as usize);
+}
+
+// The onDestroy of the service: it lets the loop go, and calls the
+// onDestroy of TileService.
+pub function destroyed(e: usize, service: usize): void {
+  android.hold_loop(e, android.HOLDER_TILE, false);
+  let class = jni.find_class(e, "android/service/quicksettings/TileService");
+  if (jni.check(e).is_err()) {
+    return;
+  }
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+  let checked = jni.check(e).is_ok();
+  let dropped: usize = jni.delete_local_ref(e, class);
+}
+```
+
+### `the loop`
+
+`Tile.setSubtitle` came with API level 29, so `shown` calls it only on a device that has it. For a Java null as the label, Android shows the label of the service. That is the label of the app.
+
+```fern
+<<the loop>>=
+// Makes the tile `t` show `look`. It is false when Android did not get it.
+pub function show(ctx: usize, t: Tile, look: Look): boolean {
+  let e = android.env(ctx);
+  if (!begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.tile_class(e) else {
+    return false;
+  };
+  defer c.release(e);
+  if let Err(err) = shown(e, c, t, look) {
+    log.warn("tile: no update: " + err.message());
+    return false;
+  }
+  return true;
+}
+
+// A Java string of `text`, or the Java null for "".
+function text_or_null(e: usize, text: string): Result[jni.Object, jni.JavaError] {
+  if (text.len() == 0) {
+    return Ok(jni.Object { ref: 0 as usize });
+  }
+  return Ok(jni.Object { ref: jni.checked_string(e, text)? });
+}
+
+function shown(e: usize, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
+  let tile = bindings.Tile { ref: t.held };
+  c.set_state(e, tile, state_code(look.state))?;
+  c.set_label(e, tile, text_or_null(e, look.label)?)?;
+  if (c.has_set_subtitle()) {
+    c.set_subtitle(e, tile, text_or_null(e, look.subtitle)?)?;
+  }
+  return c.update_tile(e, tile);
+}
+
+// Deletes the reference of the tile `t`. Do not use `t` after this call.
+pub function release(ctx: usize, t: Tile): void {
+  let dropped: usize = jni.delete_global_ref(android.env(ctx), t.held);
+}
+```

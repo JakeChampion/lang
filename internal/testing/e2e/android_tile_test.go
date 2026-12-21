@@ -1,0 +1,253 @@
+package e2e
+
+import "testing"
+
+// The Quick Settings tile of std/android/tile on a fake JNI, with the
+// harness in the place of the loop of the app. Each callback of the
+// service sends its event, and the callbacks that can come first hold the
+// loop. onStartListening sends a global reference to the tile, and deletes
+// it when the loop does not take the event. show sets the state, the label
+// and the subtitle, with a Java null for "", and no subtitle below API
+// level 29. release deletes the reference. onDestroy lets the loop go and
+// calls the onDestroy of TileService.
+func TestAndroidTile(t *testing.T) {
+	const src = `import "std/android";
+import "std/android/tile";
+pub function on_added(e: usize, service: usize): void {
+  tile.added(e, service, 0 as usize);
+}
+pub function on_removed(e: usize, service: usize): void {
+  tile.removed(e, service, 0 as usize);
+}
+pub function on_listening(e: usize, service: usize): void {
+  tile.listening(e, service, 0 as usize);
+}
+pub function on_stopped(e: usize): void {
+  tile.stopped(e);
+}
+pub function on_click(e: usize): void {
+  tile.clicked(e);
+}
+pub function on_destroy(e: usize, service: usize): void {
+  tile.destroyed(e, service);
+}
+pub function show_named(ctx: usize, held: usize): i32 {
+  let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
+  return if (tile.show(ctx, tile.Tile { held: held }, look)) { 1 } else { 0 };
+}
+pub function show_plain(ctx: usize, held: usize): i32 {
+  let look = tile.Look { state: tile.toggled(tile.Active), label: "", subtitle: "" };
+  return if (tile.show(ctx, tile.Tile { held: held }, look)) { 1 } else { 0 };
+}
+pub function drop(ctx: usize, held: usize): void {
+  tile.release(ctx, tile.Tile { held: held });
+}
+`
+	const check = `#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <dlfcn.h>
+
+enum { SERVICE = 0x100, SERVICE_CLASS = 0x400, TILE = 0x800 };
+struct message { int32_t kind; uintptr_t arg; };
+
+static int frames, globals, next = 5000, nnames, nstrings, supers, has_tile = 1;
+static const char *names[64];
+static struct { uintptr_t id; char text[96]; } strings[256];
+static char seen[4096], calls[4096];
+static uintptr_t ctx[40];
+static pthread_mutex_t lock;
+static int live;
+
+static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "tile: %s (frames=%d globals=%d)\nseen: %s\ncalls: %s\n", what, frames, globals, seen, calls); exit(1); } }
+static uintptr_t fresh(void) { return next++; }
+static const char *string_of(uintptr_t id) {
+  for (int k = 0; k < nstrings; k++) if (strings[k].id == id) return strings[k].text;
+  return 0;
+}
+static uintptr_t text(const char *s) {
+  require(nstrings < 256, "the strings are full");
+  uintptr_t id = fresh();
+  strings[nstrings].id = id;
+  strcpy(strings[nstrings++].text, s);
+  return id;
+}
+// Set for a device below API level 29, which has no Tile.setSubtitle.
+static int old_device;
+static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (old_device && !strcmp(name, "setSubtitle")) return 0;
+  for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
+  require(nnames < 64, "the names are full");
+  names[nnames++] = strdup(name);
+  return nnames;
+}
+static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
+static uintptr_t find_class(uintptr_t e, const char *name) { return strstr(name, "TileService") ? SERVICE_CLASS : fresh(); }
+static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getQsTile")) { require(obj == SERVICE, "getQsTile of the service"); return has_tile ? TILE : 0; }
+  return fresh();
+}
+static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getProperty")) {
+    char number[32];
+    const char *key = string_of(args[0]);
+    uintptr_t value = !strcmp(key, "dev.fern.android.lock") ? (uintptr_t)&lock : live ? (uintptr_t)ctx : 0;
+    if (!value) return text("");
+    snprintf(number, sizeof number, "%lu", (unsigned long)value);
+    return text(number);
+  }
+  return fresh();
+}
+// A call of the tile: its name, and its argument as a string, as a number,
+// or as null.
+static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  char line[160];
+  require(obj == TILE, "a call of the tile");
+  if (is(id, "updateTile")) snprintf(line, sizeof line, "updateTile();");
+  else if (is(id, "setState")) snprintf(line, sizeof line, "setState(%d);", (int)(int32_t)args[0]);
+  else if (!args[0]) snprintf(line, sizeof line, "%s(null);", names[id - 1]);
+  else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s');", names[id - 1], string_of(args[0])); }
+  strcat(calls, line);
+  return 0;
+}
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of TileService"); supers++; return 0; }
+static uintptr_t new_global(uintptr_t e, uintptr_t ref) { globals++; return ref; }
+static void delete_global(uintptr_t e, uintptr_t ref) { require(globals > 0, "a global reference deleted twice"); globals--; }
+static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
+  char s[96];
+  require(n < 96, "a short string");
+  for (uintptr_t i = 0; i < n; i++) s[i] = (char)units[i];
+  s[n] = 0;
+  return text(s);
+}
+static int32_t utf_length(uintptr_t e, uintptr_t s) { return (int32_t)strlen(string_of(s)); }
+static const char *utf_chars(uintptr_t e, uintptr_t s, uintptr_t copy) { return string_of(s); }
+static void utf_release(uintptr_t e, uintptr_t s, const char *chars) {}
+static int32_t push(uintptr_t e, int32_t n) { frames++; return 0; }
+static uintptr_t pop(uintptr_t e, uintptr_t keep) { frames--; return 0; }
+static uintptr_t none(uintptr_t e) { return 0; }
+static void release(uintptr_t e, uintptr_t ref) {}
+
+// The loop of the app: it writes the kind and the argument of each event,
+// and then it replies.
+static void *loop(void *arg) {
+  int *fds = (int *)ctx;
+  struct message m;
+  while (read(fds[0], &m, sizeof m) == sizeof m) {
+    char line[64];
+    snprintf(line, sizeof line, "%d:%lx;", m.kind, (unsigned long)m.arg);
+    strcat(seen, line);
+    char one = 1;
+    if (write(fds[3], &one, 1) != 1) break;
+  }
+  return 0;
+}
+static void expect(const char *want, const char *what) {
+  require(!strcmp(seen, want), what);
+  seen[0] = 0;
+}
+static void called(const char *want, const char *what) {
+  require(!strcmp(calls, want), what);
+  calls[0] = 0;
+}
+int main(int argc, char **argv) {
+  void *lib = dlopen(argv[1], RTLD_NOW);
+  if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  void (*on_added)(uintptr_t, uintptr_t) = dlsym(lib, "on_added");
+  void (*on_removed)(uintptr_t, uintptr_t) = dlsym(lib, "on_removed");
+  void (*on_listening)(uintptr_t, uintptr_t) = dlsym(lib, "on_listening");
+  void (*on_stopped)(uintptr_t) = dlsym(lib, "on_stopped");
+  void (*on_click)(uintptr_t) = dlsym(lib, "on_click");
+  void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
+  int32_t (*show_named)(uintptr_t, uintptr_t) = dlsym(lib, "show_named");
+  int32_t (*show_plain)(uintptr_t, uintptr_t) = dlsym(lib, "show_plain");
+  void (*drop)(uintptr_t, uintptr_t) = dlsym(lib, "drop");
+  require(on_added && on_removed && on_listening && on_stopped && on_click && on_destroy && show_named && show_plain && drop, "the entries");
+  static uintptr_t table[240];
+  static uintptr_t env;
+  table[6] = (uintptr_t)find_class;
+  table[15] = (uintptr_t)none;
+  table[17] = (uintptr_t)none;
+  table[19] = (uintptr_t)push;
+  table[20] = (uintptr_t)pop;
+  table[21] = (uintptr_t)new_global;
+  table[22] = (uintptr_t)delete_global;
+  table[23] = (uintptr_t)release;
+  table[33] = (uintptr_t)member;
+  table[36] = (uintptr_t)object;
+  table[63] = (uintptr_t)vcall;
+  table[93] = (uintptr_t)nonvirtual;
+  table[113] = (uintptr_t)member;
+  table[116] = (uintptr_t)static_object;
+  table[163] = (uintptr_t)new_string;
+  table[168] = (uintptr_t)utf_length;
+  table[169] = (uintptr_t)utf_chars;
+  table[170] = (uintptr_t)utf_release;
+  env = (uintptr_t)table;
+  uintptr_t e = (uintptr_t)&env;
+  // The pipes, the JNIEnv and the hold of the Context.
+  int *fds = (int *)ctx, *held = (int *)ctx + 58;
+  ctx[4] = e;
+  require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
+  pthread_t thread;
+  require(pthread_create(&thread, 0, loop, 0) == 0, "the thread of the loop");
+  live = 1;
+  uintptr_t c = (uintptr_t)ctx;
+
+  on_added(e, SERVICE);
+  require(*held == 4, "onTileAdded holds the loop");
+  expect("54:0;", "onTileAdded sends Added");
+  *held = 0;
+  on_removed(e, SERVICE);
+  require(*held == 4, "onTileRemoved holds the loop");
+  expect("55:0;", "onTileRemoved sends Removed");
+
+  *held = 0;
+  on_listening(e, SERVICE);
+  require(*held == 4 && globals == 1 && frames == 0, "onStartListening holds the loop and one reference to the tile");
+  expect("56:800;", "onStartListening sends Listening with the tile");
+  on_click(e);
+  expect("58:0;", "onClick sends Clicked");
+
+  require(show_named(c, TILE) == 1 && globals == 1 && frames == 0, "show keeps the tile");
+  called("setState(2);setLabel('Palette');setSubtitle('Dark');updateTile();", "a tile that is on, with a label and a subtitle");
+  require(show_plain(c, TILE) == 1, "show a second time");
+  called("setState(1);setLabel(null);setSubtitle(null);updateTile();", "a tile that is off, with the label of the app and no subtitle");
+  old_device = 1;
+  require(show_named(c, TILE) == 1, "show below API level 29");
+  called("setState(2);setLabel('Palette');updateTile();", "no subtitle below API level 29");
+
+  on_stopped(e);
+  expect("57:0;", "onStopListening sends Stopped");
+  drop(c, TILE);
+  require(globals == 0, "release deletes the reference to the tile");
+
+  *held |= 1;
+  on_destroy(e, SERVICE);
+  require(*held == 1 && supers == 1 && globals == 0, "onDestroy lets go the bit of the tile only, and calls the onDestroy of TileService");
+
+  // A loop that does not take the event: the reference goes at once.
+  int kept = fds[1];
+  fds[1] = -1;
+  on_listening(e, SERVICE);
+  require(globals == 0 && frames == 0 && seen[0] == 0, "a Listening event that no loop takes leaves no reference");
+  fds[1] = kept;
+
+  // A service with no tile sends no event.
+  has_tile = 0;
+  on_listening(e, SERVICE);
+  require(globals == 0 && frames == 0 && seen[0] == 0, "a service with no tile sends no Listening");
+
+  // With no loop, a click and a stop do nothing.
+  live = 0;
+  on_click(e);
+  on_stopped(e);
+  require(globals == 0 && seen[0] == 0, "a click with no loop leaves nothing");
+  return 0;
+}
+`
+	androidJNIMockCheck(t, src, "on_added,on_removed,on_listening,on_stopped,on_click,on_destroy,show_named,show_plain,drop", check)
+}

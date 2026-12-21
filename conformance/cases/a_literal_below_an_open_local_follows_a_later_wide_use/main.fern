@@ -1,0 +1,80 @@
+// A number literal below a local whose enum type has an open argument follows
+// a later use of the payload that a match binds (#20927).
+function pick[T](xs: T[], y: T): T {
+  return xs[0];
+}
+
+function one[T](x: T, y: T): T {
+  return x;
+}
+
+function main(): void {
+  let a = pick([Ok(4)], Err("x"));
+  match (a) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let b = one(Ok(5), Err("x"));
+  match (b) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  match (pick([Ok(6)], Err("x"))) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let c = pick([Ok(7), Ok(8)], Ok(9));
+  if let Ok(v) = c {
+    print(v + 5000000000);
+  }
+  let d = [Ok(10)];
+  match (d[0]) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print("e");
+    }
+  }
+  let f = (Ok(11), 1);
+  match (f.0) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print("e");
+    }
+  }
+  let g = [Ok(12), Ok(13)];
+  for r in g {
+    match (r) {
+      Ok(v) => {
+        print(v + 5000000000);
+      },
+      Err(e) => {
+        print("e");
+      }
+    }
+  }
+  let h = one(Err("y"), Ok(14));
+  match (h) {
+    Ok(v) => {
+      print(v + 5000000000);
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+}
