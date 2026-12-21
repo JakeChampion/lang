@@ -2,16 +2,37 @@
 
 Each check drives one APK on a running device or emulator with adb. It
 reads the log lines of the app, counts colours on the screen, and keeps
-a list of failures. A check imports this module from tests/android.
+a list of failures. It finds the buttons of a screen with UI Automator,
+and it sets a live wallpaper with the wallpaper picker. A check imports
+this module from tests/android.
 """
 import re
 import struct
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 # The log lines that show a crash, a refused library, or a Fern abort.
 CRASH = re.compile(r"Fatal signal|SIGSYS|UnsatisfiedLinkError|FATAL EXCEPTION|ClassNotFoundException|VerifyError|fern: |Unable to load native library")
+
+# The errors of a class that ART cannot use, which CRASH does not all have.
+CLASS_ERRORS = re.compile(r"NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|IncompatibleClassChangeError")
+
+# The file of the device that gets each tree of UI Automator.
+TREE = "/sdcard/fern-ui.xml"
+
+# The buttons of the wallpaper picker that set a wallpaper, from the one
+# that a check taps first. A picker shows the button of the preview, and
+# then asks which screen gets the wallpaper.
+PICKER_BUTTONS = [
+    r"home( screen)? (and|&) lock screens?",
+    r"home screen",
+    r"set wallpaper",
+    r"apply",
+    r"set",
+    r"ok",
+]
 
 failures = []
 
@@ -59,9 +80,115 @@ def wait_for(pattern, timeout=30):
     return None
 
 
+def lines(pattern):
+    """Each match of `pattern` in logcat."""
+    return re.findall(pattern, logcat())
+
+
+def wait_more(pattern, before, timeout=30):
+    """True when logcat has more matches of `pattern` than `before` within
+    `timeout` seconds."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if len(lines(pattern)) > before:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def ended_after(log, first, second):
+    """True when `log` has a match of `second` after its last match of
+    `first`."""
+    at = [m.end() for m in re.finditer(first, log)]
+    return bool(at) and re.search(second, log[at[-1]:]) is not None
+
+
 def crashes(log):
     """The lines of `log` that show a crash."""
     return [line for line in log.splitlines() if CRASH.search(line)]
+
+
+def class_errors(package):
+    """The lines of the log of each tag that name `package` and an error of
+    a class that ART cannot use."""
+    everything = adb("logcat", "-d", "-v", "brief", check=False)
+    return [line for line in everything.splitlines() if package in line and CLASS_ERRORS.search(line)]
+
+
+def buttons(xml):
+    """The name and the middle of each node of a uiautomator dump that has
+    a text or a content description."""
+    try:
+        tree = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    out = []
+    for node in tree.iter("node"):
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if not bounds:
+            continue
+        x, y, right, bottom = map(int, bounds.groups())
+        if right <= x or bottom <= y:
+            continue
+        for name in (node.get("text"), node.get("content-desc")):
+            if name:
+                out.append((name.strip(), (x + right) // 2, (y + bottom) // 2))
+    return out
+
+
+def dump(out, step):
+    """The tree of UI Automator of the screen. OUT gets it as STEP.xml."""
+    # A dump that fails must not give the tree of the screen before it.
+    adb("shell", "rm", "-f", TREE, check=False)
+    adb("shell", "uiautomator", "dump", TREE, check=False)
+    xml = adb("shell", "cat", TREE, check=False)
+    with open(f"{out}/{step}.xml", "w") as f:
+        f.write(xml)
+    return xml
+
+
+def picker_button(found):
+    """The node of `found` that a check taps to set a wallpaper: the first
+    one whose name is a button of PICKER_BUTTONS, in the order of
+    PICKER_BUTTONS. None when there is none."""
+    for pattern in PICKER_BUTTONS:
+        for name, x, y in found:
+            if re.fullmatch(pattern, name, re.IGNORECASE):
+                return name, x, y
+    return None
+
+
+def wallpaper_is(service):
+    """The system has the service `service` as its wallpaper."""
+    state = adb("shell", "dumpsys", "wallpaper", check=False)
+    return re.search(r"[wW]allpaperComponent=ComponentInfo\{" + re.escape(service) + r"\}", state) is not None
+
+
+def open_wallpaper_preview(service):
+    """Opens the preview of the wallpaper picker for the live wallpaper
+    `service`."""
+    adb("shell", "am", "start", "-W", "-a", "android.service.wallpaper.CHANGE_LIVE_WALLPAPER",
+        "--ecn", "android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT", service, check=False)
+
+
+def confirm_wallpaper(out, service, name="picker"):
+    """Taps the buttons of the picker until the system has the wallpaper
+    `service`. False when it does not get it in 8 taps. The trees go to
+    OUT with the name `name`."""
+    for step in range(8):
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if wallpaper_is(service):
+                return True
+            time.sleep(0.5)
+        found = buttons(dump(out, f"{name}-{step}"))
+        target = picker_button(found)
+        if not target:
+            print("picker: no button among " + ", ".join(sorted({name for name, _, _ in found})), flush=True)
+            continue
+        print(f"picker: tap {target[0]!r} at {target[1]},{target[2]}", flush=True)
+        adb("shell", "input", "tap", str(target[1]), str(target[2]))
+    return wallpaper_is(service)
 
 
 def screen(out, name):
