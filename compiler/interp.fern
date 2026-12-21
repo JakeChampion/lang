@@ -4187,7 +4187,7 @@ function call_host_contract(heap: interpheap.Heap, name: string, args: Value[]):
   if (is_worker_contract(name)) {
     return worker_contract(heap, name, args);
   }
-  if (util.has_str(["proc_fork", "proc_exec", "proc_exec_as"], name)) {
+  if (util.has_str(["proc_fork", "proc_exec", "proc_exec_as", "proc_new_session"], name)) {
     return v_int(-38);
   }
   if (name == "chroot") {
@@ -4779,8 +4779,8 @@ function call_host_proc(name: string, args: Value[]): Value {
   if (name == "pipe") {
     return pipe_result_value(pipe());
   }
-  // The stage0 pin does not know reader_from_fd, so the interpreter cannot call it until the pin moves.
-  if (name == "reader_from_fd") {
+  // The stage0 pin knows neither builtin, so the interpreter cannot call them until the pin moves.
+  if (name == "reader_from_fd" || name == "pty_open") {
     return enosys_error("");
   }
   if (name == "process_alive") {
