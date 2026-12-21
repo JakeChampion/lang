@@ -182,6 +182,22 @@ def moving(out, name):
     return False
 
 
+def saver_on(timeout=20):
+    """Turns the battery saver of the system on, and tells if the system did
+    it. The system refuses the battery saver while it has power, and it reads
+    `cmd battery unplug` some time after that command returns. The check
+    thus gives the command of the battery saver again until the setting of
+    the system has it."""
+    adb("shell", "cmd", "battery", "unplug", check=False)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        adb("shell", "cmd", "power", "set-mode", "1", check=False)
+        if adb("shell", "settings", "get", "global", "low_power", check=False).strip() == "1":
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def frames_after(marker, timeout=25):
     """The frame count of the second line about the frames that the app
     wrote after the last log line that matches `marker`, or None. The first
@@ -238,9 +254,11 @@ def home_screen(out):
 
     # With the battery saver on, the app draws 20 frames in a second: a line
     # about 5 seconds of frames has 100 of them.
-    adb("shell", "cmd", "battery", "unplug", check=False)
-    adb("shell", "cmd", "power", "set-mode", "1", check=False)
-    if not wait_for(r"fluid: paper dark (?:true|false) saver true", 20):
+    saving = saver_on()
+    read = saving and wait_for(r"fluid: paper dark (?:true|false) saver true", 20)
+    if not saving:
+        fail("the system did not turn its battery saver on")
+    elif not read:
         fail("the app did not read the battery saver of the system")
     else:
         saved = frames_after(r"fluid: paper dark (?:true|false) saver true")
@@ -250,7 +268,7 @@ def home_screen(out):
             fail(f"the app drew {saved} frames in a line of 5 seconds with the battery saver on, not 100")
     adb("shell", "cmd", "power", "set-mode", "0", check=False)
     adb("shell", "cmd", "battery", "reset", check=False)
-    if not wait_for(r"fluid: paper dark (?:true|false) saver true[\s\S]*fluid: paper dark (?:true|false) saver false", 20):
+    if read and not wait_for(r"fluid: paper dark (?:true|false) saver true[\s\S]*fluid: paper dark (?:true|false) saver false", 20):
         fail("the app did not read that the battery saver is off again")
 
     # A window that covers the wallpaper stops its frames.
