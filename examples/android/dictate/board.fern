@@ -1,6 +1,7 @@
 // The keyboard as a state and the effects of each message. It does no
 // I/O: the app sends the effects to the editor and to the recognizer.
 import "std/string";
+import "./endpoint";
 import "./keys";
 import "./recognizer";
 import "./transcript";
@@ -11,20 +12,33 @@ import "./transcript";
 pub enum Phase { Typing, Asking, Listening, Stopping }
 
 // `notice` is a line for the person, such as the reason of a failure.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string }
+// `level` is the loudness of the microphone, from 0 to 10.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32 }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` and
-// `Hidden` tell that the keys show for an editor, or show no more.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Shown, Hidden }
+// `Hidden` tell that the keys show for an editor, or show no more. `Speech`
+// is an event of the end-of-speech detector, and `Level` is the loudness
+// of the microphone.
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Shown, Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
 pub enum Effect { Type(string), Erase, Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
+// The lines that the strip shows after a dictation that did not start, or
+// that ended with no text.
+pub const NO_SPEECH: string = "NO SPEECH";
+
+pub const NO_PERMISSION: string = "ALLOW THE MICROPHONE IN THE APP";
+
+pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
+
+pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
+
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "" };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0 };
 }
 
 // True while the microphone is, or can be, active.
@@ -32,6 +46,14 @@ pub function (m: Model) dictating(): boolean {
   return match (m.phase) {
     Typing => false,
     _ => true,
+  };
+}
+
+// True while the app must capture from the microphone.
+pub function (m: Model) listening(): boolean {
+  return match (m.phase) {
+    Listening => true,
+    _ => false,
   };
 }
 
@@ -120,9 +142,21 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
     },
     recognizer.Failed(why) => {
       let (_, es) = m.text.failed();
-      return (Model { ...start(), notice: why }, edits(es));
+      return (Model { ...start(), notice: why }, edits(es).append(Cancel));
     }
   }
+}
+
+// The detector found the end of the speech, or found no speech.
+function speech(m: Model, e: endpoint.Event): (Model, Effect[]) {
+  if (!m.listening()) {
+    return (m, []);
+  }
+  return match (e) {
+    endpoint.Started => (m, []),
+    endpoint.Ended => stopped(m),
+    endpoint.Silent => heard(m, recognizer.Failed(NO_SPEECH)),
+  };
 }
 
 // The keys show no more: a dictation ends, and the new editor gets no edit.
@@ -142,6 +176,8 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
       _ => (m, []),
     },
     Heard(h) => heard(m, h),
+    Speech(e) => speech(m, e),
+    Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
     Shown => (m, []),
     Hidden => hidden(m),
   };

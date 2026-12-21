@@ -32,13 +32,21 @@ func TestAndroidDictateKeys(t *testing.T) {
 	runAppSuite(t, dictateApp, "keys_test.fern")
 }
 
+// endpoint_test.fern checks the detector of the end of speech: a pause
+// between two phrases is not the end, and a click or steady noise is not
+// speech.
+func TestAndroidDictateEndpoint(t *testing.T) {
+	runAppSuite(t, dictateApp, "endpoint_test.fern")
+}
+
 // screen_test.fern checks the picture of the keys on a frame in memory.
 func TestAndroidDictateScreen(t *testing.T) {
 	runAppSuite(t, dictateApp, "screen_test.fern")
 }
 
 // fern -apk builds the keyboard from its fern.toml. The manifest declares
-// the input method, and the APK asks for no permission.
+// the input method. The microphone is the only permission of the app, so
+// the app cannot reach the network.
 func TestAndroidDictateApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "dictate.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -74,7 +82,10 @@ func TestAndroidDictateApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.permission.BIND_INPUT_METHOD")) {
 		t.Error("the manifest does not declare the input method")
 	}
-	if bytes.Contains(manifest, utf16le("uses-permission")) {
-		t.Error("the manifest asks for a permission")
+	if !bytes.Contains(manifest, utf16le("android.permission.RECORD_AUDIO")) {
+		t.Error("the manifest does not ask for the microphone")
+	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 2 {
+		t.Errorf("the manifest names %d permissions, want the microphone and the bind permission only", n)
 	}
 }

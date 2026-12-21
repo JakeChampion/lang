@@ -8,3 +8,4 @@ lib = "app.fern"
 package = "dev.fern.dictate"
 label = "Fern Dictate"
 min_sdk = 28
+permissions = ["RECORD_AUDIO"]

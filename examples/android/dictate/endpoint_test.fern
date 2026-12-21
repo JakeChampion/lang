@@ -1,0 +1,104 @@
+import "std/test";
+import "./endpoint";
+
+const RATE: i32 = 16000;
+
+// `ms` milliseconds of a square wave with the amplitude `amp`, with a
+// small change from sample to sample so that it is not one value.
+function tone(ms: i32, amp: i32): i32[] {
+  let out: i32[] = [];
+  for k in 0..RATE / 1000 * ms {
+    out = out.append(if (k / 40 % 2 == 0) { amp } else { -amp });
+  }
+  return out;
+}
+
+function name_of(e: endpoint.Event): string {
+  return match (e) {
+    endpoint.Started => "started",
+    endpoint.Ended => "ended",
+    endpoint.Silent => "silent",
+  };
+}
+
+// Feeds each part of `parts`, which has a time in ms and an amplitude, in
+// blocks of `block` samples. It gives each event with its time in ms.
+function run(parts: i32[][], block: i32, timed: boolean): string {
+  let e = endpoint.start(RATE);
+  let out = "";
+  let fed = 0;
+  for part in parts {
+    let samples = tone(part[0], part[1]);
+    let from = 0;
+    while (from < samples.len()) {
+      let to = (from + block).min(samples.len());
+      let (next, events) = e.feed(samples.slice(from, to));
+      e = next;
+      fed += to - from;
+      for ev in events {
+        out += name_of(ev) + (if (timed) { "@" + (fed * 1000 / RATE).to_string() } else { "" }) + " ";
+      }
+      from = to;
+    }
+  }
+  return out;
+}
+
+function test_speech_then_quiet(): test.TestOutcome {
+  return test.assert_eq(run([[500, 20], [1000, 3000], [3000, 20]], 320, true), "started@560 ended@3300 ");
+}
+
+function test_pause_is_not_the_end(): test.TestOutcome {
+  return test.assert_eq(run([[200, 20], [600, 3000], [1500, 20], [600, 3000], [2500, 20]], 320, true), "started@260 ended@4700 ");
+}
+
+function test_no_speech(): test.TestOutcome {
+  return test.assert_eq(run([[9000, 20]], 320, true), "silent@8000 ");
+}
+
+function test_click_is_not_speech(): test.TestOutcome {
+  return test.assert_eq(run([[1000, 20], [40, 9000], [8000, 20]], 320, true), "silent@8000 ");
+}
+
+// Steady noise raises the floor, and speech must then be louder than it.
+function test_noise_is_not_speech(): test.TestOutcome {
+  return test.assert_eq(run([[9000, 400]], 320, true), "silent@8000 ");
+}
+
+function test_speech_over_noise(): test.TestOutcome {
+  return test.assert_eq(run([[3000, 400], [800, 6000], [2500, 400]], 320, true), "started@3060 ended@5600 ");
+}
+
+function test_loud_sound_that_stays(): test.TestOutcome {
+  let out = run([[500, 20], [30000, 3000]], 320, false);
+  return test.assert_eq(out, "started ended ");
+}
+
+// The size of the blocks from the microphone does not change the result.
+function test_block_size(): test.TestOutcome {
+  let parts = [[500, 20], [1000, 3000], [3000, 20]];
+  return test.assert_eq(run(parts, 77, false) + "| " + run(parts, 4801, false), "started ended | started ended ");
+}
+
+function test_level_and_done(): test.TestOutcome {
+  let e = endpoint.start(RATE);
+  let (quiet, _) = e.feed(tone(300, 20));
+  let (loud, _) = quiet.feed(tone(200, 12000));
+  let (done, _) = loud.feed(tone(2000, 20));
+  let (after, events) = done.feed(tone(1000, 12000));
+  return test.assert_eq(quiet.level.to_string() + " " + (loud.level > 5).to_string() + " " + done.done.to_string() + " " + events.len().to_string() + " " + after.rest.len().to_string(), "0 true true 0 0");
+}
+
+function main(): i32 {
+  let r = test.new("dictate endpoint");
+  r = r.it("speech starts, and ends after the pause time", test_speech_then_quiet);
+  r = r.it("a pause between two phrases is not the end", test_pause_is_not_the_end);
+  r = r.it("no speech ends the dictation after the wait time", test_no_speech);
+  r = r.it("a click is not speech", test_click_is_not_speech);
+  r = r.it("steady noise is not speech", test_noise_is_not_speech);
+  r = r.it("speech over noise starts and ends", test_speech_over_noise);
+  r = r.it("a loud sound that does not stop becomes the noise floor", test_loud_sound_that_stays);
+  r = r.it("the block size does not change the result", test_block_size);
+  r = r.it("the level follows the loudness, and the detector stops", test_level_and_done);
+  return r.finish();
+}

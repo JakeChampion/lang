@@ -68,9 +68,26 @@ function test_dictation_keys(): test.TestOutcome {
   return test.assert_eq(score(out), "3 of 3");
 }
 
+// The meter has one red dot for each step of the level.
+function test_meter(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (asking, _) = board.update(board.start(), board.Pressed(keys.Mic));
+  let (m, _) = board.update(asking, board.Before(""));
+  let strip = keys.strip(1080, 660);
+  let right = screen.meter_rect(strip);
+  let reds: i32[] = [];
+  for level in [0, 3, 10] {
+    let (at, _) = board.update(m, board.Level(level));
+    screen.paint(f, at);
+    reds = reds.append(count(f, right, look.red()));
+  }
+  return test.assert_true(reds[0] == 0 && reds[1] > 0 && reds[2] > reds[1] * 3);
+}
+
 // The font has each character of the words that the app draws.
 function test_words(): test.TestOutcome {
-  let words = screen.page_lines().append("STARTING").append("LISTENING").append("FINISHING");
+  let words = screen.page_lines(true).concat(screen.page_lines(false)).append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append("STARTING").append("LISTENING").append("FINISHING");
   for b in keys.typing(1080, 660) {
     words = words.append(b.label);
   }
@@ -82,17 +99,23 @@ function test_words(): test.TestOutcome {
       return test.fail("the font does not draw \"" + w + "\"");
     }
   }
-  let f = draw.offscreen(720, 1280);
+  let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
-  screen.page(f);
-  let all = look.Rect { x: 0, y: 0, w: 720, h: 1280 };
-  return test.assert_true(count(f, all, look.bg()) < 720 * 1280);
+  let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
+  screen.page(f, true);
+  let granted = count(f, all, look.red());
+  screen.page(f, false);
+  if (granted != 0 || count(f, all, look.red()) == 0) {
+    return test.fail("the page shows a missing permission in red, and only then");
+  }
+  return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
 }
 
 function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
+  r = r.it("the meter shows the level in red", test_meter);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }

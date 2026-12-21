@@ -1,5 +1,6 @@
 import "std/test";
 import "./board";
+import "./endpoint";
 import "./keys";
 import "./recognizer";
 import "./transcript";
@@ -74,7 +75,7 @@ function test_cancel(): test.TestOutcome {
 function test_failure(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("half")), board.Heard(recognizer.Failed("NO MICROPHONE"))]);
   let (after, _) = run(m, [board.Pressed(keys.Letter("a"))]);
-  return test.assert_eq(out + " " + m.status() + " [" + after.status() + "]", "compose(Half) keep NO MICROPHONE []");
+  return test.assert_eq(out + " " + m.status() + " [" + after.status() + "]", "compose(Half) keep cancel NO MICROPHONE []");
 }
 
 function test_hidden(): test.TestOutcome {
@@ -89,6 +90,25 @@ function test_keys_follow_the_phase(): test.TestOutcome {
   return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "33 2");
 }
 
+// The end of the speech stops the recognizer as the STOP key does. No
+// speech ends the dictation with a line for the person.
+function test_end_of_speech(): test.TestOutcome {
+  let (ended, a) = run(listening(""), [board.Speech(endpoint.Started), board.Heard(recognizer.Partial("one")), board.Speech(endpoint.Ended)]);
+  let (silent, b) = run(listening(""), [board.Speech(endpoint.Silent)]);
+  let (typing, c) = run(board.start(), [board.Speech(endpoint.Ended), board.Speech(endpoint.Silent)]);
+  let got = a + " " + ended.status() + " | " + b + " " + silent.status() + " | " + c + typing.status();
+  return test.assert_eq(got, "compose(One) stop FINISHING | cancel NO SPEECH | ");
+}
+
+// The level shows only while the microphone is open.
+function test_level(): test.TestOutcome {
+  let (on, _) = run(listening(""), [board.Level(7)]);
+  let (stopping, _) = run(on, [board.Pressed(keys.Stop), board.Level(5)]);
+  let (off, _) = run(board.start(), [board.Level(7)]);
+  let got = [on.level.to_string(), stopping.level.to_string(), off.level.to_string(), on.listening().to_string(), stopping.listening().to_string()];
+  return test.assert_eq(got.join(" "), "7 0 0 true false");
+}
+
 function main(): i32 {
   let r = test.new("dictate board");
   r = r.it("the keys type text, and shift is for one letter", test_typing);
@@ -98,5 +118,7 @@ function main(): i32 {
   r = r.it("a failure keeps the text and shows its reason", test_failure);
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
+  r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
+  r = r.it("the level shows only while the microphone is open", test_level);
   return r.finish();
 }

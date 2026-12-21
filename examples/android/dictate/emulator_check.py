@@ -7,8 +7,11 @@ It installs the keyboard and the to-do app, which has a text field. It
 starts the activity of the keyboard and requires its page. Then it selects
 the keyboard as the input method and taps the text field of the to-do
 app. It finds the keys by the red label of the microphone key. It taps the
-keys H, I and space, and then the microphone key. The stub recognizer
-gives its words, and the check requires the red dot of a dictation. The
+keys H, I and space, and then the microphone key. The app has no
+permission for the microphone then, so the check requires that no
+dictation starts. It grants the permission and taps the microphone key
+again. The stub recognizer gives its words while the microphone of the
+emulator is open, and the check requires the red dot of a dictation. The
 enter key adds the item, the back key closes the to-do app, and the check
 requires the line of that app in logcat with the text. It fails on a crash
 in logcat. At the end it gives the device its first input method again.
@@ -104,6 +107,16 @@ def type_and_dictate(out):
     tap(*key_at(width, view_top, view_h, 0, 15))  # I
     tap(*key_at(width, view_top, view_h, 3, 10))  # space
     screen(out, "typed")
+
+    # With no permission the keys for text stay, with a line in the strip.
+    tap(mx, my)
+    time.sleep(2)
+    width, height, pixels = screen(out, "refused")
+    _, _, dot = middle(pixels, width, (RED,), dot_box)
+    _, _, n = middle(pixels, width, (RED,), keys_box)
+    if dot != 0 or n < MIN_PIXELS:
+        fail("a dictation started with no permission for the microphone")
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("shell", "input", "tap", str(mx), str(my))
 
     # A dictation shows a red dot at the left of the strip.
