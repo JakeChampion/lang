@@ -1,0 +1,102 @@
+// Draws with one context of std/android/gl on two surfaces that live
+// together. It is a shared object: check() gives one digit for each check
+// that passes. internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the
+// host. An image in GPU memory stands for each window, because the host has
+// no windows.
+import "std/android/draw";
+import "std/android/gl";
+
+// The two pixels differ by at most 2 in each channel.
+function near(a: i32, b: i32): boolean {
+  for shift in [0, 8, 16, 24] {
+    if (((a >> shift & 255) - (b >> shift & 255)).abs() > 2) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// draw.rgb(0, 0, 255).
+const BLUE: i32 = -65536;
+
+// The frame of `c` after a clear to `bg`, the texture `t` at 4 and 2, and
+// the layer with `t` at its top left corner, drawn 5 rows down at half
+// alpha.
+function frame(c: gl.Canvas, t: gl.Texture, bg: i32): boolean {
+  if (c.make_current() != gl.OnSurface) {
+    return false;
+  }
+  c.clear(bg);
+  c.draw(t, 4, 2, 1.0, 0, c.height);
+  c.begin_layer();
+  c.draw(t, 0, 0, 1.0, 0, c.height);
+  c.end_layer();
+  c.draw_layer(0, 5, 0.5);
+  return true;
+}
+
+// The canvas shows what `frame` drew on a surface of `width` by `height`.
+function shows(c: gl.Canvas, bg: i32, width: i32, height: i32): boolean {
+  if (c.make_current() != gl.OnSurface) {
+    return false;
+  }
+  let f = c.read();
+  let half = draw.over(draw.rgba(0, 0, 255, 128), bg);
+  let ok = f.width == width && f.height == height && near(f.pixel(0, 0), bg) && near(f.pixel(4, 2), BLUE) && near(f.pixel(5, 3), BLUE) && near(f.pixel(6, 2), bg) && near(f.pixel(0, 5), half) && near(f.pixel(1, 6), half) && near(f.pixel(2, 5), bg) && near(f.pixel(width - 1, height - 1), bg);
+  draw.release(f);
+  return ok;
+}
+
+// Each check is a digit of the result:
+// 1. Two canvases of one context are on two surfaces of different sizes,
+//    and the first canvas stays on its surface.
+// 2. Each surface shows its own frame with the one texture, after frames
+//    that go to the two surfaces in turn.
+// 3. A canvas with no surface takes no draws.
+// 4. The first surface is destroyed, and the second surface draws the
+//    texture as before.
+// 5. The canvas that left its surface goes on a new surface while the
+//    second surface lives, and the two surfaces draw.
+pub function check(): i32 {
+  let Some(a) = gl.open_offscreen(16, 8) else {
+    return 0;
+  };
+  let src = draw.offscreen(2, 2);
+  src.fill(0, 0, 2, 2, BLUE);
+  let t = gl.texture(src);
+  draw.release(src);
+  let red = draw.rgb(200, 0, 0);
+  let green = draw.rgb(0, 200, 0);
+  let spare = a.beside();
+  let b = spare.attach_offscreen(40, 24);
+  let n = 0;
+  if (a.attached() && b.attached() && !spare.attached() && a.surface != b.surface && a.width == 16 && b.width == 40) {
+    n += 1;
+  }
+  let drew = true;
+  for i in 0..3 {
+    drew = drew && frame(a, t, red) && frame(b, t, green);
+  }
+  if (drew && shows(a, red, 16, 8) && shows(b, green, 40, 24)) {
+    n += 10;
+  }
+  if (spare.make_current() == gl.NoSurface && spare.present() == gl.NoWindow) {
+    n += 100;
+  }
+  let off = a.detach();
+  if (!off.attached() && off.make_current() == gl.NoSurface && frame(b, t, red) && shows(b, red, 40, 24)) {
+    n += 1000;
+  }
+  let again = off.attach_offscreen(8, 32);
+  if (again.attached() && frame(again, t, green) && frame(b, t, green) && shows(again, green, 8, 32) && shows(b, green, 40, 24)) {
+    n += 10000;
+  }
+  gl.free(t);
+  let rest = again.detach();
+  gl.close(b);
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}

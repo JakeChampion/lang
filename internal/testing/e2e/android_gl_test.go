@@ -28,7 +28,14 @@ int main(int c, char** v) {
 // must return want.
 func runGLCheck(t *testing.T, src, want string) {
 	t.Helper()
-	libs := e2eharness.HostGL(t)
+	loadCheck(t, src, want, e2eharness.HostGLEnv(e2eharness.HostGL(t)))
+}
+
+// loadCheck builds src as a shared object for the host and calls its
+// check() in the environment env, from the root of the repository. check()
+// must return want.
+func loadCheck(t *testing.T, src, want string, env []string) {
+	t.Helper()
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
 		t.Skip("no self-host target runs natively on this host")
@@ -54,7 +61,7 @@ func runGLCheck(t *testing.T, src, want string) {
 	}
 	run := exec.Command(bin, so, want)
 	run.Dir = e2eharness.RepoPath()
-	run.Env = e2eharness.HostGLEnv(libs)
+	run.Env = env
 	out, err := run.CombinedOutput()
 	if code := run.ProcessState.ExitCode(); code != 42 {
 		t.Fatalf("check() of %s: exit %d (%v), want %s; each digit is one check:\n%s", src, code, err, want, strings.TrimSpace(string(out)))
@@ -69,6 +76,54 @@ func runGLCheck(t *testing.T, src, want string) {
 // canvas draws again after OpenGL ES calls of the app and resume.
 func TestAndroidGLCanvas(t *testing.T) {
 	runGLCheck(t, "tests/android/gl/check.fern", "1111111111")
+}
+
+// Two canvases of one context draw on two surfaces of different sizes in
+// turn, each with its own layer and the one texture. One surface is
+// destroyed while the other draws, and its canvas goes on a new surface.
+func TestAndroidGLSurfaces(t *testing.T) {
+	runGLCheck(t, "tests/android/gl/surfaces.fern", "11111")
+}
+
+// Two canvases of one context are on two windows. Each window keeps its
+// one EGL surface through the frames that go to the two windows in turn.
+// One window is destroyed while the other draws, and its layer is freed.
+// When the device loses the context, the canvases tell it, release each
+// surface and the context, and a new context draws on the two windows. A
+// mock of EGL, OpenGL ES and the window functions records each call.
+func TestAndroidGLWindows(t *testing.T) {
+	const src = "tests/android/gl/windows.fern"
+	cc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc is not on PATH")
+	}
+	dir := t.TempDir()
+	text, err := os.ReadFile(e2eharness.RepoPath(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mocks := map[string]string{
+		"libEGL.so":     eglMock,
+		"libGLESv2.so":  glesMock,
+		"libandroid.so": e2eharness.LibandroidStub(t, windowMock, string(text)),
+	}
+	for lib, source := range mocks {
+		c := filepath.Join(dir, lib+".c")
+		if err := os.WriteFile(c, []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, lib), c).CombinedOutput(); err != nil {
+			t.Fatalf("build the mock %s: %v\n%s", lib, err, out)
+		}
+	}
+	libc, err := exec.Command(cc, "-print-file-name=libc.so.6").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(strings.TrimSpace(string(libc)), filepath.Join(dir, "libc.so")); err != nil {
+		t.Fatal(err)
+	}
+	loadCheck(t, src, "111111", append(os.Environ(), "LD_LIBRARY_PATH="+dir))
 }
 
 // A canvas gives the number of its next frame and the times of a frame:
