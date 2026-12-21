@@ -16,7 +16,7 @@ func Format(prog *ast.Program) string {
 	for _, ln := range prog.BlankLines {
 		blanks[ln] = true
 	}
-	f := &formatter{comments: prog.Comments, blanks: blanks}
+	f := &formatter{comments: prog.Comments, blanks: blanks, closes: prog.BraceCloses}
 	implMethods := map[*ast.FuncDecl]bool{}
 	for _, id := range prog.Impls {
 		for _, m := range id.Methods {
@@ -134,6 +134,8 @@ type formatter struct {
 	depth    int
 	// The line of the brace that closes the block in progress, or 0.
 	closeLine int
+	// The line of the brace that closes the brace at each position.
+	closes map[ast.Position]int
 }
 
 func (f *formatter) blankBefore(line int) bool {
@@ -1150,17 +1152,17 @@ func isSingleLineStmt(s ast.Stmt) bool {
 	return false
 }
 
-// formatBranch writes an if branch whose brace opens on line open.
-func (f *formatter) formatBranch(e ast.Expr, open int) {
+// formatBranch writes an if branch whose brace is at open.
+func (f *formatter) formatBranch(e ast.Expr, open ast.Position) {
 	// An unsafe block is the value of the branch, not the braces of it.
 	if be, ok := asBlock(e); ok && !be.Unsafe {
-		f.formatValueBody(be.P.Line, be.Stmts, be.Tail)
+		f.formatValueBody(be.P, be.Stmts, be.Tail)
 		return
 	}
 	f.formatValueBody(open, nil, e)
 }
 
-func (f *formatter) formatElseBranch(e ast.Expr, chained bool, open int) {
+func (f *formatter) formatElseBranch(e ast.Expr, chained bool, open ast.Position) {
 	f.b.WriteString(" else ")
 	if chained {
 		f.formatExpr(e, 0)
@@ -1170,34 +1172,44 @@ func (f *formatter) formatElseBranch(e ast.Expr, chained bool, open int) {
 }
 
 // formatArmBody writes the body of a value arm. A body that is only its value
-// has no braces, unless a comment is between the braces at line open.
-func (f *formatter) formatArmBody(e ast.Expr, open int) {
+// has no braces, unless a comment is between the braces at open.
+func (f *formatter) formatArmBody(e ast.Expr, open ast.Position) {
 	if be, ok := asBlock(e); ok && !be.Unsafe {
-		f.formatValueBody(be.P.Line, be.Stmts, be.Tail)
+		f.formatValueBody(be.P, be.Stmts, be.Tail)
 		return
 	}
-	if open > 0 && f.innerCommentPending(open, firstLine(e)) {
+	if open.Line > 0 && (f.innerCommentPending(open.Line, firstLine(e)) || f.commentBeforeClose(open)) {
 		f.formatValueBody(open, nil, e)
 		return
 	}
 	f.formatExpr(e, precLowest)
 }
 
+// commentBeforeClose reports a comment between the brace at open and the
+// brace that closes it.
+func (f *formatter) commentBeforeClose(open ast.Position) bool {
+	end := f.closes[open]
+	return end > open.Line && f.innerCommentPending(open.Line, end-1)
+}
+
 // formatValueBody writes a value block as it was written: on one line, or
-// with one statement on each line when its items start after the line open.
-func (f *formatter) formatValueBody(open int, stmts []ast.Stmt, tail ast.Expr) {
+// with one statement on each line when its items start after the brace at
+// open, or when a comment is between its braces.
+func (f *formatter) formatValueBody(open ast.Position, stmts []ast.Stmt, tail ast.Expr) {
 	last := 0
 	if tail != nil {
 		last = firstLine(tail)
 	} else if len(stmts) > 0 {
 		last = stmts[len(stmts)-1].Pos().Line
 	}
-	f.formatBody(stmts, tail, f.spansLines(stmts) || f.keepListLines(open, last) || isLetElseValue(tail))
+	lines := f.spansLines(stmts) || f.keepListLines(open.Line, last) || isLetElseValue(tail) || f.commentBeforeClose(open)
+	f.formatBody(stmts, tail, lines, f.closes[open])
 }
 
-func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool) {
+// formatBody writes a value block whose closing brace is on line end, or 0.
+func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool, end int) {
 	if lines {
-		f.formatBodyLines(stmts, tail)
+		f.formatBodyLines(stmts, tail, end)
 		return
 	}
 	f.b.WriteString("{ ")
@@ -1212,12 +1224,16 @@ func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool) {
 	f.b.WriteByte('}')
 }
 
-func (f *formatter) formatBodyLines(stmts []ast.Stmt, tail ast.Expr) {
+func (f *formatter) formatBodyLines(stmts []ast.Stmt, tail ast.Expr, end int) {
 	depth := f.depth
 	f.b.WriteString("{\n")
 	f.formatBodyContent(stmts, tail, depth+1, 0)
 	f.depth = depth
 	f.b.WriteByte('\n')
+	// The comments after the last item, before the closing brace.
+	if end > 0 {
+		f.drainLeading(end, depth+1)
+	}
 	f.indent(depth)
 	f.b.WriteByte('}')
 }
@@ -1265,9 +1281,9 @@ func (f *formatter) formatLetElseValue(m *ast.MatchExpr, depth int) {
 	f.b.WriteString(" else ")
 	els := m.Arms[len(m.Arms)-1].Body
 	if be, ok := asBlock(els); ok {
-		f.formatBody(be.Stmts, be.Tail, true)
+		f.formatBody(be.Stmts, be.Tail, true, f.closes[be.P])
 	} else {
-		f.formatBody(nil, els, true)
+		f.formatBody(nil, els, true, 0)
 	}
 	f.b.WriteByte(';')
 	rest := m.Arms[0].Body
@@ -1488,7 +1504,7 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 			f.b.WriteString("defer ")
 		}
 		if be, ok := asBlock(x.Expr); ok && !be.Unsafe {
-			f.formatBody(be.Stmts, be.Tail, f.spansLines(be.Stmts))
+			f.formatBody(be.Stmts, be.Tail, f.spansLines(be.Stmts), 0)
 		} else {
 			f.formatExpr(x.Expr, precLowest)
 			f.b.WriteByte(';')
@@ -2187,8 +2203,8 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		f.b.WriteString("if (")
 		f.formatExpr(x.Cond, 0)
 		f.b.WriteString(") ")
-		f.formatBranch(x.Then, x.ThenOpen.Line)
-		f.formatElseBranch(x.Else, x.ElseChained, x.ElseOpen.Line)
+		f.formatBranch(x.Then, x.ThenOpen)
+		f.formatElseBranch(x.Else, x.ElseChained, x.ElseOpen)
 		if needsParens {
 			f.b.WriteByte(')')
 		}
@@ -2207,8 +2223,8 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			f.b.WriteString(" = ")
 			f.formatHeaderExpr(x.Tag)
 			f.b.WriteByte(' ')
-			f.formatBranch(x.Arms[0].Body, x.ThenOpen.Line)
-			f.formatElseBranch(x.Arms[len(x.Arms)-1].Body, x.ElseChained, x.ElseOpen.Line)
+			f.formatBranch(x.Arms[0].Body, x.ThenOpen)
+			f.formatElseBranch(x.Arms[len(x.Arms)-1].Body, x.ElseChained, x.ElseOpen)
 			break
 		}
 		f.formatMatchExpr(x)
@@ -2330,10 +2346,12 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			f.b.WriteByte(')')
 		}
 	case *ast.BlockExpr:
+		open := x.P
 		if x.Unsafe {
 			f.b.WriteString("unsafe ")
+			open = x.Brace
 		}
-		f.formatValueBody(x.P.Line, x.Stmts, x.Tail)
+		f.formatValueBody(open, x.Stmts, x.Tail)
 	}
 }
 
@@ -2419,7 +2437,7 @@ func (f *formatter) formatExprArmGroup(arms []*ast.MatchExprArm, i int) {
 		f.formatExpr(arm.Guard, precLowest)
 	}
 	f.b.WriteString(" => ")
-	f.formatArmBody(arm.Body, arm.BodyOpen.Line)
+	f.formatArmBody(arm.Body, arm.BodyOpen)
 }
 
 func writtenName(name string) string {

@@ -230,6 +230,54 @@ function main(): i32 {
   return f(1) + g(A);
 }
 `},
+	{"comment-after-the-value-of-a-block", `function f(n: i32): i32 {
+  return if (n > 0) {
+    n + 1
+    // After the value of a then branch.
+  } else {
+    0
+    // After the value of an else branch.
+  };
+}
+
+function g(n: i32): i32 {
+  return match (n) {
+    1 => {
+      let m = n;
+      m + 1
+      // After the value, with a statement before it.
+    },
+    2 => {
+      n + 2
+      // After the value of an arm.
+    },
+    3 => {
+      n + 3
+
+      // After a blank line.
+      // Two lines.
+    },
+    _ => 0,
+  };
+}
+
+function h(n: i32): i32 {
+  let v = if (n > 1) {
+    // Before.
+    1
+    // After.
+  } else { 2 };
+  let w = unsafe {
+    n + v
+    // After the value of an unsafe block.
+  };
+  return w;
+}
+
+function main(): i32 {
+  return f(1) + g(1) + h(1);
+}
+`},
 	{"trait-and-impl-member-comments", `trait Shape {
     // The area, in whatever unit the shape was measured in.
     function (self: Self) area(): i32;

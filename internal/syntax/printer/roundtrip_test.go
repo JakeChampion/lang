@@ -138,6 +138,7 @@ func zeroPositions(prog *ast.Program) {
 	prog.TypeRefs = nil
 	prog.Comments = nil
 	prog.BlankLines = nil
+	prog.BraceCloses = nil
 }
 
 func zeroBlock(b *ast.Block) {
