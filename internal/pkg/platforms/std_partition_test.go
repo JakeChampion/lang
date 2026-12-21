@@ -31,6 +31,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/audio/capabilities":          "cabi",
 	"std/android/audio/codec":                 "cabi",
 	"std/android/audio/playback":              "atomics,cabi",
+	"std/android/ble":                         "atomics,cabi,now",
+	"std/android/ble/bindings":                "cabi",
 	"std/android/bindings":                    "cabi",
 	"std/android/browse":                      "atomics,cabi,log,now",
 	"std/android/browse/bindings":             "cabi",

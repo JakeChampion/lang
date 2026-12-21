@@ -45,7 +45,7 @@ function the_events(): test.TestOutcome {
 }
 
 function other_events(): test.TestOutcome {
-  for e in [android.Posted(62, 1 as usize), android.Posted(72, 1 as usize), android.Posted(65, 0 as usize), android.Posted(69, 0 as usize), android.Resume] {
+  for e in [android.Posted(72, 1 as usize), android.Posted(82, 1 as usize), android.Posted(75, 0 as usize), android.Posted(79, 0 as usize), android.Resume] {
     if (name_of(e) != "none") {
       return test.fail("an event of another kind is an event of the input method");
     }

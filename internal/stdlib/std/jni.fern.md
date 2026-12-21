@@ -568,6 +568,15 @@ pub function set_byte_array_region(env: usize, array: usize, start: i32, values:
   }
 }
 
+// The `n` bytes of `array` from the index `start`.
+pub function byte_array_region(env: usize, array: usize, start: i32, n: i32): u8[] {
+  let out = __alloc_u8(n);
+  unsafe {
+    let done: usize = call4(env, 200, array, start as usize, n as usize, __bytes_data(out));
+  }
+  return out;
+}
+
 // A new int[] of `n` zeros.
 pub function new_int_array(env: usize, n: i32): usize {
   return call1(env, 179, n as usize);
