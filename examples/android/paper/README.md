@@ -14,7 +14,7 @@ text over an illustrated wallpaper. The app is in Fern only. It is a NativeActiv
 | Type | Filters the list. When one app matches, it opens. |
 | Enter | Opens the first match, or searches the web when no app matches. |
 | Swipe down | Opens the notification shade. |
-| Long-press the wallpaper | Opens the settings: the home apps, the music app, the notification filter, °F or °C, and the hidden apps. |
+| Long-press the wallpaper | Opens the settings: the home apps, the music app, the notification filter, °F or °C, the hidden apps, and the background. |
 | Long-press an app | Add to home, move, rename, hide, block for a while, pause before opening, app info, uninstall. |
 | Tap the time or the date | Opens the clock app or the calendar. |
 | Tap the weather | Asks for the location, or gets the weather again. |
@@ -42,6 +42,20 @@ Paper also does these things:
 - The home key goes back to the home screen, with Android's home-screen
   transitions.
 
+## The background
+
+**Background** in the settings selects the picture of Paper or the
+wallpaper of the system. The picture of Paper is the default.
+
+With **Background: system wallpaper**, the home screen shows the wallpaper
+that you set in Android. It can be a still picture or a live wallpaper. A
+shade of 60% black keeps the text readable. A live wallpaper gets your
+touches on the home screen.
+
+The settings then have a **Choose a wallpaper** row, which opens the
+wallpaper picker of Android. The app list and the other screens keep the
+near-black background.
+
 ## Where the code is
 
 | file | what it does |
@@ -67,7 +81,7 @@ adb install -r paper.apk
 
 Then open Settings > Apps > Default apps > Home app, and select Paper.
 
-The `[android]` table of `fern.toml` gives the settings of the APK. `home = true` makes the activity a home screen. `assets` puts the wallpaper and the fonts in the APK, where `android.asset` reads them.
+The `[android]` table of `fern.toml` gives the settings of the APK. `home = true` makes the activity a home screen, with the wallpaper of the system behind its window. `translucent` of `std/android` lets that wallpaper show through the window while the settings ask for it. `assets` puts the wallpaper and the fonts in the APK, where `android.asset` reads them.
 
 ## Tests
 
@@ -81,8 +95,10 @@ The `[android]` table of `fern.toml` gives the settings of the APK. `home = true
   manifest and the exports of each library.
 
 The Android CI lane runs `emulator_check.py`. It makes Paper the home app
-and opens the app list. Then it searches for Paper and opens it, and it
-requires no crash in logcat.
+and opens the app list. Then it searches for Paper and opens it. It sets the
+background to the wallpaper of the system. Then it requires a window with an
+alpha and no picture of Paper on the home screen. It requires no crash in
+logcat.
 
 The wallpaper art is by @codex_401. Roboto is under the SIL Open Font
 License, in `testfonts/OFL.txt`.

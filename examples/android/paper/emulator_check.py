@@ -15,7 +15,9 @@ finds Paper and opens it, Back that hides the keyboard, then Back that goes
 home, a frame section in the system trace while the list slides, the
 notification filter that takes a new notification out of the shade and
 shows it as held, a tap that sends an app-provided PendingIntent and brings
-the posting activity to the front, and no crash in
+the posting activity to the front, the background setting that gives the
+window a pixel format with an alpha and takes the picture of Paper off the
+home screen, and back again, and no crash in
 logcat. OUT_DIR gets the frames, logcat and the trace.
 """
 
@@ -370,6 +372,102 @@ def check_filter(out, width, height):
         fail("the filter did not hold the notifications of the shade when its listener connected")
 
 
+# The names that `dumpsys window` gives a pixel format with an alpha.
+TRANSLUCENT = ("RGBA_8888", "TRANSLUCENT", "1")
+
+
+def window_format(dump):
+    """The pixel format of the window of Paper in `dumpsys window windows`,
+    or None when the dump has no such window or its attributes name no
+    format."""
+    head = re.search(r"Window\{[^}]*\b" + re.escape(PACKAGE) + r"/[^}]*\}:", dump)
+    if not head:
+        return None
+    # The attributes have braces in them and can take more than one line.
+    # They end where the next window or the next field of the window starts.
+    block = re.split(r"\n\s*Window #", dump[head.end():])[0]
+    attrs = re.search(r"mAttrs=(.*(?:\n(?!\s*(?:m[A-Z]\w*=|Requested ))[^\n]*)*)", block)
+    fmt = re.search(r"\bfmt=(\w+)", attrs.group(1)) if attrs else None
+    return fmt.group(1) if fmt else None
+
+
+def set_background(out, width, height, system):
+    """Sets the background in the settings of Paper to the wallpaper of the
+    system, or to the picture of Paper. True when the settings file has
+    the new value."""
+    place = free_point(ui_dump(out, "ui-home-background"), width, height)
+    if not place:
+        fail("the home screen has no place for a long press")
+        return False
+    x, y = str(place[0]), str(place[1])
+    adb("shell", "input", "swipe", x, y, x, y, "900")
+    row = wait_for_node(out, "ui-background", "Background: (?:Paper|system wallpaper)", 10.0)
+    if not row:
+        fail("the settings have no background row")
+        return False
+    if row[2].endswith("system wallpaper") == system:
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    else:
+        tap(row)
+    time.sleep(1.5)
+    return ("system_wallpaper\t1" in shell("cat", FILES + "settings")) == system
+
+
+def background_evidence(out, name):
+    """What the window manager says about the window of Paper and the
+    wallpaper behind it."""
+    windows = shell("dumpsys", "window", "windows")
+    keep(out, name, {
+        "format": str(window_format(windows)),
+        "wallpaper-target": " | ".join(re.findall(r"mWallpaperTarget=[^\n]*", windows)),
+        "settings-file": shell("cat", FILES + "settings"),
+    })
+    Path(out, name + "-windows.txt").write_text(windows)
+
+
+def check_wallpaper(out, width, height):
+    """With the background set to the wallpaper of the system, the window
+    has a pixel format with an alpha, the home screen has none of the
+    paper colour, and the settings have a row for the wallpaper picker.
+    The background set to Paper gives an opaque window with the picture
+    of Paper again."""
+    if not set_background(out, width, height, True):
+        background_evidence(out, "background-on")
+        fail("a tap on the background row did not select the wallpaper of the system")
+        return
+    if not wait_for(r"paper: translucent true"):
+        fail("Paper did not make its window translucent")
+    time.sleep(2.0)
+    fmt = window_format(shell("dumpsys", "window", "windows"))
+    if fmt not in TRANSLUCENT:
+        background_evidence(out, "background-on")
+        fail(f"the window of Paper has the pixel format {fmt}, which has no alpha")
+    _, _, part = paper_part(out, "system-wallpaper")
+    if part > 0.02:
+        fail(f"the home screen has {part:.3f} of the paper colour over the wallpaper of the system")
+    place = free_point(ui_dump(out, "ui-home-system"), width, height)
+    if place:
+        x, y = str(place[0]), str(place[1])
+        adb("shell", "input", "swipe", x, y, x, y, "900")
+        if not wait_for_node(out, "ui-picker-row", "Choose a wallpaper", 10.0):
+            fail("the settings have no row for the wallpaper picker")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1.5)
+    if not set_background(out, width, height, False):
+        background_evidence(out, "background-off")
+        fail("a tap on the background row did not select the picture of Paper")
+        return
+    if not wait_for(r"paper: translucent false"):
+        fail("Paper did not make its window opaque again")
+    time.sleep(2.0)
+    fmt = window_format(shell("dumpsys", "window", "windows"))
+    if fmt in TRANSLUCENT:
+        fail(f"the window of Paper kept the pixel format {fmt} with the picture of Paper")
+    _, _, part = paper_part(out, "paper-wallpaper")
+    if part < 0.05 or part > 0.7:
+        fail(f"the home screen has {part:.3f} of the paper colour after the picture of Paper came back")
+
+
 def clear_shade():
     """Stops the listener, and makes sure that the shade has no
     notification of this check. A check of another app reads the shade
@@ -470,6 +568,7 @@ def main(apk, notify_apk, out):
     if part < 0.05 or part > 0.7:
         fail(f"the home screen after Back has {part:.3f} of the paper colour, not paper above the wallpaper")
 
+    check_wallpaper(out, width, height)
     check_filter(out, width, height)
     check_held_intent(out)
     adb("shell", "am", "force-stop", "dev.fern.notifytest")
