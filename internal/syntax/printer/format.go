@@ -1169,9 +1169,15 @@ func (f *formatter) formatElseBranch(e ast.Expr, chained bool, open int) {
 	f.formatBranch(e, open)
 }
 
-func (f *formatter) formatArmBody(e ast.Expr) {
+// formatArmBody writes the body of a value arm. A body that is only its value
+// has no braces, unless a comment is between the braces at line open.
+func (f *formatter) formatArmBody(e ast.Expr, open int) {
 	if be, ok := asBlock(e); ok && !be.Unsafe {
 		f.formatValueBody(be.P.Line, be.Stmts, be.Tail)
+		return
+	}
+	if open > 0 && f.innerCommentPending(open, firstLine(e)) {
+		f.formatValueBody(open, nil, e)
 		return
 	}
 	f.formatExpr(e, precLowest)
@@ -2413,7 +2419,7 @@ func (f *formatter) formatExprArmGroup(arms []*ast.MatchExprArm, i int) {
 		f.formatExpr(arm.Guard, precLowest)
 	}
 	f.b.WriteString(" => ")
-	f.formatArmBody(arm.Body)
+	f.formatArmBody(arm.Body, arm.BodyOpen.Line)
 }
 
 func writtenName(name string) string {

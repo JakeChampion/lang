@@ -1858,6 +1858,8 @@ type MatchExprArm struct {
 	Payloads        []*TuplePatElem
 	AltCont         bool
 	Body            Expr
+	// BodyOpen is the brace that opens a body that was written as a block.
+	BodyOpen Position
 }
 
 // PatternExprs gives the expressions of the pattern of a: each literal and

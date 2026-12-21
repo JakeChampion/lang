@@ -875,7 +875,8 @@ function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string,
 }
 
 // arm_expr_value prints the value of an arm body. A body that is only its
-// value prints bare when bare is set, and as a block otherwise.
+// value prints bare when bare is set, and as a block otherwise. A body that
+// holds a comment stays a block, so that the comment stays in the arm.
 function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, f: Fmt): (string, Fmt) {
   if (body.len() == 0) {
     return ("", f);
@@ -893,7 +894,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
   if (print_return_only([last], depth).len() == 0) {
     return ("", f);
   }
-  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last))) {
+  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last)))) {
     return print_expr_c(tail_expr(last), prec_lowest(), depth, f);
   }
   return print_value_block(body, tail_expr(last), true, depth, f);
@@ -908,7 +909,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32,
       if (print_expr(set.value, depth).len() == 0) {
         return ("", f);
       }
-      if (bare && body.len() == 1 && !is_value_let_else(set.value)) {
+      if (bare && body.len() == 1 && !is_value_let_else(set.value) && !holds_comment(f, ast.stmt_line(last))) {
         return print_expr_c(set.value, prec_lowest(), depth, f);
       }
       return print_value_block(body, set.value, true, depth, f);

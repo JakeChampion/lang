@@ -190,6 +190,46 @@ function main(): i32 {
   return k(0) + a + n(1) + d(P { x: 1, y: 2 }) + s(0);
 }
 `},
+	{"value-arm-block-comments", `enum E { A, B(i32), C }
+
+function f(n: i32): i32 {
+  return match (n) {
+    1 => {
+      // Before the value.
+      n + 1
+    },
+    2 => { n + 2 },
+    3 => {
+      n + 3  // After the value, on its line.
+    },
+    4 | 5 => {
+      // Two patterns.
+      n + 4
+    },
+    6 => n + 6,  // After a bare arm.
+    _ => 0,
+  };
+}
+
+function g(e: E): i32 {
+  let v = match (e) {
+    A => {
+      // A variant.
+      1
+    },
+    B(x) when x > 0 => {
+      // A guard.
+      x
+    },
+    _ => { 0 },
+  };
+  return v;
+}
+
+function main(): i32 {
+  return f(1) + g(A);
+}
+`},
 	{"trait-and-impl-member-comments", `trait Shape {
     // The area, in whatever unit the shape was measured in.
     function (self: Self) area(): i32;

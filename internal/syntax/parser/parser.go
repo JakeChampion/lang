@@ -3997,6 +3997,7 @@ func flatExprArms(raw []exprRawArm) []*ast.MatchExprArm {
 	out := make([]*ast.MatchExprArm, len(raw))
 	for i := range raw {
 		out[i] = exprArmFromPattern(raw[i].pat, raw[i].guard, raw[i].body)
+		out[i].BodyOpen = raw[i].open
 		out[i].AltCont = raw[i].altCont
 	}
 	return out
@@ -4546,6 +4547,7 @@ type exprRawArm struct {
 	pat     matchPattern
 	guard   ast.Expr
 	body    ast.Expr
+	open    ast.Position
 	altCont bool
 }
 
@@ -4555,7 +4557,9 @@ func (p *parser) parseExprRawArms() ([]exprRawArm, error) {
 		return nil, err
 	}
 	var body ast.Expr
+	var open ast.Position
 	if p.match(lexer.Punct, "{") {
+		open = p.peek().Pos
 		body, err = p.parseBranchBody()
 	} else {
 		body, err = p.parseExpr()
@@ -4572,7 +4576,7 @@ func (p *parser) parseExprRawArms() ([]exprRawArm, error) {
 			}
 			b = ast.CloneExpr(body)
 		}
-		out[i] = exprRawArm{pat: pat, guard: g, body: b, altCont: i > 0}
+		out[i] = exprRawArm{pat: pat, guard: g, body: b, open: open, altCont: i > 0}
 	}
 	return out, nil
 }
