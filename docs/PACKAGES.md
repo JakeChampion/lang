@@ -78,13 +78,45 @@ permissions = ["INTERNET", "ACCESS_COARSE_LOCATION"]
 assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 ```
 
-`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets` and `dex` are relative to the directory of `fern.toml`. The keys are `package`, `label`, `icon`, `banner`, `tile_icon`, `key` and `version_name` (strings), `min_sdk` and `version_code` (numbers), `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` (true or false), and `permissions`, `assets`, `dex` and `widget` (arrays of strings). Any other key is a manifest error.
+`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets` and `dex` are relative to the directory of `fern.toml`. The keys are `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category` (strings), `min_sdk` and `version_code` (numbers), `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` (true or false), and `permissions`, `assets`, `dex`, `widget`, `features` and `usb` (arrays of strings). Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
 `dex` gives the DEX files of Java libraries that the app calls, as `-apk-dex` does. `fern -dex OUT FILE...` writes such a file from class files and JAR files. The DEX file of the @jni classes is `classes.dex` in the APK. The files of `dex` come after it, as `classes2.dex`, `classes3.dex` and so on.
 
 `widget` gives the app a widget of the home screen. Each string is an item of its row: `text:NAME:LABEL` is a text, and `button:NAME:LABEL` is a button. The app has one @jni class that extends `android.appwidget.AppWidgetProvider`, and `std/android/widget` gives the items their texts and the actions of their taps.
+
+### Permissions, features, the category and USB devices
+
+```toml
+[android]
+permissions = ["BLUETOOTH_SCAN:neverForLocation", "BLUETOOTH_CONNECT", "BLUETOOTH:maxSdkVersion=30"]
+features = ["android.hardware.usb.host:optional", "android.software.midi"]
+category = "audio"
+usb = ["class=1:subclass=3", "vendor=0x1234:product=0x5678"]
+```
+
+Each string of `permissions`, `features` and `usb` is one item. The flags `-apk-permission`, `-apk-feature` and `-apk-usb` take the same items, with commas between them. The options of an item come after its name, each after a colon. An item that is not valid is an error, and `fern -apk` writes no APK.
+
+`permissions` gives a `uses-permission` element for each item. A name with no dot is in `android.permission`. A permission has two options:
+
+- `neverForLocation` sets `android:usesPermissionFlags`. It tells Android that the app does not find the location of the device with the permission. `BLUETOOTH_SCAN` takes it.
+- `maxSdkVersion=LEVEL` sets `android:maxSdkVersion`. Android gives the permission only on the API levels to LEVEL.
+
+`features` gives a `uses-feature` element for each item. The name is the full name of the feature. An app store shows the app only to the devices that have each feature. A feature has two options:
+
+- `optional` sets `android:required` to false. The app can run on a device that does not have the feature.
+- `version=N` sets `android:version`, the lowest version of the feature that the app needs. N is a decimal number, or a hex number after `0x`. For example, `android.hardware.vulkan.version:version=0x401000` is Vulkan 1.1.
+
+With `tv`, the manifest also has the leanback feature and the touch screen feature, each of them optional. An item of `features` with one of those names replaces that feature.
+
+`category` sets `android:appCategory`. The value is `game`, `audio`, `video`, `image`, `social`, `news`, `maps`, `productivity` or `accessibility`. Android gives Game Mode to an app of the category `game`.
+
+`usb` gives the USB devices that start the activity. When a person attaches a device that agrees with an item, Android offers the app. The app then has access to the device. Each item has one or more of `vendor=N`, `product=N`, `class=N`, `subclass=N` and `protocol=N`, with colons between them. The device must agree with each key of the item.
+
+N is a decimal number, or a hex number after `0x`. For example, `class=1:subclass=3` is each class-compliant MIDI device.
+
+With `usb`, the activity gets an intent filter for `android.hardware.usb.action.USB_DEVICE_ATTACHED` and a `meta-data` element. The APK gets the resource `res/xml/device_filter.xml`, with one `usb-device` element for each item. `usb` does not add the feature `android.hardware.usb.host`. Give it in `features`.
 
 ## macOS apps: `[macos]`
 

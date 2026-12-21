@@ -1503,6 +1503,12 @@ function is_call_word(ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.FLAT_OP && ins.str == "call_word";
 }
 
+// A word of the result of a call. Without a unit it is a raw word, as a
+// scalar result is.
+function result_word(ins: ssa.SInst): boolean {
+  return is_call_word(ins) || ins.kind_tag == ssa.FLAT_OP && ins.str == "area_get";
+}
+
 // The pair word a call_word or ret_word moves, or -1 for a scalar lane.
 function word_slot(w: Walk, ins: ssa.SInst): i32 {
   if (ins.imm < 0 || ins.imm >= w.irops.len() || w.irops[ins.imm].width == 64) {
@@ -3131,8 +3137,8 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
 function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let r = w.root[v];
   if (w.idx[r] < 0 && w.origin[r] == org_none() && r >= w.f.nparams) {
-    let k = def_in(w, r).kind_tag;
-    if (is_named_op(k)) {
+    let d = def_in(w, r);
+    if (is_named_op(d.kind_tag) && !result_word(d)) {
       return found(p, w, "spent a word nothing counts", r, block, what + callee);
     }
   }

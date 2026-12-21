@@ -35,7 +35,7 @@ func TestAppKeysMatchCompiler(t *testing.T) {
 		}
 	}
 	_, err = androidKeys.value("colour", `"red"`)
-	if err == nil || !strings.Contains(err.Error(), "package, label, icon, banner, tile_icon, key, version_name, min_sdk, version_code, home, tv, pip, compress, cleartext, backup, debuggable, permissions, assets, dex, widget") {
+	if err == nil || !strings.Contains(err.Error(), "package, label, icon, banner, tile_icon, key, version_name, category, min_sdk, version_code, home, tv, pip, compress, cleartext, backup, debuggable, permissions, assets, dex, widget, features, usb") {
 		t.Errorf("the refusal of an unknown key does not list the keys: %v", err)
 	}
 	_, err = macosKeys.value("colour", `"red"`)
