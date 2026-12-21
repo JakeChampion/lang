@@ -13,7 +13,7 @@ function __fern_dir_openat(dirfd: i32, path: string, flags: i32, mode: i32): Res
   let pathz_own = __raw_string(pathz, plen + 1);
   let fd = __syscall4(463, dirfd as i64, pathz as i64, flags as i64, mode as i64) as i32;
   if (fd >= 0 && fd < 3) {
-    let moved = __syscall3(92, fd as i64, 0, 3) as i32;
+    let moved = __syscall3(92, fd as i64, 67, 3) as i32;
     __syscall3(6, fd as i64, 0, 0);
     fd = moved;
   }

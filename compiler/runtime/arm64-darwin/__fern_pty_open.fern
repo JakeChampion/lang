@@ -1,0 +1,42 @@
+function __fern_pty_open(): Result[Pty, IoError] {
+  match (__fern_open_res("/dev/ptmx", 131074, 0)) {
+    Err(e) => {
+      return Err(e);
+    },
+    Ok(m) => {
+      // TIOCPTYGRANT, TIOCPTYUNLK, and TIOCPTYGNAME for the path of the slave.
+      let name = __raw_alloc(128);
+      let name_own = __raw_string(name, 128);
+      let rc = __syscall3(54, m as i64, 536900692, 0) as i32;
+      if (rc >= 0) {
+        rc = __syscall3(54, m as i64, 536900690, 0) as i32;
+      }
+      if (rc >= 0) {
+        rc = __syscall3(54, m as i64, 1082160211, name as i64) as i32;
+      }
+      if (rc < 0) {
+        __syscall3(6, m as i64, 0, 0);
+        return Err(__fern_io_error(-rc, "/dev/ptmx"));
+      }
+      let n = 0;
+      while (n < 127 && __raw_load8(name, n) != 0) {
+        n += 1;
+      }
+      match (__fern_open_res(__fern_path_copy(name_own, n), 131074, 0)) {
+        Err(e) => {
+          __syscall3(6, m as i64, 0, 0);
+          return Err(e);
+        },
+        Ok(s) => {
+          let w = __syscall3(92, m as i64, 67, 3) as i32;
+          if (w < 0) {
+            __syscall3(6, m as i64, 0, 0);
+            __syscall3(6, s as i64, 0, 0);
+            return Err(__fern_io_error(-w, "/dev/ptmx"));
+          }
+          return Ok(Pty { r: m, w: w, slave: s });
+        }
+      }
+    }
+  }
+}

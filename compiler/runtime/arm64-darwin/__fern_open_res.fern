@@ -27,7 +27,7 @@ function __fern_open_res(path: string, flags: i32, mode: i32): Result[i32, IoErr
   }
   let fd = __syscall4(463, -2, pathz as i64, f as i64, mode as i64) as i32;
   if (fd >= 0 && fd < 3) {
-    let moved = __syscall3(92, fd as i64, 0, 3) as i32;
+    let moved = __syscall3(92, fd as i64, 67, 3) as i32;
     __syscall3(6, fd as i64, 0, 0);
     fd = moved;
   }

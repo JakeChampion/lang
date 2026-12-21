@@ -1,0 +1,28 @@
+// The path of the slave with the number `n`: /dev/pts/n.
+function __fern_pty_slave_path(n: i32): string {
+  let ndig = 1;
+  let tt = n;
+  while (tt >= 10) {
+    ndig += 1;
+    tt /= 10;
+  }
+  let total = 9 + ndig;
+  let buf = __raw_alloc(total);
+  __raw_store8(buf, 0, 47);
+  __raw_store8(buf, 1, 100);
+  __raw_store8(buf, 2, 101);
+  __raw_store8(buf, 3, 118);
+  __raw_store8(buf, 4, 47);
+  __raw_store8(buf, 5, 112);
+  __raw_store8(buf, 6, 116);
+  __raw_store8(buf, 7, 115);
+  __raw_store8(buf, 8, 47);
+  let pos = total - 1;
+  let v = n;
+  while (pos >= 9) {
+    __raw_store8(buf, pos, 48 + v % 10);
+    v /= 10;
+    pos -= 1;
+  }
+  return __raw_string(buf, total);
+}
