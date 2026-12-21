@@ -12,7 +12,7 @@ func TestLiteralPatternLeavesTheScrutineeOpen(t *testing.T) {
 		{"match expression", "function main(): i32 { let k = 3; let r = match (k) { 3 => \"y\", _ => \"n\" }; let e: u64 = k; return 0; }\n", ""},
 		{"pattern takes the width", "function main(): i32 { let k = 3; match (k) { 300 => print(\"y\"), _ => print(\"n\") } let e: u8 = k; return 0; }\n", "E047"},
 		{"negative pattern", "function main(): i32 { let k = 3; match (k) { -1 => print(\"y\"), _ => print(\"n\") } let e: u8 = k; return 0; }\n", "E047"},
-		{"range on unsigned", "function main(): i32 { let k = 3; match (k) { 1..5 => print(\"y\"), _ => print(\"n\") } let e: u8 = k; return 0; }\n", "E035"},
+		{"range on unsigned", "function main(): i32 { let k = 3; match (k) { 1..5 => print(\"y\"), _ => print(\"n\") } let e: u8 = k; return 0; }\n", ""},
 		{"range on signed", "function main(): i32 { let k = 3; match (k) { 1..5 => print(\"y\"), _ => print(\"n\") } let e: i64 = k; return 0; }\n", ""},
 		{"binding is the first use", "function main(): i32 { let k = 3; match (k) { 3 => print(\"y\"), n => { let z: u8 = n; } } let e: u64 = k; return 0; }\n", ""},
 		{"binding shares the width", "function main(): i32 { let k = 3; match (k) { 3 => print(\"y\"), n => { let z: u16 = n; } } let f: u8 = k; return 0; }\n", "E003"},

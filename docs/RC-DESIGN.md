@@ -968,6 +968,14 @@ pointer that flows through the program points past the header.
   are those of `T`, and they skip null. A map read of such a value gives the
   value or null (`__map_get_ref_impl`). Each other `Option` and each `Result`
   is a box of two words: the tag and the payload.
+- An **`Option` of a scalar that stays in one body** is two values, a flag
+  and a payload, and no box (`semoption.split`). Its origins are a
+  construction, a checked operation and a `get` of a map. The `get` is one
+  lookup of the address of the value slot (`map_slot`, `__map_slot_impl`),
+  and the address is null when the map has no entry. The payload is the read
+  of that slot at the `get` (`map_slot_get`). An `Option` that a function
+  returns, stores or passes is a box, and its `get` calls a kernel that
+  builds the box (`__map_get_impl`, `__map_get_cell_impl`).
 - A **lend of a `string` part to a `str` part** is a retag (`str_as`) when
   the two types have one layout: a tuple, an array, an `Option` or a
   `Result`. Each instance of a generic enum has its own shape tags, so the

@@ -24480,20 +24480,21 @@ function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope
 }
 
 function scalar_literal_diags(pattern: ast.PatLiteral, scrut: typeinfo.Type, scope: Scope, line: i32, col: i32): util.Diag[] {
-  let out = literal_bound_diags(pattern.lit, scrut, scope, "literal pattern", line, col);
   if (pattern.has_range) {
-    out = util.append_diags(out, range_scrutinee_diags(scrut, line, col));
-    out = util.append_diags(out, literal_bound_diags(pattern.range_hi, scrut, scope, "range pattern bound", line, col));
+    return range_pattern_diags(pattern.lit, pattern.range_hi, scrut, scope, line, col);
   }
-  return out;
+  return literal_bound_diags(pattern.lit, scrut, scope, "literal pattern", line, col);
+}
+
+function range_pattern_diags(low: ast.Expr, high: ast.Expr, scrut: typeinfo.Type, scope: Scope, line: i32, col: i32): util.Diag[] {
+  let out = literal_bound_diags(low, scrut, scope, "literal pattern", line, col);
+  out = util.append_diags(out, range_scrutinee_diags(scrut, line, col));
+  return util.append_diags(out, literal_bound_diags(high, scrut, scope, "range pattern bound", line, col));
 }
 
 function range_scrutinee_diags(scrut: typeinfo.Type, line: i32, col: i32): util.Diag[] {
-  if (!is_integer(scrut) && !is_float(scrut)) {
+  if (!is_unknown(scrut) && !is_integer(scrut) && !is_float(scrut)) {
     return [dg_at("E035", "range patterns require a numeric scrutinee, got " + type_label(scrut), line, col)];
-  }
-  if (int_is_unsigned(scrut)) {
-    return [dg_at("E035", "range patterns are not yet supported on an unsigned scrutinee (" + type_label(scrut) + ")", line, col)];
   }
   return [];
 }
@@ -24547,7 +24548,7 @@ function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i3
     }
     if let ast.ExprBinary(both) = cond {
       pattern = both.left;
-      out = call_diags(both.right, scope);
+      out = written_guard_diags(both.right, scope);
     }
   }
   let later: ast.Expr[] = [];
@@ -24589,6 +24590,48 @@ function literal_test_diags(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): u
     }
   }
   return util.append_diags(out, literal_comparison_diags(pattern, arm, scope));
+}
+
+// payload_test_diags checks the tests of the literal payloads of one arm. The
+// parser puts each test on a slot name, and joins the tests with `&&`.
+function payload_test_diags(tests: ast.Expr, scope: Scope, line: i32, col: i32): util.Diag[] {
+  if let ast.ExprBinary(test) = tests {
+    if (test.op != "&&") {
+      return literal_bound_diags(test.right, check_expr(test.left, scope), scope, "literal pattern", line, col);
+    }
+    if let ast.ExprBinary(low) = test.left {
+      if let ast.ExprBinary(high) = test.right {
+        if (low.op == ">=") {
+          return range_pattern_diags(low.right, high.right, check_expr(low.left, scope), scope, line, col);
+        }
+      }
+    }
+    return util.append_diags(payload_test_diags(test.left, scope, line, col), payload_test_diags(test.right, scope, line, col));
+  }
+  return [];
+}
+
+// arm_guard_diags checks the guard of one arm. The parser puts the tests of
+// the literal payloads of the pattern before the written guard.
+function arm_guard_diags(guard: ast.Expr, scope: Scope, line: i32, col: i32): util.Diag[] {
+  if (slot_tests_only(guard)) {
+    return payload_test_diags(guard, scope, line, col);
+  }
+  if let ast.ExprBinary(both) = guard {
+    if (both.op == "&&" && slot_tests_only(both.left)) {
+      return util.append_diags(payload_test_diags(both.left, scope, line, col), written_guard_diags(both.right, scope));
+    }
+  }
+  return written_guard_diags(guard, scope);
+}
+
+function written_guard_diags(guard: ast.Expr, scope: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  let gt = check_expr(guard, scope);
+  if (!is_unknown(gt) && !type_eq(gt, typeinfo.t_bool())) {
+    out = out.append(dg_at("E027", "match guard must be boolean, got " + type_label(gt), expr_line(guard), expr_col(guard)));
+  }
+  return util.append_diags(out, call_diags(guard, scope));
 }
 
 function literal_match_diags(chain: ast.StmtIf, scope: Scope): util.Diag[] {
@@ -24890,11 +24933,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             _ => {}
           }
           if (elem.has_guard) {
-            let gt = check_expr(elem.guard, armScope);
-            if (!is_unknown(gt) && !type_eq(gt, typeinfo.t_bool())) {
-              out = out.append(dg_at("E027", "match guard must be boolean, got " + type_label(gt), expr_line(elem.guard), expr_col(elem.guard)));
-            }
-            out = util.append_diags(out, call_diags(elem.guard, armScope));
+            out = util.append_diags(out, arm_guard_diags(elem.guard, armScope, elem.line, elem.col));
           }
           out = util.append_diags(out, stmts_call_diags(elem.body, armScope));
         }
@@ -41295,7 +41334,7 @@ function ow_fresh_builtins(): string[] {
   let out: string[] = [
     "__primitive_char_to_string", "__primitive_f32_to_string", "__primitive_f64_to_string", "__primitive_i32_to_string", "__primitive_i64_to_string", "__primitive_u32_to_string", "__primitive_u64_to_string", "__primitive_u8_to_string", "__primitive_usize_to_string",
     "__alloc_bool", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_f64", "__alloc_u16", "__alloc_u8", "__alloc_u8_uninit", "__task_wait", "args", "buf_take", "buf_take_bytes", "clock_set", "environ", "getcwd", "getgroups",
-    "hostname", "map_new", "mounts", "pipe", "random_bytes", "set_priority", "share_unchecked",
+    "hostname", "map_new", "mounts", "pipe", "pty_open", "random_bytes", "set_priority", "share_unchecked",
     "open_reader", "open_writer", "open_appender", "open_exclusive", "open_reader_with", "open_writer_with", "open_dir", "reader_from_fd",
     "setgid", "setuid",
     "signal_send", "set_extproc", "set_process_group", "set_window_size",

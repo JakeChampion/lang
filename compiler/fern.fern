@@ -2746,6 +2746,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-widget", "ITEMS", ["-apk"], "with -apk: the comma-separated items of the row of the app widget of the home screen, each text:NAME:LABEL or button:NAME:LABEL; the app has one @jni class that extends android.appwidget.AppWidgetProvider"),
       sub_flag("-apk-run", "", ["-apk"], "with -apk: install the APK with adb on the device that adb sees, start it, and show the log lines of its process until it stops; the APK holds the library of the ABI of that device only"),
       sub_flag("-apk-asset", "FILES", ["-apk"], "with -apk: the comma-separated files to put under assets/ in the APK, each with its own file name, for AAssetManager"),
+      sub_flag("-apk-program", "FILES", ["-apk"], "with -apk: the comma-separated Fern programs to build as executables for each ABI; the program NAME.fern is lib/ABI/libNAME.so in the APK, Android extracts the libraries at install, and std/android program_path gives the path that the app starts"),
       mode_flag("-app", "OUT", "build FILE for arm64-darwin, and write the signed macOS application bundle OUT, which ends in .app; the [macos] table of the fern.toml of FILE gives the -app- settings that no flag gives"),
       sub_flag("-app-id", "ID", ["-app"], "with -app: the bundle identifier, which is also the identifier of the signature (default dev.fern.LIB, where FILE is LIB.fern)"),
       sub_flag("-app-name", "TEXT", ["-app"], "with -app: the name of the app (default LIB)"),
@@ -6563,10 +6564,10 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
 
 function is_android_flag(name: string): boolean {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
+  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -6597,6 +6598,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-tv" => ApkOpts { ...o, tv: true },
     "-apk-pip" => ApkOpts { ...o, pip: true },
     "-apk-asset" => ApkOpts { ...o, assets: f.value },
+    "-apk-program" => ApkOpts { ...o, programs: f.value },
     "-apk-widget" => ApkOpts { ...o, widget: f.value },
     "-apk-run" => ApkOpts { ...o, run: true },
     _ => o,
@@ -6754,7 +6756,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
     flags = [];
     match (read_file_bytes(so)) {
       Ok(image) => {
-        libs = libs.append(apk.Lib { abi: abi.0, image: image });
+        libs = libs.append(apk.Lib { abi: abi.0, name: lib, image: image });
       },
       Err(e) => {
         if (status == 0) {
@@ -6779,6 +6781,79 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
   }
   let _ = remove_dir_all(dir);
   return (libs, classes, status);
+}
+
+// A program of the -apk-program list: its name as a library, and its file.
+struct ApkProgram { name: string, path: string }
+
+// The programs of the -apk-program list. The second value is the error when
+// two programs have one name, or when a program has the name of the library
+// `lib` of the app.
+function apk_programs(list: string, lib: string): (ApkProgram[], string) {
+  let out: ApkProgram[] = [];
+  let names: string[] = [lib];
+  for item in util.split_char(list, b',') {
+    let path = item.trim();
+    if (path.len() == 0) {
+      continue;
+    }
+    let name = entry_lib_name(path);
+    if (util.has_str(names, name)) {
+      return (out, "fern: -apk-program takes programs with different names that are not the name of the app, and " + path + " is not one");
+    }
+    names = names.append(name);
+    out = out.append(ApkProgram { name: name, path: path });
+  }
+  return (out, "");
+}
+
+function apk_program_names(programs: ApkProgram[]): string[] {
+  let names: string[] = [];
+  for p in programs {
+    names = names.append(p.name);
+  }
+  return names;
+}
+
+// The executable of each program for each ABI. `rest` has the arguments of
+// the build of the app, and each build has the file of its program in the
+// position of `entry_path`.
+function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): (apk.Lib[], i32) {
+  let libs: apk.Lib[] = [];
+  if (programs.len() == 0) {
+    return (libs, 0);
+  }
+  if let Err(e) = create_dir_all(dir) {
+    eprint("fern: cannot create " + dir + ": " + e.message());
+    return (libs, 1);
+  }
+  let status = 0;
+  for abi in abis {
+    for p in programs {
+      if (status != 0) {
+        break;
+      }
+      let exe = dir + "/" + abi.0 + "-" + p.name;
+      let args: string[] = [fern, "-target", abi.1, "-o", exe];
+      for a in rest {
+        args = args.append(if (a == entry_path) { p.path } else { a });
+      }
+      status = run_with_gate(args, embedded_root, fetcher, gate);
+      if (status == 0) {
+        match (read_file_bytes(exe)) {
+          Ok(image) => {
+            libs = libs.append(apk.Lib { abi: abi.0, name: p.name, image: image });
+          },
+          Err(e) => {
+            eprint("fern: cannot read " + exe + ": " + e.message());
+            status = 1;
+          }
+        }
+      }
+    }
+  }
+  let _ = remove_dir_all(dir);
+  return (libs, status);
 }
 
 // The -apk-key file, or by default the APK path with .key.pem for .apk.
@@ -7039,7 +7114,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
   if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {
     queries = queries.append(apk.RECOGNITION_ACTION);
   }
-  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes };
+  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, programs: [], cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes };
   if (o.min_sdk.len() > 0) {
     app = apk.App { ...app, min_sdk: size_bytes(o.min_sdk) as i32 };
   }
@@ -7432,6 +7507,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
   }
   let m = g.man;
   let assets = or_text(o.assets, toml_paths(g.dir, fern_toml.android(m, "assets")));
+  let programs = or_text(o.programs, toml_paths(g.dir, fern_toml.android(m, "programs")));
   return (ApkOpts {
     ...o,
     package: or_text(o.package, fern_toml.android(m, "package")),
@@ -7457,6 +7533,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     tv: o.tv || fern_toml.android(m, "tv") == "true",
     pip: o.pip || fern_toml.android(m, "pip") == "true",
     assets: assets,
+    programs: programs,
     widget: or_text(o.widget, fern_toml.android(m, "widget")),
     activities: m.activities,
     filters: m.intent_filters,
@@ -7553,6 +7630,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     return 2;
   }
   let lib = entry_lib_name(entry_path);
+  let (programs, programs_bad) = apk_programs(o.programs, lib);
+  if (programs_bad.len() > 0) {
+    eprint(programs_bad);
+    return 2;
+  }
   let abis = apk_abis();
   let adb = "";
   if (o.run) {
@@ -7568,10 +7650,15 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     }
     abis = [device];
   }
-  let (libs, classes, status) = apk_libs(av[0], rest, o.out + ".lib", lib, abis, embedded_root, fetcher, gate);
+  let (app_libs, classes, status) = apk_libs(av[0], rest, o.out + ".lib", lib, abis, embedded_root, fetcher, gate);
   if (status != 0) {
     return status;
   }
+  let (program_libs, program_status) = apk_program_libs(av[0], rest, entry_path, o.out + ".program", programs, abis, embedded_root, fetcher, gate);
+  if (program_status != 0) {
+    return program_status;
+  }
+  let libs = app_libs.concat(program_libs);
   let (d, key_bad) = apk_key(apk_key_path(o));
   if (key_bad.len() > 0) {
     eprint(key_bad);
@@ -7582,7 +7669,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(widget_bad);
     return 2;
   }
-  let (tiled, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget, filters: filters }, o.tile_icon);
+  let (tiled, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, programs: apk_program_names(programs), widget: widget, filters: filters }, o.tile_icon);
   if (tile_bad.len() > 0) {
     eprint(tile_bad);
     return 2;
@@ -8180,7 +8267,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", activities: [], filters: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",

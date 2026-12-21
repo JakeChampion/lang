@@ -1,0 +1,11 @@
+// The program that the emulator check of -apk-program packs in its APK. It
+// prints its arguments, and its exit status is the number of them.
+function main(): i32 {
+  let argv = args();
+  let line = "tool";
+  for i in 1..argv.len() {
+    line += " " + argv[i];
+  }
+  print(line);
+  return argv.len() as i32 - 1;
+}

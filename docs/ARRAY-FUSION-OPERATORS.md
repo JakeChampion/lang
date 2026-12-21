@@ -444,12 +444,17 @@ Arithmetic NaNs follow FS-04; other result bits remain exact.
 After fusion, `semoption.fern` splits private `Option[scalar]` values into a
 boolean tag and a scalar payload before ownership planning. The proof covers
 the complete component connected by copies and phis, including loop phis.
-Every origin must be a local constructor, and every use must be a tag test,
-payload read, copy or phi. A return, call, container store, closure capture or
-external origin keeps the whole component boxed. Counted payloads, finalizers
+Every origin must be a local constructor or a `get` of a map. Every use must
+be a tag test, payload read, copy or phi. A return, call, container store,
+closure capture or external origin keeps the whole component boxed. Counted payloads, finalizers
 and source debug bindings also retain their existing representation.
 
 Some supplies its payload directly; None supplies an unobservable typed zero.
+A `get` of a map becomes one lookup of the value slot of the key
+(`map_slot`). The tag is the test of that address against zero. The payload
+is the read of the slot at the `get` (`map_slot_get`), so a later write to
+the map does not change it. `TestSelfHostMapGetScalarOption` requires zero
+allocations for a matched `get` on all three targets.
 Tag and payload phis follow the original predecessor order. Repeated reads
 remain reads, and escaping Options keep their public ABI. The scalar-option
 tests require zero allocations for local reductions and the expected box for

@@ -383,6 +383,7 @@ home = true
 tv = false
 permissions = ["INTERNET", "ACCESS_COARSE_LOCATION"]
 assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
+programs = ["tools/list.fern", "tools/copy.fern"]
 widget = ["text:title:Paper", "button:next:Next"]
 features = ["android.hardware.usb.host:optional", "android.software.midi"]
 category = "game"
@@ -401,6 +402,7 @@ config_changes = ["uiMode", "locale"]
 		"tv":             "false",
 		"permissions":    "INTERNET,ACCESS_COARSE_LOCATION",
 		"assets":         "assets/wallpaper.jpg,assets/Roboto-Regular.ttf",
+		"programs":       "tools/list.fern,tools/copy.fern",
 		"widget":         "text:title:Paper,button:next:Next",
 		"features":       "android.hardware.usb.host:optional,android.software.midi",
 		"category":       "game",

@@ -44,6 +44,7 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	p.errors = endOfInput(tokens, p.errors)
 	prog.Comments = comments
 	prog.BlankLines = blankLineNumbers(src)
+	prog.BraceCloses = braceCloses(tokens)
 	prog.TypeRefs = p.typeRefs
 	prog.TodoSites = p.todoSites
 	if ctx.Err() != nil {
@@ -121,6 +122,26 @@ func scanConstNames(tokens []lexer.Token) map[string]bool {
 		}
 	}
 	return names
+}
+
+func braceCloses(tokens []lexer.Token) map[ast.Position]int {
+	closes := map[ast.Position]int{}
+	var open []ast.Position
+	for _, t := range tokens {
+		if t.Kind != lexer.Punct {
+			continue
+		}
+		switch t.Text {
+		case "{":
+			open = append(open, t.Pos)
+		case "}":
+			if n := len(open); n > 0 {
+				closes[open[n-1]] = t.Pos.Line
+				open = open[:n-1]
+			}
+		}
+	}
+	return closes
 }
 
 func blankLineNumbers(src string) []int {
@@ -3997,6 +4018,7 @@ func flatExprArms(raw []exprRawArm) []*ast.MatchExprArm {
 	out := make([]*ast.MatchExprArm, len(raw))
 	for i := range raw {
 		out[i] = exprArmFromPattern(raw[i].pat, raw[i].guard, raw[i].body)
+		out[i].BodyOpen = raw[i].open
 		out[i].AltCont = raw[i].altCont
 	}
 	return out
@@ -4546,6 +4568,7 @@ type exprRawArm struct {
 	pat     matchPattern
 	guard   ast.Expr
 	body    ast.Expr
+	open    ast.Position
 	altCont bool
 }
 
@@ -4555,7 +4578,9 @@ func (p *parser) parseExprRawArms() ([]exprRawArm, error) {
 		return nil, err
 	}
 	var body ast.Expr
+	var open ast.Position
 	if p.match(lexer.Punct, "{") {
+		open = p.peek().Pos
 		body, err = p.parseBranchBody()
 	} else {
 		body, err = p.parseExpr()
@@ -4572,7 +4597,7 @@ func (p *parser) parseExprRawArms() ([]exprRawArm, error) {
 			}
 			b = ast.CloneExpr(body)
 		}
-		out[i] = exprRawArm{pat: pat, guard: g, body: b, altCont: i > 0}
+		out[i] = exprRawArm{pat: pat, guard: g, body: b, open: open, altCont: i > 0}
 	}
 	return out, nil
 }
@@ -5842,6 +5867,7 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 	if t.Kind == lexer.Ident && t.Text == "unsafe" && !p.noStructLit && p.i+1 < len(p.tokens) &&
 		p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "{" {
 		p.advance()
+		brace := p.peek().Pos
 		body, err := p.parseBranchBody()
 		if err != nil {
 			return nil, err
@@ -5852,6 +5878,7 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 		}
 		b.P = t.Pos
 		b.Unsafe = true
+		b.Brace = brace
 		return b, nil
 	}
 	switch t.Kind {

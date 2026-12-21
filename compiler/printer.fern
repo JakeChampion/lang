@@ -875,7 +875,8 @@ function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string,
 }
 
 // arm_expr_value prints the value of an arm body. A body that is only its
-// value prints bare when bare is set, and as a block otherwise.
+// value prints bare when bare is set, and as a block otherwise. A body that
+// holds a comment stays a block, so that the comment stays in the arm.
 function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, f: Fmt): (string, Fmt) {
   if (body.len() == 0) {
     return ("", f);
@@ -893,7 +894,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
   if (print_return_only([last], depth).len() == 0) {
     return ("", f);
   }
-  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last))) {
+  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last)))) {
     return print_expr_c(tail_expr(last), prec_lowest(), depth, f);
   }
   return print_value_block(body, tail_expr(last), true, depth, f);
@@ -908,7 +909,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32,
       if (print_expr(set.value, depth).len() == 0) {
         return ("", f);
       }
-      if (bare && body.len() == 1 && !is_value_let_else(set.value)) {
+      if (bare && body.len() == 1 && !is_value_let_else(set.value) && !holds_comment(f, ast.stmt_line(last))) {
         return print_expr_c(set.value, prec_lowest(), depth, f);
       }
       return print_value_block(body, set.value, true, depth, f);
@@ -935,16 +936,16 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
   if (n > 0 && ast.stmt_line(body[0]) > 0) {
     first = ast.stmt_line(body[0]);
   }
-  let (open, _, g) = take_span(f, first);
-  if (keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail)) {
-    return print_value_block_lines(body, n, tail, show_tail, depth, g);
+  let (open, close, g) = take_span(f, first);
+  if (keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail) || open > 0 && inner_comment_pending(g, open, close - 1)) {
+    return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
   }
   let out = "{ ";
   let h = g;
   for i in 0..n {
     let (text, h1) = print_stmt_body(body[i], 0, h);
     if (util.contains(text, "\n")) {
-      return print_value_block_lines(body, n, tail, show_tail, depth, g);
+      return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
     }
     out = out + text + " ";
     h = h1;
@@ -957,8 +958,14 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
   return (out + "}", h);
 }
 
-function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, depth: i32, f: Fmt): (string, Fmt) {
+// The block with one item on each line. The comments after the last item
+// come before the closing brace, which is on line close, or 0.
+function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, close: i32, depth: i32, f: Fmt): (string, Fmt) {
   let (content, g) = print_block_lines(body, n, tail, show_tail, 0, depth + 1, f);
+  if (close > 0) {
+    let (after, g1) = drain_leading(g, close, depth + 1);
+    return ("{\n" + content + after + indent_str(depth) + "}", g1);
+  }
   return ("{\n" + content + indent_str(depth) + "}", g);
 }
 

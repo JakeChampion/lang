@@ -123,6 +123,8 @@ pub function builtin_caps(): BuiltinCap[] {
     BuiltinCap { builtin: "__worker_unmap", capability: "subprocess" },
     BuiltinCap { builtin: "proc_exec", capability: "subprocess" },
     BuiltinCap { builtin: "proc_exec_as", capability: "subprocess" },
+    BuiltinCap { builtin: "proc_new_session", capability: "subprocess" },
+    BuiltinCap { builtin: "pty_open", capability: "subprocess" },
     BuiltinCap { builtin: "chdir", capability: "fs" },
     BuiltinCap { builtin: "chroot", capability: "fs" },
     BuiltinCap { builtin: "setuid", capability: "fs" },

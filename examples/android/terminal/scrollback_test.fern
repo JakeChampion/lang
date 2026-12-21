@@ -1,0 +1,186 @@
+// Checks the scrollback on the host. It keeps its newest lines in order
+// when the ring of the cells wraps and when it grows. Its memory does not
+// grow after it has its limit of lines.
+import "std/i32";
+import "std/rand";
+import "std/test";
+import "./cell";
+import "./scrollback";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// A line of `n` cells. Each word of the line has a value that `id` and its
+// place give.
+function line(id: i32, n: i32): i32[] {
+  let out: i32[] = [];
+  for k in 0..n * cell.WORDS {
+    out = out.append(id * 1000 + k);
+  }
+  return out;
+}
+
+function same(a: [i32], b: [i32]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The scrollback holds the lines of `want`, in order. A line with an odd
+// id continues on the next line.
+function holds(s: scrollback.Scrollback, want: [i32[]]): Option[string] {
+  if (s.count != want.len()) {
+    return Some(f"{s.count} lines, want {want.len()}");
+  }
+  for i in 0..want.len() {
+    let n = want[i].len() / cell.WORDS;
+    if (s.len(i) != n) {
+      return Some(f"line {i} has {s.len(i)} cells, want {n}");
+    }
+    if (!same(s.cells[s.at(i):s.at(i) + n * cell.WORDS], want[i])) {
+      return Some(f"line {i} does not have its cells");
+    }
+    if (n > 0 && s.wrapped(i) != (want[i][0] / 1000 % 2 == 1)) {
+      return Some(f"line {i} has the flag of another line");
+    }
+  }
+  return None;
+}
+
+function pushed(own s: scrollback.Scrollback, id: i32, n: i32): scrollback.Scrollback {
+  let cells = line(id, n);
+  // The line starts at word 8 of the source.
+  let src = line(0, 2);
+  for w in cells {
+    src = src.append(w);
+  }
+  return s.push(src, 2 * cell.WORDS, n, id % 2 == 1);
+}
+
+function test_lines_in_order(): test.TestOutcome {
+  let s = scrollback.new(10);
+  s = pushed(s, 1, 3);
+  s = pushed(s, 2, 0);
+  s = pushed(s, 3, 5);
+  return all_of([
+    test.assert_is_none(holds(s, [line(1, 3), line(2, 0), line(3, 5)])),
+    test.assert_eq(s.word(0, 2, 1), 1009),
+    test.assert_eq(s.word(2, 4, 3), 3019),
+    test.assert_true(s.wrapped(0)),
+    test.assert_false(s.wrapped(1)),
+  ]);
+}
+
+function test_the_limit(): test.TestOutcome {
+  let s = scrollback.new(3);
+  for id in 1..=10 {
+    s = pushed(s, id, id % 4);
+  }
+  let none = pushed(scrollback.new(0), 1, 3);
+  return all_of([test.assert_is_none(holds(s, [line(8, 0), line(9, 1), line(10, 2)])), test.assert_eq(none.count, 0), test.assert_eq(none.cells.len(), 0), test.assert_eq(scrollback.new(-5).limit, 0)]);
+}
+
+function test_the_newest_line_goes_away(): test.TestOutcome {
+  let s = scrollback.new(4);
+  for id in 1..=6 {
+    s = pushed(s, id, 2);
+  }
+  s = s.drop_newest();
+  let three = holds(s, [line(3, 2), line(4, 2), line(5, 2)]);
+  s = pushed(s, 7, 1);
+  s = pushed(s, 8, 3);
+  let again = holds(s, [line(4, 2), line(5, 2), line(7, 1), line(8, 3)]);
+  for _ in 0..9 {
+    s = s.drop_newest();
+  }
+  let empty = s.count;
+  s = pushed(s, 9, 2);
+  return all_of([test.assert_is_none(three), test.assert_is_none(again), test.assert_eq(empty, 0), test.assert_is_none(holds(s, [line(9, 2)]))]);
+}
+
+function test_cleared(): test.TestOutcome {
+  let s = scrollback.new(4);
+  for id in 1..=9 {
+    s = pushed(s, id, 3);
+  }
+  s = s.cleared();
+  let empty = s.count;
+  let freed = s.cells.len();
+  s = pushed(s, 10, 2);
+  return all_of([test.assert_eq(empty, 0), test.assert_eq(freed, 0), test.assert_is_none(holds(s, [line(10, 2)]))]);
+}
+
+// Many pushes and removals that `seed` selects. An array of the lines is
+// the model.
+function test_a_model_gives_the_same_lines(): test.TestOutcome {
+  for round in 0..30 {
+    let limit = 1 + round % 7 * 9;
+    let s = scrollback.new(limit);
+    let model: i32[][] = [];
+    let state = rand.rng_seed((round + 1) as i64);
+    for id in 1..2000 {
+      let (next, pick) = rand.rng_below(state, 100);
+      state = next;
+      if (pick < 6 && model.len() > 0) {
+        s = s.drop_newest();
+        model = model.truncate(model.len() - 1);
+      } else if (pick == 6) {
+        s = s.cleared();
+        model = [];
+      } else {
+        // Most lines are short, and some are long, so the ring of the cells
+        // wraps at many places and grows more than one time.
+        let n = if (pick < 90) { pick % 9 } else { pick * 3 };
+        s = pushed(s, id, n);
+        model = model.append(line(id, n));
+        if (model.len() > limit) {
+          let kept: i32[][] = [];
+          for k in 1..model.len() {
+            kept = kept.append(model[k]);
+          }
+          model = kept;
+        }
+      }
+      if let Some(problem) = holds(s, model) {
+        return test.fail(f"round {round}, step {id}: {problem}");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_the_memory_has_a_limit(): test.TestOutcome {
+  let s = scrollback.new(100);
+  for id in 1..=1000 {
+    s = pushed(s, id, 80);
+  }
+  let after_first = s.cells.len();
+  for id in 1001..=50000 {
+    s = pushed(s, id, 20 + id % 61);
+  }
+  // 100 lines of 80 cells are 32,000 words.
+  return all_of([test.assert_le(after_first, 65536), test.assert_eq(s.cells.len(), after_first), test.assert_eq(s.count, 100), test.assert_le(s.start.len(), 100)]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal scrollback");
+  r = r.it("the lines are in order", test_lines_in_order);
+  r = r.it("the oldest line goes away at the limit", test_the_limit);
+  r = r.it("the newest line goes away", test_the_newest_line_goes_away);
+  r = r.it("cleared removes each line", test_cleared);
+  r = r.it("a model gives the same lines", test_a_model_gives_the_same_lines);
+  r = r.it("the memory does not grow at the limit", test_the_memory_has_a_limit);
+  return r.finish();
+}

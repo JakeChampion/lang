@@ -3222,7 +3222,7 @@ function exposes(ins: ssa.SInst, ix: util.NameIndex, rewrite: boolean[]): boolea
 // A map, a dynamic value or a construction hole, which code outside these
 // bodies can see.
 function exposes_kind(k: i32): boolean {
-  let maps = k <= ssasem.map_new() && k >= ssasem.map_cleared();
+  let maps = k <= ssasem.map_new() && k >= ssasem.map_cleared() || k == ssasem.map_slot() || k == ssasem.map_slot_get();
   let dyns = k <= ssasem.dyn_up() && k >= ssasem.dyn_as();
   return maps || dyns || k == ssasem.hole_at() || k == ssasem.hole_fill();
 }

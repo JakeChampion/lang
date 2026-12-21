@@ -69,7 +69,8 @@ type sandboxTarget struct {
 }
 
 // The ioctl requests the runtime passes: TCGETS, TCSETS, TCSETSW, TCSETSF,
-// TIOCOUTQ, TIOCGWINSZ, TIOCSWINSZ and FICLONE. TIOCSTI is the denied probe.
+// TIOCSCTTY, TIOCOUTQ, TIOCGWINSZ, TIOCSWINSZ, TIOCSPTLCK, FICLONE and
+// TIOCGPTN. TIOCSTI is the denied probe.
 var sandboxIoctl = sandboxRule{arg: 1, good: 21505, bad: []uint64{21522, 0x5401 << 32}}
 
 var sandboxTargets = []sandboxTarget{
@@ -88,7 +89,7 @@ var sandboxTargets = []sandboxTarget{
 			{nr: 54, arg: 1, good: 1, bad: []uint64{270, 18, 1<<32 | 1}},
 			{nr: 54, arg: 2, good: 2, bad: []uint64{25, 0, 1<<32 | 2}},
 			{nr: 56, arg: 0, good: 17, bad: []uint64{0x10000000 | 17, 0x20000 | 17, 17 | 1<<32}},
-			{nr: 72, arg: 1, good: 3, bad: []uint64{6, 8, 1030, 1<<32 | 3}},
+			{nr: 72, arg: 1, good: 3, bad: []uint64{0, 6, 8, 1033, 1<<32 | 3}},
 			{nr: 157, arg: 0, good: 4, bad: []uint64{35, 22, 38, 0x59616d61}},
 			{nr: 257, arg: 2, good: 577, bad: []uint64{0x200000, 0x400000 | 0x10000, 0x2000, 0x8000}},
 		},
@@ -110,7 +111,7 @@ var sandboxTargets = []sandboxTarget{
 			{nr: 198, arg: 0, good: 2, bad: []uint64{16, 17, 1<<32 | 2}},
 			{nr: 208, arg: 1, good: 1, bad: []uint64{270, 18, 1<<32 | 1}},
 			{nr: 208, arg: 2, good: 2, bad: []uint64{25, 0, 1<<32 | 2}},
-			{nr: 25, arg: 1, good: 3, bad: []uint64{6, 8, 1030, 1<<32 | 3}},
+			{nr: 25, arg: 1, good: 3, bad: []uint64{0, 6, 8, 1033, 1<<32 | 3}},
 			{nr: 167, arg: 0, good: 4, bad: []uint64{35, 22, 38, 0x59616d61}},
 			{nr: 220, arg: 0, good: 17, bad: []uint64{0x10000000 | 17, 0x20000 | 17, 17 | 1<<32}},
 			{nr: 56, arg: 2, good: 577, bad: []uint64{0x200000, 0x400000 | 0x4000, 0x2000, 0x20000}},

@@ -1,0 +1,59 @@
+// The layout of one cell of the screen. A cell is four `i32` words in a
+// flat array, so a screen is one array and a row is a range of it.
+//
+//   word 0  the character, and the width of the cell
+//   word 1  the foreground colour, and the attributes
+//   word 2  the background colour, and one attribute
+//   word 3  the number of the hyperlink, or 0
+//
+// It makes no Android call, so the host tests it.
+
+// The number of words of a cell.
+pub const WORDS: i32 = 4;
+
+// Word 0. The low bits are a code point, or the number of a cluster when
+// CLUSTER is set. A cluster is a character with its combining marks. 0 is a
+// cell that the terminal erased, or never wrote.
+pub const CODE: i32 = 0x1fffff;
+
+pub const CLUSTER: i32 = 0x200000;
+
+// The cell is the left half of a character that takes two cells.
+pub const WIDE: i32 = 0x400000;
+
+// The cell is the right half of that character. It has no character of its
+// own.
+pub const WIDE_TAIL: i32 = 0x800000;
+
+// Words 1 and 2. The low 26 bits are a colour: DEFAULT, a number of the
+// palette of 256 colours with PALETTE, or 24 bits of red, green and blue
+// with RGB.
+pub const COLOR: i32 = 0x3ffffff;
+
+pub const DEFAULT: i32 = 0;
+
+pub const PALETTE: i32 = 0x1000000;
+
+pub const RGB: i32 = 0x2000000;
+
+// The attributes of word 1.
+pub const BOLD: i32 = 0x4000000;
+
+pub const FAINT: i32 = 0x8000000;
+
+pub const ITALIC: i32 = 0x10000000;
+
+pub const UNDERLINE: i32 = 0x20000000;
+
+pub const INVERSE: i32 = 0x40000000;
+
+// The attribute of word 2.
+pub const STRIKE: i32 = 0x4000000;
+
+pub function palette(n: i32): i32 {
+  return PALETTE | n & 0xff;
+}
+
+pub function rgb(r: i32, g: i32, b: i32): i32 {
+  return RGB | (r & 0xff) << 16 | (g & 0xff) << 8 | b & 0xff;
+}
