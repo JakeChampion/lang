@@ -31,7 +31,9 @@ dev.example.Board(android.content.Context) extends android.view.SurfaceView impl
 
 Android binds the service while no activity of the app runs. So `input_view` starts the loop of the app with no activity, or holds the live loop. `destroyed` lets the loop go. A process has one input method service at a time.
 
-`input_view` makes the view, with the height that the app gives in dp. The width is the width of the screen. A system bar can cover the bottom of the window of an input method. Then the view is higher by the height of that bar, and `Inset` gives that height in pixels. Draw the keys above it, and fill the part below with the background. `SurfaceCreated` gives the surface of the view as an `android.Window`. Give that window to `attach` of `std/android/gl`. `Touched` has the action and the pointers of a touch on the view as `Touch` of `std/android` has them, with one place for each pointer.
+`input_view` makes the view, with the height that the app gives in dp. The width is the width of the screen. `SurfaceCreated` gives the surface of the view as an `android.Window`. Give that window to `attach` of `std/android/gl`. `Touched` has the action and the pointers of a touch on the view as `Touch` of `std/android` has them, with one place for each pointer.
+
+A system bar can cover the bottom of the window of an input method. Then the view is higher by the height of that bar, and `Inset` gives that height in pixels. Draw the keys above it, and fill the part below with the background.
 
 `Started` comes when Android shows the keys for an editor. Its `Editor` has the `inputType` and the `imeOptions` of the `EditorInfo`. `Finished` comes when the keys go.
 
@@ -250,9 +252,9 @@ pub function release(e: android.Event): void {
 
 ### `the table`
 
-The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The last three words are the window of the view, the height of the keys in pixels, and the height of the system bar that covers the bottom of the view. A word is 0 when the service has none.
+The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in pixels. The last word is the height of the system bar that covers the bottom of the view.
 
-Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
+A word is 0 when the service has none. Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
 
 ```fern
 <<the table>>=
