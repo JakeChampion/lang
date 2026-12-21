@@ -7187,7 +7187,7 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 				if arm.Literal == nil {
 					continue
 				}
-				matched, err := i.armMatchesScalar(arm.Literal, arm.RangeHi, arm.RangeInclusive, tag, e)
+				matched, err := i.armMatchesScalar(arm.Literal, arm.RangeHi, arm.RangeInclusive, arm.RangeUnsigned, tag, e)
 				if err != nil {
 					return result{}, err
 				}
@@ -7303,7 +7303,7 @@ func (i *Interp) tupleElemMatches(el ast.TuplePatElem, v Value, e *env) (bool, e
 		}
 	case el.Literal != nil:
 		if el.RangeHi != nil {
-			return i.armMatchesScalar(el.Literal, el.RangeHi, el.RangeInclusive, v, e)
+			return i.armMatchesScalar(el.Literal, el.RangeHi, el.RangeInclusive, el.RangeUnsigned, v, e)
 		}
 		lv, err := i.evalExpr(el.Literal, e)
 		if err != nil {
@@ -7436,7 +7436,7 @@ func bindTupleElem(armEnv *env, el ast.TuplePatElem, v Value) {
 	}
 }
 
-func (i *Interp) armMatchesScalar(lit, rangeHi ast.Expr, inclusive bool, tag Value, e *env) (bool, error) {
+func (i *Interp) armMatchesScalar(lit, rangeHi ast.Expr, inclusive, unsigned bool, tag Value, e *env) (bool, error) {
 	lv, err := i.evalExpr(lit, e)
 	if err != nil {
 		return false, err
@@ -7451,6 +7451,15 @@ func (i *Interp) armMatchesScalar(lit, rangeHi ast.Expr, inclusive bool, tag Val
 	if tn, ok := tag.(Number); ok {
 		ln, lok := lv.(Number)
 		hn, hok := hv.(Number)
+		if lok && hok && unsigned {
+			if uint64(ln) > uint64(tn) {
+				return false, nil
+			}
+			if inclusive {
+				return uint64(tn) <= uint64(hn), nil
+			}
+			return uint64(tn) < uint64(hn), nil
+		}
 		if lok && hok {
 			if int64(ln) > int64(tn) {
 				return false, nil
@@ -8037,7 +8046,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				if arm.Literal == nil {
 					continue
 				}
-				matched, err := i.armMatchesScalar(arm.Literal, arm.RangeHi, arm.RangeInclusive, tag, env)
+				matched, err := i.armMatchesScalar(arm.Literal, arm.RangeHi, arm.RangeInclusive, arm.RangeUnsigned, tag, env)
 				if err != nil {
 					return nil, err
 				}
