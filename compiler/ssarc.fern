@@ -5343,6 +5343,9 @@ function routed_map_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
     r = emit(r, ir.op_load_local(ins.args[0]));
     return emit(r, ir.op_call_direct("__map_len_impl", 1));
   }
+  if (k == ssasem.map_slot_get()) {
+    return slot_value(r, f, ins);
+  }
   if (k == ssasem.map_keys()) {
     r = emit(r, ir.op_load_local(ins.args[0]));
     return routed_column_read(r, ssasem.map_key(t), ir.op_const_i32(0));
@@ -5371,6 +5374,9 @@ function routed_lookup(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
   if (ins.kind_tag == ssasem.map_has()) {
     return map_entry(r, f, ins, "__map_has_impl", "__map_has_keyed_impl", 2);
   }
+  if (ins.kind_tag == ssasem.map_slot()) {
+    return map_entry(r, f, ins, "__map_slot_impl", "__map_slot_keyed_impl", 2);
+  }
   let counted = ssasem.is_text(v);
   if (ins.kind_tag == ssasem.map_get()) {
     if (cell_column(v) && ssasem.is_float(v)) {
@@ -5398,6 +5404,22 @@ function routed_lookup(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
     r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
   }
   return routed_from_slot(r, v, f);
+}
+
+function slot_value(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
+  let v = f.values[ins.result];
+  r = emit(r, if (ssasem.is_usize(v)) { ir.op_const_ptr_text("0") } else { zero(v) });
+  r = emit(r, ir.op_store_local(ins.result));
+  r = emit(r, ir.op_load_local(ins.args[1]));
+  r = emit(r, ir.op_const_ptr_text("0"));
+  r = emit(r, ir.op_bin("ne", ir.width_ptr(), false));
+  r = emit(r, ir.op_if(0));
+  r = emit(r, ir.op_load_local(ins.args[1]));
+  r = emit(r, ir.op_load_ptr());
+  r = routed_from_slot(r, v, f);
+  r = emit(r, ir.op_store_local(ins.result));
+  r = emit(r, ir.op_end());
+  return emit(r, ir.op_load_local(ins.result));
 }
 
 function cell_get_or(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {

@@ -151,7 +151,7 @@ function in_range(v: i32, n: i32): boolean {
 
 function droppable(k: i32): boolean {
   return k == ssa.PHI || k == ssa.COPY || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new()
-    || k == ssasem.checked_present() || k == ssasem.checked_value();
+    || k == ssasem.checked_present() || k == ssasem.checked_value() || k == ssasem.map_slot_get();
 }
 
 function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boolean {

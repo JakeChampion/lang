@@ -599,6 +599,21 @@ pub(package) function __map_get_ref_impl(m: usize, k: usize): usize {
   }
 }
 
+// The address of the value slot of `k`, or 0 when no entry has `k`. A write
+// to the map can move the slot.
+pub(package) function __map_slot_impl(m: usize, k: usize): usize {
+  unsafe {
+    let idx = __map_lookup(m, k);
+    if (idx == -1) {
+      return 0;
+    }
+    let buf = __load_ptr(m);
+    let ptrW = __ptr_width();
+    let entriesBase = buf + __map_hdr(buf) as usize + (__load_i32(buf) * 4) as usize;
+    return entriesBase + (idx * (2 * ptrW)) as usize + ptrW as usize;
+  }
+}
+
 pub(package) function __map_get_or_impl(m: usize, k: usize, fallback: usize): usize {
   unsafe {
     let idx = __map_lookup(m, k);
@@ -1294,6 +1309,19 @@ pub(package) function __map_get_ref_keyed_impl(m: usize, k: usize, hash_fn: (usi
       return 0;
     }
     return __map_retain_val(__load_ptr(m), __map_val_at(m, idx));
+  }
+}
+
+pub(package) function __map_slot_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+  unsafe {
+    let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
+    if (idx == -1) {
+      return 0;
+    }
+    let buf = __load_ptr(m);
+    let ptrW = __ptr_width();
+    let entriesBase = buf + __map_hdr(buf) as usize + (__load_i32(buf) * 4) as usize;
+    return entriesBase + (idx * (2 * ptrW)) as usize + ptrW as usize;
   }
 }
 
