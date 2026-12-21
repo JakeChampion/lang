@@ -3224,7 +3224,7 @@ function read_manifest(dir_slash: string): fern_toml.Manifest {
   let no_excl: string[] = [];
   return fern_toml.Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: no_deps, members: no_members,
-    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, err: "", err_line: 0,
+    excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, activities: [], err: "", err_line: 0,
   };
 }
 
@@ -6507,7 +6507,7 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, widget: string, activities: fern_toml.Table[], run: boolean }
 
 function is_android_flag(name: string): boolean {
   return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-widget", "-apk-run"], name);
@@ -6934,8 +6934,9 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
   return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb }, bad);
 }
 
-// The app of the APK. A @jni class that extends NativeActivity is the
-// activity, and NativeActivity itself is the activity otherwise. Each @jni
+// The app of the APK. A @jni class that extends NativeActivity, and that no
+// [[android.activity]] table names, is the first activity, and
+// NativeActivity itself is the first activity otherwise. Each @jni
 // class that extends the superclass of a kind of apk.service_kinds is a
 // service of that kind. Each @jni class that extends ContentProvider is
 // a provider with the name of the class as its authority, and each that
@@ -6943,9 +6944,11 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
 // system. A @jni class that implements RecognitionListener gives the
 // manifest the query for the recognition service.
 function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk.App {
-  let activity = dex.subclass_of(classes, "android.app.NativeActivity");
-  if (activity.len() == 0) {
-    activity = "android.app.NativeActivity";
+  let activity = NATIVE_ACTIVITY;
+  for name in dex.subclasses_of(classes, NATIVE_ACTIVITY) {
+    if (activity == NATIVE_ACTIVITY && !o.activities.any((t: fern_toml.Table): boolean => fern_toml.table_get(t, "name") == name)) {
+      activity = name;
+    }
   }
   let permissions = detail.permissions;
   let services: apk.Service[] = [];
@@ -6962,7 +6965,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
   if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {
     queries = queries.append(apk.RECOGNITION_ACTION);
   }
-  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries };
+  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [] };
   if (o.min_sdk.len() > 0) {
     app = apk.App { ...app, min_sdk: size_bytes(o.min_sdk) as i32 };
   }
@@ -7046,6 +7049,107 @@ function apk_widget(list: string, classes: u8[]): (apk.Widget, string) {
     return (apk.no_widget(), "fern: -apk-widget takes at most 8 items, and got " + util.i32_to_string(items.len()));
   }
   return (apk.Widget { provider: providers[0], items: items }, "");
+}
+
+const NATIVE_ACTIVITY: string = "android.app.NativeActivity";
+
+// True when `name` is the full name of a Java class: two or more Java
+// identifiers with a dot between them.
+function java_class_name(name: string): boolean {
+  let parts = util.split_char(name, b'.');
+  for p in parts {
+    if (p.len() == 0 || p[0] >= b'0' && p[0] <= b'9') {
+      return false;
+    }
+    for i in 0..p.len() {
+      let c = p[i];
+      if (!(c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'$')) {
+        return false;
+      }
+    }
+  }
+  return parts.len() >= 2;
+}
+
+function toml_list(text: string): string[] {
+  let out: string[] = [];
+  for item in util.split_char(text, b',') {
+    if (item.len() > 0) {
+      out = out.append(item.to_owned());
+    }
+  }
+  return out;
+}
+
+// The activity of one [[android.activity]] table. The second value is the
+// error when the table is not valid after the activities `seen`.
+function apk_activity(t: fern_toml.Table, seen: apk.Activity[]): (apk.Activity, string) {
+  let name = fern_toml.table_get(t, "name");
+  let a = apk.Activity { name: name, label: fern_toml.table_get(t, "label"), exported: fern_toml.table_get(t, "exported") == "true", actions: toml_list(fern_toml.table_get(t, "actions")), categories: toml_list(fern_toml.table_get(t, "categories")), wallpaper_settings: fern_toml.table_get(t, "wallpaper_settings") == "true" };
+  if (!java_class_name(name)) {
+    return (a, "fern: [[android.activity]] name takes the full name of a Java class, such as dev.fern.app.Settings (got \"" + name + "\")");
+  }
+  if (name == NATIVE_ACTIVITY || seen.any((s: apk.Activity): boolean => s.name == name)) {
+    return (a, "fern: [[android.activity]] name: " + name + " is the class of another activity of the app");
+  }
+  if (a.categories.len() > 0 && a.actions.len() == 0) {
+    return (a, "fern: [[android.activity]] categories: an intent filter needs an action, and " + name + " has no actions");
+  }
+  if (a.actions.len() > 0 && !a.exported) {
+    return (a, "fern: [[android.activity]] actions: other apps send the intents of an intent filter, and " + name + " does not have exported = true");
+  }
+  if (a.wallpaper_settings && seen.any((s: apk.Activity): boolean => s.wallpaper_settings)) {
+    return (a, "fern: [[android.activity]] wallpaper_settings: a live wallpaper has one settings activity, and " + name + " is a second one");
+  }
+  return (a, "");
+}
+
+// The activities of the [[android.activity]] tables `rows`. The second
+// value is the error when a table is not valid.
+function apk_activity_rows(rows: fern_toml.Table[]): (apk.Activity[], string) {
+  let out: apk.Activity[] = [];
+  for t in rows {
+    let (a, bad) = apk_activity(t, out);
+    if (bad.len() > 0) {
+      return (out, bad);
+    }
+    out = out.append(a);
+  }
+  return (out, "");
+}
+
+// `app` with the activities `activities`. Each activity whose class is not
+// a @jni class gets a class that extends NativeActivity, in a DEX file of
+// its own before the -apk-dex files. The second value is the error when an
+// activity does not fit the classes of the app.
+function apk_activities(app: apk.App, activities: apk.Activity[]): (apk.App, string) {
+  let made: dex.Class[] = [];
+  for a in activities {
+    if (dex.has_class(app.dex, a.name) && !util.has_str(dex.subclasses_of(app.dex, NATIVE_ACTIVITY), a.name)) {
+      return (app, "fern: [[android.activity]] name: the @jni class " + a.name + " does not extend " + NATIVE_ACTIVITY);
+    }
+    if (a.wallpaper_settings && !app.services.any((sv: apk.Service): boolean => sv.kind.xml == apk.WALLPAPER_XML)) {
+      return (app, "fern: [[android.activity]] wallpaper_settings needs a @jni class that extends android.service.wallpaper.WallpaperService, and the app has none");
+    }
+    if (!dex.has_class(app.dex, a.name)) {
+      made = made.append(dex.Class { name: dex.descriptor(a.name), ctor: [], superclass: dex.descriptor(NATIVE_ACTIVITY), interfaces: [], methods: [] });
+    }
+  }
+  let with = apk.App { ...app, activities: activities };
+  if (made.len() == 0) {
+    return (with, "");
+  }
+  match (dex.write(made, app.lib)) {
+    Ok(classes) => {
+      if (app.dex.len() == 0) {
+        return (apk.App { ...with, dex: classes }, "");
+      }
+      return (apk.App { ...with, more_dex: [classes].concat(app.more_dex) }, "");
+    },
+    Err(e) => {
+      return (app, "fern: [[android.activity]]: " + e);
+    }
+  }
 }
 
 // The files of the -apk-dex list, in order. The second value is the error
@@ -7187,6 +7291,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     pip: o.pip || fern_toml.android(m, "pip") == "true",
     assets: assets,
     widget: or_text(o.widget, fern_toml.android(m, "widget")),
+    activities: m.activities,
   }, "");
 }
 
@@ -7244,6 +7349,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(detail_bad);
     return 2;
   }
+  let (activities, rows_bad) = apk_activity_rows(o.activities);
+  if (rows_bad.len() > 0) {
+    eprint(rows_bad);
+    return 2;
+  }
   let (icon, icon_bad) = apk_png(o.icon, "-apk-icon");
   if (icon_bad.len() > 0) {
     eprint(icon_bad);
@@ -7299,9 +7409,14 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(widget_bad);
     return 2;
   }
-  let (app, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget }, o.tile_icon);
+  let (tiled, tile_bad) = apk_tile_icon(apk.App { ...apk_app(o, detail, lib, classes), more_dex: more_dex, icon: icon, banner: banner, assets: assets, widget: widget }, o.tile_icon);
   if (tile_bad.len() > 0) {
     eprint(tile_bad);
+    return 2;
+  }
+  let (app, activities_bad) = apk_activities(tiled, activities);
+  if (activities_bad.len() > 0) {
+    eprint(activities_bad);
     return 2;
   }
   let package = apk.write(app, libs, d);
@@ -7892,7 +8007,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", widget: "", activities: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",

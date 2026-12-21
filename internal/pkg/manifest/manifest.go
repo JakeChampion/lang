@@ -42,6 +42,9 @@ type Manifest struct {
 	Android map[string]string
 	// Macos holds the [macos] settings of fern -app in the same form.
 	Macos map[string]string
+	// Activities holds the [[android.activity]] tables in their order, each
+	// in the form of Android.
+	Activities []map[string]string
 }
 
 func (m *Manifest) VersionDeps() map[string]string {
@@ -186,6 +189,11 @@ func Parse(src string) (*Manifest, error) {
 		if line == "" {
 			continue
 		}
+		if line == activityHeader {
+			section = activitySection
+			m.Activities = append(m.Activities, map[string]string{})
+			continue
+		}
 		if strings.HasPrefix(line, "[") {
 			if !strings.HasSuffix(line, "]") {
 				return nil, lineError(ln+1, "malformed section header %q", line)
@@ -201,7 +209,7 @@ func Parse(src string) (*Manifest, error) {
 					m.Members = []string{}
 				}
 			default:
-				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [macos])", section)
+				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [[android.activity]], [macos])", section)
 			}
 			if seenSections[section] {
 				return nil, lineError(ln+1, "duplicate section [%s]", section)
@@ -212,6 +220,18 @@ func Parse(src string) (*Manifest, error) {
 		key, val, ok := splitKeyValue(line)
 		if !ok {
 			return nil, lineError(ln+1, "expected `key = value`, got %q", line)
+		}
+		if section == activitySection {
+			row := m.Activities[len(m.Activities)-1]
+			if _, dup := row[key]; dup {
+				return nil, lineError(ln+1, "duplicate key %q in %s", key, activityHeader)
+			}
+			v, err := activityKeys.value(key, val)
+			if err != nil {
+				return nil, lineError(ln+1, "%s %s: %w", activityHeader, key, err)
+			}
+			row[key] = v
+			continue
 		}
 		if section != "" {
 			if seenKeys[[2]string{section, key}] {
@@ -582,6 +602,18 @@ var (
 		switches: []string{"agent", "hardened"},
 		lists:    []string{"resources", "entitlements"},
 	}
+	// The keys of an [[android.activity]] table, as the ACTIVITY_ lists give
+	// them.
+	activityKeys = appKeys{
+		text:     []string{"name", "label"},
+		switches: []string{"exported", "wallpaper_settings"},
+		lists:    []string{"actions", "categories"},
+	}
+)
+
+const (
+	activityHeader  = "[[android.activity]]"
+	activitySection = "android.activity"
 )
 
 // value checks the value of the key `key` and gives it as

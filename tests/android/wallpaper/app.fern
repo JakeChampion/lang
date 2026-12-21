@@ -22,6 +22,12 @@ pub function on_service_destroy(env: usize, thiz: usize): void {
 @jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
 pub function on_create(env: usize, thiz: usize, holder: usize): void {
   wallpaper.created(env, thiz, holder);
+  wallpaper.touchable(env, thiz, true);
+}
+
+@jni("dev.fern.papertest.Engine", "void onTouchEvent(android.view.MotionEvent)")
+pub function on_touch_event(env: usize, thiz: usize, motion: usize): void {
+  wallpaper.touched(env, thiz, motion);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
@@ -72,10 +78,11 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 // `on` is the slot of the engine whose window has the canvas, or -1.
-struct App { ctx: usize, engines: wallpaper.Engines, canvas: Option[gl.Canvas], on: i32 }
+// `green` is the green part of the colour, which a touch changes.
+struct App { ctx: usize, engines: wallpaper.Engines, canvas: Option[gl.Canvas], on: i32, green: i32 }
 
 function app_main(ctx: usize): usize {
-  let first = App { ctx: ctx, engines: wallpaper.no_engines(), canvas: None, on: 0 - 1 };
+  let first = App { ctx: ctx, engines: wallpaper.no_engines(), canvas: None, on: 0 - 1, green: 60 };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   if let Some(c) = last.canvas {
     gl.close(c);
@@ -115,7 +122,7 @@ function frame(s: App): App {
   if (s.on != v.engine.slot) {
     c = c.attach(w);
   }
-  c.clear(draw.rgb((v.offsets.x * (255.0 as f32)) as i32, 60, 120));
+  c.clear(draw.rgb((v.offsets.x * (255.0 as f32)) as i32, s.green, 120));
   let shown = c.present();
   android.request_frame(s.ctx);
   return App { ...s, canvas: Some(c), on: v.engine.slot };
@@ -136,6 +143,13 @@ function step(own s: App, e: android.Event): App {
     }
     if let wallpaper.SurfaceDestroyed(en, _) = ev {
       return off(next, en.slot);
+    }
+    if let wallpaper.Touched(_, action, _, _) = ev {
+      // A finger that goes down changes the colour.
+      if (action == 0) {
+        return frame(App { ...next, green: (next.green + 40) % 256 });
+      }
+      return next;
     }
     if let wallpaper.SurfaceChanged(en, _, _, _) = ev {
       // The canvas takes the new size at its next attach.

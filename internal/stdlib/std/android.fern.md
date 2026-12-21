@@ -18,6 +18,10 @@ Other modules send their own events to the loop thread with `tell`, and the loop
 
 `keep_alive` keeps the loop running after the Destroy of its activity. A music player keeps its loop alive while a track plays: then the loop gives the events of its media session and of its service to `step` with no window. A new activity of the app takes that loop over, and `start` starts no second loop.
 
+An app can have more than one activity: each `[[android.activity]]` table of its `fern.toml` gives one more activity, with its own Java class. All the activities of the process have one loop, and one of them is in front of it. The loop gives `step` the events of the activity in front, and it drops the events of each other activity. The window, the input events, the text field, the insets and the accessibility tree are those of the activity in front, and `finish` ends that activity.
+
+Another activity comes in front in three cases: Android makes a new activity of the app, an activity that is not in front gets its Start or its Resume, or the activity in front gets its Destroy while the loop has another activity. In the last case the newest of the other activities comes in front, and `step` gets no Destroy event. Each time, the loop first gives `WindowDestroyed` for the window that the old activity has. It also lets the input queue of that activity go. Then `step` gets `Posted(FRONT, 0)`, and `activity_name` gives the Java class of the activity that is now in front. An activity can come back in front with the window that it had. Then `WindowCreated` for that window comes after the `FRONT` event. The first activity of a loop gives no `FRONT` event. An activity that takes over a loop with no activity gives one. A loop keeps 8 activities that are not in front, and it finishes an activity that comes after them.
+
 A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, or the Quick Settings tile of `std/android/tile`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
@@ -248,7 +252,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, and 35 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 52 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35 and 59 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -311,6 +315,10 @@ const TEXT_ACTION: i32 = 26;
 const ACCESS: i32 = 27;
 
 const BACK: i32 = 35;
+
+// The kind of the `Posted` event that tells that another activity of the
+// app is now in front of the loop. `activity_name` gives its class.
+pub const FRONT: i32 = 59;
 
 function lifecycle_event(kind: i32): Event {
   if (kind == START) {
@@ -384,7 +392,7 @@ Only the UI thread can change the views of the activity. `immersive` sets bit 0 
 <<the UI thread>>=
 // The context block of an activity, which both threads share.
 @derive(ffi.CLayout)
-struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, motion: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32 }
+struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, motion: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize }
 
 // ANativeActivity.
 @derive(ffi.CLayout)
@@ -638,10 +646,19 @@ function new_context(activity: usize): usize {
       return ctx;
     }
     if (c_pipe2(ctx + Context.c_offset_ui_read(), UI_PIPE_FLAGS) != 0) {
-      __free(ctx, Context.c_size() as i32);
+      free_context(ctx);
       return 0 as usize;
     }
     return ctx;
+  }
+}
+
+// Frees the block of the context `ctx` and its two tables.
+function free_context(ctx: usize): void {
+  unsafe {
+    __free(Context.c_load_senders(ctx), SENDERS * 8);
+    __free(Context.c_load_seats(ctx), SEATS * 8);
+    __free(ctx, Context.c_size() as i32);
   }
 }
 
@@ -651,24 +668,33 @@ function new_context(activity: usize): usize {
 function new_bare_context(activity: usize, vm: usize, sdk: i32): usize {
   unsafe {
     let ctx: usize = __alloc(Context.c_size() as i32);
-    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, motion: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0 }.c_store(ctx);
+    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, motion: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8) }.c_store(ctx);
     for k in 0..SENDERS {
       __store_i64(Context.c_load_senders(ctx) + (k * 8) as usize, 0i64);
     }
+    for k in 0..SEATS {
+      __store_ptr(Context.c_load_seats(ctx) + (k * 8) as usize, 0 as usize);
+    }
     let ok: i32 = c_pipe2(ctx + Context.c_offset_message_read(), 524288) | c_pipe2(ctx + Context.c_offset_reply_read(), 524288);
     if (ok != 0) {
-      __free(ctx, Context.c_size() as i32);
+      free_context(ctx);
       return 0 as usize;
     }
     return ctx;
   }
 }
 
-// The callbacks of `activity` that send its events to the loop thread, and
-// the looper of the UI thread that watches the request pipe of `ctx`.
-function hook(activity: usize, ctx: usize): void {
+// The looper of the UI thread watches the request pipe of `ctx`.
+function hook_requests(ctx: usize): void {
   unsafe {
     let watched: i32 = c_looper_add_fd(c_looper_for_thread(), Context.c_load_ui_read(ctx), LOOPER_CALLBACK, 1, on_ui_request_entry(), ctx);
+  }
+}
+
+// The callbacks of `activity` that send its events to the loop thread of
+// `ctx`.
+function hook(activity: usize, ctx: usize): void {
+  unsafe {
     NativeActivity.c_store_instance(activity, ctx);
     let cb: usize = NativeActivity.c_load_callbacks(activity);
     Callbacks { ...Callbacks.c_load(cb), on_start: on_start_entry(), on_resume: on_resume_entry(), on_pause: on_pause_entry(), on_stop: on_stop_entry(), on_destroy: on_destroy_entry(), on_window_focus_changed: on_focus_entry(), on_native_window_created: on_window_created_entry(), on_native_window_resized: on_window_resized_entry(), on_native_window_redraw_needed: on_window_redraw_entry(), on_native_window_destroyed: on_window_destroyed_entry(), on_input_queue_created: on_input_created_entry(), on_input_queue_destroyed: on_input_destroyed_entry(), on_content_rect_changed: on_content_rect_entry() }.c_store(cb);
@@ -682,11 +708,169 @@ function taken_over(activity: usize, ctx: usize): boolean {
     if (c_pipe2(ctx + Context.c_offset_ui_read(), UI_PIPE_FLAGS) != 0) {
       return false;
     }
-    Context { ...Context.c_load(ctx), activity: activity, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sdk: NativeActivity.c_load_sdk_version(activity), back_class: 0 as usize, insets_class: 0 as usize, windowed: 0 }.c_store(ctx);
+  }
+  hook_requests(ctx);
+  enter_new(activity, ctx);
+  return true;
+}
+
+// Puts the new activity `activity` in front of the loop `ctx`, with no
+// state of an older activity, and tells the loop.
+function enter_new(activity: usize, ctx: usize): void {
+  unsafe {
+    Context { ...Context.c_load(ctx), activity: activity, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sdk: NativeActivity.c_load_sdk_version(activity), back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize }.c_store(ctx);
   }
   hook(activity, ctx);
   hook_views(activity, ctx);
+  let told = deliver(ctx, FRONT, 0 as usize);
+}
+
+// The most activities of one loop that are not in front.
+const SEATS: i32 = 8;
+
+// The seat `k` of the loop `ctx`, or 0. A seat is a copy of the context
+// that keeps the fields of an activity while another activity is in front.
+// The seats are in the order in which their activities left the front.
+function seat(ctx: usize, k: i32): usize {
+  unsafe {
+    return __load_ptr(Context.c_load_seats(ctx) + (k * 8) as usize);
+  }
+}
+
+function seat_count(ctx: usize): i32 {
+  let n = 0;
+  while (n < SEATS && seat(ctx, n) != 0 as usize) {
+    n += 1;
+  }
+  return n;
+}
+
+// The index of the seat of `activity` in the loop `ctx`, or -1.
+function seat_of(ctx: usize, activity: usize): i32 {
+  unsafe {
+    for k in 0..seat_count(ctx) {
+      if (Context.c_load_activity(seat(ctx, k)) == activity) {
+        return k;
+      }
+    }
+  }
+  return -1;
+}
+
+// Takes the seat `k` out of the table of the loop `ctx`, and gives it.
+function taken_seat(ctx: usize, k: i32): usize {
+  let block = seat(ctx, k);
+  unsafe {
+    let table: usize = Context.c_load_seats(ctx);
+    for j in k..SEATS - 1 {
+      __store_ptr(table + (j * 8) as usize, seat(ctx, j + 1));
+    }
+    __store_ptr(table + ((SEATS - 1) * 8) as usize, 0 as usize);
+  }
+  return block;
+}
+
+// The block that holds the fields of `activity`: its context while it is in
+// front, and its seat otherwise. It is 0 for an activity with no loop.
+function fields_of(activity: usize): usize {
+  unsafe {
+    let ctx: usize = NativeActivity.c_load_instance(activity);
+    if (ctx == 0 as usize || Context.c_load_activity(ctx) == activity) {
+      return ctx;
+    }
+    let k = seat_of(ctx, activity);
+    if (k < 0) {
+      return 0 as usize;
+    }
+    return seat(ctx, k);
+  }
+}
+
+// Before the activity in front of the loop `ctx` goes out of the front: the
+// requests for it that wait are done. The app gets WindowDestroyed for its
+// window, and the loop lets its input queue go, as Android does later for an
+// activity that it stops.
+function quiet_front(ctx: usize): void {
+  unsafe {
+    let done: i32 = on_ui_request(Context.c_load_ui_read(ctx), 0, ctx);
+    let window: usize = Context.c_load_window(ctx);
+    if (window != 0 as usize) {
+      let a = deliver(ctx, WINDOW_DESTROYED, window);
+    }
+    let queue: usize = Context.c_load_queue(ctx);
+    if (queue != 0 as usize) {
+      let b = deliver(ctx, INPUT_DESTROYED, queue);
+    }
+  }
+}
+
+// The activity in front of the loop `ctx` goes out of the front, and keeps
+// its fields in a new seat. The table has a free seat.
+function leave_front(ctx: usize): void {
+  quiet_front(ctx);
+  unsafe {
+    let block: usize = __alloc(Context.c_size() as i32);
+    Context.c_load(ctx).c_store(block);
+    __store_ptr(Context.c_load_seats(ctx) + (seat_count(ctx) * 8) as usize, block);
+  }
+}
+
+// The activity of the seat `block`, which is out of the table, comes in
+// front of the loop `ctx`. The loop gets FRONT, then the input queue and
+// the window that the activity still has.
+function enter_seat(ctx: usize, block: usize): void {
+  unsafe {
+    let s = Context.c_load(block);
+    __free(block, Context.c_size() as i32);
+    Context { ...Context.c_load(ctx), activity: s.activity, field: s.field, watcher: s.watcher, quiet: s.quiet, focused: s.focused, host: s.host, provider: s.provider, delegate_class: s.delegate_class, tree_class: s.tree_class, tree: s.tree, hovered: s.hovered, back_class: s.back_class, insets_class: s.insets_class, windowed: s.windowed, ime: s.ime, back_ime: s.back_ime, window: s.window, queue: s.queue }.c_store(ctx);
+    let told = deliver(ctx, FRONT, 0 as usize);
+    if (s.queue != 0 as usize) {
+      let a = deliver(ctx, INPUT_CREATED, s.queue);
+    }
+    if (s.window != 0 as usize) {
+      let b = deliver(ctx, WINDOW_CREATED, s.window);
+      if (s.insets_class != 0 as usize) {
+        ask_insets(ui_env(s.activity), NativeActivity.c_load_clazz(s.activity));
+      }
+    }
+  }
+}
+
+// The new activity `activity` takes the place in front of the loop `ctx`
+// from another activity. It is false when the loop has no free seat.
+function handed_over(activity: usize, ctx: usize): boolean {
+  if (seat_count(ctx) == SEATS) {
+    return false;
+  }
+  leave_front(ctx);
+  enter_new(activity, ctx);
   return true;
+}
+
+// An event of `activity`, which is not in front of its loop `ctx`. Start
+// and Resume bring the activity to the front, and it is true: the loop gets
+// the event. Destroy lets its seat go. The loop gets no other event of an
+// activity that is not in front.
+function from_behind(activity: usize, ctx: usize, kind: i32): boolean {
+  let k = seat_of(ctx, activity);
+  if (k < 0) {
+    return false;
+  }
+  if (kind == START || kind == RESUME) {
+    let block = taken_seat(ctx, k);
+    leave_front(ctx);
+    enter_seat(ctx, block);
+    return true;
+  }
+  if (kind == DESTROY) {
+    let block = taken_seat(ctx, k);
+    unsafe {
+      close_views(ui_env(activity), block, ctx, false);
+      __free(block, Context.c_size() as i32);
+      NativeActivity.c_store_instance(activity, 0 as usize);
+    }
+  }
+  return false;
 }
 
 // The Application Context of `activity`, as a global reference.
@@ -699,16 +883,17 @@ function application(e: usize, activity: usize): usize {
 // Sets the callbacks of `activity` and starts the loop thread at
 // `thread_main`, a C function of one usize argument, such as an @callback
 // entry. The loop thread gets the context, which it gives to `run`. Call it
-// from ANativeActivity_onCreate. When a loop of the app runs with no
-// activity, `activity` takes it over, and no new loop starts.
+// from ANativeActivity_onCreate. When a loop of the app runs, `activity`
+// takes it over or takes the place in front of it, and no new loop starts.
 pub(package) function start(activity: usize, thread_main: usize): void {
   let e = ui_env(activity);
   let lock = made_lock(e);
   unsafe {
     let held: i32 = c_mutex_lock(lock);
     let live = live_loop(e);
-    if (live != 0 as usize && Context.c_load_activity(live) == 0 as usize) {
-      if (!taken_over(activity, live)) {
+    if (live != 0 as usize) {
+      let entered = if (Context.c_load_activity(live) == 0 as usize) { taken_over(activity, live) } else { handed_over(activity, live) };
+      if (!entered) {
         c_activity_finish(activity);
       }
       let freed: i32 = c_mutex_unlock(lock);
@@ -721,6 +906,7 @@ pub(package) function start(activity: usize, thread_main: usize): void {
       return;
     }
     Context.c_store_app(ctx, application(e, activity));
+    hook_requests(ctx);
     hook(activity, ctx);
     if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
       let ignored: i32 = c_pthread_detach(Context.c_load_thread(ctx));
@@ -842,12 +1028,25 @@ function deliver(ctx: usize, kind: i32, arg: usize): i32 {
 }
 
 // Sends the event `kind` of the activity `activity` to its loop, on the UI
-// thread. After the Destroy, the loop ends, or it runs on with no activity
-// when the app keeps it alive.
+// thread. The loop gets the events of the activity in front. After the
+// Destroy of the activity in front, the newest of the other activities of
+// the loop comes in front. With no other activity, the loop ends, or it
+// runs on with no activity when the app keeps it alive.
 function send(activity: usize, kind: i32, arg: usize): void {
   unsafe {
     let ctx: usize = NativeActivity.c_load_instance(activity);
     if (ctx == 0 as usize) {
+      return;
+    }
+    if (Context.c_load_activity(ctx) != activity && !from_behind(activity, ctx, kind)) {
+      return;
+    }
+    let others = seat_count(ctx);
+    if (kind == DESTROY && others > 0) {
+      quiet_front(ctx);
+      close_views(ui_env(activity), ctx, ctx, false);
+      NativeActivity.c_store_instance(activity, 0 as usize);
+      enter_seat(ctx, taken_seat(ctx, others - 1));
       return;
     }
     let reply = deliver(ctx, kind, arg);
@@ -872,7 +1071,7 @@ function send(activity: usize, kind: i32, arg: usize): void {
     if (app != 0 as usize) {
       let g: usize = jni.delete_global_ref(e, app);
     }
-    __free(ctx, Context.c_size() as i32);
+    free_context(ctx);
   }
 }
 
@@ -954,10 +1153,11 @@ function show_bars(e: usize, activity: bindings.Activity, fullscreen: i32, ui: i
 function on_window_created(activity: usize, window: usize): void {
   send(activity, WINDOW_CREATED, window);
   unsafe {
-    let ctx: usize = NativeActivity.c_load_instance(activity);
-    if (ctx != 0 as usize) {
-      Context.c_store_windowed(ctx, 1);
-      if (Context.c_load_insets_class(ctx) != 0 as usize) {
+    let own = fields_of(activity);
+    if (own != 0 as usize) {
+      Context.c_store_window(own, window);
+      Context.c_store_windowed(own, 1);
+      if (own == NativeActivity.c_load_instance(activity) && Context.c_load_insets_class(own) != 0 as usize) {
         ask_insets(ui_env(activity), NativeActivity.c_load_clazz(activity));
       }
     }
@@ -973,21 +1173,38 @@ function on_window_redraw(activity: usize, window: usize): void {
 }
 
 function on_window_destroyed(activity: usize, window: usize): void {
+  let own = fields_of(activity);
+  if (own == 0 as usize) {
+    return;
+  }
   unsafe {
-    let ctx: usize = NativeActivity.c_load_instance(activity);
-    if (ctx != 0 as usize) {
-      Context.c_store_windowed(ctx, 0);
-    }
+    Context.c_store_windowed(own, 0);
   }
   send(activity, WINDOW_DESTROYED, window);
+  unsafe {
+    Context.c_store_window(own, 0 as usize);
+  }
 }
 
 function on_input_created(activity: usize, queue: usize): void {
   send(activity, INPUT_CREATED, queue);
+  let own = fields_of(activity);
+  if (own != 0 as usize) {
+    unsafe {
+      Context.c_store_queue(own, queue);
+    }
+  }
 }
 
 function on_input_destroyed(activity: usize, queue: usize): void {
+  let own = fields_of(activity);
+  if (own == 0 as usize) {
+    return;
+  }
   send(activity, INPUT_DESTROYED, queue);
+  unsafe {
+    Context.c_store_queue(own, 0 as usize);
+  }
 }
 
 // From Android 15 the content view covers the whole window, and the insets
@@ -1112,24 +1329,18 @@ function frame_event(ctx: usize): Option[Event] {
 struct Loop { ctx: usize, looper: usize, queue: usize, done: boolean, alone: boolean }
 
 // The app keeps the loop alive, or a service of the app holds it.
-function kept_flag(ctx: usize): boolean {
+// During a Destroy event, it tells that the loop runs on after it.
+pub function kept(ctx: usize): boolean {
   unsafe {
     return Context.c_load_kept(ctx) != 0 || Context.c_load_held(ctx) != 0;
   }
-}
-
-// The app keeps the loop alive, and the loop is the live one of the process.
-// A loop of an older activity that a new activity replaced does not stay.
-// During a Destroy event, it tells that the loop runs on after it.
-pub function kept(ctx: usize): boolean {
-  return kept_flag(ctx) && live_loop(env(ctx)) == ctx;
 }
 
 // The loop after it ends, when it has no activity and the app does not keep
 // it alive. It ends only when it gets the lock, so no new activity takes it
 // over at the same time. Then it is no longer the live loop.
 function ended_alone(lp: Loop): Loop {
-  if (!detached(lp.ctx) || kept_flag(lp.ctx)) {
+  if (!detached(lp.ctx) || kept(lp.ctx)) {
     return lp;
   }
   let e = env(lp.ctx);
@@ -1139,7 +1350,7 @@ function ended_alone(lp: Loop): Loop {
       return lp;
     }
     let out = lp;
-    if (detached(lp.ctx) && !kept_flag(lp.ctx)) {
+    if (detached(lp.ctx) && !kept(lp.ctx)) {
       if (live_loop(e) == lp.ctx) {
         set_property(e, LIVE, "");
       }
@@ -1190,7 +1401,7 @@ function free_alone(ctx: usize): void {
     if (app != 0 as usize) {
       let g: usize = jni.delete_global_ref(env(ctx), app);
     }
-    __free(ctx, Context.c_size() as i32);
+    free_context(ctx);
   }
 }
 
@@ -1206,7 +1417,7 @@ pub function run[S](ctx: usize, own state: S, step: (own S, Event) => S, timeout
     let added: i32 = c_looper_add_fd(lp.looper, Context.c_load_message_read(ctx), IDENT_MESSAGE, 1, 0 as usize, 0 as usize);
   }
   while (!lp.done) {
-    let ending = detached(ctx) && !kept_flag(ctx);
+    let ending = detached(ctx) && !kept(ctx);
     let wait: i32 = if (ending) { 0 } else { timeout(state) };
     let ident: i32 = c_looper_poll_once(wait, 0 as usize, 0 as usize, 0 as usize);
     if (ident == IDENT_MESSAGE) {
@@ -1512,6 +1723,27 @@ pub function activity_object(ctx: usize): usize {
   }
 }
 
+// The name of the Java class of the activity in front of the loop, such as
+// "android.app.NativeActivity", or "" while the loop has no activity. An
+// app with more than one activity reads it at a `Posted(FRONT, _)` event.
+// Call it on the loop thread.
+pub function activity_name(ctx: usize): string {
+  if (detached(ctx)) {
+    return "";
+  }
+  let e = env(ctx);
+  if (!jni.push_local_frame(e, 4)) {
+    return "";
+  }
+  defer end_frame(e);
+  let class: usize = jni.get_object_class(e, activity_object(ctx));
+  let name: usize = jni.call_object(e, class, "getName", "()Ljava/lang/String;", []);
+  if (name == 0 as usize) {
+    return "";
+  }
+  return jni.string_of(e, name);
+}
+
 // The loop runs now with no activity, after a Destroy that `keep_alive`
 // kept it through. Then `activity_object` gives the Application Context.
 pub function detached(ctx: usize): boolean {
@@ -1676,7 +1908,8 @@ pub function request_permissions(ctx: usize, names: string[]): void {
   let asked = activities.request_permissions(e, bindings.Activity { ref: activity_object(ctx) }, jni.Object { ref: array }, 1);
 }
 
-// Asks the activity to finish. The Destroy event follows.
+// Asks the activity in front to finish. The Destroy event follows, or a
+// `Posted(FRONT, _)` event when the loop has another activity.
 pub function finish(ctx: usize): void {
   if (detached(ctx)) {
     return;
@@ -2693,29 +2926,38 @@ function close_ui(activity: usize, ctx: usize): void {
     let b: i32 = c_close(Context.c_load_ui_write(ctx));
     Context.c_store_ui_read(ctx, 0 - 1);
     Context.c_store_ui_write(ctx, 0 - 1);
-    let e: usize = NativeActivity.c_load_env(activity);
-    let field: usize = Context.c_load_field(ctx);
+    close_views(NativeActivity.c_load_env(activity), ctx, ctx, true);
+    Context.c_store_back_class(ctx, 0 as usize);
+    Context.c_store_insets_class(ctx, 0 as usize);
+  }
+}
+
+// Releases the views and the classes of one activity of the loop `ctx`,
+// whose fields are in `own`: the context, or the seat of the activity.
+// `last` tells that the loop has no other activity.
+function close_views(e: usize, own: usize, ctx: usize, last: boolean): void {
+  unsafe {
+    let field: usize = Context.c_load_field(own);
     if (field != 0 as usize) {
       let d: usize = jni.delete_global_ref(e, field);
     }
-    release_class(e, Context.c_load_watcher(ctx), ctx);
-    release_class(e, Context.c_load_back_class(ctx), ctx);
-    release_class(e, Context.c_load_insets_class(ctx), ctx);
-    Context.c_store_back_class(ctx, 0 as usize);
-    Context.c_store_insets_class(ctx, 0 as usize);
-    close_access(e, ctx);
+    release_class(e, Context.c_load_watcher(own), ctx, last);
+    release_class(e, Context.c_load_back_class(own), ctx, last);
+    release_class(e, Context.c_load_insets_class(own), ctx, last);
+    close_access(e, own, ctx, last);
   }
 }
 
 // Releases the global reference `class` of a class with a static `fern`
-// field, and clears that field when it still holds `ctx`. A new activity can
-// start before this one ends, and own the class.
-function release_class(e: usize, class: usize, ctx: usize): void {
+// field. For the last activity of the loop `ctx`, it clears that field when
+// it still holds `ctx`: the objects of the other activities of a loop read
+// the same field.
+function release_class(e: usize, class: usize, ctx: usize, last: boolean): void {
   if (class == 0 as usize) {
     return;
   }
   let id: usize = jni.get_static_field_id(e, class, "fern", "J");
-  if (jni.get_static_long_field(e, class, id) == ctx) {
+  if (last && jni.get_static_long_field(e, class, id) == ctx) {
     let f: usize = jni.set_static_long_field(e, class, id, 0 as usize);
   }
   let g: usize = jni.delete_global_ref(e, class);
@@ -2928,13 +3170,29 @@ pub(package) function back_invoked(env: usize, thiz: usize): void {
 // the insets that the view gives back.
 pub(package) function insets_applied(env: usize, thiz: usize, view: usize, insets: usize): usize {
   let ctx = static_context(env, thiz);
-  if (ctx != 0 as usize) {
+  if (ctx != 0 as usize && front_view(env, ctx, view)) {
     send_insets(env, ctx, insets);
   }
   return match (view_insets(env, bindings.View { ref: view }, bindings.WindowInsets { ref: insets })) {
     Ok(out) => if (out.ref == 0 as usize) { insets } else { out.ref },
     Err(_) => insets,
   };
+}
+
+// True when `view` is the decor view of the activity in front of the loop
+// `ctx`. The listener of each activity of a loop reads the same context.
+function front_view(e: usize, ctx: usize, view: usize): boolean {
+  if (seat_count(ctx) == 0) {
+    return true;
+  }
+  if (detached(ctx) || !jni.push_local_frame(e, 8)) {
+    return false;
+  }
+  defer end_frame(e);
+  let Ok(decor) = decor_of(e, bindings.Activity { ref: activity_object(ctx) }) else {
+    return false;
+  };
+  return jni.is_same_object(e, view, decor.view.ref) != 0;
 }
 
 // What the method of the view `view` makes of `insets`, as a local reference
@@ -3602,17 +3860,18 @@ function click_action(ctx: usize, env: usize, id: i32, action: i32): void {
   send_item_event(ctx, env, id, kind);
 }
 
-// Releases the view that holds the tree, and the tree, on Destroy.
-function close_access(e: usize, ctx: usize): void {
+// Releases the view that holds the tree, and the tree, of the activity
+// whose fields are in `own`. `ctx` and `last` are those of `close_views`.
+function close_access(e: usize, own: usize, ctx: usize, last: boolean): void {
   unsafe {
-    for r in [Context.c_load_host(ctx), Context.c_load_provider(ctx)] {
+    for r in [Context.c_load_host(own), Context.c_load_provider(own)] {
       if (r != 0 as usize) {
         let d: usize = jni.delete_global_ref(e, r);
       }
     }
-    release_class(e, Context.c_load_delegate_class(ctx), ctx);
-    release_class(e, Context.c_load_tree_class(ctx), ctx);
-    let tree: usize = Context.c_load_tree(ctx);
+    release_class(e, Context.c_load_delegate_class(own), ctx, last);
+    release_class(e, Context.c_load_tree_class(own), ctx, last);
+    let tree: usize = Context.c_load_tree(own);
     if (tree != 0 as usize) {
       free_bytes(tree);
     }
