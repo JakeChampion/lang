@@ -120,11 +120,11 @@ pub const WIDGET_ITEM_ID: i32 = 2130968576;
 // service types of the app. `permission` is the permission that the binder
 // needs, and `action` is the action of the intent filter, each "" for none.
 // Other apps can bind an exported service. `meta` is the name of the
-// meta-data element that names an XML resource, and `xml` is the name of
-// that resource and of its root element, each "" for none. `icon` is the
+// meta-data element that names an XML resource, `xml` is the name of that
+// resource, and `root` is its root element, each "" for none. `icon` is the
 // name of the drawable resource of the icon of its services, or "" for a
 // kind whose services show no icon.
-pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string, icon: string }
+pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string, root: string, icon: string }
 
 // The action of a media browser service, which Android Auto binds.
 pub const BROWSE_ACTION: string = "android.media.browse.MediaBrowserService";
@@ -136,15 +136,17 @@ pub const WALLPAPER_XML: string = "wallpaper";
 pub const TILE_ICON: string = "tile";
 
 // The kinds of service that fern -apk declares, in the order of their
-// services in the manifest. SystemUI binds a tile, and a wallpaper has the
-// intent filter by which the wallpaper picker finds it, so each is exported.
+// services in the manifest. SystemUI binds a tile, and a wallpaper and an
+// input method each have the intent filter by which the system finds them,
+// so each is exported.
 pub function service_kinds(): ServiceKind[] {
   return [
-    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "", icon: "" },
-    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "", icon: "" },
-    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "", icon: "" },
-    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: WALLPAPER_XML, icon: "" },
-    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "", icon: TILE_ICON },
+    ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
+    ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "", root: "", icon: "" },
+    ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "", root: "", icon: "" },
+    ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: WALLPAPER_XML, root: "wallpaper", icon: "" },
+    ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "", root: "", icon: TILE_ICON },
+    ServiceKind { superclass: "android.inputmethodservice.InputMethodService", foreground: false, permission: "android.permission.BIND_INPUT_METHOD", action: "android.view.InputMethod", exported: true, meta: "android.view.im", xml: "method", root: "input-method", icon: "" },
   ];
 }
 
@@ -186,12 +188,18 @@ pub function service_icon_path(name: string): string {
   return "res/drawable/" + name + ".png";
 }
 
-// The names of the XML resources of the services, each one time.
-function service_xml(app: App): string[] {
-  let out: string[] = [];
+// The kinds of the services that have an XML resource, each one time.
+function service_xml(app: App): ServiceKind[] {
+  let out: ServiceKind[] = [];
   for sv in app.services {
-    if (sv.kind.xml.len() > 0 && !util.has_str(out, sv.kind.xml)) {
-      out = out.append(sv.kind.xml);
+    let fresh = sv.kind.xml.len() > 0;
+    for k in out {
+      if (k.xml == sv.kind.xml) {
+        fresh = false;
+      }
+    }
+    if (fresh) {
+      out = out.append(sv.kind);
     }
   }
   return out;
@@ -257,14 +265,14 @@ pub function xml_files(app: App): XmlFile[] {
     out = out.append(XmlFile { path: EXTRACTION_PATH, root: rules });
     out = out.append(XmlFile { path: BACKUP_PATH, root: androidxml.element("full-backup-content", [], excludes) });
   }
-  for name in service_xml(app) {
+  for kind in service_xml(app) {
     let attrs: androidxml.Attr[] = [];
     for a in app.activities {
-      if (name == WALLPAPER_XML && a.wallpaper_settings) {
+      if (kind.xml == WALLPAPER_XML && a.wallpaper_settings) {
         attrs = [text_attr("settingsActivity", a.name)];
       }
     }
-    out = out.append(XmlFile { path: service_xml_path(name), root: androidxml.element(name, attrs, []) });
+    out = out.append(XmlFile { path: service_xml_path(kind.xml), root: androidxml.element(kind.root, attrs, []) });
   }
   if (app.usb.len() > 0) {
     out = out.append(XmlFile { path: USB_PATH, root: usb_filters(app.usb) });
@@ -709,8 +717,8 @@ pub function res_types(app: App): ResType[] {
   if (!app.backup) {
     xml = xml.append(Res { key: "data_extraction_rules", path: EXTRACTION_PATH }).append(Res { key: "full_backup_content", path: BACKUP_PATH });
   }
-  for name in service_xml(app) {
-    xml = xml.append(Res { key: name, path: service_xml_path(name) });
+  for kind in service_xml(app) {
+    xml = xml.append(Res { key: kind.xml, path: service_xml_path(kind.xml) });
   }
   if (app.usb.len() > 0) {
     xml = xml.append(Res { key: USB_XML, path: USB_PATH });

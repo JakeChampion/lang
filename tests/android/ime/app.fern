@@ -1,0 +1,7 @@
+// A NativeActivity app with a @jni class that extends InputMethodService,
+// for the check that fern -apk declares the service of an input method
+// with its permission, its intent filter and its XML resource.
+@jni("dev.fern.imetest.Keys extends android.inputmethodservice.InputMethodService", "void onFinishInput()")
+pub function on_finish_input(env: usize, thiz: usize): void {}
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
