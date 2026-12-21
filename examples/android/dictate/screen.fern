@@ -56,11 +56,13 @@ function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
   }
 }
 
-// The keys of the state `m` on the whole frame. While the microphone can
+// The keys of the state `m` on the frame, above the bottom `below` pixels,
+// which a system bar covers. While the microphone can
 // be active, the strip has a red dot and the state in red.
-pub function paint(f: draw.Frame, m: board.Model): void {
+pub function paint(f: draw.Frame, m: board.Model, below: i32): void {
   f.fill(0, 0, f.width, f.height, look.bg());
-  let strip = keys.strip(f.width, f.height);
+  let h = f.height - below;
+  let strip = keys.strip(f.width, h);
   let color = look.muted();
   if (m.dictating()) {
     color = look.red();
@@ -75,7 +77,7 @@ pub function paint(f: draw.Frame, m: board.Model): void {
   if (m.listening()) {
     meter(f, strip, m.level);
   }
-  for b in m.buttons(f.width, f.height) {
+  for b in m.buttons(f.width, h) {
     key(f, b, m);
   }
 }

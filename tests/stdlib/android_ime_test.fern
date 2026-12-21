@@ -12,6 +12,7 @@ function name_of(e: android.Event): string {
     Some(ime.Touched(action, index, pointers)) => "touched " + action.to_string() + " " + index.to_string() + " " + pointers.len().to_string() + " " + pointers[pointers.len() - 1].id.to_string() + " " + (pointers[0].samples[0].x as i32).to_string(),
     Some(ime.Before(text)) => "before " + text,
     Some(ime.Destroyed) => "destroyed",
+    Some(ime.Inset(bottom)) => "inset " + bottom.to_string(),
     None => "none",
   };
 }
@@ -37,12 +38,14 @@ function the_events(): test.TestOutcome {
     carried(ime.Touched(5, 1, [finger, second])),
     carried(ime.Before("Dear Sam,")),
     carried(ime.Destroyed),
+    carried(ime.Inset(126)),
+    carried(ime.Inset(0)),
   ];
-  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed");
+  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0");
 }
 
 function other_events(): test.TestOutcome {
-  for e in [android.Posted(62, 1 as usize), android.Posted(71, 1 as usize), android.Posted(65, 0 as usize), android.Posted(69, 0 as usize), android.Resume] {
+  for e in [android.Posted(62, 1 as usize), android.Posted(72, 1 as usize), android.Posted(65, 0 as usize), android.Posted(69, 0 as usize), android.Resume] {
     if (name_of(e) != "none") {
       return test.fail("an event of another kind is an event of the input method");
     }

@@ -26,11 +26,12 @@ dev.example.Board(android.content.Context) extends android.view.SurfaceView impl
 | `void surfaceChanged(android.view.SurfaceHolder, int, int, int)` | `surface_changed` |
 | `void surfaceDestroyed(android.view.SurfaceHolder)` | `surface_destroyed` |
 | `void onMeasure(int, int)` | `measured` |
+| `android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets)` | `insets` |
 | `boolean onTouchEvent(android.view.MotionEvent)` | `touched` |
 
 Android binds the service while no activity of the app runs. So `input_view` starts the loop of the app with no activity, or holds the live loop. `destroyed` lets the loop go. A process has one input method service at a time.
 
-`input_view` makes the view, with the height that the app gives in dp. The width is the width of the screen. `SurfaceCreated` gives the surface of the view as an `android.Window`. Give that window to `attach` of `std/android/gl`. `Touched` has the action and the pointers of a touch on the view as `Touch` of `std/android` has them, with one place for each pointer.
+`input_view` makes the view, with the height that the app gives in dp. The width is the width of the screen. A system bar can cover the bottom of the window of an input method. Then the view is higher by the height of that bar, and `Inset` gives that height in pixels. Draw the keys above it, and fill the part below with the background. `SurfaceCreated` gives the surface of the view as an `android.Window`. Give that window to `attach` of `std/android/gl`. `Touched` has the action and the pointers of a touch on the view as `Touch` of `std/android` has them, with one place for each pointer.
 
 `Started` comes when Android shows the keys for an editor. Its `Editor` has the `inputType` and the `imeOptions` of the `EditorInfo`. `Finished` comes when the keys go.
 
@@ -48,7 +49,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 
 ## Contracts
 
-`input_view`, `started`, `finished`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message` and `measured` waits until the step of the loop returns.
+`input_view`, `started`, `finished`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `measured` and `insets` waits until the step of the loop returns.
 
 Call `event` one time for each `Posted` event, in the step that gets it. `event` frees the text of a `Before` event. The memory of each other event is valid only until the step returns.
 
@@ -60,7 +61,7 @@ Call `commit`, `compose`, `finish`, `delete`, `ask_before` and `hide` on the loo
 
 An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
 
-The kinds 63 to 70 of `Posted` events belong to this module.
+The kinds 63 to 71 of `Posted` events belong to this module.
 
 ## Module assembly
 
@@ -115,6 +116,8 @@ const BEFORE: i32 = 69;
 
 const DESTROYED: i32 = 70;
 
+const INSET: i32 = 71;
+
 // The editor that the keys are for. `input_type` is the inputType of its
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the
 // same editor starts its input again.
@@ -123,7 +126,8 @@ pub struct Editor { input_type: i32, options: i32, restarting: boolean }
 // `SurfaceChanged` has the width and the height of the surface in pixels.
 // `Touched` has the action of a touch, the index of the pointer of an
 // action 5 or 6, and the pointers. `Before` has the text before the
-// cursor, as `ask_before` asked for it.
+// cursor, as `ask_before` asked for it. `Inset` has the height in pixels
+// of the bottom part of the view that a system bar covers.
 pub enum Event {
   Started(Editor),
   Finished,
@@ -133,6 +137,7 @@ pub enum Event {
   Touched(i32, i32, android.TouchPointer[]),
   Before(string),
   Destroyed,
+  Inset(i32),
 }
 
 // What an event carries from the main thread to the loop. For Started,
@@ -167,6 +172,7 @@ function packed(ev: Event): (i32, usize) {
     Touched(action, index, pointers) => (TOUCHED, stored(Note { ...note_of(action, index, pointers.len()), points: android.points_of(pointers) })),
     Before(text) => (BEFORE, android.text_buffer(text)),
     Destroyed => (DESTROYED, 0 as usize),
+    Inset(bottom) => (INSET, bottom as usize),
   };
 }
 
@@ -205,6 +211,9 @@ pub function event(e: android.Event): Option[Event] {
   if (kind == DESTROYED) {
     return Some(Destroyed);
   }
+  if (kind == INSET) {
+    return Some(Inset(arg as i32));
+  }
   if (kind == BEFORE && arg != 0 as usize) {
     return Some(Before(android.taken_text(arg)));
   }
@@ -241,7 +250,7 @@ pub function release(e: android.Event): void {
 
 ### `the table`
 
-The static field `fern` of the service class holds the address of a table of five words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The last two words are the window of the view and the height of the view in pixels. A word is 0 when the service has none.
+The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The last three words are the window of the view, the height of the keys in pixels, and the height of the system bar that covers the bottom of the view. A word is 0 when the service has none.
 
 Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
 
@@ -257,7 +266,9 @@ const WINDOW: i32 = 3;
 
 const HEIGHT: i32 = 4;
 
-const WORDS: i32 = 5;
+const BELOW: i32 = 5;
+
+const WORDS: i32 = 6;
 
 // The table of the class `class`, which this call makes when `make` is
 // true and the class has none. It is 0 when there is none.
@@ -567,8 +578,30 @@ pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
 // The onMeasure of the view.
 pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
   let table = table_from(e, view);
-  let height = if (table == 0 as usize) { 0 as usize } else { word(table, HEIGHT) };
+  let height = if (table == 0 as usize) { 0 as usize } else { word(table, HEIGHT) + word(table, BELOW) };
   let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
+}
+
+// The onApplyWindowInsets of the view, with its WindowInsets. It gives the
+// same insets. When the height of the system bar at the bottom changes,
+// the view gets a new height and the loop gets `Inset`.
+pub function insets(e: usize, view: usize, given: usize): usize {
+  let table = table_for(e, view);
+  if (table == 0 as usize || given == 0 as usize) {
+    return given;
+  }
+  let class: usize = jni.get_object_class(e, given);
+  let none: usize = jni.jvalue_alloc(0);
+  let bottom: i32 = jni.call_int_method_a(e, given, jni.get_method_id(e, class, "getSystemWindowInsetBottom", "()I"), none);
+  jni.free_buffer(none);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err() || bottom < 0 || bottom as usize == word(table, BELOW)) {
+    return given;
+  }
+  set_word(table, BELOW, bottom as usize);
+  let asked = jni.call_void(e, view, "requestLayout", "()V", []);
+  let sent = send(e, Inset(bottom));
+  return given;
 }
 
 // The onTouchEvent of the view, with its MotionEvent. It gives 1: the view

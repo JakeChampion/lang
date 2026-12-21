@@ -32,7 +32,9 @@ METHOD = PACKAGE + "/.Keys"
 TODO = "dev.fern.todo"
 # The primary color of the to-do app, in its light theme and its dark theme.
 PRIMARY = ((103, 80, 164), (208, 188, 255))
-RED = (215, 25, 33)
+# A marker for the red of the app. A small dot of a label mixes with the
+# color of its key, so `red` takes each color near that red.
+RED = "red"
 INK = (255, 255, 255)
 # The height of the keys in dp, as app.fern has it.
 HEIGHT_DP = 260
@@ -40,16 +42,23 @@ MIN_PIXELS = 40
 WANT = "hi this is the stub recognizer."
 
 
+def red(r, g, b):
+    """True for the red of the app, pure or mixed with a dark key."""
+    return r >= 80 and r >= 2 * g + 20 and r >= 2 * b + 20
+
+
 def middle(pixels, width, colors, box):
     """The middle of the pixels in `box`, which is x0, y0, x1 and y1, that
-    have one of `colors`, and how many there are."""
+    have one of `colors`, and how many there are. `RED` is each red of the
+    app."""
     x0, y0, x1, y1 = box
     n = sx = sy = 0
     for y in range(y0, y1):
         row = y * width * 4
         for x in range(x0, x1):
             at = row + x * 4
-            if (pixels[at], pixels[at + 1], pixels[at + 2]) in colors:
+            rgb = (pixels[at], pixels[at + 1], pixels[at + 2])
+            if red(*rgb) if colors == RED else rgb in colors:
                 n += 1
                 sx += x
                 sy += y
@@ -90,7 +99,7 @@ def type_and_dictate(out):
     while time.time() < deadline and n < MIN_PIXELS:
         time.sleep(1)
         width, height, pixels = screen(out, "keys")
-        mx, my, n = middle(pixels, width, (RED,), (0, height // 2, width, height))
+        mx, my, n = middle(pixels, width, RED, (0, height // 2, width, height))
     print(f"keys: {width}x{height}, microphone key at {mx},{my} with {n} pixels", flush=True)
     if n < MIN_PIXELS:
         fail("the keys are not on the screen: no red label of the microphone key")
@@ -100,6 +109,7 @@ def type_and_dictate(out):
     view_h = HEIGHT_DP * density // 160
     strip = view_h // 5
     row_h = (view_h - strip) // 4
+    # A system bar can cover the bottom of the view, below the keys.
     view_top = my - strip - 3 * row_h - row_h // 2
     dot_box = (0, view_top, strip, view_top + strip)
     keys_box = (0, view_top + strip, width, min(height, view_top + view_h))
@@ -112,8 +122,8 @@ def type_and_dictate(out):
     tap(mx, my)
     time.sleep(2)
     width, height, pixels = screen(out, "refused")
-    _, _, dot = middle(pixels, width, (RED,), dot_box)
-    _, _, n = middle(pixels, width, (RED,), keys_box)
+    _, _, dot = middle(pixels, width, RED, dot_box)
+    _, _, n = middle(pixels, width, RED, keys_box)
     if dot != 0 or n < MIN_PIXELS:
         fail("a dictation started with no permission for the microphone")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
@@ -124,7 +134,7 @@ def type_and_dictate(out):
     deadline = time.time() + 5
     while time.time() < deadline and dot < MIN_PIXELS:
         width, height, pixels = screen(out, "listening")
-        _, _, dot = middle(pixels, width, (RED,), dot_box)
+        _, _, dot = middle(pixels, width, RED, dot_box)
     if dot < MIN_PIXELS:
         fail("the strip has no red dot after a tap on the microphone key")
 
@@ -134,8 +144,8 @@ def type_and_dictate(out):
     while time.time() < deadline:
         time.sleep(1)
         width, height, pixels = screen(out, "done")
-        _, _, dot = middle(pixels, width, (RED,), dot_box)
-        _, _, n = middle(pixels, width, (RED,), keys_box)
+        _, _, dot = middle(pixels, width, RED, dot_box)
+        _, _, n = middle(pixels, width, RED, keys_box)
         if dot == 0 and n >= MIN_PIXELS:
             break
     else:

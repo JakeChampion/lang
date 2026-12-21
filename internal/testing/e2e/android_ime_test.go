@@ -44,6 +44,9 @@ pub function on_gone(e: usize, view: usize, holder: usize): void {
 pub function on_measure(e: usize, view: usize, width_spec: i32): void {
   ime.measured(e, view, width_spec, 0);
 }
+pub function on_insets(e: usize, view: usize, insets: usize): usize {
+  return ime.insets(e, view, insets);
+}
 pub function on_touch(e: usize, view: usize, motion: usize): i32 {
   return ime.touched(e, view, motion) as i32;
 }
@@ -83,7 +86,7 @@ void ANativeWindow_release(void *window) { fern_windows_held--; }
 #include <dlfcn.h>
 
 enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400,
-       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
+       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
        VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
@@ -91,7 +94,7 @@ struct message { int32_t kind; uintptr_t arg; };
 
 static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
-static int32_t sent_what, sent_arg, measured_width, measured_height, asked;
+static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[512];
 static char seen[4096], calls[1024];
@@ -173,6 +176,7 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
 }
 // A MotionEvent of one pointer that goes down.
 static uintptr_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == INSETS) { require(is(id, "getSystemWindowInsetBottom"), "the bottom of the insets"); return inset_bottom; }
   require(obj == MOTION, "a call on the MotionEvent");
   if (is(id, "getActionMasked")) return 0;
   if (is(id, "getActionIndex")) return 0;
@@ -187,6 +191,7 @@ static float fcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *arg
 static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (is(id, "sendToTarget")) { require(obj == MESSAGE, "the message goes to its Handler"); sends++; return; }
   if (is(id, "addCallback")) { require(obj == HOLDER + (args[0] & 15) && is_view(args[0]), "the view is the callback of its holder"); added++; return; }
+  if (is(id, "requestLayout")) { require(is_view(obj), "the layout of the view"); layouts++; return; }
   if (is(id, "setMeasuredDimension")) { require(is_view(obj), "the size of the view"); measured_width = (int32_t)args[0]; measured_height = (int32_t)args[1]; return; }
   require(is(id, "requestHideSelf") && obj == SERVICE && args[0] == 0, "requestHideSelf(0)");
   hides++;
@@ -240,7 +245,9 @@ static void *loop(void *arg) {
   struct message m;
   while (read(fds[0], &m, sizeof m) == sizeof m) {
     char line[200];
-    if (m.kind == 69) {
+    if (m.kind == 71) {
+      snprintf(line, sizeof line, "71:%d;", (int)m.arg);
+    } else if (m.kind == 69) {
       int32_t n = *(int32_t *)m.arg;
       snprintf(line, sizeof line, "69:'%.*s';", (int)n, (const char *)m.arg + 4);
     } else if (!m.arg) {
@@ -279,6 +286,7 @@ int main(int argc, char **argv) {
   void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
   void (*on_gone)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_gone");
   void (*on_measure)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_measure");
+  uintptr_t (*on_insets)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_insets");
   int32_t (*on_touch)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_touch");
   int32_t (*do_commit)(uintptr_t) = dlsym(lib, "do_commit");
   int32_t (*do_compose)(uintptr_t) = dlsym(lib, "do_compose");
@@ -286,7 +294,7 @@ int main(int argc, char **argv) {
   int32_t (*do_delete)(uintptr_t, int32_t, int32_t) = dlsym(lib, "do_delete");
   int32_t (*do_ask)(uintptr_t, int32_t) = dlsym(lib, "do_ask");
   int32_t (*do_hide)(uintptr_t) = dlsym(lib, "do_hide");
-  require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_touch
+  require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
           && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
@@ -345,6 +353,17 @@ int main(int argc, char **argv) {
   // 240 dp at 2.75 pixels to the dp, and the width of an AT_MOST size.
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_width == 1080 && measured_height == 660, "the view takes the width of its parent and its own height");
+
+  // A system bar of 126 pixels covers the bottom of the view.
+  inset_bottom = 126;
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 1, "new insets ask for a layout");
+  expect("71:126;", "the loop gets the height of the bar");
+  on_measure(e, board, (int32_t)0x80000000 | 1080);
+  require(measured_height == 786, "the view is higher by the height of the bar");
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 1 && seen[0] == 0, "the same insets do nothing");
+  inset_bottom = 0;
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 2, "the bar goes");
+  expect("71:0;", "the loop gets the height 0");
 
   on_start(e, SERVICE, INFO, 1);
   on_surface(e, board, HOLDER);
@@ -419,5 +438,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide", check, android)
 }
