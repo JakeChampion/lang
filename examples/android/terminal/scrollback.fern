@@ -1,0 +1,166 @@
+// The scrollback: the lines that left the top of the primary screen. It
+// keeps the newest `limit` lines, each with no blank cells at its end.
+//
+// The cells of all the lines are in one array, `cells`, which is a ring. A
+// new line goes after the newest line. When no room is left at the end of
+// the array, the line goes to the start, where the oldest lines were. A
+// line is always one range of the array. `start` and `size` are a ring of the
+// lines, with the oldest line at `first`. So a new line allocates nothing,
+// and the memory of the scrollback does not move after it reached its
+// limit.
+//
+// It makes no Android call, so the host tests it.
+import "./cell";
+
+// `head` is the word after the newest line. `high` is not 0 when the lines
+// are in two parts: the `high` oldest lines are at the end of the array,
+// and the others go from the start of the array to `head`.
+pub struct Scrollback { limit: i32, cells: i32[], start: i32[], size: i32[], first: i32, count: i32, head: i32, high: i32 }
+
+// The bit of `size` that tells that the line continues on the next line.
+const WRAPPED: i32 = 0x40000000;
+
+const FIRST_WORDS: i32 = 1024;
+
+pub function new(limit: i32): Scrollback {
+  return Scrollback { limit: if (limit < 0) { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
+}
+
+function zeros(n: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n {
+    out = out.append(0);
+  }
+  return out;
+}
+
+function copy(own to: i32[], at: i32, src: [i32], from: i32, n: i32): i32[] {
+  for k in 0..n {
+    to = to.with(at + k, src[from + k]);
+  }
+  return to;
+}
+
+// The place of line `i` in the ring of the lines. Line 0 is the oldest.
+function (s: Scrollback) slot(i: i32): i32 {
+  return (s.first + i) % s.limit;
+}
+
+// The number of cells of line `i`.
+pub function (s: Scrollback) len(i: i32): i32 {
+  return s.size[s.slot(i)] & ~WRAPPED;
+}
+
+// Line `i` continues on the next line: it left the screen with a character
+// in its last cell, and the next character went to the row below.
+pub function (s: Scrollback) wrapped(i: i32): boolean {
+  return (s.size[s.slot(i)] & WRAPPED) != 0;
+}
+
+// The place in `cells` of the first word of line `i`.
+pub function (s: Scrollback) at(i: i32): i32 {
+  return s.start[s.slot(i)];
+}
+
+// The number of words that the lines use.
+function (s: Scrollback) used(): i32 {
+  let n = 0;
+  for i in 0..s.count {
+    n += s.len(i) * cell.WORDS;
+  }
+  return n;
+}
+
+function (own s: Scrollback) drop_oldest(): Scrollback {
+  if (s.count == 0) {
+    return s;
+  }
+  let first = (s.first + 1) % s.limit;
+  if (s.count == 1) {
+    return Scrollback { ...s, first: first, count: 0, head: 0, high: 0 };
+  }
+  return Scrollback { ...s, first: first, count: s.count - 1, high: if (s.high > 0) { s.high - 1 } else { 0 } };
+}
+
+// Removes the newest line. The caller reads the line before this call.
+pub function (own s: Scrollback) drop_newest(): Scrollback {
+  if (s.count <= 1) {
+    return Scrollback { ...s, count: 0, head: 0, high: 0 };
+  }
+  let at = s.at(s.count - 1);
+  // The newest line can be the last line of the part at the end of the
+  // array. Then all the lines are in one part again.
+  let high = if (s.high == s.count) { 0 } else { s.high };
+  return Scrollback { ...s, count: s.count - 1, head: at, high: high };
+}
+
+// Moves the lines to a larger array that has room for `more` words, in
+// order from its start.
+function (own s: Scrollback) grown(more: i32): Scrollback {
+  let need = s.used() + more;
+  let cap = if (s.cells.len() < FIRST_WORDS) { FIRST_WORDS } else { s.cells.len() };
+  while (cap < need) {
+    cap *= 2;
+  }
+  let next = zeros(cap);
+  let start = s.start;
+  let head = 0;
+  for i in 0..s.count {
+    let n = s.len(i) * cell.WORDS;
+    next = copy(next, head, s.cells, s.at(i), n);
+    start = start.with(s.slot(i), head);
+    head += n;
+  }
+  return Scrollback { ...s, cells: next, start: start, head: head, high: 0 };
+}
+
+// Makes room for `n` words in one range, and gives the place of the range.
+function (own s: Scrollback) room(n: i32): Scrollback {
+  if (s.high == 0) {
+    if (s.head + n <= s.cells.len()) {
+      return s;
+    }
+    // The oldest lines left room at the start of the array.
+    if (s.count > 0 && n <= s.at(0)) {
+      return Scrollback { ...s, head: 0, high: s.count };
+    }
+    return s.grown(n);
+  }
+  if (s.head + n <= s.at(0)) {
+    return s;
+  }
+  return s.grown(n);
+}
+
+function put(own xs: i32[], i: i32, v: i32): i32[] {
+  if (i < xs.len()) {
+    return xs.with(i, v);
+  }
+  return xs.append(v);
+}
+
+// Adds a line: `n` cells of `src` from the word `from`. The oldest line
+// goes away when the scrollback has `limit` lines.
+pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: boolean): Scrollback {
+  if (s.limit == 0) {
+    return s;
+  }
+  if (s.count == s.limit) {
+    s = s.drop_oldest();
+  }
+  let words = n * cell.WORDS;
+  s = s.room(words);
+  let slot = s.slot(s.count);
+  let size = if (wrapped) { n | WRAPPED } else { n };
+  return Scrollback { ...s, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words };
+}
+
+// Removes each line, and gives the memory back.
+pub function (own s: Scrollback) cleared(): Scrollback {
+  return Scrollback { ...s, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
+}
+
+// Word `k` of cell `x` of line `i`.
+pub function (s: Scrollback) word(i: i32, x: i32, k: i32): i32 {
+  return s.cells[s.at(i) + x * cell.WORDS + k];
+}
