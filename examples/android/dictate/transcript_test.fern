@@ -1,0 +1,122 @@
+import "std/test";
+import "./transcript";
+
+// The edits as one line, and the text that an editor has after them.
+struct Editor { before: string, composing: string, log: string }
+
+function applied(e: Editor, edits: transcript.Edit[]): Editor {
+  let out = e;
+  for ed in edits {
+    out = match (ed) {
+      transcript.Compose(s) => Editor { ...out, composing: s, log: out.log + "compose;" },
+      transcript.Commit(s) => Editor { before: out.before + s, composing: "", log: out.log + "commit;" },
+      transcript.Clear => Editor { ...out, composing: "", log: out.log + "clear;" },
+      transcript.Keep => Editor { before: out.before + out.composing, composing: "", log: out.log + "keep;" },
+    };
+  }
+  return out;
+}
+
+function editor(before: string): Editor {
+  return Editor { before: before, composing: "", log: "" };
+}
+
+function shown(e: Editor): string {
+  return e.before + "[" + e.composing + "]";
+}
+
+function test_partials_replace(): test.TestOutcome {
+  let e = editor("");
+  let t = transcript.begin("");
+  for words in ["hello", "hello there", "hello their", "hello their"] {
+    let (next, edits) = t.partial(words);
+    t = next;
+    e = applied(e, edits);
+  }
+  return test.assert_eq(shown(e) + " " + e.log, "[Hello their] compose;compose;compose;");
+}
+
+function test_final_commits_once(): test.TestOutcome {
+  let e = editor("");
+  let (t1, a) = transcript.begin("").partial("hello");
+  let (t2, b) = t1.stop().final("hello there.");
+  let (t3, c) = t2.final("hello there.");
+  let (_, d) = t3.partial("again");
+  e = applied(applied(applied(applied(e, a), b), c), d);
+  return test.assert_eq(shown(e) + " " + e.log + " " + t3.listening.to_string(), "Hello there.[] compose;commit; false");
+}
+
+function test_space_and_capital(): test.TestOutcome {
+  let out = "";
+  for before in ["", "See you", "See you. ", "See you.", "(", "line\n", "a  "] {
+    let (_, edits) = transcript.begin(before).final(" tomorrow ");
+    out = out + shown(applied(editor(before), edits)) + "|";
+  }
+  return test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\ntomorrow[]|a  tomorrow[]|");
+}
+
+function test_utterances_follow(): test.TestOutcome {
+  let e = editor("Note:");
+  let t = transcript.begin("Note:");
+  let (t1, a) = t.final("buy milk.");
+  let (t2, b) = t1.partial("and");
+  let (t3, c) = t2.final("and bread");
+  e = applied(applied(applied(e, a), b), c);
+  return test.assert_eq(shown(e) + " " + t3.listening.to_string(), "Note: buy milk. And bread[] true");
+}
+
+function test_cancel_discards(): test.TestOutcome {
+  let e = editor("Dear Sam,");
+  let (t1, a) = transcript.begin("Dear Sam,").partial("thank you");
+  let (t2, b) = t1.cancel();
+  let (_, c) = t2.final("thank you for");
+  e = applied(applied(applied(e, a), b), c);
+  let (_, none) = transcript.begin("").cancel();
+  return test.assert_eq(shown(e) + " " + e.log + " " + none.len().to_string(), "Dear Sam,[] compose;clear; 0");
+}
+
+function test_stop_holds_partials(): test.TestOutcome {
+  let (t1, a) = transcript.begin("").partial("one");
+  let (t2, b) = t1.stop().partial("one two");
+  let e = applied(applied(editor(""), a), b);
+  return test.assert_eq(shown(e) + " " + t2.closing.to_string(), "[One] true");
+}
+
+function test_empty_results(): test.TestOutcome {
+  let (t1, a) = transcript.begin("x").partial("word");
+  let (t2, b) = t1.partial("  ");
+  let (t3, c) = t2.partial("");
+  let (t4, d) = t3.partial("word");
+  let (_, f) = t4.final("");
+  let e = applied(applied(applied(applied(applied(editor("x"), a), b), c), d), f);
+  return test.assert_eq(shown(e) + " " + e.log, "x[] compose;clear;compose;clear;");
+}
+
+function test_failure_keeps(): test.TestOutcome {
+  let (t1, a) = transcript.begin("").partial("half a sentence");
+  let (t2, b) = t1.failed();
+  let e = applied(applied(editor(""), a), b);
+  let (_, none) = transcript.begin("").failed();
+  return test.assert_eq(shown(e) + " " + t2.listening.to_string() + " " + none.len().to_string(), "Half a sentence[] false 0");
+}
+
+function test_lost_focus(): test.TestOutcome {
+  let (t1, _) = transcript.begin("").partial("to the old field");
+  let t2 = t1.lost();
+  let (_, edits) = t2.final("to the old field");
+  return test.assert_eq(t2.listening.to_string() + " " + edits.len().to_string(), "false 0");
+}
+
+function main(): i32 {
+  let r = test.new("dictate transcript");
+  r = r.it("a partial result replaces the provisional text", test_partials_replace);
+  r = r.it("a final result commits one time", test_final_commits_once);
+  r = r.it("the text before the cursor gives the space and the capital", test_space_and_capital);
+  r = r.it("the next words follow a final result", test_utterances_follow);
+  r = r.it("a cancel discards the provisional text", test_cancel_discards);
+  r = r.it("a partial result after stop does not change the text", test_stop_holds_partials);
+  r = r.it("an empty result clears the provisional text", test_empty_results);
+  r = r.it("a failure keeps the provisional text", test_failure_keeps);
+  r = r.it("a lost focus sends no edit to the new editor", test_lost_focus);
+  return r.finish();
+}
