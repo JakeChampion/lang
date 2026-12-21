@@ -3051,16 +3051,19 @@ func int_map_key {
 }
 
 modes 2 1 result i32
-v0:Map[i32, i32] v1:i32 v2:Option[i32] v3:boolean v4:i32 v5:i32
+v0:Map[i32, i32] v1:i32 v2:boolean v3:boolean v4:i32 v5:i32 v6:i32 v7:usize v8:usize
 func map_get_line {
   b0:
     v0 = param 0
     v1 = param 1
-    v2 = map_get v0 v1
-    v3 = variant_is Some v2
+    v7 = map_slot v0 v1
+    v8 = const_int 0
+    v2 = binary != v7 v8
+    v6 = map_slot_get v0 v7
+    v3 = copy v2
     brif v3 b2 b3
   b2:
-    v4 = variant_get 0 Some v2
+    v4 = copy v6
     ret v4
   b3:
     br b4
