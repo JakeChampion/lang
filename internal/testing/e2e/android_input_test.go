@@ -92,11 +92,11 @@ int main(int argc, char **argv) {
 // touch_pointers gives each pointer of the motion event of the Touch step
 // that runs, with its id, its tool and its places from the oldest, and
 // touch_index gives the pointer of an action 5 or 6. Both give nothing
-// outside such a step.
+// outside such a step, and in the step of a key event.
 func TestAndroidTouchPointers(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function hold(ctx: usize, event: usize): void { unsafe { Context.c_store_motion(ctx, event); } }
+pub function hold(ctx: usize, event: usize): void { unsafe { Context.c_store_input(ctx, event); } }
 pub function pointer_count(ctx: usize): i32 { return touch_pointers(ctx).len(); }
 pub function pointer_id(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].id; }
 pub function pointer_tool(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].tool; }
@@ -113,7 +113,9 @@ pub function changed(ctx: usize): i32 { return touch_index(ctx); }
 #include <stdint.h>
 struct event { int32_t action; size_t pointers, places; int32_t id[3], tool[3]; int64_t ns[4]; float x[3][4], y[3][4]; };
 `
-	const android = event + `int32_t AMotionEvent_getAction(const struct event *e) { return e->action; }
+	const android = event + `int32_t fern_event_type = 2;
+int32_t AInputEvent_getType(const struct event *e) { return fern_event_type; }
+int32_t AMotionEvent_getAction(const struct event *e) { return e->action; }
 size_t AMotionEvent_getPointerCount(const struct event *e) { return e->pointers; }
 int32_t AMotionEvent_getPointerId(const struct event *e, size_t p) { return e->id[p]; }
 int32_t AMotionEvent_getToolType(const struct event *e, size_t p) { return e->tool[p]; }
@@ -144,7 +146,8 @@ int main(int argc, char **argv) {
   int (*x)(uintptr_t, int, int) = dlsym(lib, "place_x");
   int (*y)(uintptr_t, int, int) = dlsym(lib, "place_y");
   int (*changed)(uintptr_t) = dlsym(lib, "changed");
-  if (!context_size || !hold || !pointers || !id || !tool || !places || !ns || !x || !y || !changed) return 3;
+  int32_t *event_type = dlsym(lib, "fern_event_type");
+  if (!context_size || !hold || !pointers || !id || !tool || !places || !ns || !x || !y || !changed || !event_type) return 3;
   uintptr_t ctx = (uintptr_t)calloc(1, context_size());
   require(pointers(ctx) == 0 && changed(ctx) == 0);
   // A move of two fingers with three places each. The ids are not the
@@ -166,6 +169,10 @@ int main(int argc, char **argv) {
   hold(ctx, (uintptr_t)&down);
   require(pointers(ctx) == 3 && changed(ctx) == 1 && id(ctx, 1) == 7 && tool(ctx, 1) == 2 && tool(ctx, 2) == 3);
   require(places(ctx, 2) == 1 && ns(ctx, 2, 0) == 9000 && x(ctx, 2, 0) == 3 && y(ctx, 2, 0) == 6);
+  // The event of a Key step is not a motion event.
+  *event_type = 1;
+  require(pointers(ctx) == 0 && changed(ctx) == 0);
+  *event_type = 2;
   hold(ctx, 0);
   require(pointers(ctx) == 0 && changed(ctx) == 0);
   return 0;
@@ -321,4 +328,184 @@ int main(int argc, char **argv) {
 }
 `
 	androidJNIMockCheck(t, src, "fast", check)
+}
+
+// The loop gives a motion event of a pointer as Touch, and the readers of
+// its step give its source, its buttons, its modifier keys and each value
+// of an axis. It gives a motion event of a joystick as Joystick only after
+// joystick_events: before that it leaves the event to Android, not
+// handled, so that Android makes D-pad keys of it. A motion event with no
+// place on the screen and no joystick gives no event. The readers of a Key
+// step give the modifier keys, the source, the device and the repeats.
+// Each reader gives nothing outside its step.
+func TestAndroidInputSources(t *testing.T) {
+	src := androidSource(t) + `
+@import("libandroid.so", "probe_event")
+function c_probe(kind: i32, a: i32, b: i32, c: i32): void;
+
+function milli(values: f32[], at: i32): i32 {
+  if (at >= values.len()) {
+    return -1;
+  }
+  return (values[at] * 1000.0 as f32) as i32;
+}
+
+function seen(ctx: usize, n: i32, e: Event): i32 {
+  unsafe {
+    if let Touch(action, _, _) = e {
+      c_probe(1, action, motion_source(ctx), motion_buttons(ctx));
+      let pressure = motion_axis(ctx, 0, AXIS_PRESSURE);
+      c_probe(2, pressure.len(), milli(pressure, 0), milli(pressure, pressure.len() - 1));
+      c_probe(3, milli(motion_axis(ctx, 0, AXIS_TILT), 0), milli(motion_axis(ctx, 0, AXIS_VSCROLL), 0), motion_meta(ctx));
+      c_probe(4, motion_axis(ctx, 1, AXIS_PRESSURE).len(), motion_axis(ctx, 0 - 1, AXIS_PRESSURE).len(), key_meta(ctx) + key_source(ctx));
+    }
+    if let Joystick(device) = e {
+      c_probe(5, device, milli(motion_axis(ctx, 0, AXIS_Z), 0), motion_source(ctx));
+      c_probe(6, milli(motion_axis(ctx, 0, AXIS_RTRIGGER), 0), milli(motion_axis(ctx, 0, AXIS_HAT_X), 0), motion_device(ctx));
+    }
+    if let Key(code, action) = e {
+      c_probe(7, code, action, key_meta(ctx));
+      c_probe(8, key_source(ctx), key_device(ctx), key_repeat(ctx));
+      c_probe(9, motion_source(ctx), motion_axis(ctx, 0, AXIS_X).len(), touch_pointers(ctx).len());
+    }
+  }
+  return n + 1;
+}
+
+pub function context_size(): i32 { return Context.c_size() as i32; }
+pub function joystick(ctx: usize, on: i32): void { joystick_events(ctx, on != 0); }
+pub function pump(ctx: usize, queue: usize): i32 {
+  let lp = Loop { ctx: ctx, looper: 0 as usize, queue: queue, done: false, alone: false };
+  return input(lp, 0, (own n: i32, e: Event): i32 => seen(ctx, n, e));
+}
+pub function outside(ctx: usize): i32 {
+  return motion_source(ctx) + motion_device(ctx) + motion_buttons(ctx) + motion_meta(ctx) + motion_axis(ctx, 0, AXIS_X).len() + key_meta(ctx) + key_source(ctx) + key_device(ctx) + key_repeat(ctx);
+}
+`
+	// An event of this libandroid.so has `places` places of one pointer,
+	// and each place has a value for each axis. finishEvent keeps whether
+	// the app handled the event.
+	const event = `#include <stddef.h>
+#include <stdint.h>
+struct event { int32_t type, source, device, action, buttons, meta, code, repeat; size_t places; float axis[26][3]; int finished; };
+`
+	const android = event + `#include <stdio.h>
+#include <string.h>
+static struct event *pending[8];
+static int npending, taken;
+static char log_[1024];
+void probe_queue(struct event *e) { pending[npending++] = e; }
+void probe_event(int32_t kind, int32_t a, int32_t b, int32_t c) {
+  char line[64];
+  snprintf(line, sizeof line, "%d:%d,%d,%d;", kind, a, b, c);
+  strcat(log_, line);
+}
+void probe_log(char *out) { strcpy(out, log_); log_[0] = 0; }
+int32_t AInputQueue_getEvent(void *q, struct event **out) {
+  if (taken == npending) return -1;
+  *out = pending[taken++];
+  return 0;
+}
+int32_t AInputQueue_preDispatchEvent(void *q, struct event *e) { return 0; }
+void AInputQueue_finishEvent(void *q, struct event *e, int handled) { e->finished = handled ? 2 : 1; }
+int32_t AInputEvent_getType(const struct event *e) { return e->type; }
+int32_t AInputEvent_getSource(const struct event *e) { return e->source; }
+int32_t AInputEvent_getDeviceId(const struct event *e) { return e->device; }
+int32_t AMotionEvent_getAction(const struct event *e) { return e->action; }
+int32_t AMotionEvent_getButtonState(const struct event *e) { return e->buttons; }
+int32_t AMotionEvent_getMetaState(const struct event *e) { return e->meta; }
+size_t AMotionEvent_getPointerCount(const struct event *e) { return 1; }
+int32_t AMotionEvent_getPointerId(const struct event *e, size_t p) { return 0; }
+int32_t AMotionEvent_getToolType(const struct event *e, size_t p) { return 2; }
+size_t AMotionEvent_getHistorySize(const struct event *e) { return e->places - 1; }
+int64_t AMotionEvent_getHistoricalEventTime(const struct event *e, size_t i) { return i; }
+int64_t AMotionEvent_getEventTime(const struct event *e) { return e->places; }
+float AMotionEvent_getAxisValue(const struct event *e, int32_t axis, size_t p) { return e->axis[axis][e->places - 1]; }
+float AMotionEvent_getHistoricalAxisValue(const struct event *e, int32_t axis, size_t p, size_t i) { return e->axis[axis][i]; }
+float AMotionEvent_getX(const struct event *e, size_t p) { return e->axis[0][e->places - 1]; }
+float AMotionEvent_getY(const struct event *e, size_t p) { return e->axis[1][e->places - 1]; }
+float AMotionEvent_getHistoricalX(const struct event *e, size_t p, size_t i) { return e->axis[0][i]; }
+float AMotionEvent_getHistoricalY(const struct event *e, size_t p, size_t i) { return e->axis[1][i]; }
+int32_t AKeyEvent_getKeyCode(const struct event *e) { return e->code; }
+int32_t AKeyEvent_getAction(const struct event *e) { return e->action; }
+int32_t AKeyEvent_getMetaState(const struct event *e) { return e->meta; }
+int32_t AKeyEvent_getRepeatCount(const struct event *e) { return e->repeat; }
+`
+	const check = event + `#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dlfcn.h>
+
+static void (*probe_log)(char *);
+static void expect(const char *want, const char *what) {
+  char seen[1024];
+  probe_log(seen);
+  if (strcmp(seen, want)) { fprintf(stderr, "input sources: %s\nwant: %s\nseen: %s\n", what, want, seen); exit(1); }
+}
+static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "input sources: %s\n", what); exit(1); } }
+enum { PRESSURE = 2, VSCROLL = 9, Z = 11, HAT_X = 15, RTRIGGER = 18, TILT = 25 };
+int main(int argc, char **argv) {
+  void *lib = dlopen(argv[1], RTLD_NOW);
+  if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  int (*context_size)(void) = dlsym(lib, "context_size");
+  void (*joystick)(uintptr_t, int) = dlsym(lib, "joystick");
+  int (*pump)(uintptr_t, uintptr_t) = dlsym(lib, "pump");
+  int (*outside)(uintptr_t) = dlsym(lib, "outside");
+  void (*queue)(struct event *) = dlsym(lib, "probe_queue");
+  probe_log = dlsym(lib, "probe_log");
+  if (!context_size || !joystick || !pump || !outside || !queue || !probe_log) return 3;
+  uintptr_t ctx = (uintptr_t)calloc(1, context_size());
+
+  // A pen on a touch screen moves: three places, with the button of the pen
+  // and the shift key down.
+  static struct event pen = { 2, 0x5002, 3, 2, 32, 1, 0, 0, 3 };
+  pen.axis[PRESSURE][0] = 0.25f; pen.axis[PRESSURE][1] = 0.5f; pen.axis[PRESSURE][2] = 0.75f;
+  pen.axis[TILT][0] = 0.125f;
+  queue(&pen);
+  require(pump(ctx, 1) == 1 && pen.finished == 2, "the loop gives the pen as one Touch event, and handles it");
+  expect("1:2,20482,32;2:3,250,750;3:125,0,1;4:0,0,0;", "the source, the buttons, the modifier keys and the axes of a pen");
+
+  // A wheel of a mouse: the action 8 with the vertical scroll axis.
+  static struct event wheel = { 2, 0x2002, 4, 8, 0, 0, 0, 0, 1 };
+  wheel.axis[VSCROLL][0] = -1.0f;
+  queue(&wheel);
+  require(pump(ctx, 1) == 1 && wheel.finished == 2, "the loop gives the wheel as a Touch event");
+  expect("1:8,8194,0;2:1,0,0;3:0,-1000,0;4:0,0,0;", "the scroll axis of a wheel");
+
+  // A stick of a gamepad, before the app asks for Joystick events.
+  static struct event stick = { 2, 0x1000010, 7, 2, 0, 0, 0, 0, 1 };
+  stick.axis[Z][0] = -0.5f; stick.axis[RTRIGGER][0] = 1.0f; stick.axis[HAT_X][0] = -1.0f;
+  queue(&stick);
+  require(pump(ctx, 1) == 0 && stick.finished == 1, "the loop leaves a joystick event to Android by default");
+  expect("", "no event of a joystick by default");
+
+  // The same stick after joystick_events.
+  joystick(ctx, 1);
+  stick.finished = 0;
+  queue(&stick);
+  require(pump(ctx, 1) == 1 && stick.finished == 2, "the loop gives and handles a joystick event that the app asked for");
+  expect("5:7,-500,16777232;6:1000,-1000,7;", "the device, the source and the axes of a joystick");
+  joystick(ctx, 0);
+  stick.finished = 0;
+  queue(&stick);
+  require(pump(ctx, 1) == 0 && stick.finished == 1, "joystick_events turns the events off again");
+
+  // A trackball has no place on the screen, and it is no joystick.
+  joystick(ctx, 1);
+  static struct event ball = { 2, 0x10004, 5, 2, 0, 0, 0, 0, 1 };
+  queue(&ball);
+  require(pump(ctx, 1) == 0 && ball.finished == 1, "the loop leaves a trackball to Android");
+  expect("", "no event of a trackball");
+
+  // The A button of the gamepad goes up after two repeats, with ctrl down.
+  static struct event key = { 1, 0x401, 7, 1, 0, 4096, 96, 2, 1 };
+  queue(&key);
+  require(pump(ctx, 1) == 1 && key.finished == 2, "the loop gives and handles the key");
+  expect("7:96,1,4096;8:1025,7,2;9:0,0,0;", "the modifier keys, the source, the device and the repeats of a key");
+
+  require(outside(ctx) == 0, "each reader gives nothing outside a step");
+  return 0;
+}
+`
+	androidMockCheck(t, src, "context_size,joystick,pump,outside", check, android)
 }

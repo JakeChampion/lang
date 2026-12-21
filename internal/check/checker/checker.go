@@ -11926,14 +11926,16 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 		return true
 	}
 	if el.Literal != nil {
-		litT := c.checkExpr(el.Literal, s)
-		if litT != nil {
-			c.promoteIntLiterals(el.Literal, elT)
-			c.settleNumeric(el.Literal, elT)
-			litT = c.postSettleType(el.Literal, litT)
-			if !c.assignable(litT, elT) {
-				c.errfCode(pos, "E035", "literal pattern of type %s does not match tuple element %d of type %s", litT, k, elT)
+		c.checkPatElemLiteral(pos, el.Literal, "literal pattern", k, elT, s)
+		if el.RangeHi != nil {
+			switch num := elT.(type) {
+			case ast.NumberType:
+				el.RangeUnsigned = !num.IsSigned()
+			case ast.FloatType:
+			default:
+				c.errfCode(pos, "E035", "range patterns require a numeric scrutinee, got %s", elT)
 			}
+			c.checkPatElemLiteral(pos, el.RangeHi, "range pattern bound", k, elT, s)
 		}
 		return true
 	}
@@ -11950,6 +11952,21 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 	}
 	armScope.bindPayload(el.Name, elT)
 	return false
+}
+
+// checkPatElemLiteral settles the literal lit of a pattern part to the type elT
+// of that part, and reports a literal of a different type.
+func (c *checker) checkPatElemLiteral(pos ast.Position, lit ast.Expr, subject string, k int, elT ast.Type, s *scope) {
+	litT := c.checkExpr(lit, s)
+	if litT == nil {
+		return
+	}
+	c.promoteIntLiterals(lit, elT)
+	c.settleNumeric(lit, elT)
+	litT = c.postSettleType(lit, litT)
+	if !c.assignable(litT, elT) {
+		c.errfCode(pos, "E035", "%s of type %s does not match tuple element %d of type %s", subject, litT, k, elT)
+	}
 }
 
 func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) bool {
@@ -12575,8 +12592,8 @@ func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
 }
 
 // checkRangeScrutinee reports a range pattern at p on a scrutinee that is not
-// a signed number or a float.
-func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position) {
+// a number. It sets *unsigned when the bounds compare as unsigned numbers.
+func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position, unsigned *bool) {
 	tagNum, tagIsNum := tagT.(ast.NumberType)
 	_, tagIsFloat := tagT.(ast.FloatType)
 	switch {
@@ -12585,9 +12602,9 @@ func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Positio
 	case !tagIsNum:
 	case c.openLitScrutinee(tag, tagT) != nil:
 		ll := c.openLitScrutinee(tag, tagT)
-		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p) })
-	case !tagNum.IsSigned():
-		c.errfCode(p, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
+		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p, unsigned) })
+	default:
+		*unsigned = !tagNum.IsSigned()
 	}
 }
 
@@ -12647,7 +12664,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 			}
 		}
 		if arm.RangeHi != nil {
-			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P, &arm.RangeUnsigned)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
 				c.settlePattern(n.Tag, arm.RangeHi, tagT)
@@ -13037,7 +13054,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 			}
 		}
 		if arm.RangeHi != nil {
-			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P, &arm.RangeUnsigned)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
 				c.settlePattern(n.Tag, arm.RangeHi, tagT)

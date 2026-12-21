@@ -35,6 +35,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/browse":                      "atomics,cabi,log,now",
 	"std/android/browse/bindings":             "cabi",
 	"std/android/camera":                      "atomics,cabi,now",
+	"std/android/clipboard":                   "atomics,cabi,now",
+	"std/android/clipboard/bindings":          "cabi",
 	"std/android/download":                    "atomics,cabi,now",
 	"std/android/download/bindings":           "cabi",
 	"std/android/draw":                        "",

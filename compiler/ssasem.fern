@@ -713,6 +713,18 @@ pub function map_get(): i32 {
   return ssa.SEM_MAP_GET;
 }
 
+// `map_slot(m, k)`: the address of the value slot of the entry of `k` in `m`,
+// or 0 when `m` has no entry of `k`. The address is good while `m` lives.
+pub function map_slot(): i32 {
+  return ssa.SEM_MAP_SLOT;
+}
+
+// `map_slot_get(m, slot)`: the value in a slot that `map_slot` gave for `m`,
+// or the zero of the value type when the slot is 0.
+pub function map_slot_get(): i32 {
+  return ssa.SEM_MAP_SLOT_GET;
+}
+
 pub function map_keys(): i32 {
   return ssa.SEM_MAP_KEYS;
 }
@@ -2330,7 +2342,7 @@ pub function is_cell_op(kind: i32): boolean {
 
 pub function is_map_op(kind: i32): boolean {
   return kind == map_new() || kind == map_insert() || kind == map_has() || kind == map_get_or() || kind == map_len() || kind == map_get()
-    || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared();
+    || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared() || kind == map_slot() || kind == map_slot_get();
 }
 
 function str_bytes_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2483,6 +2495,12 @@ function map_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (ins.kind_tag == map_get()) {
     return map_get_error(ins, f, result);
   }
+  if (ins.kind_tag == map_slot()) {
+    return map_slot_error(ins, f, result);
+  }
+  if (ins.kind_tag == map_slot_get()) {
+    return map_slot_get_error(ins, f, result);
+  }
   if (ins.kind_tag == map_keys()) {
     return map_column_error(ins, f, result, true);
   }
@@ -2555,6 +2573,37 @@ function map_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     return "map get result";
   }
   return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+}
+
+function map_slot_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
+  if (ins.args.len() != 2) {
+    return "map slot arity";
+  }
+  let m = f.values[ins.args[0]];
+  if (!is_supported_map(m)) {
+    return "map slot type";
+  }
+  if (!is_usize(result)) {
+    return "map slot result";
+  }
+  return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+}
+
+function map_slot_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
+  if (ins.args.len() != 2) {
+    return "map slot read arity";
+  }
+  let m = f.values[ins.args[0]];
+  if (!is_supported_map(m) || !is_scalar(map_value(m))) {
+    return "map slot read type";
+  }
+  if (!is_usize(f.values[ins.args[1]])) {
+    return "map slot read operand";
+  }
+  if (!semtypes.equal(map_value(m), result)) {
+    return "map slot read result";
+  }
+  return "";
 }
 
 pub function option_of(v: typeinfo.Type): typeinfo.Type {
@@ -4806,7 +4855,7 @@ function inst_writes_cell(f: Func, ins: ssa.SInst, ok: boolean[], ix: util.NameI
 }
 
 function writing_kind(k: i32): boolean {
-  return k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_delete();
+  return k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_slot() || k == map_delete();
 }
 
 function unknown_arm(name: string, ok: boolean[], ix: util.NameIndex): boolean {
