@@ -1,0 +1,34 @@
+// The terminal: the parser of vt.fern and the screen of grid.fern. `feed`
+// takes the bytes that the program writes to the pseudo-terminal.
+//
+// It makes no Android call, so the host tests it.
+import "./grid";
+import "./vt";
+
+pub struct Term { parser: vt.Parser, screen: grid.Grid }
+
+// A terminal of `rows` by `cols` cells, with a scrollback of `lines` lines.
+pub function new(rows: i32, cols: i32, lines: i32): Term {
+  return Term { parser: vt.new(), screen: grid.new(rows, cols, lines) };
+}
+
+// Reads a chunk of the output of the program. A chunk can end at any byte.
+pub function (own t: Term) feed(bytes: [u8]): Term {
+  let from = 0;
+  while (from < bytes.len()) {
+    t = Term { ...t, parser: t.parser.parse(bytes, from) };
+    t = Term { ...t, screen: t.screen.apply(t.parser.ops, t.parser.nops, t.parser.text, bytes) };
+    from = t.parser.next;
+  }
+  return t;
+}
+
+// The program closed the pseudo-terminal.
+pub function (own t: Term) finish(): Term {
+  t = Term { ...t, parser: t.parser.finish() };
+  return Term { ...t, screen: t.screen.apply(t.parser.ops, t.parser.nops, t.parser.text, []) };
+}
+
+pub function (own t: Term) resize(rows: i32, cols: i32): Term {
+  return Term { ...t, screen: t.screen.resize(rows, cols) };
+}
