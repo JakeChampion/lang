@@ -353,6 +353,10 @@ pub const SEM_STORAGE_BYTES: i32 = -60;
 
 pub const SEM_ARR_SWAP: i32 = -61;
 
+pub const SEM_MAP_SLOT: i32 = -62;
+
+pub const SEM_MAP_SLOT_GET: i32 = -63;
+
 function semantic_names_symbol(id: i32): boolean {
   return id == SEM_CALL || id == SEM_VARIANT_NEW || id == SEM_VARIANT_IS || id == SEM_VARIANT_GET
     || id == SEM_VARIANT_UP || id == SEM_VARIANT_AS || id == SEM_CLOSURE_NEW;
@@ -580,6 +584,8 @@ const SEMANTIC_KIND_NAMES: string[] = [
   "array_zero",  // -59
   "storage_bytes",  // -60
   "arr_swap",  // -61
+  "map_slot",  // -62
+  "map_slot_get",  // -63
 ];
 
 pub function kind_name(id: i32): string {

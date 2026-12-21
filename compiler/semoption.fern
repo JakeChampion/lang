@@ -40,7 +40,7 @@ function member(active: boolean[], v: i32): boolean {
 
 function local_origin(ins: ssa.SInst): boolean {
   return ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI
-    || ins.kind_tag == ssa.BINARY && ast.is_checked_code(ins.op);
+    || ins.kind_tag == ssa.BINARY && ast.is_checked_code(ins.op) || ins.kind_tag == ssasem.map_get();
 }
 
 function local_read(ins: ssa.SInst, active: boolean[]): boolean {
@@ -141,6 +141,17 @@ function pair(ins: ssa.SInst, payloads: i32[]): ssa.SInst[] {
   return [tag, payload];
 }
 
+// A `get` of a map reads the slot of its key one time. `slot` and `slot + 1`
+// are two new address values: the slot, and the zero that no entry gives.
+function slot_pair(ins: ssa.SInst, slot: i32, payload: i32): ssa.SInst[] {
+  return [
+    ssa.SInst { ...ins, kind_tag: ssasem.map_slot(), result: slot },
+    ssa.SInst { ...ins, kind_tag: ssa.CONST_INT, result: slot + 1, args: [], str: "0" },
+    ssa.semantic_binary(ins.result, [slot, slot + 1], 0, ast.OP_NE),
+    ssa.SInst { ...ins, kind_tag: ssasem.map_slot_get(), result: payload, args: [ins.args[0], slot] },
+  ];
+}
+
 function projection(ins: ssa.SInst, payloads: i32[]): ssa.SInst {
   let kind = 7;
   let name = "";
@@ -177,7 +188,12 @@ pub function split(f: ssasem.Func): ssasem.Func {
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (member(active, ins.result)) {
+      if (member(active, ins.result) && ins.kind_tag == ssasem.map_get()) {
+        for part in slot_pair(ins, values.len(), payloads[ins.result]) {
+          insts = insts.append(part);
+        }
+        values = values.append(typeinfo.t_usize()).append(typeinfo.t_usize());
+      } else if (member(active, ins.result)) {
         for part in pair(ins, payloads) {
           insts = insts.append(part);
         }

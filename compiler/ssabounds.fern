@@ -3158,7 +3158,7 @@ function carries(ins: ssa.SInst, ix: util.NameIndex, bodies: boolean[], shadows:
     || k == ssasem.array_new() || k == ssasem.bytes_new() || k == ssasem.array_get() || k == ssasem.array_reserve() || k == ssasem.length() || k == ssasem.with()
     || k == ssasem.append() || k == ssasem.slice() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.append_range() || k == ssasem.truncate() || k == ssasem.arr_swap() || k == ssasem.array_lend()
     || k == ssasem.map_new() || k == ssasem.map_insert() || k == ssasem.map_has() || k == ssasem.map_get() || k == ssasem.map_get_or() || k == ssasem.map_len()
-    || k == ssasem.map_keys() || k == ssasem.map_values() || k == ssasem.map_delete() || k == ssasem.map_cleared()
+    || k == ssasem.map_keys() || k == ssasem.map_values() || k == ssasem.map_delete() || k == ssasem.map_cleared() || k == ssasem.map_slot() || k == ssasem.map_slot_get()
     || k == ssasem.cell_new() || k == ssasem.cell_get() || k == ssasem.cell_set() || k == ssasem.closure_new()
     || k == ssasem.dyn_box() || k == ssasem.dyn_up() || k == ssasem.dyn_is() || k == ssasem.dyn_as() || k == ssasem.hole_at() || k == ssasem.hole_fill();
 }
