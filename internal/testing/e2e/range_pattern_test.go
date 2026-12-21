@@ -1,11 +1,6 @@
 package e2e
 
-import (
-	"testing"
-
-	"github.com/jakechampion/lang/internal/check/checker"
-	"github.com/jakechampion/lang/internal/pkg/modload"
-)
+import "testing"
 
 var rangePatternCases = []struct {
 	name string
@@ -84,6 +79,43 @@ function main(): i32 { return cls(4) * 100 + cls(5) * 10 + cls(200); }`,
 function main(): i32 { return cls(50 as i64) * 10 + cls(500 as i64); }`,
 		want: 10,
 	},
+	{
+		name: "u8_range",
+		src: `function cls(b: u8): i32 {
+  return match (b) { 0..=31 => 1, 32..127 => 2, 200..=255 => 3, _ => 0 };
+}
+function main(): i32 { return cls(31) * 100 + cls(126) * 10 + cls(255) + cls(127) + cls(199); }`,
+		want: 123,
+	},
+	{
+		name: "u32_range_above_i32",
+		src: `function cls(x: u32): i32 {
+  match (x) {
+    3000000000..=4000000000 => { return 1; },
+    0..10 => { return 2; },
+    _ => { return 0; },
+  }
+  return 0 - 1;
+}
+function main(): i32 { return cls(3500000000) * 100 + cls(9) * 10 + cls(4000000001) + cls(2999999999); }`,
+		want: 120,
+	},
+	{
+		name: "u64_range_across_i64",
+		src: `function cls(x: u64): i32 {
+  return match (x) { 5..=9223372036854775808 => 1, 9223372036854775809..18446744073709551615 => 2, _ => 0 };
+}
+function main(): i32 { return cls(7) * 100 + cls(9223372036854775808) * 10 + cls(18446744073709551614) + cls(4) + cls(18446744073709551615); }`,
+		want: 112,
+	},
+	{
+		name: "u64_payload_range_across_i64",
+		src: `function cls(o: Option[u64]): i32 {
+  return match (o) { Some(5..=9223372036854775808) => 1, Some(_) => 2, None => 0 };
+}
+function main(): i32 { return cls(Some(7)) * 100 + cls(Some(9223372036854775809)) * 10 + cls(None); }`,
+		want: 120,
+	},
 }
 
 func TestRangePatternX86_64(t *testing.T) {
@@ -102,28 +134,13 @@ func TestRangePatternX86_64(t *testing.T) {
 }
 
 func TestRangePatternWasm(t *testing.T) {
-	for _, name := range []string{"exclusive", "expr_form"} {
+	for _, name := range []string{"exclusive", "expr_form", "u32_range_above_i32", "u64_range_across_i64", "u64_payload_range_across_i64"} {
 		tc := rangePatternCaseByName(t, name)
 		t.Run(name, func(t *testing.T) {
 			if got := runWasm(t, tc.src); got != tc.want {
 				t.Errorf("wasm = %d, want %d", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestRangePatternUnsignedRejected(t *testing.T) {
-	src := `function cls(x: u32): i32 {
-  match (x) { 1..5 => { return 1; }, _ => { return 0; } }
-  return 0 - 1;
-}
-function main(): i32 { return 0; }`
-	prog, _, err := modload.LoadSource(src)
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	if _, err := checker.Check(prog); err == nil {
-		t.Fatal("expected E035 for a range pattern on an unsigned scrutinee, got no error")
 	}
 }
 

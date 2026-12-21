@@ -11911,6 +11911,9 @@ func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, 
 		return true
 	}
 	if el.Literal != nil {
+		if num, ok := elT.(ast.NumberType); ok && el.RangeHi != nil {
+			el.RangeUnsigned = !num.IsSigned()
+		}
 		litT := c.checkExpr(el.Literal, s)
 		if litT != nil {
 			c.promoteIntLiterals(el.Literal, elT)
@@ -12560,8 +12563,8 @@ func (c *checker) settlePattern(tag, e ast.Expr, tagT ast.Type) {
 }
 
 // checkRangeScrutinee reports a range pattern at p on a scrutinee that is not
-// a signed number or a float.
-func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position) {
+// a number. It sets *unsigned when the bounds compare as unsigned numbers.
+func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Position, unsigned *bool) {
 	tagNum, tagIsNum := tagT.(ast.NumberType)
 	_, tagIsFloat := tagT.(ast.FloatType)
 	switch {
@@ -12570,9 +12573,9 @@ func (c *checker) checkRangeScrutinee(tag ast.Expr, tagT ast.Type, p ast.Positio
 	case !tagIsNum:
 	case c.openLitScrutinee(tag, tagT) != nil:
 		ll := c.openLitScrutinee(tag, tagT)
-		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p) })
-	case !tagNum.IsSigned():
-		c.errfCode(p, "E035", "range patterns are not yet supported on an unsigned scrutinee (%s)", tagT)
+		c.afterLitFix(ll, func() { c.checkRangeScrutinee(tag, ll.width, p, unsigned) })
+	default:
+		*unsigned = !tagNum.IsSigned()
 	}
 }
 
@@ -12632,7 +12635,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 			}
 		}
 		if arm.RangeHi != nil {
-			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P, &arm.RangeUnsigned)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
 				c.settlePattern(n.Tag, arm.RangeHi, tagT)
@@ -13022,7 +13025,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 			}
 		}
 		if arm.RangeHi != nil {
-			c.checkRangeScrutinee(n.Tag, tagT, arm.P)
+			c.checkRangeScrutinee(n.Tag, tagT, arm.P, &arm.RangeUnsigned)
 			hiT := c.checkExpr(arm.RangeHi, s)
 			if hiT != nil {
 				c.settlePattern(n.Tag, arm.RangeHi, tagT)

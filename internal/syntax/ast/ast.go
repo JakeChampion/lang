@@ -1783,9 +1783,11 @@ type TuplePatElem struct {
 	NestedTypes         []Type
 	RangeHi             Expr
 	RangeInclusive      bool
-	AtBinding           string
-	IsStruct            bool
-	RestWritten         bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned bool
+	AtBinding     string
+	IsStruct      bool
+	RestWritten   bool
 }
 
 type MatchArm struct {
@@ -1796,16 +1798,18 @@ type MatchArm struct {
 	VariantModule string
 	// StructName is the struct that a bare pattern with braces names in its
 	// module. The pattern is of that struct when the scrutinee is one.
-	StructName      string
-	Bindings        []string
-	BindingTypes    []Type
-	NamedFields     bool
-	FieldNames      []string
-	RestWritten     bool
-	IsWildcard      bool
-	Literal         Expr
-	RangeHi         Expr
-	RangeInclusive  bool
+	StructName     string
+	Bindings       []string
+	BindingTypes   []Type
+	NamedFields    bool
+	FieldNames     []string
+	RestWritten    bool
+	IsWildcard     bool
+	Literal        Expr
+	RangeHi        Expr
+	RangeInclusive bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned   bool
 	TupleElems      []TuplePatElem
 	Guard           Expr
 	AtBinding       string
@@ -1839,16 +1843,18 @@ type MatchExprArm struct {
 	VariantModule string
 	// StructName is the struct that a bare pattern with braces names in its
 	// module. The pattern is of that struct when the scrutinee is one.
-	StructName      string
-	Bindings        []string
-	BindingTypes    []Type
-	NamedFields     bool
-	FieldNames      []string
-	RestWritten     bool
-	IsWildcard      bool
-	Literal         Expr
-	RangeHi         Expr
-	RangeInclusive  bool
+	StructName     string
+	Bindings       []string
+	BindingTypes   []Type
+	NamedFields    bool
+	FieldNames     []string
+	RestWritten    bool
+	IsWildcard     bool
+	Literal        Expr
+	RangeHi        Expr
+	RangeInclusive bool
+	// RangeUnsigned is set by the checker: the bounds compare as unsigned.
+	RangeUnsigned   bool
 	TupleElems      []TuplePatElem
 	Guard           Expr
 	AtBinding       string

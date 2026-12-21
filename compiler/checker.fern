@@ -24492,9 +24492,6 @@ function range_scrutinee_diags(scrut: typeinfo.Type, line: i32, col: i32): util.
   if (!is_integer(scrut) && !is_float(scrut)) {
     return [dg_at("E035", "range patterns require a numeric scrutinee, got " + type_label(scrut), line, col)];
   }
-  if (int_is_unsigned(scrut)) {
-    return [dg_at("E035", "range patterns are not yet supported on an unsigned scrutinee (" + type_label(scrut) + ")", line, col)];
-  }
   return [];
 }
 
