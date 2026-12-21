@@ -449,8 +449,17 @@ def check_wallpaper(out, width, height):
     if place:
         x, y = str(place[0]), str(place[1])
         adb("shell", "input", "swipe", x, y, x, y, "900")
-        if not wait_for_node(out, "ui-picker-row", "Choose a wallpaper", 10.0):
-            fail("the settings have no row for the wallpaper picker")
+        row = wait_for_node(out, "ui-picker-sheet", 'Temperature: [^"]*', 10.0)
+        if not row:
+            fail("a long press did not open the settings over the wallpaper of the system")
+        else:
+            # The rows scroll on a small screen, and a row below the last
+            # line that shows has no node. A drag from a row in the middle
+            # of the sheet shows the last rows.
+            rx = str(row[0])
+            adb("shell", "input", "swipe", rx, str(row[1]), rx, str(row[1] - height // 3), "400")
+            if not wait_for_node(out, "ui-picker-row", "Choose a wallpaper", 10.0):
+                fail("the settings have no row for the wallpaper picker")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1.5)
     if not set_background(out, width, height, False):

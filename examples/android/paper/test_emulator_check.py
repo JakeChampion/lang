@@ -467,9 +467,11 @@ class Wall:
     """A device for check_wallpaper. `formats` is whether the window takes
     the pixel format that Paper asks for, `clears` is whether the picture
     of Paper leaves the home screen, and `picker` is whether the settings
-    have the row of the wallpaper picker."""
+    have the row of the wallpaper picker. That row is below the last line
+    of the sheet, so it has a node only after a drag in the sheet."""
 
     def __init__(self, *, taps=True, formats=True, clears=True, picker=True, returns=True):
+        self.scrolled = False
         self.taps = taps
         self.formats = formats
         self.clears = clears
@@ -483,6 +485,9 @@ class Wall:
     def adb(self, *args, **kwargs):
         if args[:3] == ("shell", "input", "swipe") and args[3:5] == args[5:7]:
             self.screen = "settings"
+            self.scrolled = False
+        elif args[:3] == ("shell", "input", "swipe") and self.screen == "settings":
+            self.scrolled = int(args[4]) == 50 and int(args[6]) < 50
         elif args[:3] == ("shell", "input", "tap") and self.screen == "settings":
             self.screen = "home"
             if self.taps and int(args[4]) == 150 and (self.returns or not self.system):
@@ -493,8 +498,9 @@ class Wall:
         elif args == ("shell", "cat", "/sdcard/paper-ui.xml"):
             if self.screen != "settings":
                 return node("9:06", (0, 0, 320, 100))
-            rows = node("Background: " + ("system wallpaper" if self.system else "Paper"), (0, 100, 320, 200))
-            if self.system and self.picker:
+            rows = node("Temperature: °C", (0, 0, 320, 100))
+            rows += node("Background: " + ("system wallpaper" if self.system else "Paper"), (0, 100, 320, 200))
+            if self.system and self.picker and self.scrolled:
                 rows += node("Choose a wallpaper", (0, 200, 320, 300))
             return rows
         return ""
