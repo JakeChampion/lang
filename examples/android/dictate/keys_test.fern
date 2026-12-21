@@ -68,7 +68,7 @@ function test_hits(): test.TestOutcome {
 function heard(hs: recognizer.Heard[]): string {
   let out = "";
   for h in hs {
-    out = out + match (h) {
+    out += match (h) {
       recognizer.Partial(s) => "p(" + s + ")",
       recognizer.Final(s) => "f(" + s + ")",
       recognizer.Failed(s) => "x(" + s + ")",
@@ -83,10 +83,10 @@ function test_stub(): test.TestOutcome {
   let out = (s.wait_ms(1000i64 + step / 4i64) * 4 / (step as i32)).to_string() + " ";
   let now = 1000i64;
   for k in 0..10 {
-    now = now + step / 2i64;
+    now += step / 2i64;
     let (next, hs) = s.step(now);
     s = next;
-    out = out + heard(hs);
+    out += heard(hs);
   }
   let (early, a) = recognizer.stub().start(0i64).step(step + 1i64);
   let (_, b) = early.stop();
