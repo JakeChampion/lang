@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
   env = (uintptr_t)table;
   uintptr_t e = (uintptr_t)&env;
   // The pipes, the JNIEnv and the hold of the Context.
-  int *fds = (int *)ctx, *held = (int *)ctx + 60;
+  int *fds = (int *)ctx, *held = (int *)ctx + 58;
   ctx[4] = e;
   require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
   pthread_t thread;
