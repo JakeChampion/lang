@@ -9,6 +9,11 @@
 // installed app is the APK alone. With `compress`, the libraries are
 // deflated, and Android extracts them at install. Then the APK is smaller,
 // but the installed app is the APK and the libraries.
+//
+// An app starts a program only from a file that Android extracted. Thus an
+// app with `programs` also sets extractNativeLibs to true. Each program is
+// in the library directory of its ABI with a library name, because Android
+// extracts no other name.
 import "std/base64";
 import "std/crypto";
 import "std/deflate";
@@ -26,7 +31,8 @@ import "./util";
 // features it declares, and `min_sdk` is the lowest API level it runs on.
 // `category` is a name of CATEGORIES, or "". `usb` are the USB devices
 // that start the activity when a person attaches one. `icon` is the PNG of the
-// launcher icon, or is empty. `compress` deflates the libraries. `home`
+// launcher icon, or is empty. `compress` deflates the libraries. `programs`
+// are the names of the executables among the libraries. `home`
 // makes the activity a home screen, and `assets` go under assets/.
 // `providers` are the Java classes of the content providers, and
 // `documents` are those of the documents providers.
@@ -36,7 +42,7 @@ import "./util";
 // filter.
 // `config_changes` are the bits of CONFIG_BITS that each activity handles
 // more than CONFIG_CHANGES.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32 }
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, programs: string[], cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32 }
 
 // One more activity of the app: the Java class `name`, which extends
 // android.app.NativeActivity and loads the library of the app. `label` is
@@ -348,7 +354,7 @@ pub function foreground_types(permissions: Permission[]): i32 {
   return types;
 }
 
-pub struct Lib { abi: string, image: u8[] }
+pub struct Lib { abi: string, name: string, image: u8[] }
 
 // The default lowest API level: APK Signature Scheme v2 needs Android 7.0.
 pub const MIN_SDK: i32 = 24;
@@ -578,7 +584,7 @@ pub function manifest_tree(app: App): androidxml.Element {
   if (app.banner.len() > 0) {
     app_attrs = app_attrs.append(attr("banner", androidxml.REFERENCE, banner_id(app)));
   }
-  app_attrs = app_attrs.append(flag("extractNativeLibs", app.compress));
+  app_attrs = app_attrs.append(flag("extractNativeLibs", app.compress || app.programs.len() > 0));
   if (!app.backup) {
     app_attrs = app_attrs.append(attr("fullBackupContent", androidxml.REFERENCE, resource_id(app, "xml", "full_backup_content")));
   }
@@ -1177,7 +1183,7 @@ function signed(app: App, libs: Lib[], key: ecdsa.PrivateKey): u8[] {
     entries = entries.append(Entry { name: "assets/" + a.name, data: a.data, deflated: false });
   }
   for l in libs {
-    entries = entries.append(Entry { name: "lib/" + l.abi + "/lib" + app.lib + ".so", data: l.image, deflated: app.compress });
+    entries = entries.append(Entry { name: "lib/" + l.abi + "/lib" + l.name + ".so", data: l.image, deflated: app.compress });
   }
   let z = zip(entries);
   let at = z.body.len();

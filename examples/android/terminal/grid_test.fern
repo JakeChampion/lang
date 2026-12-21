@@ -1,0 +1,1010 @@
+// Checks the screen on the host. Each test gives the terminal the text,
+// the controls and the sequences of a program. It then reads the cells, the
+// cursor, the scrollback and the replies.
+import "std/i32";
+import "std/rand";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "./cell";
+import "./grid";
+import "./term";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function typed(own t: term.Term, text: string): term.Term {
+  return t.feed(text.as_bytes());
+}
+
+// A terminal with a scrollback of 100 lines, after the program wrote
+// `text`.
+function made(rows: i32, cols: i32, text: string): term.Term {
+  return typed(term.new(rows, cols, 100), text);
+}
+
+// The rows of the screen, with a `|` after each row.
+function rows_of(t: term.Term): string {
+  let out = "";
+  for y in 0..t.screen.rows {
+    out += t.screen.row_text(y) + "|";
+  }
+  return out;
+}
+
+// The lines of the scrollback, with a `|` after each line.
+function history_of(t: term.Term): string {
+  let out = "";
+  for i in 0..t.screen.history.count {
+    out += t.screen.history_text(i) + "|";
+  }
+  return out;
+}
+
+// The row and the column of the cursor, from 0, and a `+` when the next
+// character goes to the next row.
+function cursor_of(t: term.Term): string {
+  let g = t.screen;
+  return f"{g.cy},{g.cx}" + (if (g.pending) { "+" } else { "" });
+}
+
+function replies_of(t: term.Term): string {
+  return utf8.from_bytes_lossy(t.screen.out);
+}
+
+// The screen shows `rows`, and the cursor is at `cursor`.
+function shows(t: term.Term, rows: string, cursor: string): test.TestOutcome {
+  return all_of([test.assert_eq(rows_of(t), rows), test.assert_eq(cursor_of(t), cursor)]);
+}
+
+// The rows that changed, as a 1 or a 0 for each row.
+function damage_of(t: term.Term): string {
+  let out = "";
+  for y in 0..t.screen.rows {
+    out += if (t.screen.damaged(y)) { "1" } else { "0" };
+  }
+  return out;
+}
+
+function test_text_wraps_at_the_last_column(): test.TestOutcome {
+  return all_of([
+    shows(made(3, 5, "abc"), "abc|||", "0,3"),
+    // The cursor stays on the last column until the next character.
+    shows(made(3, 5, "abcde"), "abcde|||", "0,4+"),
+    shows(made(3, 5, "abcdef"), "abcde|f||", "1,1"),
+    shows(made(3, 5, "abcdefghijklm"), "abcde|fghij|klm|", "2,3"),
+    // The screen scrolls when the text wraps on the last row.
+    shows(made(2, 5, "abcdefghijk"), "fghij|k|", "1,1"),
+    test.assert_eq(history_of(made(2, 5, "abcdefghijk")), "abcde|"),
+    // A row that wrapped tells so, and a row that ended does not.
+    test.assert_true(made(3, 5, "abcdef").screen.wraps[0]),
+    test.assert_false(made(3, 5, "abcde\r\nf").screen.wraps[0]),
+  ]);
+}
+
+function test_the_pending_wrap(): test.TestOutcome {
+  return all_of([
+    // CR, BS and a cursor position end the pending wrap.
+    shows(made(3, 5, "abcde\rX"), "Xbcde|||", "0,1"),
+    shows(made(3, 5, "abcde\x08X"), "abcXe|||", "0,4"),
+    shows(made(3, 5, "abcde\x1b[1;5HX"), "abcdX|||", "0,4+"),
+    shows(made(3, 5, "abcde\x1b[CX"), "abcdX|||", "0,4+"),
+    // LF goes down in the last column.
+    shows(made(3, 5, "abcde\nX"), "abcde|    X||", "1,4+"),
+    // An erase ends the pending wrap, and the cursor does not move.
+    shows(made(3, 5, "abcde\x1b[KX"), "abcdX|||", "0,4+"),
+    shows(made(3, 5, "abcde\x1b[1XX"), "abcdX|||", "0,4+"),
+  ]);
+}
+
+function test_no_autowrap(): test.TestOutcome {
+  return all_of([
+    // With DECAWM off, each character after the last column replaces the
+    // last cell.
+    shows(made(3, 5, "\x1b[?7labcdefgh"), "abcdh|||", "0,4"),
+    shows(made(3, 5, "\x1b[?7labcdeé"), "abcdé|||", "0,4"),
+    shows(made(3, 5, "\x1b[?7labcdefgh\x1b[?7hij"), "abcdi|j||", "1,1"),
+    // A wide character goes in the last two cells.
+    shows(made(3, 5, "\x1b[?7labcde中"), "abc中|||", "0,4"),
+  ]);
+}
+
+function test_wide_characters(): test.TestOutcome {
+  let t = made(3, 6, "a中b");
+  let g = t.screen;
+  return all_of([
+    shows(t, "a中b|||", "0,4"),
+    test.assert_eq(g.word(0, 1, 0), 0x4e2d | cell.WIDE),
+    test.assert_eq(g.word(0, 2, 0), cell.WIDE_TAIL),
+    test.assert_eq(g.word(0, 3, 0), 0x62),
+    // A wide character does not start in the last cell of a row.
+    shows(made(3, 5, "abcd中"), "abcd|中||", "1,2"),
+    test.assert_true(made(3, 5, "abcd中").screen.wraps[0]),
+    shows(made(3, 4, "中文"), "中文|||", "0,3+"),
+    shows(made(3, 4, "中文字"), "中文|字||", "1,2"),
+    // An emoji and a fullwidth letter are wide.
+    shows(made(2, 6, "😀Ａx"), "😀Ａx||", "0,5"),
+    // A character on one half of a wide character removes the other half.
+    shows(made(2, 6, "a中b\x1b[1;2HX"), "aX b||", "0,2"),
+    shows(made(2, 6, "a中b\x1b[1;3HX"), "a Xb||", "0,3"),
+    shows(made(2, 6, "中文\x1b[1;2H字"), " 字||", "0,3"),
+    // A screen of one column has no room for a wide character.
+    shows(made(2, 1, "a中b"), "a|b|", "1,0+"),
+  ]);
+}
+
+function test_marks_join_the_cell_before_them(): test.TestOutcome {
+  let t = made(2, 6, "éx");
+  let g = t.screen;
+  return all_of([
+    shows(t, "éx||", "0,2"),
+    test.assert_true((g.word(0, 0, 0) & cell.CLUSTER) != 0),
+    test.assert_eq(g.word(0, 1, 0), 0x78),
+    // Two marks on one character, and the same cluster two times.
+    shows(made(2, 6, "á̈á̈"), "á̈á̈||", "0,2"),
+    test.assert_eq(made(2, 6, "á̈á̈").screen.clusters.len(), 2),
+    // A mark with no cell before it does nothing.
+    shows(made(2, 6, "́a"), "a||", "0,1"),
+    shows(made(2, 6, "ab\x1b[2J\x1b[1;2H́"), "||", "0,1"),
+    // A mark after a wide character joins the wide character.
+    shows(made(2, 6, "中́x"), "中́x||", "0,3"),
+    // A mark after the last column joins the last cell.
+    shows(made(2, 3, "abćd"), "abć|d|", "1,1"),
+    // A variation selector and a skin tone join the emoji.
+    shows(made(2, 6, "❤️x"), "❤️x||", "0,2"),
+    shows(made(2, 6, "👍🏽x"), "👍🏽x||", "0,3"),
+    // The characters around a zero width joiner are one cell.
+    shows(made(2, 8, "👨\u{200D}👩\u{200D}👧x"), "👨\u{200D}👩\u{200D}👧x||", "0,3"),
+    // Two regional indicators are one flag, and the third starts a new one.
+    shows(made(2, 8, "🇯🇵x"), "🇯🇵x||", "0,3"),
+    shows(made(2, 8, "🇯🇵🇫🇷"), "🇯🇵🇫🇷||", "0,4"),
+    // A cluster does not get longer than 64 bytes.
+    test.assert_le(made(2, 6, "a" + "́".repeat(100)).screen.clusters.len(), 32),
+    test.assert_eq(made(2, 6, ("a" + "́".repeat(100)).repeat(3)).screen.clusters.len(), made(2, 6, "a" + "́".repeat(100)).screen.clusters.len()),
+    shows(made(2, 6, ("a" + "́".repeat(100)).repeat(3) + "b"), ("a" + "́".repeat(31)).repeat(3) + "b||", "0,4"),
+  ]);
+}
+
+function test_c0_controls(): test.TestOutcome {
+  return all_of([
+    shows(made(3, 10, "ab\x08\x08\x08X"), "Xb|||", "0,1"),
+    shows(made(3, 10, "ab\rX"), "Xb|||", "0,1"),
+    // LF, VT and FF go down, and do not go to the first column.
+    shows(made(4, 10, "a\nb\x0bc\x0cd"), "a| b|  c|   d|", "3,4"),
+    shows(made(2, 10, "a\nb\nc"), " b|  c|", "1,3"),
+    test.assert_eq(made(2, 10, "a\x07\x07").screen.bells, 2),
+    // NUL and the other controls do nothing.
+    shows(made(2, 10, "a\x00\x01\x05\x11b"), "ab||", "0,2"),
+  ]);
+}
+
+function test_tab_stops(): test.TestOutcome {
+  return all_of([
+    shows(made(2, 20, "\tX"), "        X||", "0,9"),
+    shows(made(2, 20, "abc\tX\tY"), "abc     X       Y||", "0,17"),
+    // After the last stop, HT goes to the last column.
+    shows(made(2, 20, "\t\t\tX"), "                   X||", "0,19+"),
+    // HTS sets a stop, and TBC removes the stop at the cursor or each stop.
+    shows(made(2, 20, "\x1b[1;4H\x1bH\rab\tX"), "ab X||", "0,4"),
+    shows(made(2, 20, "\x1b[1;9H\x1b[g\r\tX"), "                X||", "0,17"),
+    shows(made(2, 20, "\x1b[3g\tX"), "                   X||", "0,19+"),
+    // CHT and CBT.
+    shows(made(2, 30, "\x1b[2IX"), "                X||", "0,17"),
+    shows(made(2, 30, "\x1b[1;20H\x1b[ZX"), "                X||", "0,17"),
+    shows(made(2, 30, "\x1b[1;20H\x1b[9ZX"), "X||", "0,1"),
+  ]);
+}
+
+function test_cursor_motion(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H")), "2,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4f")), "2,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[H")), "0,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[;4H")), "0,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3H")), "2,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[0;0H")), "0,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[99;99H")), "4,9"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[A")), "1,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[2B")), "4,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[3C")), "2,6"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[0D")), "2,2"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[9A")), "0,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[9B")), "4,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[99C")), "2,9"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[99D")), "2,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[E")), "3,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[2F")), "0,0"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[7G")), "2,6"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[99`")), "2,9"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[5d")), "4,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[3;4H\x1b[2a\x1b[e")), "3,5"),
+  ]);
+}
+
+function test_erase(): test.TestOutcome {
+  let lines = "abcde\r\nfghij\r\nklmno\x1b[2;3H";
+  let colored = made(2, 4, "ab\x1b[41m\x1b[K\x1b[2;1H\x1b[1X");
+  return all_of([
+    shows(made(3, 5, lines + "\x1b[J"), "abcde|fg||", "1,2"),
+    shows(made(3, 5, lines + "\x1b[1J"), "|   ij|klmno|", "1,2"),
+    shows(made(3, 5, lines + "\x1b[2J"), "|||", "1,2"),
+    shows(made(3, 5, lines + "\x1b[K"), "abcde|fg|klmno|", "1,2"),
+    shows(made(3, 5, lines + "\x1b[1K"), "abcde|   ij|klmno|", "1,2"),
+    shows(made(3, 5, lines + "\x1b[2K"), "abcde||klmno|", "1,2"),
+    shows(made(3, 5, lines + "\x1b[2X"), "abcde|fg  j|klmno|", "1,2"),
+    shows(made(3, 5, lines + "\x1b[99X"), "abcde|fg|klmno|", "1,2"),
+    // An erased cell has the background colour of the pen, and no
+    // attribute.
+    test.assert_eq(colored.screen.word(0, 1, 2), 0),
+    test.assert_eq(colored.screen.word(0, 2, 2), cell.palette(1)),
+    test.assert_eq(colored.screen.word(0, 3, 2), cell.palette(1)),
+    test.assert_eq(colored.screen.word(1, 0, 2), cell.palette(1)),
+    test.assert_eq(colored.screen.word(1, 1, 2), 0),
+    test.assert_eq(rows_of(colored), "ab  | |"),
+    // An erase of one half of a wide character removes the character.
+    shows(made(2, 6, "a中b\x1b[1;3H\x1b[K"), "a||", "0,2"),
+    shows(made(2, 6, "a中b\x1b[1;2H\x1b[1K"), "   b||", "0,1"),
+    // ED 3 removes the scrollback, and not the screen.
+    test.assert_eq(history_of(made(2, 5, "a\r\nb\r\nc\x1b[3J")), ""),
+    shows(made(2, 5, "a\r\nb\r\nc\x1b[3J"), "b|c|", "1,1"),
+  ]);
+}
+
+function test_insert_and_delete_cells(): test.TestOutcome {
+  return all_of([
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[2@"), "a  bcd||", "0,1"),
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[@"), "a bcde||", "0,1"),
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[99@"), "a||", "0,1"),
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[2P"), "adef||", "0,1"),
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[P"), "acdef||", "0,1"),
+    shows(made(2, 6, "abcdef\x1b[1;2H\x1b[99P"), "a||", "0,1"),
+    // A wide character that an insert cuts at the last column goes away.
+    shows(made(2, 6, "abcd中\x1b[1;1H\x1b[@"), " abcd||", "0,0"),
+    shows(made(2, 6, "a中bcd\x1b[1;3H\x1b[@"), "a   bc||", "0,2"),
+    // A delete of one half of a wide character removes the character.
+    shows(made(2, 6, "a中bcd\x1b[1;2H\x1b[P"), "a bcd||", "0,1"),
+    shows(made(2, 6, "a中bcd\x1b[1;3H\x1b[P"), "a bcd||", "0,2"),
+    // The new cells have the background colour of the pen.
+    test.assert_eq(made(2, 6, "abcdef\x1b[1;2H\x1b[44m\x1b[P").screen.word(0, 5, 2), cell.palette(4)),
+    test.assert_eq(made(2, 6, "abcdef\x1b[1;2H\x1b[44m\x1b[@").screen.word(0, 1, 2), cell.palette(4)),
+  ]);
+}
+
+function test_insert_and_delete_lines(): test.TestOutcome {
+  let five = "1\r\n2\r\n3\r\n4\r\n5";
+  return all_of([
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[L"), "1||2|3|4|", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[2L"), "1|||2|3|", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[99L"), "1|||||", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[M"), "1|3|4|5||", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[2M"), "1|4|5|||", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;2H\x1b[99M"), "1|||||", "1,0"),
+    // The rows below the scroll region do not move.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[2;1H\x1b[L"), "1||2|3|5|", "1,0"),
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[2;1H\x1b[M"), "1|3|4||5|", "1,0"),
+    // With the cursor out of the scroll region, nothing changes.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[5;2H\x1b[L\x1b[M"), "1|2|3|4|5|", "4,1"),
+    // A row that a delete removes at the top is not history.
+    test.assert_eq(history_of(made(5, 3, five + "\x1b[1;1H\x1b[2M")), ""),
+  ]);
+}
+
+function test_scroll(): test.TestOutcome {
+  let five = "1\r\n2\r\n3\r\n4\r\n5";
+  return all_of([
+    shows(made(5, 3, five + "\x1b[S"), "2|3|4|5||", "4,1"),
+    shows(made(5, 3, five + "\x1b[2S"), "3|4|5|||", "4,1"),
+    shows(made(5, 3, five + "\x1b[99S"), "|||||", "4,1"),
+    test.assert_eq(history_of(made(5, 3, five + "\x1b[2S")), "1|2|"),
+    shows(made(5, 3, five + "\x1b[T"), "|1|2|3|4|", "4,1"),
+    shows(made(5, 3, five + "\x1b[2T"), "||1|2|3|", "4,1"),
+    // IND and NEL at the bottom, and RI at the top.
+    shows(made(3, 3, "1\r\n2\r\n3\x1bD"), "2|3||", "2,1"),
+    shows(made(3, 3, "1\r\n2\r\n3\x1bE"), "2|3||", "2,0"),
+    shows(made(3, 3, "1\r\n2\r\n3\x1b[H\x1bM"), "|1|2|", "0,0"),
+    shows(made(3, 3, "1\r\n2\r\n3\x1bM"), "1|2|3|", "1,1"),
+    // A row that comes in has the background of the pen in each column.
+    test.assert_eq(made(2, 4, "abcd\r\nef\x1b[41m\n").screen.word(1, 3, 2), cell.palette(1)),
+    test.assert_eq(made(2, 4, "abcd\r\nef\x1b[41m\n\x1b[0m\n").screen.word(1, 3, 2), 0),
+    test.assert_eq(made(2, 4, "abcd\r\nef\x1b[41m\n\x1b[0m\n\n").screen.word(1, 3, 2), 0),
+    test.assert_eq(made(2, 4, "abcd\r\nef\x1b[41m\n\x1b[0m\n\n").screen.history.word(2, 3, 2), cell.palette(1)),
+  ]);
+}
+
+function test_the_scroll_region(): test.TestOutcome {
+  let five = "1\r\n2\r\n3\r\n4\r\n5";
+  return all_of([
+    // DECSTBM puts the cursor at the first row.
+    test.assert_eq(cursor_of(made(5, 3, five + "\x1b[2;4r")), "0,0"),
+    // LF at the bottom margin scrolls the region only.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[4;1H\nX"), "1|3|4|X|5|", "3,1"),
+    test.assert_eq(history_of(made(5, 3, five + "\x1b[2;4r\x1b[4;1H\n\n\n")), ""),
+    // RI at the top margin scrolls the region down.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[2;1H\x1bMX"), "1|X|2|3|5|", "1,1"),
+    // Below the region, LF goes down and stops at the last row.
+    shows(made(5, 3, five + "\x1b[2;3r\x1b[4;1H\n\n\nX"), "1|2|3|4|X|", "4,1"),
+    // Above the region, RI goes up and stops at the first row.
+    shows(made(5, 3, five + "\x1b[3;4r\x1b[2;1H\x1bM\x1bM\x1bMX"), "X|2|3|4|5|", "0,1"),
+    // CUU stops at the top margin, and CUD at the bottom margin.
+    test.assert_eq(cursor_of(made(5, 3, "\x1b[2;4r\x1b[3;1H\x1b[9A")), "1,0"),
+    test.assert_eq(cursor_of(made(5, 3, "\x1b[2;4r\x1b[3;1H\x1b[9B")), "3,0"),
+    test.assert_eq(cursor_of(made(5, 3, "\x1b[2;4r\x1b[5;1H\x1b[9A")), "1,0"),
+    test.assert_eq(cursor_of(made(5, 3, "\x1b[2;4r\x1b[1;1H\x1b[9B")), "3,0"),
+    // SU and SD move the region only. A region with its top at the first
+    // row gives its lines to the scrollback.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[S"), "1|3|4||5|", "0,0"),
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[T"), "1||2|3|5|", "0,0"),
+    test.assert_eq(history_of(made(5, 3, five + "\x1b[1;3r\x1b[S")), "1|"),
+    shows(made(5, 3, five + "\x1b[1;3r\x1b[S"), "2|3||4|5|", "0,0"),
+    // A region of fewer than two rows is not correct.
+    shows(made(5, 3, five + "\x1b[3;3r\x1b[4;2r\n"), "2|3|4|5||", "4,1"),
+    // No parameter is the full screen.
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[r\x1b[5;1H\n"), "2|3|4|5||", "4,0"),
+    shows(made(5, 3, five + "\x1b[2;4r\x1b[0;0r\x1b[5;1H\n"), "2|3|4|5||", "4,0"),
+  ]);
+}
+
+function test_origin_mode(): test.TestOutcome {
+  return all_of([
+    // DECOM puts the cursor at the top margin, and the rows count from it.
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h")), "1,0"),
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[2;3H")), "2,2"),
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[9;3H")), "3,2"),
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[3d")), "3,0"),
+    test.assert_eq(replies_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[2;3H\x1b[6n")), "\x1b[2;3R"),
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[?6l")), "0,0"),
+    test.assert_eq(cursor_of(made(6, 5, "\x1b[2;4r\x1b[?6h\x1b[?6l\x1b[6;1H")), "5,0"),
+  ]);
+}
+
+// Words 1 and 2 of the first cell that the program wrote after the
+// sequence `sgr`.
+function pen(sgr: string): (i32, i32) {
+  let t = made(1, 4, sgr + "x");
+  return (t.screen.word(0, 0, 1), t.screen.word(0, 0, 2));
+}
+
+function pen_is(sgr: string, fg: i32, bg: i32): test.TestOutcome {
+  let (got_fg, got_bg) = pen(sgr);
+  if (got_fg != fg || got_bg != bg) {
+    return test.fail(f"{sgr.slice_snap(1, 100)}: got {got_fg} and {got_bg}, want {fg} and {bg}");
+  }
+  return test.pass();
+}
+
+function test_attributes(): test.TestOutcome {
+  return all_of([
+    pen_is("\x1b[1m", cell.BOLD, 0),
+    pen_is("\x1b[2m", cell.FAINT, 0),
+    pen_is("\x1b[3m", cell.ITALIC, 0),
+    pen_is("\x1b[4m", cell.UNDERLINE, 0),
+    pen_is("\x1b[7m", cell.INVERSE, 0),
+    pen_is("\x1b[9m", 0, cell.STRIKE),
+    pen_is("\x1b[21m", cell.UNDERLINE, 0),
+    pen_is("\x1b[1;2;3;4;7;9m", cell.BOLD | cell.FAINT | cell.ITALIC | cell.UNDERLINE | cell.INVERSE, cell.STRIKE),
+    pen_is("\x1b[1;2;3;4;7;9m\x1b[22m", cell.ITALIC | cell.UNDERLINE | cell.INVERSE, cell.STRIKE),
+    pen_is("\x1b[1;2;3;4;7;9m\x1b[23m", cell.BOLD | cell.FAINT | cell.UNDERLINE | cell.INVERSE, cell.STRIKE),
+    pen_is("\x1b[1;2;3;4;7;9m\x1b[24m", cell.BOLD | cell.FAINT | cell.ITALIC | cell.INVERSE, cell.STRIKE),
+    pen_is("\x1b[1;2;3;4;7;9m\x1b[27m", cell.BOLD | cell.FAINT | cell.ITALIC | cell.UNDERLINE, cell.STRIKE),
+    pen_is("\x1b[1;2;3;4;7;9m\x1b[29m", cell.BOLD | cell.FAINT | cell.ITALIC | cell.UNDERLINE | cell.INVERSE, 0),
+    pen_is("\x1b[1;2;3;4;7;9;31;42m\x1b[m", 0, 0),
+    pen_is("\x1b[1;31;42m\x1b[0m", 0, 0),
+    pen_is("\x1b[1;31m\x1b[;4m", cell.UNDERLINE, 0),
+    // The styles of underline are one underline, and 4:0 is none.
+    pen_is("\x1b[4:3m", cell.UNDERLINE, 0),
+    pen_is("\x1b[4m\x1b[4:0m", 0, 0),
+    // A sequence that the terminal does not know changes nothing.
+    pen_is("\x1b[1m\x1b[5;8;53;99m", cell.BOLD, 0),
+  ]);
+}
+
+function test_colours(): test.TestOutcome {
+  return all_of([
+    pen_is("\x1b[30m", cell.palette(0), 0),
+    pen_is("\x1b[37m", cell.palette(7), 0),
+    pen_is("\x1b[40m", 0, cell.palette(0)),
+    pen_is("\x1b[47m", 0, cell.palette(7)),
+    pen_is("\x1b[90m", cell.palette(8), 0),
+    pen_is("\x1b[97m", cell.palette(15), 0),
+    pen_is("\x1b[100m", 0, cell.palette(8)),
+    pen_is("\x1b[107m", 0, cell.palette(15)),
+    pen_is("\x1b[31;44m\x1b[39m", 0, cell.palette(4)),
+    pen_is("\x1b[31;44m\x1b[49m", cell.palette(1), 0),
+    // A colour keeps the attributes.
+    pen_is("\x1b[1;9;31;44m", cell.BOLD | cell.palette(1), cell.STRIKE | cell.palette(4)),
+    pen_is("\x1b[1;9;31;44m\x1b[39;49m", cell.BOLD, cell.STRIKE),
+    // The 256 colours.
+    pen_is("\x1b[38;5;196m", cell.palette(196), 0),
+    pen_is("\x1b[48;5;0m", 0, cell.palette(0)),
+    pen_is("\x1b[38:5:196m", cell.palette(196), 0),
+    pen_is("\x1b[48:5:255m", 0, cell.palette(255)),
+    pen_is("\x1b[38;5;196;48;5;21;1m", cell.palette(196) | cell.BOLD, cell.palette(21)),
+    // The 24-bit colours, with `;` and with `:`.
+    pen_is("\x1b[38;2;1;2;3m", cell.rgb(1, 2, 3), 0),
+    pen_is("\x1b[48;2;255;128;0m", 0, cell.rgb(255, 128, 0)),
+    pen_is("\x1b[38:2::1:2:3m", cell.rgb(1, 2, 3), 0),
+    pen_is("\x1b[38:2:1:2:3m", cell.rgb(1, 2, 3), 0),
+    pen_is("\x1b[48:2:0:255:128:0m", 0, cell.rgb(255, 128, 0)),
+    pen_is("\x1b[38:2::1:2:3;4m", cell.rgb(1, 2, 3) | cell.UNDERLINE, 0),
+    pen_is("\x1b[1;38;2;0;0;0;48;2;9;9;9;3m", cell.rgb(0, 0, 0) | cell.BOLD | cell.ITALIC, cell.rgb(9, 9, 9)),
+    // Black as a 24-bit colour is not the default colour.
+    test.assert_neq(cell.rgb(0, 0, 0), cell.DEFAULT),
+    // The colour of the underline does not change the pen, and the
+    // parameters after it keep their sense.
+    pen_is("\x1b[58;5;9;1m", cell.BOLD, 0),
+    pen_is("\x1b[58:2::1:2:3;3m", cell.ITALIC, 0),
+    // A colour with too few parameters changes nothing.
+    pen_is("\x1b[31m\x1b[38m", cell.palette(1), 0),
+    pen_is("\x1b[31m\x1b[38;5m", cell.palette(1), 0),
+    pen_is("\x1b[31m\x1b[38;2;1;2m", cell.palette(1), 0),
+    pen_is("\x1b[31m\x1b[38:2:1:2m", cell.palette(1), 0),
+    pen_is("\x1b[31m\x1b[38;9;1m", cell.palette(1), 0),
+  ]);
+}
+
+function test_save_and_restore_the_cursor(): test.TestOutcome {
+  let t = made(5, 10, "\x1b[2;3H\x1b[1;31m\x1b(0\x1b7\x1b[4;5H\x1b[0m\x1b(Bx\x1b8q");
+  return all_of([
+    shows(t, "|  ─||    x||", "1,3"),
+    test.assert_eq(t.screen.word(1, 2, 1), cell.BOLD | cell.palette(1)),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[2;3H\x1b[s\x1b[4;5H\x1b[u")), "1,2"),
+    // With no saved cursor, DECRC puts the cursor at the first cell.
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[2;3H\x1b8")), "0,0"),
+    // DECSC keeps the origin mode and the pending wrap.
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[2;4r\x1b[?6h\x1b7\x1b[?6l\x1b8\x1b[1;1H")), "1,0"),
+    shows(made(2, 3, "abc\x1b7\x1b[1;1H\x1b8d"), "abc|d|", "1,1"),
+  ]);
+}
+
+function test_modes(): test.TestOutcome {
+  let on = made(2, 5, "\x1b[?1h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b=").screen.modes;
+  let several = made(2, 5, "\x1b[?1000;1006;2004h").screen.modes;
+  let off = made(2, 5, "\x1b[?1;1000;1002;1003;1006;2004h\x1b=\x1b[?1;1000;1002;1003;1006;2004;25;7l\x1b>").screen.modes;
+  return all_of([
+    test.assert_eq(term.new(2, 5, 0).screen.modes, grid.AUTOWRAP | grid.CURSOR_VISIBLE),
+    test.assert_eq(on, grid.AUTOWRAP | grid.CURSOR_VISIBLE | grid.APP_CURSOR | grid.APP_KEYPAD | grid.MOUSE_BUTTONS | grid.MOUSE_DRAG | grid.MOUSE_MOTION | grid.MOUSE_SGR | grid.BRACKETED_PASTE),
+    test.assert_eq(several, grid.AUTOWRAP | grid.CURSOR_VISIBLE | grid.MOUSE_BUTTONS | grid.MOUSE_SGR | grid.BRACKETED_PASTE),
+    test.assert_eq(off, 0),
+    test.assert_eq(made(2, 5, "\x1b[?25l\x1b[?25h").screen.modes, grid.AUTOWRAP | grid.CURSOR_VISIBLE),
+    // A mode that the terminal does not know, and a mode with no `?`.
+    test.assert_eq(made(2, 5, "\x1b[?9999h\x1b[25l\x1b[7l").screen.modes, grid.AUTOWRAP | grid.CURSOR_VISIBLE),
+    test.assert_eq(made(2, 5, "\x1b[5 q").screen.cursor_shape, 5),
+  ]);
+}
+
+function test_the_alternate_screen(): test.TestOutcome {
+  let main = "one\r\ntwo";
+  let t = made(3, 5, main + "\x1b[?1049h");
+  let back = typed(made(3, 5, main + "\x1b[?1049hALT\r\nmore\r\nmore\r\nmore\r\nlast"), "\x1b[?1049l");
+  return all_of([
+    // The alternate screen starts with no text, and the cursor does not
+    // move.
+    shows(t, "|||", "1,3"),
+    test.assert_true(t.screen.alt),
+    // The primary screen and its cursor come back.
+    shows(back, "one|two||", "1,3"),
+    test.assert_false(back.screen.alt),
+    // The alternate screen gives no line to the scrollback.
+    test.assert_eq(history_of(back), ""),
+    // Each start of the alternate screen removes its text.
+    shows(made(3, 5, "\x1b[?1049hALT\x1b[?1049l\x1b[?1049h"), "|||", "0,0"),
+    // Mode 47 keeps the text of the alternate screen, and mode 1047
+    // removes it.
+    shows(made(3, 5, "\x1b[?47hALT\x1b[?47l\rmain\x1b[?47h"), "ALT|||", "0,4"),
+    shows(made(3, 5, "\x1b[?47hALT\x1b[?47l\rmain\x1b[?47l"), "main|||", "0,4"),
+    shows(made(3, 5, "\x1b[?1047hALT\x1b[?1047l\rmain\x1b[?1047h"), "|||", "0,4"),
+    // DECSC on the alternate screen does not change the cursor that the
+    // primary screen saved.
+    shows(made(3, 5, "ab\x1b[?1049h\x1b[3;3H\x1b7\x1b[?1049lc"), "abc|||", "0,3"),
+    // The pen and the modes are the same for the two screens.
+    test.assert_eq(made(3, 5, "\x1b[?47h\x1b[1m\x1b[?47lx").screen.word(0, 0, 1), cell.BOLD),
+    // A scroll region on the alternate screen, as a full-screen program
+    // sets it.
+    shows(made(4, 5, "\x1b[?1049h\x1b[2;3r\x1b[1;1Htop\x1b[4;1Hend\x1b[2;1Ha\r\nb\r\nc\r\nd"), "top|c|d|end|", "2,1"),
+  ]);
+}
+
+function test_the_line_drawing_set(): test.TestOutcome {
+  return all_of([
+    shows(made(2, 12, "\x1b(0lqqk\x1b(Blqqk"), "┌──┐lqqk||", "0,8"),
+    shows(made(2, 12, "\x1b(0`a_~jxA1"), "◆▒\u{00A0}·┘│A1||", "0,8"),
+    // SO uses G1, and SI uses G0.
+    shows(made(2, 12, "\x1b)0q\x0eq\x0fq"), "q─q||", "0,3"),
+    shows(made(2, 12, "\x1b)0\x0eq\x1b)Bq"), "─q||", "0,2"),
+    // The set has no effect on a character that is not ASCII.
+    shows(made(2, 12, "\x1b(0éq"), "é─||", "0,2"),
+  ]);
+}
+
+function test_replies(): test.TestOutcome {
+  let t = made(5, 10, "\x1b[5n");
+  return all_of([
+    test.assert_eq(replies_of(t), "\x1b[0n"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[3;4H\x1b[6n")), "\x1b[3;4R"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[3;4H\x1b[?6n")), "\x1b[?3;4R"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[c")), "\x1b[?62;22c"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[0c")), "\x1b[?62;22c"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[>c")), "\x1b[>1;10;0c"),
+    test.assert_eq(replies_of(made(5, 10, "\x1b[5n\x1b[6n\x1b[c")), "\x1b[0n\x1b[1;1R\x1b[?62;22c"),
+    // No reply to a request that the terminal does not know.
+    test.assert_eq(replies_of(made(5, 10, "\x1b[1c\x1b[7n\x1b[=c")), ""),
+    // The caller sent the replies.
+    test.assert_eq(utf8.from_bytes_lossy(t.screen.flushed().out), ""),
+  ]);
+}
+
+function test_the_title(): test.TestOutcome {
+  let bad = term.new(2, 5, 0).feed([0x1bu8, b']', b'2', b';', b'a', 0xffu8, b'b', 0x07u8]);
+  return all_of([
+    test.assert_eq(made(2, 5, "\x1b]0;vim: notes\x07").screen.title, "vim: notes"),
+    test.assert_eq(made(2, 5, "\x1b]2;café 中\x1b\\").screen.title, "café 中"),
+    test.assert_eq(made(2, 5, "\x1b]2;a;b;c\x07").screen.title, "a;b;c"),
+    test.assert_eq(made(2, 5, "\x1b]2;old\x07\x1b]2;\x07").screen.title, ""),
+    // The icon name, and a command that the terminal does not know.
+    test.assert_eq(made(2, 5, "\x1b]2;kept\x07\x1b]1;icon\x07\x1b]777;x\x07\x1b]x\x07\x1b]\x07\x1b]2\x07").screen.title, "kept"),
+    test.assert_eq(bad.screen.title, "a�b"),
+    test.assert_eq(made(2, 5, "\x1b]2;" + "t".repeat(5000) + "\x07").screen.title.len(), 4096),
+    // The title does not print.
+    shows(made(2, 5, "a\x1b]0;title\x07b"), "ab||", "0,2"),
+  ]);
+}
+
+function link_text(l: Option[grid.Link]): string {
+  return match (l) {
+    Some(x) => f"{x.id}={x.uri}",
+    None => "none",
+  };
+}
+
+function test_hyperlinks(): test.TestOutcome {
+  let t = made(2, 12, "a\x1b]8;id=x;http://one/\x1b\\bc\x1b]8;;\x1b\\d\x1b]8;;http://two/\x07e\x1b]8;id=x;http://one/\x07f\x1b]8;;http://two/\x07g\x1b]8;;\x07h");
+  let g = t.screen;
+  return all_of([
+    shows(t, "abcdefgh||", "0,8"),
+    test.assert_eq(link_text(g.link_at(0, 0)), "none"),
+    test.assert_eq(link_text(g.link_at(0, 1)), "x=http://one/"),
+    test.assert_eq(link_text(g.link_at(0, 2)), "x=http://one/"),
+    test.assert_eq(link_text(g.link_at(0, 3)), "none"),
+    test.assert_eq(link_text(g.link_at(0, 4)), "=http://two/"),
+    test.assert_eq(link_text(g.link_at(0, 7)), "none"),
+    // The same id and the same URI are one link. Two links with no id are
+    // two links.
+    test.assert_eq(g.word(0, 5, 3), g.word(0, 1, 3)),
+    test.assert_neq(g.word(0, 6, 3), g.word(0, 4, 3)),
+    test.assert_eq(g.links.len(), 3),
+    // The link stays on the cells of a wide character, and after SGR 0.
+    test.assert_eq(link_text(made(2, 12, "\x1b]8;;http://w/\x07中\x1b[0mx").screen.link_at(0, 1)), "=http://w/"),
+    test.assert_eq(link_text(made(2, 12, "\x1b]8;;http://w/\x07中\x1b[0mx").screen.link_at(0, 2)), "=http://w/"),
+    // The id is one of the parameters.
+    test.assert_eq(link_text(made(2, 12, "\x1b]8;a=b:id=q:c=d;http://p/\x07x").screen.link_at(0, 0)), "q=http://p/"),
+    // A link with no `;` after the parameters, and a URI that is too long.
+    test.assert_eq(made(2, 12, "\x1b]8;http://bad/\x07x").screen.links.len(), 0),
+    test.assert_eq(made(2, 12, "\x1b]8;;http://" + "u".repeat(3000) + "\x07x").screen.links.len(), 0),
+    // An erased cell has no link.
+    test.assert_eq(link_text(made(2, 12, "\x1b]8;;http://w/\x07ab\x1b[1;1H\x1b[K").screen.link_at(0, 0)), "none"),
+  ]);
+}
+
+// The cluster table and the link table stop at 65,536 entries. RIS makes
+// them empty.
+function test_the_tables_have_a_limit(): test.TestOutcome {
+  let marks = "";
+  let links = "";
+  for n in 0..65537 {
+    marks += "\r" + utf8.encode((0x4e00 + n % 20000) as char) + utf8.encode((0x300 + n / 20000) as char);
+    links += f"\r\x1b]8;;http://host/{n}\x07a";
+  }
+  let clusters = made(2, 6, marks);
+  let count = clusters.screen.clusters.len();
+  let newest = clusters.screen.word(0, 0, 0);
+  let linked = made(2, 6, links);
+  return all_of([
+    test.assert_eq(count, 65536),
+    test.assert_eq(newest & cell.CLUSTER, 0),
+    test.assert_eq(typed(clusters, "\rb́").screen.word(0, 0, 0), 0x62),
+    test.assert_eq(typed(made(2, 6, marks), "\x1bcá").screen.clusters.len(), 1),
+    test.assert_eq(linked.screen.links.len(), 65536),
+    test.assert_eq(linked.screen.word(0, 0, 3), 0),
+    test.assert_eq(typed(made(2, 6, links), "\x1bc\x1b]8;;http://new/\x07a").screen.word(0, 0, 3), 1),
+  ]);
+}
+
+function test_the_clipboard_request(): test.TestOutcome {
+  let t = made(2, 12, "a\x1b]52;c;aGVsbG8=\x07b\x1b]52;p;?\x1b\\");
+  let clips = t.screen.clips;
+  return all_of([
+    // The terminal gives the request to the caller, and prints nothing.
+    shows(t, "ab||", "0,2"),
+    test.assert_eq(replies_of(t), ""),
+    test.assert_eq(clips.len(), 2),
+    test.assert_eq(clips[0].target, "c"),
+    test.assert_eq(clips[0].data, "aGVsbG8="),
+    test.assert_eq(clips[1].target, "p"),
+    test.assert_eq(clips[1].data, "?"),
+    test.assert_eq(t.screen.answered().clips.len(), 0),
+    // A request with no data is no request.
+    test.assert_eq(made(2, 12, "\x1b]52;c\x07").screen.clips.len(), 0),
+  ]);
+}
+
+function test_resize(): test.TestOutcome {
+  let five = "one\r\ntwo\r\nthree\r\nfour\r\nfive";
+  let wide = made(3, 6, "ab中cd").resize(3, 3);
+  let alt = typed(made(4, 6, "main1\r\nmain2\x1b[?1049h\x1b[4;1Halt4\x1b[1;1Halt1").resize(2, 4), "\x1b[?1049l");
+  let grown = made(3, 6, five).resize(6, 6);
+  return all_of([
+    // More columns and more rows keep the text.
+    shows(made(3, 6, "ab\r\ncd").resize(5, 10), "ab|cd||||", "1,2"),
+    // A screen that was full takes its newest lines back.
+    shows(grown, "one|two|three|four|five||", "4,4"),
+    test.assert_eq(history_of(grown), ""),
+    shows(made(3, 6, five).resize(4, 6), "two|three|four|five|", "3,4"),
+    test.assert_eq(history_of(made(3, 6, five).resize(4, 6)), "one|"),
+    // Fewer rows give the top rows to the scrollback, and the cursor
+    // stays on its line.
+    shows(made(5, 6, five).resize(2, 6), "four|five|", "1,4"),
+    test.assert_eq(history_of(made(5, 6, five).resize(2, 6)), "one|two|three|"),
+    // The rows below the text go away first.
+    shows(made(5, 6, "one\r\ntwo").resize(3, 6), "one|two||", "1,3"),
+    test.assert_eq(history_of(made(5, 6, "one\r\ntwo").resize(3, 6)), ""),
+    shows(made(5, 6, "one\r\ntwo\r\n").resize(2, 6), "two||", "1,0"),
+    // The row of the cursor stays on the screen, and the rows that have no
+    // place below it go away.
+    shows(made(5, 6, five + "\x1b[2;2H").resize(3, 6), "two|three|four|", "0,1"),
+    test.assert_eq(history_of(made(5, 6, five + "\x1b[2;2H").resize(3, 6)), "one|"),
+    // Fewer columns keep the cells that have a place.
+    shows(made(3, 6, "abcdef\r\ngh").resize(3, 4), "abcd|gh||", "1,2"),
+    shows(made(3, 6, "abcdef").resize(3, 4), "abcd|||", "0,3"),
+    // A wide character with one half out of the screen goes away.
+    shows(wide, "ab|||", "0,2"),
+    // A line of the scrollback that is longer than the screen stays there.
+    shows(made(2, 6, "abcdef\r\nx\r\ny").resize(4, 4), "x|y|||", "1,1"),
+    test.assert_eq(history_of(made(2, 6, "abcdef\r\nx\r\ny").resize(4, 4)), "abcdef|"),
+    // The alternate screen keeps the row of its cursor, and the primary
+    // screen keeps its text while the alternate screen shows.
+    shows(made(4, 6, "main1\r\nmain2\x1b[?1049h\x1b[4;1Halt4\x1b[1;1Halt1").resize(2, 4), "alt1||", "0,3"),
+    shows(made(4, 6, "\x1b[?1049h\x1b[1;1Halt1\x1b[4;1Halt4").resize(2, 4), "|alt4|", "1,3"),
+    shows(alt, "main|main|", "1,3"),
+    // The scroll region is the full screen again, and the new columns have
+    // tab stops.
+    shows(typed(made(4, 6, "\x1b[2;3r").resize(3, 20), "a\r\nb\r\nc\r\nd\tX"), "b|c|d       X|", "2,9"),
+    // The same size changes nothing, and a size of 0 is a size of 1.
+    shows(made(3, 6, "ab").resize(3, 6), "ab|||", "0,2"),
+    shows(made(3, 6, "ab").resize(0, 0), "a|", "0,0"),
+    test.assert_eq(damage_of(made(3, 6, "ab").resize(2, 6)), "11"),
+  ]);
+}
+
+function test_the_scrollback(): test.TestOutcome {
+  let t = made(2, 6, "one\r\ntwo\r\nthree\r\nfour\r\nfive");
+  let limited = typed(term.new(2, 6, 3), "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8");
+  let wrapped = made(2, 4, "abcdefgh\r\nxy  \r\nz\r\n!");
+  let h = wrapped.screen.history;
+  return all_of([
+    test.assert_eq(history_of(t), "one|two|three|"),
+    shows(t, "four|five|", "1,4"),
+    // The scrollback keeps its newest lines.
+    test.assert_eq(history_of(limited), "4|5|6|"),
+    test.assert_eq(history_of(typed(term.new(2, 6, 0), "1\r\n2\r\n3\r\n4")), ""),
+    // A line has no erased cells at its end, and it keeps its spaces.
+    test.assert_eq(history_of(wrapped), "abcd|efgh|xy  |"),
+    test.assert_eq(h.len(0), 4),
+    test.assert_eq(h.len(2), 4),
+    test.assert_eq(made(2, 4, "ab\x1b[K\r\n\r\n").screen.history.len(0), 2),
+    // A line that continues on the next line tells so.
+    test.assert_true(h.wrapped(0)),
+    test.assert_false(h.wrapped(1)),
+    // A line keeps its colours and its wide characters.
+    test.assert_eq(made(1, 4, "\x1b[31ma中\r\n").screen.history.word(0, 0, 1), cell.palette(1)),
+    test.assert_eq(made(1, 4, "\x1b[31ma中\r\n").screen.history.word(0, 1, 0), 0x4e2d | cell.WIDE),
+    test.assert_eq(history_of(made(1, 4, "\x1b[31ma中\r\n")), "a中|"),
+    // An erased line with a background colour keeps its cells.
+    test.assert_eq(made(1, 4, "\x1b[41m\x1b[K\x1b[0m\r\n").screen.history.len(0), 4),
+  ]);
+}
+
+function test_damage(): test.TestOutcome {
+  let t = drawn("a\r\nb\r\nc");
+  return all_of([
+    test.assert_eq(damage_of(term.new(4, 5, 0)), "1111"),
+    test.assert_eq(damage_of(t), "0000"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "x")), "0010"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[1;1H中")), "1000"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[1;2H́")), "1000"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[K")), "0100"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[J")), "0111"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[@")), "0100"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[L")), "0111"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;3r\x1b[3;1H\n")), "0110"),
+    // A scroll of the screen changes each row.
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\r\n\r\n")), "1111"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[?1049h")), "1111"),
+    // A motion of the cursor and a change of the pen change no row.
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[1;1H\x1b[31m\x1b[?25l\r\n\t")), "0000"),
+  ]);
+}
+
+// A terminal of 4 rows that the caller drew after the program wrote `text`.
+function drawn(text: string): term.Term {
+  let t = made(4, 5, text);
+  return term.Term { ...t, screen: t.screen.shown() };
+}
+
+function test_input_that_is_not_correct(): test.TestOutcome {
+  let many = "\x1b[3;4";
+  for _ in 0..60 {
+    many += ";9";
+  }
+  let c1 = term.new(2, 8, 0).feed([b'a', 0x9bu8, b'3', b'1', b'm', b'b']);
+  return all_of([
+    // A sequence uses its first parameters, and a large number is the
+    // largest place.
+    test.assert_eq(cursor_of(made(5, 10, many + "H")), "2,3"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[99999999999;99999999999H")), "4,9"),
+    test.assert_eq(cursor_of(made(5, 10, "\x1b[65535;65535H\x1b[65535A\x1b[65535D")), "0,0"),
+    // REP prints at most one screen of characters.
+    shows(made(2, 4, "ab\x1b[99999999b"), "bbbb|bb|", "1,2"),
+    shows(made(2, 4, "a\r\nb\x1b[99999S\x1b[99999T\x1b[99999L\x1b[99999M\x1b[99999@\x1b[99999P\x1b[99999X"), "||", "1,0"),
+    // CAN in a sequence, and a string with no end.
+    shows(made(2, 8, "a\x1b[31\x18mb"), "amb||", "0,3"),
+    test.assert_eq(made(2, 8, "a\x1b[31\x18mb").screen.word(0, 2, 1), 0),
+    shows(made(2, 8, "a\x1b]2;lost\x18b"), "ab||", "0,2"),
+    test.assert_eq(made(2, 8, "a\x1b]2;lost\x18b").screen.title, ""),
+    shows(made(2, 8, "a\x1b]2;lost\x1b[31mb"), "ab||", "0,2"),
+    test.assert_eq(made(2, 8, "a\x1b]2;lost\x1b[31mb").screen.word(0, 1, 1), cell.palette(1)),
+    // The byte 0x9b is not CSI.
+    shows(c1, "a�31mb||", "0,6"),
+    shows(made(2, 8, "a\u{009B}31mb"), "a31mb||", "0,5"),
+    // A device control string prints nothing.
+    shows(made(2, 8, "a\x1bP1$qm\x1b\\b\x1b_apc\x1b\\c"), "abc||", "0,3"),
+    // The end of the input in a UTF-8 sequence.
+    shows(term.new(2, 8, 0).feed([b'a', 0xe4u8, 0xb8u8]).finish(), "a�||", "0,2"),
+  ]);
+}
+
+function test_other_sequences(): test.TestOutcome {
+  return all_of([
+    // REP prints the last character again.
+    shows(made(2, 8, "ab\x1b[3b"), "abbbb||", "0,5"),
+    shows(made(2, 8, "中\x1b[2b"), "中中中||", "0,6"),
+    shows(made(2, 8, "\x1b[3b"), "||", "0,0"),
+    // DECALN.
+    shows(made(2, 3, "a\x1b[2;2H\x1b#8"), "EEE|EEE|", "0,0"),
+    // RIS: the screen, the modes and the scrollback start again.
+    shows(made(2, 4, "a\r\nb\r\nc\x1b[?1049h\x1b[1;31m\x1b[?6h\x1bcx"), "x||", "0,1"),
+    test.assert_eq(history_of(made(2, 4, "a\r\nb\r\nc\x1bc")), ""),
+    test.assert_eq(made(2, 4, "\x1b[1;31m\x1b[?1000h\x1bcx").screen.word(0, 0, 1), 0),
+    test.assert_eq(made(2, 4, "\x1b[1;31m\x1b[?1000h\x1bcx").screen.modes, grid.AUTOWRAP | grid.CURSOR_VISIBLE),
+    // DECSTR: the pen and the scroll region start again, and the screen
+    // keeps its text.
+    shows(made(3, 4, "a\x1b[2;3r\x1b[1;31m\x1b[!pb"), "b|||", "0,1"),
+    test.assert_eq(made(3, 4, "a\x1b[2;3r\x1b[1;31m\x1b[2;2H\x1b[!pb").screen.word(1, 1, 1), 0),
+    test.assert_eq(made(3, 4, "\x1b[2;3r\x1b[!p").screen.bottom, 2),
+  ]);
+}
+
+// The parts that a stream of bytes for the property test is made of.
+function parts(): string[] {
+  return [
+    "hello world", "The quick brown fox jumps over the lazy dog. ", "x", "\r\n", "\r\n", "\n", "\r", "\t", "\x08", "\x07",
+    "café naïve ", "中文字", "😀", "é", "👨\u{200D}👩\u{200D}👧", "🇯🇵", "́", "❤️",
+    "\x1b[H", "\x1b[2;3H", "\x1b[99;99H", "\x1b[A", "\x1b[3B", "\x1b[2C", "\x1b[5D", "\x1b[E", "\x1b[F", "\x1b[4G", "\x1b[2d",
+    "\x1b[J", "\x1b[1J", "\x1b[2J", "\x1b[3J", "\x1b[K", "\x1b[1K", "\x1b[2K", "\x1b[3X", "\x1b[2@", "\x1b[2P", "\x1b[L", "\x1b[2M", "\x1b[S", "\x1b[2T",
+    "\x1b[2;4r", "\x1b[r", "\x1b[1;3r", "\x1bD", "\x1bM", "\x1bE", "\x1b7", "\x1b8", "\x1b[s", "\x1b[u", "\x1bH", "\x1b[g", "\x1b[3g", "\x1b[2I", "\x1b[Z",
+    "\x1b[m", "\x1b[1;31m", "\x1b[4;7;9m", "\x1b[38;5;200m", "\x1b[48;2;1;2;3m", "\x1b[38:2::9:8:7m", "\x1b[22;24m", "\x1b[39;49m",
+    "\x1b[?6h", "\x1b[?6l", "\x1b[?7l", "\x1b[?7h", "\x1b[?25l", "\x1b[?1049h", "\x1b[?1049l", "\x1b[?47h", "\x1b[?47l", "\x1b[?1000;1006h", "\x1b[?2004h",
+    "\x1b(0", "\x1b(B", "\x1b)0", "\x0e", "\x0f", "lqqqk", "\x1b[5n", "\x1b[6n", "\x1b[c", "\x1b[>c", "\x1b[4b", "\x1b#8", "\x1b[!p",
+    "\x1b]0;a title\x07", "\x1b]2;café\x1b\\", "\x1b]8;id=a;http://example.com/\x1b\\", "\x1b]8;;http://b/\x07", "\x1b]8;;\x07", "\x1b]52;c;aGk=\x07",
+    "\x1bP1$qm\x1b\\", "\x1b_apc\x1b\\", "\x1b]0;lost\x18", "\x1b[1;2\x1a", "\x1b[3;4\x1b[1m", "\x1b", "\x1b[", "\x1b]", "\x7f",
+  ];
+}
+
+// A stream of `count` parts that `seed` selects. One part in 16 is three
+// bytes of any value.
+function stream(seed: i64, count: i32): u8[] {
+  let all = parts();
+  let out: u8[] = [];
+  let state = rand.rng_seed(seed);
+  for _ in 0..count {
+    let (next, pick) = rand.rng_below(state, all.len() + all.len() / 16);
+    state = next;
+    if (pick < all.len()) {
+      for b in all[pick] {
+        out = out.append(b);
+      }
+    } else {
+      let (after, raw) = rand.rng_bytes(state, 3);
+      state = after;
+      for b in raw {
+        out = out.append(b);
+      }
+    }
+  }
+  return out;
+}
+
+function words_of(cells: [i32]): string {
+  let out = "";
+  for w in cells {
+    out += w.to_string() + " ";
+  }
+  return out;
+}
+
+// Each part of the state of the terminal, as text.
+function state_of(t: term.Term): string {
+  let g = t.screen;
+  let out = f"{g.rows}x{g.cols} alt={g.alt} at={cursor_of(t)} pen={g.fg},{g.bg},{g.link} modes={g.modes} region={g.top}-{g.bottom} sets={g.g0},{g.g1},{g.shifted}";
+  out += f" saved={g.saved.cy},{g.saved.cx},{g.saved.pending},{g.saved.fg},{g.saved.bg},{g.saved.g0},{g.saved.g1},{g.saved.shifted},{g.saved.origin},{g.saved.autowrap}";
+  out += f" other={g.other_saved.cy},{g.other_saved.cx},{g.other_saved.fg} last={g.last} bells={g.bells} shape={g.cursor_shape} title={g.title}";
+  out += f" out={replies_of(t)} damage={damage_of(t)} clusters={g.clusters.join(",")} tabs=";
+  for stop in g.tabs {
+    out += if (stop) { "1" } else { "0" };
+  }
+  for l in g.links {
+    out += f" link={l.id},{l.uri}";
+  }
+  for c in g.clips {
+    out += f" clip={c.target},{c.data}";
+  }
+  for y in 0..g.rows {
+    let at = g.map[y] * g.cols * cell.WORDS;
+    out += f"\n{g.wraps[g.map[y]]} " + words_of(g.cells[at:at + g.cols * cell.WORDS]);
+    let other = g.other_map[y] * g.cols * cell.WORDS;
+    out += f"\n{g.other_wraps[g.other_map[y]]} " + words_of(g.other_cells[other:other + g.cols * cell.WORDS]);
+  }
+  let h = g.history;
+  for i in 0..h.count {
+    out += f"\n{h.wrapped(i)} " + words_of(h.cells[h.at(i):h.at(i) + h.len(i) * cell.WORDS]);
+  }
+  return out;
+}
+
+// The terminal after `bytes`, which come in chunks. Each chunk has `size`
+// bytes, or with a size of 0, from 1 to 40 bytes that `seed` selects. The
+// size of the screen changes at one third and at two thirds of the bytes.
+function run(bytes: [u8], rows: i32, cols: i32, size: i32, seed: i64): term.Term {
+  let t = term.new(rows, cols, 20);
+  let state = rand.rng_seed(seed);
+  let at = 0;
+  let third = bytes.len() / 3;
+  while (at < bytes.len()) {
+    let n = size;
+    if (size == 0) {
+      let (next, pick) = rand.rng_below(state, 40);
+      state = next;
+      n = pick + 1;
+    }
+    // A chunk ends where the size of the screen changes.
+    let stop = if (at < third) { third } else if (at < 2 * third) { 2 * third } else { bytes.len() };
+    let end = if (at + n < stop) { at + n } else { stop };
+    t = t.feed(bytes[at:end]);
+    at = end;
+    if (at == third) {
+      t = t.resize(rows + 3, cols - 3);
+    }
+    if (at == 2 * third) {
+      t = t.resize(rows - 1, cols + 5);
+    }
+  }
+  return t.finish();
+}
+
+function test_chunks_do_not_change_the_result(): test.TestOutcome {
+  for round in 0..120 {
+    let seed = (round + 1) as i64;
+    let bytes = stream(seed, 400);
+    let rows = 3 + round % 5 * 5;
+    let cols = 6 + round % 4 * 25;
+    let whole = state_of(run(bytes, rows, cols, bytes.len(), seed));
+    let single = state_of(run(bytes, rows, cols, 1, seed));
+    if (single != whole) {
+      return test.fail(f"round {round}: byte by byte is not the same as one chunk");
+    }
+    let some = state_of(run(bytes, rows, cols, 0, seed));
+    if (some != whole) {
+      return test.fail(f"round {round}: chunks of other sizes are not the same as one chunk");
+    }
+  }
+  return test.pass();
+}
+
+// Each row of each screen has the invariants of the cells: the two halves
+// of a wide character are together, and the cursor is on the screen.
+function sound(t: term.Term): Option[string] {
+  let g = t.screen;
+  if (g.cx < 0 || g.cx >= g.cols || g.cy < 0 || g.cy >= g.rows) {
+    return Some(f"the cursor is at {g.cy},{g.cx}");
+  }
+  if (g.top < 0 || g.bottom >= g.rows || g.top >= g.bottom && g.rows > 1) {
+    return Some(f"the scroll region is {g.top} to {g.bottom}");
+  }
+  for y in 0..g.rows {
+    for x in 0..g.cols {
+      let ch = g.word(y, x, 0);
+      let wide = (ch & cell.WIDE) != 0;
+      let tail = (ch & cell.WIDE_TAIL) != 0;
+      let after = x + 1 < g.cols && (g.word(y, x + 1, 0) & cell.WIDE_TAIL) != 0;
+      if (wide != after || tail && (x == 0 || (g.word(y, x - 1, 0) & cell.WIDE) == 0)) {
+        return Some(f"the cell at {y},{x} is one half of a wide character");
+      }
+      if (ch == 0 && (g.word(y, x, 1) != 0 || g.word(y, x, 3) != 0)) {
+        return Some(f"the erased cell at {y},{x} has attributes or a link");
+      }
+      if ((ch & cell.CLUSTER) != 0 && (ch & cell.CODE) >= g.clusters.len() || g.word(y, x, 3) > g.links.len()) {
+        return Some(f"the cell at {y},{x} names a cluster or a link that is not there");
+      }
+    }
+  }
+  if (g.history.count > g.history.limit) {
+    return Some(f"the scrollback has {g.history.count} lines");
+  }
+  return None;
+}
+
+function test_the_cells_stay_sound(): test.TestOutcome {
+  for round in 0..300 {
+    let seed = (round + 100) as i64;
+    let bytes = stream(seed, 300);
+    let t = term.new(2 + round % 6, 1 + round % 9 * 3, 5);
+    let at = 0;
+    while (at < bytes.len()) {
+      let end = if (at + 64 < bytes.len()) { at + 64 } else { bytes.len() };
+      t = t.feed(bytes[at:end]);
+      at = end;
+      if let Some(problem) = sound(t) {
+        return test.fail(f"round {round}, after {at} bytes: {problem}");
+      }
+      if (at % 512 == 0) {
+        t = t.resize(1 + at / 64 % 7, 1 + at / 128 % 30);
+        if let Some(problem) = sound(t) {
+          return test.fail(f"round {round}, after a resize at {at} bytes: {problem}");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal grid");
+  r = r.it("text wraps at the last column", test_text_wraps_at_the_last_column);
+  r = r.it("the pending wrap ends at a motion and at an erase", test_the_pending_wrap);
+  r = r.it("with no autowrap, text stays on the row", test_no_autowrap);
+  r = r.it("a wide character takes two cells", test_wide_characters);
+  r = r.it("marks and joined characters are one cell", test_marks_join_the_cell_before_them);
+  r = r.it("the C0 controls", test_c0_controls);
+  r = r.it("tab stops", test_tab_stops);
+  r = r.it("the cursor motions", test_cursor_motion);
+  r = r.it("erase in the display and in the line", test_erase);
+  r = r.it("insert and delete cells", test_insert_and_delete_cells);
+  r = r.it("insert and delete lines", test_insert_and_delete_lines);
+  r = r.it("scroll up and down", test_scroll);
+  r = r.it("the scroll region", test_the_scroll_region);
+  r = r.it("the origin mode", test_origin_mode);
+  r = r.it("the attributes of SGR", test_attributes);
+  r = r.it("the colours of SGR", test_colours);
+  r = r.it("save and restore the cursor", test_save_and_restore_the_cursor);
+  r = r.it("the modes", test_modes);
+  r = r.it("the alternate screen", test_the_alternate_screen);
+  r = r.it("the DEC special graphics set", test_the_line_drawing_set);
+  r = r.it("the replies to the program", test_replies);
+  r = r.it("the title", test_the_title);
+  r = r.it("hyperlinks", test_hyperlinks);
+  r = r.it("the cluster table and the link table have a limit", test_the_tables_have_a_limit);
+  r = r.it("the clipboard request goes to the caller", test_the_clipboard_request);
+  r = r.it("a new size keeps the text", test_resize);
+  r = r.it("the scrollback", test_the_scrollback);
+  r = r.it("the rows that changed", test_damage);
+  r = r.it("input that is not correct", test_input_that_is_not_correct);
+  r = r.it("REP, DECALN, RIS and DECSTR", test_other_sequences);
+  r = r.it("chunks of any size give the same screen", test_chunks_do_not_change_the_result);
+  r = r.it("the cells stay sound with any input", test_the_cells_stay_sound);
+  return r.finish();
+}
