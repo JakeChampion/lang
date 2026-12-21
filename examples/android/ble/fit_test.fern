@@ -1,0 +1,326 @@
+// Checks the FIT file of a session on the host. The reader in this file
+// follows the FIT protocol with no knowledge of the writer: it reads each
+// field with the size and the base type that the definition message of the
+// file gives. A small file has also its exact bytes here, which the
+// `fitdecode` and `fitparse` packages decoded with no fault.
+import "std/binary";
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./fit";
+import "./session";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// A field of a definition message.
+struct Field { number: i32, size: i32, base: i32 }
+
+struct Definition { global: i32, fields: Field[] }
+
+// A data message: the number of the message in the FIT profile, and the
+// number and the value of each field. None is a field with no value.
+struct Message { global: i32, values: (i32, Option[i64])[] }
+
+function u16_at(b: [u8], at: i32): i32 {
+  return binary.read_u16_le(b, at).unwrap_or(0);
+}
+
+function u32_at(b: [u8], at: i32): i64 {
+  return binary.read_u32_le(b, at).unwrap_or(0);
+}
+
+function known(raw: i64, none: i64): Option[i64] {
+  return if (raw == none) { None } else { Some(raw) };
+}
+
+// The value of the field at `at`, or an error for a size and a base type
+// that the reader does not know.
+function field_value(b: [u8], at: i32, f: Field): Result[Option[i64], string] {
+  return match (f.base) {
+    0x00 | 0x02 when f.size == 1 => Ok(known(b[at], 0xff)),
+    // A sint8 above 127 is a negative number.
+    0x01 when f.size == 1 => Ok(known(b[at], 0x7f).map((v: i64) => if (v > 127) { v - 256 } else { v })),
+    0x84 when f.size == 2 => Ok(known(u16_at(b, at), 0xffff)),
+    0x86 when f.size == 4 => Ok(known(u32_at(b, at), 0xffffffff)),
+    0x8c when f.size == 4 => Ok(known(u32_at(b, at), 0)),
+    _ => Err(f"field {f.number} has the size {f.size} and the base type {f.base}"),
+  };
+}
+
+// The data messages of the file `b`, or the first fault of the file.
+function read(b: [u8]): Result[Message[], string] {
+  if (b.len() < 16 || b[0] != 14) {
+    return Err("the header does not have 14 bytes");
+  }
+  if (b[8] != b'.' || b[9] != b'F' || b[10] != b'I' || b[11] != b'T') {
+    return Err("the header does not have the text .FIT");
+  }
+  if (u16_at(b, 12) != fit.crc(0, b[0:12])) {
+    return Err("the CRC of the header is not correct");
+  }
+  let end = 14 + u32_at(b, 4) as i32;
+  if (b.len() != end + 2) {
+    return Err(f"the header gives {end - 14} bytes of messages, and the file has {b.len() - 16}");
+  }
+  if (u16_at(b, end) != fit.crc(0, b[0:end])) {
+    return Err("the CRC of the file is not correct");
+  }
+  let definitions: Option[Definition][] = [];
+  for _ in 0..16 {
+    definitions = definitions.append(None);
+  }
+  let out: Message[] = [];
+  let at = 14;
+  while (at < end) {
+    let header = b[at];
+    let local = header & 0x0f;
+    if ((header & 0xb0) != 0) {
+      return Err(f"the record header {header} at {at} has a bit that the writer does not use");
+    }
+    if ((header & 0x40) != 0) {
+      if (at + 6 > end || b[at + 2] != 0) {
+        return Err(f"the definition at {at} is not correct");
+      }
+      let count = b[at + 5] as i32;
+      if (at + 6 + 3 * count > end) {
+        return Err(f"the definition at {at} goes past the end");
+      }
+      let fields: Field[] = [];
+      for k in 0..count {
+        let p = at + 6 + 3 * k;
+        fields = fields.append(Field { number: b[p], size: b[p + 1], base: b[p + 2] });
+      }
+      definitions = definitions.with(local, Some(Definition { global: u16_at(b, at + 3), fields: fields }));
+      at += 6 + 3 * count;
+    } else {
+      let Some(definition) = definitions[local] else {
+        return Err(f"the data message at {at} has no definition");
+      };
+      at += 1;
+      let values: (i32, Option[i64])[] = [];
+      for f in definition.fields {
+        if (at + f.size > end) {
+          return Err(f"the data message at {at} goes past the end");
+        }
+        values = values.append((f.number, field_value(b, at, f)?));
+        at += f.size;
+      }
+      out = out.append(Message { global: definition.global, values: values });
+    }
+  }
+  return Ok(out);
+}
+
+function message_text(m: Message): string {
+  let name = match (m.global) {
+    0 => "file_id",
+    18 => "session",
+    19 => "lap",
+    20 => "record",
+    34 => "activity",
+    n => n.to_string(),
+  };
+  let cells = [name];
+  for (number, value) in m.values {
+    cells = cells.append(f"{number}=" + value.map((v: i64) => v.to_string()).unwrap_or("-"));
+  }
+  return cells.join(" ");
+}
+
+// One line for each data message of the file, or the fault of the file.
+function listing(b: [u8]): string {
+  return match (read(b)) {
+    Ok(messages) => {
+      let lines: string[] = [];
+      for m in messages {
+        lines = lines.append(message_text(m));
+      }
+      lines.join("\n")
+    },
+    Err(e) => "error: " + e,
+  };
+}
+
+// A ride in a time zone one hour ahead of UTC.
+function cycling(): fit.Options {
+  return fit.Options { sport: fit.Cycling, utc_offset: 3600 };
+}
+
+// Three rows from 2027-01-01T10:00:00Z, which is 1167732000 in the time of
+// FIT.
+function ride(): session.Log {
+  let l = session.new(1798797600000);
+  l = session.add(l, session.Sample { time: 0, heart_rate: Some(120), cadence: Some(85), speed: Some(8333), distance: Some(0), temperature: Some(2090) });
+  l = session.add(l, session.Sample { time: 1000, heart_rate: Some(122), cadence: None, speed: Some(8400), distance: Some(840), temperature: Some(-350) });
+  return session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None });
+}
+
+// CRC-16/ARC of the text 123456789 is 0xbb3d.
+function test_crc(): test.TestOutcome {
+  let text: u8[] = [b'1', b'2', b'3', b'4', b'5', b'6', b'7', b'8', b'9'];
+  let file = fit.encode(ride(), cycling());
+  return all_of([
+    test.assert_eq(fit.crc(0, text) as i32, 0xbb3d),
+    test.assert_eq(fit.crc(fit.crc(0, text[0:4]), text[4:]) as i32, 0xbb3d),
+    test.assert_eq(fit.crc(0, []) as i32, 0),
+    // The CRC of a file with its own CRC is 0.
+    test.assert_eq(fit.crc(0, file) as i32, 0),
+    test.assert_eq(fit.crc(0, file[0:14]) as i32, 0),
+  ]);
+}
+
+function test_bytes(): test.TestOutcome {
+  let want = [
+    // The header: 14 bytes, protocol 1.0, profile 21.94, 338 bytes of
+    // messages, ".FIT" and the CRC.
+    "0e10920852010000" + "2e464954" + "37d7",
+    // file_id.
+    "40000000000500010001028402028403048c040486",
+    "0004ff00000000000000202d9a45",
+    // record.
+    "410000140006fd04860301020401020504860602840d0101",
+    "01202d9a457855000000008d2015",
+    "01212d9a457aff48030000d020fc",
+    "01222d9a45ff5834080000ffff7f",
+    // lap.
+    "420000130010fe0284fd04860001000101000204860704860804860904860d02840e02840f0102100102110102120102180100190100",
+    "020000222d9a450901202d9a45c4090000c409000034080000d020d020797a57580702",
+    // session.
+    "430000120013fe0284fd04860001000101000204860501000601000704860804860904860e02840f02841001021101021201021301021902841a02841c0100",
+    "030000222d9a450801202d9a450200c4090000c409000034080000d020d020797a57580000010000",
+    // activity.
+    "440000220007fd0486000486010284020100030100040100050486",
+    "04222d9a45c40900000100001a01323b9a45",
+    // The CRC of the file.
+    "8ef1",
+  ];
+  return test.assert_eq(hex.encode(fit.encode(ride(), cycling())), want.join(""));
+}
+
+function test_messages(): test.TestOutcome {
+  let want = [
+    "file_id 0=4 1=255 2=0 3=- 4=1167732000",
+    "record 253=1167732000 3=120 4=85 5=0 6=8333 13=21",
+    "record 253=1167732001 3=122 4=- 5=840 6=8400 13=-4",
+    "record 253=1167732002 3=- 4=88 5=2100 6=- 13=-",
+    "lap 254=0 253=1167732002 0=9 1=1 2=1167732000 7=2500 8=2500 9=2100 13=8400 14=8400 15=121 16=122 17=87 18=88 24=7 25=2",
+    "session 254=0 253=1167732002 0=8 1=1 2=1167732000 5=2 6=0 7=2500 8=2500 9=2100 14=8400 15=8400 16=121 17=122 18=87 19=88 25=0 26=1 28=0",
+    "activity 253=1167732002 0=2500 1=1 2=0 3=26 4=1 5=1167735602",
+  ];
+  return test.assert_eq(listing(fit.encode(ride(), cycling())), want.join("\n"));
+}
+
+// A log with no row is a file with no record and no statistics.
+function test_empty_log(): test.TestOutcome {
+  let want = [
+    "file_id 0=4 1=255 2=0 3=- 4=1167732000",
+    "lap 254=0 253=1167732000 0=9 1=1 2=1167732000 7=0 8=0 9=- 13=- 14=- 15=- 16=- 17=- 18=- 24=7 25=1",
+    "session 254=0 253=1167732000 0=8 1=1 2=1167732000 5=1 6=0 7=0 8=0 9=- 14=- 15=- 16=- 17=- 18=- 19=- 25=0 26=1 28=0",
+    "activity 253=1167732000 0=0 1=1 2=0 3=26 4=1 5=1167724800",
+  ];
+  return test.assert_eq(listing(fit.encode(session.new(1798797600000), fit.Options { sport: fit.Running, utc_offset: -7200 })), want.join("\n"));
+}
+
+function sport_number(sport: fit.Sport): string {
+  let lines = listing(fit.encode(session.new(1798797600000), fit.Options { sport: sport, utc_offset: 0 })).split("\n");
+  return lines[1][lines[1].len() - 5:].map((s: str) => s.to_owned()).unwrap_or("");
+}
+
+function test_sports(): test.TestOutcome {
+  return test.assert_eq([sport_number(fit.Generic), sport_number(fit.Running), sport_number(fit.Cycling), sport_number(fit.Walking)].join(","), " 25=0, 25=1, 25=2,25=11");
+}
+
+// The temperature of a record is in whole degrees in a signed byte.
+function test_temperature(): test.TestOutcome {
+  let l = session.new(1798797600000);
+  // The byte 127 tells that a record has no temperature.
+  let hundredths: i32[] = [0, 49, 50, -49, -50, -51, 12649, 12650, -12849, -12850, 32766, -32768];
+  for t in hundredths {
+    l = session.add(l, session.Sample { ...session.sample(0), temperature: Some(t as i16) });
+  }
+  let degrees: string[] = [];
+  for line in listing(fit.encode(l, cycling())).split("\n") {
+    if (line.starts_with("record ")) {
+      degrees = degrees.append(line.split(" 13=")[1]);
+    }
+  }
+  return test.assert_eq(degrees.join(" "), "0 0 1 0 -1 -1 126 - -128 - - -");
+}
+
+// The largest values of a log are fields of a file, and the summary of a
+// distance with no duration has no speed.
+function test_large_values(): test.TestOutcome {
+  let l = session.new(1798797600000);
+  l = session.add(l, session.Sample { time: 0, heart_rate: Some(254), cadence: Some(254), speed: Some(65534), distance: Some(0xfffffffe), temperature: None });
+  let lines = listing(fit.encode(l, cycling())).split("\n");
+  return all_of([
+    test.assert_eq(lines[1], "record 253=1167732000 3=254 4=254 5=4294967294 6=65534 13=-"),
+    test.assert_eq(lines[2], "lap 254=0 253=1167732000 0=9 1=1 2=1167732000 7=0 8=0 9=4294967294 13=65534 14=65534 15=254 16=254 17=254 18=254 24=7 25=2"),
+  ]);
+}
+
+// Four hours with a row each second: each record of the file has the
+// values of its row.
+function test_long_session(): test.TestOutcome {
+  let l = session.new(1798797600000);
+  for k in 0..14400 {
+    let rate = if (k % 50 == 49) { None } else { Some((100 + k % 80) as u8) };
+    l = session.add(l, session.Sample { time: k as i64 * 1000, heart_rate: rate, cadence: Some((80 + k % 20) as u8), speed: Some((7000 + k % 3000) as u16), distance: Some((k * 830) as u32), temperature: Some((k % 4000 - 1000) as i16) });
+  }
+  let file = fit.encode(l, cycling());
+  let Ok(messages) = read(file) else {
+    return test.fail(listing(file));
+  };
+  if (messages.len() != 14404 || file.len() != 14 + 296 + 14400 * 14 + 2) {
+    return test.fail(f"{messages.len()} messages in {file.len()} bytes");
+  }
+  for k in 0..14400 {
+    let rate = if (k % 50 == 49) { "-" } else { (100 + k % 80).to_string() };
+    let tenths = k % 4000 - 1000;
+    let degrees = if (tenths < 0) { -((50 - tenths) / 100) } else { (tenths + 50) / 100 };
+    let want = f"record 253={1167732000 + k} 3={rate} 4={80 + k % 20} 5={k * 830} 6={7000 + k % 3000} 13={degrees}";
+    if (message_text(messages[k + 1]) != want) {
+      return test.fail(message_text(messages[k + 1]) + " is not " + want);
+    }
+  }
+  return test.assert_eq(message_text(messages[14402]), "session 254=0 253=1167746399 0=8 1=1 2=1167732000 5=2 6=0 7=14399000 8=14399000 9=11951170 14=8300 15=9999 16=139 17=179 18=90 19=99 25=0 26=1 28=0");
+}
+
+// The reader finds a file that changed.
+function test_reader_faults(): test.TestOutcome {
+  let file = fit.encode(ride(), cycling());
+  let n = file.len();
+  return all_of([
+    test.assert_eq(listing(file.with(3, 0x09)), "error: the CRC of the header is not correct"),
+    test.assert_eq(listing(file.with(40, file[40] ^ 1)), "error: the CRC of the file is not correct"),
+    test.assert_eq(listing(file.with(n - 1, file[n - 1] ^ 0x80)), "error: the CRC of the file is not correct"),
+    test.assert_eq(listing(file[0:n - 1]), "error: the header gives 338 bytes of messages, and the file has 337"),
+    test.assert_eq(listing(file.with(8, b'F')), "error: the header does not have the text .FIT"),
+    test.assert_eq(listing([]), "error: the header does not have 14 bytes"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("ble fit");
+  r = r.it("the CRC is CRC-16/ARC", test_crc);
+  r = r.it("a small file has its exact bytes", test_bytes);
+  r = r.it("a reader finds each message and each field", test_messages);
+  r = r.it("a log with no row is a file with no record", test_empty_log);
+  r = r.it("each sport has its number", test_sports);
+  r = r.it("a temperature is in whole degrees", test_temperature);
+  r = r.it("the largest values of a log are fields of the file", test_large_values);
+  r = r.it("a session of four hours has a record for each row", test_long_session);
+  r = r.it("the reader finds a file that changed", test_reader_faults);
+  return r.finish();
+}

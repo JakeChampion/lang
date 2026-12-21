@@ -1,0 +1,53 @@
+// The log of a session as a CSV file: a header, then one record for each
+// row of the log. A cell with no value is empty.
+//
+// It makes no Android call, so the host tests it.
+import "std/csv";
+import "std/i32";
+import "std/i64";
+import "std/string";
+import "std/time";
+import "./session";
+
+pub const HEADER: string[] = ["time", "elapsed_s", "heart_rate_bpm", "cadence_rpm", "speed_m_s", "distance_m", "temperature_c"];
+
+// The decimal text of `v`, which is in units of 1/10 to the power `places`.
+pub function decimal(v: i64, places: i32): string {
+  let unit = 1i64;
+  for _ in 0..places {
+    unit *= 10;
+  }
+  let size = if (v < 0) { -v } else { v };
+  let text = (size / unit).to_string() + "." + (size % unit).to_string().pad_start(places, '0');
+  return if (v < 0) { "-" + text } else { text };
+}
+
+function cell(v: Option[i64], places: i32): string {
+  let Some(n) = v else {
+    return "";
+  };
+  return if (places == 0) { n.to_string() } else { decimal(n, places) };
+}
+
+function record(l: session.Log, i: i32): string {
+  let elapsed = l.time[i] as i64;
+  return csv.join([
+    time.timestamp_from_unix((l.start + elapsed).div_floor(1000)).format_rfc3339(),
+    decimal(elapsed, 3),
+    cell(l.value(session.HeartRate, i), 0),
+    cell(l.value(session.Cadence, i), 0),
+    cell(l.value(session.Speed, i), 3),
+    cell(l.value(session.Distance, i), 2),
+    cell(l.value(session.Temperature, i), 2),
+  ]);
+}
+
+// The text of the file. Each line ends with a carriage return and a line
+// feed, as RFC 4180 specifies.
+pub function encode(l: session.Log): string {
+  let lines = [csv.join(HEADER)];
+  for i in 0..l.len() {
+    lines = lines.append(record(l, i));
+  }
+  return lines.join("\r\n") + "\r\n";
+}

@@ -1,0 +1,572 @@
+// Checks the queue of GATT operations on the host. Each test gives the
+// queue a list of events with their times. It compares the commands and
+// the reports of each step with the text that it expects.
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/rand";
+import "std/string";
+import "std/test";
+import "./queue";
+import "./uuid";
+
+const BATTERY: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY, id: uuid.BATTERY_LEVEL };
+
+const RATE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+
+// The Heart Rate Control Point.
+const CONTROL: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.Uuid { hi: 0x00002a3900001000, lo: 0x800000805f9b34fb } };
+
+// The commands and the reports of one step: `commands | reports`, with a
+// hyphen for an empty list.
+function output_text(commands: queue.Command[], reports: queue.Report[]): string {
+  let left: string[] = [];
+  for c in commands {
+    left = left.append(c.to_string());
+  }
+  let right: string[] = [];
+  for r in reports {
+    right = right.append(r.to_string());
+  }
+  return (if (left.len() == 0) { "-" } else { left.join(", ") }) + " | " + (if (right.len() == 0) { "-" } else { right.join(", ") });
+}
+
+// The queue after the events of `script`, and one line for each step.
+function play(q: queue.Queue, script: (i64, queue.Event)[]): (queue.Queue, string) {
+  let lines: string[] = [];
+  for (now, e) in script {
+    let (next, commands, reports) = queue.step(q, now, e);
+    q = next;
+    lines = lines.append(f"{now}: " + output_text(commands, reports));
+  }
+  return (q, lines.join("\n"));
+}
+
+function fresh(): queue.Queue {
+  return queue.new(queue.DEFAULTS);
+}
+
+// A queue with a connection, at the time 10.
+function connected(): queue.Queue {
+  let (q, _) = play(fresh(), [(0i64, queue.Open { auto: false }), (10i64, queue.Connected)]);
+  return q;
+}
+
+function read(tag: i32, ch: queue.Characteristic): queue.Event {
+  return queue.Submit { tag: tag, op: queue.Read(ch) };
+}
+
+function value(ch: queue.Characteristic, status: i32, bytes: u8[]): queue.Event {
+  return queue.CharacteristicRead { ch: ch, status: status, value: bytes };
+}
+
+function deadline_text(q: queue.Queue): string {
+  return q.deadline().map((at: i64) => at.to_string()).unwrap_or("none");
+}
+
+function test_one_at_a_time(): test.TestOutcome {
+  let (q, lines) = play(fresh(), [
+    (0i64, queue.Open { auto: false }),
+    (10i64, queue.Connected),
+    (20i64, queue.Submit { tag: 1, op: queue.RequestMtu(247) }),
+    (21i64, queue.Submit { tag: 2, op: queue.Discover }),
+    (22i64, read(3, BATTERY)),
+    (23i64, queue.Submit { tag: 4, op: queue.Write { ch: CONTROL, value: [0x01u8], response: true } }),
+    (24i64, queue.Submit { tag: 5, op: queue.Write { ch: CONTROL, value: [0x02u8, 0x03u8], response: false } }),
+    (25i64, queue.Submit { tag: 6, op: queue.Subscribe { ch: RATE, mode: queue.Notify } }),
+    (30i64, queue.MtuChanged { mtu: 247, status: 0 }),
+    (40i64, queue.ServicesDiscovered(0)),
+    (50i64, value(BATTERY, 0, [0x64u8])),
+    (60i64, queue.CharacteristicWritten { ch: CONTROL, status: 0 }),
+    (70i64, queue.CharacteristicWritten { ch: CONTROL, status: 0 }),
+    (80i64, queue.DescriptorWritten { ch: RATE, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 }),
+    (90i64, queue.Tick),
+  ]);
+  let want = [
+    "0: connect | -",
+    "10: - | up",
+    "20: mtu 247 | -",
+    "21: - | -",
+    "22: - | -",
+    "23: - | -",
+    "24: - | -",
+    "25: - | -",
+    "30: discover | 1 mtu 247",
+    "40: read 2a19 | 2 ok",
+    "50: write 2a39 01 | 3 value 64",
+    "60: write 2a39 0203 with no response | 4 ok",
+    "70: subscribe 2a37 notify | 5 ok",
+    "80: - | 6 ok",
+    "90: - | -",
+  ];
+  if (lines != want.join("\n")) {
+    return test.fail(lines);
+  }
+  return test.assert_eq(f"{q.depth()} {q.mtu} {q.ready()} " + deadline_text(q), "0 247 true none");
+}
+
+// An event that is not the answer of the operation in progress does
+// nothing.
+function test_other_answers(): test.TestOutcome {
+  let (q, lines) = play(connected(), [
+    (20i64, value(BATTERY, 0, [0x01u8])),
+    (21i64, queue.ServicesDiscovered(0)),
+    (22i64, read(1, BATTERY)),
+    (23i64, value(RATE, 0, [0x02u8])),
+    (24i64, queue.CharacteristicWritten { ch: BATTERY, status: 0 }),
+    (25i64, queue.DescriptorWritten { ch: BATTERY, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 }),
+    (26i64, queue.ServicesDiscovered(0)),
+    (27i64, value(BATTERY, 0, [0x03u8])),
+    (28i64, queue.Submit { tag: 2, op: queue.Subscribe { ch: RATE, mode: queue.Indicate } }),
+    (29i64, queue.DescriptorWritten { ch: BATTERY, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 }),
+    (30i64, queue.DescriptorWritten { ch: RATE, descriptor: uuid.BATTERY_LEVEL, status: 0 }),
+    (31i64, queue.DescriptorWritten { ch: RATE, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 }),
+  ]);
+  let want = [
+    "20: - | -",
+    "21: - | -",
+    "22: read 2a19 | -",
+    "23: - | -",
+    "24: - | -",
+    "25: - | -",
+    "26: - | -",
+    "27: - | 1 value 03",
+    "28: subscribe 2a37 indicate | -",
+    "29: - | -",
+    "30: - | -",
+    "31: - | 2 ok",
+  ];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+function test_notifications(): test.TestOutcome {
+  let note = queue.CharacteristicChanged { ch: RATE, value: [0x00u8, 0x48u8] };
+  let (q, lines) = play(fresh(), [
+    (0i64, note),
+    (1i64, queue.Open { auto: false }),
+    (2i64, note),
+    (10i64, queue.Connected),
+    (11i64, read(1, BATTERY)),
+    (12i64, note),
+    (13i64, value(BATTERY, 0, [0x64u8])),
+    (14i64, note),
+    (15i64, queue.Shut),
+    (16i64, note),
+    (17i64, queue.Disconnected(0)),
+    (18i64, note),
+  ]);
+  let want = [
+    "0: - | -",
+    "1: connect | -",
+    "2: - | -",
+    "10: - | up",
+    "11: read 2a19 | -",
+    "12: - | changed 2a37 0048",
+    "13: - | 1 value 64",
+    "14: - | changed 2a37 0048",
+    "15: disconnect | -",
+    "16: - | -",
+    "17: close | down requested",
+    "18: - | -",
+  ];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+// An operation with no answer ends the connection, because an answer that
+// comes late looks like the answer of the next operation.
+function test_operation_timeout(): test.TestOutcome {
+  let (q, lines) = play(connected(), [
+    (100i64, read(1, BATTERY)),
+    (101i64, read(2, RATE)),
+    (10099i64, queue.Tick),
+    (10100i64, queue.Tick),
+    (10101i64, value(BATTERY, 0, [0x64u8])),
+    (10102i64, read(3, BATTERY)),
+    (10200i64, queue.Disconnected(22)),
+    (10201i64, read(4, BATTERY)),
+  ]);
+  let want = [
+    "100: read 2a19 | -",
+    "101: - | -",
+    "10099: - | -",
+    "10100: disconnect | 1 timed out, 2 not connected",
+    "10101: - | -",
+    "10102: - | 3 not connected",
+    "10200: close | down stalled",
+    "10201: - | 4 not connected",
+  ];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+// An answer that comes with its time limit is in time.
+function test_answer_at_the_limit(): test.TestOutcome {
+  let (q, lines) = play(connected(), [(100i64, read(1, BATTERY)), (10100i64, value(BATTERY, 0, [0x64u8])), (10101i64, queue.Tick)]);
+  return test.assert_eq(lines, ["100: read 2a19 | -", "10100: - | 1 value 64", "10101: - | -"].join("\n"));
+}
+
+// GATT_ERROR gives a new try after 250 ms, then 500 ms, then 1000 ms.
+function test_operation_retry(): test.TestOutcome {
+  let (q1, first) = play(connected(), [(100i64, read(1, BATTERY)), (101i64, read(2, RATE)), (200i64, value(BATTERY, 133, []))]);
+  let waits = deadline_text(q1);
+  let (q2, rest) = play(q1, [
+    (449i64, queue.Tick),
+    // An answer that comes in the wait is not the answer of the new try.
+    (449i64, value(BATTERY, 0, [0x01u8])),
+    (450i64, queue.Tick),
+    (460i64, value(BATTERY, 133, [])),
+    (960i64, queue.Tick),
+    (970i64, value(BATTERY, 133, [])),
+    (1969i64, queue.Tick),
+    (1970i64, queue.Tick),
+    (1980i64, value(BATTERY, 133, [])),
+    (1990i64, value(RATE, 133, [])),
+    (2240i64, queue.Tick),
+    (2250i64, value(RATE, 0, [0x48u8])),
+  ]);
+  let want = [
+    "100: read 2a19 | -",
+    "101: - | -",
+    "200: - | -",
+    "449: - | -",
+    "449: - | -",
+    "450: read 2a19 | -",
+    "460: - | -",
+    "960: read 2a19 | -",
+    "970: - | -",
+    "1969: - | -",
+    "1970: read 2a19 | -",
+    "1980: read 2a37 | 1 failed 133",
+    "1990: - | -",
+    "2240: read 2a37 | -",
+    "2250: - | 2 value 48",
+  ];
+  if (first + "\n" + rest != want.join("\n")) {
+    return test.fail(first + "\n" + rest);
+  }
+  return test.assert_eq(waits, "450");
+}
+
+// A status that is not GATT_ERROR ends the operation at once.
+function test_operation_failure(): test.TestOutcome {
+  let (q, lines) = play(connected(), [
+    (100i64, read(1, BATTERY)),
+    (101i64, queue.Submit { tag: 2, op: queue.RequestMtu(517) }),
+    (110i64, value(BATTERY, 5, [])),
+    (120i64, queue.MtuChanged { mtu: 23, status: 257 }),
+  ]);
+  if (lines != ["100: read 2a19 | -", "101: - | -", "110: mtu 517 | 1 failed 5", "120: - | 2 failed 257"].join("\n")) {
+    return test.fail(lines);
+  }
+  return test.assert_eq(q.mtu, 23);
+}
+
+function test_connect_retry(): test.TestOutcome {
+  let (q, lines) = play(fresh(), [
+    (0i64, queue.Open { auto: false }),
+    (5i64, read(1, BATTERY)),
+    (100i64, queue.Disconnected(133)),
+    (349i64, queue.Tick),
+    (350i64, queue.Tick),
+    (400i64, queue.Disconnected(133)),
+    (900i64, queue.Tick),
+    (950i64, queue.Disconnected(133)),
+    (1950i64, queue.Tick),
+    (2000i64, queue.Disconnected(133)),
+    (2001i64, queue.Tick),
+  ]);
+  let want = [
+    "0: connect | -",
+    "5: - | -",
+    "100: close | -",
+    "349: - | -",
+    "350: connect | -",
+    "400: close | -",
+    "900: connect | -",
+    "950: close | -",
+    "1950: connect | -",
+    "2000: close | 1 not connected, down refused 133",
+    "2001: - | -",
+  ];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+function test_connect_after_retry(): test.TestOutcome {
+  let (q, lines) = play(fresh(), [
+    (0i64, queue.Open { auto: false }),
+    (5i64, read(1, BATTERY)),
+    (100i64, queue.Disconnected(133)),
+    // A second Open and events of the connection that is closed do nothing.
+    (200i64, queue.Open { auto: true }),
+    (201i64, queue.Connected),
+    (202i64, queue.Disconnected(8)),
+    (350i64, queue.Tick),
+    (400i64, queue.Connected),
+  ]);
+  let want = ["0: connect | -", "5: - | -", "100: close | -", "200: - | -", "201: - | -", "202: - | -", "350: connect | -", "400: read 2a19 | up"];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+// A status that is not GATT_ERROR gets no new try from the queue.
+function test_connect_refused(): test.TestOutcome {
+  let (q, lines) = play(fresh(), [(0i64, queue.Open { auto: false }), (100i64, queue.Disconnected(62)), (101i64, queue.Open { auto: false })]);
+  return test.assert_eq(lines, ["0: connect | -", "100: close | down refused 62", "101: connect | -"].join("\n"));
+}
+
+function test_connect_timeout(): test.TestOutcome {
+  let (q1, direct) = play(fresh(), [(0i64, queue.Open { auto: false }), (34999i64, queue.Tick), (35000i64, queue.Tick), (35001i64, queue.Connected)]);
+  let (q2, auto) = play(fresh(), [(0i64, queue.Open { auto: true }), (86400000i64, queue.Tick)]);
+  let waits = deadline_text(q2);
+  let (q3, later) = play(q2, [(86400001i64, queue.Connected)]);
+  let want = [
+    "0: connect | -",
+    "34999: - | -",
+    "35000: disconnect, close | down stalled",
+    "35001: - | -",
+    "0: connect auto | -",
+    "86400000: - | -",
+    "86400001: - | up",
+  ];
+  if ([direct, auto, later].join("\n") != want.join("\n")) {
+    return test.fail([direct, auto, later].join("\n"));
+  }
+  return test.assert_eq(waits, "none");
+}
+
+// The connection ends with operations in the queue.
+function test_connection_lost(): test.TestOutcome {
+  let (q, lines) = play(connected(), [
+    (100i64, read(1, BATTERY)),
+    (101i64, read(2, RATE)),
+    (102i64, read(3, BATTERY)),
+    (200i64, queue.Disconnected(8)),
+    (201i64, value(BATTERY, 0, [0x64u8])),
+    (202i64, queue.Tick),
+  ]);
+  let want = [
+    "100: read 2a19 | -",
+    "101: - | -",
+    "102: - | -",
+    "200: close | 1 not connected, 2 not connected, 3 not connected, down lost 8",
+    "201: - | -",
+    "202: - | -",
+  ];
+  if (lines != want.join("\n")) {
+    return test.fail(lines);
+  }
+  return test.assert_eq(f"{q.depth()} {q.ready()} " + deadline_text(q), "0 false none");
+}
+
+function test_shut(): test.TestOutcome {
+  let (q0, idle) = play(fresh(), [(0i64, queue.Shut)]);
+  let (q1, connecting) = play(fresh(), [(0i64, queue.Open { auto: false }), (1i64, read(1, BATTERY)), (5i64, queue.Shut), (6i64, queue.Disconnected(0))]);
+  let (q2, waiting) = play(fresh(), [(0i64, queue.Open { auto: false }), (5i64, queue.Disconnected(133)), (6i64, queue.Shut), (300i64, queue.Tick)]);
+  let (q3, ready) = play(connected(), [(20i64, read(1, BATTERY)), (21i64, read(2, RATE)), (30i64, queue.Shut), (31i64, queue.Shut), (40i64, queue.Disconnected(0))]);
+  // Android gives no event for the Disconnect command.
+  let (q4, silent) = play(connected(), [(30i64, queue.Shut), (2029i64, queue.Tick), (2030i64, queue.Tick), (2031i64, queue.Disconnected(0))]);
+  let want = [
+    "0: - | -",
+    "0: connect | -",
+    "1: - | -",
+    "5: disconnect, close | 1 not connected, down requested",
+    "6: - | -",
+    "0: connect | -",
+    "5: close | -",
+    "6: - | down requested",
+    "300: - | -",
+    "20: read 2a19 | -",
+    "21: - | -",
+    "30: disconnect | 1 not connected, 2 not connected",
+    "31: - | -",
+    "40: close | down requested",
+    "30: disconnect | -",
+    "2029: - | -",
+    "2030: close | down requested",
+    "2031: - | -",
+  ];
+  return test.assert_eq([idle, connecting, waiting, ready, silent].join("\n"), want.join("\n"));
+}
+
+function test_submit_with_no_connection(): test.TestOutcome {
+  let (q, lines) = play(fresh(), [(0i64, read(1, BATTERY)), (1i64, queue.Open { auto: false }), (2i64, read(2, BATTERY)), (3i64, queue.Connected)]);
+  return test.assert_eq(lines, ["0: - | 1 not connected", "1: connect | -", "2: - | -", "3: read 2a19 | up"].join("\n"));
+}
+
+// A device can change the MTU when no operation asked for that. A new
+// connection starts with the default MTU.
+function test_mtu(): test.TestOutcome {
+  let (q1, _) = play(connected(), [(20i64, queue.MtuChanged { mtu: 185, status: 0 })]);
+  let (q2, _) = play(q1, [(21i64, queue.MtuChanged { mtu: 100, status: 133 })]);
+  let (q3, _) = play(q2, [(30i64, queue.Disconnected(8)), (31i64, queue.MtuChanged { mtu: 99, status: 0 }), (40i64, queue.Open { auto: false }), (50i64, queue.Connected)]);
+  return test.assert_eq(f"{q1.mtu} {q2.mtu} {q3.mtu}", "185 185 23");
+}
+
+function test_cccd_value(): test.TestOutcome {
+  return test.assert_eq(hex.encode(queue.Off.encode()) + " " + hex.encode(queue.Notify.encode()) + " " + hex.encode(queue.Indicate.encode()), "0000 0100 0200");
+}
+
+// The event that answers the operation `op` with `status`.
+function answer(op: queue.Operation, status: i32): queue.Event {
+  return match (op) {
+    queue.Discover => queue.ServicesDiscovered(status),
+    queue.Read(ch) => queue.CharacteristicRead { ch: ch, status: status, value: [0x2au8] },
+    queue.Write { ch, .. } => queue.CharacteristicWritten { ch: ch, status: status },
+    queue.Subscribe { ch, .. } => queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status },
+    queue.RequestMtu(mtu) => queue.MtuChanged { mtu: mtu, status: status },
+  };
+}
+
+function some_operation(k: i32): queue.Operation {
+  return match (k) {
+    0 => queue.Discover,
+    1 => queue.Read(BATTERY),
+    2 => queue.Write { ch: CONTROL, value: [0x01u8], response: k % 2 == 0 },
+    3 => queue.Subscribe { ch: RATE, mode: queue.Notify },
+    _ => queue.RequestMtu(247),
+  };
+}
+
+function some_status(k: i32): i32 {
+  return match (k) {
+    0 => 133,
+    1 => 5,
+    _ => 0,
+  };
+}
+
+// The model of the transport for the random test: what Android has in
+// progress. `link` is true from a Connect command to a Close command.
+// `kinds` counts the reports: successful, failed, timed out and not
+// connected.
+struct Model { link: boolean, up: boolean, flying: Option[queue.Operation], submitted: i32[], done: i32[], kinds: i32[], fault: string }
+
+function (m: Model) took(c: queue.Command): Model {
+  return match (c) {
+    queue.Connect { .. } => if (m.link) { Model { ...m, fault: "a Connect before the Close of the last connection" } } else { Model { ...m, link: true } },
+    queue.Disconnect => if (m.link) { m } else { Model { ...m, fault: "a Disconnect with no connection" } },
+    queue.Close => if (m.link) { Model { ...m, link: false, up: false, flying: None } } else { Model { ...m, fault: "a Close with no connection" } },
+    queue.Start(op) => if (!m.up) {
+      Model { ...m, fault: "an operation with no connection" }
+    } else if (m.flying.is_some()) {
+      Model { ...m, fault: "an operation before the answer of the last one" }
+    } else {
+      Model { ...m, flying: Some(op) }
+    },
+  };
+}
+
+function (m: Model) saw(r: queue.Report): Model {
+  let queue.Done { tag, outcome } = r else {
+    return m;
+  };
+  let kind = match (outcome) {
+    queue.Succeeded | queue.Value(_) | queue.Mtu(_) => 0,
+    queue.Failed(_) => 1,
+    queue.TimedOut => 2,
+    queue.NotConnected => 3,
+  };
+  return Model { ...m, done: m.done.append(tag), kinds: m.kinds.with(kind, m.kinds[kind] + 1) };
+}
+
+// The next event of the random test, and the model after the transport
+// gave it. Each third event is one that the transport can give now, and the
+// others are any event at all.
+function next_event(m: Model, k: i32, tag: i32): (Model, queue.Event) {
+  if (k % 3 == 0) {
+    if let Some(op) = m.flying {
+      return (Model { ...m, flying: None }, answer(op, some_status(k / 3 % 4)));
+    }
+    if (m.link && !m.up) {
+      return (Model { ...m, up: true }, queue.Connected);
+    }
+  }
+  return match (k % 16) {
+    0 | 1 => (m, queue.Open { auto: k % 32 < 16 }),
+    2 => (m, queue.Shut),
+    3 | 4 | 5 | 6 | 7 => (Model { ...m, submitted: m.submitted.append(tag) }, queue.Submit { tag: tag, op: some_operation(k / 16 % 5) }),
+    8 => (Model { ...m, up: false, flying: None }, queue.Disconnected(some_status(k / 16 % 3) + 8)),
+    9 => (Model { ...m, up: false, flying: None }, queue.Disconnected(133)),
+    10 => (m, queue.CharacteristicChanged { ch: RATE, value: [0x00u8, 0x48u8] }),
+    // An answer that no operation waits for.
+    11 when m.flying.is_none() => (m, answer(some_operation(k / 16 % 5), some_status(k / 16 % 3))),
+    _ => (m, queue.Tick),
+  };
+}
+
+function tags(list: i32[]): string {
+  let out: string[] = [];
+  for t in list {
+    out = out.append(t.to_string());
+  }
+  return out.join(" ");
+}
+
+// With any events, the queue has one operation in progress at most. Each
+// operation gets one report, and the reports are in the sequence of the
+// Submit events.
+function test_random_events(): test.TestOutcome {
+  let state = rand.rng_seed(20875);
+  let kinds = [0, 0, 0, 0];
+  for round in 0..200 {
+    let q = fresh();
+    let m = Model { link: false, up: false, flying: None, submitted: [], done: [], kinds: kinds, fault: "" };
+    let now = 0i64;
+    for n in 0..400 {
+      let (s1, k) = rand.rng_below(state, 1 << 20);
+      let (s2, pause) = rand.rng_below(s1, 12);
+      state = s2;
+      // A long time passes now and then, so that the time limits come.
+      now += if (pause == 0) { 40000i64 } else { pause as i64 * 90 };
+      let (model, e) = next_event(m, k, n);
+      m = model;
+      let (next, commands, reports) = queue.step(q, now, e);
+      q = next;
+      for c in commands {
+        m = m.took(c);
+      }
+      for r in reports {
+        m = m.saw(r);
+      }
+      if (m.fault != "") {
+        return test.fail(f"round {round}, event {n}: " + m.fault);
+      }
+    }
+    let (last, _, reports) = queue.step(q, now, queue.Shut);
+    for r in reports {
+      m = m.saw(r);
+    }
+    if (last.depth() != 0 || tags(m.done) != tags(m.submitted)) {
+      return test.fail(f"round {round}: the reports " + tags(m.done) + " are not the operations " + tags(m.submitted));
+    }
+    kinds = m.kinds;
+  }
+  // The test is of no use if the events give only one type of report.
+  for count in kinds {
+    if (count < 100) {
+      return test.fail("the counts of the reports are " + tags(kinds));
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("ble queue");
+  r = r.it("one operation runs at a time, in the sequence of the Submit events", test_one_at_a_time);
+  r = r.it("an event that is not the answer does nothing", test_other_answers);
+  r = r.it("a notification is a report while the connection is there", test_notifications);
+  r = r.it("an operation with no answer ends the connection", test_operation_timeout);
+  r = r.it("an answer that comes with its time limit is in time", test_answer_at_the_limit);
+  r = r.it("GATT_ERROR on an operation gives new tries with a longer wait each time", test_operation_retry);
+  r = r.it("another status ends the operation at once", test_operation_failure);
+  r = r.it("GATT_ERROR on a connection gives new tries with a longer wait each time", test_connect_retry);
+  r = r.it("a new try of a connection can be successful", test_connect_after_retry);
+  r = r.it("another status on a connection gets no new try", test_connect_refused);
+  r = r.it("a connection try has a time limit, and an automatic one has none", test_connect_timeout);
+  r = r.it("a lost connection ends each operation in the queue", test_connection_lost);
+  r = r.it("Shut ends the connection from each state", test_shut);
+  r = r.it("an operation with no connection ends at once", test_submit_with_no_connection);
+  r = r.it("the queue knows the MTU of the connection", test_mtu);
+  r = r.it("the descriptor value of each mode", test_cccd_value);
+  r = r.it("random events keep the rules of the queue", test_random_events);
+  return r.finish();
+}

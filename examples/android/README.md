@@ -22,6 +22,11 @@ and [`paper/`](paper/README.md), a home screen, are complete apps. They share th
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 
+[`ble/`](ble/README.md) has the core of a Bluetooth LE sensor logger: the
+queue of GATT operations, the decoders of the GATT profiles, the session
+log, and the CSV and FIT files. It is not an app yet, and its tests run on
+the host.
+
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
 Fern also compiles to a native, position-independent shared object that an

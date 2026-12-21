@@ -1,0 +1,232 @@
+// The UUIDs of GATT: a service, a characteristic and a descriptor each have
+// one. A UUID that Bluetooth assigned has a short form of 16 or 32 bits,
+// which is a place in the Bluetooth base UUID.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/hex";
+
+// The 128 bits of a UUID. `hi` and `lo` are the two numbers that
+// `java.util.UUID` takes.
+@derive(cmp.Eq, cmp.Hash)
+pub struct Uuid { hi: u64, lo: u64 }
+
+// The Bluetooth base UUID, 00000000-0000-1000-8000-00805f9b34fb. A short form
+// goes into its first 32 bits.
+const BASE_HI: u64 = 0x0000000000001000;
+
+const BASE_LO: u64 = 0x800000805f9b34fb;
+
+pub const HEART_RATE: Uuid = Uuid { hi: 0x0000180d00001000, lo: BASE_LO };
+
+pub const HEART_RATE_MEASUREMENT: Uuid = Uuid { hi: 0x00002a3700001000, lo: BASE_LO };
+
+pub const BODY_SENSOR_LOCATION: Uuid = Uuid { hi: 0x00002a3800001000, lo: BASE_LO };
+
+pub const CYCLING_SPEED_AND_CADENCE: Uuid = Uuid { hi: 0x0000181600001000, lo: BASE_LO };
+
+pub const CSC_MEASUREMENT: Uuid = Uuid { hi: 0x00002a5b00001000, lo: BASE_LO };
+
+pub const CSC_FEATURE: Uuid = Uuid { hi: 0x00002a5c00001000, lo: BASE_LO };
+
+pub const RUNNING_SPEED_AND_CADENCE: Uuid = Uuid { hi: 0x0000181400001000, lo: BASE_LO };
+
+pub const RSC_MEASUREMENT: Uuid = Uuid { hi: 0x00002a5300001000, lo: BASE_LO };
+
+pub const ENVIRONMENTAL_SENSING: Uuid = Uuid { hi: 0x0000181a00001000, lo: BASE_LO };
+
+pub const TEMPERATURE: Uuid = Uuid { hi: 0x00002a6e00001000, lo: BASE_LO };
+
+pub const HUMIDITY: Uuid = Uuid { hi: 0x00002a6f00001000, lo: BASE_LO };
+
+pub const PRESSURE: Uuid = Uuid { hi: 0x00002a6d00001000, lo: BASE_LO };
+
+pub const BATTERY: Uuid = Uuid { hi: 0x0000180f00001000, lo: BASE_LO };
+
+pub const BATTERY_LEVEL: Uuid = Uuid { hi: 0x00002a1900001000, lo: BASE_LO };
+
+// The Client Characteristic Configuration descriptor. A client writes it to
+// get the notifications or the indications of its characteristic.
+pub const CLIENT_CONFIGURATION: Uuid = Uuid { hi: 0x0000290200001000, lo: BASE_LO };
+
+// The UUID of the 16-bit short form `short`.
+pub function from16(short: u16): Uuid {
+  return from32(short as u32);
+}
+
+// The UUID of the 32-bit short form `short`.
+pub function from32(short: u32): Uuid {
+  return Uuid { hi: short as u64 << 32 | BASE_HI, lo: BASE_LO };
+}
+
+// The 32-bit short form, or None for a UUID that is not in the base UUID.
+pub function (u: Uuid) short32(): Option[u32] {
+  if (u.lo != BASE_LO || (u.hi & 0xffffffff) != BASE_HI) {
+    return None;
+  }
+  return Some((u.hi >> 32) as u32);
+}
+
+// The 16-bit short form, or None for a UUID that does not have one.
+pub function (u: Uuid) short16(): Option[u16] {
+  let Some(short) = u.short32() else {
+    return None;
+  };
+  return short as? u16;
+}
+
+pub enum ParseError {
+  // The text is not 4, 8 or 36 characters long.
+  Length(i32),
+  // The character at this place is not a hexadecimal digit.
+  Digit(i32),
+  // The character at this place is not a hyphen.
+  Hyphen(i32),
+  // The bytes are not 2, 4 or 16.
+  Size(i32),
+}
+
+pub function (e: ParseError) to_string(): string {
+  return match (e) {
+    Length(n) => f"a UUID has 4, 8 or 36 characters, not {n}",
+    Digit(at) => f"character {at} of the UUID is not a hexadecimal digit",
+    Hyphen(at) => f"character {at} of the UUID is not a hyphen",
+    Size(n) => f"a UUID has 2, 4 or 16 bytes, not {n}",
+  };
+}
+
+function digit(c: u8): Option[u64] {
+  if (c >= b'0' && c <= b'9') {
+    return Some((c - b'0') as u64);
+  }
+  let lower = c | 0x20;
+  if (lower >= b'a' && lower <= b'f') {
+    return Some((lower - b'a') as u64 + 10);
+  }
+  return None;
+}
+
+// The number that the hexadecimal digits of `s` from `from` to `to` give.
+function digits(s: string, from: i32, to: i32): Result[u64, ParseError] {
+  let n: u64 = 0;
+  for at in from..to {
+    let Some(d) = digit(s[at]) else {
+      return Err(Digit(at));
+    };
+    n = n << 4 | d;
+  }
+  return Ok(n);
+}
+
+// The places of the four hyphens of the long form.
+const HYPHENS: i32[] = [8, 13, 18, 23];
+
+function long_form(s: string): Result[Uuid, ParseError] {
+  for at in HYPHENS {
+    if (s[at] != b'-') {
+      return Err(Hyphen(at));
+    }
+  }
+  let hi = digits(s, 0, 8)? << 32 | digits(s, 9, 13)? << 16 | digits(s, 14, 18)?;
+  let lo = digits(s, 19, 23)? << 48 | digits(s, 24, 36)?;
+  return Ok(Uuid { hi: hi, lo: lo });
+}
+
+// The UUID that `s` names: the long form of 36 characters, or a short form
+// of 4 or 8 hexadecimal digits. The digits can be upper case or lower case.
+pub function parse(s: string): Result[Uuid, ParseError] {
+  return match (s.len()) {
+    4 | 8 => Ok(from32(digits(s, 0, s.len())? as u32)),
+    36 => long_form(s),
+    n => Err(Length(n)),
+  };
+}
+
+function big_endian(v: u64): u8[] {
+  let out: u8[] = [];
+  for k in 0..8 {
+    out = out.append((v >> 56 - 8 * k) as u8);
+  }
+  return out;
+}
+
+// The long form in lower case, as `java.util.UUID.toString` gives it.
+pub function (u: Uuid) to_string(): string {
+  let h = hex.encode(big_endian(u.hi)) + hex.encode(big_endian(u.lo));
+  return slice_unchecked(h, 0, 8) + "-" + slice_unchecked(h, 8, 12) + "-" + slice_unchecked(h, 12, 16) + "-" + slice_unchecked(h, 16, 20) + "-" + slice_unchecked(h, 20, 32);
+}
+
+// The shortest form: 4 digits, 8 digits or the long form.
+pub function (u: Uuid) brief(): string {
+  let Some(short) = u.short32() else {
+    return u.to_string();
+  };
+  let h = hex.encode(big_endian(short as u64));
+  return slice_unchecked(h, if (short > 0xffff) { 8 } else { 12 }, 16).to_owned();
+}
+
+// The UUID that the bytes of an advertisement or of an attribute give. They
+// have the least significant byte first, and 2, 4 or 16 of them.
+pub function from_bytes(b: [u8]): Result[Uuid, ParseError] {
+  let n = b.len();
+  if (n != 2 && n != 4 && n != 16) {
+    return Err(Size(n));
+  }
+  let lo: u64 = 0;
+  let hi: u64 = 0;
+  for k in 0..n {
+    let at = n - 1 - k;
+    if (at >= 8) {
+      hi = hi << 8 | b[at] as u64;
+    } else {
+      lo = lo << 8 | b[at] as u64;
+    }
+  }
+  if (n == 16) {
+    return Ok(Uuid { hi: hi, lo: lo });
+  }
+  return Ok(from32(lo as u32));
+}
+
+// The bytes of the UUID with the least significant byte first: 2 bytes for
+// a 16-bit short form, and 16 bytes for each other UUID. Bluetooth does not
+// permit the 32-bit short form in an attribute.
+pub function (u: Uuid) to_bytes(): u8[] {
+  if let Some(short) = u.short16() {
+    return [short as u8, (short >> 8) as u8];
+  }
+  let out: u8[] = [];
+  for k in 0..8 {
+    out = out.append((u.lo >> 8 * k) as u8);
+  }
+  for k in 0..8 {
+    out = out.append((u.hi >> 8 * k) as u8);
+  }
+  return out;
+}
+
+// The name that Bluetooth gives to the UUID, for the UUIDs that the app
+// uses.
+pub function (u: Uuid) name(): Option[string] {
+  let Some(short) = u.short16() else {
+    return None;
+  };
+  return match (short as i32) {
+    0x180d => Some("Heart Rate"),
+    0x180f => Some("Battery"),
+    0x1814 => Some("Running Speed and Cadence"),
+    0x1816 => Some("Cycling Speed and Cadence"),
+    0x181a => Some("Environmental Sensing"),
+    0x2a19 => Some("Battery Level"),
+    0x2a37 => Some("Heart Rate Measurement"),
+    0x2a38 => Some("Body Sensor Location"),
+    0x2a53 => Some("RSC Measurement"),
+    0x2a5b => Some("CSC Measurement"),
+    0x2a5c => Some("CSC Feature"),
+    0x2a6d => Some("Pressure"),
+    0x2a6e => Some("Temperature"),
+    0x2a6f => Some("Humidity"),
+    0x2902 => Some("Client Characteristic Configuration"),
+    _ => None,
+  };
+}
