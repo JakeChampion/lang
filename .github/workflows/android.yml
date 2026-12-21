@@ -38,6 +38,8 @@ name: Android
 # accelerometer through the Ready event of the loop.
 # tests/android/location checks std/android/location: a fix of the place
 # that the check gives the emulator, through a @jni LocationListener.
+# tests/android/pty checks std/pty in an app: the shell of the device on a
+# pseudo-terminal, its size, the interrupt key, and its exit status.
 # tests/android/camera checks std/android/camera: frames of the emulated back
 # camera through the Ready event of the loop.
 # tests/android/i18n checks android.languages and the choice of std/i18n.
@@ -179,6 +181,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-notifytest.apk -apk-package dev.fern.notifytest -apk-permission POST_NOTIFICATIONS tests/android/notify/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-sensortest.apk -apk-package dev.fern.sensortest tests/android/sensors/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-i18ntest.apk -apk-package dev.fern.i18ntest tests/android/i18n/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dnstest.apk -apk-package dev.fern.dnstest -apk-permission INTERNET tests/android/dns/app.fern
@@ -265,6 +268,7 @@ jobs:
             build/android-stopwatch/fern-notifytest.apk
             build/android-stopwatch/fern-sensortest.apk
             build/android-stopwatch/fern-locationtest.apk
+            build/android-stopwatch/fern-ptytest.apk
             build/android-stopwatch/fern-cameratest.apk
             build/android-stopwatch/fern-i18ntest.apk
             build/android-stopwatch/fern-dnstest.apk
@@ -374,6 +378,7 @@ jobs:
             python3 tests/android/notify/emulator_check.py build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/notify || echo "tests/android/notify" >> build/android-stopwatch/emulator/failed
             python3 tests/android/sensors/emulator_check.py build/android-stopwatch/fern-sensortest.apk build/android-stopwatch/emulator/sensors || echo "tests/android/sensors" >> build/android-stopwatch/emulator/failed
             python3 tests/android/location/emulator_check.py build/android-stopwatch/fern-locationtest.apk build/android-stopwatch/emulator/location || echo "tests/android/location" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/pty/emulator_check.py build/android-stopwatch/fern-ptytest.apk build/android-stopwatch/emulator/pty || echo "tests/android/pty" >> build/android-stopwatch/emulator/failed
             python3 tests/android/camera/emulator_check.py build/android-stopwatch/fern-cameratest.apk build/android-stopwatch/emulator/camera || echo "tests/android/camera" >> build/android-stopwatch/emulator/failed
             python3 tests/android/i18n/emulator_check.py build/android-stopwatch/fern-i18ntest.apk build/android-stopwatch/emulator/i18n || echo "tests/android/i18n" >> build/android-stopwatch/emulator/failed
             python3 tests/android/dns/emulator_check.py build/android-stopwatch/fern-dnstest.apk build/android-stopwatch/emulator/dns || echo "tests/android/dns" >> build/android-stopwatch/emulator/failed

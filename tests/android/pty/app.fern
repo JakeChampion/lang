@@ -1,0 +1,201 @@
+// A NativeActivity app for the emulator check of std/pty on Android. At the
+// first focus it starts the shell of the device on a pseudo-terminal. It
+// types one command at a time, and the loop reads the reply when the
+// terminal has bytes. It writes the result of each stage to logcat. The back
+// key ends the activity.
+import "std/android";
+import "std/android/launch";
+import "std/log";
+import "std/pty";
+import "std/string";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+const IDENT_SHELL: i32 = android.IDENT_APP;
+
+// The stages. In each one the app waits for the reply to the command that
+// it typed. No command has its reply in its own text, because the terminal
+// echoes the command.
+const IDLE: i32 = 0;
+
+const TERMINAL: i32 = 1;
+
+const SIZE: i32 = 2;
+
+const RESIZED: i32 = 3;
+
+const SLEEPING: i32 = 4;
+
+const INTERRUPTED: i32 = 5;
+
+const ENDING: i32 = 6;
+
+const DONE: i32 = 7;
+
+struct App { ctx: usize, stage: i32, shell: Option[pty.Child], reply: string }
+
+function app_main(ctx: usize): usize {
+  let last = android.run(ctx, App { ctx: ctx, stage: IDLE, shell: None, reply: "" }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
+  return 0 as usize;
+}
+
+// The shell has no reply while `sleep` runs, so a Tick sends the interrupt.
+function timeout(s: App): i32 {
+  if (s.stage == SLEEPING) {
+    return 1000;
+  }
+  return -1;
+}
+
+function draw(w: android.Window): void {
+  let f: android.Frame = w.lock();
+  if (f.width == 0) {
+    return;
+  }
+  f.fill(0, 0, f.width, f.height, android.rgb(20, 60, 40));
+  android.post(f);
+}
+
+function text(b: u8[]): string {
+  return unsafe { string_from_bytes_unchecked(b) };
+}
+
+function typed(c: pty.Child, keys: string): void {
+  if let Err(e) = c.input.write(keys) {
+    log.warn("ptytest: write error");
+  }
+}
+
+function begin(own s: App): App {
+  match (pty.spawn("/system/bin/sh", [], 24, 80)) {
+    Ok(c) => {
+      log.warn("ptytest: spawn true");
+      log.warn("ptytest: watch " + android.watch(c.output.fd, IDENT_SHELL).to_string());
+      typed(c, "[ -t 0 ] && [ -t 1 ] && [ -t 2 ] && echo tty-$((1+1))\n");
+      return App { ...s, stage: TERMINAL, shell: Some(c), reply: "" };
+    },
+    Err(e) => {
+      log.warn("ptytest: spawn false");
+      return App { ...s, stage: DONE };
+    }
+  }
+}
+
+function window(c: pty.Child): string {
+  match (pty.size(c)) {
+    Ok(w) => {
+      return w.rows.to_string() + "x" + w.cols.to_string();
+    },
+    Err(e) => {
+      return "none";
+    }
+  }
+}
+
+// The next stage when `reply` has the reply that the stage waits for.
+function advance(own s: App): App {
+  let Some(c) = s.shell else {
+    return s;
+  };
+  if (s.stage == TERMINAL && s.reply.contains("tty-2")) {
+    log.warn("ptytest: terminal true");
+    typed(c, "stty size; echo size-$((2+1))\n");
+    return App { ...s, stage: SIZE, reply: "" };
+  }
+  if (s.stage == SIZE && s.reply.contains("size-3")) {
+    log.warn("ptytest: size " + s.reply.contains("24 80").to_string());
+    let resized = pty.resize(c, 30, 100);
+    log.warn("ptytest: resize " + window(c));
+    typed(c, "stty size; echo size-$((2+2))\n");
+    return App { ...s, stage: RESIZED, reply: "" };
+  }
+  if (s.stage == RESIZED && s.reply.contains("size-4")) {
+    log.warn("ptytest: resized " + s.reply.contains("30 100").to_string());
+    typed(c, "sleep 30\n");
+    return App { ...s, stage: SLEEPING, reply: "" };
+  }
+  if (s.stage == INTERRUPTED && s.reply.contains("-5")) {
+    log.warn("ptytest: interrupt " + s.reply.contains("rc-130-5").to_string());
+    typed(c, "exit 7\n");
+    return App { ...s, stage: ENDING, reply: "" };
+  }
+  return s;
+}
+
+// The end of the output: the shell closed the terminal.
+function ended(own s: App): App {
+  let ctx = s.ctx;
+  let at_end = s.stage == ENDING;
+  if let Some(c) = s.shell {
+    android.unwatch(c.output.fd);
+    let (status, signal) = pty.finish(c);
+    log.warn("ptytest: end " + at_end.to_string() + " status " + status.to_string() + " signal " + signal.to_string());
+  }
+  log.warn("ptytest: done");
+  return App { ctx: ctx, stage: DONE, shell: None, reply: "" };
+}
+
+function ready(own s: App): App {
+  let chunk: u8[] = [];
+  if let Some(c) = s.shell {
+    chunk = pty.read(c, 4096);
+  }
+  if (chunk.len() == 0) {
+    return ended(s);
+  }
+  let got = text(chunk);
+  log.warn("ptyout: " + got.escape_c());
+  return advance(App { ...s, reply: s.reply + got });
+}
+
+function interrupt(own s: App): App {
+  let Some(c) = s.shell else {
+    return s;
+  };
+  if let Err(e) = c.input.write_bytes([3 as u8]) {
+    log.warn("ptytest: write error");
+  }
+  typed(c, "echo rc-$?-$((3+2))\n");
+  return App { ...s, stage: INTERRUPTED, reply: "" };
+}
+
+function step(own s: App, e: android.Event): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      draw(w);
+    },
+    android.WindowResized(w) => {
+      draw(w);
+    },
+    android.WindowRedraw(w) => {
+      draw(w);
+    },
+    android.Focus(on) => {
+      if (on && s.stage == IDLE) {
+        return begin(s);
+      }
+    },
+    android.Ready(ident) => {
+      if (ident == IDENT_SHELL) {
+        return ready(s);
+      }
+    },
+    android.Tick => {
+      if (s.stage == SLEEPING) {
+        return interrupt(s);
+      }
+    },
+    android.Key(code, action) => {
+      if (code == 4 && action == 1) {
+        android.finish(s.ctx);
+      }
+    },
+    _ => {}
+  }
+  return s;
+}
