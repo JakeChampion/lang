@@ -45,6 +45,9 @@ type Manifest struct {
 	// Activities holds the [[android.activity]] tables in their order, each
 	// in the form of Android.
 	Activities []map[string]string
+	// IntentFilters holds the [[android.intent_filter]] tables in their
+	// order, each in the form of Android.
+	IntentFilters []map[string]string
 }
 
 func (m *Manifest) VersionDeps() map[string]string {
@@ -194,6 +197,11 @@ func Parse(src string) (*Manifest, error) {
 			m.Activities = append(m.Activities, map[string]string{})
 			continue
 		}
+		if line == filterHeader {
+			section = filterSection
+			m.IntentFilters = append(m.IntentFilters, map[string]string{})
+			continue
+		}
 		if strings.HasPrefix(line, "[") {
 			if !strings.HasSuffix(line, "]") {
 				return nil, lineError(ln+1, "malformed section header %q", line)
@@ -209,7 +217,7 @@ func Parse(src string) (*Manifest, error) {
 					m.Members = []string{}
 				}
 			default:
-				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [[android.activity]], [macos])", section)
+				return nil, lineError(ln+1, "unknown section [%s] (supported: [package], [dependencies], [workspace], [exclude], [lint], [lint.options], [android], [[android.activity]], [[android.intent_filter]], [macos])", section)
 			}
 			if seenSections[section] {
 				return nil, lineError(ln+1, "duplicate section [%s]", section)
@@ -221,14 +229,18 @@ func Parse(src string) (*Manifest, error) {
 		if !ok {
 			return nil, lineError(ln+1, "expected `key = value`, got %q", line)
 		}
-		if section == activitySection {
-			row := m.Activities[len(m.Activities)-1]
-			if _, dup := row[key]; dup {
-				return nil, lineError(ln+1, "duplicate key %q in %s", key, activityHeader)
+		if section == activitySection || section == filterSection {
+			rows, header, keys := m.Activities, activityHeader, activityKeys
+			if section == filterSection {
+				rows, header, keys = m.IntentFilters, filterHeader, filterKeys
 			}
-			v, err := activityKeys.value(key, val)
+			row := rows[len(rows)-1]
+			if _, dup := row[key]; dup {
+				return nil, lineError(ln+1, "duplicate key %q in %s", key, header)
+			}
+			v, err := keys.value(key, val)
 			if err != nil {
-				return nil, lineError(ln+1, "%s %s: %w", activityHeader, key, err)
+				return nil, lineError(ln+1, "%s %s: %w", header, key, err)
 			}
 			row[key] = v
 			continue
@@ -607,13 +619,18 @@ var (
 	activityKeys = appKeys{
 		text:     []string{"name", "label"},
 		switches: []string{"exported", "wallpaper_settings"},
-		lists:    []string{"actions", "categories"},
+		lists:    []string{"actions", "categories", "data"},
 	}
+	// The keys of an [[android.intent_filter]] table, as FILTER_LISTS gives
+	// them.
+	filterKeys = appKeys{lists: []string{"actions", "categories", "data"}}
 )
 
 const (
 	activityHeader  = "[[android.activity]]"
 	activitySection = "android.activity"
+	filterHeader    = "[[android.intent_filter]]"
+	filterSection   = "android.intent_filter"
 )
 
 // value checks the value of the key `key` and gives it as

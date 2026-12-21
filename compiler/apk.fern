@@ -32,16 +32,26 @@ import "./util";
 // `documents` are those of the documents providers.
 // `queries` are the intent actions of the components of other apps that
 // the app must see. `activities` are the activities after the first one.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[] }
+// `filters` are the intent filters of the first activity after its launcher
+// filter.
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[] }
 
 // One more activity of the app: the Java class `name`, which extends
 // android.app.NativeActivity and loads the library of the app. `label` is
 // the name that Android shows for it, or "" for the label of the app.
-// Other apps can start an exported activity. `actions` and `categories` are
-// those of its intent filter, and an activity with no action has no
-// filter. `wallpaper_settings` makes it the settings activity of the live
-// wallpaper of the app.
-pub struct Activity { name: string, label: string, exported: boolean, actions: string[], categories: string[], wallpaper_settings: boolean }
+// Other apps can start an exported activity. `filter` is its intent filter,
+// and an activity with no action has no filter. `wallpaper_settings` makes
+// it the settings activity of the live wallpaper of the app.
+pub struct Activity { name: string, label: string, exported: boolean, filter: IntentFilter, wallpaper_settings: boolean }
+
+// An intent filter: its actions, its categories, and the data that an
+// intent must have.
+pub struct IntentFilter { actions: string[], categories: string[], data: Data[] }
+
+// One data element of an intent filter: the manifest attribute `attr`,
+// which is scheme, host, path, pathPrefix, pathPattern or mimeType, and its
+// value.
+pub struct Data { attr: string, value: string }
 
 // A permission of the app: its full name, the highest API level that
 // gives it, or 0 for each level, and the flags of
@@ -351,9 +361,9 @@ function prefixed(b: [u8]): u8[] {
 }
 
 // The framework attributes of the files of an app, and their resource IDs.
-const ATTR_NAMES: string[] = ["theme", "label", "icon", "name", "permission", "hasCode", "debuggable", "exported", "taskAffinity", "clearTaskOnLaunch", "stateNotNeeded", "excludeFromRecents", "authorities", "grantUriPermissions", "launchMode", "configChanges", "value", "resource", "textSize", "textColor", "gravity", "orientation", "id", "background", "padding", "layout_width", "layout_height", "minWidth", "minHeight", "text", "maxLines", "layout_weight", "minSdkVersion", "versionCode", "versionName", "settingsActivity", "windowSoftInputMode", "updatePeriodMillis", "initialLayout", "targetSdkVersion", "maxSdkVersion", "allowBackup", "required", "resizeMode", "banner", "resumeWhilePausing", "extractNativeLibs", "fullBackupContent", "usesCleartextTraffic", "resizeableActivity", "supportsPictureInPicture", "version", "appCategory", "foregroundServiceType", "dataExtractionRules", "usesPermissionFlags", "enableOnBackInvokedCallback"];
+const ATTR_NAMES: string[] = ["theme", "label", "icon", "name", "permission", "hasCode", "debuggable", "exported", "taskAffinity", "clearTaskOnLaunch", "stateNotNeeded", "excludeFromRecents", "authorities", "grantUriPermissions", "launchMode", "configChanges", "value", "resource", "mimeType", "scheme", "host", "path", "pathPrefix", "pathPattern", "textSize", "textColor", "gravity", "orientation", "id", "background", "padding", "layout_width", "layout_height", "minWidth", "minHeight", "text", "maxLines", "layout_weight", "minSdkVersion", "versionCode", "versionName", "settingsActivity", "windowSoftInputMode", "updatePeriodMillis", "initialLayout", "targetSdkVersion", "maxSdkVersion", "allowBackup", "required", "resizeMode", "banner", "resumeWhilePausing", "extractNativeLibs", "fullBackupContent", "usesCleartextTraffic", "resizeableActivity", "supportsPictureInPicture", "version", "appCategory", "foregroundServiceType", "dataExtractionRules", "usesPermissionFlags", "enableOnBackInvokedCallback"];
 
-const ATTR_IDS: i32[] = [16842752, 16842753, 16842754, 16842755, 16842758, 16842764, 16842767, 16842768, 16842770, 16842773, 16842774, 16842775, 16842776, 16842779, 16842781, 16842783, 16842788, 16842789, 16842901, 16842904, 16842927, 16842948, 16842960, 16842964, 16842965, 16842996, 16842997, 16843071, 16843072, 16843087, 16843091, 16843137, 16843276, 16843291, 16843292, 16843301, 16843307, 16843344, 16843345, 16843376, 16843377, 16843392, 16843406, 16843619, 16843762, 16843954, 16844010, 16844011, 16844012, 16844022, 16844023, 16844057, 16844101, 16844185, 16844350, 16844356, 16844396];
+const ATTR_IDS: i32[] = [16842752, 16842753, 16842754, 16842755, 16842758, 16842764, 16842767, 16842768, 16842770, 16842773, 16842774, 16842775, 16842776, 16842779, 16842781, 16842783, 16842788, 16842789, 16842790, 16842791, 16842792, 16842794, 16842795, 16842796, 16842901, 16842904, 16842927, 16842948, 16842960, 16842964, 16842965, 16842996, 16842997, 16843071, 16843072, 16843087, 16843091, 16843137, 16843276, 16843291, 16843292, 16843301, 16843307, 16843344, 16843345, 16843376, 16843377, 16843392, 16843406, 16843619, 16843762, 16843954, 16844010, 16844011, 16844012, 16844022, 16844023, 16844057, 16844101, 16844185, 16844350, 16844356, 16844396];
 
 // An attribute of the android namespace.
 function attr(name: string, kind: i32, data: i32): androidxml.Attr {
@@ -477,6 +487,22 @@ function lib_meta(app: App): androidxml.Element {
   return androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], []);
 }
 
+// The intent-filter element of `f`: its actions, its categories, and one
+// data element for each item of its data.
+function filter_element(f: IntentFilter): androidxml.Element {
+  let kids: androidxml.Element[] = [];
+  for name in f.actions {
+    kids = kids.append(named("action", name));
+  }
+  for name in f.categories {
+    kids = kids.append(named("category", name));
+  }
+  for d in f.data {
+    kids = kids.append(androidxml.element("data", [text_attr(d.attr, d.value)], []));
+  }
+  return androidxml.element("intent-filter", [], kids);
+}
+
 // An activity of `app` after the first one. It has the standard launch
 // mode, so an activity of another task can start it in that task.
 function activity_element(app: App, a: Activity): androidxml.Element {
@@ -490,15 +516,8 @@ function activity_element(app: App, a: Activity): androidxml.Element {
   }
   attrs = attrs.append(text_attr("name", a.name)).append(flag("exported", a.exported)).append(attr("configChanges", androidxml.INT_HEX, CONFIG_CHANGES)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
   let kids: androidxml.Element[] = [lib_meta(app)];
-  if (a.actions.len() > 0) {
-    let filter: androidxml.Element[] = [];
-    for name in a.actions {
-      filter = filter.append(named("action", name));
-    }
-    for name in a.categories {
-      filter = filter.append(named("category", name));
-    }
-    kids = kids.append(androidxml.element("intent-filter", [], filter));
+  if (a.filter.actions.len() > 0) {
+    kids = kids.append(filter_element(a.filter));
   }
   return androidxml.element("activity", attrs, kids);
 }
@@ -593,6 +612,9 @@ pub function manifest_tree(app: App): androidxml.Element {
     filter = filter.append(named("category", "android.intent.category.HOME")).append(named("category", "android.intent.category.DEFAULT"));
   }
   let activity_kids: androidxml.Element[] = [lib_meta(app), androidxml.element("intent-filter", [], filter)];
+  for f in app.filters {
+    activity_kids = activity_kids.append(filter_element(f));
+  }
   if (app.usb.len() > 0) {
     // UsbManager finds the filters in the meta-data with the name of the
     // action.
