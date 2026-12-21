@@ -1,0 +1,439 @@
+// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
+import "std/jni";
+
+// A android.content.ClipData.
+pub struct ClipData { ref: usize }
+
+pub function (x: ClipData) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ClipData) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.ClipData and the IDs of its members.
+pub struct ClipDataClass { class: usize, id_get_description: usize, id_get_item_at: usize, id_get_item_count: usize, id_new_plain_text: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function clip_data_class(e: usize): Result[ClipDataClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/ClipData")?;
+  let id_get_description = jni.checked_id(e, class, jni.get_method_id(e, class, "getDescription", "()Landroid/content/ClipDescription;"))?;
+  let id_get_item_at = jni.checked_id(e, class, jni.get_method_id(e, class, "getItemAt", "(I)Landroid/content/ClipData$Item;"))?;
+  let id_get_item_count = jni.checked_id(e, class, jni.get_method_id(e, class, "getItemCount", "()I"))?;
+  let id_new_plain_text = jni.checked_id(e, class, jni.get_static_method_id(e, class, "newPlainText", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"))?;
+  return Ok(ClipDataClass { class: class, id_get_description: id_get_description, id_get_item_at: id_get_item_at, id_get_item_count: id_get_item_count, id_new_plain_text: id_new_plain_text });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClipDataClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.ClipData.getDescription()Landroid/content/ClipDescription;
+pub function (c: ClipDataClass) get_description(e: usize, self: ClipData): Result[ClipDescription, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_description, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClipDescription { ref: got });
+}
+
+// android.content.ClipData.getItemAt(I)Landroid/content/ClipData$Item;
+pub function (c: ClipDataClass) get_item_at(e: usize, self: ClipData, a0: i32): Result[ClipData_Item, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_item_at, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClipData_Item { ref: got });
+}
+
+// android.content.ClipData.getItemCount()I
+pub function (c: ClipDataClass) get_item_count(e: usize, self: ClipData): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_item_count, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+// android.content.ClipData.newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
+pub function (c: ClipDataClass) new_plain_text(e: usize, a0: CharSequence, a1: CharSequence): Result[ClipData, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_new_plain_text, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClipData { ref: got });
+}
+
+// A android.content.ClipData.Item.
+pub struct ClipData_Item { ref: usize }
+
+pub function (x: ClipData_Item) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ClipData_Item) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.ClipData.Item and the IDs of its members.
+pub struct ClipData_ItemClass { class: usize, id_coerce_to_text: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function clip_data_item_class(e: usize): Result[ClipData_ItemClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/ClipData$Item")?;
+  let id_coerce_to_text = jni.checked_id(e, class, jni.get_method_id(e, class, "coerceToText", "(Landroid/content/Context;)Ljava/lang/CharSequence;"))?;
+  return Ok(ClipData_ItemClass { class: class, id_coerce_to_text: id_coerce_to_text });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClipData_ItemClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.ClipData.Item.coerceToText(Landroid/content/Context;)Ljava/lang/CharSequence;
+pub function (c: ClipData_ItemClass) coerce_to_text(e: usize, self: ClipData_Item, a0: Context): Result[CharSequence, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_coerce_to_text, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(CharSequence { ref: got });
+}
+
+// A android.content.ClipDescription.
+pub struct ClipDescription { ref: usize }
+
+pub function (x: ClipDescription) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ClipDescription) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.ClipDescription and the IDs of its members.
+pub struct ClipDescriptionClass { class: usize, id_has_mime_type: usize, id_set_extras: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function clip_description_class(e: usize): Result[ClipDescriptionClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/ClipDescription")?;
+  let id_has_mime_type = jni.checked_id(e, class, jni.get_method_id(e, class, "hasMimeType", "(Ljava/lang/String;)Z"))?;
+  let id_set_extras = jni.checked_id(e, class, jni.get_method_id(e, class, "setExtras", "(Landroid/os/PersistableBundle;)V"))?;
+  return Ok(ClipDescriptionClass { class: class, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClipDescriptionClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.ClipDescription.hasMimeType(Ljava/lang/String;)Z
+pub function (c: ClipDescriptionClass) has_mime_type(e: usize, self: ClipDescription, a0: string): Result[boolean, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_has_mime_type, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.content.ClipDescription.setExtras(Landroid/os/PersistableBundle;)V
+pub function (c: ClipDescriptionClass) set_extras(e: usize, self: ClipDescription, a0: PersistableBundle): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_extras, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.content.ClipboardManager.
+pub struct ClipboardManager { ref: usize }
+
+pub function (x: ClipboardManager) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ClipboardManager) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.ClipboardManager and the IDs of its members.
+pub struct ClipboardManagerClass { class: usize, id_clear_primary_clip: usize, id_get_primary_clip: usize, id_get_primary_clip_description: usize, id_set_primary_clip: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function clipboard_manager_class(e: usize): Result[ClipboardManagerClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/ClipboardManager")?;
+  let id_clear_primary_clip = jni.optional_id(e, jni.get_method_id(e, class, "clearPrimaryClip", "()V"));
+  let id_get_primary_clip = jni.checked_id(e, class, jni.get_method_id(e, class, "getPrimaryClip", "()Landroid/content/ClipData;"))?;
+  let id_get_primary_clip_description = jni.checked_id(e, class, jni.get_method_id(e, class, "getPrimaryClipDescription", "()Landroid/content/ClipDescription;"))?;
+  let id_set_primary_clip = jni.checked_id(e, class, jni.get_method_id(e, class, "setPrimaryClip", "(Landroid/content/ClipData;)V"))?;
+  return Ok(ClipboardManagerClass { class: class, id_clear_primary_clip: id_clear_primary_clip, id_get_primary_clip: id_get_primary_clip, id_get_primary_clip_description: id_get_primary_clip_description, id_set_primary_clip: id_set_primary_clip });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClipboardManagerClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// False when the device does not have the member of `clear_primary_clip`.
+pub function (c: ClipboardManagerClass) has_clear_primary_clip(): boolean {
+  return c.id_clear_primary_clip != 0 as usize;
+}
+
+// android.content.ClipboardManager.clearPrimaryClip()V
+pub function (c: ClipboardManagerClass) clear_primary_clip(e: usize, self: ClipboardManager): Result[void, jni.JavaError] {
+  if (c.id_clear_primary_clip == 0 as usize) {
+    return Err(jni.absent("android.content.ClipboardManager.clearPrimaryClip"));
+  }
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_clear_primary_clip, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.content.ClipboardManager.getPrimaryClip()Landroid/content/ClipData;
+pub function (c: ClipboardManagerClass) get_primary_clip(e: usize, self: ClipboardManager): Result[ClipData, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_primary_clip, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClipData { ref: got });
+}
+
+// android.content.ClipboardManager.getPrimaryClipDescription()Landroid/content/ClipDescription;
+pub function (c: ClipboardManagerClass) get_primary_clip_description(e: usize, self: ClipboardManager): Result[ClipDescription, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_primary_clip_description, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClipDescription { ref: got });
+}
+
+// android.content.ClipboardManager.setPrimaryClip(Landroid/content/ClipData;)V
+pub function (c: ClipboardManagerClass) set_primary_clip(e: usize, self: ClipboardManager, a0: ClipData): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_primary_clip, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.content.Context.
+pub struct Context { ref: usize }
+
+pub function (x: Context) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Context) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: usize, id_get_system_service: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/Context")?;
+  let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
+  return Ok(ContextClass { class: class, id_get_system_service: id_get_system_service });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_system_service, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(jni.Object { ref: got });
+}
+
+// A android.os.BaseBundle.
+pub struct BaseBundle { ref: usize }
+
+pub function (x: BaseBundle) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BaseBundle) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.os.BaseBundle and the IDs of its members.
+pub struct BaseBundleClass { class: usize, id_put_boolean: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function base_bundle_class(e: usize): Result[BaseBundleClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/BaseBundle")?;
+  let id_put_boolean = jni.checked_id(e, class, jni.get_method_id(e, class, "putBoolean", "(Ljava/lang/String;Z)V"))?;
+  return Ok(BaseBundleClass { class: class, id_put_boolean: id_put_boolean });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BaseBundleClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.BaseBundle.putBoolean(Ljava/lang/String;Z)V
+pub function (c: BaseBundleClass) put_boolean(e: usize, self: BaseBundle, a0: string, a1: boolean): Result[void, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 1, jni.jbool(a1));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_put_boolean, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.os.PersistableBundle.
+pub struct PersistableBundle { ref: usize }
+
+pub function (x: PersistableBundle) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: PersistableBundle) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: PersistableBundle) as_base_bundle(): BaseBundle {
+  return BaseBundle { ref: x.ref };
+}
+
+// The class android.os.PersistableBundle and the IDs of its members.
+pub struct PersistableBundleClass { class: usize, id_new: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function persistable_bundle_class(e: usize): Result[PersistableBundleClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/PersistableBundle")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
+  return Ok(PersistableBundleClass { class: class, id_new: id_new });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PersistableBundleClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.PersistableBundle.<init>()V
+pub function (c: PersistableBundleClass) new(e: usize): Result[PersistableBundle, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(PersistableBundle { ref: got });
+}
+
+// A java.lang.CharSequence.
+pub struct CharSequence { ref: usize }
+
+pub function (x: CharSequence) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: CharSequence) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.lang.CharSequence and the IDs of its members.
+pub struct CharSequenceClass { class: usize, id_to_string: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function char_sequence_class(e: usize): Result[CharSequenceClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/lang/CharSequence")?;
+  let id_to_string = jni.checked_id(e, class, jni.get_method_id(e, class, "toString", "()Ljava/lang/String;"))?;
+  return Ok(CharSequenceClass { class: class, id_to_string: id_to_string });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: CharSequenceClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.lang.CharSequence.toString()Ljava/lang/String;
+pub function (c: CharSequenceClass) to_string(e: usize, self: CharSequence): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_to_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// The struct of IDs of each class of this module.
+pub struct Classes { clip_data: ClipDataClass, clip_data_item: ClipData_ItemClass, clip_description: ClipDescriptionClass, clipboard_manager: ClipboardManagerClass, context: ContextClass, base_bundle: BaseBundleClass, persistable_bundle: PersistableBundleClass, char_sequence: CharSequenceClass }
+
+// `r`, after the deletion of the classes `made` if `r` is an error.
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+  if let Err(_) = r {
+    for class in made {
+      jni.delete_global_ref(e, class);
+    }
+  }
+  return r;
+}
+
+// Makes the struct of IDs of each class. Call it one time, and call
+// `release` when the app does not call Java again. One lookup for each
+// class, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function classes(e: usize): Result[Classes, jni.JavaError] {
+  let made: usize[] = [];
+  let clip_data = deleted_on_error(e, clip_data_class(e), made)?;
+  made = made.append(clip_data.class);
+  let clip_data_item = deleted_on_error(e, clip_data_item_class(e), made)?;
+  made = made.append(clip_data_item.class);
+  let clip_description = deleted_on_error(e, clip_description_class(e), made)?;
+  made = made.append(clip_description.class);
+  let clipboard_manager = deleted_on_error(e, clipboard_manager_class(e), made)?;
+  made = made.append(clipboard_manager.class);
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let base_bundle = deleted_on_error(e, base_bundle_class(e), made)?;
+  made = made.append(base_bundle.class);
+  let persistable_bundle = deleted_on_error(e, persistable_bundle_class(e), made)?;
+  made = made.append(persistable_bundle.class);
+  let char_sequence = deleted_on_error(e, char_sequence_class(e), made)?;
+  return Ok(Classes { clip_data: clip_data, clip_data_item: clip_data_item, clip_description: clip_description, clipboard_manager: clipboard_manager, context: context, base_bundle: base_bundle, persistable_bundle: persistable_bundle, char_sequence: char_sequence });
+}
+
+// Deletes the reference to each class. Do not use `c` after this call.
+pub function (c: Classes) release(e: usize): void {
+  c.clip_data.release(e);
+  c.clip_data_item.release(e);
+  c.clip_description.release(e);
+  c.clipboard_manager.release(e);
+  c.context.release(e);
+  c.base_bundle.release(e);
+  c.persistable_bundle.release(e);
+  c.char_sequence.release(e);
+}

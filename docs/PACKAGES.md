@@ -78,9 +78,9 @@ permissions = ["INTERNET", "ACCESS_COARSE_LOCATION"]
 assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 ```
 
-`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets` and `dex` are relative to the directory of `fern.toml`.
+`fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets`, `programs` and `dex` are relative to the directory of `fern.toml`.
 
-These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `dex`, `widget`, `features`, `usb` and `config_changes` are arrays of strings. Any other key is a manifest error.
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
@@ -89,6 +89,10 @@ By default, APKs exclude app data from Android cloud backup and device-to-device
 The wallpaper then shows through each pixel that the app draws with an alpha below 1. A live wallpaper gets the touches of the home screen from the system. `examples/android/paper` shows the wallpaper in this way.
 
 `dex` gives the DEX files of Java libraries that the app calls, as `-apk-dex` does. `fern -dex OUT FILE...` writes such a file from class files and JAR files. The DEX file of the @jni classes is `classes.dex` in the APK. The files of `dex` come after it, as `classes2.dex`, `classes3.dex` and so on.
+
+`programs` gives Fern programs that the app starts as other processes, as `-apk-program` does. `fern -apk` builds each program as an executable for each ABI. The program `list.fern` is `lib/ABI/liblist.so` in the APK, because Android extracts only files with a library name.
+
+An app with programs sets `extractNativeLibs`, so Android extracts all the libraries at install. `android.program_path(ctx, "list")` gives the path of the executable, and `std/process` or `std/pty` starts it. Android does not let an app start a file that the app wrote to its own directories.
 
 ### More than one activity: `[[android.activity]]`
 

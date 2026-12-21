@@ -453,7 +453,7 @@ func unplaced(s string) string {
 var positionType = reflect.TypeOf(ast.Position{})
 
 // Layout fields say where the source put a node, not what the node is.
-var layoutFields = map[string]bool{"Comments": true, "BlankLines": true}
+var layoutFields = map[string]bool{"Comments": true, "BlankLines": true, "BraceCloses": true}
 
 type treeWalk struct {
 	line, outLine int

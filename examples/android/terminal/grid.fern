@@ -1,0 +1,1452 @@
+// The screen of the terminal: a grid of cells with a cursor. `apply` does
+// the actions that the parser of vt.fern gives, as xterm does them.
+//
+// The cells of a screen are one flat array (cell.fern). `map` gives the
+// place in the array of each row of the screen. A scroll thus moves the
+// numbers of the rows and not the cells. The terminal has two screens: the
+// primary screen, which gives its top lines to the scrollback, and the
+// alternate screen, which has no scrollback.
+//
+// Each function takes the grid as `own` and gives it back, so each change
+// is in place.
+//
+// It makes no Android call, so the host tests it.
+import "core/map";
+import "std/string";
+import "std/utf8";
+import "./cell";
+import "./scrollback";
+import "./vt";
+import "./width";
+
+// The bits of `modes`. Each is on after its DECSET.
+//
+// DECOM: the rows of a cursor position count from the top margin.
+pub const ORIGIN: i32 = 1;
+
+// DECAWM: a character after the last column goes to the next row.
+pub const AUTOWRAP: i32 = 2;
+
+// DECTCEM: the cursor shows.
+pub const CURSOR_VISIBLE: i32 = 4;
+
+// DECCKM: the arrow keys send the application sequences.
+pub const APP_CURSOR: i32 = 8;
+
+// DECKPAM: the keypad sends the application sequences.
+pub const APP_KEYPAD: i32 = 16;
+
+// Mode 1000: report each press and each release of a mouse button.
+pub const MOUSE_BUTTONS: i32 = 32;
+
+// Mode 1002: report also a motion with a button down.
+pub const MOUSE_DRAG: i32 = 64;
+
+// Mode 1003: report each motion.
+pub const MOUSE_MOTION: i32 = 128;
+
+// Mode 1006: the reports have the SGR form.
+pub const MOUSE_SGR: i32 = 256;
+
+// Mode 2004: a paste comes between ESC [ 200 ~ and ESC [ 201 ~.
+pub const BRACKETED_PASTE: i32 = 512;
+
+// The character sets that G0 and G1 can hold.
+const ASCII: i32 = 0;
+
+const GRAPHICS: i32 = 1;
+
+// The DEC special graphics set: the characters of 0x5f to 0x7e.
+const GRAPHIC: i32[] = [
+  0xa0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0xb0, 0xb1, 0x2424, 0x240b, 0x2518, 0x2510, 0x250c, 0x2514, 0x253c,
+  0x23ba, 0x23bb, 0x2500, 0x23bc, 0x23bd, 0x251c, 0x2524, 0x2534, 0x252c, 0x2502, 0x2264, 0x2265, 0x3c0, 0x2260, 0xa3, 0xb7,
+];
+
+// A title, the id of a link, or the text of a cluster has at most this
+// number of bytes. VTE has the same limit for a URI.
+const MAX_TITLE: i32 = 4096;
+
+const MAX_URI: i32 = 2083;
+
+const MAX_LINK_ID: i32 = 250;
+
+const MAX_CLUSTER: i32 = 64;
+
+// The largest number of clusters and of links. When a table is full, a
+// new mark does not join its cell and new text has no link.
+const MAX_CLUSTERS: i32 = 65536;
+
+const MAX_LINKS: i32 = 65536;
+
+// What DECSC saves.
+pub struct Saved { cx: i32, cy: i32, pending: boolean, fg: i32, bg: i32, g0: i32, g1: i32, shifted: boolean, origin: boolean, autowrap: boolean }
+
+// A hyperlink of OSC 8. `id` is the id parameter, or "".
+pub struct Link { id: string, uri: string }
+
+// A request of OSC 52. `target` names the selections, and `data` is the
+// base64 text to set, or "?" to ask for the selection. The terminal does not
+// act on the request.
+pub struct Clip { target: string, data: string }
+
+// `cells`, `map` and `wraps` are the screen that shows. `wraps` tells, for
+// each row of `cells`, that the row continues on the next row. The names
+// with `other_` are the screen that does not show, and `alt` tells that the
+// alternate screen shows.
+//
+// `pending` tells that the cursor is on the last column and the next
+// character goes to the next row. `fg` and `bg` are words 1 and 2 of the
+// cells that the terminal writes, and `link` is word 3.
+//
+// `top` and `bottom` are the first and the last row of the scroll region.
+// `shifted` tells that G1 is the character set in use.
+//
+// `dirty` has a flag for each row that changed since `shown`, and
+// `all_dirty` tells that each row changed.
+//
+// `out` holds the bytes that the terminal sends back to the program.
+// `links[n - 1]` is the link with the number `n`, and `clusters[n]` is the
+// text of the cluster `n`. `last` is the last character that the terminal
+// printed, for REP. `bells` counts the BEL controls.
+pub struct Grid {
+  rows: i32,
+  cols: i32,
+  cells: i32[],
+  map: i32[],
+  wraps: boolean[],
+  other_cells: i32[],
+  other_map: i32[],
+  other_wraps: boolean[],
+  alt: boolean,
+  cx: i32,
+  cy: i32,
+  pending: boolean,
+  fg: i32,
+  bg: i32,
+  link: i32,
+  modes: i32,
+  top: i32,
+  bottom: i32,
+  g0: i32,
+  g1: i32,
+  shifted: boolean,
+  saved: Saved,
+  other_saved: Saved,
+  tabs: boolean[],
+  dirty: boolean[],
+  all_dirty: boolean,
+  history: scrollback.Scrollback,
+  out: u8[],
+  title: string,
+  links: Link[],
+  link_index: Map[string, i32],
+  clusters: string[],
+  cluster_index: Map[i64, i32],
+  clips: Clip[],
+  widths: width.Table,
+  last: i32,
+  bells: i32,
+  cursor_shape: i32,
+}
+
+function zeros(n: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n {
+    out = out.append(0);
+  }
+  return out;
+}
+
+function falses(n: i32): boolean[] {
+  let out: boolean[] = [];
+  for _ in 0..n {
+    out = out.append(false);
+  }
+  return out;
+}
+
+function identity(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n {
+    out = out.append(i);
+  }
+  return out;
+}
+
+// A tab stop at each eighth column from `from`. The columns before `from`
+// keep the stops of `old`.
+function tab_stops(old: [boolean], from: i32, cols: i32): boolean[] {
+  let out: boolean[] = [];
+  for x in 0..cols {
+    out = out.append(if (x < from) { old[x] } else { x % 8 == 0 });
+  }
+  return out;
+}
+
+function home(): Saved {
+  return Saved { cx: 0, cy: 0, pending: false, fg: 0, bg: 0, g0: ASCII, g1: ASCII, shifted: false, origin: false, autowrap: true };
+}
+
+function at_least(n: i32, low: i32): i32 {
+  return if (n < low) { low } else { n };
+}
+
+function at_most(n: i32, high: i32): i32 {
+  return if (n > high) { high } else { n };
+}
+
+// A screen of `rows` by `cols` cells, with a scrollback of `lines` lines.
+pub function new(rows: i32, cols: i32, lines: i32): Grid {
+  let r = at_least(rows, 1);
+  let c = at_least(cols, 1);
+  return Grid {
+    rows: r,
+    cols: c,
+    cells: zeros(r * c * cell.WORDS),
+    map: identity(r),
+    wraps: falses(r),
+    other_cells: zeros(r * c * cell.WORDS),
+    other_map: identity(r),
+    other_wraps: falses(r),
+    alt: false,
+    cx: 0,
+    cy: 0,
+    pending: false,
+    fg: 0,
+    bg: 0,
+    link: 0,
+    modes: AUTOWRAP | CURSOR_VISIBLE,
+    top: 0,
+    bottom: r - 1,
+    g0: ASCII,
+    g1: ASCII,
+    shifted: false,
+    saved: home(),
+    other_saved: home(),
+    tabs: tab_stops([], 0, c),
+    dirty: falses(r),
+    all_dirty: true,
+    history: scrollback.new(lines),
+    out: [],
+    title: "",
+    links: [],
+    link_index: Map { },
+    clusters: [],
+    cluster_index: Map { },
+    clips: [],
+    widths: width.table(),
+    last: 0,
+    bells: 0,
+    cursor_shape: 0,
+  };
+}
+
+// The cells: each function takes the array and gives it back.
+//
+// Writes `n` erased cells from the word `at`.
+function blanks(own cells: i32[], at: i32, n: i32, bg: i32): i32[] {
+  for k in 0..n {
+    let i = at + k * cell.WORDS;
+    cells = cells.with(i, 0).with(i + 1, 0).with(i + 2, bg).with(i + 3, 0);
+  }
+  return cells;
+}
+
+// Writes one cell for each byte of `bytes` from `from`.
+function run(own cells: i32[], at: i32, bytes: [u8], from: i32, n: i32, fg: i32, bg: i32, link: i32): i32[] {
+  for k in 0..n {
+    let i = at + k * cell.WORDS;
+    cells = cells.with(i, bytes[from + k] as i32).with(i + 1, fg).with(i + 2, bg).with(i + 3, link);
+  }
+  return cells;
+}
+
+// Writes the character `ch` at the word `at`: one cell, or the two halves
+// of a wide character.
+function glyphs(own cells: i32[], at: i32, ch: i32, w: i32, fg: i32, bg: i32, link: i32): i32[] {
+  if (w == 2) {
+    cells = cells.with(at, ch | cell.WIDE).with(at + 1, fg).with(at + 2, bg).with(at + 3, link);
+    return cells.with(at + 4, cell.WIDE_TAIL).with(at + 5, fg).with(at + 6, bg).with(at + 7, link);
+  }
+  return cells.with(at, ch).with(at + 1, fg).with(at + 2, bg).with(at + 3, link);
+}
+
+// Moves `n` words from `from` to `to`. The two ranges can have words in
+// common.
+function moved(own cells: i32[], from: i32, to: i32, n: i32): i32[] {
+  if (to < from) {
+    for k in 0..n {
+      cells = cells.with(to + k, cells[from + k]);
+    }
+    return cells;
+  }
+  let k = n - 1;
+  while (k >= 0) {
+    cells = cells.with(to + k, cells[from + k]);
+    k -= 1;
+  }
+  return cells;
+}
+
+// Erases the cell at `x` and the cell before it, when they are the two
+// halves of one wide character. The two cells keep their background.
+// `row` is the first word of the row.
+function parted(own cells: i32[], row: i32, cols: i32, x: i32): i32[] {
+  if (x <= 0 || x >= cols) {
+    return cells;
+  }
+  let i = row + x * cell.WORDS;
+  if ((cells[i] & cell.WIDE_TAIL) == 0) {
+    return cells;
+  }
+  let head = i - cell.WORDS;
+  cells = cells.with(i, 0).with(i + 1, 0).with(i + 3, 0);
+  return cells.with(head, 0).with(head + 1, 0).with(head + 3, 0);
+}
+
+// Makes the cells from `from` to `to` free to change: a wide character
+// with one half in the range and one half out of it goes away.
+function freed(own cells: i32[], row: i32, cols: i32, from: i32, to: i32): i32[] {
+  return parted(parted(cells, row, cols, from), row, cols, to);
+}
+
+// Moves the rows `from + 1` to `to` up by one, and puts the row `from` at
+// `to`.
+function rolled_up(own map: i32[], from: i32, to: i32): i32[] {
+  let first = map[from];
+  for y in from..to {
+    map = map.with(y, map[y + 1]);
+  }
+  return map.with(to, first);
+}
+
+function rolled_down(own map: i32[], from: i32, to: i32): i32[] {
+  let last = map[to];
+  let y = to;
+  while (y > from) {
+    map = map.with(y, map[y - 1]);
+    y -= 1;
+  }
+  return map.with(from, last);
+}
+
+function flagged(own dirty: boolean[], from: i32, to: i32, flag: boolean): boolean[] {
+  for y in from..=to {
+    dirty = dirty.with(y, flag);
+  }
+  return dirty;
+}
+
+function sent(own out: u8[], text: string): u8[] {
+  for b in text {
+    out = out.append(b);
+  }
+  return out;
+}
+
+function recolor(word: i32, color: i32): i32 {
+  return word & ~cell.COLOR | color;
+}
+
+// The number of cells of a row before the erased cells at its end.
+function width_of(cells: [i32], row: i32, cols: i32): i32 {
+  let n = cols;
+  while (n > 0) {
+    let i = row + (n - 1) * cell.WORDS;
+    if (cells[i] != 0 || cells[i + 2] != 0) {
+      return n;
+    }
+    n -= 1;
+  }
+  return 0;
+}
+
+// The first word of the row `y` of the screen.
+function (g: Grid) row(y: i32): i32 {
+  return g.map[y] * g.cols * cell.WORDS;
+}
+
+function (g: Grid) on(mode: i32): boolean {
+  return (g.modes & mode) != 0;
+}
+
+function (g: Grid) charset(): i32 {
+  return if (g.shifted) { g.g1 } else { g.g0 };
+}
+
+// Word `k` of the cell at row `y` and column `x`.
+pub function (g: Grid) word(y: i32, x: i32, k: i32): i32 {
+  return g.cells[g.row(y) + x * cell.WORDS + k];
+}
+
+function (g: Grid) glyph(ch: i32): string {
+  if ((ch & cell.CLUSTER) != 0) {
+    return g.clusters[ch & cell.CODE];
+  }
+  let cp = ch & cell.CODE;
+  return utf8.encode(if (cp == 0) { ' ' } else { cp as char });
+}
+
+// The text of `n` cells from the word `at`.
+function (g: Grid) text(cells: [i32], at: i32, n: i32): string {
+  let out = "";
+  for k in 0..n {
+    let ch = cells[at + k * cell.WORDS];
+    if ((ch & cell.WIDE_TAIL) == 0) {
+      out += g.glyph(ch);
+    }
+  }
+  return out;
+}
+
+// The text of the row `y`, with no erased cells at its end.
+pub function (g: Grid) row_text(y: i32): string {
+  let row = g.row(y);
+  return g.text(g.cells, row, width_of(g.cells, row, g.cols));
+}
+
+// The text of line `i` of the scrollback. Line 0 is the oldest.
+pub function (g: Grid) history_text(i: i32): string {
+  return g.text(g.history.cells, g.history.at(i), g.history.len(i));
+}
+
+// The link of the cell at row `y` and column `x`.
+pub function (g: Grid) link_at(y: i32, x: i32): Option[Link] {
+  let n = g.word(y, x, 3);
+  if (n == 0) {
+    return None;
+  }
+  return Some(g.links[n - 1]);
+}
+
+// The row `y` changed since `shown`.
+pub function (g: Grid) damaged(y: i32): boolean {
+  return g.all_dirty || g.dirty[y];
+}
+
+// The caller drew the screen.
+pub function (own g: Grid) shown(): Grid {
+  return Grid { ...g, dirty: flagged(g.dirty, 0, g.rows - 1, false), all_dirty: false };
+}
+
+// The caller sent `out` to the program.
+pub function (own g: Grid) flushed(): Grid {
+  return Grid { ...g, out: g.out.truncate(0) };
+}
+
+// The caller read `clips`.
+pub function (own g: Grid) answered(): Grid {
+  return Grid { ...g, clips: [] };
+}
+
+function (own g: Grid) touch(from: i32, to: i32): Grid {
+  if (from == 0 && to == g.rows - 1) {
+    return Grid { ...g, all_dirty: true };
+  }
+  return Grid { ...g, dirty: flagged(g.dirty, from, to, true) };
+}
+
+function (own g: Grid) reply(text: string): Grid {
+  return Grid { ...g, out: sent(g.out, text) };
+}
+
+// Erases the cells `from` to `to` of the row `y`, with `to` not in the
+// range. An erased cell has the background colour of the pen.
+function (own g: Grid) erase(y: i32, from: i32, to: i32): Grid {
+  if (from >= to) {
+    return g;
+  }
+  let row = g.row(y);
+  let cells = blanks(freed(g.cells, row, g.cols, from, to), row + from * cell.WORDS, to - from, g.bg & cell.COLOR);
+  if (to == g.cols) {
+    return Grid { ...g, cells: cells, wraps: g.wraps.with(g.map[y], false), dirty: g.dirty.with(y, true) };
+  }
+  return Grid { ...g, cells: cells, dirty: g.dirty.with(y, true) };
+}
+
+function (own g: Grid) erase_rows(from: i32, to: i32): Grid {
+  let cols = g.cols;
+  for y in from..=to {
+    g = g.erase(y, 0, cols);
+  }
+  return g;
+}
+
+// Gives the row `y` of the primary screen to the scrollback. `width` is
+// the result of `width_of` for the row.
+function (own g: Grid) keep(y: i32, width: i32): Grid {
+  let wrapped = g.wraps[g.map[y]];
+  let n = if (wrapped) { g.cols } else { width };
+  return Grid { ...g, history: g.history.push(g.cells, g.row(y), n, wrapped) };
+}
+
+// Moves the rows `from` to `to` up by `count`. The rows that come in at
+// `to` are erased. With `history`, a row that leaves the top of the primary
+// screen goes to the scrollback.
+function (own g: Grid) shift_up(from: i32, to: i32, count: i32, history: boolean): Grid {
+  let n = at_most(count, to - from + 1);
+  let bg = g.bg & cell.COLOR;
+  for _ in 0..n {
+    let row = g.row(from);
+    let stale = g.cols;
+    if (history && from == 0 && !g.alt) {
+      let width = width_of(g.cells, row, g.cols);
+      g = g.keep(0, width);
+      // The cells after `width` are erased cells already.
+      if (bg == 0) {
+        stale = width;
+      }
+    }
+    g = Grid { ...g, cells: blanks(g.cells, row, stale, bg), wraps: g.wraps.with(g.map[from], false), map: rolled_up(g.map, from, to) };
+  }
+  return g.touch(from, to);
+}
+
+function (own g: Grid) shift_down(from: i32, to: i32, count: i32): Grid {
+  let n = at_most(count, to - from + 1);
+  for _ in 0..n {
+    let row = g.row(to);
+    g = Grid { ...g, cells: blanks(g.cells, row, g.cols, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[to], false), map: rolled_down(g.map, from, to) };
+  }
+  return g.touch(from, to);
+}
+
+// IND: the cursor goes down one row. At the bottom margin the region
+// scrolls.
+function (own g: Grid) index(): Grid {
+  if (g.cy == g.bottom) {
+    let top = g.top;
+    let bottom = g.bottom;
+    return g.shift_up(top, bottom, 1, true);
+  }
+  if (g.cy < g.rows - 1) {
+    return Grid { ...g, cy: g.cy + 1 };
+  }
+  return g;
+}
+
+// RI: the cursor goes up one row. At the top margin the region scrolls.
+function (own g: Grid) reverse_index(): Grid {
+  if (g.cy == g.top) {
+    let top = g.top;
+    let bottom = g.bottom;
+    return g.shift_down(top, bottom, 1);
+  }
+  if (g.cy > 0) {
+    return Grid { ...g, cy: g.cy - 1 };
+  }
+  return g;
+}
+
+// Does the wrap that `pending` stands for.
+function (own g: Grid) wrap(): Grid {
+  g = Grid { ...g, wraps: g.wraps.with(g.map[g.cy], true), cx: 0, pending: false };
+  return g.index();
+}
+
+// Puts the cursor at the row `y` and the column `x` of the screen.
+function (own g: Grid) go(y: i32, x: i32): Grid {
+  return Grid { ...g, cy: at_most(at_least(y, 0), g.rows - 1), cx: at_most(at_least(x, 0), g.cols - 1), pending: false };
+}
+
+// CUP: the row and the column count from 1. With DECOM the row counts
+// from the top margin, and the cursor stays in the region.
+function (own g: Grid) locate(row: i32, column: i32): Grid {
+  if (g.on(ORIGIN)) {
+    let y = at_most(g.top + row - 1, g.bottom);
+    return g.go(y, column - 1);
+  }
+  return g.go(row - 1, column - 1);
+}
+
+// CUU: the cursor does not go above the top margin when it starts below
+// it.
+function (own g: Grid) up(n: i32): Grid {
+  let low = if (g.cy >= g.top) { g.top } else { 0 };
+  let y = at_least(g.cy - n, low);
+  let x = g.cx;
+  return g.go(y, x);
+}
+
+function (own g: Grid) down(n: i32): Grid {
+  let high = if (g.cy <= g.bottom) { g.bottom } else { g.rows - 1 };
+  let y = at_most(g.cy + n, high);
+  let x = g.cx;
+  return g.go(y, x);
+}
+
+// Writes the cell `ch` of the width `w` at the cursor.
+function (own g: Grid) place(ch: i32, w: i32): Grid {
+  if (w > g.cols) {
+    return g;
+  }
+  if (g.pending) {
+    g = g.wrap();
+  }
+  if (g.cx + w > g.cols) {
+    if (g.on(AUTOWRAP)) {
+      // The wide character does not fit in the last cell of the row.
+      let y = g.cy;
+      let x = g.cx;
+      let cols = g.cols;
+      g = g.erase(y, x, cols);
+      g = g.wrap();
+    } else {
+      g = Grid { ...g, cx: g.cols - w };
+    }
+  }
+  let x = g.cx;
+  let row = g.row(g.cy);
+  g = Grid { ...g, cells: glyphs(freed(g.cells, row, g.cols, x, x + w), row + x * cell.WORDS, ch, w, g.fg, g.bg, g.link), dirty: g.dirty.with(g.cy, true) };
+  if (x + w < g.cols) {
+    return Grid { ...g, cx: x + w };
+  }
+  return Grid { ...g, cx: g.cols - 1, pending: g.on(AUTOWRAP) };
+}
+
+// The column of the cell that a combining mark joins: the cell before the
+// cursor, or the left half of that wide character. -1 when the row has no
+// such cell.
+function (g: Grid) before(): i32 {
+  let x = if (g.pending) { g.cx } else { g.cx - 1 };
+  if (x > 0 && (g.word(g.cy, x, 0) & cell.WIDE_TAIL) != 0) {
+    return x - 1;
+  }
+  return x;
+}
+
+// `cp` continues the character of the cell before the cursor: it comes
+// after a zero width joiner, or it is the second regional indicator of a
+// flag.
+function (g: Grid) joins(cp: i32): boolean {
+  let x = g.before();
+  if (x < 0) {
+    return false;
+  }
+  let ch = g.word(g.cy, x, 0);
+  if ((ch & cell.CLUSTER) == 0) {
+    return width.is_regional(cp) && width.is_regional(ch & cell.CODE);
+  }
+  let text = g.clusters[ch & cell.CODE];
+  let n = text.len();
+  return n >= 3 && text[n - 3] == 0xe2u8 && text[n - 2] == 0x80u8 && text[n - 1] == 0x8du8;
+}
+
+// The key of `cluster_index` for the character of the cell word `ch` with
+// `cp` after it.
+function pair(ch: i32, cp: i32): i64 {
+  return (ch & (cell.CODE | cell.CLUSTER)) as i64 << 21 | cp as i64;
+}
+
+// Adds `cp` to the character of the cell before the cursor.
+function (own g: Grid) combine(cp: i32): Grid {
+  let x = g.before();
+  if (x < 0) {
+    return g;
+  }
+  let ch = g.word(g.cy, x, 0);
+  if ((ch & (cell.CODE | cell.CLUSTER)) == 0) {
+    return g;
+  }
+  let key = pair(ch, cp);
+  let n = match (g.cluster_index.get(key)) {
+    Some(known) => known,
+    None => g.clusters.len(),
+  };
+  if (n == g.clusters.len()) {
+    let text = g.glyph(ch) + utf8.encode(cp as char);
+    if (text.len() > MAX_CLUSTER || n >= MAX_CLUSTERS) {
+      return g;
+    }
+    g = Grid { ...g, clusters: g.clusters.append(text), cluster_index: g.cluster_index.insert(key, n) };
+  }
+  let at = g.row(g.cy) + x * cell.WORDS;
+  return Grid { ...g, cells: g.cells.with(at, cell.CLUSTER | n | ch & cell.WIDE), dirty: g.dirty.with(g.cy, true) };
+}
+
+// Prints one character.
+pub function (own g: Grid) print(code: i32): Grid {
+  let cp = if (code >= 0x5f && code <= 0x7e && g.charset() == GRAPHICS) { GRAPHIC[code - 0x5f] } else { code };
+  let w = g.widths.of(cp);
+  if (w == 0 || cp >= 0x300 && g.joins(cp)) {
+    return g.combine(cp);
+  }
+  g = g.place(cp, w);
+  return Grid { ...g, last: cp };
+}
+
+// Prints the bytes `from` to `to` of `bytes`, which are printable ASCII.
+function (own g: Grid) print_run(bytes: [u8], from: i32, to: i32): Grid {
+  if (g.charset() != ASCII) {
+    for k in from..to {
+      g = g.print(bytes[k] as i32);
+    }
+    return g;
+  }
+  let at = from;
+  while (at < to) {
+    if (g.pending) {
+      g = g.wrap();
+    }
+    let x = g.cx;
+    let n = at_most(to - at, g.cols - x);
+    let row = g.row(g.cy);
+    g = Grid { ...g, cells: run(freed(g.cells, row, g.cols, x, x + n), row + x * cell.WORDS, bytes, at, n, g.fg, g.bg, g.link), dirty: g.dirty.with(g.cy, true) };
+    at += n;
+    if (x + n < g.cols) {
+      g = Grid { ...g, cx: x + n };
+    } else if (g.on(AUTOWRAP)) {
+      g = Grid { ...g, cx: g.cols - 1, pending: true };
+    } else {
+      // With no autowrap, each later character replaces the last cell.
+      if (at < to) {
+        g = Grid { ...g, cells: g.cells.with(row + (g.cols - 1) * cell.WORDS, bytes[to - 1] as i32) };
+      }
+      g = Grid { ...g, cx: g.cols - 1 };
+      at = to;
+    }
+  }
+  return Grid { ...g, last: bytes[to - 1] as i32 };
+}
+
+// HT: the cursor goes to the next tab stop, or to the last column.
+function (own g: Grid) tab(count: i32): Grid {
+  let x = g.cx;
+  for _ in 0..count {
+    x += 1;
+    while (x < g.cols - 1 && !g.tabs[x]) {
+      x += 1;
+    }
+  }
+  return Grid { ...g, cx: at_most(x, g.cols - 1) };
+}
+
+function (own g: Grid) back_tab(count: i32): Grid {
+  let x = g.cx;
+  for _ in 0..count {
+    x -= 1;
+    while (x > 0 && !g.tabs[x]) {
+      x -= 1;
+    }
+  }
+  return Grid { ...g, cx: at_least(x, 0), pending: false };
+}
+
+// A C0 control.
+function (own g: Grid) execute(c: i32): Grid {
+  return match (c) {
+    0x07 => Grid { ...g, bells: g.bells + 1 },
+    0x08 => if (g.cx > 0) { Grid { ...g, cx: g.cx - 1, pending: false } } else { g },
+    0x09 => g.tab(1),
+    0x0a | 0x0b | 0x0c => {
+      let next = Grid { ...g, pending: false };
+      next.index()
+    },
+    0x0d => Grid { ...g, cx: 0, pending: false },
+    0x0e => Grid { ...g, shifted: true },
+    0x0f => Grid { ...g, shifted: false },
+    _ => g,
+  };
+}
+
+// DECSC.
+function (own g: Grid) save(): Grid {
+  return Grid { ...g, saved: Saved { cx: g.cx, cy: g.cy, pending: g.pending, fg: g.fg, bg: g.bg, g0: g.g0, g1: g.g1, shifted: g.shifted, origin: g.on(ORIGIN), autowrap: g.on(AUTOWRAP) } };
+}
+
+// DECRC.
+function (own g: Grid) restore(): Grid {
+  let s = g.saved;
+  let modes = g.modes & ~(ORIGIN | AUTOWRAP);
+  if (s.origin) {
+    modes |= ORIGIN;
+  }
+  if (s.autowrap) {
+    modes |= AUTOWRAP;
+  }
+  return Grid { ...g, cx: at_most(s.cx, g.cols - 1), cy: at_most(s.cy, g.rows - 1), pending: s.pending, fg: s.fg, bg: s.bg, g0: s.g0, g1: s.g1, shifted: s.shifted, modes: modes };
+}
+
+// Shows the alternate screen or the primary screen. The cursor stays at
+// its place.
+function (own g: Grid) screen(alt: boolean, clear: boolean): Grid {
+  if (g.alt != alt) {
+    g = Grid { ...g, cells: g.other_cells, map: g.other_map, wraps: g.other_wraps, saved: g.other_saved, other_cells: g.cells, other_map: g.map, other_wraps: g.wraps, other_saved: g.saved, alt: alt, pending: false, all_dirty: true };
+  }
+  if (alt && clear) {
+    let bg = g.bg;
+    let last = g.rows - 1;
+    g = Grid { ...g, bg: 0 };
+    g = g.erase_rows(0, last);
+    g = Grid { ...g, bg: bg };
+  }
+  return g;
+}
+
+// DECSTBM. A region of fewer than two rows is not correct.
+function (own g: Grid) region(first: i32, last: i32): Grid {
+  let top = at_least(first, 1) - 1;
+  let bottom = at_most(last, g.rows) - 1;
+  if (top >= bottom) {
+    return g;
+  }
+  g = Grid { ...g, top: top, bottom: bottom };
+  return g.locate(1, 1);
+}
+
+// RIS.
+function (own g: Grid) reset(): Grid {
+  let fresh = new(g.rows, g.cols, g.history.limit);
+  return Grid { ...fresh, out: g.out, clips: g.clips, bells: g.bells, title: g.title, widths: g.widths };
+}
+
+// DECSTR.
+function (own g: Grid) soft_reset(): Grid {
+  return Grid { ...g, modes: g.modes & ~ORIGIN | CURSOR_VISIBLE, top: 0, bottom: g.rows - 1, fg: 0, bg: 0, g0: ASCII, g1: ASCII, shifted: false, saved: home(), pending: false };
+}
+
+// DECALN: each cell shows an E.
+function (own g: Grid) align(): Grid {
+  for y in 0..g.rows {
+    let row = g.row(y);
+    let cells = g.cells;
+    for x in 0..g.cols {
+      let at = row + x * cell.WORDS;
+      cells = cells.with(at, 0x45).with(at + 1, 0).with(at + 2, 0).with(at + 3, 0);
+    }
+    g = Grid { ...g, cells: cells };
+  }
+  g = Grid { ...g, top: 0, bottom: g.rows - 1, all_dirty: true };
+  return g.go(0, 0);
+}
+
+// An escape sequence.
+function (own g: Grid) esc(head: i32): Grid {
+  let last = vt.final_of(head);
+  let inter = vt.intermediates_of(head);
+  if (inter == 0x28 || inter == 0x29) {
+    let set = if (last == b'0') { GRAPHICS } else { ASCII };
+    if (inter == 0x28) {
+      return Grid { ...g, g0: set };
+    }
+    return Grid { ...g, g1: set };
+  }
+  if (inter == 0x23) {
+    return if (last == b'8') { g.align() } else { g };
+  }
+  if (inter != 0) {
+    return g;
+  }
+  return match (last) {
+    b'7' => g.save(),
+    b'8' => g.restore(),
+    b'D' => {
+      let next = Grid { ...g, pending: false };
+      next.index()
+    },
+    b'E' => {
+      let next = Grid { ...g, cx: 0, pending: false };
+      next.index()
+    },
+    b'H' => Grid { ...g, tabs: g.tabs.with(g.cx, true) },
+    b'M' => {
+      let next = Grid { ...g, pending: false };
+      next.reverse_index()
+    },
+    b'c' => g.reset(),
+    b'=' => Grid { ...g, modes: g.modes | APP_KEYPAD },
+    b'>' => Grid { ...g, modes: g.modes & ~APP_KEYPAD },
+    _ => g,
+  };
+}
+
+// The colour of SGR 38 or 48 at `params[i]`, and the number of parameters
+// after `params[i]` that it used. `subs` is the number of sub-parameters of
+// `params[i]`, which the caller steps over. The colour is -1 when the
+// parameters are not correct.
+function extended(params: [i32], i: i32, subs: i32): (i32, i32) {
+  let n = params.len();
+  if (subs > 0) {
+    let kind = vt.number(params[i + 1], 0);
+    if (kind == 5 && subs >= 2) {
+      return (cell.palette(vt.number(params[i + 2], 0)), 0);
+    }
+    // `2:r:g:b`, or `2:space:r:g:b` with the id of a colour space.
+    if (kind == 2 && subs >= 4) {
+      let at = if (subs >= 5) { i + 3 } else { i + 2 };
+      return (cell.rgb(vt.number(params[at], 0), vt.number(params[at + 1], 0), vt.number(params[at + 2], 0)), 0);
+    }
+    return (-1, 0);
+  }
+  if (i + 1 >= n) {
+    return (-1, 0);
+  }
+  let kind = vt.number(params[i + 1], 0);
+  if (kind == 5 && i + 2 < n) {
+    return (cell.palette(vt.number(params[i + 2], 0)), 2);
+  }
+  if (kind == 2 && i + 4 < n) {
+    return (cell.rgb(vt.number(params[i + 2], 0), vt.number(params[i + 3], 0), vt.number(params[i + 4], 0)), 4);
+  }
+  return (-1, n - i - 1);
+}
+
+// SGR: the colours and the attributes of the pen.
+function (own g: Grid) sgr(params: [i32]): Grid {
+  let n = params.len();
+  if (n == 0) {
+    return Grid { ...g, fg: 0, bg: 0 };
+  }
+  let fg = g.fg;
+  let bg = g.bg;
+  let i = 0;
+  while (i < n) {
+    let subs = 0;
+    while (i + 1 + subs < n && vt.is_sub(params[i + 1 + subs])) {
+      subs += 1;
+    }
+    let v = vt.number(params[i], 0);
+    match (v) {
+      0 => {
+        fg = 0;
+        bg = 0;
+      },
+      1 => {
+        fg |= cell.BOLD;
+      },
+      2 => {
+        fg |= cell.FAINT;
+      },
+      3 => {
+        fg |= cell.ITALIC;
+      },
+      4 => {
+        // `4:0` is no underline. Each other style of underline is one line.
+        fg = if (subs > 0 && vt.number(params[i + 1], 1) == 0) { fg & ~cell.UNDERLINE } else { fg | cell.UNDERLINE };
+      },
+      7 => {
+        fg |= cell.INVERSE;
+      },
+      9 => {
+        bg |= cell.STRIKE;
+      },
+      21 => {
+        fg |= cell.UNDERLINE;
+      },
+      22 => {
+        fg &= ~(cell.BOLD | cell.FAINT);
+      },
+      23 => {
+        fg &= ~cell.ITALIC;
+      },
+      24 => {
+        fg &= ~cell.UNDERLINE;
+      },
+      27 => {
+        fg &= ~cell.INVERSE;
+      },
+      29 => {
+        bg &= ~cell.STRIKE;
+      },
+      30..=37 => {
+        fg = recolor(fg, cell.palette(v - 30));
+      },
+      39 => {
+        fg = recolor(fg, cell.DEFAULT);
+      },
+      40..=47 => {
+        bg = recolor(bg, cell.palette(v - 40));
+      },
+      49 => {
+        bg = recolor(bg, cell.DEFAULT);
+      },
+      90..=97 => {
+        fg = recolor(fg, cell.palette(v - 90 + 8));
+      },
+      100..=107 => {
+        bg = recolor(bg, cell.palette(v - 100 + 8));
+      },
+      38 | 48 | 58 => {
+        // 58 is the colour of the underline, which the cell does not keep.
+        let (color, used) = extended(params, i, subs);
+        if (color >= 0 && v == 38) {
+          fg = recolor(fg, color);
+        } else if (color >= 0 && v == 48) {
+          bg = recolor(bg, color);
+        }
+        i += used;
+      },
+      _ => {}
+    }
+    i += 1 + subs;
+  }
+  return Grid { ...g, fg: fg, bg: bg };
+}
+
+// DECSET and DECRST: the private mode `n`.
+function (own g: Grid) private_mode(n: i32, on: boolean): Grid {
+  let bit = match (n) {
+    1 => APP_CURSOR,
+    6 => ORIGIN,
+    7 => AUTOWRAP,
+    25 => CURSOR_VISIBLE,
+    1000 => MOUSE_BUTTONS,
+    1002 => MOUSE_DRAG,
+    1003 => MOUSE_MOTION,
+    1006 => MOUSE_SGR,
+    2004 => BRACKETED_PASTE,
+    _ => 0,
+  };
+  if (bit != 0) {
+    g = Grid { ...g, modes: if (on) { g.modes | bit } else { g.modes & ~bit } };
+  }
+  return match (n) {
+    6 => g.locate(1, 1),
+    7 => Grid { ...g, pending: false },
+    47 => g.screen(on, false),
+    1047 => g.screen(on, true),
+    1048 => if (on) { g.save() } else { g.restore() },
+    // The cursor that DECSC saved belongs to a screen, so the primary
+    // screen keeps its cursor while the alternate screen shows.
+    1049 => if (on) {
+      let next = g.save();
+      next.screen(true, true)
+    } else {
+      let next = g.screen(false, false);
+      next.restore()
+    },
+    _ => g,
+  };
+}
+
+// ED.
+function (own g: Grid) erase_display(kind: i32): Grid {
+  let y = g.cy;
+  let x = g.cx;
+  let cols = g.cols;
+  let last = g.rows - 1;
+  g = Grid { ...g, pending: false };
+  return match (kind) {
+    0 => {
+      let next = g.erase(y, x, cols);
+      next.erase_rows(y + 1, last)
+    },
+    1 => {
+      let next = g.erase(y, 0, x + 1);
+      next.erase_rows(0, y - 1)
+    },
+    2 => g.erase_rows(0, last),
+    3 => Grid { ...g, history: g.history.cleared() },
+    _ => g,
+  };
+}
+
+// EL.
+function (own g: Grid) erase_line(kind: i32): Grid {
+  let y = g.cy;
+  let x = g.cx;
+  let cols = g.cols;
+  g = Grid { ...g, pending: false };
+  return match (kind) {
+    0 => g.erase(y, x, cols),
+    1 => g.erase(y, 0, x + 1),
+    2 => g.erase(y, 0, cols),
+    _ => g,
+  };
+}
+
+// ECH.
+function (own g: Grid) erase_cells(count: i32): Grid {
+  let y = g.cy;
+  let x = g.cx;
+  let to = at_most(x + count, g.cols);
+  g = Grid { ...g, pending: false };
+  return g.erase(y, x, to);
+}
+
+// ICH: `count` erased cells go in at the cursor, and the cells from the
+// cursor move to the right.
+function (own g: Grid) insert_cells(count: i32): Grid {
+  let x = g.cx;
+  let n = at_most(count, g.cols - x);
+  let row = g.row(g.cy);
+  let kept = (g.cols - x - n) * cell.WORDS;
+  let at = row + x * cell.WORDS;
+  let cells = moved(freed(g.cells, row, g.cols, x, g.cols - n), at, at + n * cell.WORDS, kept);
+  return Grid { ...g, cells: blanks(cells, at, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.cy, true), pending: false };
+}
+
+// DCH: `count` cells go away at the cursor, and the cells after them move
+// to the left.
+function (own g: Grid) delete_cells(count: i32): Grid {
+  let x = g.cx;
+  let n = at_most(count, g.cols - x);
+  let row = g.row(g.cy);
+  let kept = (g.cols - x - n) * cell.WORDS;
+  let at = row + x * cell.WORDS;
+  let cells = moved(freed(g.cells, row, g.cols, x, x + n), at + n * cell.WORDS, at, kept);
+  return Grid { ...g, cells: blanks(cells, at + kept, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.cy, true), pending: false };
+}
+
+// IL and DL: only with the cursor in the scroll region.
+function (own g: Grid) insert_lines(count: i32): Grid {
+  if (g.cy < g.top || g.cy > g.bottom) {
+    return g;
+  }
+  let y = g.cy;
+  let bottom = g.bottom;
+  g = Grid { ...g, cx: 0, pending: false };
+  return g.shift_down(y, bottom, count);
+}
+
+function (own g: Grid) delete_lines(count: i32): Grid {
+  if (g.cy < g.top || g.cy > g.bottom) {
+    return g;
+  }
+  let y = g.cy;
+  let bottom = g.bottom;
+  g = Grid { ...g, cx: 0, pending: false };
+  return g.shift_up(y, bottom, count, false);
+}
+
+// DSR and the device attributes: the text goes to `out`.
+function (own g: Grid) report(kind: i32, private: boolean): Grid {
+  if (kind == 5 && !private) {
+    return g.reply("\x1b[0n");
+  }
+  if (kind == 6) {
+    let row = if (g.on(ORIGIN)) { g.cy - g.top + 1 } else { g.cy + 1 };
+    let mark = if (private) { "?" } else { "" };
+    let column = g.cx + 1;
+    return g.reply(f"\x1b[{mark}{row};{column}R");
+  }
+  return g;
+}
+
+// REP: prints the last character again.
+function (own g: Grid) repeat(count: i32): Grid {
+  if (g.last == 0) {
+    return g;
+  }
+  let cp = g.last;
+  let w = g.widths.of(cp);
+  for _ in 0..at_most(count, g.rows * g.cols) {
+    g = g.place(cp, w);
+  }
+  return g;
+}
+
+// A control sequence with a private marker.
+function (own g: Grid) csi_private(mark: u8, last: u8, params: [i32]): Grid {
+  if (mark == b'?' && (last == b'h' || last == b'l')) {
+    for p in params {
+      g = g.private_mode(vt.number(p, 0), last == b'h');
+    }
+    return g;
+  }
+  if (mark == b'?' && last == b'n') {
+    return g.report(vt.number(if (params.len() > 0) { params[0] } else { vt.OMITTED }, 0), true);
+  }
+  // DA2: a VT220, version 10.
+  if (mark == b'>' && last == b'c') {
+    return g.reply("\x1b[>1;10;0c");
+  }
+  return g;
+}
+
+// A control sequence.
+function (own g: Grid) csi(head: i32, params: [i32]): Grid {
+  let last = vt.final_of(head);
+  let mark = vt.marker_of(head);
+  let inter = vt.intermediates_of(head);
+  if (mark != 0u8) {
+    return if (inter == 0) { g.csi_private(mark, last, params) } else { g };
+  }
+  let first = if (params.len() > 0) { params[0] } else { vt.OMITTED };
+  let second = if (params.len() > 1) { params[1] } else { vt.OMITTED };
+  // The count of a motion or of an edit: 0 and no number are 1.
+  let n = at_least(vt.number(first, 1), 1);
+  if (inter == 0x20 && last == b'q') {
+    return Grid { ...g, cursor_shape: vt.number(first, 0) };
+  }
+  if (inter == 0x21 && last == b'p') {
+    return g.soft_reset();
+  }
+  if (inter != 0) {
+    return g;
+  }
+  let y = g.cy;
+  let x = g.cx;
+  let top = g.top;
+  let bottom = g.bottom;
+  return match (last) {
+    b'A' => g.up(n),
+    b'B' | b'e' => g.down(n),
+    b'C' | b'a' => g.go(y, x + n),
+    b'D' => g.go(y, x - n),
+    b'E' => {
+      let next = g.down(n);
+      Grid { ...next, cx: 0 }
+    },
+    b'F' => {
+      let next = g.up(n);
+      Grid { ...next, cx: 0 }
+    },
+    b'G' | b'`' => g.go(y, n - 1),
+    b'H' | b'f' => g.locate(n, at_least(vt.number(second, 1), 1)),
+    b'I' => g.tab(n),
+    b'J' => g.erase_display(vt.number(first, 0)),
+    b'K' => g.erase_line(vt.number(first, 0)),
+    b'L' => g.insert_lines(n),
+    b'M' => g.delete_lines(n),
+    b'P' => g.delete_cells(n),
+    b'S' => g.shift_up(top, bottom, n, true),
+    b'T' => if (params.len() <= 1) { g.shift_down(top, bottom, n) } else { g },
+    b'X' => g.erase_cells(n),
+    b'Z' => g.back_tab(n),
+    b'@' => g.insert_cells(n),
+    b'b' => g.repeat(n),
+    // DA1: a VT220 with ANSI colour.
+    b'c' => if (vt.number(first, 0) == 0) { g.reply("\x1b[?62;22c") } else { g },
+    b'd' => g.locate(n, x + 1),
+    b'g' => match (vt.number(first, 0)) {
+      0 => Grid { ...g, tabs: g.tabs.with(g.cx, false) },
+      3 => Grid { ...g, tabs: falses(g.cols) },
+      _ => g,
+    },
+    b'm' => g.sgr(params),
+    b'n' => g.report(vt.number(first, 0), false),
+    b'r' => {
+      let rows = g.rows;
+      g.region(vt.number(first, 1), if (vt.number(second, 0) == 0) { rows } else { vt.number(second, 0) })
+    },
+    b's' => g.save(),
+    b'u' => g.restore(),
+    _ => g,
+  };
+}
+
+// The cells of a screen after a change of its size.
+struct Page { cells: i32[], wraps: boolean[] }
+
+// Copies `n` cells of `src` from the word `from` to the row `y` of a screen
+// of `cols` columns. A wide character with no room for its right half goes
+// away.
+function copied(own cells: i32[], y: i32, cols: i32, src: [i32], from: i32, n: i32): i32[] {
+  let row = y * cols * cell.WORDS;
+  for k in 0..n * cell.WORDS {
+    cells = cells.with(row + k, src[from + k]);
+  }
+  let last = row + (n - 1) * cell.WORDS;
+  if (n > 0 && (cells[last] & cell.WIDE) != 0) {
+    return cells.with(last, 0).with(last + 1, 0).with(last + 3, 0);
+  }
+  return cells;
+}
+
+// The number of rows of a screen before the rows at its end that have no
+// character.
+function filled(cells: [i32], map: [i32], rows: i32, cols: i32): i32 {
+  let n = rows;
+  while (n > 0 && width_of(cells, map[n - 1] * cols * cell.WORDS, cols) == 0) {
+    n -= 1;
+  }
+  return n;
+}
+
+function shortened(own history: scrollback.Scrollback, count: i32): scrollback.Scrollback {
+  for _ in 0..count {
+    history = history.drop_newest();
+  }
+  return history;
+}
+
+function clamped(s: Saved, rows: i32, cols: i32): Saved {
+  return Saved { ...s, cx: at_most(s.cx, cols - 1), cy: at_most(s.cy, rows - 1), pending: false };
+}
+
+// A screen of `rows` by `cols` cells with the content of a screen of the
+// grid. The newest `back` lines of the scrollback come first, and then the
+// rows `first` to `used` of the screen, with `used` not in the range. A
+// cell with no place in the new size goes away.
+function (g: Grid) page(cells: [i32], map: [i32], wraps: [boolean], first: i32, used: i32, back: i32, rows: i32, cols: i32): Page {
+  let next = zeros(rows * cols * cell.WORDS);
+  let flags = falses(rows);
+  let same = cols == g.cols;
+  for k in 0..back {
+    let line = g.history.count - back + k;
+    next = copied(next, k, cols, g.history.cells, g.history.at(line), g.history.len(line));
+    flags = flags.with(k, same && g.history.wrapped(line));
+  }
+  let width = at_most(g.cols, cols);
+  for y in first..used {
+    let to = y - first + back;
+    next = copied(next, to, cols, cells, map[y] * g.cols * cell.WORDS, width);
+    flags = flags.with(to, same && wraps[map[y]]);
+  }
+  return Page { cells: next, wraps: flags };
+}
+
+// Gives the two screens the size `rows` by `cols`. The cells that have a
+// place in the new size keep their content, and the terminal does not wrap
+// the lines again.
+//
+// The rows of the primary screen that have no place above the cursor go to
+// the scrollback. The rows that have no place below the cursor go away. When
+// the primary screen was full and gets more rows, it takes the newest lines
+// back from the scrollback. A line that is longer than the screen stays
+// there, with the lines before it.
+pub function (own g: Grid) resize(rows: i32, cols: i32): Grid {
+  let r = at_least(rows, 1);
+  let c = at_least(cols, 1);
+  if (r == g.rows && c == g.cols) {
+    return g;
+  }
+  // While the alternate screen shows, the cursor of the primary screen is
+  // the cursor that DECSC saved.
+  let alt = g.alt;
+  let shown_cy = g.cy;
+  g = g.screen(false, false);
+  let main_cy = if (alt) { at_most(g.saved.cy, g.rows - 1) } else { shown_cy };
+  let side_cy = if (alt) { shown_cy } else { at_most(g.other_saved.cy, g.rows - 1) };
+  let used = at_least(filled(g.cells, g.map, g.rows, g.cols), main_cy + 1);
+  // The row of the cursor stays on the screen.
+  let first = at_most(at_least(used - r, 0), main_cy);
+  for y in 0..first {
+    let width = width_of(g.cells, g.row(y), g.cols);
+    g = g.keep(y, width);
+  }
+  let back = 0;
+  if (first == 0 && used == g.rows) {
+    let h = g.history;
+    while (back < r - g.rows && back < h.count && h.len(h.count - 1 - back) <= c) {
+      back += 1;
+    }
+  }
+  let main = g.page(g.cells, g.map, g.wraps, first, at_most(used, first + r), back, r, c);
+  // The alternate screen has no scrollback. It keeps the row of its cursor.
+  let side_first = at_least(side_cy + 1 - r, 0);
+  let side = g.page(g.other_cells, g.other_map, g.other_wraps, side_first, at_most(g.rows, side_first + r), 0, r, c);
+  g = Grid {
+    ...g,
+    rows: r,
+    cols: c,
+    cells: main.cells,
+    map: identity(r),
+    wraps: main.wraps,
+    other_cells: side.cells,
+    other_map: identity(r),
+    other_wraps: side.wraps,
+    cx: at_most(g.cx, c - 1),
+    cy: main_cy - first + back,
+    pending: false,
+    top: 0,
+    bottom: r - 1,
+    saved: clamped(g.saved, r, c),
+    other_saved: clamped(g.other_saved, r, c),
+    tabs: tab_stops(g.tabs, g.cols, c),
+    dirty: falses(r),
+    all_dirty: true,
+    history: shortened(g.history, back),
+  };
+  if (!alt) {
+    return g;
+  }
+  g = Grid { ...g, saved: Saved { ...g.saved, cy: g.cy } };
+  g = g.screen(true, false);
+  return Grid { ...g, cy: side_cy - side_first };
+}
+
+// OSC 8: the cells that the terminal writes from here have the link
+// `params;uri`. An empty URI ends the link.
+function (own g: Grid) hyperlink(text: string): Grid {
+  let Some((params, uri)) = text.split_once(";") else {
+    return g;
+  };
+  if (uri.len() == 0) {
+    return Grid { ...g, link: 0 };
+  }
+  if (uri.len() > MAX_URI) {
+    return g;
+  }
+  let id = "";
+  for part in params.split(":") {
+    if (part.starts_with("id=") && part.len() <= MAX_LINK_ID) {
+      id = part.slice_snap(3, part.len());
+    }
+  }
+  // Two links with the same id and the same URI are one link. A link with
+  // no id is a link of its own.
+  let key = id + ";" + uri;
+  if (id.len() > 0) {
+    if let Some(n) = g.link_index.get(key) {
+      return Grid { ...g, link: n };
+    }
+  }
+  let n = g.links.len() + 1;
+  if (n > MAX_LINKS) {
+    return Grid { ...g, link: 0 };
+  }
+  if (id.len() > 0) {
+    g = Grid { ...g, link_index: g.link_index.insert(key, n) };
+  }
+  return Grid { ...g, links: g.links.append(Link { id: id, uri: uri }), link: n };
+}
+
+// An operating system command: the number, `;`, and the text.
+function (own g: Grid) osc(data: [u8]): Grid {
+  let n = 0;
+  let i = 0;
+  while (i < data.len() && data[i] >= b'0' && data[i] <= b'9') {
+    n = at_most(n * 10 + (data[i] - b'0') as i32, vt.MOST);
+    i += 1;
+  }
+  if (i == 0 || i >= data.len() || data[i] != b';') {
+    return g;
+  }
+  let rest = data[i + 1:];
+  return match (n) {
+    0 | 2 => Grid { ...g, title: utf8.from_bytes_lossy(rest[:at_most(rest.len(), MAX_TITLE)]) },
+    8 => g.hyperlink(utf8.from_bytes_lossy(rest)),
+    52 => {
+      let Some((target, text)) = utf8.from_bytes_lossy(rest).split_once(";") else {
+        return g;
+      };
+      Grid { ...g, clips: g.clips.append(Clip { target: target, data: text }) }
+    },
+    _ => g,
+  };
+}
+
+// Does the `count` words of actions of `ops`. `text` and `bytes` are the
+// strings and the chunk that the actions name.
+pub function (own g: Grid) apply(ops: [i32], count: i32, text: [u8], bytes: [u8]): Grid {
+  let i = 0;
+  while (i < count) {
+    let op = ops[i];
+    if (op == vt.OP_PRINT_RUN) {
+      g = g.print_run(bytes, ops[i + 1], ops[i + 2]);
+      i += 3;
+    } else if (op == vt.OP_PRINT) {
+      g = g.print(ops[i + 1]);
+      i += 2;
+    } else if (op == vt.OP_EXEC) {
+      g = g.execute(ops[i + 1]);
+      i += 2;
+    } else if (op == vt.OP_CSI) {
+      let n = ops[i + 2];
+      g = g.csi(ops[i + 1], ops[i + 3:i + 3 + n]);
+      i += 3 + n;
+    } else if (op == vt.OP_ESC) {
+      g = g.esc(ops[i + 1]);
+      i += 2;
+    } else if (op == vt.OP_OSC) {
+      g = g.osc(text[ops[i + 1]:ops[i + 1] + ops[i + 2]]);
+      i += 3;
+    } else {
+      // A device control string. The terminal knows none.
+      i += 5 + ops[i + 2];
+    }
+  }
+  return g;
+}

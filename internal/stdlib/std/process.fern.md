@@ -6,6 +6,8 @@ This module runs a program as a child process, and collects all of its standard 
 
 `run` and `spawn` find the program in the directories of `PATH` when its name has no `/`. The child reads its standard input from a file, or from nothing. `run_with_reader` uses an already-open reader as the child’s standard input. The caller retains the reader and closes it. The parent reads the two pipes of the child with `poll`, so that a child that writes much to its standard error does not block. A program that does not start gives an `IoError`, and the parent knows it from a pipe that the `exec` closes.
 
+`std/pty` starts its child with the same search, the same pipe of the status and the same wait. Those functions are `pub(package)`.
+
 ## Contracts
 
 `run` gives the bytes of the standard output and of the standard error, and the exit status: the exit code, or 128 and the number of the signal that stopped the child. It reads the pipes to their end, so the output has no limit of size. `run_with_signal` also returns the terminating signal number, or zero for an ordinary exit. This distinguishes an explicit exit code such as 137 from termination by signal 9. The function needs fork and exec, so it works only on a target with processes.
@@ -51,7 +53,7 @@ pub struct Output { stdout: u8[], stderr: u8[], status: i32 }
 
 // Keep PATH order. An existing file may fail to execute, for example
 // when its interpreter is missing. The child then tries the next entry.
-function __proc_paths(name: string): Result[string[], IoError] {
+pub(package) function program_paths(name: string): Result[string[], IoError] {
   if (name == "") {
     return Err(NotFound(name));
   }
@@ -75,19 +77,21 @@ function __proc_paths(name: string): Result[string[], IoError] {
   return Ok(paths);
 }
 
-// The error of the number `errno` that the child sends when its exec fails.
-function __proc_error(errno: i32, path: string): IoError {
-  return match (errno) {
-    2 => NotFound(path),
-    13 => PermissionDenied(path),
-    _ => Other("exec", path, errno),
-  };
+// The error of the step `step` that the child sends with the error number `code`.
+function __proc_error(step: string, code: i32, path: string): IoError {
+  if (step == "exec" && code == errno.ENOENT) {
+    return NotFound(path);
+  }
+  if (step == "exec" && code == errno.EACCES) {
+    return PermissionDenied(path);
+  }
+  return Other(step, path, code);
 }
 ```
 
 ### The run
 
-The child moves the file to its standard input and the pipes to its standard output and its standard error, and then runs the program. The first argument of the program is `program` as the caller gives it, not the path that the search finds, and the program gets the environment of the caller. When `exec` fails, the child writes the error number to the pipe of the status, and it exits with 127. A successful `exec` closes that pipe, so the parent reads no byte from it.
+The child moves the file to its standard input and the pipes to its standard output and its standard error, and then runs the program. The first argument of the program is `program` as the caller gives it, not the path that the search finds, and the program gets the environment of the caller. When a step of the child fails, the child writes the error number and the name of the step to the pipe of the status. It then exits with 127. The steps of this module are all `exec`. A successful `exec` closes that pipe, so the parent reads no byte from it.
 
 ```fern
 <<the run>>=
@@ -100,14 +104,14 @@ pub function run(program: string, args: string[], input: string): Result[Output,
 }
 
 pub function run_with_signal(program: string, args: string[], input: string): Result[(Output, i32), IoError] {
-  let paths = __proc_paths(program)?;
+  let paths = program_paths(program)?;
   let source = open_reader(if (input == "") { "/dev/null" } else { input })?;
   defer source.close();
   return __proc_run(paths, program, args, source);
 }
 
 pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
-  let (output, _) = __proc_run(__proc_paths(program)?, program, args, source)?;
+  let (output, _) = __proc_run(program_paths(program)?, program, args, source)?;
   return Ok(output);
 }
 
@@ -152,13 +156,9 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   if (pid < 0) {
     return Err(Other("fork", program, -pid));
   }
-  let failed = __proc_read_all(status.r);
-  if (failed.len() >= 4) {
-    __proc_wait(pid);
-    return Err(__proc_error(failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24, program));
-  }
+  await_start(pid, status.r, program)?;
   let (stdout, stderr) = __proc_drain(out.r, err.r);
-  let (code, signal) = __proc_wait(pid);
+  let (code, signal) = wait_pid(pid);
   return Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal));
 }
 
@@ -170,9 +170,34 @@ function __proc_child(paths: string[], argv: string[], source: Reader, out: Writ
   if let Some(e) = err {
     let _ = e.dup_onto(2);
   }
-  let rc = __proc_exec(paths, argv);
-  let _ = status.write_bytes([(rc & 255) as u8, (rc >> 8 & 255) as u8, (rc >> 16 & 255) as u8, (rc >> 24 & 255) as u8]);
+  exec_or_fail(paths, argv, status);
+}
+
+// exec_or_fail runs the program in the child. When no path starts, the
+// child sends the error. It does not return.
+pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writer): void {
+  fail_child(status, "exec", __proc_exec(paths, argv));
+}
+
+// fail_child sends the step that failed and its error number to the
+// parent, and exits with 127. It does not return.
+pub(package) function fail_child(status: Writer, step: string, code: i32): void {
+  let _ = status.write_bytes([(code & 255) as u8, (code >> 8 & 255) as u8, (code >> 16 & 255) as u8, (code >> 24 & 255) as u8]);
+  let _ = status.write(step);
   exit(127);
+}
+
+// await_start reads the pipe of the status to its end. It reaps a child
+// that sent an error, and gives that error.
+pub(package) function await_start(pid: i32, status: Reader, program: string): Result[void, IoError] {
+  let failed = __proc_read_all(status);
+  if (failed.len() < 4) {
+    return Ok(());
+  }
+  wait_pid(pid);
+  let code = failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24;
+  // The child wrote the name of the step from a string of this program.
+  return Err(__proc_error(unsafe { string_from_bytes_range_unchecked(failed, 4, failed.len()) }, code, program));
 }
 
 // A successful exec never returns. Remember a permission error while
@@ -261,9 +286,9 @@ function __proc_chunk(r: Reader): u8[] {
   };
 }
 
-// Waits for the child, and gives its exit code, or 128 and the number of
-// the signal that stopped it.
-function __proc_wait(pid: i32): (i32, i32) {
+// wait_pid waits for the child `pid`. It gives the exit code, or 128 and
+// the number of the signal that stopped the child, and that number or zero.
+pub(package) function wait_pid(pid: i32): (i32, i32) {
   let w = proc_waitpid_status(pid);
   while (w == -4) {
     w = proc_waitpid_status(pid);
@@ -290,7 +315,7 @@ pub struct Child { pid: i32, stdin: Writer, stdout: Reader }
 // standard input and its standard output. The argument 0 of the child is
 // `program`.
 pub function spawn(program: string, args: string[]): Result[Child, IoError] {
-  let paths = __proc_paths(program)?;
+  let paths = program_paths(program)?;
   let (input, output, status) = __proc_pipes()?;
   let pid = proc_fork();
   if (pid == 0) {
@@ -305,13 +330,12 @@ pub function spawn(program: string, args: string[]): Result[Child, IoError] {
     let _ = status.r.close();
     return Err(Other("fork", program, -pid));
   }
-  let failed = __proc_read_all(status.r);
+  let started = await_start(pid, status.r, program);
   let _ = status.r.close();
-  if (failed.len() >= 4) {
+  if let Err(e) = started {
     let _ = input.w.close();
     let _ = output.r.close();
-    __proc_wait(pid);
-    return Err(__proc_error(failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24, program));
+    return Err(e);
   }
   return Ok(Child { pid: pid, stdin: input.w, stdout: output.r });
 }
@@ -321,13 +345,13 @@ pub function spawn(program: string, args: string[]): Result[Child, IoError] {
 pub function finish(own c: Child): (i32, i32) {
   let pid = c.pid;
   close(c);
-  return __proc_wait(pid);
+  return wait_pid(pid);
 }
 
 // wait waits for `c` with its pipes open, and gives the same values as
 // `finish`.
 pub function wait(c: Child): (i32, i32) {
-  return __proc_wait(c.pid);
+  return wait_pid(c.pid);
 }
 
 // close closes the pipes of a child that `wait` gave the status of.

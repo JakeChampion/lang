@@ -1,0 +1,81 @@
+// A NativeActivity app for the emulator check of std/android/clipboard. At
+// the first focus it puts a text on the clipboard and reads it back, does
+// the same with a secret, and then clears the clipboard. It writes the
+// result of each call to logcat. The back key ends the activity.
+import "std/android";
+import "std/android/clipboard";
+import "std/android/launch";
+import "std/log";
+import "std/option";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+struct App { ctx: usize, done: boolean }
+
+function app_main(ctx: usize): usize {
+  let last = android.run(ctx, App { ctx: ctx, done: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  return 0 as usize;
+}
+
+function draw(w: android.Window): void {
+  let f: android.Frame = w.lock();
+  if (f.width == 0) {
+    return;
+  }
+  f.fill(0, 0, f.width, f.height, android.rgb(40, 20, 80));
+  android.post(f);
+}
+
+function read(ctx: usize): void {
+  log.warn("clipboard: has " + clipboard.has_text(ctx).to_string());
+  match (clipboard.text(ctx)) {
+    Some(t) => {
+      log.warn("clipboard: text [" + t + "]");
+    },
+    None => {
+      log.warn("clipboard: text none");
+    }
+  }
+}
+
+function exercise(ctx: usize): void {
+  log.warn("clipboard: set " + clipboard.set_text(ctx, "fern", "copied by fern").to_string());
+  read(ctx);
+  log.warn("clipboard: secret " + clipboard.set_secret(ctx, "fern", "secret of fern").to_string());
+  read(ctx);
+  log.warn("clipboard: clear " + clipboard.clear(ctx).to_string());
+  read(ctx);
+  log.warn("clipboard: done");
+}
+
+function step(own s: App, e: android.Event): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      draw(w);
+    },
+    android.WindowResized(w) => {
+      draw(w);
+    },
+    android.WindowRedraw(w) => {
+      draw(w);
+    },
+    android.Focus(on) => {
+      if (on && !s.done) {
+        exercise(s.ctx);
+        return App { ...s, done: true };
+      }
+    },
+    android.Key(code, action) => {
+      if (code == 4 && action == 1) {
+        android.finish(s.ctx);
+      }
+    },
+    _ => {}
+  }
+  return s;
+}

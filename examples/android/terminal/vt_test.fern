@@ -1,0 +1,321 @@
+// Checks the parser on the host: the actions that it gives for text,
+// controls, sequences and strings. Some tests give input that is not
+// correct, and some give the input in parts.
+import "std/hex";
+import "std/i32";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "./vt";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for o in outcomes {
+    if let Fail(_) = o {
+      return o;
+    }
+  }
+  return test.pass();
+}
+
+// The marker, the parameters, the intermediate bytes and the final byte of
+// a sequence, as the program wrote them. A parameter with no number is
+// empty.
+function sequence(head: i32, params: [i32]): string {
+  let out = "";
+  let marker = vt.marker_of(head);
+  if (marker != 0u8) {
+    out += utf8.encode(marker as char);
+  }
+  for k in 0..params.len() {
+    if (k > 0) {
+      out += if (vt.is_sub(params[k])) { ":" } else { ";" };
+    }
+    if ((params[k] & vt.OMITTED) == 0) {
+      out += vt.number(params[k], 0).to_string();
+    }
+  }
+  let inter = vt.intermediates_of(head);
+  if ((inter & 0xff) != 0) {
+    out += utf8.encode((inter & 0xff) as char);
+  }
+  if (inter >> 8 != 0) {
+    out += utf8.encode((inter >> 8) as char);
+  }
+  return out + utf8.encode(vt.final_of(head) as char);
+}
+
+// The actions of the parser as text. Printable text is as it is, and each
+// other action is in angle brackets.
+function described(p: vt.Parser, bytes: [u8]): string {
+  let out = "";
+  let ops = p.ops;
+  let i = 0;
+  while (i < p.nops) {
+    let op = ops[i];
+    if (op == vt.OP_PRINT_RUN) {
+      out += utf8.from_bytes_lossy(bytes[ops[i + 1]:ops[i + 2]]);
+      i += 3;
+    } else if (op == vt.OP_PRINT) {
+      out += utf8.encode(ops[i + 1] as char);
+      i += 2;
+    } else if (op == vt.OP_EXEC) {
+      out += f"<{hex.encode([ops[i + 1] as u8])}>";
+      i += 2;
+    } else if (op == vt.OP_ESC) {
+      out += f"<esc {sequence(ops[i + 1], [])}>";
+      i += 2;
+    } else if (op == vt.OP_CSI) {
+      let n = ops[i + 2];
+      out += f"<csi {sequence(ops[i + 1], ops[i + 3:i + 3 + n])}>";
+      i += 3 + n;
+    } else if (op == vt.OP_OSC) {
+      out += f"<osc {utf8.from_bytes_lossy(p.text[ops[i + 1]:ops[i + 1] + ops[i + 2]])}>";
+      i += 3;
+    } else {
+      let n = ops[i + 2];
+      let at = i + 3 + n;
+      out += f"<dcs {sequence(ops[i + 1], ops[i + 3:at])} {utf8.from_bytes_lossy(p.text[ops[at]:ops[at] + ops[at + 1]])}>";
+      i = at + 2;
+    }
+  }
+  return out;
+}
+
+// The actions for `bytes`, which come in chunks of `size` bytes.
+function parsed(bytes: [u8], size: i32): string {
+  let p = vt.new();
+  let out = "";
+  let at = 0;
+  while (at < bytes.len()) {
+    let end = if (at + size < bytes.len()) { at + size } else { bytes.len() };
+    let chunk = bytes[at:end];
+    let from = 0;
+    while (from < chunk.len()) {
+      p = p.parse(chunk, from);
+      out += described(p, chunk);
+      from = p.next;
+    }
+    at = end;
+  }
+  p = p.finish();
+  return out + described(p, []);
+}
+
+// The parser gives `want` for `input`, as one chunk, and with each byte as
+// a chunk of its own.
+function gives_bytes(input: [u8], want: string): test.TestOutcome {
+  let whole = parsed(input, input.len() + 1);
+  if (whole != want) {
+    return test.fail(f"got {whole}, want {want}");
+  }
+  let single = parsed(input, 1);
+  if (single != want) {
+    return test.fail(f"byte by byte: got {single}, want {want}");
+  }
+  return test.pass();
+}
+
+function gives(input: string, want: string): test.TestOutcome {
+  return gives_bytes(input.as_bytes(), want);
+}
+
+function test_text_is_one_action(): test.TestOutcome {
+  let text = "The quick brown fox ~ jumps!";
+  let p = vt.new().parse(text.as_bytes(), 0);
+  return all_of([test.assert_eq(p.nops, 3), test.assert_eq(p.ops[0], vt.OP_PRINT_RUN), test.assert_eq(p.ops[1], 0), test.assert_eq(p.ops[2], text.len()), test.assert_eq(p.next, text.len())]);
+}
+
+function test_controls_execute(): test.TestOutcome {
+  return all_of([
+    gives("a\r\nb\tc\x07", "a<0d><0a>b<09>c<07>"),
+    // A control in a control sequence executes, and the sequence goes on.
+    gives("\x1b[1\n;2H", "<0a><csi 1;2H>"),
+    gives("\x1b\r7", "<0d><esc 7>"),
+    // DEL does nothing, in text and in a sequence.
+    gives("a\x7fb\x1b[3\x7f1m", "ab<csi 31m>"),
+  ]);
+}
+
+function test_escape_sequences(): test.TestOutcome {
+  return all_of([
+    gives("\x1b7\x1b8\x1bM\x1bc", "<esc 7><esc 8><esc M><esc c>"),
+    gives("\x1b(0\x1b)B\x1b#8", "<esc (0><esc )B><esc #8>"),
+    // An intermediate byte makes each later byte a final byte.
+    gives("\x1b([\x1b(]x", "<esc ([><esc (]>x"),
+    // More than two intermediate bytes give no action.
+    gives("\x1b !\"Fz", "z"),
+    gives("\x1b\\", "<esc \\>"),
+  ]);
+}
+
+function test_control_sequences(): test.TestOutcome {
+  return all_of([
+    gives("\x1b[m\x1b[0m\x1b[1;31m", "<csi m><csi 0m><csi 1;31m>"),
+    gives("\x1b[;H\x1b[5;H\x1b[;7H", "<csi ;H><csi 5;H><csi ;7H>"),
+    gives("\x1b[?25h\x1b[?1000;1006l\x1b[>c\x1b[=1c", "<csi ?25h><csi ?1000;1006l><csi >c><csi =1c>"),
+    gives("\x1b[2 q\x1b[!p\x1b[?1$p", "<csi 2 q><csi !p><csi ?1$p>"),
+    gives("\x1b[38:2::10:20:30m\x1b[4:3m\x1b[38:5:9;1m", "<csi 38:2::10:20:30m><csi 4:3m><csi 38:5:9;1m>"),
+  ]);
+}
+
+function test_sequences_that_are_not_correct(): test.TestOutcome {
+  let many = "\x1b[";
+  for k in 0..40 {
+    many += f"{k};";
+  }
+  let kept = "<csi ";
+  for k in 0..vt.MAX_PARAMS {
+    kept += (if (k > 0) { ";" } else { "" }) + k.to_string();
+  }
+  return all_of([
+    // The sequence keeps its first 32 parameters.
+    gives(many + "m", kept + "m>"),
+    // A number that is too large is the largest number.
+    gives("\x1b[99999999999999999999;70000;65535;65534H", "<csi 65535;65535;65535;65534H>"),
+    // A private marker after a parameter, or a parameter after an
+    // intermediate byte, gives no action.
+    gives("\x1b[1?hA\x1b[ 1qB\x1b[1;2?;3mC", "ABC"),
+    gives("\x1b[ !\"pD", "D"),
+    // CAN and SUB stop a sequence, and ESC starts a new one.
+    gives("\x1b[1;2\x18mA\x1b[3\x1aB\x1b(\x18C", "mABC"),
+    gives("\x1b[1;2\x1b[3mA\x1b\x1b7", "<csi 3m>A<esc 7>"),
+    // A byte from 0x80 in a sequence does nothing.
+    gives_bytes([0x1bu8, b'[', b'1', 0xc3u8, 0xa9u8, b'm'], "<csi 1m>"),
+  ]);
+}
+
+function test_operating_system_commands(): test.TestOutcome {
+  return all_of([
+    gives("\x1b]0;a title\x07x", "<osc 0;a title>x"),
+    gives("\x1b]2;with ST\x1b\\x", "<osc 2;with ST>x"),
+    gives("\x1b]8;id=a;http://example.com/\x1b\\link\x1b]8;;\x1b\\", "<osc 8;id=a;http://example.com/>link<osc 8;;>"),
+    gives("\x1b]0;café 中\x07", "<osc 0;café 中>"),
+    // A control in the string does nothing.
+    gives("\x1b]0;a\nb\rc\x07", "<osc 0;abc>"),
+    gives("\x1b]\x07\x1b]\x1b\\", "<osc ><osc >"),
+  ]);
+}
+
+function test_strings_with_no_end(): test.TestOutcome {
+  return all_of([
+    // CAN and SUB end the string with no action.
+    gives("\x1b]0;lost\x18a\x1b]0;lost\x1ab", "ab"),
+    // ESC before a byte that is not a backslash ends the string with no
+    // action, and starts the new sequence.
+    gives("\x1b]0;lost\x1b[1mA", "<csi 1m>A"),
+    gives("\x1b]0;lost\x1b7\x1b]0;kept\x07", "<esc 7><osc 0;kept>"),
+    gives("\x1b]0;lost\x1b\x1b]0;kept\x07", "<osc 0;kept>"),
+    gives("\x1b]0;lost\x1b\x18\\A", "\\A"),
+    // The input ends in the string.
+    gives("a\x1b]0;no end", "a"),
+  ]);
+}
+
+function test_device_control_strings(): test.TestOutcome {
+  return all_of([
+    gives("\x1bP1$qm\x1b\\x", "<dcs 1$q m>x"),
+    gives("\x1bP+q544e\x1b\\", "<dcs +q 544e>"),
+    gives("\x1bPq#0;2;0;0;0\x1b\\", "<dcs q #0;2;0;0;0>"),
+    // A control is a part of the data, and BEL does not end the string.
+    gives("\x1bPqa\nb\x07c\x1b\\", "<dcs q a\nb\x07c>"),
+    // A device control string that is not correct gives no action.
+    gives("\x1bP1 2q data \x1b\\A\x1bP1?q data\x1b\\B", "AB"),
+    gives("\x1bPq lost\x18A\x1bPq lost\x1b[1mB", "A<csi 1m>B"),
+    // The parser reads the strings of SOS, PM and APC, with no action.
+    gives("\x1bXsos\x1b\\A\x1b^pm\x07still\x1b\\B\x1b_apc\x1b\\C", "ABC"),
+  ]);
+}
+
+function test_utf8(): test.TestOutcome {
+  return all_of([
+    gives("café 中文 😀", "café 中文 😀"),
+    gives("\u{00A0}߿ࠀ￿𐀀􏿿", "\u{00A0}߿ࠀ￿𐀀􏿿"),
+    // A byte that continues no sequence.
+    gives_bytes([b'a', 0x80u8, b'b', 0xbfu8, b'c'], "a�b�c"),
+    // A sequence that stops early gives one replacement character.
+    gives_bytes([0xe4u8, 0xb8u8, b'a', 0xf0u8, 0x9fu8, 0x98u8, b'b', 0xc3u8], "�a�b�"),
+    gives_bytes([0xe4u8, 0xb8u8, 0x1bu8, b'7', 0xc3u8, b'\n'], "�<esc 7>�<0a>"),
+    // An overlong form, a surrogate, and a code point above U+10FFFF.
+    gives_bytes([0xc0u8, 0x80u8, 0xc1u8, 0xbfu8], "����"),
+    gives_bytes([0xe0u8, 0x80u8, 0x80u8], "���"),
+    gives_bytes([0xedu8, 0xa0u8, 0x80u8], "���"),
+    gives_bytes([0xf4u8, 0x90u8, 0x80u8, 0x80u8], "����"),
+    gives_bytes([0xf5u8, 0xffu8, 0xfeu8], "���"),
+  ]);
+}
+
+function test_c1_controls(): test.TestOutcome {
+  return all_of([
+    // The byte 0x9b is not CSI: it is not correct UTF-8.
+    gives_bytes([0x9bu8, b'1', b'm'], "�1m"),
+    gives_bytes([0x9du8, b'0', b';', b't', 0x9cu8], "�0;t�"),
+    // U+009B is not CSI, and it prints nothing.
+    gives("a\u{009B}1m\u{0085}b\u{009D}c", "a1mbc"),
+  ]);
+}
+
+function test_a_long_string_gives_no_action(): test.TestOutcome {
+  let block = "0123456789abcdef";
+  for _ in 0..12 {
+    block += block;
+  }
+  let p = vt.new();
+  let start = "\x1b]52;c;";
+  p = p.parse(start.as_bytes(), 0);
+  let total = 0;
+  while (total <= vt.MAX_STRING) {
+    p = p.parse(block.as_bytes(), 0);
+    total += block.len();
+  }
+  let end = "\x07ok\x1b]0;t\x07";
+  p = p.parse(end.as_bytes(), 0);
+  return all_of([test.assert_eq(described(p, end.as_bytes()), "ok<osc 0;t>"), test.assert_le(p.text.len(), 8)]);
+}
+
+function test_many_actions_in_one_chunk(): test.TestOutcome {
+  // The actions of this chunk do not fit in `ops`, so `parse` stops and
+  // continues.
+  let input = "";
+  let want = "";
+  for k in 0..3000 {
+    input += f"\x1b[{k % 100};{k % 7}H\x1b]0;{k}\x07x\n";
+    want += f"<csi {k % 100};{k % 7}H><osc 0;{k}>x<0a>";
+  }
+  let p = vt.new().parse(input.as_bytes(), 0);
+  return all_of([test.assert_lt(p.next, input.len()), test.assert_true(parsed(input.as_bytes(), input.len()) == want), test.assert_true(parsed(input.as_bytes(), 7) == want)]);
+}
+
+function test_a_chunk_can_end_at_each_byte(): test.TestOutcome {
+  let input = "ab\x1b[38:2::1:2:3;4mcafé\x1b]8;id=x;http://a/\x1b\\😀\x1bP1$qm\x1b\\\x1b(0q\x1b[?1049h\r\n\x1b]0;t\x07z";
+  let bytes = input.as_bytes();
+  let want = parsed(bytes, bytes.len());
+  for cut in 1..bytes.len() {
+    let p = vt.new();
+    p = p.parse(bytes[:cut], 0);
+    let got = described(p, bytes[:cut]);
+    p = p.parse(bytes[cut:], 0);
+    got += described(p, bytes[cut:]);
+    if (got != want) {
+      return test.fail(f"cut at {cut}: got {got}, want {want}");
+    }
+  }
+  return test.assert_eq(want, "ab<csi 38:2::1:2:3;4m>café<osc 8;id=x;http://a/>😀<dcs 1$q m><esc (0>q<csi ?1049h><0d><0a><osc 0;t>z");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal vt");
+  r = r.it("a run of text is one action", test_text_is_one_action);
+  r = r.it("the C0 controls execute", test_controls_execute);
+  r = r.it("escape sequences", test_escape_sequences);
+  r = r.it("control sequences", test_control_sequences);
+  r = r.it("control sequences that are not correct", test_sequences_that_are_not_correct);
+  r = r.it("operating system commands", test_operating_system_commands);
+  r = r.it("strings with no end", test_strings_with_no_end);
+  r = r.it("device control strings", test_device_control_strings);
+  r = r.it("UTF-8, and bytes that are not UTF-8", test_utf8);
+  r = r.it("C1 controls do nothing", test_c1_controls);
+  r = r.it("a string that is too long gives no action", test_a_long_string_gives_no_action);
+  r = r.it("a chunk with more actions than the parser holds", test_many_actions_in_one_chunk);
+  r = r.it("a chunk can end at each byte", test_a_chunk_can_end_at_each_byte);
+  return r.finish();
+}

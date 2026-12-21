@@ -29,6 +29,10 @@ the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
+[`terminal/`](terminal/README.md) has the parser of escape sequences and the
+screen of a terminal emulator. It is not an app yet, and its tests run on
+the host.
+
 Fern also compiles to a native, position-independent shared object that an
 Android app with Java code loads with `System.loadLibrary`. This directory
 shows the smallest JNI library.
