@@ -6,6 +6,12 @@ This module draws on the window of a NativeActivity app of `std/android` with th
 
 `open_context` makes an OpenGL ES 2 context, with a surface of one pixel that keeps it current. `attach` then puts the canvas on a window, and `detach` takes it off again. The context, the program and the textures stay through `detach`, so an app keeps its images while its window is away.
 
+One context can draw on more than one window. A live wallpaper has two windows when the home screen and the wallpaper picker show it together. `beside` gives a second canvas on the context of the first, and `attach` puts that canvas on the second window. Each canvas has its own surface and its own layer.
+
+The textures and the OpenGL ES objects of the app are those of the context, so each canvas draws them. `make_current` tells OpenGL ES which canvas the draws that follow go to. `detach` takes one canvas off its window, and the other canvases stay.
+
+A canvas draws an external texture only when it has the program that `external` compiles. The canvas that `external` gives has it, and so does each canvas that `beside` then makes from that canvas.
+
 `next_frame` and `frame_times` tell what became of a frame after `present`: when the GPU completed it, when the system took it to show, and when the display showed it. An app that animates finds from these times how long its frames take, and how late a frame shows. They use the `EGL_ANDROID_get_frame_timestamps` extension, which each Android version from 8 has. On a system with no such extension, `next_frame` gives -1.
 
 `open` makes a context and attaches it to a window in one call. `attach_offscreen` puts the canvas on an image in GPU memory, `open_offscreen` does both steps, and `read` copies the pixels of the canvas into a frame.
@@ -18,6 +24,8 @@ A frame of the app has these steps:
 2. `draw` puts a texture at a position, and `draw_part` puts a part of it on a rectangle. Each one has an alpha and a clip to a band of rows. `draw_part` also has a `Fade`, a ramp of the alpha between two rows. A part on a larger rectangle repeats its nearest texels, so a texture of one pixel fills a rectangle with one colour.
 3. `present` shows the frame. The display shows it at its next vsync. It gives `Lost` when the device lost the context, for example after a GPU reset. The textures are then gone: the app closes the canvas and opens a new one.
 
+An app with more than one canvas on a context calls `make_current` before step 1. `make_current` gives `ContextLost` when the device lost the context. The app then detaches each canvas of the context, closes one of them, and opens a new one.
+
 `external` makes a texture that a producer of frames fills, such as a `SurfaceTexture` of Android that a media player draws into. `draw_external` draws its current frame on a rectangle, through the transform matrix of the producer. `fit` gives the rectangle of a frame in a box with its shape kept. A video then shows with bars at its sides or above and below it. A GPU with no `GL_OES_EGL_image_external` gives a texture with the id 0, and `draw_external` then draws nothing.
 
 `begin_layer` sends the draws that follow to a layer of the size of the window, and `end_layer` sends them to the window again. `draw_layer` then draws the layer with one alpha. A group of images that overlap fades as one image in this way, with no image showing through the images over it.
@@ -28,7 +36,9 @@ Positions are in pixels, from the top left corner of the window. Each texture pi
 
 ## Contracts
 
-Call each function on the loop thread, between `open_context` and `close`. After OpenGL ES calls of the app, call `resume` before the next draw of the canvas. The calls of the app must not delete the objects of the canvas, and must leave no buffer bound to `GL_ARRAY_BUFFER`. Detach the canvas from its window before the `WindowDestroyed` event of the window returns. Free each texture with `free` before `close`. A texture comes from a frame of `draw.offscreen`, whose stride is its width.
+Call each function on the loop thread, between `open_context` and `close`. After OpenGL ES calls of the app, call `resume` before the next draw of the canvas. The calls of the app must not delete the objects of the canvas, and must leave no buffer bound to `GL_ARRAY_BUFFER`. Detach the canvas from its window before the `WindowDestroyed` event of the window returns. Free each texture with `free` before `close`.
+
+Call `close` on one canvas of a context only, after `detach` on each other canvas of that context. Between `make_current` on a canvas and `present` on it, draw on that canvas only. A texture comes from a frame of `draw.offscreen`, whose stride is its width.
 
 ## Module assembly
 
@@ -349,6 +359,8 @@ function uniform(program: i32, name: string): i32 {
 
 `Places` holds the locations of the uniforms. `quad` is 8 floats in C memory, the corners of the unit square in the order of a triangle strip. The layer is a texture of the size of the window with a framebuffer that draws into it.
 
+The display, the configuration, the context, `pbuffer`, the programs and `quad` belong to the context. Each canvas of the context holds the same values of them. The surface, the window, the size and the layer belong to one canvas. A canvas with no surface has no layer, so an app can drop it with no call. The viewport and the `u_screen` uniforms are state of the context. `make_current` sets them to the size of its canvas.
+
 ```fern
 <<canvas>>=
 struct Places { screen: i32, dst: i32, src: i32, alpha: i32, fade: i32, tex: i32 }
@@ -367,7 +379,13 @@ pub struct Canvas { display: usize, config: usize, context: usize, pbuffer: usiz
 
 // What `present` did: it showed the frame, the canvas has no window, or the
 // device lost the context.
+@derive(cmp.Eq)
 pub enum Shown { Showed, NoWindow, Lost }
+
+// What `make_current` did: the draws go to the surface of the canvas, the
+// canvas has no surface that takes them, or the device lost the context.
+@derive(cmp.Eq)
+pub enum Aimed { OnSurface, NoSurface, ContextLost }
 
 // An image on the GPU. Its id is 0 when it holds no image.
 pub struct Texture { id: i32, width: i32, height: i32 }
@@ -490,14 +508,37 @@ pub function (c: Canvas) attach_offscreen(width: i32, height: i32): Canvas {
   return off.bind(pbuffer_of(off.display, off.config, width, height), width, height);
 }
 
-// The canvas off its surface. Its textures stay.
+// The canvas off its surface, with its layer freed. Its textures stay, and
+// so does each other canvas of its context.
 pub function (c: Canvas) detach(): Canvas {
   if (!c.attached()) {
     return c;
   }
   let r = egl_current(c.display, c.pbuffer, c.pbuffer, c.context);
+  free_layer(c);
   let s = egl_destroy_surface(c.display, c.surface);
-  return Canvas { ...c, surface: c.pbuffer, window: 0 as usize };
+  return c.beside();
+}
+
+// A canvas with no surface on the context of `c`, to attach to one more
+// window. `c` stays on its surface.
+pub function (c: Canvas) beside(): Canvas {
+  return Canvas { ...c, surface: c.pbuffer, window: 0 as usize, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 };
+}
+
+// Sends the draws that follow to the surface of the canvas.
+pub function (c: Canvas) make_current(): Aimed {
+  if (egl_current(c.display, c.surface, c.surface, c.context) == 0) {
+    if (egl_error() == EGL_CONTEXT_LOST) {
+      return ContextLost;
+    }
+    return NoSurface;
+  }
+  if (!c.attached()) {
+    return NoSurface;
+  }
+  c.aim();
+  return OnSurface;
 }
 
 // The canvas is on a window or on an image.
@@ -604,8 +645,7 @@ function fail(d: usize, surface: usize, ctx: usize): Option[Canvas] {
   return None;
 }
 
-// The canvas with its program, its quad and its layer, once its context is
-// current.
+// The canvas with its programs and its quad, once its context is current.
 function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canvas] {
   let p = program(VERTEX_SHADER, FRAGMENT_SHADER, ["a_pos"]);
   let tp = program(TEXT_VERTEX_SHADER, TEXT_FRAGMENT_SHADER, ["a_pos", "a_uv"]);
@@ -630,8 +670,7 @@ function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canv
     gl_enable(GL_BLEND);
     gl_blend_func(1, GL_ONE_MINUS_SRC_ALPHA);
     gl_enable(GL_SCISSOR_TEST);
-    let c = Canvas { display: d, config: config, context: ctx, pbuffer: pbuffer, surface: pbuffer, window: 0 as usize, program: p, places: places, text: text, video: VideoPlaces { program: 0, screen: 0, dst: 0, matrix: 0, tex: 0 }, quad: quad, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0, left: 0, right: 1 << 30, frame_id: proc("eglGetNextFrameIdANDROID"), frame_times: proc("eglGetFrameTimestampsANDROID") };
-    return Some(c.sized(1, 1));
+    return Some(Canvas { display: d, config: config, context: ctx, pbuffer: pbuffer, surface: pbuffer, window: 0 as usize, program: p, places: places, text: text, video: VideoPlaces { program: 0, screen: 0, dst: 0, matrix: 0, tex: 0 }, quad: quad, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0, left: 0, right: 1 << 30, frame_id: proc("eglGetNextFrameIdANDROID"), frame_times: proc("eglGetFrameTimestampsANDROID") });
   }
 }
 
@@ -641,11 +680,6 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
     return c;
   }
   free_layer(c);
-  gl_viewport(0, 0, width, height);
-  gl_use_program(c.text.program);
-  gl_uniform2f(c.text.screen, width as f32, height as f32);
-  gl_use_program(c.program);
-  gl_uniform2f(c.places.screen, width as f32, height as f32);
   let tex = blank(width, height);
   let fb = 0;
   unsafe {
@@ -663,7 +697,19 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
     fb = 0;
   }
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
-  return Canvas { ...c, width: width, height: height, layer: tex, framebuffer: fb };
+  let on = Canvas { ...c, width: width, height: height, layer: tex, framebuffer: fb };
+  on.aim();
+  return on;
+}
+
+// Gives the context the viewport and the `u_screen` uniforms of the size of
+// the canvas.
+function (c: Canvas) aim(): void {
+  gl_viewport(0, 0, c.width, c.height);
+  gl_use_program(c.text.program);
+  gl_uniform2f(c.text.screen, c.width as f32, c.height as f32);
+  gl_use_program(c.program);
+  gl_uniform2f(c.places.screen, c.width as f32, c.height as f32);
 }
 
 function free_layer(c: Canvas): void {
@@ -798,7 +844,6 @@ pub function (c: Canvas) frame_times(frame: i64): FrameTimes {
 // the textures first.
 pub function close(c: Canvas): void {
   let off = c.detach();
-  free_layer(off);
   unsafe {
     __free(off.quad, 32);
   }

@@ -1,0 +1,119 @@
+// Puts two canvases of one context of std/android/gl on two windows. It is
+// a shared object: check() gives one digit for each check that passes.
+// internal/testing/e2e loads it with a mock of EGL, of OpenGL ES and of the
+// window functions, which has the mock_ functions that tell what the module
+// did. The address of a window of the mock is its width.
+import "std/android";
+import "std/android/gl";
+
+@import("libEGL.so", "mock_current")
+function mock_current(): usize;
+
+@import("libEGL.so", "mock_made")
+function mock_made(): i32;
+
+@import("libEGL.so", "mock_windows")
+function mock_windows(): i32;
+
+@import("libEGL.so", "mock_pbuffers")
+function mock_pbuffers(): i32;
+
+@import("libEGL.so", "mock_contexts")
+function mock_contexts(): i32;
+
+@import("libEGL.so", "mock_swaps")
+function mock_swaps(surface: usize): i32;
+
+@import("libEGL.so", "mock_lose")
+function mock_lose(): void;
+
+@import("libGLESv2.so", "mock_textures")
+function mock_textures(): i32;
+
+@import("libGLESv2.so", "mock_framebuffers")
+function mock_framebuffers(): i32;
+
+@import("libGLESv2.so", "mock_viewport")
+function mock_viewport(): i32;
+
+function window(width: i32): android.Window {
+  return android.Window { ptr: width as usize };
+}
+
+// One frame of `c` goes to its surface, with the viewport of its size.
+function frame(c: gl.Canvas): boolean {
+  if (c.make_current() != gl.OnSurface || mock_current() != c.surface || mock_viewport() != c.width) {
+    return false;
+  }
+  c.clear(0);
+  return c.present() == gl.Showed;
+}
+
+// The mock holds `windows` window surfaces, one pbuffer and one context,
+// and a layer for each window surface.
+function holds(windows: i32): boolean {
+  return mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == windows && mock_framebuffers() == windows;
+}
+
+// Each check is a digit of the result:
+// 1. Two canvases of one context are on two windows, each with the size of
+//    its window, its own surface and its own layer.
+// 2. Frames go to the two windows in turn. Each frame goes to the surface
+//    of its window, and no window gets a second surface.
+// 3. One window is destroyed. Its surface and its layer are gone, its
+//    canvas shows no frame, and the other window shows frames.
+// 4. The canvas of the destroyed window goes on a third window, and the two
+//    windows show frames.
+// 5. The device loses the context. Each canvas tells it, from
+//    `make_current` and from `present`.
+// 6. The app releases each surface and the context, and a new context
+//    shows frames on two windows. Nothing stays after the app closes it.
+pub function check(): i32 {
+  let Some(root) = gl.open_context() else {
+    return 0;
+  };
+  let a = root.attach(window(320));
+  let b = a.beside().attach(window(200));
+  let n = 0;
+  if (a.attached() && b.attached() && a.surface != b.surface && a.width == 320 && a.height == 160 && b.width == 200 && b.height == 100 && mock_made() == 2 && holds(2)) {
+    n += 1;
+  }
+  let drew = true;
+  for i in 0..3 {
+    drew = drew && frame(a) && frame(b);
+  }
+  if (drew && mock_made() == 2 && mock_swaps(a.surface) == 3 && mock_swaps(b.surface) == 3 && holds(2)) {
+    n += 10;
+  }
+  let off = b.detach();
+  if (!off.attached() && holds(1) && off.make_current() == gl.NoSurface && off.present() == gl.NoWindow && frame(a) && mock_swaps(a.surface) == 4) {
+    n += 100;
+  }
+  let c = off.attach(window(480));
+  if (c.attached() && c.width == 480 && mock_made() == 3 && holds(2) && frame(a) && frame(c) && frame(a)) {
+    n += 1000;
+  }
+  mock_lose();
+  if (a.make_current() == gl.ContextLost && c.make_current() == gl.ContextLost && a.present() == gl.Lost && c.present() == gl.Lost) {
+    n += 10000;
+  }
+  let gone = c.detach();
+  gl.close(a);
+  let none = mock_windows() == 0 && mock_pbuffers() == 0 && mock_contexts() == 0 && mock_textures() == 0 && mock_framebuffers() == 0;
+  let Some(root2) = gl.open_context() else {
+    return n;
+  };
+  let a2 = root2.attach(window(320));
+  let b2 = a2.beside().attach(window(200));
+  let again = holds(2) && frame(a2) && frame(b2) && frame(a2);
+  let rest = b2.detach();
+  gl.close(a2);
+  if (none && again && mock_windows() == 0 && mock_pbuffers() == 0 && mock_contexts() == 0 && mock_textures() == 0 && mock_framebuffers() == 0) {
+    n += 100000;
+  }
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}
