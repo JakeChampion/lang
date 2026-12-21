@@ -216,7 +216,7 @@ func TestApkWallpaperSettings(t *testing.T) {
 // with values that do not make a valid activity, and writes no APK.
 func TestApkActivityRefusals(t *testing.T) {
 	for _, tc := range []struct{ table, want string }{
-		{"name = \"dev.fern.two.More\"\ntheme = \"dark\"\n", "error[E088]: [[android.activity]] theme: unknown key (supported: name, label, exported, wallpaper_settings, actions, categories)"},
+		{"name = \"dev.fern.two.More\"\ntheme = \"dark\"\n", "error[E088]: [[android.activity]] theme: unknown key (supported: name, label, exported, wallpaper_settings, actions, categories, data)"},
 		{"name = \"dev.fern.two.More\"\nexported = 1\n", "[[android.activity]] exported: expected true or false"},
 		{"name = \"dev.fern.two.More\"\nname = \"dev.fern.two.Other\"\n", `duplicate key "name" in [[android.activity]]`},
 		{"label = \"More\"\n", `[[android.activity]] name takes the full name of a Java class, such as dev.fern.app.Settings (got "")`},

@@ -1,0 +1,28 @@
+# The settings of `fern -apk` for the check of the intents of an app. Build
+# it with
+#   fern -apk intents.apk tests/android/intents/app.fern
+[package]
+name = "intentstest"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.intentstest"
+label = "Fern Intents Test"
+
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = ["scheme:fernintents", "host:open"]
+
+[[android.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:text/plain"]
+
+[[android.activity]]
+name = "dev.fern.intentstest.Second"
+label = "Second"
+exported = true
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["scheme:fernintents", "host:second", "path_prefix:/a/"]

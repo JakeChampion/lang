@@ -100,15 +100,48 @@ actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]
 ```
 
-Each `[[android.activity]]` table gives the app one more activity after its first one. No `-apk-` flag gives an activity. The keys are `name` and `label` (strings), `exported` and `wallpaper_settings` (true or false), and `actions` and `categories` (arrays of strings). Any other key is a manifest error. A table that is not valid is an error, and `fern -apk` writes no APK.
+Each `[[android.activity]]` table gives the app one more activity after its first one. No `-apk-` flag gives an activity. The keys are `name` and `label` (strings), `exported` and `wallpaper_settings` (true or false), and `actions`, `categories` and `data` (arrays of strings). Any other key is a manifest error. A table that is not valid is an error, and `fern -apk` writes no APK.
 
 - `name` is the full name of the Java class of the activity, and each table must have it. When the app has a @jni class with that name, the class must extend `android.app.NativeActivity`. For each other name, `fern -apk` writes a class that extends `android.app.NativeActivity`, in a DEX file of its own before the files of `dex`.
 - `label` is the name that Android shows for the activity. The default is the label of the app.
 - `exported` lets other apps start the activity. The default is false.
-- `actions` and `categories` give the activity one intent filter. A table with `actions` must have `exported = true`, and a table with `categories` must have `actions`.
+- `actions`, `categories` and `data` give the activity one intent filter. A table with `actions` must have `exported = true`, and a table with `categories` or `data` must have `actions`. "Intent filters with data" below tells the items of `data`.
 - `wallpaper_settings` makes the activity the settings activity of the live wallpaper of the app: the XML resource of the wallpaper names it in `android:settingsActivity`. The app must have a @jni class that extends `android.service.wallpaper.WallpaperService`, and one table at most can have the key. The wallpaper picker is another app, so give the table `exported = true`.
 
 Each activity is a NativeActivity that loads the library of the app in the process of the app. It has the standard launch mode. The one loop of `std/android` serves all the activities: `internal/stdlib/std/android.fern.md` tells how the loop moves from one activity to the next.
+
+### Intent filters with data: `[[android.intent_filter]]`
+
+```toml
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = ["scheme:https", "host:example.com", "path_prefix:/books/"]
+
+[[android.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:text/plain", "mime:image/*"]
+```
+
+Each `[[android.intent_filter]]` table gives the first activity of the app one more intent filter, after its launcher filter. No `-apk-` flag gives an intent filter. The keys are `actions`, `categories` and `data` (arrays of strings), and each table must have `actions`. A table that is not valid is an error, and `fern -apk` writes no APK.
+
+Each item of `data` is `KIND:VALUE`, and it gives the filter one `data` element with one attribute. The same items are valid in the `data` key of an `[[android.activity]]` table.
+
+| Item | Attribute | The intent must have |
+|---|---|---|
+| `scheme:https` | `android:scheme` | a URI with that scheme |
+| `host:example.com` | `android:host` | a URI with that host |
+| `path:/a` | `android:path` | a URI with that path |
+| `path_prefix:/a/` | `android:pathPrefix` | a URI whose path starts with the value |
+| `path_pattern:/a/.*` | `android:pathPattern` | a URI whose path agrees with the pattern |
+| `mime:image/*` | `android:mimeType` | that MIME type |
+
+Android puts together all the `data` elements of one filter. An intent agrees when its scheme is one of the schemes and its host is one of the hosts. Its path must also agree with one of the paths. Use two tables when two sets of URIs must not mix. Android ignores a host in a filter with no scheme, and a path in a filter with no host, so `fern -apk` refuses each. A scheme has lower-case letters, because Android compares it as it is. No item gives a port.
+
+Android starts an activity for an implicit intent only when the filter has the category `android.intent.category.DEFAULT`. A link in a browser also needs `android.intent.category.BROWSABLE`.
+
+`std/android/intents` gives the intent to the loop of the app: its action, its data, its MIME type and its extras. The first activity has the launch mode `singleTask`, so an intent for an app that runs comes to the `onNewIntent` method of the activity. `internal/stdlib/std/android/intents.fern.md` tells how the app gets it.
 
 `widget` gives the app a widget of the home screen. Each string is an item of its row: `text:NAME:LABEL` is a text, and `button:NAME:LABEL` is a button. The app has one @jni class that extends `android.appwidget.AppWidgetProvider`, and `std/android/widget` gives the items their texts and the actions of their taps.
 

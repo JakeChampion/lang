@@ -14,6 +14,10 @@ name: Android
 # -apk writes, and its check requires that ART loads, constructs and binds
 # them. tests/android/activities is an app with two activities, and its
 # check requires that the one loop of the app serves both.
+# check requires that the one loop of the app serves both.
+# tests/android/intents is an app with intent filters that have data, and
+# its check requires that Android finds each activity from its filter and
+# that the loop reads each intent.
 # tests/android/dexer is a Java program that fern -dex compiles to a
 # DEX file, with no D8. ART runs it on the emulator through app_process, and
 # its output must be the output of the JVM. tests/android/audio checks
@@ -157,6 +161,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-native-hardened.apk -harden -apk-package dev.fern.nativeh -apk-label "Fern Native H" examples/android/native/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dextest.apk -apk-package dev.fern.dextest tests/android/dex/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-activitiestest.apk tests/android/activities/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-intentstest.apk tests/android/intents/app.fern
           ./bin/fern -o build/android-stopwatch/audio-tone-test tests/android/audio/tone_test.fern
           build/android-stopwatch/audio-tone-test
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
@@ -244,6 +249,7 @@ jobs:
             build/android-stopwatch/fern-native-hardened.apk
             build/android-stopwatch/fern-dextest.apk
             build/android-stopwatch/fern-activitiestest.apk
+            build/android-stopwatch/fern-intentstest.apk
             build/android-stopwatch/dexer.dex
             build/android-stopwatch/fern-audiotest.apk
             build/android-stopwatch/fern-audiodevice.apk
@@ -353,6 +359,7 @@ jobs:
             python3 examples/android/native/emulator_check.py build/android-stopwatch/fern-native-hardened.apk dev.fern.nativeh build/android-stopwatch/emulator/native-hardened mapped || echo "examples/android/native dev.fern.nativeh" >> build/android-stopwatch/emulator/failed
             python3 tests/android/dex/emulator_check.py build/android-stopwatch/fern-dextest.apk build/android-stopwatch/emulator/dex || echo "tests/android/dex" >> build/android-stopwatch/emulator/failed
             python3 tests/android/activities/emulator_check.py build/android-stopwatch/fern-activitiestest.apk build/android-stopwatch/emulator/activities || echo "tests/android/activities" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/intents/emulator_check.py build/android-stopwatch/fern-intentstest.apk build/android-stopwatch/emulator/intents || echo "tests/android/intents" >> build/android-stopwatch/emulator/failed
             python3 tests/android/dexer/emulator_check.py build/android-stopwatch/dexer.dex tests/android/dexer/expected.txt build/android-stopwatch/emulator/dexer || echo "tests/android/dexer" >> build/android-stopwatch/emulator/failed
             python3 tests/android/audio/emulator_check.py build/android-stopwatch/fern-audiotest.apk build/android-stopwatch/emulator/audio || echo "tests/android/audio" >> build/android-stopwatch/emulator/failed
             python3 tests/android/audio/device_run.py build/android-stopwatch/fern-audiodevice.apk build/android-stopwatch/emulator/audio-device --seconds 30 --allow-emulator || echo "tests/android/audio device run" >> build/android-stopwatch/emulator/failed
@@ -393,6 +400,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/speech/bindings.spec | diff -u internal/stdlib/std/android/speech/bindings.fern - || echo "bindings of std/android/speech" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/browse/bindings.spec | diff -u internal/stdlib/std/android/browse/bindings.fern - || echo "bindings of std/android/browse" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/tile/bindings.spec | diff -u internal/stdlib/std/android/tile/bindings.fern - || echo "bindings of std/android/tile" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/intents/bindings.spec | diff -u internal/stdlib/std/android/intents/bindings.fern - || echo "bindings of std/android/intents" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" build/media3/jars/*.jar internal/stdlib/std/android/exoplayer/bindings.spec | diff -u internal/stdlib/std/android/exoplayer/bindings.fern - || echo "bindings of std/android/exoplayer" >> build/android-stopwatch/emulator/failed
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter.apk build/android-stopwatch/emulator/counter || echo "examples/android/counter" >> build/android-stopwatch/emulator/failed
             adb uninstall dev.fern.counter || true
