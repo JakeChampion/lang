@@ -1,0 +1,18 @@
+pub enum A { Same, OnlyA, Key(i32) }
+
+pub enum B { Same, OnlyB }
+
+pub function a(x: A): i32 {
+  return match (x) {
+    Same => 1,
+    OnlyA => 2,
+    Key(k) => k,
+  };
+}
+
+pub function b(x: B): i32 {
+  return match (x) {
+    Same => 10,
+    OnlyB => 20,
+  };
+}

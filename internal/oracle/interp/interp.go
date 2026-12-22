@@ -7692,7 +7692,8 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 		}
 		return String(sb.String()), nil
 	case *ast.Ident:
-		if v, ok := env.get(x.Name); ok {
+		// A name with an enum is a variant, which no binding hides.
+		if v, ok := env.get(x.Name); ok && x.EnumName == "" {
 			if arr, isArray := v.(Array); isArray && i.lastUse[x] {
 				i.moveOut(x.Name, arr, env)
 			}

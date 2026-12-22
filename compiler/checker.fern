@@ -4416,8 +4416,14 @@ function (s: Scope) variant_hidden(v: StructSig): boolean {
   return false;
 }
 
+// A name with the prefix of a different module is a variant of that module
+// only. The name of this module, or a name with no prefix, is a variant of
+// each visible enum that declares it.
 function (s: Scope) variant_ambiguous(name: string): boolean {
   let bare = util.unqualified(name, s.fn_module);
+  if (names_other_module(name, bare)) {
+    return s.two_enums_declare(name);
+  }
   let n = 0;
   if (parser.builtin_enum_of(bare).len() > 0) {
     n = 1;
@@ -4434,6 +4440,48 @@ function (s: Scope) variant_ambiguous(name: string): boolean {
     e = s.unions.bnext[e];
   }
   return n >= 2;
+}
+
+// The variant `name` of the one visible enum that declares it, when a hidden
+// enum declares it also. None when a struct has the name.
+function (s: Scope) sole_visible_variant(name: string): Option[StructSig] {
+  let out: Option[StructSig] = None;
+  let hidden = false;
+  let i = s.structs.index.chain(name);
+  while (i >= 0) {
+    let sig = s.structs.structs[i];
+    if (sig.name == name && (sig.enum_owner.len() == 0 || out.is_some() && !s.variant_hidden(sig))) {
+      return None;
+    }
+    if (sig.name == name && s.variant_hidden(sig)) {
+      hidden = true;
+    } else if (sig.name == name) {
+      out = Some(sig);
+    }
+    i = s.structs.index.next[i];
+  }
+  return if (hidden) { out } else { None };
+}
+
+function names_other_module(name: string, bare: string): boolean {
+  return bare == name && util.index_of_sub(name, util.NAME_SEP) > 0;
+}
+
+// Two visible enums declare a variant with exactly this name.
+function (s: Scope) two_enums_declare(name: string): boolean {
+  let first: i32 = -1;
+  let e = s.unions.variant_chain_head(name);
+  while (e >= 0) {
+    let o = s.unions.vowner[e];
+    if (s.unions.vnames[e] == name && enum_visible_from(s.unions.unions[o], s.fn_module)) {
+      if (first >= 0 && o != first) {
+        return true;
+      }
+      first = o;
+    }
+    e = s.unions.variant_chain_next(e);
+  }
+  return false;
 }
 
 function (s: Scope) lookup_owned_struct(name: string, owner: string): Option[StructSig] {
@@ -25182,6 +25230,9 @@ function vref_expr(e: ast.Expr, s: Scope, ambig: string[]): util.Diag[] {
     match (n) {
       ast.ExprIdent(id) => {
         let bare = util.unqualified(id.name, s.fn_module);
+        if (bare == id.name) {
+          bare = shown_variant(s, id.name);
+        }
         if (util.has_str(ambig, bare) && !s.known(id.name) && !s.has_sig(id.name) && s.variant_ambiguous(id.name)) {
           return acc.append(dg_at("E036", "variant \"" + bare + "\" is declared in multiple enums — qualify the reference", id.line, id.col));
         }
@@ -51052,9 +51103,10 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   let Some(u) = s.lookup_union(du.name) else {
     return "";
   };
+  let own = !names_other_module(name, util.unqualified(name, s.fn_module));
   let bare = variant_bare_name(name);
   for v in u.variants {
-    if (v == name || variant_bare_name(v) == bare) {
+    if (v == name || own && variant_bare_name(v) == bare) {
       return v;
     }
   }
@@ -51213,20 +51265,14 @@ function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope
   return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: values, base: qualify_expr(sl.base, none, s, coll) });
 }
 
-// A bare variant literal that two enums declare builds the variant of the enum
-// its position expects.
+// A variant literal that two enums declare builds the variant of the enum its
+// position expects. When one of the enums is visible, it builds the variant
+// of that enum.
 function qualified_variant_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope): ast.ExprStructLit {
-  let typeinfo.TypeUnion(du) = want else {
-    return sl;
-  };
   if (sl.enum_owner.len() > 0 || sl.has_base) {
     return sl;
   }
-  let member = dest_variant(sl.type_name, want, s);
-  if (member.len() == 0) {
-    return sl;
-  }
-  let Some(sig) = s.lookup_owned_struct(member, du.name) else {
+  let Some(sig) = shared_literal_variant(sl.type_name, want, s) else {
     return sl;
   };
   let names = sl.field_names;
@@ -51237,7 +51283,20 @@ function qualified_variant_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Sc
       names = names.append(if (at >= 0) { sig.field_names[at] } else { name });
     }
   }
-  return ast.ExprStructLit { ...sl, type_name: member, enum_owner: du.name, field_names: names };
+  return ast.ExprStructLit { ...sl, type_name: sig.name, enum_owner: sig.enum_owner, field_names: names };
+}
+
+function shared_literal_variant(name: string, want: typeinfo.Type, s: Scope): Option[StructSig] {
+  if let typeinfo.TypeUnion(du) = want {
+    let member = dest_variant(name, want, s);
+    if (member.len() > 0) {
+      let Some(sig) = s.lookup_owned_struct(member, du.name) else {
+        return None;
+      };
+      return Some(StructSig { ...sig, name: member, enum_owner: du.name });
+    }
+  }
+  return s.sole_visible_variant(name);
 }
 
 // A parsed binding has a declaration ID within its source module. Generated

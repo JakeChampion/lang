@@ -101,18 +101,18 @@ type module struct {
 	allStructs       map[string]bool
 	allEnums         map[string]bool
 	allTraits        map[string]bool
-	publicVariants   map[string]string
+	publicVariants   map[string][]string
 	allVariants      map[string]string
 	allConsts        map[string]bool
 	allDecls         map[string]bool
 	reexports        map[string]string
 	reexportTypes    map[string]string
 	reexportOrigins  map[string]string
-	// The variants of each re-exported enum, by variant name.
-	reexportVariants map[string]reexportedVariant
+	// The mangled re-exported enums that declare each variant.
+	reexportVariants map[string][]string
 	pubUses          []pubUseEntry
 	packageScoped    map[string]bool
-	packageVariants  map[string]string
+	packageVariants  map[string][]string
 }
 
 // packageIdentity uses the manifest already read by the loader. The embedded
@@ -231,13 +231,13 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		allStructs:       map[string]bool{},
 		allEnums:         map[string]bool{},
 		allTraits:        map[string]bool{},
-		publicVariants:   map[string]string{},
-		packageVariants:  map[string]string{},
+		publicVariants:   map[string][]string{},
+		packageVariants:  map[string][]string{},
 		allVariants:      map[string]string{},
 		allConsts:        map[string]bool{},
 		allDecls:         map[string]bool{},
 		reexports:        map[string]string{},
-		reexportVariants: map[string]reexportedVariant{},
+		reexportVariants: map[string][]string{},
 		reexportTypes:    map[string]string{},
 		reexportOrigins:  map[string]string{},
 		packageScoped:    map[string]bool{},
@@ -279,20 +279,12 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		for _, v := range ed.Variants {
 			mod.allVariants[v.Name] = ed.Name
 			if ed.PackageScoped {
-				if _, dup := mod.packageVariants[v.Name]; dup {
-					mod.packageVariants[v.Name] = ""
-				} else {
-					mod.packageVariants[v.Name] = ed.Name
-				}
+				mod.packageVariants[v.Name] = append(mod.packageVariants[v.Name], ed.Name)
 			}
 			if !ed.Public {
 				continue
 			}
-			if _, dup := mod.publicVariants[v.Name]; dup {
-				mod.publicVariants[v.Name] = ""
-			} else {
-				mod.publicVariants[v.Name] = ed.Name
-			}
+			mod.publicVariants[v.Name] = append(mod.publicVariants[v.Name], ed.Name)
 		}
 		mod.allDecls[ed.Name] = true
 		if ed.PackageScoped {
@@ -747,6 +739,20 @@ func underlyingErr(err error) error {
 	return err
 }
 
+func reexportedTypes(loaded map[string]*module) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for path, mod := range loaded {
+		if len(mod.reexportTypes) == 0 {
+			continue
+		}
+		out[path] = map[string]bool{}
+		for _, mangled := range mod.reexportTypes {
+			out[path][mangled] = true
+		}
+	}
+	return out
+}
+
 func importClosures(loaded map[string]*module) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	for path, mod := range loaded {
@@ -811,6 +817,7 @@ func combine(loaded map[string]*module, entryPath string) (*ast.Program, error) 
 	if err := resolveReexports(loaded); err != nil {
 		return nil, err
 	}
+	combined.ModuleReexports = reexportedTypes(loaded)
 	var firstErr error
 	for _, p := range sortedPaths(loaded) {
 		errs := loaded[p].rewriteAll(loaded[p].manglePrefix)
@@ -947,13 +954,6 @@ func (m *module) exportedMangled(name string) (mangled string, isType bool, ok b
 	return "", false, false
 }
 
-// A variant of an enum that a module re-exports: the mangled enum, and the
-// path of the module that declares it.
-type reexportedVariant struct {
-	enum string
-	path string
-}
-
 type pendingReexport struct {
 	mod     *module
 	child   *module
@@ -1020,14 +1020,14 @@ func resolveReexports(loaded map[string]*module) error {
 				}
 				// A re-exported enum brings its variants: those the child
 				// declares, and those it re-exports in turn.
-				for v, en := range w.child.publicVariants {
-					if en == w.name {
-						w.mod.reexportVariants[v] = reexportedVariant{enum: mangled, path: w.child.path}
+				for v, ens := range w.child.publicVariants {
+					if slices.Contains(ens, w.name) && !slices.Contains(w.mod.reexportVariants[v], mangled) {
+						w.mod.reexportVariants[v] = append(w.mod.reexportVariants[v], mangled)
 					}
 				}
-				for v, rv := range w.child.reexportVariants {
-					if rv.enum == mangled {
-						w.mod.reexportVariants[v] = rv
+				for v, ens := range w.child.reexportVariants {
+					if slices.Contains(ens, mangled) && !slices.Contains(w.mod.reexportVariants[v], mangled) {
+						w.mod.reexportVariants[v] = append(w.mod.reexportVariants[v], mangled)
 					}
 				}
 			} else {
@@ -1664,9 +1664,9 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		if fa, ok := x.Callee.(*ast.FieldAccess); ok {
 			if id, ok := fa.Target.(*ast.Ident); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
 				if mod, prefix, ok := r.importedModule(id.Name); ok {
-					if en, handled := r.qualifiedVariant(mod, prefix, fa.Field, fa.P); handled {
-						if en != "" {
-							x.Callee = &ast.Ident{P: id.P, Name: fa.Field, EnumName: en}
+					if en, shared, handled := r.qualifiedVariant(mod, prefix, fa.Field, fa.P); handled {
+						if en != "" || shared != "" {
+							x.Callee = &ast.Ident{P: id.P, Name: fa.Field, EnumName: en, VariantModule: shared}
 						}
 						for i := range x.Args {
 							r.rewriteExpr(&x.Args[i])
@@ -1731,9 +1731,9 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 				return
 			}
 			if mod, prefix, ok := r.importedModule(id.Name); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
-				if en, handled := r.qualifiedVariant(mod, prefix, x.Field, x.P); handled {
-					if en != "" {
-						*slot = &ast.Ident{P: id.P, Name: x.Field, EnumName: en}
+				if en, shared, handled := r.qualifiedVariant(mod, prefix, x.Field, x.P); handled {
+					if en != "" || shared != "" {
+						*slot = &ast.Ident{P: id.P, Name: x.Field, EnumName: en, VariantModule: shared}
 					}
 					return
 				}
@@ -1830,8 +1830,8 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 			}
 		})
 	case *ast.StructLit:
-		if variant, enum, ok := r.qualifiedVariantLit(x.TypeName, x.P); ok {
-			x.TypeName, x.EnumName = variant, enum
+		if variant, enum, module, ok := r.qualifiedVariantLit(x.TypeName, x.P); ok {
+			x.TypeName, x.EnumName, x.VariantModule = variant, enum, module
 		} else {
 			x.TypeName = r.rewriteStructNameAt(x.TypeName, x.P)
 		}
@@ -1876,19 +1876,11 @@ func (r *rewriter) rewriteVariantPattern(armModule, armName, structName *string,
 		}
 		*armModule = mod.path
 		structNamed := braces && mod.publicStructs[*armName]
-		if rv, ok := mod.reexportVariants[*armName]; ok && !structNamed {
-			*armModule = rv.path
+		if len(mod.reexportVariants[*armName])+len(mod.publicVariants[*armName]) > 0 && !structNamed {
 			return
 		}
-		if _, isVariant := mod.publicVariants[*armName]; isVariant && !structNamed {
-			return
-		}
-		if en, scoped := mod.packageVariants[*armName]; scoped && !structNamed {
-			if en == "" {
-				r.refuse(pos, "%s.%s is a variant of more than one package enum; name the enum in the pattern", mod.name, *armName)
-			} else {
-				r.packageScopedOK(mod, en, pos)
-			}
+		if ens := mod.packageVariants[*armName]; len(ens) > 0 && !structNamed {
+			r.packageScopedOK(mod, ens[0], pos)
 			return
 		}
 		if en, private := mod.allVariants[*armName]; private && !structNamed {
@@ -1942,59 +1934,61 @@ func (r *rewriter) rewritePatElem(el *ast.TuplePatElem, pos ast.Position) {
 // an enum that the module declares, and `mod.Variant { … }`, a literal of a
 // variant that an imported module exports. A struct that the imported module
 // exports wins `mod.Variant { … }`. No struct wins `Enum.Variant { … }`.
-func (r *rewriter) qualifiedVariantLit(name string, pos ast.Position) (string, string, bool) {
+func (r *rewriter) qualifiedVariantLit(name string, pos ast.Position) (string, string, string, bool) {
 	dot := indexByte(name, '.')
 	if dot < 0 {
-		return "", "", false
+		return "", "", "", false
 	}
 	modName, variant := name[:dot], name[dot+1:]
 	if r.ownEnums[modName] && !r.localVars[modName] {
-		return variant, r.selfPrefix + modName, true
+		return variant, r.selfPrefix + modName, "", true
 	}
 	if last := strings.LastIndexByte(name, '.'); last > dot {
 		// `module.Enum.Variant { … }` names the enum as a type of the module.
 		if _, _, ok := r.importedModule(modName); !ok {
-			return "", "", false
+			return "", "", "", false
 		}
-		return name[last+1:], r.rewriteStructNameAt(name[:last], pos), true
+		return name[last+1:], r.rewriteStructNameAt(name[:last], pos), "", true
 	}
 	mod, prefix, ok := r.importedModule(modName)
 	if !ok || mod.publicStructs[variant] {
-		return "", "", false
+		return "", "", "", false
 	}
-	enum, ok := r.qualifiedVariant(mod, prefix, variant, pos)
-	return variant, enum, ok
+	enum, shared, ok := r.qualifiedVariant(mod, prefix, variant, pos)
+	return variant, enum, shared, ok
 }
 
-func (r *rewriter) qualifiedVariant(mod *module, prefix, name string, pos ast.Position) (string, bool) {
+// qualifiedVariant resolves `mod.name` as a variant. It gives the enum when
+// mod gives this module one enum that declares the variant. When mod gives
+// two such enums, it gives the path of mod, and the checker takes the enum
+// that the position expects.
+func (r *rewriter) qualifiedVariant(mod *module, prefix, name string, pos ast.Position) (enum, shared string, handled bool) {
 	if mod.publicPlainFuncs[name] || mod.publicConsts[name] {
-		return "", false
+		return "", "", false
 	}
-	if rv, ok := mod.reexportVariants[name]; ok {
-		return rv.enum, true
+	reexported, public, scoped := mod.reexportVariants[name], mod.publicVariants[name], mod.packageVariants[name]
+	reachable := len(reexported) + len(public)
+	if r.packageRoot == mod.packageRoot {
+		reachable += len(scoped)
 	}
-	if en, ok := mod.publicVariants[name]; ok {
-		if en == "" {
-			r.refuse(pos, "%s.%s is a variant of more than one exported enum in module %q; match on a value of the enum you mean", mod.name, name, mod.name)
-			return "", true
+	switch {
+	case reachable > 1:
+		return "", mod.path, true
+	case len(reexported) == 1:
+		return reexported[0], "", true
+	case len(public) == 1:
+		return prefix + public[0], "", true
+	case len(scoped) > 0:
+		if ok, _ := r.packageScopedOK(mod, scoped[0], pos); !ok {
+			return "", "", true
 		}
-		return prefix + en, true
-	}
-	if en, scoped := mod.packageVariants[name]; scoped {
-		if en == "" {
-			r.refuse(pos, "%s.%s is a variant of more than one package enum; name the enum in the constructor", mod.name, name)
-			return "", true
-		}
-		if ok, _ := r.packageScopedOK(mod, en, pos); !ok {
-			return "", true
-		}
-		return prefix + en, true
+		return prefix + scoped[0], "", true
 	}
 	if en, ok := mod.allVariants[name]; ok && !mod.allDecls[name] {
 		r.refuse(pos, "%s.%s is a variant of enum %s, which is not exported (declare it as `pub enum %s …` to make it accessible from other modules)", mod.name, name, en, en)
-		return "", true
+		return "", "", true
 	}
-	return "", false
+	return "", "", false
 }
 
 func (r *rewriter) rewriteDestructureStructNames(d *ast.Destructure) {

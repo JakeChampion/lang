@@ -1,0 +1,6 @@
+import "./lib";
+
+function main(): i32 {
+  let a = lib.Key(1);
+  return 0;
+}
