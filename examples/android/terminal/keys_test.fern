@@ -1,0 +1,201 @@
+// Checks on the host the bytes that the terminal sends for the key
+// events of Android and for a change of the text field of the keyboard.
+import "std/hex";
+import "std/test";
+import "std/utf8";
+import "./grid";
+import "./keys";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for o in outcomes {
+    if let Fail(_) = o {
+      return o;
+    }
+  }
+  return test.pass();
+}
+
+// The bytes as text: `^[` is ESC, and `<hh>` is a byte that is not a
+// printable ASCII character.
+function shown(bytes: [u8]): string {
+  let out = "";
+  for b in bytes {
+    if (b == 0x1bu8) {
+      out += "^[";
+    } else if (b >= 0x20u8 && b < 0x7fu8) {
+      out += utf8.encode(b as char);
+    } else {
+      out += f"<{hex.encode([b])}>";
+    }
+  }
+  return out;
+}
+
+// The bytes of a key that types no character, with no mode.
+function key(code: i32, meta: i32): string {
+  return shown(keys.down(code, meta, 0, 0));
+}
+
+function test_the_keys_with_a_name(): test.TestOutcome {
+  let codes = [19, 20, 21, 22, 61, 66, 67, 92, 93, 111, 112, 122, 123, 124, 131, 135, 142];
+  let got: string[] = [];
+  for c in codes {
+    got = got.append(key(c, 0));
+  }
+  return test.assert_eq_array(got, [
+    "^[[A",
+    "^[[B",
+    "^[[D",
+    "^[[C",
+    "<09>",
+    "<0d>",
+    "<7f>",
+    "^[[5~",
+    "^[[6~",
+    "^[",
+    "^[[3~",
+    "^[[H",
+    "^[[F",
+    "^[[2~",
+    "^[OP",
+    "^[[15~",
+    "^[[24~",
+  ]);
+}
+
+// The Enter key and the Tab key type a character on Android. The terminal
+// sends the bytes of the key, not that character.
+function test_a_key_with_a_name_and_a_character(): test.TestOutcome {
+  return test.assert_eq_array([shown(keys.down(66, 0, 0x0a, 0)), shown(keys.down(61, keys.META_SHIFT, 0x09, 0))], ["<0d>", "^[[Z"]);
+}
+
+function test_the_modifiers(): test.TestOutcome {
+  let all = keys.META_SHIFT | keys.META_ALT | keys.META_CTRL;
+  return test.assert_eq_array([key(19, keys.META_SHIFT), key(19, keys.META_ALT), key(19, keys.META_CTRL), key(19, all), key(19, 0x100000 | keys.META_NUM_LOCK)], [
+    "^[[1;2A",
+    "^[[1;3A",
+    "^[[1;5A",
+    "^[[1;8A",
+    "^[[A",
+  ]);
+}
+
+function test_the_modes_of_the_screen(): test.TestOutcome {
+  return test.assert_eq_array([shown(keys.down(19, 0, 0, grid.APP_CURSOR)), shown(keys.down(151, keys.META_NUM_LOCK, 0, grid.APP_KEYPAD))], ["^[OA", "^[Ow"]);
+}
+
+// A key that types a character sends that character. Ctrl makes a control
+// character of it, and Alt sends ESC before it.
+function test_a_typed_character(): test.TestOutcome {
+  return test.assert_eq_array(
+    [
+      shown(keys.down(29, 0, 0x61, 0)),
+      shown(keys.down(29, keys.META_SHIFT, 0x41, 0)),
+      shown(keys.down(31, keys.META_CTRL, 0x63, 0)),
+      shown(keys.down(31, keys.META_ALT, 0x63, 0)),
+      shown(keys.down(31, keys.META_ALT | keys.META_CTRL, 0x63, 0)),
+      shown(keys.down(33, 0, 0xe9, 0)),
+      shown(keys.down(62, keys.META_CTRL, 0x20, 0)),
+    ],
+    ["a", "A", "<03>", "^[c", "^[<03>", "<c3><a9>", "<00>"],
+  );
+}
+
+// A key such as Shift, and a key that the terminal does not know, give no
+// byte.
+function test_a_key_with_no_byte(): test.TestOutcome {
+  return test.assert_eq_array([key(59, keys.META_SHIFT), key(113, keys.META_CTRL), key(keys.BACK, 0), key(143, 0), key(162, 0)], ["", "", "", "", ""]);
+}
+
+function keypad_row(meta: i32, modes: i32): string[] {
+  let got: string[] = [];
+  for code in 144..162 {
+    got = got.append(shown(keys.down(code, meta, 0, modes)));
+  }
+  return got;
+}
+
+function test_the_numeric_keypad(): test.TestOutcome {
+  return all_of([
+    test.assert_eq_array(keypad_row(keys.META_NUM_LOCK, 0), ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "/", "*", "-", "+", ".", ",", "<0d>", "="]),
+    test.assert_eq_array(keypad_row(0, 0), [
+      "^[[2~",
+      "^[[F",
+      "^[[B",
+      "^[[6~",
+      "^[[D",
+      "",
+      "^[[C",
+      "^[[H",
+      "^[[A",
+      "^[[5~",
+      "/",
+      "*",
+      "-",
+      "+",
+      "^[[3~",
+      ",",
+      "<0d>",
+      "=",
+    ]),
+    test.assert_eq_array(keypad_row(keys.META_NUM_LOCK, grid.APP_KEYPAD), [
+      "^[Op",
+      "^[Oq",
+      "^[Or",
+      "^[Os",
+      "^[Ot",
+      "^[Ou",
+      "^[Ov",
+      "^[Ow",
+      "^[Ox",
+      "^[Oy",
+      "^[Oo",
+      "^[Oj",
+      "^[Om",
+      "^[Ok",
+      "^[On",
+      "^[Ol",
+      "^[OM",
+      "^[OX",
+    ]),
+  ]);
+}
+
+function edit(before: string, after: string): string {
+  return shown(keys.edit(before, after, 0));
+}
+
+// The keyboard of the system changes the text of a field. The terminal
+// sends the difference.
+function test_a_change_of_the_text_field(): test.TestOutcome {
+  return test.assert_eq_array(
+    [
+      edit("", "l"),
+      edit("l", "ls"),
+      edit("ls", "l"),
+      edit("ls", ""),
+      edit("ls", "ls"),
+      edit("teh", "the"),
+      edit("caf", "café"),
+      edit("café", "caf"),
+      edit("日本", "日本語"),
+      edit("日本語", "日"),
+      edit("ls", "ls\n"),
+      edit("a", "b\nc"),
+    ],
+    ["l", "s", "<7f>", "<7f><7f>", "", "<7f><7f>he", "<c3><a9>", "<7f>", "<e8><aa><9e>", "<7f><7f>", "<0d>", "<7f>b<0d>c"],
+  );
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal keys");
+  r = r.it("the keys with a name", test_the_keys_with_a_name);
+  r = r.it("a key with a name and a character", test_a_key_with_a_name_and_a_character);
+  r = r.it("the modifiers", test_the_modifiers);
+  r = r.it("the modes of the screen", test_the_modes_of_the_screen);
+  r = r.it("a typed character", test_a_typed_character);
+  r = r.it("a key with no byte", test_a_key_with_no_byte);
+  r = r.it("the numeric keypad", test_the_numeric_keypad);
+  r = r.it("a change of the text field", test_a_change_of_the_text_field);
+  return r.finish();
+}

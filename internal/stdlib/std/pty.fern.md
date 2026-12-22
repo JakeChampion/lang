@@ -16,6 +16,8 @@ The search for the program, the report of a child that does not start, and the w
 
 `start` and `spawn` find the program in the directories of `PATH` when its name has no `/`. The argument 0 of the child is `program`, and the child gets the environment of the caller. A program that does not start gives an `IoError`: `NotFound` or `PermissionDenied` for the program, or `Other` with the step that failed (`fork`, `session` or `exec`) and its error number. `spawn` searches for the program before it opens the pseudo-terminal.
 
+`spawn_in` gives the child more environment and a directory. Each entry of its `env` is `NAME=value`, and it replaces the entry of the caller with the same name. The child starts in the directory `dir`, or in the directory of the caller when `dir` is empty. A directory that the child cannot enter gives `Other` with the step `chdir`. The search for the program uses the `PATH` of the caller.
+
 `start` takes the three descriptors of the `Pty`. It closes the slave in the caller, and it closes the master when the program does not start.
 
 `read` gives the next bytes of the output, and no bytes at its end. The end comes when each process that holds the slave closed it. Linux reports the end as an input/output error and Darwin reports it as an empty read, and `read` gives no bytes for each of them. `poll` on `output.fd` tells when `read` does not block.
@@ -23,6 +25,8 @@ The search for the program, the report of a child that does not start, and the w
 `resize` sets the window size, and the terminal sends `SIGWINCH` to the foreground process group of the child. `size` reads the window size.
 
 `wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`. `finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`. A program can close its terminal a moment before it exits. Thus, after the end of the output, use `wait` and then `close` to get the exit status of the program.
+
+`try_wait` does not wait. It gives no status while the child runs, so an event loop calls it again later. After it gives a status, call `close` and not `wait` or `finish`.
 
 The module needs fork, exec and a terminal, so it works only on a target with processes: Linux, Android and Darwin.
 
@@ -90,14 +94,28 @@ pub function spawn(program: string, args: string[], rows: i32, cols: i32): Resul
     __pty_close(p);
     return Err(e);
   }
-  return __pty_start(p, paths, program, args);
+  return __pty_start(p, paths, program, args, environ(), "");
+}
+
+// spawn_in is `spawn` for a child with more environment that starts in
+// the directory `dir`. Each entry of `env` is NAME=value, and it replaces
+// the entry of the caller with the same name. An empty `dir` is the
+// directory of the caller.
+pub function spawn_in(program: string, args: string[], env: string[], dir: string, rows: i32, cols: i32): Result[Child, IoError] {
+  let paths = process.program_paths(program)?;
+  let p = open()?;
+  if let Err(e) = p.r.set_window_size(rows, cols) {
+    __pty_close(p);
+    return Err(e);
+  }
+  return __pty_start(p, paths, program, args, process.environment_with(env), dir);
 }
 
 // start starts `program` with the arguments `args` on the slave of `p`.
 pub function start(own p: Pty, program: string, args: string[]): Result[Child, IoError] {
   match (process.program_paths(program)) {
     Ok(paths) => {
-      return __pty_start(p, paths, program, args);
+      return __pty_start(p, paths, program, args, environ(), "");
     },
     Err(e) => {
       __pty_close(p);
@@ -106,8 +124,8 @@ pub function start(own p: Pty, program: string, args: string[]): Result[Child, I
   }
 }
 
-function __pty_start(own p: Pty, paths: string[], program: string, args: string[]): Result[Child, IoError] {
-  let forked = __pty_fork(p.slave, paths, program, [program].concat(args));
+function __pty_start(own p: Pty, paths: string[], program: string, args: string[], envp: string[], dir: string): Result[Child, IoError] {
+  let forked = __pty_fork(p.slave, paths, program, [program].concat(args), envp, dir);
   let _ = p.slave.close();
   match (forked) {
     Ok(pid) => {
@@ -122,11 +140,11 @@ function __pty_start(own p: Pty, paths: string[], program: string, args: string[
 }
 
 // The process identifier of a child that runs the program on `slave`.
-function __pty_fork(slave: Reader, paths: string[], program: string, argv: string[]): Result[i32, IoError] {
+function __pty_fork(slave: Reader, paths: string[], program: string, argv: string[], envp: string[], dir: string): Result[i32, IoError] {
   let status = __pty_status_pipe()?;
   let pid = proc_fork();
   if (pid == 0) {
-    __pty_child(slave, paths, argv, status.w);
+    __pty_child(slave, paths, argv, envp, dir, status.w);
   }
   let _ = status.w.close();
   let started: Result[void, IoError] = if (pid < 0) { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
@@ -149,7 +167,7 @@ function __pty_status_pipe(): Result[Pipe, IoError] {
 
 // The child: it takes the slave as its terminal, and runs the program. It
 // does not return.
-function __pty_child(slave: Reader, paths: string[], argv: string[], status: Writer): void {
+function __pty_child(slave: Reader, paths: string[], argv: string[], envp: string[], dir: string, status: Writer): void {
   let _ = slave.dup_onto(0);
   let _ = slave.dup_onto(1);
   let _ = slave.dup_onto(2);
@@ -157,7 +175,7 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], status: Wri
   if (rc < 0) {
     process.fail_child(status, "session", -rc);
   }
-  process.exec_or_fail(paths, argv, status);
+  process.exec_in_or_fail(paths, argv, envp, dir, status);
 }
 ```
 
@@ -198,6 +216,14 @@ pub function size(c: Child): Result[WinSize, IoError] {
 // the signal that stopped it, or zero.
 pub function wait(c: Child): (i32, i32) {
   return process.wait_pid(c.pid);
+}
+
+// try_wait gives the exit status of `c` when it stopped, and None while it
+// runs. The status is the exit code, or 128 and the number of the signal
+// that stopped the child. After a status, `close` the terminal: `wait` and
+// `finish` have no child to wait for.
+pub function try_wait(c: Child): Option[i32] {
+  return process.try_wait_pid(c.pid);
 }
 
 // finish closes the terminal of `c`, waits for it, and gives the same

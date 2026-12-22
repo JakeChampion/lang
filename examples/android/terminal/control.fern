@@ -1,0 +1,459 @@
+// The behaviour of the terminal app on its events. Each input and output
+// of the device goes through a Device: app.fern gives the device of the
+// phone, and control_test.fern gives a device with a frame in memory.
+import "std/android";
+import "std/android/draw";
+import "./input";
+import "./keys";
+import "./paint";
+import "./session";
+import "./view";
+
+// The input and output of the app. `size` and `lock` take the pointer of a
+// window. `open` starts the program of the session on a terminal of rows
+// by columns. `watch` asks the loop for a `Ready` event with `IDENT` when
+// the descriptor has bytes. `key_character` gives the character that the
+// key of the `Key` event types with the META_ bits that it gets.
+// `show_keyboard` shows the keyboard of the system for a field with the
+// text, and `set_field` gives that field a new text.
+pub struct Device {
+  size: (usize) => (i32, i32),
+  lock: (usize) => draw.Frame,
+  post: (draw.Frame) => void,
+  open: (i32, i32) => Result[session.Session, IoError],
+  watch: (i32) => void,
+  unwatch: (i32) => void,
+  request_frame: () => void,
+  key_meta: () => i32,
+  key_character: (i32) => i32,
+  show_keyboard: (string) => void,
+  set_field: (string) => void,
+  to_background: () => void,
+  finish: () => void,
+}
+
+// The identifier of the `Ready` events of the session.
+pub const IDENT: i32 = android.IDENT_APP;
+
+// The text of the field of the keyboard between two changes. The keyboard
+// can then delete a character when the person typed none.
+pub const FIELD: string = " ";
+
+// The time between two checks of a program that closed its terminal and
+// still runs, in milliseconds.
+const REAP_MS: i32 = 50;
+
+// A finger on the screen. `back` is the scrollback offset when it went
+// down. `moved` tells that it moved the text.
+struct Finger { down: boolean, y: f32, back: i32, moved: boolean }
+
+pub struct App {
+  dev: Device,
+  painter: paint.Painter,
+  theme: view.Theme,
+  // The pointer of the window, or 0, and the parts of its edges that the
+  // bars and the keyboard cover.
+  window: usize,
+  left: i32,
+  top: i32,
+  right: i32,
+  bottom: i32,
+  // The picture of the terminal, of the size of the window. `fresh` tells
+  // that it does not have the rows of the last view.
+  picture: Option[draw.Frame],
+  fresh: boolean,
+  session: Option[session.Session],
+  view: view.View,
+  // The number of lines of the scrollback above the screen.
+  back: i32,
+  // The loop has a request for a frame.
+  asked: boolean,
+  field: string,
+  finger: Finger,
+  // The screen has the message of the end of the program.
+  told: boolean,
+}
+
+pub function new(own dev: Device, own painter: paint.Painter): App {
+  return App {
+    dev: dev,
+    painter: painter,
+    theme: view.theme(),
+    window: 0 as usize,
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    picture: None,
+    fresh: true,
+    session: None,
+    view: view.new(),
+    back: 0,
+    asked: false,
+    field: FIELD,
+    finger: Finger { down: false, y: 0.0f32, back: 0, moved: false },
+    told: false,
+  };
+}
+
+// The modes of the screen, or 0 with no session.
+function modes(a: App): i32 {
+  if let Some(s) = a.session {
+    return s.term.screen.modes;
+  }
+  return 0;
+}
+
+// The exit status of the program after it stopped.
+pub function status(a: App): Option[i32] {
+  if let Some(s) = a.session {
+    return s.status;
+  }
+  return None;
+}
+
+function stopped(a: App): boolean {
+  if let Some(_) = status(a) {
+    return true;
+  }
+  return false;
+}
+
+// Sends bytes to the program. A program that closed its terminal gets
+// none.
+function send(a: App, bytes: [u8]): void {
+  if let Some(s) = a.session {
+    if (!s.ended && bytes.len() > 0) {
+      let _ = s.write(bytes);
+    }
+  }
+}
+
+// Asks the loop for a frame, one time for each `Vsync`.
+function ask(own a: App): App {
+  if (!a.asked) {
+    a.dev.request_frame();
+  }
+  return App { ...a, asked: true };
+}
+
+// The app with the scrollback offset `back`.
+function scrolled(own a: App, back: i32): App {
+  if (back == a.back) {
+    return a;
+  }
+  return ask(App { ...a, back: back });
+}
+
+// A picture of the size of the window. A picture of that size stays.
+function with_picture(own a: App, w: i32, h: i32): App {
+  if let Some(old) = a.picture {
+    if (old.width == w && old.height == h) {
+      return a;
+    }
+    draw.release(old);
+  }
+  return App { ...a, picture: Some(draw.offscreen(w, h)) };
+}
+
+// The app with its session after `change`.
+function on_session(own a: App, change: (own session.Session) => session.Session): App {
+  return App {
+    ...a,
+    session: match (a.session) {
+      Some(s) => Some(change(s)),
+      None => None,
+    },
+  };
+}
+
+function has_session(a: App): boolean {
+  if let Some(_) = a.session {
+    return true;
+  }
+  return false;
+}
+
+// The output of the program ended.
+function ended(a: App): boolean {
+  if let Some(s) = a.session {
+    return s.ended;
+  }
+  return false;
+}
+
+function sized(own s: session.Session, rows: i32, cols: i32): session.Session {
+  if (s.term.screen.rows == rows && s.term.screen.cols == cols) {
+    return s;
+  }
+  return s.resize(rows, cols);
+}
+
+// Starts the session, or gives it the size of `rows` by `cols`. When the
+// program does not start, the activity ends.
+function with_session(own a: App, rows: i32, cols: i32): App {
+  if (has_session(a)) {
+    return on_session(a, (own s: session.Session): session.Session => sized(s, rows, cols));
+  }
+  match (a.dev.open(rows, cols)) {
+    Ok(s) => {
+      a.dev.watch(s.fd());
+      return App { ...a, session: Some(s) };
+    },
+    Err(_) => {
+      a.dev.finish();
+      return a;
+    }
+  }
+}
+
+// Fits the picture and the terminal to the window and its insets.
+function laid_out(own a: App): App {
+  if (a.window == 0 as usize) {
+    return a;
+  }
+  let (w, h) = a.dev.size(a.window);
+  if (w <= 0 || h <= 0) {
+    return a;
+  }
+  a = with_picture(a, w, h);
+  let (rows, cols) = a.painter.size(w - a.left - a.right, h - a.top - a.bottom);
+  if let Some(f) = a.picture {
+    f.fill(0, 0, w, h, paint.pixel(a.theme.bg));
+  }
+  return with_session(App { ...a, fresh: true }, rows, cols);
+}
+
+// The view of the screen of the session.
+function viewed(own v: view.View, current: Option[session.Session], th: view.Theme, back: i32): view.View {
+  if let Some(s) = current {
+    return v.update(s.term.screen, th, back);
+  }
+  return v;
+}
+
+// Draws the rows that changed on the picture.
+function painted(own a: App): App {
+  let Some(f) = a.picture else {
+    return a;
+  };
+  a = App { ...a, view: viewed(a.view, a.session, a.theme, a.back) };
+  if let Some(s) = a.session {
+    let c = view.cursor(s.term.screen, a.back);
+    a = App { ...a, fresh: false, painter: a.painter.paint(f, s.term.screen, a.theme, a.view, c, a.left, a.top, a.fresh) };
+  }
+  return on_session(a, (own s: session.Session): session.Session => s.shown());
+}
+
+// Draws the terminal and shows it on the window.
+function drawn(own a: App): App {
+  a = painted(a);
+  if (a.window == 0 as usize) {
+    return a;
+  }
+  let Some(picture) = a.picture else {
+    return a;
+  };
+  let f = a.dev.lock(a.window);
+  if (f.width == 0) {
+    return a;
+  }
+  f.blit(picture, 0, 0);
+  a.dev.post(f);
+  return a;
+}
+
+// Writes on the screen that the program ended, one time.
+function with_end_message(own a: App): App {
+  let Some(code) = status(a) else {
+    return a;
+  };
+  if (a.told) {
+    return a;
+  }
+  let text = f"\r\n[The program ended with the status {code}. Press Enter.]";
+  return ask(on_session(App { ...a, told: true, back: 0 }, (own s: session.Session): session.Session => s.note(text)));
+}
+
+// Asks, with no wait, if the program of a session with no more output
+// stopped.
+function reaped(own a: App): App {
+  if (!ended(a)) {
+    return a;
+  }
+  return with_end_message(on_session(a, (own s: session.Session): session.Session => s.reap()));
+}
+
+function unwatched(a: App): void {
+  if let Some(s) = a.session {
+    a.dev.unwatch(s.fd());
+  }
+}
+
+// Reads the output of the program that waits.
+function ready(own a: App): App {
+  if (!has_session(a) || ended(a)) {
+    return a;
+  }
+  a = on_session(a, (own s: session.Session): session.Session => s.read(65536));
+  if (ended(a)) {
+    unwatched(a);
+  }
+  return reaped(ask(a));
+}
+
+// The time, in milliseconds, after which the loop gives a `Tick` event, or
+// -1 for no such event.
+pub function timeout(a: App): i32 {
+  if let Some(s) = a.session {
+    if (s.ended) {
+      if let None = s.status {
+        return REAP_MS;
+      }
+    }
+  }
+  return -1;
+}
+
+// The META_ bits that choose the character of a key. Ctrl and Alt change
+// the bytes of the character, not the character.
+const NOT_TYPING: i32 = 0x77032;
+
+// A key that goes down. The back key puts the app in the background. After
+// the program stopped, the back key and the Enter key end the activity.
+function key_down(own a: App, code: i32): App {
+  if (stopped(a)) {
+    if (code == keys.BACK || code == keys.ENTER || code == keys.NUMPAD_ENTER) {
+      a.dev.finish();
+    }
+    return a;
+  }
+  if (code == keys.BACK) {
+    a.dev.to_background();
+    return a;
+  }
+  let meta = a.dev.key_meta();
+  let bytes = keys.down(code, meta, a.dev.key_character(meta & ~NOT_TYPING), modes(a));
+  if (bytes.len() == 0) {
+    return a;
+  }
+  send(a, bytes);
+  return scrolled(a, 0);
+}
+
+// The keyboard of the system changed the text of its field.
+function typed(own a: App, text: string): App {
+  if (stopped(a)) {
+    return a;
+  }
+  send(a, keys.edit(a.field, text, modes(a)));
+  if (text != FIELD) {
+    a.dev.set_field(FIELD);
+  }
+  return scrolled(App { ...a, field: FIELD }, 0);
+}
+
+// The action key of the keyboard of the system is the Enter key.
+function action_key(own a: App): App {
+  if (stopped(a)) {
+    a.dev.finish();
+    return a;
+  }
+  send(a, input.key(input.Enter, 0, modes(a)));
+  return scrolled(a, 0);
+}
+
+// A finger that moves up or down moves the text through the scrollback.
+// A finger that does not move the text shows the keyboard.
+function touch(own a: App, action: i32, y: f32): App {
+  if (action == 0) {
+    return App { ...a, finger: Finger { down: true, y: y, back: a.back, moved: false } };
+  }
+  if (!a.finger.down) {
+    return a;
+  }
+  if (action == 2) {
+    let lines = (y - a.finger.y) as i32 / a.painter.m.ch;
+    let limit = if let Some(s) = a.session { s.term.screen.history.count } else { 0 };
+    let back = (a.finger.back + lines).max(0).min(limit);
+    let moved = a.finger.moved || back != a.back;
+    return scrolled(App { ...a, finger: Finger { ...a.finger, moved: moved } }, back);
+  }
+  let tapped = action == 1 && !a.finger.moved;
+  if (tapped) {
+    a.dev.show_keyboard(FIELD);
+  }
+  return App { ...a, field: if (tapped) { FIELD } else { a.field }, finger: Finger { ...a.finger, down: false } };
+}
+
+// The events of the session and of the person.
+function input_step(own a: App, e: android.Event): App {
+  match (e) {
+    android.Ready(ident) => {
+      if (ident == IDENT) {
+        return ready(a);
+      }
+    },
+    android.Tick => {
+      return reaped(a);
+    },
+    android.Key(code, action) => {
+      if (action == 0) {
+        return key_down(a, code);
+      }
+    },
+    android.Text(text) => {
+      return typed(a, text);
+    },
+    android.TextAction(_) => {
+      return action_key(a);
+    },
+    android.Touch(action, _, y) => {
+      return touch(a, action, y);
+    },
+    _ => {}
+  }
+  return a;
+}
+
+pub function step(own a: App, e: android.Event): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      return drawn(laid_out(App { ...a, window: w.ptr }));
+    },
+    android.WindowResized(w) => {
+      return drawn(laid_out(App { ...a, window: w.ptr }));
+    },
+    android.WindowRedraw(_) => {
+      return drawn(a);
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...a, window: 0 as usize };
+    },
+    android.Insets(l, t, r, b) => {
+      return drawn(laid_out(App { ...a, left: l, top: t, right: r, bottom: b }));
+    },
+    android.Vsync(_) => {
+      return drawn(App { ...a, asked: false });
+    },
+    _ => {
+      return input_step(a, e);
+    }
+  }
+}
+
+// Ends the session and frees the picture. A program that still runs gets
+// SIGHUP. The result is the exit status of the program, or -1 with no
+// session.
+pub function close(own a: App): i32 {
+  if let Some(f) = a.picture {
+    draw.release(f);
+  }
+  if (has_session(a) && !ended(a)) {
+    unwatched(a);
+  }
+  if let Some(s) = a.session {
+    return s.finish();
+  }
+  return -1;
+}
