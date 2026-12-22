@@ -77,6 +77,45 @@ function lookup_reexport(mangled: string, ctx: RewriteCtx): string {
   return decltypes.follow_reexports(mangled, ctx.reexport_keys, ctx.reexport_targets);
 }
 
+// The name that a value `module.name` has in the bundle. A name that reaches
+// two variants keeps the name of that module, and the checker selects the enum.
+function lookup_value(key: string, ctx: RewriteCtx): string {
+  if (!util.has_str(ctx.reexport_keys, key) || reaches_two_variants(key, ctx)) {
+    return key;
+  }
+  return lookup_reexport(key, ctx);
+}
+
+// The module of `key` re-exports two enums that declare the variant, or it
+// re-exports one and declares one.
+function reaches_two_variants(key: string, ctx: RewriteCtx): boolean {
+  let first = "";
+  for i in 0..ctx.reexport_keys.len() {
+    if (ctx.reexport_keys[i] == key && ctx.reexport_targets[i] != first) {
+      if (first.len() > 0) {
+        return util.has_str(ctx.ivars.mangled, first);
+      }
+      first = ctx.reexport_targets[i];
+    }
+  }
+  return first.len() > 0 && util.has_str(ctx.ivars.mangled, first) && util.has_str(ctx.ivars.mangled, key);
+}
+
+// The name of a literal, which is a type name or a value `module.Variant`.
+function rewrite_literal_name(tn: string, ctx: RewriteCtx): string {
+  let dot = util.index_of_byte(tn, b'.', 0);
+  if (dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && parser.first_bracket(tn) < 0) {
+    let qual = slice_unchecked(tn, 0, dot);
+    if (is_in(qual, ctx.modnames)) {
+      let key = util.mangled(resolve_prefix(qual, ctx), slice_unchecked(tn, dot + 1, tn.len()));
+      if (reaches_two_variants(key, ctx)) {
+        return key;
+      }
+    }
+  }
+  return rewrite_type_name(tn, ctx);
+}
+
 struct IvarMatch { mangled: string, ambiguous: boolean }
 
 // The variants of the imported enums: each name, and its name in the bundle.
@@ -875,7 +914,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       match (fa.obj) {
         ast.ExprIdent(id) => {
           if (is_in(id.name, ctx.modnames) && !ctx.locals.has(id.name)) {
-            let mangled = lookup_reexport(util.mangled(resolve_prefix(id.name, ctx), fa.field), ctx);
+            let mangled = lookup_value(util.mangled(resolve_prefix(id.name, ctx), fa.field), ctx);
             // Primitive display bodies share the compiler's canonical ABI.
             if (fa.field.starts_with("__primitive_")) {
               mangled = fa.field;
@@ -974,7 +1013,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if (owner.len() > 0) {
         owner = mangle_bare(owner, ctx);
       }
-      return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_type_name(slit.type_name, ctx), enum_owner: owner, field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
+      return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_literal_name(slit.type_name, ctx), enum_owner: owner, field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
     },
     ast.ExprLambda(lm) => {
       let inner = ctx.locals;
