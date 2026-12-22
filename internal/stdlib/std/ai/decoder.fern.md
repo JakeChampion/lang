@@ -12,9 +12,13 @@ Each block has an RMS norm and attention to the positions at and before its own.
 
 `config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
 
-`load` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward` returns an error for a token outside the vocabulary and for more tokens than the longest context.
+`load` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
-`forward` computes each position again for each call. It is the reference for the cache of the decoder. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
+`forward` computes each position again for each call. It is the reference for the cache. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
+
+A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. The scores of `step` and `prefill` are within 1e-5 of the scores of `forward`.
+
+`cache` allocates all the memory of a cache: `4 * limit * (2 * layers * kv_heads * head_dim + 1)` bytes. A step does not allocate in proportion to the number of tokens in the cache. A step into a full cache returns `ContextFull`. The cache does not remove old tokens.
 
 ## Executable example
 
@@ -58,6 +62,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<blocks>>
 
 <<forward>>
+
+<<cache>>
 ```
 
 ### `module introduction`
@@ -100,8 +106,13 @@ pub enum Error {
   WrongShape(string),
   // The token is not in the vocabulary.
   BadToken(i32),
-  // There are more tokens than the longest context.
+  // There are more tokens than the longest context, or than a cache can
+  // have.
   ContextFull,
+  // There are no tokens.
+  NoTokens,
+  // A cache cannot have the number of tokens.
+  BadLimit(i32),
   // The file of the weights is not correct.
   Weights(safetensors.Error),
   // A kernel refused a shape.
@@ -132,6 +143,12 @@ pub function (e: Error) message(): string {
     },
     ContextFull => {
       return "decoder: there are more tokens than the longest context";
+    },
+    NoTokens => {
+      return "decoder: there are no tokens";
+    },
+    BadLimit(limit) => {
+      return "decoder: a cache cannot have " + limit.to_string() + " tokens";
     },
     Weights(inner) => {
       return "decoder: " + inner.message();
@@ -429,36 +446,43 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 
 ```fern
 <<attention>>=
-// The attention of `rows` queries to the keys at and before their own
-// positions. `q` has `heads` heads for each row, and `k` and `v` have
-// `kv_heads` heads. A query head reads the head of the keys with the
-// number `head / (heads / kv_heads)`.
-function attend(c: Config, q: f32[], k: f32[], v: f32[], rows: i32): Result[f32[], Error] {
+function zeros(count: i32): f32[] {
+  let out: f32[] = [];
+  for _ in 0..count {
+    out = out.append(0.0f32);
+  }
+  return out;
+}
+
+// The attention of one row of queries to `count` keys. The row starts at
+// `q_at` in `q` and has `heads` heads. The key `n` and its value start at
+// `base + n * kv_heads * head_dim` in `k` and in `v`. A query head reads
+// the head of the keys with the number `head / (heads / kv_heads)`.
+// `scores` is work space for `count` values. The result has `scores`, and
+// `out` with the row that starts at `out_at`.
+function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, count: i32, own scores: f32[], own out: f32[], out_at: i32): Result[(f32[], f32[]), Error] {
   let dim = c.head_dim;
   let share = c.heads / c.kv_heads;
   let scale = 1.0f32 / (dim as f32).sqrt();
-  let out: f32[] = [];
-  for _ in 0..rows * c.heads * dim {
-    out = out.append(0.0f32);
-  }
-  for row in 0..rows {
-    for head in 0..c.heads {
-      let from = (row * c.heads + head) * dim;
-      let group = head / share;
-      let scores: f32[] = [];
-      for key in 0..row + 1 {
-        scores = scores.append(tensor.dot(q, from, k, (key * c.kv_heads + group) * dim, dim) * scale);
-      }
-      let shares = checked(tensor.softmax(scores, 0, row + 1))?;
-      for key in 0..row + 1 {
-        let value = (key * c.kv_heads + group) * dim;
-        for i in 0..dim {
-          out = out.with(from + i, out[from + i] + shares[key] * v[value + i]);
-        }
+  for head in 0..c.heads {
+    let first = base + head / share * dim;
+    for key in 0..count {
+      scores = scores.with(key, tensor.dot(q, q_at + head * dim, k, first + key * c.kv_heads * dim, dim) * scale);
+    }
+    scores = checked(tensor.softmax(scores, 0, count))?;
+    let to = out_at + head * dim;
+    for i in 0..dim {
+      out = out.with(to + i, 0.0f32);
+    }
+    for key in 0..count {
+      let value = first + key * c.kv_heads * dim;
+      let part = scores[key];
+      for i in 0..dim {
+        out = out.with(to + i, out[to + i] + part * v[value + i]);
       }
     }
   }
-  return Ok(out);
+  return Ok((scores, out));
 }
 ```
 
@@ -474,7 +498,15 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let q = c.turned(checked(tensor.linear(a, rows, l.q, none))?, rows, c.heads, 0);
   let k = c.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, c.kv_heads, 0);
   let v = checked(tensor.linear(a, rows, l.v, none))?;
-  return checked(tensor.linear(attend(c, q, k, v, rows)?, rows, l.o, none));
+  let wide = c.heads * c.head_dim;
+  let scores = zeros(rows);
+  let mixed = zeros(rows * wide);
+  for row in 0..rows {
+    let (work, sum) = c.attend(q, row * wide, k, v, 0, row + 1, scores, mixed, row * wide)?;
+    scores = work;
+    mixed = sum;
+  }
+  return checked(tensor.linear(mixed, rows, l.o, none));
 }
 
 // What the MLP of the block `l` adds to the rows `x`.
@@ -529,6 +561,15 @@ function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
   return Ok(x);
 }
 
+// The score of each token of the vocabulary, for each of the `rows` rows
+// `x` after the last block.
+function (m: Model) scores(x: [f32], rows: i32): Result[f32[], Error] {
+  let c = m.config;
+  let none: f32[] = [];
+  let last = checked(tensor.rms_norm(x, c.hidden, m.norm, c.eps))?;
+  return checked(tensor.linear(last, rows, m.embed, none));
+}
+
 // The scores at each position of `tokens`, and the rows after each block.
 pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
   let c = m.config;
@@ -539,8 +580,123 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
     x = m.block(l, x, rows)?;
     hidden = hidden.append(x);
   }
+  return Ok(Trace { rows: rows, hidden: hidden, logits: m.scores(x, rows)? });
+}
+```
+
+### `cache`
+
+```fern
+<<cache>>=
+// The keys and the values of the tokens that a model read, for each
+// block. `limit` is the largest number of tokens, and `used` is the number
+// of tokens that the cache has. The key of the token `n` of the block `b`
+// starts at `(b * limit + n) * kv_heads * head_dim`.
+pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[], scores: f32[] }
+
+// A cache with no tokens, for `limit` tokens at most. It allocates all its
+// memory here: `bytes()` bytes.
+pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
+  let c = m.config;
+  let count = c.layers as i64 * (limit as i64) * ((c.kv_heads * c.head_dim) as i64);
+  if (limit < 1 || limit > c.context || count > 2147483647i64) {
+    return Err(BadLimit(limit));
+  }
+  return Ok(Cache { limit: limit, used: 0, keys: zeros(count as i32), values: zeros(count as i32), scores: zeros(limit) });
+}
+
+// The number of tokens that the cache has.
+pub function (c: Cache) len(): i32 {
+  return c.used;
+}
+
+// The number of tokens that the cache can take before it is full.
+pub function (c: Cache) room(): i32 {
+  return c.limit - c.used;
+}
+
+// The bytes of the cache. For a model with `layers` blocks, the number is
+// `4 * limit * (2 * layers * kv_heads * head_dim + 1)`.
+pub function (c: Cache) bytes(): i64 {
+  return 4i64 * (c.keys.len() as i64 + c.values.len() as i64 + c.scores.len() as i64);
+}
+
+// The cache with no tokens and with the same memory.
+pub function (c: Cache) reset(): Cache {
+  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, scores: c.scores };
+}
+
+// `to` with the values of `row` from the index `at`.
+function placed(own to: f32[], at: i32, row: [f32]): f32[] {
+  for i in 0..row.len() {
+    to = to.with(at + i, row[i]);
+  }
+  return to;
+}
+
+// One block for the one row `x` of the next token: the row after the
+// block, and the cache with the key and the value of the token for the
+// block `n`.
+function (m: Model) block_step(l: Layer, n: i32, own x: f32[], own c: Cache): Result[(f32[], Cache), Error] {
+  let cfg = m.config;
   let none: f32[] = [];
-  let last = checked(tensor.rms_norm(x, c.hidden, m.norm, c.eps))?;
-  return Ok(Trace { rows: rows, hidden: hidden, logits: checked(tensor.linear(last, rows, m.embed, none))? });
+  let a = checked(tensor.rms_norm(x, cfg.hidden, l.norm_in, cfg.eps))?;
+  let q = cfg.turned(checked(tensor.linear(a, 1, l.q, none))?, 1, cfg.heads, c.used);
+  let k = cfg.turned(checked(tensor.linear(a, 1, l.k, none))?, 1, cfg.kv_heads, c.used);
+  let v = checked(tensor.linear(a, 1, l.v, none))?;
+  let width = cfg.kv_heads * cfg.head_dim;
+  let base = n * c.limit * width;
+  let limit = c.limit;
+  let used = c.used;
+  let keys = c.keys;
+  let values = c.values;
+  let scores = c.scores;
+  keys = placed(keys, base + used * width, k);
+  values = placed(values, base + used * width, v);
+  let (work, mixed) = cfg.attend(q, 0, keys, values, base, used + 1, scores, zeros(cfg.heads * cfg.head_dim), 0)?;
+  x = checked(tensor.add(x, checked(tensor.linear(mixed, 1, l.o, none))?))?;
+  let more = m.mlp(l, x, 1)?;
+  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));
+}
+
+// The cache after the token `token`, and the row after the last block.
+function (m: Model) advance(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
+  if (c.used >= c.limit) {
+    return Err(ContextFull);
+  }
+  let x = m.embedded([token])?;
+  for n in 0..m.layers.len() {
+    let (row, next) = m.block_step(m.layers[n], n, x, c)?;
+    x = row;
+    c = next;
+  }
+  return Ok((Cache { limit: c.limit, used: c.used + 1, keys: c.keys, values: c.values, scores: c.scores }, x));
+}
+
+// Gives the token `token` to the model. The result has the cache with the
+// token, and the score of each token that can come next. A full cache
+// gives `ContextFull`. After an error, the cache is not available.
+pub function (m: Model) step(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
+  let (next, x) = m.advance(c, token)?;
+  return Ok((next, m.scores(x, 1)?));
+}
+
+// Gives the tokens `tokens` to the model, one after the other. The result
+// has the cache with the tokens, and the score of each token that can come
+// after the last one.
+pub function (m: Model) prefill(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
+  if (tokens.len() == 0) {
+    return Err(NoTokens);
+  }
+  if (tokens.len() > c.room()) {
+    return Err(ContextFull);
+  }
+  let x: f32[] = [];
+  for token in tokens {
+    let (next, row) = m.advance(c, token)?;
+    c = next;
+    x = row;
+  }
+  return Ok((c, m.scores(x, 1)?));
 }
 ```

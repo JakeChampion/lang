@@ -1,7 +1,9 @@
 // Tests of std/ai/decoder against the values of the transformers library
-// in ai_decoder_vectors.fern, and the error of each configuration and each
-// file that the module does not run.
+// in ai_decoder_vectors.fern, of the cache against the forward pass, and of
+// the error of each configuration and each file that the module does not
+// run.
 import "std/ai/decoder";
+import "std/bench";
 import "std/f32";
 import "std/hex";
 import "std/test";
@@ -222,6 +224,166 @@ function test_bad_weights(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The scores of each step and of a prefill are the scores of the forward
+// pass, within 1e-5.
+function test_cache(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for k in ai_decoder_vectors.cases() {
+    let Ok(whole) = m.forward(k.tokens) else {
+      return test.fail("the forward pass does not run");
+    };
+    let Ok(c) = m.cache(k.tokens.len()) else {
+      return test.fail("there is no cache");
+    };
+    let width = m.config.vocab;
+    for n in 0..k.tokens.len() {
+      let Ok((next, scores)) = m.step(c, k.tokens[n]) else {
+        return test.fail("the step " + n.to_string() + " does not run");
+      };
+      c = next;
+      let want: f32[] = [];
+      for i in 0..width {
+        want = want.append(whole.logits[n * width + i]);
+      }
+      let far = apart(scores, want);
+      if (far < 0.0f32 || far > 0.00001f32) {
+        return test.fail("the step " + n.to_string() + " is " + far.to_string() + " from the forward pass");
+      }
+    }
+    // The same memory serves the same tokens again, as one prefill.
+    let Ok((full, last)) = m.prefill(c.reset(), k.tokens) else {
+      return test.fail("the prefill does not run");
+    };
+    let want: f32[] = [];
+    for i in 0..width {
+      want = want.append(whole.logits[(k.tokens.len() - 1) * width + i]);
+    }
+    let far = apart(last, want);
+    if (far < 0.0f32 || far > 0.00001f32 || full.len() != k.tokens.len() || full.room() != 0) {
+      return test.fail("the prefill is " + far.to_string() + " from the forward pass");
+    }
+  }
+  return test.pass();
+}
+
+function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
+  let c = match (m.cache(limit)) {
+    Ok(c) => c,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  match (m.prefill(c, tokens)) {
+    Ok((full, _)) => {
+      if (more < 0) {
+        return "ok";
+      }
+      match (m.step(full, more)) {
+        Ok(_) => {
+          return "ok";
+        },
+        Err(e) => {
+          return e.message();
+        }
+      }
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_cache_limits(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let none: i32[] = [];
+  let got = [
+    cache_fault(m, 3, [1, 2, 3], -1),
+    cache_fault(m, 3, [1, 2, 3], 4),
+    cache_fault(m, 3, [1, 2, 3, 4], -1),
+    cache_fault(m, 3, none, -1),
+    cache_fault(m, 3, [1, 64], -1),
+    cache_fault(m, 3, [1], 64),
+    cache_fault(m, 0, [1], -1),
+    cache_fault(m, 33, [1], -1),
+    cache_fault(m, 32, [1], 2),
+  ];
+  let want = [
+    "ok",
+    "decoder: there are more tokens than the longest context",
+    "decoder: there are more tokens than the longest context",
+    "decoder: there are no tokens",
+    "decoder: the token 64 is not in the vocabulary",
+    "decoder: the token 64 is not in the vocabulary",
+    "decoder: a cache cannot have 0 tokens",
+    "decoder: a cache cannot have 33 tokens",
+    "ok",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The model has 2 blocks, and 2 heads of 4 values for the keys.
+function test_cache_bytes(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let Ok(small) = m.cache(1) else {
+    return test.fail("there is no cache");
+  };
+  let Ok(large) = m.cache(32) else {
+    return test.fail("there is no cache");
+  };
+  return test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (4 * (2 * 2 * 2 * 4 + 1)).to_string() + " " + (4 * 32 * (2 * 2 * 2 * 4 + 1)).to_string());
+}
+
+// The allocations of the step number `at` in a cache for 32 tokens.
+function step_allocations(m: decoder.Model, at: i32): i64 {
+  let Ok(c) = m.cache(32) else {
+    return -1i64;
+  };
+  for n in 0..at {
+    let Ok((next, _)) = m.step(c, 5 + n) else {
+      return -1i64;
+    };
+    c = next;
+  }
+  let before = bench.alloc_count();
+  let Ok((last, scores)) = m.step(c, 3) else {
+    return -1i64;
+  };
+  let count = bench.allocs_after(before);
+  return if (last.len() == at + 1 && scores.len() == 64) { count } else { -1i64 };
+}
+
+// A step with 30 tokens in the cache allocates as many times as a step
+// with 1 token.
+function test_step_allocations(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let early = step_allocations(m, 1);
+  let late = step_allocations(m, 30);
+  if (early < 0i64) {
+    return test.fail("a step does not run");
+  }
+  return test.assert_eq(late.to_string(), early.to_string());
+}
+
 function main(): i32 {
   let r = test.new("std/ai/decoder");
   r = r.it("the sizes of a configuration", test_config);
@@ -230,5 +392,9 @@ function main(): i32 {
   r = r.it("a token outside the vocabulary or the context is an error", test_bad_tokens);
   r = r.it("a configuration that the module does not run is an error", test_bad_configs);
   r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
+  r = r.it("the scores of a step and of a prefill are the scores of the forward pass", test_cache);
+  r = r.it("a full cache, no tokens and a wrong limit are errors", test_cache_limits);
+  r = r.it("the bytes of a cache are the documented formula", test_cache_bytes);
+  r = r.it("a step does not allocate more with more tokens in the cache", test_step_allocations);
   return r.finish();
 }
