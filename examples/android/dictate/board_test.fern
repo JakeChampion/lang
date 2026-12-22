@@ -13,6 +13,7 @@ function name_of(e: board.Effect): string {
     board.Learn(before, word) => "learn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
+    board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
     board.Edit(transcript.Clear) => "clear",
@@ -265,6 +266,26 @@ function test_full_stop(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
 }
 
+// The key for emoji shows the first group, or the emoji that the person
+// used when there are some. A tab shows its group, and the tab of the
+// group that shows gives its next page. An emoji ends the word and goes
+// first in the emoji that the person used. A new editor shows letters.
+function test_emoji(): test.TestOutcome {
+  let (a, _) = run(board.start(), letters("hi").concat([board.Pressed(keys.Faces)]));
+  let (b, _) = run(a, [board.Pressed(keys.Tab(1))]);
+  let (c, _) = run(b, [board.Pressed(keys.Tab(1))]);
+  let (d, _) = run(c, [board.Pressed(keys.Tab(3))]);
+  let (e, typed) = run(d, [board.Pressed(keys.Emoji("😀")), board.Pressed(keys.Emoji("👍")), board.Pressed(keys.Emoji("😀")), board.Pressed(keys.Delete)]);
+  let (f, _) = run(e, [board.Pressed(keys.Tab(0))]);
+  let (g, _) = run(f, [board.Pressed(keys.Letters)]);
+  let (h, _) = run(g, [board.Pressed(keys.Faces)]);
+  let (i, _) = run(h, [board.Shown(false, true, 0, false)]);
+  let (j, _) = run(board.start(), [board.Recents(["🍕"]), board.Pressed(keys.Faces)]);
+  let pages = [a.faces, b.faces, c.faces, d.faces, e.faces, f.faces, g.faces, h.faces, i.faces, j.faces];
+  let labels = [a.buttons(1080, 660)[0].label, b.buttons(1080, 660)[0].label, d.buttons(1080, 660)[0].label, f.buttons(1080, 660)[0].label, f.buttons(1080, 660)[1].label, g.buttons(1080, 660)[0].label];
+  return test.assert_true(pages == [1, 2, 1, 5, 5, 0, -1, 0, -1, 0] && labels.join("") == "😀🤪👍😀👍q" && typed == "type(😀) recent(😀) learn(,hi) type(👍) recent(👍😀) type(😀) recent(😀👍) erase" && e.word == "" && d.tab() == 3 && f.tab() == 0);
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -274,7 +295,7 @@ function test_no_pick_in_dictation(): test.TestOutcome {
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
-  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "34 2");
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "35 2");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No
@@ -323,6 +344,7 @@ function main(): i32 {
   r = r.it("a space puts the correction in, and the Delete key takes it out", test_correction);
   r = r.it("capitals at the start of a sentence", test_capitals);
   r = r.it("a second space after a word is a full stop", test_full_stop);
+  r = r.it("the keys for emoji", test_emoji);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

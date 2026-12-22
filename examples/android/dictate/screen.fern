@@ -20,9 +20,31 @@ function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
   return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, label, color);
 }
 
+// Draws the emoji `e` in the middle of `r`. An emoji that the fonts do
+// not have draws nothing.
+function emoji_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, e: string): text.Cache {
+  let px = (r.h * 3 / 5).min(r.w * 3 / 5).max(8);
+  let wide = text.width(fs, 0, px, e);
+  if (wide == 0) {
+    return c;
+  }
+  let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, look.ink());
+}
+
 function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
   match (b.key) {
+    keys.Emoji(e) => {
+      return emoji_in(c, f, fs, r, e);
+    },
+    keys.Tab(tab) => {
+      // The tab of the page that shows has the color of a key.
+      if (m.tab() == tab) {
+        f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+      }
+      return emoji_in(c, f, fs, r, b.label);
+    },
     keys.Stop => {
       look.pill(f, r, b.label, look.red(), look.ink());
       return c;

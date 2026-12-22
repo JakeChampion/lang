@@ -99,6 +99,23 @@ function test_fix_line(): test.TestOutcome {
   return test.assert_true(none == 0 && left > 0 && right == 0);
 }
 
+// The keys for emoji draw with a font that has no emoji, and the tab of
+// the page that shows has the color of a key.
+function test_emoji_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (m, _) = board.update(board.start(), board.Pressed(keys.Faces));
+  paint(f, m, 0);
+  let buttons = m.buttons(1080, 660);
+  // The edge of a glyph can have some pixels of the color of a key.
+  let got: string[] = [];
+  for at in [26, 27, 0, 24] {
+    let r = buttons[at].rect;
+    got = got.append((count(f, r, look.surface()) > r.w * r.h / 2).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true false false true");
+}
+
 // The trail of a swipe is red on the keys.
 function test_trail(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
@@ -204,6 +221,7 @@ function main(): i32 {
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
   r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
   r = r.it("a line under the correction", test_fix_line);
+  r = r.it("the keys for emoji", test_emoji_keys);
   r = r.it("the trail of a swipe", test_trail);
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);

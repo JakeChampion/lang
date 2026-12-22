@@ -1,0 +1,54 @@
+// The emoji of the keyboard. Each one is one code point that shows as an
+// emoji with no selector after it, from Unicode 12 or before.
+
+import "std/string";
+
+// The number of emoji on one page, and the number of pages of a group.
+pub const PAGE: i32 = 24;
+
+pub const PAGES: i32 = 2;
+
+const FACES: string = "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡";
+
+const MOODS: string = "🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👻 💀 👽 🤖 💩 🙈";
+
+const HANDS: string = "👍 👎 👌 🤞 🤟 🤘 🤙 👈 👉 👆 👇 👋 🤚 🤏 ✋ 🖖 👏 🙌 👐 🤲 🙏 🤝 💪 🦾 ✊ 👊 🤛 🤜 💅 👀 👂 👃 🧠 👄 💋 👶 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💖 💯";
+
+const NATURE: string = "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🐬 🐳 🐟 🐘 🌵 🌲 🌴 🌱 🍀 🌸 🌹 🌻 🌙 ⭐ 🔥 🌈";
+
+const FOOD: string = "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥦 🥕 🌽 🥔 🍞 🥐 🧀 🥚 🍳 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍝 🍜 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍿 ☕ 🍺 🍷 🥂";
+
+const THINGS: string = "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏆 🥇 🎮 🎲 🎸 🎹 🎤 🎧 🎬 🎨 🎉 🎁 🎈 🚗 🚕 🚌 🚲 🚀 🛫 🚂 ⛵ 🏠 🏥 🏫 ⛪ 🗽 🌍 ⏰ 📱 💻 📷 💡 📚 💰 🔑 🔒 ✅ ❌ ❓";
+
+// The emoji of the group `group`, from 0 to GROUPS - 1.
+pub function group(group: i32): string[] {
+  let all = match (group) {
+    0 => FACES,
+    1 => MOODS,
+    2 => HANDS,
+    3 => NATURE,
+    4 => FOOD,
+    _ => THINGS,
+  };
+  let out: string[] = [];
+  for e in all.split(" ") {
+    out = out.append(e.to_owned());
+  }
+  return out;
+}
+
+pub const GROUPS: i32 = 6;
+
+// The label of the tab of the emoji that the person used.
+pub const RECENT: string = "🕒";
+
+// `recent` with the emoji `e` first, one time, and PAGE emoji at most.
+pub function used(recent: string[], e: string): string[] {
+  let out: string[] = [e];
+  for r in recent {
+    if (r != e && out.len() < PAGE) {
+      out = out.append(r);
+    }
+  }
+  return out;
+}

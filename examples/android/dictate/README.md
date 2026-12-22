@@ -186,6 +186,29 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+## Emoji
+
+The key ":)" shows the keys for emoji: three rows of 8 emoji. The row
+below them has the key for letters, 7 tabs and the Delete key. The first
+tab has the emoji that the person used, the last one first. Each other
+tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
+that shows gives the other page.
+
+`emoji.fern` has the 288 emoji. Each one is one code point from
+Unicode 12 or before, so the keyboard has no flags, no skin tones and no
+red heart. The file `emoji.txt` in the directory of the app that is not
+in a backup keeps the emoji that the person used.
+
+The keyboard draws an emoji with the font of the system for emoji. It
+reads that font, which is large, when the keys for emoji show for the
+first time. `std/truetype` draws the glyphs of the `COLR` table. A font
+that has its emoji as bitmaps draws nothing, and the keys are then
+empty.
+
+The Delete key sends the editor the key event of a Delete key, with
+`ime.key`. The editor then removes a whole emoji. `ime.delete` counts
+UTF-16 code units, and it can cut an emoji in two.
+
 ## Capitals and the full stop
 
 Some editors tell the keyboard that they want a capital at the start of

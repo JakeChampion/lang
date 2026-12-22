@@ -44,6 +44,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `finish` makes the composing text stay as it is.
 - `delete` removes characters before and after the cursor.
 - `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
+- `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -58,7 +59,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -634,7 +635,7 @@ pub function touched(e: usize, view: usize, motion: usize): u8 {
 
 ### `the main thread`
 
-`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give.
+`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
 
 The text of `commitText` and of `setComposingText` goes with the cursor position 1, which puts the cursor after the text.
 
@@ -653,6 +654,8 @@ const ASK_BEFORE: i32 = 5;
 const HIDE: i32 = 6;
 
 const ACT: i32 = 7;
+
+const KEY: i32 = 8;
 
 const CONNECTION: string = "()Landroid/view/inputmethod/InputConnection;";
 
@@ -687,6 +690,10 @@ function text_before(e: usize, ic: usize, n: i32): string {
 function run(e: usize, service: usize, m: handler.Command): void {
   if (m.what == HIDE) {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
+    return;
+  }
+  if (m.what == KEY) {
+    let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [m.arg as usize]);
     return;
   }
   let ic: usize = jni.call_object(e, service, "getCurrentInputConnection", CONNECTION, []);
@@ -785,6 +792,18 @@ pub function finish(ctx: usize, class_name: string): boolean {
 // after it.
 pub function delete(ctx: usize, class_name: string, before: i32, after: i32): boolean {
   return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
+}
+
+// The key code of the key that removes the character before the cursor.
+pub const KEY_DELETE: i32 = 67;
+
+// Sends the editor a press and a release of the key with the Android key
+// code `code`. With `KEY_DELETE` the editor removes the selection, or the
+// whole character before the cursor: an emoji of some code points goes
+// as one. `delete` counts UTF-16 code units, so it can cut such a
+// character.
+pub function key(ctx: usize, class_name: string, code: i32): boolean {
+  return command(ctx, class_name, KEY, code, false, "");
 }
 
 // Does the action `action` of the editor, as its `action` gives it.

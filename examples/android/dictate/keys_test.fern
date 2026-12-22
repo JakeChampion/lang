@@ -1,5 +1,6 @@
 import "std/test";
 import "../look";
+import "./emoji";
 import "./keys";
 import "./recognizer";
 
@@ -49,8 +50,26 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Letters) => "letters",
     Some(keys.Stop) => "stop",
     Some(keys.Cancel) => "cancel",
+    Some(keys.Faces) => "faces",
+    Some(keys.Emoji(e)) => e,
+    Some(keys.Tab(tab)) => "tab" + tab.to_string(),
     None => "none",
   };
+}
+
+// The keys for emoji have three rows of 8 emoji, the key for letters, 7
+// tabs and the Delete key. Each one is in the view.
+function test_faces(): test.TestOutcome {
+  let shown = emoji.group(0).slice(0, emoji.PAGE);
+  let buttons = keys.faces(1080, 660, shown);
+  let names: string[] = [];
+  for at in [0, 7, 8, 23, 24, 25, 26, 31, 32] {
+    let r = buttons[at].rect;
+    names = names.append(name_of(keys.hit(buttons, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
+  }
+  let few = keys.faces(1080, 660, ["🍕"]);
+  let bad = fits(buttons, 1080, 660) + fits(keys.faces(320, 200, shown), 320, 200);
+  return test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 🤣 😊 😜 letters tab0 tab1 tab6 delete|33|10🍕|");
 }
 
 // The middle of each button hits its key, and the strip hits none.
@@ -68,7 +87,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersfacesmic,space.enter nonecancelstop");
 }
 
 function test_enter_and_repeat(): test.TestOutcome {
@@ -133,6 +152,7 @@ function test_system_failure(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
+  r = r.it("the keys for emoji", test_faces);
   r = r.it("a touch hits the key under it", test_hits);
   r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
   r = r.it("a touch on the strip hits a suggestion", test_hints);

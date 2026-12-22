@@ -2,6 +2,7 @@
 // I/O: the app sends the effects to the editor and to the recognizer.
 import "std/utf8";
 import "std/string";
+import "./emoji";
 import "./endpoint";
 import "./keys";
 import "./recognizer";
@@ -27,8 +28,11 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // that the person typed and `undo_len` the number of characters that took
 // its place. `keep` is a word that the person wants as it is. `caps`
 // tells that the editor wants a capital at the start of each sentence.
-// `gap` tells that the last text was one space after a word.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean }
+// `gap` tells that the last text was one space after a word. `faces` is
+// the page of the keys for emoji, or -1 with other keys. Page 0 has the
+// emoji `recent` that the person used, the last one first. Each group
+// has emoji.PAGES pages after that.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[] }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -36,11 +40,12 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // whether it is a new editor, and the action of its Enter key. `Picked` is a suggestion that a
 // finger went down on. `Swiped` has the words that a swipe across the
 // letter keys can mean, the best first. `Corrects` gives the correction
-// of the word that the person types, or "". `Hidden` tells that the keys show no more. `Speech`
+// of the word that the person types, or "". `Recents` gives the emoji
+// that the person used before. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -49,7 +54,7 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // comes back as `Before`. `Act` does an action of the editor.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -77,7 +82,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [] };
 }
 
 // The state after a dictation, for the same editor.
@@ -116,8 +121,47 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   if (m.dictating()) {
     return keys.dictation(w, h);
   }
+  if (m.faces >= 0) {
+    return keys.faces(w, h, m.shown());
+  }
   let layer = if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
   return keys.typing(w, h, layer, m.action);
+}
+
+// The emoji of the page of the keys for emoji.
+pub function (m: Model) shown(): string[] {
+  if (m.faces <= 0) {
+    return m.recent;
+  }
+  let all = emoji.group((m.faces - 1) / emoji.PAGES);
+  let from = (m.faces - 1) % emoji.PAGES * emoji.PAGE;
+  return all.slice(from, from + emoji.PAGE);
+}
+
+// The index of the tab of the page of the keys for emoji.
+pub function (m: Model) tab(): i32 {
+  return if (m.faces <= 0) { 0 } else { (m.faces - 1) / emoji.PAGES + 1 };
+}
+
+// A tab shows the first page of its group. The tab of the group that
+// shows gives the next page of the group.
+function tabbed(m: Model, tab: i32): (Model, Effect[]) {
+  if (tab <= 0) {
+    return (Model { ...m, faces: 0 }, []);
+  }
+  let first = (tab - 1) * emoji.PAGES + 1;
+  if (m.tab() == tab) {
+    return (Model { ...m, faces: first + (m.faces - first + 1) % emoji.PAGES }, []);
+  }
+  return (Model { ...m, faces: first }, []);
+}
+
+// An emoji ends the word, and it is then the first of the emoji that the
+// person used.
+function pictured(m: Model, e: string): (Model, Effect[]) {
+  let recent = emoji.used(m.recent, e);
+  let after = Model { ...m, shift: false, notice: "", spaced: false, gap: false, word: "", before: "", recent: recent };
+  return (after, [Type(e), Recent(recent)].concat(learnt(m, m.word)));
 }
 
 function edits(es: transcript.Edit[]): Effect[] {
@@ -277,7 +321,10 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Space => spaced(m),
     keys.Enter => entered(m),
     keys.Marks => (Model { ...m, signs: true }, []),
-    keys.Letters => (Model { ...m, signs: false }, []),
+    keys.Letters => (Model { ...m, signs: false, faces: -1 }, []),
+    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 } }, []),
+    keys.Tab(tab) => tabbed(m, tab),
+    keys.Emoji(e) => pictured(m, e),
     keys.Shift => (Model { ...m, shift: !m.shift }, []),
     keys.Delete => erased(m),
     keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "", word: "", before: "", spaced: false }, [Ask]) },
@@ -374,7 +421,7 @@ function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Mode
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
   if (fresh) {
-    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false }, []);
+    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, faces: -1 }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }
@@ -472,6 +519,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Picked(text) => picked(m, text),
     Swiped(words) => swiped(m, words),
     Corrects(fix) => (Model { ...m, fix: fix }, []),
+    Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),
   };
 }
