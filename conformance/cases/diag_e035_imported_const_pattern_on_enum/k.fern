@@ -1,0 +1,7 @@
+pub const ONE: i32 = 1;
+
+pub const NAME: string = "fern";
+
+const HIDDEN: i32 = 9;
+
+pub enum Colour { Red, Green }

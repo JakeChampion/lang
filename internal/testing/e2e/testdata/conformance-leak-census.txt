@@ -1036,6 +1036,7 @@ map_values_str                                       0
 map_wide_int_keys                                    0
 match_arm_names_a_const                              0
 match_arm_names_a_const_of_its_module                0
+match_arm_names_imported_const                       0
 match_arm_tuple                                      0
 match_expr_arm_width                                 0
 match_expr_array                                     0

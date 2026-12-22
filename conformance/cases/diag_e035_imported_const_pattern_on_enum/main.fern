@@ -1,0 +1,15 @@
+// A constant of an imported module is a literal pattern, and an enum value
+// takes no literal pattern.
+import "./k";
+
+function name(c: k.Colour): string {
+  return match (c) {
+    k.ONE => "one",
+    _ => "other",
+  };
+}
+
+function main(): i32 {
+  print(name(k.Red));
+  return 0;
+}

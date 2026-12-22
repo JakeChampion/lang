@@ -1,0 +1,14 @@
+// A dotted name in a match on a number must be a constant of its module.
+import "./k";
+
+function name(n: i32): string {
+  return match (n) {
+    k.NOPE => "nope",
+    _ => "other",
+  };
+}
+
+function main(): i32 {
+  print(name(1));
+  return 0;
+}

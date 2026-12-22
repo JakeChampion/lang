@@ -1467,6 +1467,9 @@ function qualrefs_leaf(st: ast.Stmt, quals: string[], own acc: QualRef[]): QualR
 function qualrefs_match(m: ast.StmtMatch, quals: string[], own acc: QualRef[]): QualRef[] {
   acc = qualrefs_expr(m.scrutinee, quals, acc);
   for arm in m.arms {
+    for pe in pattern_exprs(arm.pattern) {
+      acc = qualrefs_expr(pe, quals, acc);
+    }
     let active = without_qualifiers(quals, pattern_binders(arm.pattern, []));
     if (arm.has_guard) {
       acc = qualrefs_expr(arm.guard, active, acc);
