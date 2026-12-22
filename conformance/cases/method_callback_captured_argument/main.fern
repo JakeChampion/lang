@@ -1,0 +1,88 @@
+// spec: RH-27
+// The result of a method holds no part of an argument that the method only
+// reads. A callback that gives such an argument a captured value has an
+// owned result.
+struct Handle { fd: i32 }
+
+struct Log { lengths: i32[] }
+
+struct Book { log: Option[Log], notes: i32 }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function (own l: Log) note(text: string): Log {
+  return Log { lengths: l.lengths.append(text.len()) };
+}
+
+function (l: Log) seen(text: string): Log {
+  return Log { lengths: l.lengths.append(text.len()) };
+}
+
+function (own l: Log) marked(h: Handle): Log {
+  return Log { lengths: l.lengths.append(h.fd) };
+}
+
+function on_log(own b: Book, change: (own Log) => Log): Book {
+  return Book {
+    ...b,
+    log: match (b.log) {
+      Some(l) => Some(change(l)),
+      None => None,
+    },
+  };
+}
+
+function counted(own b: Book): Book {
+  return Book { ...b, notes: b.notes + 1 };
+}
+
+function noted(own b: Book, text: string): Book {
+  return counted(on_log(b, (own l: Log): Log => l.note(text)));
+}
+
+// The method borrows its receiver.
+function read(own b: Book, text: string): Book {
+  return counted(on_log(b, (own l: Log): Log => l.seen(text)));
+}
+
+// The body of the callback is a block.
+function in_block(own b: Book, text: string): Book {
+  return counted(on_log(b, (own l: Log): Log => {
+    return l.note(text);
+  }));
+}
+
+// The captured value is a handle, and the method reads one number of it.
+function with_handle(own b: Book, h: Handle): Book {
+  return counted(on_log(b, (own l: Log): Log => l.marked(h)));
+}
+
+// The callback has no declared result type.
+function inferred(own b: Book, text: string): Book {
+  return counted(on_log(b, (own l: Log) => l.note(text)));
+}
+
+function total(b: Book): i32 {
+  let sum = 0;
+  if let Some(l) = b.log {
+    for n in l.lengths {
+      sum += n;
+    }
+  }
+  return sum;
+}
+
+function main(): i32 {
+  let h = Handle { fd: 7 };
+  let b = noted(Book { log: Some(Log { lengths: [] }), notes: 0 }, "ab");
+  b = read(b, "cde");
+  b = in_block(b, "f");
+  b = with_handle(b, h);
+  b = inferred(b, "gh");
+  print(b.notes);
+  print(total(b));
+  print(h.close());
+  return 0;
+}
