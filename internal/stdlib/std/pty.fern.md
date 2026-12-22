@@ -24,6 +24,8 @@ The search for the program, the report of a child that does not start, and the w
 
 `wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`. `finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`. A program can close its terminal a moment before it exits. Thus, after the end of the output, use `wait` and then `close` to get the exit status of the program.
 
+`try_wait` does not wait. It gives no status while the child runs, so an event loop calls it again later. After it gives a status, call `close` and not `wait` or `finish`.
+
 The module needs fork, exec and a terminal, so it works only on a target with processes: Linux, Android and Darwin.
 
 ## Executable example
@@ -198,6 +200,14 @@ pub function size(c: Child): Result[WinSize, IoError] {
 // the signal that stopped it, or zero.
 pub function wait(c: Child): (i32, i32) {
   return process.wait_pid(c.pid);
+}
+
+// try_wait gives the exit status of `c` when it stopped, and None while it
+// runs. The status is the exit code, or 128 and the number of the signal
+// that stopped the child. After a status, `close` the terminal: `wait` and
+// `finish` have no child to wait for.
+pub function try_wait(c: Child): Option[i32] {
+  return process.try_wait_pid(c.pid);
 }
 
 // finish closes the terminal of `c`, waits for it, and gives the same

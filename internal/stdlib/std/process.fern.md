@@ -299,6 +299,17 @@ pub(package) function wait_pid(pid: i32): (i32, i32) {
   let signal = w & 127;
   return if (signal == 0) { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
 }
+
+// try_wait_pid gives the exit status of the child `pid` when it stopped,
+// and None while it runs. The status is the exit code, or 128 and the
+// number of the signal that stopped the child.
+pub(package) function try_wait_pid(pid: i32): Option[i32] {
+  let status = proc_waitpid_nohang(pid);
+  if (status == -1) {
+    return None;
+  }
+  return Some(if (status < 0) { 127 } else { status });
+}
 ```
 
 ### The child that runs beside the caller

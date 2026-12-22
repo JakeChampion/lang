@@ -1,4 +1,5 @@
 import "std/test";
+import "std/clock";
 import "std/pty";
 import "std/string";
 
@@ -108,6 +109,26 @@ function test_finish_hangs_up(): test.TestOutcome {
   return test.assert_eq_array([status, signal], [129, 1]);
 }
 
+// `try_wait` gives no status while the child runs. After the child stops,
+// it gives the status, and a signal is 128 and its number.
+function test_try_wait(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sleep", ["30"], 24, 80) else {
+    return test.fail("spawn sleep");
+  };
+  let running = pty.try_wait(c).is_none();
+  let _ = c.input.write_bytes([3 as u8]);
+  let status = -1;
+  for i in 0..5000 {
+    if let Some(got) = pty.try_wait(c) {
+      status = got;
+      break;
+    }
+    clock.sleep_millis(1i64);
+  }
+  pty.close(c);
+  return test.assert_eq_array([if (running) { 1 } else { 0 }, status], [1, 130]);
+}
+
 // The interrupt key gives SIGINT to the foreground process group. Only a
 // controlling terminal does that.
 function test_interrupt_key(): test.TestOutcome {
@@ -209,6 +230,7 @@ function main(): i32 {
   r = r.it("window size", test_window_size);
   r = r.it("a resize signals the child", test_resize_signals_child);
   r = r.it("finish hangs up a child that still runs", test_finish_hangs_up);
+  r = r.it("try_wait does not wait", test_try_wait);
   r = r.it("the interrupt key", test_interrupt_key);
   r = r.it("exit status and terminating signal", test_status_and_signal);
   r = r.it("large output", test_large_output);
