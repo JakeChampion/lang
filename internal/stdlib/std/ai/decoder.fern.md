@@ -438,14 +438,6 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 
 ```fern
 <<attention>>=
-function zeros(count: i32): f32[] {
-  let out: f32[] = [];
-  for _ in 0..count {
-    out = out.append(0.0f32);
-  }
-  return out;
-}
-
 // The attention of one row of queries to `count` keys. The row starts at
 // `q_at` in `q` and has `heads` heads. The key `n` and its value start at
 // `base + n * kv_heads * head_dim` in `k` and in `v`. A query head reads
@@ -491,8 +483,8 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let k = c.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, c.kv_heads, 0);
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let wide = c.heads * c.head_dim;
-  let scores = zeros(rows);
-  let mixed = zeros(rows * wide);
+  let scores = __alloc_f32(rows);
+  let mixed = __alloc_f32(rows * wide);
   for row in 0..rows {
     let (work, sum) = c.attend(q, row * wide, k, v, 0, row + 1, scores, mixed, row * wide)?;
     scores = work;
@@ -594,7 +586,7 @@ pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
   if (limit < 1 || limit > c.context || count > 2147483647i64) {
     return Err(BadLimit(limit));
   }
-  return Ok(Cache { limit: limit, used: 0, keys: zeros(count as i32), values: zeros(count as i32), scores: zeros(limit) });
+  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), scores: __alloc_f32(limit) });
 }
 
 // The number of tokens that the cache has.
@@ -645,7 +637,7 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], own c: Cache): Re
   let scores = c.scores;
   keys = placed(keys, base + used * width, k);
   values = placed(values, base + used * width, v);
-  let (work, mixed) = cfg.attend(q, 0, keys, values, base, used + 1, scores, zeros(cfg.heads * cfg.head_dim), 0)?;
+  let (work, mixed) = cfg.attend(q, 0, keys, values, base, used + 1, scores, __alloc_f32(cfg.heads * cfg.head_dim), 0)?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, 1, l.o, none))?))?;
   let more = m.mlp(l, x, 1)?;
   return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));

@@ -260,21 +260,21 @@ No tensor is a bias.
 
 `safetensors.load` reads the file in order, one part of 1 MiB at a time, and
 converts each part to F32. The process does not hold the bytes of the file
-and the values together. The table has the peak resident memory and the
-time of a load, as the median of three runs. The machine is an x86-64
-container with 4 cores, and the base is main at `53a81426`.
+and the values together. It makes the array of each tensor one time, with
+its full length (`__alloc_f32`, #21045).
+
+The table has the peak resident memory and the time of a load, as the
+median of three runs. The machine is an x86-64 container with 4 cores, and
+the base is main at `53a81426`.
 
 | Load | File | Values as F32 | Read all the file, then convert | `safetensors.load` |
 | --- | --- | --- | --- | --- |
-| Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 300 MiB, 174 ms |
-| SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,912 MiB, 958 ms |
+| Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 186 MiB, 109 ms |
+| SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,484 MiB, 698 ms |
 
-The peak of `safetensors.load` is 1.8 times the F32 values for Moonshine and
-1.4 times for SmolLM2. The cause is the array of each tensor. `append`
-makes it, and an array that grows has more capacity than values. The
-standard library has no function that makes an `f32[]` of a given length.
-[#21045](https://github.com/JakeChampion/lang/issues/21045) adds one. With
-it, the peak is the F32 values and one part.
+The peak is 1.1 times the F32 values for the two models. An array that
+`append` makes has more capacity than values: with such arrays, the same
+load had a peak of 300 MiB for Moonshine and 1,912 MiB for SmolLM2.
 
 The load does not map the file. A mapped file counts in the resident memory
 while its pages are in use. The kernels read `f32[]`, so a map puts the F32

@@ -410,20 +410,20 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 
 ```fern
 <<read>>=
-// `out` plus the `count` values of the dtype `dtype` that start at the
-// index `at` of `bytes`.
-function values(own out: f32[], bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
+// `out` with `count` values from the index `to`: the values of the dtype
+// `dtype` that start at the index `at` of `bytes`.
+function filled(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
   match (dtype) {
     F32 => {
       for i in 0..count {
         let b = at + 4 * i;
-        out = out.append(f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24));
+        out = out.with(to + i, f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24));
       }
     },
     BF16 => {
       for i in 0..count {
         let b = at + 2 * i;
-        out = out.append(f32_from_bits(bytes[b] as i32 << 16 | bytes[b + 1] as i32 << 24));
+        out = out.with(to + i, f32_from_bits(bytes[b] as i32 << 16 | bytes[b + 1] as i32 << 24));
       }
     }
   }
@@ -435,8 +435,7 @@ pub function read(bytes: [u8], e: Entry): Result[f32[], Error] {
   if (e.start < 0 || e.count < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
     return Err(Truncated(e.name));
   }
-  let out: f32[] = [];
-  return Ok(values(out, bytes, e.start, e.count, e.dtype));
+  return Ok(filled(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype));
 }
 ```
 
@@ -526,13 +525,13 @@ function skip(r: Reader, count: i32, name: string): Result[void, Error] {
 
 // The values of the tensor `e`, which starts where `r` is.
 function values_from(r: Reader, e: Entry): Result[f32[], Error] {
-  let out: f32[] = [];
-  let left = e.size();
-  while (left > 0) {
-    let want = left.min(PART);
-    let bytes = part(r, want, e.name)?;
-    out = values(out, bytes, 0, want / e.dtype.width(), e.dtype);
-    left -= want;
+  let out = __alloc_f32(e.count);
+  let done = 0;
+  while (done < e.count) {
+    let count = (e.count - done).min(PART / e.dtype.width());
+    let bytes = part(r, count * e.dtype.width(), e.name)?;
+    out = filled(out, done, bytes, 0, count, e.dtype);
+    done += count;
   }
   return Ok(out);
 }
