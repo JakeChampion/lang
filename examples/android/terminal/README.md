@@ -1,8 +1,9 @@
 # Terminal
 
-This directory has the first part of a terminal emulator for Android: the
-parser of escape sequences and the screen. The two are pure Fern with no
-Android call, and all their tests run on the host.
+This directory has the first parts of a terminal emulator for Android: the
+parser of escape sequences, the screen, the bytes of the input, and a session
+that runs a program on a pseudo-terminal. They are Fern with no Android call,
+and all their tests run on the host.
 
 It is not an app yet. [What it does not have](#what-it-does-not-have) lists
 the parts that come later.
@@ -17,6 +18,8 @@ the parts that come later.
 | `width.fern` | The number of cells of a character: 0, 1 or 2. |
 | `scrollback.fern` | The lines that left the top of the primary screen. |
 | `term.fern` | The parser and the screen as one value, with `feed` and `resize`. |
+| `input.fern` | The bytes that the terminal sends to the program for a key, a character, a mouse event and a paste. |
+| `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -76,6 +79,70 @@ line. A scroll region that does not start at the first row gives it no line.
 A new size keeps the text, but it does not join the rows of a long line
 again.
 
+### The input
+
+`input.fern` gives the bytes that the terminal writes to the pseudo-terminal.
+Each function takes the modes of the screen, `t.screen.modes`. The sequences
+are those of xterm.
+
+```fern
+import "./input";
+
+let up = input.key(input.Up, input.CTRL, t.screen.modes);
+let typed = input.character(0x63, input.CTRL);
+let text = input.paste(clip, t.screen.modes);
+```
+
+- `key` is for a key that has no character: the arrows, Home, End, Insert,
+  Delete, Page Up, Page Down, Enter, Tab, Backspace, Escape, and F1 to F12.
+  A modifier adds a parameter, as in `ESC [ 1 ; 5 A` for Ctrl and Up. With
+  DECCKM, an arrow, Home or End with no modifier starts with `ESC O`.
+
+- `character` is for a typed character. Ctrl makes a control character from
+  a letter and from some other characters. Alt sends ESC first.
+
+- `keypad` is for a key of the numeric keypad. With DECKPAM it sends `ESC O`
+  and a letter.
+
+- `paste` puts the text between `ESC [ 200 ~` and `ESC [ 201 ~` when the
+  mode 2004 is on, and removes each ESC from the text. Without the mode,
+  each end of a line becomes CR.
+
+- `mouse` gives the report of a press, a release, a motion or a wheel step.
+  The modes 1000, 1002 and 1003 select the events that have a report. The
+  mode 1006 selects the form `ESC [ < b ; x ; y M`. The other form cannot
+  hold a column or a row above 223, and such an event has no report.
+
+The caller reports a motion only when the cell under the pointer changes.
+
+### The session
+
+`session.fern` starts a program on a pseudo-terminal of `std/pty`, and holds
+the terminal that shows its output.
+
+```fern
+import "./input";
+import "./session";
+
+let s = session.open("/system/bin/sh", [], 24, 80, 100000)?;
+while (!s.ended && poll([s.fd()], -1) == 0) {
+  s = s.read(65536);
+}
+```
+
+`read` gives the next output of the program to the terminal. It then writes
+the replies of the terminal to the program, for example the cursor position.
+`ended` is true after the end of the output.
+
+`write` sends the bytes of `input.fern` to the program. `resize` gives the
+terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
+`finish` closes the pseudo-terminal and waits for the program. A program
+that still runs gets `SIGHUP`.
+
+The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
+module with the shell of the device, which `tests/android/pty` starts on the
+emulator with `std/pty`.
+
 ## Sequences
 
 The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
@@ -92,7 +159,7 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 | `ESC D`, `ESC E`, `ESC M` | IND, NEL, RI | Yes |
 | `ESC H` | HTS | Yes |
 | `ESC c` | RIS | Yes: it clears the scrollback also |
-| `ESC =`, `ESC >` | DECKPAM, DECKPNM | Yes: the mode is a flag for the caller |
+| `ESC =`, `ESC >` | DECKPAM, DECKPNM | Yes: `input.keypad` reads the mode |
 | `ESC # 8` | DECALN | Yes |
 | `CSI A`, `B`, `C`, `D`, `E`, `F` | CUU, CUD, CUF, CUB, CNL, CPL | Yes |
 | `CSI G`, `` CSI ` ``, `CSI d`, `CSI H`, `CSI f` | CHA, HPA, VPA, CUP, HVP | Yes |
@@ -117,12 +184,12 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 | `CSI c`, `CSI > c` | DA1, DA2 | Yes: `ESC [ ? 62 ; 22 c` and `ESC [ > 1 ; 10 ; 0 c` |
 | `CSI ! p` | DECSTR | Yes |
 | `CSI SP q` | DECSCUSR | Yes: the shape is a number for the caller |
-| `CSI ? 1 h` | DECCKM | Yes: a flag for the caller |
+| `CSI ? 1 h` | DECCKM | Yes: `input.key` reads the mode |
 | `CSI ? 6 h`, `CSI ? 7 h` | DECOM, DECAWM | Yes |
 | `CSI ? 25 h` | DECTCEM | Yes: a flag for the caller |
 | `CSI ? 47 h`, `? 1047 h`, `? 1048 h`, `? 1049 h` | Alternate screen, cursor | Yes |
-| `CSI ? 1000 h`, `? 1002 h`, `? 1003 h`, `? 1006 h` | Mouse modes | Yes: flags for the caller |
-| `CSI ? 2004 h` | Bracketed paste | Yes: a flag for the caller |
+| `CSI ? 1000 h`, `? 1002 h`, `? 1003 h`, `? 1006 h` | Mouse modes | Yes: `input.mouse` reads the modes |
+| `CSI ? 2004 h` | Bracketed paste | Yes: `input.paste` reads the mode |
 | `CSI ? 1004 h`, `? 2026 h`, `? 2027 h` | Focus, synchronized output, grapheme clusters | Not yet |
 | `CSI 4 h` | IRM | Not yet |
 | `CSI ? 5 h`, `CSI ? 12 h` | DECSCNM, cursor blink | Not yet |
@@ -139,11 +206,13 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 
 ## What it does not have
 
-- The pseudo-terminal and the shell process.
 - The Android app: the activity, the service that keeps a session, and the
   notification.
+- The wait for the output of a session in the event loop of the app.
 - The code that draws the cells, the fonts and the cursor.
-- The keys, the soft keyboard, the mouse reports and the paste.
+- The Android side of the input: the key events, the soft keyboard, the
+  touch events and the clipboard. `input.fern` has only the bytes.
+- The focus reports of the mode 1004, and the Kitty keyboard protocol.
 - The selection and the copy of text.
 - The join of the rows of a long line at a new width. A row that is too long
   for the new width loses its end.
