@@ -9,6 +9,7 @@ import "std/android/ime";
 import "std/android/launch";
 import "std/android/speech";
 import "std/android/text";
+import "std/utf8";
 import "std/clock";
 import "std/worker";
 import "./board";
@@ -162,28 +163,13 @@ const WORDS: string = "lexicon.txt";
 // The most suggestions that the strip shows.
 const HINTS: i32 = 3;
 
-// The words of the file of the lexicon in the directory of the app, or no
-// words when the app has no such file.
+// The words of the lexicon in the assets of the APK, or no words when the
+// APK has no such file.
 function read_words(ctx: usize): lexicon.Lexicon {
-  return match (read_file(android.data_dir(ctx) + "/" + WORDS)) {
-    Ok(found) => lexicon.parse(found),
-    Err(_) => lexicon.empty(),
+  return match (android.asset(ctx, WORDS)) {
+    Some(bytes) => lexicon.parse(utf8.from_bytes_lossy(bytes)),
+    None => lexicon.empty(),
   };
-}
-
-// Copies the lexicon from the assets of the APK to the directory of the
-// app, when the app does not have it, and reads it.
-function find_words(own s: App): App {
-  if (s.words.keys.len() > 0) {
-    return s;
-  }
-  let Some(bytes) = android.asset(s.ctx, WORDS) else {
-    return s;
-  };
-  if (write_file_bytes(android.data_dir(s.ctx) + "/" + WORDS, bytes).is_err()) {
-    return s;
-  }
-  return App { ...s, words: read_words(s.ctx) };
 }
 
 function app_main(ctx: usize): usize {
@@ -556,7 +542,7 @@ function take_shared(own s: App): App {
 // worker starts to copy its files from the directory of the app on shared
 // storage, or from the assets of the APK.
 function find_model(own t: App): App {
-  let s = take_shared(find_words(t));
+  let s = take_shared(t);
   if (s.setup.is_some()) {
     return s;
   }

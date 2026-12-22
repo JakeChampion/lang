@@ -184,9 +184,9 @@ python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.t
 ```
 
 The file has 20,000 words and the 5 most frequent next words of each
-one, in 0.6 MB. Add it to the files of `-apk-asset`. The app copies it
-to its private directory when it opens. With no such file, the strip
-shows no words.
+one, in 0.6 MB. Add it to the files of `-apk-asset`. The keyboard reads
+it from the APK when it starts, with or without the page of the app.
+With no such file, the strip shows no words.
 
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each
 file to its private directory only when the checksum of the file is
