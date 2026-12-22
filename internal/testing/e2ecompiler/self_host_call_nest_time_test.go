@@ -1,0 +1,138 @@
+package e2ecompiler
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+// The time to check a nest of generic calls must grow as a power of its
+// depth, not as an exponent. Twice the depth may take sixteen times the time.
+func TestSelfHostCallNestChecksInPolynomialTime(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	const header = `struct El[M] { n: i32 }
+function column[M](kids: El[M][]): El[M] { return El { n: kids.len() as i32 }; }
+function text[M](s: string): El[M] { return El { n: 1 }; }
+function pad[M](e: El[M], n: i32): El[M] { return e; }
+function two[M](a: El[M], b: El[M]): El[M] { return a; }
+function (e: El[M]) wide(): El[M] { return e; }
+enum Msg { A, B }
+`
+	// Four functions hold the nest, so the time of the nests is well above
+	// the noise of the machine.
+	program := func(nest string) string {
+		var b strings.Builder
+		b.WriteString(header)
+		for i := range 4 {
+			fmt.Fprintf(&b, "function view%d(): El[Msg] { return %s; }\n", i, nest)
+		}
+		b.WriteString("function main(): i32 { return view0().n; }\n")
+		return b.String()
+	}
+	// An exponent makes the deep nest run for hours, so each check has a limit.
+	check := func(t *testing.T, path string) time.Duration {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, cli, "-check", path, stdlib)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			if ctx.Err() != nil {
+				t.Fatalf("the check of %s ran more than 2 minutes", filepath.Base(path))
+			}
+			t.Fatalf("check %s: %v\n%s", filepath.Base(path), err, out)
+		}
+		return cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	}
+	for _, tc := range []struct {
+		name  string
+		depth int
+		nest  func(depth int) string
+	}{
+		{"a call in the first argument", 16, func(n int) string {
+			return strings.Repeat("pad(", n) + `text("x")` + strings.Repeat(", 1)", n)
+		}},
+		{"a call in each of two arguments", 16, func(n int) string {
+			return strings.Repeat(`two(text("a"), `, n) + `text("x")` + strings.Repeat(")", n)
+		}},
+		{"a method on an array of one call", 12, func(n int) string {
+			return strings.Repeat("column([", n) + `text("x").wide()` + strings.Repeat("]).wide()", n)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := make([]string, 3)
+			for i, depth := range []int{0, tc.depth, 2 * tc.depth} {
+				paths[i] = filepath.Join(dir, fmt.Sprintf("nest%d.fern", depth))
+				if err := os.WriteFile(paths[i], []byte(program(tc.nest(depth))), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The best time of three rounds. The rounds take the programs in
+			// turn, so a period of load slows each program and not only one.
+			best := make([]time.Duration, len(paths))
+			for range 3 {
+				for i, path := range paths {
+					if took := check(t, path); best[i] == 0 || took < best[i] {
+						best[i] = took
+					}
+				}
+			}
+			// The time above a program with no nest, so the start of the
+			// compiler does not hide the growth.
+			short := max(best[1]-best[0], 2*time.Millisecond)
+			long := best[2] - best[0]
+			t.Logf("no nest: %v, depth %d: +%v, depth %d: +%v", best[0], tc.depth, short, 2*tc.depth, long)
+			// Twice the depth gives 4 for a square law and 8 for a cube. An
+			// exponent gives more than a thousand.
+			if long > 16*short {
+				t.Errorf("depth %d takes %v and depth %d takes %v: the time grows faster than a power of the depth", tc.depth, short, 2*tc.depth, long)
+			}
+		})
+	}
+}
+
+// The memo of the checker reads the number of a scope as the identity of the
+// scope. A copy of a scope with a change and with the number of its source
+// makes the memo give the answer of a different scope.
+func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
+	root := repoRootFromTest(t)
+	src, err := os.ReadFile(filepath.Join(root, "compiler", "checker.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := regexp.MustCompile(`\bScope \{ \.\.\.[^\n]*`)
+	found := copies.FindAllString(string(src), -1)
+	if len(found) < 10 {
+		t.Fatalf("found %d copies of a scope in compiler/checker.fern: the pattern is stale", len(found))
+	}
+	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\))? \}`)
+	for _, line := range found {
+		if !numbered.MatchString(line) {
+			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()`):\n  %s", line)
+		}
+	}
+	// Each other compiler file gets its scopes from the checker.
+	files, err := filepath.Glob(filepath.Join(root, "compiler", "*.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		text, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A function that gives a scope has the same text after its parameters.
+		if strings.Contains(strings.ReplaceAll(string(text), "): checker.Scope {", ""), "checker.Scope {") {
+			t.Errorf("%s builds a checker.Scope: the checker must number it", filepath.Base(file))
+		}
+	}
+}
