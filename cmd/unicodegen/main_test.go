@@ -114,14 +114,37 @@ func TestTablesAreStringsNotArrays(t *testing.T) {
 		t.Error("generated module declares an array table; tables must be string literals")
 	}
 	tables := regexp.MustCompile(`(?m)^function (_\w+(?:_table|_ranges))\(\)`).FindAllStringSubmatch(src, -1)
-	if len(tables) != 31 {
-		t.Fatalf("generated %d table functions, want 31", len(tables))
+	if len(tables) != 32 {
+		t.Fatalf("generated %d table functions, want 32", len(tables))
 	}
 	for _, table := range tables {
 		name := table[1]
 		decl := "function " + name + "(): string {\n  return \""
 		if !strings.Contains(src, decl) {
 			t.Errorf("%s is not a string-literal-returning table", name)
+		}
+	}
+}
+
+// The table of East_Asian_Width decodes to the value of EastAsianWidth.txt,
+// and a code point that the file does not name has no record.
+func TestEastAsianWidthKnownAnswers(t *testing.T) {
+	_, _, _, _, widths, _ := parseBidiData()
+	table := encodeRuns(widths)
+	for _, c := range []struct {
+		cp   rune
+		want string
+	}{
+		{'A', "Na"}, {0x00A1, "A"}, {0x05D0, "N"}, {0x10FF, "N"}, {0x1100, "W"}, {0x20A9, "H"},
+		{0x3000, "F"}, {0x4DC0, "W"}, {0xA48D, "N"}, {0xFF21, "F"}, {0xFF71, "H"}, {0x1F600, "W"},
+		{0x3FFFD, "W"}, {0x3FFFE, "N"}, {0x10FFFD, "A"}, {0x10FFFF, "N"},
+	} {
+		got := "N"
+		if at := decodeRecord(table, 3, int(c.cp), true); at >= 0 {
+			got = widthNames[decField(table, at+2*fieldChars)]
+		}
+		if got != c.want {
+			t.Errorf("East_Asian_Width of U+%04X = %s, want %s", c.cp, got, c.want)
 		}
 	}
 }

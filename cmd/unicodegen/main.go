@@ -1515,6 +1515,10 @@ var bidiNames = []string{"L", "R", "AL", "EN", "ES", "ET", "AN", "CS", "NSM", "B
 // 0, the type of each code point that bididata.txt does not name.
 var joiningNames = []string{"U", "C", "D", "R", "L", "T"}
 
+// The East_Asian_Width values in the order of std/unicode's constants. N is
+// 0, the width of each code point that bididata.txt does not name.
+var widthNames = []string{"N", "A", "H", "W", "F", "Na"}
+
 type bidiRun struct {
 	lo, hi rune
 	class  int
@@ -1526,7 +1530,7 @@ type bidiBracket struct {
 	kind     int
 }
 
-func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune, joins []bidiRun, version string) {
+func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune, joins, widths []bidiRun, version string) {
 	index := map[string]int{}
 	for i, name := range bidiNames {
 		index[name] = i
@@ -1534,6 +1538,10 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 	joinIndex := map[string]int{}
 	for i, name := range joiningNames {
 		joinIndex[name] = i
+	}
+	widthIndex := map[string]int{}
+	for i, name := range widthNames {
+		widthIndex[name] = i
 	}
 	for _, line := range strings.Split(bidiData, "\n") {
 		if line == "" {
@@ -1567,6 +1575,12 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 				panic("unicodegen: bad Joining_Type: " + line)
 			}
 			joins = append(joins, bidiRun{lo: rune(mustHex(f[1])), hi: rune(mustHex(f[2])), class: kind})
+		case f[0] == "W" && len(f) == 4:
+			kind, ok := widthIndex[f[3]]
+			if !ok || kind == 0 {
+				panic("unicodegen: bad East_Asian_Width: " + line)
+			}
+			widths = append(widths, bidiRun{lo: rune(mustHex(f[1])), hi: rune(mustHex(f[2])), class: kind})
 		default:
 			panic("unicodegen: unknown bididata record: " + line)
 		}
@@ -1575,7 +1589,8 @@ func parseBidiData() (classes []bidiRun, brackets []bidiBracket, mirrors [][2]ru
 	sort.Slice(brackets, func(i, j int) bool { return brackets[i].cp < brackets[j].cp })
 	sort.Slice(mirrors, func(i, j int) bool { return mirrors[i][0] < mirrors[j][0] })
 	sort.Slice(joins, func(i, j int) bool { return joins[i].lo < joins[j].lo })
-	return classes, brackets, mirrors, joins, version
+	sort.Slice(widths, func(i, j int) bool { return widths[i].lo < widths[j].lo })
+	return classes, brackets, mirrors, joins, widths, version
 }
 
 // encodeRuns gives the table of ranges `runs`: the first and the last code
@@ -1741,12 +1756,14 @@ func generate() (string, genStats) {
 	verifyWB(wbTable, wbs)
 	stats.tableBytes += len(wbTable)
 
-	bidiClasses, bidiBrackets, bidiMirrors, joins, bidiVersion := parseBidiData()
+	bidiClasses, bidiBrackets, bidiMirrors, joins, widths, bidiVersion := parseBidiData()
 	bidiClassT, bidiBracketT, bidiMirrorT := encodeBidi(bidiClasses, bidiBrackets, bidiMirrors)
 	verifyBidi(bidiClassT, bidiBracketT, bidiMirrorT, bidiClasses, bidiBrackets, bidiMirrors)
 	joinT := encodeRuns(joins)
 	verifyRuns(joinT, joins, joiningNames, "Joining_Type")
-	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(joinT)
+	widthT := encodeRuns(widths)
+	verifyRuns(widthT, widths, widthNames, "East_Asian_Width")
+	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(joinT) + len(widthT)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, `// This module converts Unicode case and classifies characters.
@@ -1789,6 +1806,7 @@ import "std/utf8" as utf8;
 	emitTable(&b, "_bidi_bracket_table", bidiBracketT)
 	emitTable(&b, "_bidi_mirror_table", bidiMirrorT)
 	emitTable(&b, "_joining_ranges", joinT)
+	emitTable(&b, "_width_ranges", widthT)
 
 	stats.tableBytes += regexData(&b)
 
@@ -2674,6 +2692,36 @@ pub function joining_type(c: char): i32 {
     let at = _record_of(t, 3, c as i32, true);
     if (at < 0) { return 0; }
     return _fld(t, at + 8);
+}
+
+// The values of East_Asian_Width (UAX #11).
+pub const EA_NEUTRAL: i32 = 0;
+pub const EA_AMBIGUOUS: i32 = 1;
+pub const EA_HALFWIDTH: i32 = 2;
+pub const EA_WIDE: i32 = 3;
+pub const EA_FULLWIDTH: i32 = 4;
+pub const EA_NARROW: i32 = 5;
+
+// The East_Asian_Width of c: one of the EA_ constants.
+pub function east_asian_width(c: char): i32 {
+    let t = _width_ranges();
+    let at = _record_of(t, 3, c as i32, true);
+    if (at < 0) { return EA_NEUTRAL; }
+    return _fld(t, at + 8);
+}
+
+// east_asian_width_ranges gives the code points with the East_Asian_Width
+// ` + "`width`" + ` other than EA_NEUTRAL, as pairs of the first and the last code
+// point of each range in order.
+pub function east_asian_width_ranges(width: i32): i32[] {
+    let t = _width_ranges();
+    let out: i32[] = [];
+    for r in 0..t.len() / 12 {
+        if (_fld(t, r * 12 + 8) == width) {
+            out = out.append(_fld(t, r * 12)).append(_fld(t, r * 12 + 4));
+        }
+    }
+    return out;
 }
 
 // The Canonical_Combining_Class of c, from 0 to 254.

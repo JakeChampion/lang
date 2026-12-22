@@ -70,11 +70,10 @@ A wide character has two cells. A combining mark, a variation selector, a
 skin tone and the characters around a zero width joiner join the cell before
 them. Two regional indicators are one flag.
 
-The width data has two sources. `std/unicode` gives the `Extend`, `ZWJ` and
-`Emoji_Presentation` properties. `width.fern` has a table of the wide and
-fullwidth ranges of Unicode 15.1, because the standard library has no such
-table. A terminal reads the width of a character from a table of two levels
-that it makes from the two sources.
+The width data is that of `std/unicode`: the `Extend`, `ZWJ` and
+`Emoji_Presentation` properties, and the wide and the fullwidth ranges of
+East_Asian_Width. A terminal reads the width of a character from a table of
+two levels that it makes from them.
 
 The scrollback keeps the lines that leave the top of the primary screen. It
 drops its oldest line when it is full. The alternate screen gives it no

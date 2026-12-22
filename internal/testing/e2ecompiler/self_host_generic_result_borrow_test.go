@@ -31,11 +31,16 @@ func genericResultBorrowCases(t *testing.T, bin string, runner []string, dir str
 		"diag_e051_generic_callback_local",
 		"diag_e051_generic_callback_forward",
 		"diag_e051_generic_callback_capture_helper",
+		"diag_e051_method_callback_keeps_capture",
+		"diag_e051_method_callback_shadow_let",
+		"diag_e051_method_callback_shadow_if_let",
+		"diag_e051_method_callback_shadow_match",
 		"generic_result_owned_and_handle_free",
 		"cell_constructor_result_ownership",
 		"cell_setter_owned_payloads",
 		"fresh_call_own_argument",
 		"generic_callback_copies_and_shared_results",
+		"method_callback_captured_argument",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := e2eharness.RepoPath("conformance", "cases", name, "main.fern")

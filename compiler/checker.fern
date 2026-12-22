@@ -38615,7 +38615,7 @@ function ow_result_loan(value: ast.Expr, ctx: OwnCtx): boolean {
     return false;
   }
   let lu = ctx.last_use.get();
-  let lenders = BorrowContext { lenders: lu.lenders, result_scope: Some(ctx.scope), value_proofs: Some(ctx.value_proofs), state: false };
+  let lenders = BorrowContext { lenders: lu.lenders, result_scope: Some(ctx.scope), value_proofs: Some(ctx.value_proofs), state: false, typed: [] };
   let borrowed = ow_lending_names(ctx);
   let locals = ow_borrowed_locals(ow_spine_stmts(ctx.result_body), ctx.ofuncs, borrowed, [], lu.borrows, lu.builtins, lenders, false);
   return ow_expr_borrows(value, ctx.ofuncs, borrowed, locals, [], lu.borrows, lu.builtins, lenders, false);
@@ -38654,7 +38654,7 @@ function ow_cell_loan_params(ctx: OwnCtx, typed: ast.Stmt[], bindings: lexical.B
     return ctx;
   }
   let lu = ctx.last_use.get();
-  let lenders = BorrowContext { lenders: lu.lenders, result_scope: Some(ctx.scope), value_proofs: Some(ctx.value_proofs), state: false };
+  let lenders = BorrowContext { lenders: lu.lenders, result_scope: Some(ctx.scope), value_proofs: Some(ctx.value_proofs), state: false, typed: [] };
   let borrowed: string[] = [];
   for name in ow_lending_names(ctx) {
     borrowed = borrowed.append(ow_source_name(name, bindings));
@@ -40664,10 +40664,12 @@ function ow_value_if_origin(origin: string): boolean {
 
 // With `state`, the walk follows each value that is not value data, a cell and
 // a function value included, and a call reads `holds` of the row of its callee.
-struct BorrowContext { lenders: OwnLenders, result_scope: Option[Scope], value_proofs: Option[Cell[OwnDataProofs]], state: boolean }
+// `typed` has the parameters of the lambda that the walk is in, as
+// ow_typed_params gives them.
+struct BorrowContext { lenders: OwnLenders, result_scope: Option[Scope], value_proofs: Option[Cell[OwnDataProofs]], state: boolean, typed: ast.ParamDecl[] }
 
 function borrow_context(lenders: OwnLenders): BorrowContext {
-  return BorrowContext { lenders: lenders, result_scope: None, value_proofs: None, state: false };
+  return BorrowContext { lenders: lenders, result_scope: None, value_proofs: None, state: false, typed: [] };
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
@@ -41081,21 +41083,84 @@ function ow_call_borrows(c: ast.ExprCall, ofuncs: OwnFuncs, borrowed: string[], 
   if (ow_expr_borrows(c.callee, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
     return true;
   }
+  let methods = ow_reached_methods(lenders, c.callee);
   for i in 0..c.args.len() {
-    if ((row < 0 || !ow_row_skips(lenders, row, i, handles_only)) && ow_expr_borrows(c.args[i], ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
+    if (row >= 0 && ow_lend_skips(lenders, ow_row(lenders.lenders, row), i, handles_only) || ow_methods_skip(lenders, methods, i + 1, handles_only)) {
+      continue;
+    }
+    if (ow_expr_borrows(c.args[i], ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
       return true;
     }
   }
   return false;
 }
 
-// The row `row` shows that the result of its function takes nothing from
+// The row shows that the result of its function takes nothing from
 // parameter `i`.
-function ow_row_skips(lenders: BorrowContext, row: i32, i: i32, handles_only: boolean): boolean {
+function ow_lend_skips(lenders: BorrowContext, row: OwnLend, i: i32, handles_only: boolean): boolean {
   if (lenders.state) {
-    return !lu_row_holds(ow_row(lenders.lenders, row), i);
+    return !lu_row_holds(row, i);
   }
-  return handles_only && !lu_lends(ow_row(lenders.lenders, row), i);
+  return handles_only && !lu_lends(row, i);
+}
+
+// The declared methods that the call of `callee` can reach, when the type
+// of its receiver is known. The tree of the ownership walk has no type on a
+// name in the body of a lambda, so a parameter of the lambda gives its
+// declared type. A method counts its receiver as parameter 0.
+function ow_reached_methods(lenders: BorrowContext, callee: ast.Expr): OwnLend[] {
+  let ast.ExprFieldAccess(fa) = callee else {
+    return [];
+  };
+  if (ast.receiver_tag(fa.obj).len() > 0) {
+    return lu_methods_of(lenders.lenders, fa);
+  }
+  let out: OwnLend[] = [];
+  let name = ow_ident_name(fa.obj);
+  for param in lenders.typed {
+    if (param.name == name) {
+      for method in lu_named_methods(lenders.lenders, fa.field) {
+        if (method.receiver == ow_receiver_ns(param.type_name)) {
+          out = out.append(method);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// Each of `methods` shows that its result takes nothing from parameter `i`.
+function ow_methods_skip(lenders: BorrowContext, methods: OwnLend[], i: i32, handles_only: boolean): boolean {
+  for method in methods {
+    if (lu_row_holds(method, i) && !ow_lend_skips(lenders, method, i, handles_only)) {
+      return false;
+    }
+  }
+  return methods.len() > 0;
+}
+
+// The parameters of `lm` that have a declared type and that no part of its
+// body binds again. Each read of such a name in the body has that type.
+function ow_typed_params(lm: ast.ExprLambda): ast.ParamDecl[] {
+  function inner_params(e: ast.Expr, own acc: string[]): string[] {
+    if let ast.ExprLambda(inner) = e {
+      for param in inner.params {
+        acc = acc.append(param.name);
+      }
+    }
+    return acc;
+  }
+  let bound: string[] = [];
+  for st in lm.body {
+    bound = astwalk.fold_stmt_nodes(st, bound, astwalk.binders_of, inner_params, astwalk.descend_all);
+  }
+  let out: ast.ParamDecl[] = [];
+  for param in lm.params {
+    if (param.type_name.len() > 0 && !util.has_str(bound, param.name)) {
+      out = out.append(param);
+    }
+  }
+  return out;
 }
 
 // The result of the call can hold a part of the argument: a part of the type
@@ -41301,7 +41366,8 @@ function ow_lambda_retains_capture(lm: ast.ExprLambda, captured: string[], local
   return false;
 }
 
-function ow_lambda_result_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext): boolean {
+function ow_lambda_result_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, outer: BorrowContext): boolean {
+  let lenders = BorrowContext { ...outer, typed: ow_typed_params(lm) };
   let handles_only = lm.ret_type.len() > 0 && !ow_holds_no_handle(lm.ret_type, lenders.lenders.decls);
   let captured: string[] = [];
   for name in util.append_all(borrowed, locals) {
@@ -41700,7 +41766,7 @@ function ow_held_rows(mod: parser.Module, ofuncs: OwnFuncs, borrows: util.NameIn
   let changed = true;
   while (changed) {
     changed = false;
-    let now = BorrowContext { lenders: OwnLenders { ...lenders, rows: rows }, result_scope: None, value_proofs: Some(proofs), state: true };
+    let now = BorrowContext { lenders: OwnLenders { ...lenders, rows: rows }, result_scope: None, value_proofs: Some(proofs), state: true, typed: [] };
     for fn in pending {
       let k = lenders.names.find(fn.name);
       for i in 0..fn.params.len() {
