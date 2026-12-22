@@ -1,0 +1,201 @@
+// Tests of std/ai/tokenizer against the tokens of the reference library
+// in ai_tokenizer_vectors.fern, and the error of each file that the module
+// does not read.
+import "std/ai/tokenizer";
+import "std/hex";
+import "std/option";
+import "std/test";
+import "std/utf8";
+import "./ai_tokenizer_vectors";
+
+const BYTE_LEVEL: string = "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":true,\"use_regex\":true}";
+
+const DIGITS: string = "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":true}," + BYTE_LEVEL + "]}";
+
+// A tokenizer file with the vocabulary of the fixture.
+function file(normalizer: string, pre: string, post: string, decoder: string, model: string): string {
+  return "{\"version\":\"1.0\",\"normalizer\":" + normalizer + ",\"pre_tokenizer\":" + pre + ",\"post_processor\":" + post + ",\"decoder\":" + decoder + ",\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + model + "}";
+}
+
+function good(normalizer: string, pre: string): string {
+  return file(normalizer, pre, "null", "{\"type\":\"ByteLevel\"}", ai_tokenizer_vectors.model());
+}
+
+function numbers(ids: i32[]): string {
+  let parts: string[] = [];
+  for id in ids {
+    parts = parts.append(id.to_string());
+  }
+  return parts.join(" ");
+}
+
+// The first case that is wrong, or the number of cases.
+function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
+  let t = match (tokenizer.parse(text)) {
+    Ok(t) => t,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  for c in cases {
+    let Ok(raw) = hex.decode(c.text) else {
+      return "a case that is not hexadecimal";
+    };
+    let ids = t.encode(utf8.from_bytes_lossy(raw));
+    if (numbers(ids) != numbers(c.ids)) {
+      return "the text " + c.text + " gives the tokens " + numbers(ids) + ", not " + numbers(c.ids);
+    }
+    if (hex.encode(t.decode(ids, false).as_bytes()) != c.whole || hex.encode(t.decode(ids, true).as_bytes()) != c.plain) {
+      return "the tokens of the text " + c.text + " give a wrong text";
+    }
+    let s = tokenizer.stream(false);
+    let parts = "";
+    for id in ids {
+      let (next, part) = t.next(s, id);
+      s = next;
+      parts = parts + part;
+    }
+    if (hex.encode((parts + s.rest()).as_bytes()) != c.whole) {
+      return "the stream of the text " + c.text + " gives a wrong text";
+    }
+  }
+  return cases.len().to_string() + " cases";
+}
+
+function test_digits(): test.TestOutcome {
+  return test.assert_eq(compare(good("null", DIGITS), ai_tokenizer_vectors.digits()), "220 cases");
+}
+
+function test_bytes(): test.TestOutcome {
+  return test.assert_eq(compare(good("null", BYTE_LEVEL), ai_tokenizer_vectors.bytes()), "220 cases");
+}
+
+function test_composed(): test.TestOutcome {
+  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", BYTE_LEVEL), ai_tokenizer_vectors.composed()), "220 cases");
+}
+
+function test_tokens(): test.TestOutcome {
+  let Ok(t) = tokenizer.parse(good("null", DIGITS)) else {
+    return test.fail("the file does not parse");
+  };
+  return test.assert_eq(t.len().to_string() + " " + t.id_of("<|im_start|>").unwrap_or(-1).to_string() + " " + t.id_of("<|im_end|>").unwrap_or(-1).to_string() + " " + t.id_of("no such piece").unwrap_or(-1).to_string(), "491 1 2 -1");
+}
+
+// A stream gives a character only when its last byte is there.
+function test_stream(): test.TestOutcome {
+  let Ok(t) = tokenizer.parse(good("null", BYTE_LEVEL)) else {
+    return test.fail("the file does not parse");
+  };
+  // U+6587 has three bytes, and the small vocabulary has a token for each.
+  let ids = t.encode("a文");
+  if (ids.len() != 4) {
+    return test.fail("the text does not give 4 tokens: " + numbers(ids));
+  }
+  let s = tokenizer.stream(true);
+  let parts: string[] = [];
+  for id in ids {
+    let (next, part) = t.next(s, id);
+    s = next;
+    parts = parts.append(hex.encode(part.as_bytes()));
+  }
+  let (after, mark) = t.next(s, 1);
+  let (last, cut) = t.next(after, ids[1]);
+  return test.assert_eq(parts.join("|") + "|" + mark + "|" + cut + "|" + hex.encode(last.rest().as_bytes()), "61|||e69687|||efbfbd");
+}
+
+function fault(text: string): string {
+  match (tokenizer.parse(text)) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_unsupported_parts(): test.TestOutcome {
+  let decoder = "{\"type\":\"ByteLevel\"}";
+  let model = ai_tokenizer_vectors.model();
+  let got = [
+    fault(file("{\"type\":\"Lowercase\"}", BYTE_LEVEL, "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Metaspace\"}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"ByteLevel\",\"add_prefix_space\":true,\"use_regex\":true}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"use_regex\":false}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Split\"}," + BYTE_LEVEL + "]}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":false}," + BYTE_LEVEL + "]}", "null", decoder, model)),
+    fault(file("null", BYTE_LEVEL, "{\"type\":\"TemplateProcessing\"}", decoder, model)),
+    fault(file("null", BYTE_LEVEL, "null", "{\"type\":\"Metaspace\"}", model)),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"WordPiece\",\"vocab\":{}}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"end_of_word_suffix\":\"</w>\",\"vocab\":{},\"merges\":[]}")),
+    fault(file("null", BYTE_LEVEL, "{\"type\":\"ByteLevel\"}", decoder, model)),
+  ];
+  let want = [
+    "tokenizer: the normalizer is Lowercase, which is not supported",
+    "tokenizer: the pre_tokenizer is Metaspace, which is not supported",
+    "tokenizer: the pre_tokenizer is ByteLevel with add_prefix_space, which is not supported",
+    "tokenizer: the pre_tokenizer is ByteLevel without use_regex, which is not supported",
+    "tokenizer: the pre_tokenizer is a Sequence that is not Digits and ByteLevel, which is not supported",
+    "tokenizer: the pre_tokenizer is Digits without individual_digits, which is not supported",
+    "tokenizer: the post_processor is TemplateProcessing, which is not supported",
+    "tokenizer: the decoder is Metaspace, which is not supported",
+    "tokenizer: the model is WordPiece, which is not supported",
+    "tokenizer: the model is BPE with end_of_word_suffix, which is not supported",
+    "ok",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_bad_files(): test.TestOutcome {
+  let decoder = "{\"type\":\"ByteLevel\"}";
+  let got = [
+    fault("[1]"),
+    fault("{\"model\":"),
+    fault("{}"),
+    fault("{\"pre_tokenizer\":" + BYTE_LEVEL + ",\"decoder\":" + decoder + "}"),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"merges\":[]}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"vocab\":{\"a\":0}}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"vocab\":{\"a\":\"0\"},\"merges\":[]}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"vocab\":{\"a\":0,\"b\":1},\"merges\":[\"a b\"]}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"vocab\":{\"a\":0,\"ab\":1},\"merges\":[\"a b\"]}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"vocab\":{\"a\":0},\"merges\":[\"ab\"]}")),
+    fault("{\"pre_tokenizer\":" + BYTE_LEVEL + ",\"decoder\":" + decoder + ",\"added_tokens\":[{\"id\":0,\"content\":\"x\",\"lstrip\":true}],\"model\":{\"type\":\"BPE\",\"vocab\":{\"x\":0},\"merges\":[]}}"),
+  ];
+  let want = [
+    "tokenizer: the file is not a JSON object",
+    "tokenizer: the file is not a JSON object",
+    "tokenizer: the file has no correct pre_tokenizer",
+    "tokenizer: the file has no correct model",
+    "tokenizer: the file has no correct model.vocab",
+    "tokenizer: the file has no correct model.merges",
+    "tokenizer: the vocabulary has no correct number for the piece a",
+    "tokenizer: the vocabulary has no correct piece ab of a merge",
+    "tokenizer: the vocabulary has no correct piece b of a merge",
+    "tokenizer: the file has no correct model.merges",
+    "tokenizer: the added token x is one with single_word, lstrip, rstrip or normalized, which is not supported",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// A byte with no piece gives no token, and a token outside the vocabulary
+// gives no text.
+function test_unknown(): test.TestOutcome {
+  let text = "{\"pre_tokenizer\":" + BYTE_LEVEL + ",\"decoder\":{\"type\":\"ByteLevel\"},\"model\":{\"type\":\"BPE\",\"vocab\":{\"a\":0,\"b\":1,\"ab\":2},\"merges\":[[\"a\",\"b\"]]}}";
+  let Ok(t) = tokenizer.parse(text) else {
+    return test.fail(fault(text));
+  };
+  return test.assert_eq(numbers(t.encode("abc ab?a")) + "|" + t.decode([2, 7, -1, 0], false), "2 2 0|aba");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/tokenizer");
+  r = r.it("the tokens of the reference, with each digit apart", test_digits);
+  r = r.it("the tokens of the reference, with the byte-level split only", test_bytes);
+  r = r.it("the tokens of the reference, with the NFC normalizer", test_composed);
+  r = r.it("the number of tokens and the token of a piece", test_tokens);
+  r = r.it("a stream keeps the bytes of a character that is not complete", test_stream);
+  r = r.it("a part that the module does not have is an error with its name", test_unsupported_parts);
+  r = r.it("a file with a missing or wrong part is an error", test_bad_files);
+  r = r.it("an unknown byte gives no token, and an unknown token gives no text", test_unknown);
+  return r.finish();
+}

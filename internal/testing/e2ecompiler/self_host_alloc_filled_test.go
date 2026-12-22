@@ -31,6 +31,17 @@ function main(): i32 {
     if (old[8] != 0.0 || a[8] != -3.25 || empty.len() != 0) { return 1; }
     return 53;
 }`},
+	{"f32", `function main(): i32 {
+    let a: f32[] = __alloc_f32(17);
+    let empty = __alloc_f32(0);
+    for x in a { if (f32_bits(x) != 0) { return 1; } }
+    let old = a;
+    a = a.with(8, -3.25f32).with(16, 1.5f32);
+    if (old[8] != 0.0f32 || a[8] != -3.25f32 || a[7] != 0.0f32 || a[9] != 0.0f32 || a[16] != 1.5f32 || empty.len() != 0) { return 1; }
+    a = a.append(2.0f32);
+    if (a.len() != 18 || a[17] != 2.0f32 || a[16] != 1.5f32) { return 1; }
+    return 53;
+}`},
 	{"i32", `function main(): i32 {
     let a: i32[] = __alloc_i32(5);
     let e: i32[] = __alloc_i32(0);

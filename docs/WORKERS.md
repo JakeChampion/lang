@@ -44,6 +44,7 @@ function main(): i32 {
 | `(own w: Worker[T]) poll(): Polled[T]` | Does not wait. Returns `Finished` with the result of a finished worker, or `Running` with the worker, which the caller polls or joins later. An event loop, such as an Android app, polls on its timeouts. A worker on a scheduler is joined. |
 | `wait_any(own ws: Worker[T][]): Waited[T]` | Waits until one of the workers finishes. Returns its index in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, through the exit signal of a child, so the call does not poll. The list must not be empty. |
 | `pool(n: i32, send handler: (u8[]) => u8[]): Pool` | Starts n workers that each run `handler` on the inputs that `submit` gives them. Each worker is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit(p, input)` gives the input to an idle worker and returns a ticket. `wait_pool(p)` returns the ticket and the output of the next input that finished. `idle` and `pending` count the workers and the inputs. `close` ends the workers, and they also end with the program. On an engine with no processes, `submit` runs the handler before it returns. |
+| `service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S]` | Starts one worker that keeps a state. `start` makes the state one time, in the worker. `s.request(input)` gives it a request, and the worker runs `handle` with the state, the request and an outbox. `out.emit(part)` gives a part to the parent before the handler returns. `s.poll()` and `s.wait()` return the next event: `Part`, `End`, `Nothing` or `Gone` with the status of a worker that ended. `s.cancel()` asks the handler to stop, and `emit` and `out.cancelled()` tell the handler. `s.close()` ends the worker after its request, and `s.stop()` ends it at once. |
 | `@must_consume struct Worker[T]` | A program joins every worker it spawns (`E067`). No worker runs detached. |
 | `spawn_on[T](s: dyn Scheduler, send body: () => T): Worker[T]` | Runs `body` as a worker of scheduler `s`. `std/sim` is a scheduler. |
 | `trait Scheduler` | `admit(run)` starts a worker thunk and returns its index. `finish(index)` runs the workers until that one has its result. |
@@ -340,10 +341,45 @@ nothing on every backend. The certifier counts the move and the fresh
 unit. The interpreters keep a rooted value in a table and give it back at
 the adopt, so the scheduler runs under `-interp` too.
 
+## A service: a worker with a state and many answers
+
+`spawn` gives one result for one body. A pool gives one output for one
+input, and its handler keeps nothing between inputs. A service is the
+shape for work that has an expensive start and gives its result in parts.
+An example is a model that loads its weights one time and then gives each
+token of an answer. Issue 21048 has the need.
+
+A service is one process with two pipes, as a worker of a pool is. The
+state that `start` makes stays in the worker. Only the bytes of a request
+and of a part cross the boundary, so the state can be a value that is not
+send-safe.
+
+The parent holds one request at a time. It reads the events of the request
+in their order, and `End` is the last one. `poll` does not wait, so an
+event loop calls it on its timeouts. `wait` is for a program with no loop.
+
+A cancel is a message to the worker. The handler sees it at its next
+`emit`, which returns false, or at a call of `cancelled`. The handler
+decides what to do: the usual handler returns its state, and the worker
+is ready for the next request. A handler that never looks does not stop.
+For that worker the parent has `stop`, which ends the process.
+
+When the worker ends during a request, the parent reads the end of the
+pipe. It waits for the process and gives `Gone` with the status, at this
+read and at each later one. The program does not exit, so it can start a
+new service. A phone stops a process for memory in this way.
+
+On an engine with no processes, `start` runs in `service`, and `request`
+runs the handler before it returns. The parent then reads the parts and
+`End`. A cancel has no work to stop there.
+
+A service does not run on a scheduler. The `Scheduler` trait runs a thunk
+to one result, and a service gives many messages.
+
 ## What follows
 
 The SEC-020 teardown of a worker's heap, issue 13522, is next. Then
-bounded mailboxes, when a pipeline workload asks for them. Threads come
+mailboxes between workers, when a pipeline workload asks for them. Threads come
 under the same API, when a workload shows the fork cost. wasm keeps the
 degrade until a thread primitive ships that wasmtime implements (R5).
 
@@ -372,7 +408,9 @@ degrade until a thread primitive ships that wasmtime implements (R5).
   kernel at its join.
 
 - `tests/stdlib/worker_test.fern`: the module through `std/test`, `poll`
-  `wait_any` and `pool` included. A forked worker has not finished at the first poll, and an
+  `wait_any`, `pool` and `service` included. A service keeps its state,
+  gives a part before the end, and takes a cancel and serves again. It
+  gives `Gone` when its worker exits, and it ends at `stop`. A forked worker has not finished at the first poll, and an
   event loop holds a worker in its state across polls.
 - `tests/android/worker`: on the emulator, the loop thread of a
   NativeActivity app polls two workers, and one of them resolves a name

@@ -359,6 +359,175 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
   return test.pass();
 }
 
+// The events of one request, as text, read with `wait`.
+function events_of(own s: worker.Service[i32], input: u8[]): (worker.Service[i32], string) {
+  s = s.request(input);
+  let seen: string[] = [];
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    match (event) {
+      worker.Part(part) => {
+        seen = seen.append("part " + part[0].to_string() + "/" + part[1].to_string());
+      },
+      worker.End => {
+        return (s, seen.append("end").join(", "));
+      },
+      worker.Nothing => {
+        return (s, seen.append("nothing").join(", "));
+      },
+      worker.Gone(status) => {
+        return (s, seen.append("gone " + status.to_string()).join(", "));
+      }
+    }
+  }
+}
+
+// A handler that gives one part for each byte of the request: the byte and
+// the state. The state counts the requests from 100.
+function echo_service(): worker.Service[i32] {
+  return worker.service((): i32 => 100, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+    for b in input {
+      let _ = out.emit([b, state as u8]);
+    }
+    return state + 1;
+  });
+}
+
+// `start` makes the state one time. Each request sees the state that the
+// request before it returned.
+function test_a_service_keeps_its_state(): test.TestOutcome {
+  let s = echo_service();
+  let (s1, idle) = s.poll();
+  let (s2, first) = events_of(s1, [7 as u8, 8 as u8]);
+  let busy_after = s2.busy();
+  let (s3, second) = events_of(s2, [9 as u8]);
+  let (s4, third) = events_of(s3, []);
+  let (s5, after) = s4.wait();
+  let status = s5.close();
+  let got = [first, second, third, busy_after.to_string(), status.to_string()];
+  let quiet = match (idle) {
+    worker.Nothing => match (after) {
+      worker.Nothing => true,
+      _ => false,
+    },
+    _ => false,
+  };
+  if (!quiet) {
+    return test.fail("a service with no request had an event");
+  }
+  return test.assert_eq(got.join(" | "), "part 7/100, part 8/100, end | part 9/101, end | end | false | 0");
+}
+
+// A part and a request that are larger than the buffer of a pipe.
+function test_a_service_carries_large_messages(): test.TestOutcome {
+  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+    let _ = out.emit(input.append(5 as u8));
+    return state;
+  });
+  let input = __alloc_u8(200000).with(199999, 77 as u8);
+  s = s.request(input);
+  let (s1, event) = s.wait();
+  let (s2, end) = s1.wait();
+  let _ = s2.close();
+  match (event) {
+    worker.Part(part) => {
+      match (end) {
+        worker.End => {
+          return test.assert_eq(part.len().to_string() + " " + part[199999].to_string() + " " + part[200000].to_string(), "200001 77 5");
+        },
+        _ => {
+          return test.fail("no end after the part");
+        }
+      }
+    },
+    _ => {
+      return test.fail("no part");
+    }
+  }
+}
+
+// A handler that gives one part and then works until the parent cancels.
+function patient_service(): worker.Service[i32] {
+  return worker.service((): i32 => 100, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+    let _ = out.emit([input[0], state as u8]);
+    while (input[0] == 1 as u8 && !out.cancelled()) {}
+    return state + 1;
+  });
+}
+
+// The parent reads a part while the handler still works. A cancel ends the
+// request, and the same worker serves the next one. An engine with no
+// processes runs the handler at the request, so it has no work to cancel.
+function test_a_service_gives_a_part_and_takes_a_cancel(): test.TestOutcome {
+  let s = patient_service();
+  if (!worker.parallel()) {
+    let (s1, events) = events_of(s.cancel(), [2 as u8]);
+    let _ = s1.cancel().close();
+    return test.assert_eq(events, "part 2/100, end");
+  }
+  s = s.request([1 as u8]);
+  let (s1, first) = s.wait();
+  let (s2, second) = s1.poll();
+  let at_work = s2.busy();
+  let (s3, last) = s2.cancel().wait();
+  let (s4, next) = events_of(s3, [2 as u8]);
+  let _ = s4.close();
+  let seen: string[] = [];
+  for event in [first, second, last] {
+    seen = seen.append(match (event) {
+      worker.Part(part) => "part " + part[0].to_string() + "/" + part[1].to_string(),
+      worker.End => "end",
+      worker.Nothing => "nothing",
+      worker.Gone(status) => "gone " + status.to_string(),
+    });
+  }
+  return test.assert_eq(seen.join(", ") + " | " + at_work.to_string() + " | " + next, "part 1/100, nothing, end | true | part 2/101, end");
+}
+
+// A worker that ends during a request gives `Gone` with its status. The
+// program does not end, and each later call is safe.
+function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
+  if (!worker.parallel()) {
+    return test.pass();
+  }
+  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+    let _ = out.emit([1 as u8, 1 as u8]);
+    exit(7);
+  });
+  let (s1, events) = events_of(s, [1 as u8]);
+  let (s2, again) = s1.request([2 as u8]).cancel().poll();
+  let status = s2.close();
+  let later = match (again) {
+    worker.Gone(code) => "gone " + code.to_string(),
+    _ => "not gone",
+  };
+  return test.assert_eq(events + " | " + later + " | " + status.to_string(), "part 1/1, gone 7 | gone 7 | 7");
+}
+
+// `stop` ends a worker whose handler does not return.
+function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
+  if (!worker.parallel()) {
+    return test.pass();
+  }
+  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+    let _ = out.emit([3 as u8, 3 as u8]);
+    while (true) {}
+    return state;
+  });
+  s = s.request([1 as u8]);
+  let (s1, first) = s.wait();
+  let status = s1.cancel().stop();
+  match (first) {
+    worker.Part(_) => {
+      return test.assert_eq(status, 137);
+    },
+    _ => {
+      return test.fail("no part before the stop");
+    }
+  }
+}
+
 function main(): i32 {
   let r = test.new("std/worker");
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
@@ -376,5 +545,10 @@ function main(): i32 {
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);
   r = r.it("a pool returns each output with its ticket", test_a_pool_returns_each_output_with_its_ticket);
   r = r.it("a pool reads a large input in one buffer", test_a_pool_reads_a_large_input_in_one_buffer);
+  r = r.it("a service keeps its state", test_a_service_keeps_its_state);
+  r = r.it("a service carries large messages", test_a_service_carries_large_messages);
+  r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
+  r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
+  r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
   return r.finish();
 }

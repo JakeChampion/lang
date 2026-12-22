@@ -715,6 +715,9 @@ function intrinsic_result_part_3(name: string, argc: i32, t: SigTable): typeinfo
   if (argc == 1 && name == "__alloc_f64") {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false }), view: false });
   }
+  if (argc == 1 && name == "__alloc_f32") {
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false });
+  }
   if (argc == 1 && name == "__alloc_bool") {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false });
   }
@@ -1018,7 +1021,7 @@ function intrinsic_params_part_1(name: string, t: SigTable): (typeinfo.Type[], b
 }
 
 function intrinsic_params_part_2(name: string, t: SigTable): (typeinfo.Type[], boolean) {
-  if (name == "__alloc_u8" || name == "__alloc_u8_uninit" || name == "__alloc_u16" || name == "__alloc_i16" || name == "__alloc_i32" || name == "__alloc_i64" || name == "__alloc_f64" || name == "__alloc_bool") {
+  if (name == "__alloc_u8" || name == "__alloc_u8_uninit" || name == "__alloc_u16" || name == "__alloc_i16" || name == "__alloc_i32" || name == "__alloc_i64" || name == "__alloc_f32" || name == "__alloc_f64" || name == "__alloc_bool") {
     return ([typeinfo.t_i32()], true);
   }
   if (name == "__free") {
@@ -26103,7 +26106,7 @@ function is_registered_intrinsic(name: string): boolean {
 // The names are in byte order, so a binary search finds a name.
 const REGISTERED_INTRINSICS: string[] = [
   "__abs_f64", "__account_entry", "__aes_ctr32", "__aes_dec_blocks", "__aes_expand_key", "__aes_gcm_open_into", "__aes_gcm_seal_into", "__alloc",
-  "__alloc_bool", "__alloc_f64", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_len", "__alloc_reuse", "__alloc_u16", "__alloc_u8",
+  "__alloc_bool", "__alloc_f32", "__alloc_f64", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_len", "__alloc_reuse", "__alloc_u16", "__alloc_u8",
   "__alloc_u8_uninit", "__arr_push_shared_bytes", "__arr_push_shared_count", "__arr_set_len", "__ascii_run", "__atomic_cas", "__atomic_fetch_add",
   "__atomic_load_acquire", "__atomic_store_release", "__boot_info", "__breakpoint", "__bsd_sum", "__bsd_sum_bytes", "__bytes_data", "__bytes_into",
   "__bytes_owned", "__bytes_range", "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64", "__c_call2",
@@ -41624,7 +41627,7 @@ function ow_result_borrows_from(fn: ast.FuncDecl, borrowed: string[], ofuncs: Ow
 function ow_fresh_builtins(): string[] {
   let out: string[] = [
     "__primitive_char_to_string", "__primitive_f32_to_string", "__primitive_f64_to_string", "__primitive_i32_to_string", "__primitive_i64_to_string", "__primitive_u32_to_string", "__primitive_u64_to_string", "__primitive_u8_to_string", "__primitive_usize_to_string",
-    "__alloc_bool", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_f64", "__alloc_u16", "__alloc_u8", "__alloc_u8_uninit", "__task_wait", "args", "buf_take", "buf_take_bytes", "clock_set", "environ", "getcwd", "getgroups",
+    "__alloc_bool", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_f32", "__alloc_f64", "__alloc_u16", "__alloc_u8", "__alloc_u8_uninit", "__task_wait", "args", "buf_take", "buf_take_bytes", "clock_set", "environ", "getcwd", "getgroups",
     "hostname", "map_new", "mounts", "pipe", "pty_open", "random_bytes", "set_priority", "share_unchecked",
     "open_reader", "open_writer", "open_appender", "open_exclusive", "open_reader_with", "open_writer_with", "open_dir", "reader_from_fd",
     "setgid", "setuid",

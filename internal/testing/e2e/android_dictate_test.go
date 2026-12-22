@@ -66,8 +66,17 @@ func TestAndroidDictateMoonshineTool(t *testing.T) {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
 	out, err := exec.Command(bin).CombinedOutput()
-	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !bytes.Contains(out, []byte("usage: moonshine_tool WEIGHTS TOKENIZER AUDIO")) {
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !bytes.Contains(out, []byte("usage: moonshine_tool [--tokens] WEIGHTS TOKENIZER AUDIO")) {
 		t.Fatalf("moonshine_tool with no arguments: %v\n%s", err, out)
+	}
+	// The tool reads the audio first, so a bad file costs no load of a model.
+	junk := filepath.Join(t.TempDir(), "junk.flac")
+	if err := os.WriteFile(junk, []byte("not audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = exec.Command(bin, "--tokens", "none.safetensors", "none.json", junk).CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("the audio is not a FLAC file that the tool supports")) {
+		t.Fatalf("moonshine_tool with a bad FLAC file: %v\n%s", err, out)
 	}
 }
 

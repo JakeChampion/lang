@@ -100,11 +100,11 @@ of `examples/android/todo`. The Android workflow runs it.
 `moonshine/` has the Moonshine streaming speech model in Fern. The
 keyboard uses it when the phone has the files of the model.
 
-- `weights.fern` reads the tensors of a safetensors file.
+- `std/ai/files` loads the tensors of the model. It reads the file one part at a time.
 - `model.fern` has the encoder and the decoder. The encoder reads audio
   at 16000 samples for each second. The decoder gives one token at a
   time.
-- `kernel.fern` has the sum of products that the layers are made of.
+- `std/ai/tensor` has the kernels that the layers are made of.
 - `vocabulary.fern` gives the text of the tokens.
 - `engine.fern` copies the files of the model with a check of their
   checksums, and gives the text of a recording.
@@ -124,14 +124,20 @@ compares the Fern model with it. `moonshine/testdata/make.py` made the
 two files of that test with the reference: a small model with random
 weights, and the values that the reference gives for it.
 
-`moonshine_tool.fern` runs the model on a file of audio. The file has
-16000 samples for each second, each one a 32-bit float in little-endian
-order.
+`moonshine_tool.fern` runs the model on a file of audio with one channel
+and 16000 samples for each second. A file whose name ends with `.flac` is
+FLAC with 16 bits for each sample. Each other file has 32-bit floats in
+little-endian order. With `--tokens`, the tool also prints the token
+numbers.
 
 ```
 fern -o moonshine_tool moonshine_tool.fern
 ./moonshine_tool model.safetensors tokenizer.json speech.f32
 ```
+
+The tool prints the text, then one line of measurements that starts with
+`stats: `. `docs/AI-BENCHMARKS.md` has the meaning of each key and the
+baseline.
 
 ### The model on the phone
 
@@ -214,7 +220,8 @@ dictation ends when the keys show for a different editor.
 
 No test runs this path on a phone or on the emulator.
 
-On one x86-64 computer, 11 seconds of speech took 4.7 seconds in the
-encoder and 1.4 seconds in the decoder. The tokens were the same as the
-tokens of the reference. The model reads the full audio at one time. It
+On one x86-64 computer, 10.4 seconds of speech took 2.3 seconds in the
+encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
+`scripts/ai-checkpoints check` compares the tokens of a recording with the
+tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.

@@ -3710,7 +3710,7 @@ function infer_call_named_type_part_11(id: ast.ExprIdent, c: ast.ExprCall, s: Em
 }
 
 function infer_call_named_type_part_12(id: ast.ExprIdent, c: ast.ExprCall, s: EmitState): Ty {
-  if (id.name == "__alloc_f64") {
+  if (id.name == "__alloc_f64" || id.name == "__alloc_f32") {
     return ty_array();
   }
   if (id.name == "random_bytes") {

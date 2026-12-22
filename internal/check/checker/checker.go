@@ -2360,6 +2360,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.ArrayType{Elem: ast.FloatType{Width: 64}},
 	}
+	c.info.FuncSigs["__alloc_f32"] = &ast.FuncType{
+		Params: []ast.Type{ast.NumberType{}},
+		Result: ast.ArrayType{Elem: ast.FloatType{Width: 32}},
+	}
 	c.info.FuncSigs["__alloc_bool"] = &ast.FuncType{
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.ArrayType{Elem: ast.BoolType{}},
