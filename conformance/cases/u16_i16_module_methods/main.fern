@@ -1,0 +1,57 @@
+// A 16-bit receiver takes the methods of std/u16 or std/i16 wherever the
+// value comes from: a local, a field, an element, a payload, a capture or
+// an expression.
+import "core/map";
+import "std/i16";
+import "std/option";
+import "std/u16";
+
+struct Frame { id: u16, delta: i16 }
+
+function widest(xs: u16[]): u16 {
+  let out: u16 = 0;
+  for x in xs {
+    out = out.max(x);
+  }
+  return out;
+}
+
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function main(): i32 {
+  let Ok(n) = u16.parse_u16("65535") else {
+    return 1;
+  };
+  let Ok(m) = i16.parse_i16("-32768") else {
+    return 2;
+  };
+  print(f"{n.to_hex()} {m.to_hex()} {n.count_ones()} {m.count_ones()}");
+  let f = Frame { id: 4660, delta: -2 };
+  print(f"{f.id.byte_swap().to_hex()} {f.delta.unsigned_abs()} {f.delta.wrapping_sub(32767)}");
+  let xs: u16[] = [7, 65535, 300];
+  let ys: i16[] = [-7, 32767, -300];
+  print(f"{widest(xs)} {xs[2].checked_mul(300).is_none()} {first(xs).leading_zeros()} {first(ys).signum()}");
+  let a: u16 = 65000;
+  let b: u16 = 600;
+  print(f"{(a + b).to_string()} {(a + b).leading_zeros()} {a.saturating_add(b)} {(a ^ b).count_ones()} {(~a).to_hex()}");
+  let c: i16 = 32000;
+  let d: i16 = 1000;
+  print(f"{(c + d).to_string()} {(c + d).is_negative()} {c.saturating_add(d)} {(-c).checked_abs().is_some()}");
+  let some: Option[u16] = a.checked_sub(b);
+  if let Some(v) = some {
+    print(v.to_string_with_sep(","));
+  }
+  let hex = (w: u16): string => w.to_hex();
+  let grow = (w: i16): i16 => w.saturating_mul(d);
+  print(f"{hex(b)} {grow(c)} {grow(-c)}");
+  let by_id: Map[string, u16] = map_new(4);
+  by_id = by_id.insert("a", a);
+  if let Some(v) = by_id.get("a") {
+    print(v.rotate_left(4).to_binary());
+  }
+  let wide = a as i32 + b as i32;
+  print(f"{wide} {(wide as u16).to_string()} {(wide as i16).to_string()} {(wide as i16).to_u16_bits()}");
+  return 0;
+}

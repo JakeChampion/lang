@@ -4964,7 +4964,13 @@ function scalar_integer_module(lb: string): string {
   if (lb == "i64") {
     return "std/i64";
   }
-  if (lb == "char" || lb == "u16" || lb == "i16") {
+  if (lb == "u16") {
+    return "std/u16";
+  }
+  if (lb == "i16") {
+    return "std/i16";
+  }
+  if (lb == "char") {
     return "";
   }
   return "std/i32";

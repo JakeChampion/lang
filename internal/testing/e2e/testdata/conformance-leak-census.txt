@@ -1837,6 +1837,7 @@ u16_and_i16_narrow_with_as                           0
 u16_and_i16_widen_without_a_cast                     0
 u16_array_elements_take_two_bytes                    0
 u16_i16_eq_ord_hash_display                          0
+u16_i16_module_methods                               0
 u16_wraps_at_16_bits                                 0
 u32_large_to_f64_back                                0
 u32_literal_suffix_width                             0

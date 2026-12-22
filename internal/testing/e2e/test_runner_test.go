@@ -524,6 +524,22 @@ func TestRunnerHttpStatusExamplePasses(t *testing.T) {
 	}
 }
 
+func TestRunnerSixteenBitExamplesPass(t *testing.T) {
+	bin := buildLangBinForInterp(t)
+	for _, name := range []string{"u16", "i16"} {
+		code, out, errOut := runLangInterp(t, bin, langSrcAbs(t, "tests/stdlib/"+name+"_test.fern"))
+		if code != 0 {
+			t.Fatalf("%s: exit = %d, want 0\nstdout: %s\nstderr: %s", name, code, out, errOut)
+		}
+		e2eharness.CheckTAPPlan(t, out)
+		for _, w := range []string{"# Suite: std/" + name, "# fail 0"} {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: stdout missing %q\nfull output:\n%s", name, w, out)
+			}
+		}
+	}
+}
+
 func TestRunnerCmpTraitsExamplePasses(t *testing.T) {
 	bin := buildLangBinForInterp(t)
 	src := langSrcAbs(t, "tests/stdlib/cmp_traits_test.fern")

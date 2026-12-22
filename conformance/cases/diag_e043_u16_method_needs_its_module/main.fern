@@ -1,0 +1,7 @@
+function main(): i32 {
+  let w: u16 = 7;
+  print(w.to_hex());
+  let v: i16 = 7;
+  print(v.signum().to_string());
+  return 0;
+}
