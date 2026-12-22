@@ -56,8 +56,7 @@ the first change. Each module is a literate document, as
 The Moonshine model stays in `examples/android/dictate/moonshine/` until
 [#21013](https://github.com/JakeChampion/lang/pull/21013) merges, because
 that change edits the same files. It uses `std/ai/safetensors` and
-`std/ai/tensor` from the start. It moves to `std/ai/moonshine` in a change of
-its own.
+`std/ai/tensor`. It moves to `std/ai/moonshine` in a change of its own.
 
 A module is public from its first change. Thus each public function has a
 doctest or a unit test before it merges. A change to a public signature
@@ -111,9 +110,9 @@ profile of #21038 examines it.
 - The weights are never changed after the load.
 - The cache of the decoder allocates one time, at its largest length.
 
-A buffer that grows with `append` in a loop is not permitted in a kernel or
-in a step of the decoder. The allocation count of one step is a test
-(#21030).
+A function that returns a new buffer builds it one time. A step of the
+decoder does not allocate in proportion to the number of earlier tokens. A
+test counts the allocations of one step (#21030).
 
 ## Errors
 
