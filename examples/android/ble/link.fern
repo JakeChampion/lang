@@ -1,0 +1,348 @@
+// The connection to one sensor that the app wants to keep. A sensor goes
+// out of range and comes back. The link then makes the connection again,
+// discovers the services again, and subscribes again to each characteristic
+// that the user subscribed to.
+//
+// The link is a state machine on the queue of GATT operations. As the
+// queue, it does no input and no output, and it reads no clock. `step`
+// takes the state, the time and one input. It gives the new state, the
+// commands for the transport and the notices for the user.
+//
+// It makes no Android call, so the host tests it.
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/string";
+import "./queue";
+
+// `mtu` is the MTU that the link asks for on each connection, or 0 to ask
+// for none. `backoff` has the waits in milliseconds before each new
+// connection try, and its last wait is the wait of each later try. A
+// connection that ends and a try that fails are each one failure. After
+// `direct_tries` failures in sequence, each try is an automatic connection
+// of Android, which has no time limit.
+pub struct Config { gatt: queue.Config, mtu: i32, backoff: i64[], direct_tries: i32 }
+
+pub const DEFAULTS: Config = Config { gatt: queue.DEFAULTS, mtu: 247, backoff: [1000, 2000, 5000, 10000, 30000], direct_tries: 3 };
+
+pub enum State {
+  // The user wants no connection.
+  Stopped,
+  // A connection try is in progress.
+  Connecting,
+  // The connection is there, and the link discovers the services.
+  Discovering,
+  // The link subscribes again.
+  Restoring,
+  // The connection is there with its subscriptions.
+  Ready,
+  // There is no connection. The next try starts at `until`.
+  Waiting { until: i64 },
+  // The user wants no connection, and the connection did not end yet.
+  Stopping,
+}
+
+pub function (s: State) to_string(): string {
+  return match (s) {
+    Stopped => "stopped",
+    Connecting => "connecting",
+    Discovering => "discovering",
+    Restoring => "restoring",
+    Ready => "ready",
+    Waiting { until } => f"waiting until {until}",
+    Stopping => "stopping",
+  };
+}
+
+pub enum Input {
+  // The user wants the connection.
+  Start,
+  // The user wants no connection.
+  Stop,
+  // The user wants the notifications or the indications of a
+  // characteristic. The mode Off ends them. The link keeps the
+  // subscription for each later connection.
+  Subscribe { ch: queue.Characteristic, mode: queue.Mode },
+  // The user gives one operation for the connection that is there now.
+  Run { tag: i32, op: queue.Operation },
+  // An event of the transport. The link gives the queue its Open, Shut and
+  // Submit events, so it ignores them here.
+  Gatt(queue.Event),
+  // Time passed.
+  Tick,
+}
+
+pub enum Notice {
+  // The link came into this state.
+  Entered(State),
+  // The device sent a new value of a characteristic.
+  Value { ch: queue.Characteristic, value: u8[] },
+  // The operation of a Run input ended.
+  Done { tag: i32, outcome: queue.Outcome },
+  // A write of the configuration of a subscription ended.
+  Subscription { ch: queue.Characteristic, outcome: queue.Outcome },
+}
+
+pub function (n: Notice) to_string(): string {
+  return match (n) {
+    Entered(state) => state.to_string(),
+    Value { ch, value } => "value " + ch.id.brief() + " " + hex.encode(value),
+    Done { tag, outcome } => f"{tag} " + outcome.to_string(),
+    Subscription { ch, outcome } => "subscription " + ch.id.brief() + " " + outcome.to_string(),
+  };
+}
+
+struct Wanted { ch: queue.Characteristic, mode: queue.Mode }
+
+// Why the link gave an operation to the queue. `again` is true for a
+// subscription that the link makes again on a new connection.
+enum Purpose {
+  Mtu,
+  Discover,
+  Subscribe { ch: queue.Characteristic, again: boolean },
+  User(i32),
+}
+
+// `purposes` has one entry for each operation in the queue, from `head`:
+// the queue gives its reports in the sequence of the operations. `restoring`
+// counts the subscriptions of the Restoring state that did not end.
+// `failures` counts the connections and the tries that ended after the last
+// Ready state. `running` is true when the user wants the connection.
+pub struct Link {
+  config: Config,
+  gatt: queue.Queue,
+  state: State,
+  wanted: Wanted[],
+  purposes: Purpose[],
+  head: i32,
+  restoring: i32,
+  failures: i32,
+  running: boolean,
+}
+
+pub function new(config: Config): Link {
+  return Link { config: config, gatt: queue.new(config.gatt), state: Stopped, wanted: [], purposes: [], head: 0, restoring: 0, failures: 0, running: false };
+}
+
+// The MTU of the connection.
+pub function (l: Link) mtu(): i32 {
+  return l.gatt.mtu;
+}
+
+// The mode of the subscription to `ch` that the link keeps.
+pub function (l: Link) subscribed(ch: queue.Characteristic): queue.Mode {
+  for w in l.wanted {
+    if (w.ch == ch) {
+      return w.mode;
+    }
+  }
+  return queue.Off;
+}
+
+// The time of the next step that the link needs when no input comes before
+// it, or None when it waits only for inputs.
+pub function (l: Link) deadline(): Option[i64] {
+  let at = l.gatt.deadline();
+  if let Waiting { until } = l.state {
+    if let Some(sooner) = at {
+      return Some(if (sooner < until) { sooner } else { until });
+    }
+    return Some(until);
+  }
+  return at;
+}
+
+// One step in progress: the state, and the output so far.
+struct Turn { l: Link, now: i64, commands: queue.Command[], notices: Notice[] }
+
+function (t: Turn) note(n: Notice): Turn {
+  return Turn { ...t, notices: t.notices.append(n) };
+}
+
+function (t: Turn) enter(state: State): Turn {
+  return Turn { ...t, l: Link { ...t.l, state: state } }.note(Entered(state));
+}
+
+// True when the queue takes operations for the connection that is there.
+function (l: Link) connected(): boolean {
+  return match (l.state) {
+    Discovering | Restoring | Ready => true,
+    _ => false,
+  };
+}
+
+// Gives the queue one event, and does what its reports ask for.
+function (t: Turn) gatt(e: queue.Event): Turn {
+  let (q, commands, reports) = queue.step(t.l.gatt, t.now, e);
+  t = Turn { ...t, l: Link { ...t.l, gatt: q }, commands: t.commands.concat(commands) };
+  for r in reports {
+    t = match (r) {
+      queue.Up => t.discover(),
+      queue.Down(_) => t.dropped(),
+      queue.Done { outcome, .. } => t.finished(outcome),
+      queue.Changed { ch, value } => t.note(Value { ch: ch, value: value }),
+    };
+  }
+  return t;
+}
+
+function (t: Turn) submit(purpose: Purpose, tag: i32, op: queue.Operation): Turn {
+  let l = Link { ...t.l, purposes: t.l.purposes.append(purpose) };
+  return Turn { ...t, l: l }.gatt(queue.Submit { tag: tag, op: op });
+}
+
+// The first operations of a new connection.
+function (t: Turn) discover(): Turn {
+  t = t.enter(Discovering);
+  if (t.l.config.mtu > 0) {
+    t = t.submit(Mtu, 0, queue.RequestMtu(t.l.config.mtu));
+  }
+  return t.submit(Discover, 0, queue.Discover);
+}
+
+function (t: Turn) ready(): Turn {
+  return Turn { ...t, l: Link { ...t.l, failures: 0 } }.enter(Ready);
+}
+
+// The services are there: the link subscribes again.
+function (t: Turn) restore(): Turn {
+  let wanted = t.l.wanted;
+  if (wanted.len() == 0) {
+    return t.ready();
+  }
+  t = Turn { ...t, l: Link { ...t.l, restoring: wanted.len() } }.enter(Restoring);
+  for w in wanted {
+    t = t.submit(Subscribe { ch: w.ch, again: true }, 0, queue.Subscribe { ch: w.ch, mode: w.mode });
+  }
+  return t;
+}
+
+// One subscription of the Restoring state ended.
+function (t: Turn) restored(): Turn {
+  let l = Link { ...t.l, restoring: t.l.restoring - 1 };
+  if (l.restoring > 0) {
+    return Turn { ...t, l: l };
+  }
+  return Turn { ...t, l: l }.ready();
+}
+
+// The connection ended, or a connection try did.
+function (t: Turn) dropped(): Turn {
+  let l = Link { ...t.l, purposes: [], head: 0, restoring: 0 };
+  if (!l.running) {
+    return Turn { ...t, l: l }.enter(Stopped);
+  }
+  let waits = l.config.backoff;
+  let wait = if (waits.len() == 0) { 0i64 } else { waits[if (l.failures < waits.len()) { l.failures } else { waits.len() - 1 }] };
+  return Turn { ...t, l: Link { ...l, failures: l.failures + 1 } }.enter(Waiting { until: t.now + wait });
+}
+
+// The oldest operation in the queue ended with `outcome`.
+function (t: Turn) finished(outcome: queue.Outcome): Turn {
+  let purpose = t.l.purposes[t.l.head];
+  let head = t.l.head + 1;
+  let last = head == t.l.purposes.len();
+  t = Turn { ...t, l: Link { ...t.l, purposes: if (last) { [] } else { t.l.purposes }, head: if (last) { 0 } else { head } } };
+  if let queue.NotConnected = outcome {
+    // The connection ended. The Down report of the queue comes next.
+    return match (purpose) {
+      Subscribe { ch, .. } => t.note(Subscription { ch: ch, outcome: outcome }),
+      User(tag) => t.note(Done { tag: tag, outcome: outcome }),
+      Mtu | Discover => t,
+    };
+  }
+  return match (purpose) {
+    // A device that keeps the default MTU is a device that works.
+    Mtu => t,
+    Discover => if let queue.Succeeded = outcome {
+      t.restore()
+    } else {
+      // A connection with no services is of no use.
+      t.gatt(queue.Shut)
+    },
+    Subscribe { ch, again } => {
+      t = t.note(Subscription { ch: ch, outcome: outcome });
+      if (again) { t.restored() } else { t }
+    },
+    User(tag) => t.note(Done { tag: tag, outcome: outcome }),
+  };
+}
+
+function (t: Turn) start(): Turn {
+  t = Turn { ...t, l: Link { ...t.l, running: true } };
+  if let Stopped = t.l.state {
+    return Turn { ...t, l: Link { ...t.l, failures: 0 } }.enter(Connecting).gatt(queue.Open { auto: false });
+  }
+  return t;
+}
+
+function (t: Turn) stop(): Turn {
+  t = Turn { ...t, l: Link { ...t.l, running: false } };
+  match (t.l.state) {
+    Stopped | Stopping => {
+      return t;
+    },
+    Waiting { .. } => {
+      return t.enter(Stopped);
+    },
+    _ => {}
+  }
+  t = t.gatt(queue.Shut);
+  if let Stopped = t.l.state {
+    return t;
+  }
+  return t.enter(Stopping);
+}
+
+function (t: Turn) subscribe(ch: queue.Characteristic, mode: queue.Mode): Turn {
+  let wanted: Wanted[] = [];
+  for w in t.l.wanted {
+    if (w.ch != ch) {
+      wanted = wanted.append(w);
+    }
+  }
+  if (mode != queue.Off) {
+    wanted = wanted.append(Wanted { ch: ch, mode: mode });
+  }
+  t = Turn { ...t, l: Link { ...t.l, wanted: wanted } };
+  return match (t.l.state) {
+    Restoring | Ready => t.submit(Subscribe { ch: ch, again: false }, 0, queue.Subscribe { ch: ch, mode: mode }),
+    // The link subscribes when the services are there.
+    _ => t,
+  };
+}
+
+function (t: Turn) run(tag: i32, op: queue.Operation): Turn {
+  if (!t.l.connected()) {
+    return t.note(Done { tag: tag, outcome: queue.NotConnected });
+  }
+  return t.submit(User(tag), tag, op);
+}
+
+// Starts the connection try that is due.
+function (t: Turn) timers(): Turn {
+  if let Waiting { until } = t.l.state {
+    if (t.now >= until) {
+      return t.enter(Connecting).gatt(queue.Open { auto: t.l.failures >= t.l.config.direct_tries });
+    }
+  }
+  return t;
+}
+
+// The link after the input at the time `now`, the commands for the
+// transport, and the notices for the user. `now` is in milliseconds, and
+// it does not go back.
+pub function step(l: Link, now: i64, input: Input): (Link, queue.Command[], Notice[]) {
+  let t = Turn { l: l, now: now, commands: [], notices: [] };
+  t = match (input) {
+    Start => t.start(),
+    Stop => t.stop(),
+    Subscribe { ch, mode } => t.subscribe(ch, mode),
+    Run { tag, op } => t.run(tag, op),
+    Gatt(queue.Open { .. }) | Gatt(queue.Shut) | Gatt(queue.Submit { .. }) => t,
+    Gatt(e) => t.gatt(e),
+    Tick => t.gatt(queue.Tick),
+  };
+  t = t.timers();
+  return (t.l, t.commands, t.notices);
+}

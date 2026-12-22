@@ -24,6 +24,10 @@ pub function make(ctx: usize): i32 {
   let Some(r) = speech.new(ctx) else { return 0; };
   return 1;
 }
+pub function make_on_device(ctx: usize): i32 {
+  let Some(r) = speech.new_on_device(ctx) else { return 0; };
+  return 1;
+}
 pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
   let r = of(l, h);
   if (op == 0) { return flag(speech.start(ctx, r, "en-GB")); }
@@ -32,6 +36,7 @@ pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
   if (op == 3) { return flag(speech.cancel(ctx, r)); }
   if (op == 4) { return flag(speech.available(ctx)); }
   if (op == 5) { return flag(speech.allowed(ctx)); }
+  if (op == 7) { return flag(speech.available_on_device(ctx)); }
   speech.close(ctx, r);
   return 1;
 }
@@ -56,7 +61,7 @@ pub function decode(kind: i32, arg: usize): i32 {
 enum { ACTIVITY = 100, LOADER, LISTENER_CLASS, LISTENER, LOOPER, HANDLER, RECOGNIZER, INTENT, BUNDLE, LIST, EXCEPTION, MSG = 1000, CLASS = 2000, STRING = 3000 };
 static uintptr_t loop_env, main_env;
 static int frames, globals, pending, nnames, nclasses, nstrings, queued, head;
-static int available = 1, granted = 1, no_recognizer, nlist = 2, live;
+static int available = 1, granted = 1, no_recognizer, nlist = 2, live, on_device, old_device;
 static const char *throw_on = "";
 static uintptr_t held;
 static char log_[8192], names[128][64], classes[32][64], strings[256][96], lock_[64];
@@ -97,6 +102,8 @@ static uintptr_t find_class(uintptr_t e, const char *name) {
 }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return CLASS - 1; }
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  // A device before Android 12 has no recognizer on the device.
+  if (old_device && strstr(name, "OnDevice")) { pending = 1; return 0; }
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
   require(nnames < 128, "too many members");
   strcpy(names[nnames], name);
@@ -136,6 +143,11 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
     note(e, "create");
     return no_recognizer ? 0 : RECOGNIZER;
   }
+  if (is(id, "createOnDeviceSpeechRecognizer")) {
+    require(thread_of(e) == 'M' && args[0] == ACTIVITY, "the main thread makes the recognizer on the device with the activity");
+    note(e, "create on device");
+    return RECOGNIZER;
+  }
   require(is(id, "getProperty"), names[id - 1]);
   if (!live) return 0;
   char number[32];
@@ -143,6 +155,7 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
   return text(number);
 }
 static uint8_t static_bool(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "isOnDeviceRecognitionAvailable")) { require(args[0] == ACTIVITY, "isOnDeviceRecognitionAvailable of the activity"); return on_device; }
   require(is(id, "isRecognitionAvailable") && args[0] == ACTIVITY, "isRecognitionAvailable of the activity");
   return available;
 }
@@ -233,6 +246,7 @@ int main(int argc, char **argv) {
   void *lib = dlopen(argv[1], RTLD_NOW);
   if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
   int32_t (*make)(uintptr_t) = dlsym(lib, "make");
+  int32_t (*make_on_device)(uintptr_t) = dlsym(lib, "make_on_device");
   int32_t (*act)(uintptr_t, uintptr_t, uintptr_t, int32_t) = dlsym(lib, "act");
   decode = dlsym(lib, "decode");
   handle = dlsym(lib, "Java_dev_fern_android_Speech_handleMessage");
@@ -363,9 +377,23 @@ int main(int argc, char **argv) {
   direct(1, ACTIVITY);
   throw_on = "";
   require(held == 0 && has("M:destroy;") && !has("M:set;"), "a recognizer that refuses its listener is destroyed");
+
+  // A recognizer on the device: its CREATE has the number 1.
+  log_[0] = 0;
+  queued = head = 0;
+  require(make_on_device && act(c, 0, 0, 7) == 0 && make_on_device(c) == 0 && queued == 0 && globals == 0, "no recognizer on a device that has none on the device");
+  old_device = on_device = 1;
+  require(act(c, 0, 0, 7) == 0 && make_on_device(c) == 0 && queued == 0 && !pending, "no recognizer on the device before Android 12");
+  old_device = 0;
+  require(act(c, 0, 0, 7) == 1 && make_on_device(c) == 1 && queued == 1 && messages[0].what == 1 && messages[0].arg1 == 1 && messages[0].obj == ACTIVITY, "new_on_device sends CREATE with the number 1");
+  drain();
+  require(has("M:create on device;M:setRecognitionListener;M:set;") && !has("M:create;") && held == RECOGNIZER, "CREATE makes the recognizer on the device");
+  require(act(c, LISTENER, HANDLER, 6) == 1, "close");
+  drain();
+  require(held == 0, "RELEASE lets the recognizer on the device go");
   require(globals == 0 && frames == 0 && !pending, "nothing is left");
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "make,act,decode", check)
+	androidJNIMockCheck(t, src, "make,make_on_device,act,decode", check)
 }

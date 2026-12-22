@@ -1,0 +1,61 @@
+import "std/android";
+import "std/android/ime";
+import "std/test";
+
+function name_of(e: android.Event): string {
+  return match (ime.event(e)) {
+    Some(ime.Started(ed)) => "started " + ed.input_type.to_string() + " " + ed.options.to_string() + " " + ed.restarting.to_string(),
+    Some(ime.Finished) => "finished",
+    Some(ime.SurfaceCreated(w)) => "surface " + (w.ptr as u64).to_string(),
+    Some(ime.SurfaceChanged(w, width, height)) => "changed " + (w.ptr as u64).to_string() + " " + width.to_string() + "x" + height.to_string(),
+    Some(ime.SurfaceDestroyed(w)) => "gone " + (w.ptr as u64).to_string(),
+    Some(ime.Touched(action, index, pointers)) => "touched " + action.to_string() + " " + index.to_string() + " " + pointers.len().to_string() + " " + pointers[pointers.len() - 1].id.to_string() + " " + (pointers[0].samples[0].x as i32).to_string(),
+    Some(ime.Before(text)) => "before " + text,
+    Some(ime.Destroyed) => "destroyed",
+    Some(ime.Inset(bottom)) => "inset " + bottom.to_string(),
+    None => "none",
+  };
+}
+
+// The name of the event of the loop that carries `ev`.
+function carried(ev: ime.Event): string {
+  let e = ime.posted(ev);
+  let name = name_of(e);
+  ime.release(e);
+  return name;
+}
+
+function the_events(): test.TestOutcome {
+  let w = android.Window { ptr: 4096 as usize };
+  let finger = android.TouchPointer { id: 0, tool: 1, samples: [android.TouchSample { ns: 5i64, x: 12.0 as f32, y: 3.0 as f32 }] };
+  let second = android.TouchPointer { id: 7, tool: 1, samples: [android.TouchSample { ns: 5i64, x: 40.0 as f32, y: 9.0 as f32 }] };
+  let names = [
+    carried(ime.Started(ime.Editor { input_type: 131073, options: 6, restarting: true })),
+    carried(ime.Finished),
+    carried(ime.SurfaceCreated(w)),
+    carried(ime.SurfaceChanged(w, 1080, 660)),
+    carried(ime.SurfaceDestroyed(w)),
+    carried(ime.Touched(5, 1, [finger, second])),
+    carried(ime.Before("Dear Sam,")),
+    carried(ime.Destroyed),
+    carried(ime.Inset(126)),
+    carried(ime.Inset(0)),
+  ];
+  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0");
+}
+
+function other_events(): test.TestOutcome {
+  for e in [android.Posted(72, 1 as usize), android.Posted(82, 1 as usize), android.Posted(75, 0 as usize), android.Posted(79, 0 as usize), android.Resume] {
+    if (name_of(e) != "none") {
+      return test.fail("an event of another kind is an event of the input method");
+    }
+  }
+  return test.assert_true(true);
+}
+
+function main(): i32 {
+  let r = test.new("std/android/ime");
+  r = r.it("each event goes through the loop", the_events);
+  r = r.it("an event of another module is not an event of the input method", other_events);
+  return r.finish();
+}

@@ -1,0 +1,282 @@
+// The log of a session as a FIT activity file, the format of Garmin that
+// sports applications read. The file has a header of 14 bytes, then
+// messages, then a CRC of 2 bytes. A definition message tells the fields of
+// the data messages that follow it. The file has these messages: one
+// `file_id`, a `record` for each row of the log, one `lap`, one `session`
+// and one `activity`.
+//
+// It makes no Android call, so the host tests it.
+import "std/binary";
+import "std/i64";
+import "std/option";
+import "./session";
+
+// The seconds from 1970-01-01T00:00:00Z to 1989-12-31T00:00:00Z, the start
+// of the time of a FIT file.
+pub const EPOCH: i64 = 631065600;
+
+pub enum Sport { Generic, Running, Cycling, Walking }
+
+function (s: Sport) number(): i64 {
+  return match (s) {
+    Generic => 0i64,
+    Running => 1i64,
+    Cycling => 2i64,
+    Walking => 11i64,
+  };
+}
+
+// `utc_offset` is the seconds that the local time of the session is ahead
+// of UTC.
+pub struct Options { sport: Sport, utc_offset: i32 }
+
+const CRC_TABLE: u16[] = [0x0000, 0xcc01, 0xd801, 0x1400, 0xf001, 0x3c00, 0x2800, 0xe401, 0xa001, 0x6c00, 0x7800, 0xb401, 0x5000, 0x9c01, 0x8801, 0x4400];
+
+// The CRC of FIT of `bytes`, which continues the CRC `crc` of the bytes
+// before them. The CRC of the first bytes continues 0.
+pub function crc(crc: u16, bytes: [u8]): u16 {
+  for b in bytes {
+    crc = crc >> 4 ^ CRC_TABLE[crc & 15] ^ CRC_TABLE[b & 15];
+    crc = crc >> 4 ^ CRC_TABLE[crc & 15] ^ CRC_TABLE[b >> 4];
+  }
+  return crc;
+}
+
+// The base types of FIT.
+const ENUM: u8 = 0x00;
+
+const SINT8: u8 = 0x01;
+
+const UINT8: u8 = 0x02;
+
+const UINT16: u8 = 0x84;
+
+const UINT32: u8 = 0x86;
+
+// A uint32 with 0 for no value.
+const UINT32Z: u8 = 0x8c;
+
+function size(base: u8): i32 {
+  return match (base as i32) {
+    0x84 => 2,
+    0x86 | 0x8c => 4,
+    _ => 1,
+  };
+}
+
+// The number that tells that a field of this base type has no value.
+function invalid(base: u8): i64 {
+  return match (base as i32) {
+    0x01 => 0x7fi64,
+    0x84 => 0xffffi64,
+    0x86 => 0xffffffffi64,
+    0x8c => 0i64,
+    _ => 0xffi64,
+  };
+}
+
+// The fields of each message: the number of the field in the FIT profile,
+// then its base type.
+const FILE_ID: i32 = 0;
+
+// type, manufacturer, product, serial_number, time_created.
+const FILE_ID_FIELDS: u8[] = [0, ENUM, 1, UINT16, 2, UINT16, 3, UINT32Z, 4, UINT32];
+
+const RECORD: i32 = 20;
+
+// timestamp, heart_rate, cadence, distance, speed, temperature.
+const RECORD_FIELDS: u8[] = [253, UINT32, 3, UINT8, 4, UINT8, 5, UINT32, 6, UINT16, 13, SINT8];
+
+const LAP: i32 = 19;
+
+// message_index, timestamp, event, event_type, start_time,
+// total_elapsed_time, total_timer_time, total_distance, avg_speed,
+// max_speed, avg_heart_rate, max_heart_rate, avg_cadence, max_cadence,
+// lap_trigger, sport.
+const LAP_FIELDS: u8[] = [254, UINT16, 253, UINT32, 0, ENUM, 1, ENUM, 2, UINT32, 7, UINT32, 8, UINT32, 9, UINT32, 13, UINT16, 14, UINT16, 15, UINT8, 16, UINT8, 17, UINT8, 18, UINT8, 24, ENUM, 25, ENUM];
+
+const SESSION: i32 = 18;
+
+// message_index, timestamp, event, event_type, start_time, sport,
+// sub_sport, total_elapsed_time, total_timer_time, total_distance,
+// avg_speed, max_speed, avg_heart_rate, max_heart_rate, avg_cadence,
+// max_cadence, first_lap_index, num_laps, trigger.
+const SESSION_FIELDS: u8[] = [254, UINT16, 253, UINT32, 0, ENUM, 1, ENUM, 2, UINT32, 5, ENUM, 6, ENUM, 7, UINT32, 8, UINT32, 9, UINT32, 14, UINT16, 15, UINT16, 16, UINT8, 17, UINT8, 18, UINT8, 19, UINT8, 25, UINT16, 26, UINT16, 28, ENUM];
+
+const ACTIVITY: i32 = 34;
+
+// timestamp, total_timer_time, num_sessions, type, event, event_type,
+// local_timestamp.
+const ACTIVITY_FIELDS: u8[] = [253, UINT32, 0, UINT32, 1, UINT16, 2, ENUM, 3, ENUM, 4, ENUM, 5, UINT32];
+
+// Numbers of the FIT profile.
+const FILE_ACTIVITY: i64 = 4;
+
+const MANUFACTURER_DEVELOPMENT: i64 = 255;
+
+const EVENT_SESSION: i64 = 8;
+
+const EVENT_LAP: i64 = 9;
+
+const EVENT_ACTIVITY: i64 = 26;
+
+const EVENT_TYPE_STOP: i64 = 1;
+
+const LAP_TRIGGER_SESSION_END: i64 = 7;
+
+const SESSION_TRIGGER_ACTIVITY_END: i64 = 0;
+
+const ACTIVITY_MANUAL: i64 = 0;
+
+const SUB_SPORT_GENERIC: i64 = 0;
+
+// A definition message. It tells that the data messages with the local
+// number `local` are the message `global` of the FIT profile with these
+// fields. Their numbers have the least significant byte first.
+function definition(own out: u8[], local: u8, global: i32, fields: [u8]): u8[] {
+  out = out.append(0x40 | local).append(0).append(0);
+  out = binary.append_u16_le(out, global as u16).append((fields.len() / 2) as u8);
+  for k in 0..fields.len() / 2 {
+    let base = fields[2 * k + 1];
+    out = out.append(fields[2 * k]).append(size(base) as u8).append(base);
+  }
+  return out;
+}
+
+// A data message with one value for each field. None is a field with no
+// value.
+function data(own out: u8[], local: u8, fields: [u8], values: [Option[i64]]): u8[] {
+  out = out.append(local);
+  for k in 0..fields.len() / 2 {
+    let base = fields[2 * k + 1];
+    let v = values[k].unwrap_or(invalid(base));
+    out = match (size(base)) {
+      2 => binary.append_u16_le(out, v as u16),
+      4 => binary.append_u32_le(out, v as u32),
+      _ => out.append(v as u8),
+    };
+  }
+  return out;
+}
+
+// `v` when it is a value that a field can hold: it is not above `max`.
+function fits(v: Option[i64], max: i64): Option[i64] {
+  return v.filter((n: i64) => n >= 0 && n <= max);
+}
+
+// The whole degrees Celsius of a temperature in units of 0.01 degree, or
+// None when a signed byte cannot hold them.
+function degrees(v: Option[i64]): Option[i64] {
+  let Some(t) = v else {
+    return None;
+  };
+  let whole = if (t < 0) { -((50 - t) / 100) } else { (t + 50) / 100 };
+  return if (whole < -128 || whole > 126) { None } else { Some(whole) };
+}
+
+function least(r: Option[session.Range]): Option[i64] {
+  return r.map((x: session.Range) => x.min);
+}
+
+function largest(r: Option[session.Range]): Option[i64] {
+  return r.map((x: session.Range) => x.max);
+}
+
+function mean(r: Option[session.Range]): Option[i64] {
+  return r.map((x: session.Range) => x.mean);
+}
+
+// The bytes of the file. The time of a message is in whole seconds, so
+// two rows of one second have the same time.
+pub function encode(l: session.Log, o: Options): u8[] {
+  let s = l.summary();
+  let start = l.start.div_floor(1000) - EPOCH;
+  let end = (l.start + s.duration).div_floor(1000) - EPOCH;
+  let sport = Some(o.sport.number());
+  let distance = s.distance.map((d: u32) => d as i64);
+  let mean_speed = fits(s.mean_speed(), 0xfffe);
+  let max_speed = fits(largest(s.speed), 0xfffe);
+  let mean_rate = fits(mean(s.heart_rate), 0xfe);
+  let max_rate = fits(largest(s.heart_rate), 0xfe);
+  let mean_cadence = fits(mean(s.cadence), 0xfe);
+  let max_cadence = fits(largest(s.cadence), 0xfe);
+  let elapsed = fits(Some(s.duration), 0xfffffffe);
+  let body: u8[] = [];
+  body = definition(body, 0, FILE_ID, FILE_ID_FIELDS);
+  body = data(body, 0, FILE_ID_FIELDS, [Some(FILE_ACTIVITY), Some(MANUFACTURER_DEVELOPMENT), Some(0i64), None, Some(start)]);
+  body = definition(body, 1, RECORD, RECORD_FIELDS);
+  for i in 0..l.len() {
+    let time = (l.start + l.time[i] as i64).div_floor(1000) - EPOCH;
+    body = data(body, 1, RECORD_FIELDS, [
+      Some(time),
+      l.value(session.HeartRate, i),
+      l.value(session.Cadence, i),
+      l.value(session.Distance, i),
+      l.value(session.Speed, i),
+      degrees(l.value(session.Temperature, i)),
+    ]);
+  }
+  body = definition(body, 2, LAP, LAP_FIELDS);
+  body = data(body, 2, LAP_FIELDS, [
+    Some(0i64),
+    Some(end),
+    Some(EVENT_LAP),
+    Some(EVENT_TYPE_STOP),
+    Some(start),
+    elapsed,
+    elapsed,
+    distance,
+    mean_speed,
+    max_speed,
+    mean_rate,
+    max_rate,
+    mean_cadence,
+    max_cadence,
+    Some(LAP_TRIGGER_SESSION_END),
+    sport,
+  ]);
+  body = definition(body, 3, SESSION, SESSION_FIELDS);
+  body = data(body, 3, SESSION_FIELDS, [
+    Some(0i64),
+    Some(end),
+    Some(EVENT_SESSION),
+    Some(EVENT_TYPE_STOP),
+    Some(start),
+    sport,
+    Some(SUB_SPORT_GENERIC),
+    elapsed,
+    elapsed,
+    distance,
+    mean_speed,
+    max_speed,
+    mean_rate,
+    max_rate,
+    mean_cadence,
+    max_cadence,
+    Some(0i64),
+    Some(1i64),
+    Some(SESSION_TRIGGER_ACTIVITY_END),
+  ]);
+  body = definition(body, 4, ACTIVITY, ACTIVITY_FIELDS);
+  body = data(body, 4, ACTIVITY_FIELDS, [Some(end), elapsed, Some(1i64), Some(ACTIVITY_MANUAL), Some(EVENT_ACTIVITY), Some(EVENT_TYPE_STOP), Some(end + o.utc_offset as i64)]);
+  return framed(body);
+}
+
+// Protocol version 1.0, which has all that the file uses.
+const PROTOCOL_VERSION: u8 = 0x10;
+
+// Profile version 21.94.
+const PROFILE_VERSION: u16 = 2194;
+
+// The file with the messages `body`: the header and its CRC, the messages,
+// and the CRC of all the bytes before it.
+function framed(body: [u8]): u8[] {
+  let out: u8[] = [14u8, PROTOCOL_VERSION];
+  out = binary.append_u16_le(out, PROFILE_VERSION);
+  out = binary.append_u32_le(out, body.len() as u32);
+  out = out.append(b'.').append(b'F').append(b'I').append(b'T');
+  let header_crc = crc(0, out);
+  out = binary.append_u16_le(out, header_crc).concat(body);
+  let file_crc = crc(0, out);
+  return binary.append_u16_le(out, file_crc);
+}

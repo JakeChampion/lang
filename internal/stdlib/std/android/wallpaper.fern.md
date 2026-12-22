@@ -136,42 +136,8 @@ pub enum Event {
 @derive(ffi.CLayout)
 struct Note { slot: i32, flag: i32, width: i32, height: i32, window: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32, points: usize }
 
-// A pointer of a touch, with its one place.
-@derive(ffi.CLayout)
-struct Point { id: i32, tool: i32, x: f32, y: f32, ns: i64 }
-
 function note_of(slot: i32): Note {
   return Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0, points: 0 as usize };
-}
-
-// The address of a new block with one Point for each of `pointers`, or 0
-// for none.
-function points_of(pointers: android.TouchPointer[]): usize {
-  if (pointers.len() == 0) {
-    return 0 as usize;
-  }
-  unsafe {
-    let size = Point.c_size();
-    let at: usize = __alloc(size as i32 * pointers.len());
-    for k in 0..pointers.len() {
-      let p = pointers[k];
-      let place = if (p.samples.len() > 0) { p.samples[p.samples.len() - 1] } else { android.TouchSample { ns: 0i64, x: 0.0 as f32, y: 0.0 as f32 } };
-      Point { id: p.id, tool: p.tool, x: place.x, y: place.y, ns: place.ns }.c_store(at + k as usize * size);
-    }
-    return at;
-  }
-}
-
-// The pointers of the `n` Points at `at`.
-function pointers_of(at: usize, n: i32): android.TouchPointer[] {
-  let out: android.TouchPointer[] = [];
-  unsafe {
-    for k in 0..n {
-      let p = Point.c_load(at + k as usize * Point.c_size());
-      out = out.append(android.TouchPointer { id: p.id, tool: p.tool, samples: [android.TouchSample { ns: p.ns, x: p.x, y: p.y }] });
-    }
-  }
-  return out;
 }
 
 function flag_of(on: boolean): i32 {
@@ -188,7 +154,7 @@ function packed(ev: Event): (i32, Note) {
     Visible(en, on) => (VISIBLE, Note { ...note_of(en.slot), flag: flag_of(on) }),
     Moved(en, o) => (MOVED, Note { ...note_of(en.slot), x: o.x, y: o.y, x_step: o.x_step, y_step: o.y_step, x_pixels: o.x_pixels, y_pixels: o.y_pixels }),
     Destroyed(en) => (DESTROYED, note_of(en.slot)),
-    Touched(en, action, index, pointers) => (TOUCHED, Note { ...note_of(en.slot), flag: action, width: index, height: pointers.len(), points: points_of(pointers) }),
+    Touched(en, action, index, pointers) => (TOUCHED, Note { ...note_of(en.slot), flag: action, width: index, height: pointers.len(), points: android.points_of(pointers) }),
   };
 }
 
@@ -215,7 +181,7 @@ function unpacked(kind: i32, n: Note): Event {
     return Moved(en, Offsets { x: n.x, y: n.y, x_step: n.x_step, y_step: n.y_step, x_pixels: n.x_pixels, y_pixels: n.y_pixels });
   }
   if (kind == TOUCHED) {
-    return Touched(en, n.flag, n.width, pointers_of(n.points, n.height));
+    return Touched(en, n.flag, n.width, android.pointers_of(n.points, n.height));
   }
   return Destroyed(en);
 }
@@ -260,9 +226,7 @@ pub function release(e: android.Event): void {
   }
   unsafe {
     let n = Note.c_load(arg);
-    if (n.points != 0 as usize) {
-      __free(n.points, Point.c_size() as i32 * n.height);
-    }
+    android.free_points(n.points, n.height);
     __free(arg, Note.c_size() as i32);
   }
 }
@@ -671,30 +635,9 @@ pub function touched(e: usize, engine: usize, motion: usize): void {
   if (slot < 0) {
     return;
   }
-  let class: usize = jni.get_object_class(e, motion);
-  let none: usize = jni.jvalue_alloc(0);
-  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionMasked", "()I"), none);
-  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionIndex", "()I"), none);
-  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getPointerCount", "()I"), none);
-  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class, "getEventTime", "()J"), none);
-  jni.free_buffer(none);
-  let id_of = jni.get_method_id(e, class, "getPointerId", "(I)I");
-  let tool_of = jni.get_method_id(e, class, "getToolType", "(I)I");
-  let x_of = jni.get_method_id(e, class, "getX", "(I)F");
-  let y_of = jni.get_method_id(e, class, "getY", "(I)F");
-  let pointers: android.TouchPointer[] = [];
-  if (jni.check(e).is_ok()) {
-    for k in 0..count {
-      let which: usize = jni.jvalues([k as usize]);
-      let sample = android.TouchSample { ns: ms as i64 * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
-      pointers = pointers.append(android.TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
-      jni.free_buffer(which);
-    }
-  }
-  let dropped: usize = jni.delete_local_ref(e, class);
-  if (jni.check(e).is_err() || pointers.len() == 0) {
+  let Some((action, index, pointers)) = android.motion_touch(e, motion) else {
     return;
-  }
+  };
   let sent = send(e, Touched(Engine { slot: slot }, action, index, pointers));
 }
 

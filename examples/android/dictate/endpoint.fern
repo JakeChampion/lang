@@ -1,0 +1,128 @@
+// Finds the end of speech in the samples of the microphone. It does no
+// I/O. A pause between two phrases is not the end: the end comes only
+// after `PAUSE_MS` of quiet.
+import "std/i32";
+import "std/i64";
+
+// The length of one frame of the detector.
+const FRAME_MS: i32 = 20;
+
+// The quiet time after speech that ends a dictation.
+pub const PAUSE_MS: i32 = 1800;
+
+// The time with no speech at all that ends a dictation.
+pub const NO_SPEECH_MS: i32 = 8000;
+
+// Speech starts after this many loud frames in a row, so a click is not
+// speech.
+const ONSET_FRAMES: i32 = 3;
+
+// The first frames give the noise floor, and they are not speech.
+const CALIBRATE_FRAMES: i32 = 10;
+
+// The mean square of the quietest frame that can be speech: an amplitude
+// of about 200 of 32768.
+const MIN_POWER: i64 = 40000i64;
+
+// A frame is loud when its power is this many times the noise floor.
+const MARGIN: i64 = 8i64;
+
+// `Started` tells that speech started. `Ended` tells that the speech
+// ended. `Silent` tells that no speech came.
+pub enum Event { Started, Ended, Silent }
+
+// `rest` has the samples of a frame that is not complete. `floor` is the
+// power of the noise. `loud` counts the loud frames in a row. `quiet_ms`
+// is the time since the last loud frame, or since the start. `level` is
+// the loudness of the last frame, from 0 to 10. `frames` counts the frames
+// up to `CALIBRATE_FRAMES`.
+pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, level: i32 }
+
+// A detector for samples at `rate` samples a second.
+pub function start(rate: i32): Endpoint {
+  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, level: 0 };
+}
+
+// The mean square of the samples from `from` to `to` of `samples`.
+function power(samples: [i32], from: i32, to: i32): i64 {
+  let sum = 0i64;
+  for k in from..to {
+    let v = samples[k] as i64;
+    sum += v * v;
+  }
+  return sum / ((to - from).max(1) as i64);
+}
+
+// The loudness of a frame with the power `p`, from 0 to 10. One step is a
+// factor of four in power, from the quietest speech up.
+function level_of(p: i64): i32 {
+  let n = 0;
+  let at = MIN_POWER / 4i64;
+  while (n < 10 && p > at) {
+    n += 1;
+    at *= 4i64;
+  }
+  return n;
+}
+
+// The detector after one frame with the power `p`, and its event.
+function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
+  let calibrating = e.frames < CALIBRATE_FRAMES;
+  let is_loud = !calibrating && p >= MIN_POWER && p >= e.floor * MARGIN;
+  // The floor falls at once, rises fast to noise that is not loud, and
+  // rises slowly to a loud sound that does not stop.
+  let floor = e.floor;
+  if (p < floor) {
+    floor = p.max(1i64);
+  } else if (calibrating) {
+    floor = p;
+  } else if (is_loud) {
+    floor += floor / 64i64 + 1i64;
+  } else {
+    floor += (p - floor) / 16i64 + 1i64;
+  }
+  let at = Endpoint { ...e, floor: floor, frames: (e.frames + 1).min(CALIBRATE_FRAMES), level: level_of(p) };
+  if (is_loud) {
+    let loud = e.loud + 1;
+    if (!e.spoke && loud >= ONSET_FRAMES) {
+      return (Endpoint { ...at, loud: loud, spoke: true, quiet_ms: 0 }, Some(Started));
+    }
+    return (Endpoint { ...at, loud: loud, quiet_ms: if (e.spoke) { 0 } else { e.quiet_ms + FRAME_MS } }, None);
+  }
+  let quiet_ms = e.quiet_ms + FRAME_MS;
+  if (e.spoke && quiet_ms >= PAUSE_MS) {
+    return (Endpoint { ...at, loud: 0, done: true, quiet_ms: quiet_ms }, Some(Ended));
+  }
+  if (!e.spoke && quiet_ms >= NO_SPEECH_MS) {
+    return (Endpoint { ...at, loud: 0, done: true, quiet_ms: quiet_ms }, Some(Silent));
+  }
+  return (Endpoint { ...at, loud: 0, quiet_ms: quiet_ms }, None);
+}
+
+// The detector after `samples`, and the events that they caused. After
+// `Ended` or `Silent` the detector gives no more events.
+pub function (e: Endpoint) feed(samples: [i32]): (Endpoint, Event[]) {
+  let events: Event[] = [];
+  if (e.done) {
+    return (e, events);
+  }
+  let all = e.rest;
+  for v in samples {
+    all = all.append(v);
+  }
+  let size = e.rate * FRAME_MS / 1000;
+  let at = Endpoint { ...e, rest: [] };
+  let from = 0;
+  while (from + size <= all.len() && !at.done) {
+    let (next, event) = frame(at, power(all, from, from + size));
+    at = next;
+    if let Some(ev) = event {
+      events = events.append(ev);
+    }
+    from += size;
+  }
+  if (at.done) {
+    return (at, events);
+  }
+  return (Endpoint { ...at, rest: all.slice(from, all.len()) }, events);
+}

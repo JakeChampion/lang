@@ -1,0 +1,84 @@
+// The keys of the keyboard: where each one is, and which one a touch hits.
+// The top of the view is a strip for the state of the dictation.
+import "../look";
+
+// `Letter` has the lower-case letter of the key. `Mark` has a punctuation
+// mark. `Stop` and `Cancel` are the two keys of a dictation.
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Stop, Cancel }
+
+pub struct Button { key: Key, rect: look.Rect, label: string }
+
+const ROW_ONE: string = "qwertyuiop";
+
+const ROW_TWO: string = "asdfghjkl";
+
+const ROW_THREE: string = "zxcvbnm";
+
+// The height of the strip: one fifth of the view.
+pub function strip(w: i32, h: i32): look.Rect {
+  return look.Rect { x: 0, y: 0, w: w, h: h / 5 };
+}
+
+// The rectangle of the columns from `from` to `to` of `of` equal columns in
+// the row `row` of four, with a margin on each side.
+function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect {
+  let top = strip(w, h).h;
+  let row_h = (h - top) / 4;
+  let gap = (w / 120).max(1);
+  let x0 = w * from / of;
+  let x1 = w * to / of;
+  return look.Rect { x: x0 + gap, y: top + row * row_h + gap, w: x1 - x0 - 2 * gap, h: row_h - 2 * gap };
+}
+
+// One button for each letter of `letters`, in the row `row`, with `lead`
+// empty half columns before the first one. A row has 20 half columns.
+function letters_of(w: i32, h: i32, row: i32, lead: i32, letters: string): Button[] {
+  let out: Button[] = [];
+  for k in 0..letters.len() {
+    let c = letters.split_at(k).1.split_at(1).0.to_owned();
+    out = out.append(Button { key: Letter(c), rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: c.to_ascii_capitalize() });
+  }
+  return out;
+}
+
+// The keys for text, on a view of `w` by `h` pixels.
+pub function typing(w: i32, h: i32): Button[] {
+  let out = letters_of(w, h, 0, 0, ROW_ONE);
+  for b in letters_of(w, h, 1, 1, ROW_TWO) {
+    out = out.append(b);
+  }
+  out = out.append(Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "+" });
+  for b in letters_of(w, h, 2, 3, ROW_THREE) {
+    out = out.append(b);
+  }
+  out = out.append(Button { key: Delete, rect: cell(w, h, 2, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Mic, rect: cell(w, h, 3, 0, 4, 20), label: "MIC" });
+  out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 4, 6, 20), label: "," });
+  out = out.append(Button { key: Space, rect: cell(w, h, 3, 6, 14, 20), label: "" });
+  out = out.append(Button { key: Mark("."), rect: cell(w, h, 3, 14, 16, 20), label: "." });
+  out = out.append(Button { key: Enter, rect: cell(w, h, 3, 16, 20, 20), label: "GO" });
+  return out;
+}
+
+// The two keys of a dictation, which take the place of the keys for text.
+pub function dictation(w: i32, h: i32): Button[] {
+  let top = strip(w, h).h;
+  let gap = (w / 40).max(1);
+  let key_h = (h - top) * 6 / 10;
+  let y = top + (h - top - key_h) / 2;
+  let half = w / 2;
+  return [
+    Button { key: Cancel, rect: look.Rect { x: gap, y: y, w: half - 2 * gap, h: key_h }, label: "CANCEL" },
+    Button { key: Stop, rect: look.Rect { x: half + gap, y: y, w: half - 2 * gap, h: key_h }, label: "STOP" },
+  ];
+}
+
+// The key of `buttons` at the place x and y, or None.
+pub function hit(buttons: Button[], x: f32, y: f32): Option[Key] {
+  for b in buttons {
+    if (look.contains(b.rect, x, y)) {
+      return Some(b.key);
+    }
+  }
+  return None;
+}

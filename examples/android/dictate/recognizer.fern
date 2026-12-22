@@ -1,0 +1,90 @@
+// What the keyboard needs from a speech recognizer, and a recognizer with
+// no microphone for the tests and for a build with no speech model.
+import "std/i64";
+import "std/string";
+
+// `Partial` has the words so far, which the next result replaces. `Final`
+// has words that do not change. `Failed` has the reason for the person.
+pub enum Heard { Partial(string), Final(string), Failed(string) }
+
+// The code of the recognizer of the system for no speech in the time that
+// it waits, and for speech with no words.
+const SYSTEM_SPEECH_TIMEOUT: i32 = 6;
+
+const SYSTEM_NO_MATCH: i32 = 7;
+
+const SYSTEM_PERMISSIONS: i32 = 9;
+
+// The line for the person after the recognizer of the system failed with
+// the code `code`, or None when it only heard no more speech.
+pub function system_failure(code: i32): Option[string] {
+  if (code == SYSTEM_SPEECH_TIMEOUT || code == SYSTEM_NO_MATCH) {
+    return None;
+  }
+  if (code == SYSTEM_PERMISSIONS) {
+    return Some("ALLOW THE MICROPHONE IN THE APP");
+  }
+  return Some("THE RECOGNIZER FAILED " + code.to_string());
+}
+
+// The words that the stub gives, one more at each step.
+pub const STUB_WORDS: string = "this is the stub recognizer";
+
+// A recognizer with no microphone. `said` is the number of words that it
+// gave. `next_ms` is the time of its next step on the clock of the caller.
+pub struct Stub { on: boolean, said: i32, next_ms: i64 }
+
+// The time between two steps of the stub.
+pub const STUB_STEP_MS: i64 = 600i64;
+
+pub function stub(): Stub {
+  return Stub { on: false, said: 0, next_ms: 0i64 };
+}
+
+// The stub listens from the time `now_ms`.
+pub function (s: Stub) start(now_ms: i64): Stub {
+  return Stub { on: true, said: 0, next_ms: now_ms + STUB_STEP_MS };
+}
+
+function first_words(n: i32): string {
+  return STUB_WORDS.split(" ").slice(0, n).join(" ");
+}
+
+function word_count(): i32 {
+  return STUB_WORDS.split(" ").len();
+}
+
+// The results of the stub at the time `now_ms`: one more word, and a final
+// result after the last word.
+pub function (s: Stub) step(now_ms: i64): (Stub, Heard[]) {
+  if (!s.on || now_ms < s.next_ms) {
+    return (s, []);
+  }
+  let said = s.said + 1;
+  if (said >= word_count()) {
+    return (stub(), [Final(first_words(word_count()) + ".")]);
+  }
+  return (Stub { on: true, said: said, next_ms: now_ms + STUB_STEP_MS }, [Partial(first_words(said))]);
+}
+
+// The person stops the stub: the words so far are final.
+pub function (s: Stub) stop(): (Stub, Heard[]) {
+  if (!s.on) {
+    return (s, []);
+  }
+  return (stub(), [Final(first_words(s.said))]);
+}
+
+// The stub listens no more, and it gives no result.
+pub function (s: Stub) cancel(): Stub {
+  return stub();
+}
+
+// The milliseconds from `now_ms` to the next step, or -1 while the stub
+// does not listen.
+pub function (s: Stub) wait_ms(now_ms: i64): i32 {
+  if (!s.on) {
+    return -1;
+  }
+  return (s.next_ms - now_ms).max(0i64) as i32;
+}

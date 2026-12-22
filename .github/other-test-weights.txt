@@ -26,6 +26,7 @@ TestAndroidStopwatchControl 4
 TestAndroidStopwatchLogic 4
 TestAndroidStopwatchUI 4
 TestAnsiColorInterp 2
+TestApkBundle 195
 TestApkCompress 3
 TestApkJniClasses 149
 TestApkRefusals 3
