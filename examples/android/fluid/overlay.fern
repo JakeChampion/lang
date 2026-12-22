@@ -14,9 +14,9 @@ import "./fluid";
 pub struct Metrics { width: i32, height: i32, top: i32, bottom: i32, scale: f64, font: f64 }
 
 // The faces of the fonts of `Look`.
-const REGULAR: i32 = 0;
+pub const REGULAR: i32 = 0;
 
-const BOLD: i32 = 1;
+pub const BOLD: i32 = 1;
 
 // The weights of the fonts that the controls use, in the order of the
 // faces.
@@ -24,35 +24,35 @@ pub function weights(): i32[] {
   return [400, 600];
 }
 
-function surface(): i32 {
+pub function surface(): i32 {
   return draw.rgba(12, 16, 20, 240);
 }
 
-function border(): i32 {
+pub function border(): i32 {
   return draw.rgba(255, 255, 255, 36);
 }
 
-function ink(): i32 {
+pub function ink(): i32 {
   return draw.rgb(230, 237, 242);
 }
 
-function muted(): i32 {
+pub function muted(): i32 {
   return draw.rgb(154, 167, 176);
 }
 
-function accent(): i32 {
+pub function accent(): i32 {
   return draw.rgb(74, 217, 255);
 }
 
-function row(): i32 {
+pub function row(): i32 {
   return draw.rgba(255, 255, 255, 8);
 }
 
-function row_pressed(): i32 {
+pub function row_pressed(): i32 {
   return draw.rgba(255, 255, 255, 28);
 }
 
-function row_on(): i32 {
+pub function row_on(): i32 {
   return draw.rgba(74, 217, 255, 36);
 }
 
@@ -143,11 +143,11 @@ pub function is_toggle(a: fluid.Action): boolean {
   }
 }
 
-function (mt: Metrics) dp(n: f64): i32 {
+pub function (mt: Metrics) dp(n: f64): i32 {
   return (n * mt.scale).round() as i32;
 }
 
-function (mt: Metrics) sp(n: f64): i32 {
+pub function (mt: Metrics) sp(n: f64): i32 {
   return (n * mt.font).round() as i32;
 }
 
@@ -228,7 +228,7 @@ pub function layout(fs: text.Fonts, mt: Metrics): fluid.Layout {
 }
 
 // A frame of w by h with each pixel transparent.
-function clear_frame(w: i32, h: i32): draw.Frame {
+pub function clear_frame(w: i32, h: i32): draw.Frame {
   let f = draw.offscreen(w, h);
   f.store(0, 0, w, h, 0);
   return f;
@@ -273,7 +273,7 @@ function channel(fill: i32, edge: i32, shift: i32, inner: f64, ring: f64): i32 {
 // A box with round corners of radius r at x and y, in `fill`, with an edge
 // of t pixels in `edge`. It writes its pixels with no blend, so it goes on
 // a part of a frame that is transparent.
-function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32, fill: i32, edge: i32): void {
+pub function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32, fill: i32, edge: i32): void {
   for row in 0..h {
     for col in 0..w {
       let outer = box_cover(col, row, w as f64, h as f64, r as f64);

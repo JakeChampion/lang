@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -50,8 +51,9 @@ func TestAndroidFluidOverlay(t *testing.T) {
 // The simulation runs in its shaders on Mesa's OpenGL ES: a splat shows
 // dye, steps move it, a new window size keeps it, the bloom and the sun
 // rays change the picture, and the capture reads it. The canvas of
-// std/android/gl then draws the controls over the fluid. A window with
-// many pixels for each dp shows the fluid from a smaller picture.
+// std/android/gl then draws the controls over the fluid, and the settings
+// screen of the wallpaper in place of the fluid. A window with many pixels
+// for each dp shows the fluid from a smaller picture.
 func TestAndroidFluidGPU(t *testing.T) {
 	runGLCheck(t, "examples/android/fluid/gpu_test.fern", "111111111")
 }
@@ -73,6 +75,12 @@ func TestAndroidFluidGPUWork(t *testing.T) {
 // Handler.Callback, so the app can give its colours to the system. Each
 // library exports the entry of the activity and the native methods of the
 // two classes.
+//
+// The class of the Quick Settings tile is a second service, with the
+// permission and the intent filter of a tile, and with the icon of
+// tile_icon. The settings activity of fern.toml is a second activity, with
+// a class of its own in a second DEX file, and the XML resource of the
+// wallpaper names it.
 func TestAndroidFluidApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "fluid.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -90,13 +98,14 @@ func TestAndroidFluidApk(t *testing.T) {
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "res/drawable/icon.png", "res/xml/wallpaper.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "classes2.dex", "res/drawable/icon.png", "res/drawable/tile.png", "res/xml/wallpaper.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		if !have[name] {
 			t.Errorf("the APK has no %s", name)
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.fluid", "android.app.NativeActivity", "dev.fern.fluid.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper"} {
+	for _, s := range []string{"dev.fern.fluid", "android.app.NativeActivity", "dev.fern.fluid.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper",
+		"dev.fern.fluid.Palette", "android.permission.BIND_QUICK_SETTINGS_TILE", "android.service.quicksettings.action.QS_TILE", "dev.fern.fluid.Settings"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}
@@ -104,9 +113,29 @@ func TestAndroidFluidApk(t *testing.T) {
 	if bytes.Contains(man, utf16le("dev.fern.fluid.Engine")) {
 		t.Error("the manifest names the engine class, which is not a service")
 	}
+	paper := readZipEntry(t, zr, "res/xml/wallpaper.xml")
+	for _, s := range []string{"settingsActivity", "dev.fern.fluid.Settings"} {
+		if !bytes.Contains(paper, utf16le(s)) {
+			t.Errorf("res/xml/wallpaper.xml has no string %q", s)
+		}
+	}
+	if tree, ok := aaptTree(t, out, "res/xml/wallpaper.xml"); ok && !strings.Contains(tree, `A: android:settingsActivity(0x01010225)="dev.fern.fluid.Settings"`) {
+		t.Errorf("the file of the wallpaper has no settingsActivity attribute in\n%s", tree)
+	}
+	if tree, ok := aaptTree(t, out, "AndroidManifest.xml"); ok {
+		checkFluidManifest(t, tree)
+	}
+	settings := readZipEntry(t, zr, "classes2.dex")
+	checkDex(t, settings)
+	for _, s := range []string{"Ldev/fern/fluid/Settings;", "Landroid/app/NativeActivity;"} {
+		if !bytes.Contains(settings, []byte(s)) {
+			t.Errorf("classes2.dex has no string %q", s)
+		}
+	}
 	classes := readZipEntry(t, zr, "classes.dex")
 	checkDex(t, classes)
-	for _, s := range []string{"Ldev/fern/fluid/Paper;", "Ldev/fern/fluid/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged", "onTouchEvent", "onComputeColors", "Landroid/app/WallpaperColors;", "Landroid/os/Handler$Callback;", "handleMessage"} {
+	for _, s := range []string{"Ldev/fern/fluid/Paper;", "Ldev/fern/fluid/Engine;", "Landroid/service/wallpaper/WallpaperService$Engine;", "onCreateEngine", "onSurfaceCreated", "onSurfaceChanged", "onSurfaceDestroyed", "onVisibilityChanged", "onOffsetsChanged", "onTouchEvent", "onComputeColors", "Landroid/app/WallpaperColors;", "Landroid/os/Handler$Callback;", "handleMessage",
+		"Ldev/fern/fluid/Palette;", "Landroid/service/quicksettings/TileService;", "onTileAdded", "onTileRemoved", "onStartListening", "onStopListening", "onClick"} {
 		if !bytes.Contains(classes, []byte(s)) {
 			t.Errorf("classes.dex has no string %q", s)
 		}
@@ -115,7 +144,9 @@ func TestAndroidFluidApk(t *testing.T) {
 		"Java_dev_fern_fluid_Engine_onCreate", "Java_dev_fern_fluid_Engine_onSurfaceCreated", "Java_dev_fern_fluid_Engine_onSurfaceChanged",
 		"Java_dev_fern_fluid_Engine_onSurfaceDestroyed", "Java_dev_fern_fluid_Engine_onVisibilityChanged",
 		"Java_dev_fern_fluid_Engine_onOffsetsChanged", "Java_dev_fern_fluid_Engine_onTouchEvent", "Java_dev_fern_fluid_Engine_onDestroy",
-		"Java_dev_fern_fluid_Engine_onComputeColors", "Java_dev_fern_fluid_Engine_handleMessage"}
+		"Java_dev_fern_fluid_Engine_onComputeColors", "Java_dev_fern_fluid_Engine_handleMessage",
+		"Java_dev_fern_fluid_Palette_onTileAdded", "Java_dev_fern_fluid_Palette_onTileRemoved", "Java_dev_fern_fluid_Palette_onStartListening",
+		"Java_dev_fern_fluid_Palette_onStopListening", "Java_dev_fern_fluid_Palette_onClick", "Java_dev_fern_fluid_Palette_onDestroy"}
 	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
 		if err != nil {
@@ -148,10 +179,53 @@ func TestAndroidFluidApk(t *testing.T) {
 	verifyApkV2(t, raw)
 }
 
+// checkFluidManifest requires, in the tree that aapt prints for the manifest,
+// the settings activity as an exported activity that loads the library of
+// the app, and the service of the tile with its icon, its permission and
+// its intent filter. The icon of the tile is the second drawable, after the
+// icon of the app.
+func checkFluidManifest(t *testing.T, tree string) {
+	t.Helper()
+	at := strings.Index(tree, `A: android:name(0x01010003)="dev.fern.fluid.Settings"`)
+	if at < 0 {
+		t.Fatalf("the manifest has no settings activity:\n%s", tree)
+	}
+	start := strings.LastIndex(tree[:at], "E: activity")
+	end := strings.Index(tree[at:], "E: service")
+	if start < 0 || end < 0 {
+		t.Fatalf("the settings activity is not an activity before the services:\n%s", tree)
+	}
+	activity := tree[start : at+end]
+	for _, s := range []string{`android:exported(0x01010010)=(type 0x12)0xffffffff`, `android:label(0x01010001)="Fluid wallpaper"`, `"android.app.lib_name"`, `android:value(0x01010024)="app"`} {
+		if !strings.Contains(activity, s) {
+			t.Errorf("the settings activity has no %s:\n%s", s, activity)
+		}
+	}
+	at = strings.Index(tree, `A: android:name(0x01010003)="dev.fern.fluid.Palette"`)
+	if at < 0 {
+		t.Fatalf("the manifest has no service of the tile:\n%s", tree)
+	}
+	service := tree[strings.LastIndex(tree[:at], "E: service"):]
+	for _, s := range []string{"android:icon(0x01010002)=@0x7f010001", `android:permission(0x01010006)="android.permission.BIND_QUICK_SETTINGS_TILE"`,
+		`android:exported(0x01010010)=(type 0x12)0xffffffff`, `"android.service.quicksettings.action.QS_TILE"`} {
+		if !strings.Contains(service, s) {
+			t.Errorf("the service of the tile has no %s:\n%s", s, service)
+		}
+	}
+}
+
+// sheet_test.fern checks the settings screen of the wallpaper on the host:
+// the places of its rows, its picture, what a tap on a row does, and the
+// items that an accessibility service reads.
+func TestAndroidFluidSheet(t *testing.T) {
+	runAppSuite(t, fluidApp, "sheet_test.fern")
+}
+
 // paper_test.fern checks the rules of the live wallpaper on the host: the
 // events of the engines, the place of the fluid on a surface for each page
 // of the home screen, the frames with and without the battery saver, the
-// touches of each engine, and the colours for the system.
+// touches of each engine, the colours for the system, and the settings: the
+// palette of the tile, the splats with no touch, and the battery saver.
 func TestAndroidFluidPaper(t *testing.T) {
 	runAppSuite(t, fluidApp, "paper_test.fern")
 }

@@ -358,6 +358,10 @@ const BACK: i32 = 35;
 // app is now in front of the loop. `activity_name` gives its class.
 pub const FRONT: i32 = 59;
 
+// A message with no event. It wakes the loop, which then reads again
+// whether it ends.
+const WAKE: i32 = 0;
+
 // The kind of the `Posted` event that tells that the configuration
 // changed. Its argument is 0.
 pub const CONFIGURATION: i32 = 61;
@@ -1098,7 +1102,8 @@ pub(package) function application_configured(env: usize): void {
 
 // Lets the live loop go, or holds it again, for the kind of service with
 // the bit `holder`. A loop with no activity that nothing keeps then ends.
-// Call it on the UI thread.
+// The loop can wait with no timeout, so a release wakes it to read its
+// holders again. Call it on the UI thread.
 pub(package) function hold_loop(e: usize, holder: i32, on: boolean): void {
   let lock = number_property(e, LOCK);
   if (lock == 0 as usize) {
@@ -1110,6 +1115,9 @@ pub(package) function hold_loop(e: usize, holder: i32, on: boolean): void {
     if (live != 0 as usize) {
       let bits: i32 = Context.c_load_held(live);
       Context.c_store_held(live, if (on) { bits | holder } else { bits & ~holder });
+      if (!on) {
+        let woke = deliver(live, WAKE, 0 as usize);
+      }
     }
     let freed: i32 = c_mutex_unlock(lock);
   }

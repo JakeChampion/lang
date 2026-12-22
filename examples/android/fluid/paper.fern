@@ -1,9 +1,11 @@
 // The rules of the fluid as a live wallpaper: what each event of an engine
 // of std/android/wallpaper does, where the fluid shows on the surface of an
 // engine, which frames the app draws, and what a frame puts into the fluid.
-// It makes no Android call and no OpenGL ES call, so the host tests it.
+// It also holds the settings of the wallpaper, which the Quick Settings tile
+// and the settings activity change. It makes no Android call and no OpenGL ES call, so the host tests it.
 import "std/android";
 import "std/android/draw";
+import "std/android/tile";
 import "std/android/wallpaper";
 import "std/f64";
 import "std/i64";
@@ -61,13 +63,123 @@ pub const NEVER: i64 = -1i64;
 // The ids of the fingers of the engine `slot` start at `slot` times this.
 const FINGER_IDS: i32 = 64;
 
+// The colours of the dye of the wallpaper. `Cycle` has each hue, and its
+// main hue goes around with the time. Each other palette has the hues near
+// one hue.
+pub enum Palette { Cycle, Ember, Forest, Ocean, Violet }
+
+// The palettes, in the order that a click on the tile goes through them.
+pub function palettes(): Palette[] {
+  return [Cycle, Ember, Forest, Ocean, Violet];
+}
+
+// The word of the palette `p` in the text of the settings and in the log.
+pub function palette_word(p: Palette): string {
+  return match (p) {
+    Cycle => "cycle",
+    Ember => "ember",
+    Forest => "forest",
+    Ocean => "ocean",
+    Violet => "violet",
+  };
+}
+
+// The name of the palette `p` for a person.
+pub function palette_name(p: Palette): string {
+  return match (p) {
+    Cycle => "All colours",
+    Ember => "Ember",
+    Forest => "Forest",
+    Ocean => "Ocean",
+    Violet => "Violet",
+  };
+}
+
+// The palette after `p`. The first one comes after the last one.
+pub function next_palette(p: Palette): Palette {
+  return match (p) {
+    Cycle => Ember,
+    Ember => Forest,
+    Forest => Ocean,
+    Ocean => Violet,
+    Violet => Cycle,
+  };
+}
+
+// The middle hue of the palette `p` and the width of its hues, each from 0
+// to 1, or None for the palette with each hue.
+function hues(p: Palette): Option[(f64, f64)] {
+  return match (p) {
+    Cycle => None,
+    Ember => Some((0.05, 0.1)),
+    Forest => Some((0.36, 0.14)),
+    Ocean => Some((0.58, 0.14)),
+    Violet => Some((0.8, 0.14)),
+  };
+}
+
+// The palette `p` has the hues near one hue.
+pub function one_hue(p: Palette): boolean {
+  return hues(p).is_some();
+}
+
+// The settings of the wallpaper. `drift` lets the app add splats with no
+// touch. `thrift` lets the battery saver of the system slow the wallpaper.
+pub struct Prefs { palette: Palette, drift: boolean, thrift: boolean }
+
+pub function default_prefs(): Prefs {
+  return Prefs { palette: Cycle, drift: true, thrift: true };
+}
+
+pub function (a: Prefs) same(b: Prefs): boolean {
+  return palette_word(a.palette) == palette_word(b.palette) && a.drift == b.drift && a.thrift == b.thrift;
+}
+
+// The text of the settings `s`, which the app keeps in a file: one line for
+// each setting, with its name, "=" and its value.
+pub function prefs_text(s: Prefs): string {
+  return "palette=" + palette_word(s.palette) + "\ndrift=" + s.drift.to_string() + "\nthrift=" + s.thrift.to_string() + "\n";
+}
+
+// The settings of the text `text` of `prefs_text`. A setting that the text
+// does not have, or whose value is not known, has its default.
+pub function prefs_from(text: string): Prefs {
+  let out = default_prefs();
+  for raw in text.split("\n") {
+    let line = raw.trim().to_owned();
+    if (line.starts_with("palette=")) {
+      let word = line.drop(8).to_owned();
+      for p in palettes() {
+        if (palette_word(p) == word) {
+          out = Prefs { ...out, palette: p };
+        }
+      }
+    } else if (line == "drift=true" || line == "drift=false") {
+      out = Prefs { ...out, drift: line == "drift=true" };
+    } else if (line == "thrift=true" || line == "thrift=false") {
+      out = Prefs { ...out, thrift: line == "thrift=true" };
+    }
+  }
+  return out;
+}
+
+// The label of the Quick Settings tile.
+pub const TILE_LABEL: string = "Fluid palette";
+
+// What the Quick Settings tile shows for the settings `s`: the name of the
+// palette below its label. The tile is on for each palette of one hue.
+pub function tile_look(s: Prefs): tile.Look {
+  let state = if (one_hue(s.palette)) { tile.Active } else { tile.Inactive };
+  return tile.Look { state: state, label: TILE_LABEL, subtitle: palette_name(s.palette) };
+}
+
 // What the app does on the phone after an event. `Attach` puts a canvas on
 // the window of an engine, in place of the one that it had. `Detach` takes
 // the canvas of an engine off its window. `Colors` gives the main colours
 // of the wallpaper to the system for one engine.
 pub enum Want { Attach(wallpaper.Engine, android.Window), Detach(wallpaper.Engine), Colors(wallpaper.Engine) }
 
-// The wallpaper. `dark` tells that the system uses the dark theme, and
+// The wallpaper. `prefs` has its settings. `dark` tells that the system uses the dark theme, and
 // `saver` tells that the battery saver is on. `stale` asks the app to read
 // those two again, and `system_ns` is the time of the last read.
 // `drawn_ns` is the time of the last frame, or NEVER when the next frame is
@@ -77,6 +189,7 @@ pub enum Want { Attach(wallpaper.Engine, android.Window), Detach(wallpaper.Engin
 // is the key of the colours that the system has, or -1.
 pub struct Paper {
   engines: wallpaper.Engines,
+  prefs: Prefs,
   dark: boolean,
   saver: boolean,
   stale: boolean,
@@ -96,6 +209,7 @@ pub function new(seed: i64): Paper {
   let (rng, hue) = color.unit(rand.rng_seed(seed));
   return Paper {
     engines: wallpaper.no_engines(),
+    prefs: default_prefs(),
     dark: true,
     saver: false,
     stale: true,
@@ -118,6 +232,36 @@ pub function (p: Paper) done(): Paper {
     return p;
   }
   return Paper { ...p, wants: [] };
+}
+
+// The battery saver slows the wallpaper now: the battery saver of the
+// system is on, and the settings let it.
+pub function (p: Paper) saving(): boolean {
+  return p.saver && p.prefs.thrift;
+}
+
+// The wallpaper with the settings `prefs`. A new palette gives new colours
+// to the system.
+pub function (p: Paper) with_prefs(prefs: Prefs): Paper {
+  return Paper { ...p, prefs: prefs }.recolored();
+}
+
+// The middle of the hues of the dye of the app now, and the width of those
+// hues, each from 0 to 1.
+function (p: Paper) tone(): (f64, f64) {
+  return hues(p.prefs.palette).unwrap_or((p.hue, 0.2));
+}
+
+// The next state of the generator `rng`, and the colour of the dye of a new
+// finger: a random hue of the palette.
+function (p: Paper) dye(rng: i64): (i64, config.Rgb) {
+  let Some((middle, width)) = hues(p.prefs.palette) else {
+    return color.generate(rng);
+  };
+  let (next, turn) = color.unit(rng);
+  let hue = middle + (turn - 0.5) * width;
+  let c = color.hsv(hue - hue.floor(), 1.0, 1.0);
+  return (next, config.Rgb { r: c.r * 0.15, g: c.g * 0.15, b: c.b * 0.15 });
 }
 
 // A rectangle of a surface in pixels, from its bottom left corner.
@@ -188,7 +332,7 @@ pub function (p: Paper) shape(): Option[Shape] {
     return None;
   };
   let at = place(v);
-  return Some(Shape { width: at.width, height: at.height, saver: p.saver, dark: p.dark });
+  return Some(Shape { width: at.width, height: at.height, saver: p.saving(), dark: p.dark });
 }
 
 // The values of the simulation for the theme `dark` and the battery saver
@@ -209,7 +353,7 @@ pub function settings(dark: boolean, saver: boolean): config.Config {
 }
 
 pub function (p: Paper) config(): config.Config {
-  return settings(p.dark, p.saver);
+  return settings(p.dark, p.saving());
 }
 
 // The size of the dye texture and of the velocity texture of a fluid of
@@ -251,7 +395,7 @@ pub function (p: Paper) wait_ms(ns: i64): i32 {
   if (!p.animating()) {
     return -1;
   }
-  if (!p.saver || p.drawn_ns == NEVER) {
+  if (!p.saving() || p.drawn_ns == NEVER) {
     return 0;
   }
   let left = (p.drawn_ns + SAVER_FRAME_NS - ns) / 1000000i64;
@@ -263,10 +407,20 @@ pub function (p: Paper) asks_system(ns: i64): boolean {
   return p.stale || p.animating() && ns - p.system_ns >= SYSTEM_NS;
 }
 
-// The key of the main colours: one of HUES hues, and the theme.
+// The main hue of the wallpaper for the system: one of HUES hues for the
+// palette with each hue, else the middle hue of the palette.
+function (p: Paper) main_hue(): f64 {
+  let (middle, _) = p.tone();
+  if (one_hue(p.prefs.palette)) {
+    return middle;
+  }
+  return ((middle * (HUES as f64)).floor().clamp(0.0, (HUES - 1) as f64) + 0.5) / (HUES as f64);
+}
+
+// The key of the main colours: the main hue in parts of 1000, and the
+// theme.
 function (p: Paper) colors_key(): i32 {
-  let hue = ((p.hue * (HUES as f64)) as i32).clamp(0, HUES - 1);
-  return hue * 2 + (if (p.dark) { 1 } else { 0 });
+  return (p.main_hue() * 1000.0).round() as i32 * 2 + (if (p.dark) { 1 } else { 0 });
 }
 
 // The wallpaper with the colours of each engine told again, when they are
@@ -310,7 +464,7 @@ function word(c: config.Rgb): i32 {
 // The main colours of the wallpaper for the system: the hue of the dye, and
 // the background. Dark text is clear on the light background only.
 pub function (p: Paper) colors(): wallpaper.Colors {
-  let hue = ((p.colors_key() / 2) as f64 + 0.5) / (HUES as f64);
+  let hue = p.main_hue();
   let dye = if (p.dark) { color.hsv(hue, 0.75, 0.85) } else { color.hsv(hue, 0.55, 0.7) };
   return wallpaper.Colors { primary: word(dye), secondary: Some(word(p.config().back_color)), tertiary: None, dark_text: !p.dark, dark_theme: p.dark };
 }
@@ -345,7 +499,7 @@ function (p: Paper) pointed(v: wallpaper.View, t: android.TouchPointer): Paper {
       return Paper { ...p, fingers: p.fingers.moved(id, x, y, s.ns) };
     }
   }
-  let (rng, c) = color.generate(p.rng);
+  let (rng, c) = p.dye(p.rng);
   return Paper { ...p, rng: rng, fingers: p.fingers.down(id, x, y, s.ns, c) };
 }
 
@@ -447,15 +601,17 @@ function no_frame(): Frame {
 }
 
 // The next state of the generator `rng`, and a splat at a random place
-// with a push of at most `push` in a random direction, in a colour near
-// the hue `hue` with `light` times the light of the dye of a finger.
-function drift(rng: i64, hue: f64, push: f64, light: f64): (i64, fluid.Splat) {
+// with a push of at most `push` in a random direction. Its colour is one of
+// the hues of `tone`, a middle hue and a width, with `light` times the light
+// of the dye of a finger.
+function drift(rng: i64, tone: (f64, f64), push: f64, light: f64): (i64, fluid.Splat) {
+  let (hue, width) = tone;
   let (s1, x) = color.unit(rng);
   let (s2, y) = color.unit(s1);
   let (s3, dx) = color.unit(s2);
   let (s4, dy) = color.unit(s3);
   let (s5, turn) = color.unit(s4);
-  let near = hue + (turn - 0.5) * 0.2;
+  let near = hue + (turn - 0.5) * width;
   let c = color.hsv(near - near.floor(), 1.0, 1.0);
   return (s5, fluid.Splat { x: x, y: y, dx: push * (dx - 0.5), dy: push * (dy - 0.5), color: config.Rgb { r: c.r * 0.15 * light, g: c.g * 0.15 * light, b: c.b * 0.15 * light } });
 }
@@ -467,7 +623,8 @@ pub function (p: Paper) frame(ns: i64): (Paper, Frame) {
   let Some(v) = p.lead() else {
     return (p, no_frame());
   };
-  if (p.drawn_ns != NEVER && ns - p.drawn_ns < interval_ns(p.saver) - SLACK_NS) {
+  let saving = p.saving();
+  if (p.drawn_ns != NEVER && ns - p.drawn_ns < interval_ns(saving) - SLACK_NS) {
     return (p, no_frame());
   }
   let (ticked, dt) = p.clock.frame(ns);
@@ -485,21 +642,25 @@ pub function (p: Paper) frame(ns: i64): (Paper, Frame) {
   }
   let rng = p.rng;
   let drift_ns = p.drift_ns;
-  if (!p.seeded) {
+  let seeded = p.seeded;
+  if (!p.prefs.drift) {
+    drift_ns = ns;
+  } else if (!seeded) {
     for i in 0..FIRST_SPLATS {
-      let (next, s) = drift(rng, p.hue, 1000.0, 10.0);
+      let (next, s) = drift(rng, p.tone(), 1000.0, 10.0);
       rng = next;
       splats = splats.append(s);
     }
     drift_ns = ns;
-  } else if (ns - drift_ns >= (if (p.saver) { SAVER_DRIFT_NS } else { DRIFT_NS })) {
-    let (next, s) = drift(rng, p.hue, 600.0, 6.0);
+    seeded = true;
+  } else if (ns - drift_ns >= (if (saving) { SAVER_DRIFT_NS } else { DRIFT_NS })) {
+    let (next, s) = drift(rng, p.tone(), 600.0, 6.0);
     rng = next;
     splats = splats.append(s);
     drift_ns = ns;
   }
-  let (n, step) = steps(dt, p.saver);
+  let (n, step) = steps(dt, saving);
   let hue = p.hue + dt / HUE_SECONDS;
-  let out = Paper { ...p, clock: ticked, fingers: hands, rng: rng, drawn_ns: ns, drift_ns: drift_ns, seeded: true, hue: hue - hue.floor() };
+  let out = Paper { ...p, clock: ticked, fingers: hands, rng: rng, drawn_ns: ns, drift_ns: drift_ns, seeded: seeded, hue: hue - hue.floor() };
   return (out.recolored(), Frame { draw: true, splats: splats, steps: n, step: step });
 }

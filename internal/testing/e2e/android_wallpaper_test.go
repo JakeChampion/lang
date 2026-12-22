@@ -310,11 +310,18 @@ static uintptr_t none(uintptr_t e) { return 0; }
 static void release(uintptr_t e, uintptr_t ref) {}
 
 // The loop of the app: it writes what each event carries, with the number
-// of windows that the engines hold at that time, and then it replies.
+// of windows that the engines hold at that time, and then it replies. A
+// message of kind 0 only wakes the loop, and has no note.
 static void *loop(void *arg) {
   int *fds = (int *)ctx;
   struct message m;
   while (read(fds[0], &m, sizeof m) == sizeof m) {
+    char one = 1;
+    if (m.kind == 0) {
+      strcat(seen, "wake;");
+      if (write(fds[3], &one, 1) != 1) break;
+      continue;
+    }
     struct note *n = (struct note *)m.arg;
     char line[160];
     snprintf(line, sizeof line, "%d:%d f%d %dx%d w%lx x%d/%d/%d/%d p%d,%d h%d;", m.kind, n->slot, n->flag, n->width, n->height, (unsigned long)n->window,
@@ -324,7 +331,6 @@ static void *loop(void *arg) {
       snprintf(line, sizeof line, "(%d/%d %d,%d %ld)", n->points[k].id, n->points[k].tool, (int)(n->points[k].x * 100), (int)(n->points[k].y * 100), (long)n->points[k].ns);
       strcat(seen, line);
     }
-    char one = 1;
     if (write(fds[3], &one, 1) != 1) break;
   }
   return 0;
@@ -453,6 +459,7 @@ int main(int argc, char **argv) {
 
   on_service_destroy(e, SERVICE);
   require(supers == 1 && *held == 1, "the service calls the onDestroy of WallpaperService, and lets go its bit only");
+  expect("wake;", "the onDestroy of the service wakes the loop, so that it reads its holders again");
 
   no_ctor = 1;
   require(make(e, SERVICE) == 0 && globals == base, "a class with no constructor from the service makes no engine");

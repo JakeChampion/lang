@@ -9,3 +9,11 @@ package = "dev.fern.fluid"
 label = "Fluid"
 icon = "icon.png"
 min_sdk = 29
+tile_icon = "tile.png"
+
+# The settings activity of the wallpaper, which the wallpaper picker opens.
+[[android.activity]]
+name = "dev.fern.fluid.Settings"
+label = "Fluid wallpaper"
+exported = true
+wallpaper_settings = true

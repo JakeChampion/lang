@@ -11,7 +11,9 @@ import "./config";
 import "./fluid";
 import "./overlay";
 import "./overlay_test";
+import "./paper";
 import "./screen";
+import "./sheet";
 import "./sim";
 
 const W: i32 = 180;
@@ -233,6 +235,19 @@ function controls(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
   let unfit = framed(c, f, m, mt, true, "11-unfit");
   ok = ok && unfit.pixel(2, 2) == draw.rgb(0, 0, 0) && lit(unfit, 280, 360) > 100 && lit(unfit, 0, 200) == 0;
   draw.release(unfit);
+  // The settings screen of the wallpaper is in place of the fluid. Its last
+  // row is on, and its second row is off.
+  let fonts = overlay_test.test_fonts();
+  let rows = sheet.layout(fonts, mt);
+  c.resume();
+  let art = screen.paint_sheet(screen.no_art(), c, fonts, mt, rows, paper.Prefs { ...paper.default_prefs(), drift: false }, -1);
+  let settings = c.read();
+  let off = rows.rows[1];
+  let on = rows.rows[2];
+  ok = ok && testkit.near(settings.pixel(2, 638), sheet.back(), 2) && testkit.near(settings.pixel(rows.x + 3, rows.y + off.y + off.h / 2), draw.rgb(20, 23, 27), 6) && testkit.near(settings.pixel(rows.x + 3, rows.y + on.y + on.h / 2), draw.rgb(21, 44, 53), 6);
+  saved(settings, "12-settings");
+  draw.release(settings);
+  screen.free_art(art);
   if (ok) {
     return 10000000;
   }

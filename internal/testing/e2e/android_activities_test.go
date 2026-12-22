@@ -17,9 +17,15 @@ import "testing"
 // global references, and the static field of the callback classes keeps
 // the context while one activity lives. The Destroy of the last activity
 // is the one Destroy event, and the loop ends.
+//
+// Then a Quick Settings tile starts a loop with no activity. An activity
+// takes it over, and its Destroy leaves the loop to the tile. The loop
+// waits with no timeout, and the onDestroy of the tile service must wake
+// it, so that it gives its last Destroy event and ends.
 func TestAndroidActivities(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/launch";
+import "std/android/tile";
 import "std/jni";
 
 @import("libandroid.so", "probe_note")
@@ -31,6 +37,14 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @callback("app_main")
 function app_main_entry(): usize;
+
+pub function tile_added(e: usize, service: usize): void {
+  tile.added(e, service, app_main_entry());
+}
+
+pub function tile_destroyed(e: usize, service: usize): void {
+  tile.destroyed(e, service);
+}
 
 struct App { ctx: usize }
 
@@ -145,7 +159,7 @@ void ANativeActivity_finish(void *activity) {
   finished++;
 }
 void probe_note(int32_t kind, uintptr_t arg, const char *name) {
-  static const struct { int kind; const char *text; } kinds[] = {{1, "start"}, {2, "resume"}, {3, "pause"}, {4, "stop"}, {5, "destroy"}, {6, "focus"}, {7, "window+"}, {10, "window-"}, {59, "front"}, {100, "loop"}, {101, "end"}};
+  static const struct { int kind; const char *text; } kinds[] = {{1, "start"}, {2, "resume"}, {3, "pause"}, {4, "stop"}, {5, "destroy"}, {6, "focus"}, {7, "window+"}, {10, "window-"}, {54, "tile+"}, {59, "front"}, {100, "loop"}, {101, "end"}};
   const char *text = "other";
   for (unsigned k = 0; k < sizeof kinds / sizeof kinds[0]; k++) if (kinds[k].kind == kind) text = kinds[k].text;
   const char *dot = name ? strrchr(name, '.') : 0;
@@ -253,6 +267,14 @@ static uintptr_t get_class(uintptr_t e, uintptr_t obj) {
   return fresh();
 }
 static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) { return fresh(); }
+static int supers;
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  require(named(id, "onDestroy"), "the onDestroy of TileService");
+  supers++;
+  return 0;
+}
+static int32_t static_int(uintptr_t e, uintptr_t cls, uintptr_t id) { return 36; }
+static int32_t java_vm(uintptr_t e, uintptr_t *out) { *out = (uintptr_t)&vm; return 0; }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (named(id, "getName")) return text(obj == NATIVE_CLASS ? "android.app.NativeActivity" : "dev.fern.two.Second");
   if (named(id, "getApplicationContext")) return APPLICATION;
@@ -366,9 +388,11 @@ int main(int argc, char **argv) {
   void *lib = dlopen(argv[1], RTLD_NOW);
   if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
   on_create = dlsym(lib, "ANativeActivity_onCreate");
+  void (*tile_added)(uintptr_t, uintptr_t) = dlsym(lib, "tile_added");
+  void (*tile_destroyed)(uintptr_t, uintptr_t) = dlsym(lib, "tile_destroyed");
   probe_log = dlsym(lib, "probe_log");
   probe_count = dlsym(lib, "probe_count");
-  if (!on_create || !probe_log || !probe_count) { fprintf(stderr, "activities: the entries\n"); return 2; }
+  if (!on_create || !tile_added || !tile_destroyed || !probe_log || !probe_count) { fprintf(stderr, "activities: the entries\n"); return 2; }
   ALL(S)
   table[6] = (uintptr_t)find_class;
   table[15] = (uintptr_t)none;
@@ -383,22 +407,25 @@ int main(int argc, char **argv) {
   table[33] = (uintptr_t)member;
   table[36] = (uintptr_t)object;
   table[63] = (uintptr_t)vcall;
+  table[93] = (uintptr_t)nonvirtual;
   table[113] = (uintptr_t)member;
   table[116] = (uintptr_t)static_object;
   table[144] = (uintptr_t)member;
+  table[150] = (uintptr_t)static_int;
   table[151] = (uintptr_t)get_static_long;
   table[160] = (uintptr_t)set_static_long;
   table[163] = (uintptr_t)new_string;
   table[168] = (uintptr_t)utf_length;
   table[169] = (uintptr_t)utf_chars;
   table[170] = (uintptr_t)utf_release;
+  table[219] = (uintptr_t)java_vm;
   table[228] = (uintptr_t)none;
   env = (uintptr_t)table;
   vm_table[4] = (uintptr_t)attach;
   vm_table[5] = (uintptr_t)detach;
   vm = (uintptr_t)vm_table;
-  enum { QA = 0x61, QB = 0x62, QC = 0x63 };
-  static struct activity a, b, c;
+  enum { QA = 0x61, QB = 0x62, QC = 0x63, QD = 0x64, TILE_SERVICE = 0xD1 };
+  static struct activity a, b, c, d;
 
   // The first activity starts the loop.
   create(&a, NATIVE);
@@ -472,8 +499,30 @@ int main(int argc, char **argv) {
   require(a.instance == 0 && globals == 0 && frames == 0 && probe_count(1, QA) == 3, "no global reference and no local frame is left");
   require(statics[1] == 0 && statics[2] == 0, "the callback classes let the context go");
   require(property("dev.fern.android.loop") == 0 && probe_count(2, 0) == 0, "no loop is live, and no activity was finished");
+
+  // A tile service starts a loop with no activity, and an activity takes it
+  // over. The Destroy of the activity leaves the loop to the tile.
+  tile_added((uintptr_t)&env, TILE_SERVICE);
+  expect("loop();tile+();", "tile+", "the tile starts a loop with no activity");
+  create(&d, NATIVE);
+  call(&d, START);
+  call1(&d, INPUT_CREATED, QD);
+  call1(&d, WINDOW_CREATED, 0x55);
+  expect("front(NativeActivity);start(NativeActivity);window+(NativeActivity,55);", 0, "the activity takes over the loop of the tile");
+  call(&d, STOP);
+  call1(&d, WINDOW_DESTROYED, 0x55);
+  call1(&d, INPUT_DESTROYED, QD);
+  call(&d, DESTROY);
+  expect("stop(NativeActivity);window-(NativeActivity,55);destroy(NativeActivity);", 0, "the tile keeps the loop after the Destroy of the activity");
+  require(d.instance == 0 && property("dev.fern.android.loop") != 0, "the loop of the tile is still the live loop");
+
+  // The onDestroy of the tile service lets the loop go, and the loop ends.
+  tile_destroyed((uintptr_t)&env, TILE_SERVICE);
+  expect("destroy();end;", "end;", "the loop ends after the onDestroy of the tile service that held it");
+  require(supers == 1 && globals == 0 && frames == 0, "the tile calls the onDestroy of TileService, and no reference is left");
+  require(property("dev.fern.android.loop") == 0, "no loop is live");
   return 0;
 }
 `
-	androidMockCheck(t, src, "ANativeActivity_onCreate", check, device)
+	androidMockCheck(t, src, "ANativeActivity_onCreate,tile_added,tile_destroyed", check, device)
 }

@@ -76,7 +76,14 @@ name: Android
 # dialog, and saves a picture to the gallery. The app is a live wallpaper
 # also: wallpaper_check.py sets it with the wallpaper picker and UI
 # Automator, and requires a fluid that moves on the preview and on the home
-# screen, with two engines at one time.
+# screen, with two engines at one time. It changes a setting in the settings
+# activity of the wallpaper, and the palette with the Quick Settings tile.
+# Then it sets the wallpaper of tests/android/wallpaper in its place, and
+# requires that the loop of the app ends after the onDestroy of its service.
+# tests/android/wallpaper is a live wallpaper of one colour: its check sets
+# it with the wallpaper picker, and requires its engines, its colour on the
+# home screen, a new colour after a touch, and the end of its loop after the
+# wallpaper of examples/android/fluid takes its place.
 # examples/android/tune is a music player: its check plays a tune that the
 # app made, and reads the time of the track when the back key closes the app.
 # examples/android/paper is a home screen: its check makes it the home app,
@@ -132,7 +139,9 @@ jobs:
           python3 -B -m unittest discover -s tests/android/video -p 'test_*.py'
           python3 -B -m unittest discover -s tests/android/notify -p 'test_*.py'
       - name: Check the shared emulator helpers
-        run: python3 -B -m unittest discover -s tests/android -p 'test_emulator.py'
+        run: |
+          python3 -B -m unittest discover -s tests/android -p 'test_emulator.py'
+          python3 -B -m unittest discover -s tests/android/wallpaper -p 'test_*.py'
       - name: Check the Paper navigation assertions
         run: python3 -B -m unittest discover -s examples/android/paper -p 'test_*.py'
       - name: Check the Files emulator helpers
@@ -207,6 +216,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-press.apk examples/android/press/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-papertest.apk -apk-package dev.fern.papertest -apk-label "Fern Paper Test" tests/android/wallpaper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-paper.apk examples/android/paper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-plex.apk examples/android/plex/app.fern
@@ -299,6 +309,7 @@ jobs:
             build/android-stopwatch/fern-todo.apk
             build/android-stopwatch/fern-press.apk
             build/android-stopwatch/fern-fluid.apk
+            build/android-stopwatch/fern-papertest.apk
             build/android-stopwatch/fern-tune.apk
             build/android-stopwatch/fern-paper.apk
             build/android-stopwatch/fern-plex.apk
@@ -441,7 +452,8 @@ jobs:
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
             python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
-            python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper build/android-stopwatch/fern-papertest.apk || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/wallpaper/emulator_check.py build/android-stopwatch/fern-papertest.apk build/android-stopwatch/emulator/wallpaper build/android-stopwatch/fern-fluid.apk || echo "tests/android/wallpaper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed

@@ -2,12 +2,14 @@
 // with the page of the home screen. The system gets the main colours of the
 // wallpaper, which follow its dark theme. It is for the check that fern -apk
 // builds a wallpaper of std/android/wallpaper, with a service class and an
-// engine class whose constructor takes the service.
+// engine class whose constructor takes the service. It writes its events to
+// logcat for the emulator check.
 import "std/android";
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/launch";
 import "std/android/wallpaper";
+import "std/log";
 
 @jni("dev.fern.papertest.Paper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
 pub function on_create_engine(env: usize, thiz: usize): usize {
@@ -16,6 +18,7 @@ pub function on_create_engine(env: usize, thiz: usize): usize {
 
 @jni("dev.fern.papertest.Paper", "void onDestroy()")
 pub function on_service_destroy(env: usize, thiz: usize): void {
+  log.info("papertest: service destroyed");
   wallpaper.service_destroyed(env, thiz);
 }
 
@@ -83,10 +86,12 @@ struct App { ctx: usize, engines: wallpaper.Engines, canvas: Option[gl.Canvas], 
 
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, engines: wallpaper.no_engines(), canvas: None, on: 0 - 1, green: 60 };
+  log.info("papertest: loop");
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   if let Some(c) = last.canvas {
     gl.close(c);
   }
+  log.info("papertest: end");
   return 0 as usize;
 }
 
@@ -121,6 +126,7 @@ function frame(s: App): App {
   };
   if (s.on != v.engine.slot) {
     c = c.attach(w);
+    log.info("papertest: canvas " + v.engine.slot.to_string());
   }
   c.clear(draw.rgb((v.offsets.x * (255.0 as f32)) as i32, s.green, 120));
   let shown = c.present();
@@ -138,16 +144,25 @@ function colors(ctx: usize): wallpaper.Colors {
 function step(own s: App, e: android.Event): App {
   if let Some(ev) = wallpaper.event(e) {
     let next = App { ...s, engines: s.engines.after(ev) };
-    if let wallpaper.Created(en, _) = ev {
+    if let wallpaper.Created(en, preview) = ev {
+      log.info("papertest: created " + en.slot.to_string() + " preview " + preview.to_string());
       let sent = wallpaper.set_colors(s.ctx, "dev.fern.papertest.Engine", en, colors(s.ctx));
+    }
+    if let wallpaper.Visible(en, on) = ev {
+      log.info("papertest: visible " + en.slot.to_string() + " " + on.to_string());
+    }
+    if let wallpaper.Destroyed(en) = ev {
+      log.info("papertest: destroyed " + en.slot.to_string());
     }
     if let wallpaper.SurfaceDestroyed(en, _) = ev {
       return off(next, en.slot);
     }
-    if let wallpaper.Touched(_, action, _, _) = ev {
+    if let wallpaper.Touched(en, action, _, _) = ev {
       // A finger that goes down changes the colour.
       if (action == 0) {
-        return frame(App { ...next, green: (next.green + 40) % 256 });
+        let green = (next.green + 40) % 256;
+        log.info("papertest: touch " + en.slot.to_string() + " green " + green.to_string());
+        return frame(App { ...next, green: green });
       }
       return next;
     }
