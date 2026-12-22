@@ -1,9 +1,9 @@
 # Terminal
 
-This directory has the first parts of a terminal emulator for Android: the
-parser of escape sequences, the screen, the bytes of the input, and a session
-that runs a program on a pseudo-terminal. They are Fern with no Android call,
-and all their tests run on the host.
+This directory has the parts of a terminal emulator for Android. They are
+the parser of escape sequences, the screen, the bytes of the input, and a
+session that runs a program on a pseudo-terminal. They are also the painter
+and the behaviour of the app on its events. All their tests run on the host.
 
 It is not an app yet. [What it does not have](#what-it-does-not-have) lists
 the parts that come later.
@@ -22,6 +22,8 @@ the parts that come later.
 | `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
 | `view.fern` | The screen as lists that a painter draws, and the colours of a theme. |
 | `paint.fern` | The painter. It draws the lists of a view and the cursor on a frame. |
+| `keys.fern` | The bytes for a key of Android, and for a change of the text of the soft keyboard. |
+| `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -138,9 +140,17 @@ the replies of the terminal to the program, for example the cursor position.
 
 `write` sends the bytes of `input.fern` to the program. `resize` gives the
 terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
-`finish` closes the pseudo-terminal and waits for the program. A program
-that still runs gets `SIGHUP`. After the end of the output, `finish` waits
-first, because a program closes its terminal a moment before it exits.
+
+`finish` closes the pseudo-terminal and waits for the program. Its result is
+the exit status of the program: the exit code, or 128 and the number of the
+signal that stopped the program. A program that still runs gets `SIGHUP`.
+After the end of the output, `finish` waits first, because a program closes
+its terminal a moment before it exits.
+
+`reap` asks for the exit status and does not wait. `status` has the result
+after the program stopped. A caller with an event loop uses `reap`, because
+a program can close its terminal and continue to run. `note` writes a text
+on the screen, and the program does not get that text.
 
 The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
 module with the shell of the device, which `tests/android/pty` starts on the
@@ -214,6 +224,71 @@ and a bar at its left.
 With `TERMINAL_PAINT_PNG` set to a directory, `paint_test.fern` writes its
 frames there as PNG files.
 
+### The keys
+
+`keys.fern` gives the bytes for the input of Android.
+
+```fern
+import "./keys";
+
+let bytes = keys.down(code, meta, typed, s.term.screen.modes);
+let more = keys.edit(before, after, s.term.screen.modes);
+```
+
+`down` is for a key that goes down. `code` and `meta` are the key code and
+the `META_` bits of the key event. `typed` is the character that the key
+types with no Ctrl and no Alt, from `android.key_character`.
+
+The arrows, the function keys and the keys of the numeric keypad give the
+sequences of `input.key`. With Num Lock on, a key of the keypad types its
+character.
+
+`edit` is for the soft keyboard, which gives the full text of its field
+after each change. `edit` compares the text with the text before the
+change. It gives one Backspace for each character that the person deleted,
+and then the characters that the person typed. A line feed in the text is
+the Enter key.
+
+### The control
+
+`control.fern` has the behaviour of the app. `step` takes the app and one
+event of `std/android`, and gives the app after the event:
+
+```fern
+import "./control";
+
+let app = control.new(device, painter);
+app = control.step(app, event);
+let wait = control.timeout(app);
+```
+
+Each call that needs the phone is a field of `Device`. Examples are the
+frame of the window, the start of the session, the request for a frame and
+the soft keyboard. The tests give a `Device` with a frame in memory and a
+shell of the host.
+
+| Event | Behaviour |
+|---|---|
+| `WindowCreated`, `WindowResized`, `Insets` | The terminal gets the rows and the columns of the window without its insets. The first such event starts the session. |
+| `Ready` | The app reads the output of the program and asks for one frame. |
+| `Vsync` | The app draws the rows that changed on a picture, and shows the picture on the window. |
+| `Key` | The program gets the bytes of `keys.down`. The back key puts the app in the background. |
+| `Text`, `TextAction` | The program gets the bytes of `keys.edit`, and the Enter key for the action key. |
+| `Touch` | A finger that moves up or down moves the text through the scrollback. A tap shows the soft keyboard. |
+| `Tick` | The app asks if a program that closed its terminal stopped. |
+
+The field of the soft keyboard has one space between two changes. Thus,
+the keyboard can delete a character when the person typed none, and the
+app sees the change.
+
+After the program stopped, the screen tells the exit status. The Enter key,
+the action key and the back key then end the activity. `timeout` is the
+time to the next `Tick` that the app needs: 50 milliseconds while a program
+that closed its terminal still runs, and no `Tick` at all other times.
+
+With `TERMINAL_CONTROL_PNG` set to a directory, `control_test.fern` writes
+the last frame of each test there as a PNG file.
+
 ## Sequences
 
 The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
@@ -277,11 +352,10 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 
 ## What it does not have
 
-- The Android app: the activity, the service that keeps a session, and the
-  notification.
-- The wait for the output of a session in the event loop of the app.
-- The Android side of the input: the key events, the soft keyboard, the
-  touch events and the clipboard. `input.fern` has only the bytes.
+- The Android app: the activity that gives `control.fern` the device of the
+  phone, the service that keeps a session, and the notification.
+- The clipboard, and the mouse reports for a touch.
+- A row of keys for Ctrl, Alt, Esc, Tab and the arrows on the screen.
 - The focus reports of the mode 1004, and the Kitty keyboard protocol.
 - The selection and the copy of text.
 - The join of the rows of a long line at a new width. A row that is too long

@@ -7,14 +7,16 @@
 import "std/pty";
 import "./term";
 
-// `ended` is true after the end of the output of the program.
-pub struct Session { child: pty.Child, term: term.Term, ended: boolean }
+// `ended` is true after the end of the output of the program. `status` is
+// the exit status of the program, after `reap` saw that the program
+// stopped.
+pub struct Session { child: pty.Child, term: term.Term, ended: boolean, status: Option[i32] }
 
 // Starts `program` on a new pseudo-terminal of `rows` by `cols` cells. The
 // terminal has a scrollback of `lines` lines.
 pub function open(program: string, args: string[], rows: i32, cols: i32, lines: i32): Result[Session, IoError] {
   let child = pty.spawn(program, args, rows, cols)?;
-  return Ok(Session { child: child, term: term.new(rows, cols, lines), ended: false });
+  return Ok(Session { child: child, term: term.new(rows, cols, lines), ended: false, status: None });
 }
 
 // The descriptor that `poll` waits for. `read` does not block when it is
@@ -52,17 +54,42 @@ pub function (own s: Session) resize(rows: i32, cols: i32): Session {
   return Session { ...s, term: s.term.resize(rows, cols) };
 }
 
-// Ends the session. The result is the exit status of the program and the
-// signal that stopped it, or zero. Before the end of the output, it closes
-// the pseudo-terminal and then waits, and a program that still runs gets
-// SIGHUP. After the end of the output, it waits first: a program closes
-// its terminal a moment before it exits, and SIGHUP in that moment stops
+// Tells the screen that the caller drew it: no row is damaged.
+pub function (own s: Session) shown(): Session {
+  return Session { ...s, term: term.Term { ...s.term, screen: s.term.screen.shown() } };
+}
+
+// Writes `text` on the screen of the terminal. The program does not get
 // it.
-pub function (own s: Session) finish(): (i32, i32) {
-  if (!s.ended) {
-    return pty.finish(s.child);
+pub function (own s: Session) note(text: string): Session {
+  return Session { ...s, term: s.term.feed(text.as_bytes()) };
+}
+
+// Asks for the exit status of the program, and does not wait. `status`
+// has no value while the program runs.
+pub function (own s: Session) reap(): Session {
+  if let Some(_) = s.status {
+    return s;
   }
-  let result = pty.wait(s.child);
+  return Session { ...s, status: pty.try_wait(s.child) };
+}
+
+// Ends the session. The result is the exit status of the program: its exit
+// code, or 128 and the number of the signal that stopped it. Before the
+// end of the output, it closes the pseudo-terminal and then waits, and a
+// program that still runs gets SIGHUP. After the end of the output, it
+// waits first: a program closes its terminal a moment before it exits, and
+// SIGHUP in that moment stops it.
+pub function (own s: Session) finish(): i32 {
+  if let Some(status) = s.status {
+    pty.close(s.child);
+    return status;
+  }
+  if (!s.ended) {
+    let (status, _) = pty.finish(s.child);
+    return status;
+  }
+  let (status, _) = pty.wait(s.child);
   pty.close(s.child);
-  return result;
+  return status;
 }

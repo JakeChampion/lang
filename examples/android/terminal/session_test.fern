@@ -1,5 +1,7 @@
 // Checks a session on the host: a program of the host runs on a
 // pseudo-terminal, and the tests read the screen of the terminal.
+import "std/clock";
+import "std/option";
 import "std/string";
 import "std/test";
 import "./cell";
@@ -57,8 +59,8 @@ function test_the_output_is_on_the_screen(): test.TestOutcome {
   let rows = rows_of(s);
   let colour = s.term.screen.word(1, 0, 1) & cell.COLOR;
   let ended = s.ended;
-  let (status, signal) = s.finish();
-  return test.assert_eq_array([rows, colour.to_string(), ended.to_string(), status.to_string(), signal.to_string()], ["hello|red|||||", (cell.PALETTE | 1).to_string(), "true", "0", "0"]);
+  let status = s.finish();
+  return test.assert_eq_array([rows, colour.to_string(), ended.to_string(), status.to_string()], ["hello|red|||||", (cell.PALETTE | 1).to_string(), "true", "0"]);
 }
 
 // The terminal echoes the keys, and `cat` writes the line again. Enter
@@ -79,8 +81,8 @@ function test_the_keys_reach_the_program(): test.TestOutcome {
   // Ctrl and D is the end of the input.
   let closed = s.write(input.character(0x64, input.CTRL)).is_ok();
   s = drained(s);
-  let (status, signal) = s.finish();
-  return test.assert_eq_array([sent.to_string(), rows, closed.to_string(), status.to_string(), signal.to_string()], ["true", "hi|hi|||||", "true", "0", "0"]);
+  let status = s.finish();
+  return test.assert_eq_array([sent.to_string(), rows, closed.to_string(), status.to_string()], ["true", "hi|hi|||||", "true", "0"]);
 }
 
 // The program asks for the cursor position, and reads the reply of the
@@ -92,7 +94,7 @@ function test_the_program_gets_the_replies(): test.TestOutcome {
   s = drained(s);
   let reply = s.term.screen.row_text(0).replace(" ", "");
   let waiting = s.term.screen.out.len();
-  let (status, _) = s.finish();
+  let status = s.finish();
   // ESC [ 1 ; 3 R: the cursor is on the first row, in the third column.
   return test.assert_eq_array([reply, waiting.to_string(), status.to_string()], ["ab1b5b313b3352", "0", "0"]);
 }
@@ -106,19 +108,20 @@ function test_a_new_size(): test.TestOutcome {
   s = drained(s);
   let size = f"{s.term.screen.rows} {s.term.screen.cols}";
   let told = has_row(s, "10 30");
-  let (status, signal) = s.finish();
-  return test.assert_eq_array([size, told.to_string(), status.to_string(), signal.to_string()], ["10 30", "true", "0", "0"]);
+  let status = s.finish();
+  return test.assert_eq_array([size, told.to_string(), status.to_string()], ["10 30", "true", "0"]);
 }
 
-// The interrupt key stops the program in the foreground.
+// The interrupt key stops the program in the foreground. The status of a
+// program that a signal stopped is 128 and the number of the signal.
 function test_the_interrupt_key(): test.TestOutcome {
   let Ok(s) = session.open("sleep", ["30"], 6, 40, 100) else {
     return test.fail("sleep did not start");
   };
   let sent = s.write(input.character(0x63, input.CTRL)).is_ok();
   s = drained(s);
-  let (status, signal) = s.finish();
-  return test.assert_eq_array([sent.to_string(), status.to_string(), signal.to_string()], ["true", "130", "2"]);
+  let status = s.finish();
+  return test.assert_eq_array([sent.to_string(), status.to_string()], ["true", "130"]);
 }
 
 // The end of a session hangs up a program that still runs.
@@ -127,8 +130,29 @@ function test_finish_hangs_up_the_program(): test.TestOutcome {
     return test.fail("the shell did not start");
   };
   s = until_row(s, "ready");
-  let (status, signal) = s.finish();
-  return test.assert_eq_array([status, signal], [129, 1]);
+  return test.assert_eq(s.finish(), 129);
+}
+
+// `reap` does not wait: it gives no status while the program runs. After
+// the program stops, `finish` gives the status that `reap` saw.
+function test_reap_does_not_wait(): test.TestOutcome {
+  let Ok(s) = shell("echo ready; read line; exit 3") else {
+    return test.fail("the shell did not start");
+  };
+  s = until_row(s, "ready");
+  s = s.reap();
+  let running = s.status.is_none();
+  let sent = s.write(input.key(input.Enter, 0, 0)).is_ok();
+  s = drained(s);
+  for i in 0..5000 {
+    s = s.reap();
+    if (s.status.is_some()) {
+      break;
+    }
+    clock.sleep_millis(1i64);
+  }
+  let seen = s.status.unwrap_or(-1);
+  return test.assert_eq_array([running.to_string(), sent.to_string(), seen.to_string(), s.finish().to_string()], ["true", "true", "3", "3"]);
 }
 
 function test_a_program_that_does_not_start(): test.TestOutcome {
@@ -150,7 +174,7 @@ function test_much_output(): test.TestOutcome {
   let rows = rows_of(s);
   let kept = s.term.screen.history.count;
   let newest = s.term.screen.history_text(kept - 1);
-  let (status, _) = s.finish();
+  let status = s.finish();
   return test.assert_eq_array([rows, kept.to_string(), newest, status.to_string()], ["line 4995|line 4996|line 4997|line 4998|line 4999||", "100", "line 4994", "0"]);
 }
 
@@ -162,6 +186,7 @@ function main(): i32 {
   r = r.it("a new size reaches the program", test_a_new_size);
   r = r.it("the interrupt key", test_the_interrupt_key);
   r = r.it("finish hangs up a program that still runs", test_finish_hangs_up_the_program);
+  r = r.it("reap does not wait", test_reap_does_not_wait);
   r = r.it("a program that does not start", test_a_program_that_does_not_start);
   r = r.it("much output", test_much_output);
   return r.finish();

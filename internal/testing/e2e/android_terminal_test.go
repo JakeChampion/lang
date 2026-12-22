@@ -64,6 +64,18 @@ func TestAndroidTerminalPaint(t *testing.T) {
 	runAppSuite(t, terminalApp, "paint_test.fern")
 }
 
+// keys_test.fern checks the bytes for the keys of Android and for a change
+// of the text of the soft keyboard.
+func TestAndroidTerminalKeys(t *testing.T) {
+	runAppSuite(t, terminalApp, "keys_test.fern")
+}
+
+// control_test.fern gives the app the events of a window, of a shell of the
+// host and of a person, with a device that has a frame in memory.
+func TestAndroidTerminalControl(t *testing.T) {
+	runAppSuite(t, terminalApp, "control_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {
