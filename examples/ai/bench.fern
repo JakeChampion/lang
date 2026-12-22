@@ -1,0 +1,227 @@
+// Runs one command many times and prints one record of its measurements.
+//
+//   bench [--runs N] [--warm N] [--fact KEY=VALUE]... COMMAND [ARGUMENT]...
+//
+// The command must print a line that starts with "stats: " and has
+// KEY=NUMBER parts. docs/AI-BENCHMARKS.md has the format of the record.
+
+import "core/cmp";
+import "std/f64";
+import "std/i32";
+import "std/json";
+import "std/process";
+import "std/utf8";
+
+struct Plan { runs: i32, warm: i32, facts: string[], command: string[] }
+
+const USAGE: string = "usage: bench [--runs N] [--warm N] [--fact KEY=VALUE]... COMMAND [ARGUMENT]...";
+
+function count_of(name: string, text: string, least: i32): Result[i32, string] {
+  let Ok(n) = i32.parse_i32(text) else {
+    return Err(name + " must be a number");
+  };
+  if (n < least) {
+    return Err(name + " must not be less than " + least.to_string());
+  }
+  return Ok(n);
+}
+
+// The plan `p` with the option `name` set to `value`.
+function with_option(p: Plan, name: string, value: string): Result[Plan, string] {
+  if (name == "--runs") {
+    return Ok(Plan { ...p, runs: count_of(name, value, 1)? });
+  }
+  if (name == "--warm") {
+    return Ok(Plan { ...p, warm: count_of(name, value, 0)? });
+  }
+  if (name == "--fact" && value.contains("=")) {
+    return Ok(Plan { ...p, facts: p.facts.append(value) });
+  }
+  return Err(USAGE);
+}
+
+// The plan that the arguments `a` give after the name of the program. The
+// options come before the command.
+function plan(a: [string]): Result[Plan, string] {
+  let p = Plan { runs: 5, warm: 1, facts: [], command: [] };
+  let i = 1;
+  while (i + 1 < a.len() && a[i].starts_with("--")) {
+    p = with_option(p, a[i], a[i + 1])?;
+    i += 2;
+  }
+  if (i >= a.len()) {
+    return Err(USAGE);
+  }
+  let command: string[] = [];
+  for j in i..a.len() {
+    command = command.append(a[j]);
+  }
+  return Ok(Plan { ...p, command: command });
+}
+
+// One measurement of one run.
+struct Part { key: string, value: f64 }
+
+// The measurements of the "stats: " line in the output `text`.
+function parts(text: string): Result[Part[], string] {
+  let found = "";
+  for line in text.split("\n") {
+    if (line.starts_with("stats: ")) {
+      found = line.drop(7);
+    }
+  }
+  if (found == "") {
+    return Err("the command printed no line that starts with \"stats: \"");
+  }
+  let out: Part[] = [];
+  for word in found.split(" ") {
+    let Some((key, number)) = word.split_once("=") else {
+      return Err("the part \"" + word + "\" of the measurements is not KEY=NUMBER");
+    };
+    let Ok(value) = f64.parse_f64(number) else {
+      return Err("the part \"" + word + "\" of the measurements is not KEY=NUMBER");
+    };
+    out = out.append(Part { key: key, value: value });
+  }
+  return Ok(out);
+}
+
+// The measurements of one run of the command.
+function measured(command: [string]): Result[Part[], string] {
+  let rest: string[] = [];
+  for i in 1..command.len() {
+    rest = rest.append(command[i]);
+  }
+  let Ok(out) = process.run(command[0], rest, "") else {
+    return Err("the program cannot run " + command[0]);
+  };
+  if (out.status != 0) {
+    return Err("the command ended with the status " + out.status.to_string() + ": " + utf8.from_bytes_lossy(out.stderr).trim());
+  }
+  return parts(utf8.from_bytes_lossy(out.stdout));
+}
+
+// A number of the record. A whole number has no decimal point.
+function number(x: f64): string {
+  let whole = x as i64;
+  if (whole as f64 == x) {
+    return whole.to_string();
+  }
+  return x.to_string();
+}
+
+// The median, the least and the most of the values, as a JSON object.
+function spread(values: f64[]): string {
+  let sorted = cmp.sort_by(values, (a: f64, b: f64) => if (a < b) { -1 } else if (a > b) { 1 } else { 0 });
+  let last = sorted.len() - 1;
+  let median = (sorted[last / 2] + sorted[(last + 1) / 2]) / 2.0;
+  return "{\"median\":" + number(median) + ",\"least\":" + number(sorted[0]) + ",\"most\":" + number(sorted[last]) + "}";
+}
+
+// The measurements of all the runs, as a JSON object. Each run must have
+// the keys of the first run, in the same order.
+function measures(runs: Part[][]): Result[string, string] {
+  let fields: string[] = [];
+  for k in 0..runs[0].len() {
+    let key = runs[0][k].key;
+    let values: f64[] = [];
+    for run in runs {
+      if (run.len() != runs[0].len() || run[k].key != key) {
+        return Err("two runs printed different keys");
+      }
+      values = values.append(run[k].value);
+    }
+    fields = fields.append("\"" + json.escape(key) + "\":" + spread(values));
+  }
+  return Ok("{" + fields.join(",") + "}");
+}
+
+// The first line of the file at `path`, or "" when the file is not there.
+function line_of(path: string): string {
+  let Ok(text) = read_file(path) else {
+    return "";
+  };
+  return text.split("\n")[0].trim();
+}
+
+// The value of the first line of `text` that starts with `key`, after
+// the colon.
+function field(text: string, key: string): string {
+  for line in text.split("\n") {
+    if (line.starts_with(key)) {
+      let Some((_, value)) = line.split_once(":") else {
+        continue;
+      };
+      return value.trim();
+    }
+  }
+  return "";
+}
+
+// What a Linux system tells about the computer, as JSON fields.
+function machine(): string[] {
+  let out: string[] = [];
+  let pairs = [("arch", line_of("/proc/sys/kernel/arch")), ("kernel", line_of("/proc/sys/kernel/osrelease"))];
+  let Ok(cpu) = read_file("/proc/cpuinfo") else {
+    return out;
+  };
+  pairs = pairs.append(("cpu", field(cpu, "model name")));
+  let cores = 0;
+  for line in cpu.split("\n") {
+    if (line.starts_with("processor")) {
+      cores += 1;
+    }
+  }
+  pairs = pairs.append(("cores", cores.to_string()));
+  let Ok(memory) = read_file("/proc/meminfo") else {
+    return out;
+  };
+  pairs = pairs.append(("ram", field(memory, "MemTotal")));
+  for (key, value) in pairs {
+    if (value != "") {
+      out = out.append("\"" + key + "\":\"" + json.escape(value) + "\"");
+    }
+  }
+  return out;
+}
+
+function record(p: Plan): Result[string, string] {
+  for _ in 0..p.warm {
+    measured(p.command)?;
+  }
+  let runs: Part[][] = [];
+  for _ in 0..p.runs {
+    runs = runs.append(measured(p.command)?);
+  }
+  let facts = machine();
+  for fact in p.facts {
+    let Some((key, value)) = fact.split_once("=") else {
+      continue;
+    };
+    facts = facts.append("\"" + json.escape(key) + "\":\"" + json.escape(value) + "\"");
+  }
+  let out = "{\"facts\":{" + facts.join(",") + "},\"command\":\"" + json.escape(p.command.join(" ")) + "\"";
+  out += ",\"warm\":" + p.warm.to_string() + ",\"runs\":" + p.runs.to_string();
+  return Ok(out + ",\"measures\":" + measures(runs)? + "}");
+}
+
+function main(): i32 {
+  let a = args();
+  let p = match (plan(a)) {
+    Ok(p) => p,
+    Err(why) => {
+      eprint(why);
+      return 2;
+    },
+  };
+  match (record(p)) {
+    Ok(line) => {
+      print(line);
+      return 0;
+    },
+    Err(why) => {
+      eprint("bench: " + why);
+      return 1;
+    }
+  }
+}

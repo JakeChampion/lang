@@ -1,7 +1,7 @@
 // Gives a question to a language model on this computer and prints the
 // answer while the model writes it.
 //
-//   ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION
+//   ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION
 //
 // DIR has the files of a checkpoint: config.json, generation_config.json,
 // tokenizer.json and model.safetensors. README.md tells where they come
@@ -33,6 +33,7 @@ function spec(): cli.CliSpec {
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of SmolLM2-360M-Instruct.");
+  s = s.option("room", "", "The number of tokens that the cache has room for. The default is the prompt and the limit.");
   s = s.flag("stats", "", "Print the times and the memory after the answer.");
   return s.flag("tokens", "", "Print the token numbers of the answer after it.");
 }
@@ -101,16 +102,27 @@ function text_of(path: string): Result[string, string] {
 }
 
 // The peak resident memory of this process, from the Linux kernel.
+// The peak resident memory of this process as ` peak_kb=N`. The text is
+// empty on a system that does not tell it.
 function peak_memory(): string {
   let Ok(status) = read_file("/proc/self/status") else {
-    return "not known on this system";
+    return "";
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
-      return line.drop(6).trim();
+    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+      return " peak_kb=" + line.drop(6).remove_suffix(" kB").trim();
     }
   }
-  return "not known on this system";
+  return "";
+}
+
+// `count` for each second of `ms` milliseconds, with one decimal place.
+function rate(count: i32, ms: i64): string {
+  if (ms == 0i64) {
+    return "0.0";
+  }
+  let tenths = count as i64 * 10000i64 / ms;
+  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
 }
 
 function show(text: string): void {
@@ -191,14 +203,38 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   }
 }
 
+// The number of tokens that the cache has room for.
+function room_of(a: cli.CliArgs, least: i32): Result[i32, string] {
+  let Some(text) = a.value("room") else {
+    return Ok(least);
+  };
+  let Ok(n) = i32.parse_i32(text) else {
+    return Err("--room must be a number");
+  };
+  if (n >= least) {
+    return Ok(n);
+  }
+  return Err("--room must not be less than " + least.to_string() + ", the tokens of the prompt and the limit");
+}
+
+// The line of `--stats`. docs/AI-BENCHMARKS.md has the meaning of each key.
+function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, answer_ms: i64, cache_kb: i64): string {
+  let out = "stats: load_ms=" + load.to_string();
+  out += " prompt_tokens=" + prompt.to_string() + " prompt_ms=" + prompt_ms.to_string() + " prompt_per_s=" + rate(prompt, prompt_ms);
+  out += " first_token_ms=" + first.to_string();
+  out += " answer_tokens=" + answer.to_string() + " answer_ms=" + answer_ms.to_string() + " answer_per_s=" + rate(answer, answer_ms);
+  return out + " cache_kb=" + cache_kb.to_string() + peak_memory();
+}
+
 function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
   verified(dir, sums_of(a)?)?;
   let t0 = clock.monotonic_nanos();
   let l = loaded(dir)?;
   let t1 = clock.monotonic_nanos();
   let ids = l.words.encode(prompt_of(a, question));
-  let room = (ids.len() + limit).min(l.model.config.context);
+  let room = room_of(a, ids.len() + limit)?.min(l.model.config.context);
   let cache = told(l.model.cache(room))?;
+  let cache_kb = cache.bytes() / 1024i64;
   let r = told(generate.start(l.model, cache, ids, l.stops, limit))?;
   let t2 = clock.monotonic_nanos();
   let answer = written(l, r)?;
@@ -207,7 +243,8 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
     print("tokens: " + answer.numbers.join(" "));
   }
   if (a.is_set("stats")) {
-    print("load " + millis(t0, t1).to_string() + " ms, prompt " + ids.len().to_string() + " tokens in " + millis(t1, t2).to_string() + " ms, first token after " + millis(t1, answer.first).to_string() + " ms, answer " + answer.numbers.len().to_string() + " tokens in " + millis(t2, t3).to_string() + " ms, stop at " + answer.stop + ", peak memory " + peak_memory());
+    print("stop: " + answer.stop);
+    print(stats(millis(t0, t1), ids.len(), millis(t1, t2), millis(t1, answer.first), answer.numbers.len(), millis(t2, t3), cache_kb));
   }
   return Ok(());
 }
@@ -218,7 +255,7 @@ function main(): i32 {
     Ok(a) => a,
     Err(e) => {
       eprint(e.message());
-      eprint("usage: ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+      eprint("usage: ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
       return 2;
     },
   };
@@ -228,7 +265,7 @@ function main(): i32 {
     return 2;
   };
   if (operands.len() != 2 || limit < 0) {
-    eprint("usage: ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+    eprint("usage: ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
     return 2;
   }
   match (run(a, operands[0], operands[1], limit)) {

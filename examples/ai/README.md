@@ -59,7 +59,8 @@ The capital of France is Paris.
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a different checkpoint. |
-| `--stats` | After the answer, print the times and the peak memory. |
+| `--room N` | The cache has room for `N` tokens. The default is the prompt and the limit. |
+| `--stats` | After the answer, print the cause of the stop, then one line of measurements. |
 | `--tokens` | After the answer, print the token numbers of the answer. |
 
 The tool supports a checkpoint of the Llama family with a byte-level BPE
@@ -76,9 +77,19 @@ With the checkpoint above, the answer is equal to greedy generation of the
 | `./ask --tokens smollm2 "What is the capital of France?"` | `504 3575 282 4649 314 7042 30`, then the stop token 2 |
 | `./ask --raw --limit 8 --tokens smollm2 "The capital of France is"` | `7042 30 198 198 38634 314 260 3575` |
 
-A run with `--stats` on an x86-64 container with 4 cores, on 2026-12-22:
-the load takes 1.0 s, a prompt of 37 tokens takes 8.2 s, and each token of
-the answer takes 0.3 s. The peak memory is 1.9 GB.
+## The measurements
+
+With `--stats`, the last line starts with `stats: ` and has `KEY=NUMBER`
+parts. `bench.fern` runs a command many times and prints one record with
+the median and the spread of each number:
+
+```
+fern -o bench bench.fern
+./bench --runs 5 --fact model=SmolLM2-360M-Instruct ./ask --limit 32 --stats smollm2 "Explain what a fern is."
+```
+
+`docs/AI-BENCHMARKS.md` has the meaning of each key, the format of the
+record, and the baseline.
 
 ## The test
 
@@ -90,4 +101,5 @@ reference to `testdata/expected.txt`.
 `TestAIAsk` in `internal/testing/e2e` builds the tool and runs it on that
 checkpoint. The answers must have the tokens of the reference, with the
 chat template and with `--raw`. The test also checks the stop token, the
-usage message and the message for a file with a wrong sum.
+usage message and the message for a file with a wrong sum. `TestAIBench`
+runs `bench.fern` on the same checkpoint and checks the record.

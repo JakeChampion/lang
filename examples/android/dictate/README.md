@@ -114,6 +114,10 @@ fern -o moonshine_tool moonshine_tool.fern
 ./moonshine_tool model.safetensors tokenizer.json speech.f32
 ```
 
+The tool prints the text, then one line of measurements that starts with
+`stats: `. `docs/AI-BENCHMARKS.md` has the meaning of each key and the
+baseline.
+
 ### The model on the phone
 
 The app has no permission for the network, so it cannot get the files
@@ -137,7 +141,7 @@ to a file.
 
 No test runs this path on a phone or on the emulator.
 
-On one x86-64 computer, 11 seconds of speech took 4.7 seconds in the
-encoder and 1.4 seconds in the decoder. The tokens were the same as the
-tokens of the reference. The model reads the full audio at one time. It
+On one x86-64 computer, 10.4 seconds of speech took 2.3 seconds in the
+encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`). In an
+earlier check, the tokens were the same as the tokens of the reference. The model reads the full audio at one time. It
 does not give text while the person speaks.

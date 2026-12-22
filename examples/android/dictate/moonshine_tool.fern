@@ -2,6 +2,9 @@
 // second, each one a 32-bit float in little-endian order.
 //
 //   moonshine_tool WEIGHTS TOKENIZER AUDIO
+//
+// It prints the text, then one line of measurements.
+// docs/AI-BENCHMARKS.md has the meaning of each key.
 
 import "std/clock";
 import "./moonshine/model";
@@ -16,6 +19,29 @@ function samples(bytes: [u8]): f32[] {
   return out;
 }
 
+// The peak resident memory of this process as ` peak_kb=N`. The text is
+// empty on a system that does not tell it.
+function peak_memory(): string {
+  let Ok(status) = read_file("/proc/self/status") else {
+    return "";
+  };
+  for line in status.split("\n") {
+    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+      return " peak_kb=" + line.drop(6).remove_suffix(" kB").trim();
+    }
+  }
+  return "";
+}
+
+// `part` of `whole` with three decimal places.
+function ratio(part: i64, whole: i64): string {
+  if (whole == 0i64) {
+    return "0.000";
+  }
+  let thousandths = part * 1000i64 / whole;
+  return (thousandths / 1000i64).to_string() + "." + (thousandths % 1000i64).to_string().pad_start(3, '0');
+}
+
 function run(paths: string[]): Result[string, string] {
   let Ok(tokenizer) = read_file(paths[1]) else {
     return Err("cannot read " + paths[1]);
@@ -27,11 +53,14 @@ function run(paths: string[]): Result[string, string] {
   let t0 = clock.monotonic_nanos() / 1000000i64;
   let m = model.load(model.tiny(), paths[0])?;
   let t1 = clock.monotonic_nanos() / 1000000i64;
-  let (heard, frames) = m.encode(samples(sound))?;
+  let audio = samples(sound);
+  let audio_ms = audio.len() as i64 / 16i64;
+  let (heard, frames) = m.encode(audio)?;
   let t2 = clock.monotonic_nanos() / 1000000i64;
   let ids = m.tokens(heard, frames, 200)?;
   let t3 = clock.monotonic_nanos() / 1000000i64;
-  return Ok("load " + (t1 - t0).to_string() + " ms, encode " + (t2 - t1).to_string() + " ms, decode " + (t3 - t2).to_string() + " ms for " + ids.len().to_string() + " tokens\n" + words.text(ids));
+  let stats = "stats: load_ms=" + (t1 - t0).to_string() + " audio_ms=" + audio_ms.to_string() + " encode_ms=" + (t2 - t1).to_string() + " decode_ms=" + (t3 - t2).to_string() + " tokens=" + ids.len().to_string();
+  return Ok(words.text(ids) + "\n" + stats + " real_time_factor=" + ratio(t3 - t1, audio_ms) + peak_memory());
 }
 
 function main(): i32 {

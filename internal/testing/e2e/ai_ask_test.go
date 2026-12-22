@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -71,8 +72,8 @@ func TestAIAsk(t *testing.T) {
 			if want := "tokens: " + expectedAskTokens(t, mode.label) + "\n"; !bytes.Contains(out, []byte(want)) {
 				t.Errorf("the answer does not have the tokens of the reference\nwant %s got:\n%s", want, out)
 			}
-			if !bytes.Contains(out, []byte("stop at the token limit")) {
-				t.Errorf("--stats does not name the stop:\n%s", out)
+			if !bytes.Contains(out, []byte("stop: the token limit\nstats: load_ms=")) {
+				t.Errorf("--stats does not give the stop and the measurements:\n%s", out)
 			}
 		})
 	}
@@ -110,8 +111,20 @@ func TestAIAsk(t *testing.T) {
 			t.Fatalf("ask: %v\n%s", err, out)
 		}
 		want := "tokens: " + strings.Join(strings.Fields(expectedAskTokens(t, "chat"))[:8], " ") + "\n"
-		if !bytes.Contains(out, []byte(want)) || !bytes.Contains(out, []byte("stop at the stop token 9")) {
+		if !bytes.Contains(out, []byte(want)) || !bytes.Contains(out, []byte("stop: the stop token 9\n")) {
 			t.Errorf("the answer does not stop at the token 9\nwant %s got:\n%s", want, out)
+		}
+	})
+
+	t.Run("room", func(t *testing.T) {
+		out, err := exec.Command(bin, "--sums", sums, "--limit", "4", "--room", "200", "--stats", tiny, "What is a fern?").CombinedOutput()
+		// A cache for 200 tokens of this model has 26400 bytes.
+		if err != nil || !bytes.Contains(out, []byte(" cache_kb=25 ")) {
+			t.Errorf("ask with --room 200: %v\n%s", err, out)
+		}
+		out, err = exec.Command(bin, "--sums", sums, "--limit", "4", "--room", "5", tiny, "What is a fern?").CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--room must not be less than ")) {
+			t.Errorf("ask with a room smaller than the prompt: %v\n%s", err, out)
 		}
 	})
 
@@ -128,4 +141,97 @@ func TestAIAsk(t *testing.T) {
 			t.Fatalf("ask with the sums of a different checkpoint: %v\n%s", err, out)
 		}
 	})
+}
+
+// A record of the harness: the facts, and the spread of each measurement.
+type aiBenchRecord struct {
+	Facts    map[string]string `json:"facts"`
+	Command  string            `json:"command"`
+	Warm     int               `json:"warm"`
+	Runs     int               `json:"runs"`
+	Measures map[string]struct {
+		Median float64 `json:"median"`
+		Least  float64 `json:"least"`
+		Most   float64 `json:"most"`
+	} `json:"measures"`
+}
+
+func TestAIBench(t *testing.T) {
+	host := e2eharness.HostSelfHostTarget()
+	if host == "" {
+		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	dir := t.TempDir()
+	built := map[string]string{}
+	for _, name := range []string{"ask", "bench"} {
+		built[name] = filepath.Join(dir, name)
+		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", built[name], e2eharness.RepoPath(aiExamples, name+".fern"), e2eharness.SelfHostStdlibRoot(t))
+		cmd.Env = e2eharness.ChildEnv()
+		if o, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fern: %v\n%s", err, o)
+		}
+	}
+	tiny := e2eharness.RepoPath(aiExamples, "testdata", "tiny")
+	ask := []string{built["ask"], "--sums", filepath.Join(tiny, "SHA256SUMS"), "--limit", "6", "--stats", tiny, "What is a fern?"}
+
+	t.Run("record", func(t *testing.T) {
+		args := append([]string{"--runs", "3", "--warm", "1", "--fact", "model=a small model", "--fact", "commit=0123abcd"}, ask...)
+		var stderr bytes.Buffer
+		cmd := exec.Command(built["bench"], args...)
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("bench: %v\n%s%s", err, out, stderr.Bytes())
+		}
+		if bytes.Count(out, []byte("\n")) != 1 {
+			t.Fatalf("the record is not one line:\n%s", out)
+		}
+		var r aiBenchRecord
+		if err := json.Unmarshal(out, &r); err != nil {
+			t.Fatalf("the record is not JSON: %v\n%s", err, out)
+		}
+		if r.Runs != 3 || r.Warm != 1 || r.Command != strings.Join(ask, " ") || r.Facts["model"] != "a small model" || r.Facts["commit"] != "0123abcd" {
+			t.Errorf("the record does not have the plan and the facts:\n%s", out)
+		}
+		for key, want := range map[string]float64{"prompt_tokens": 89, "answer_tokens": 6} {
+			if m, ok := r.Measures[key]; !ok || m.Median != want || m.Least != want || m.Most != want {
+				t.Errorf("%s = %+v, want %v in each run", key, m, want)
+			}
+		}
+		for _, key := range []string{"load_ms", "prompt_ms", "prompt_per_s", "first_token_ms", "answer_ms", "answer_per_s", "cache_kb"} {
+			if m, ok := r.Measures[key]; !ok || m.Least > m.Median || m.Median > m.Most {
+				t.Errorf("%s = %+v, want a spread in order", key, m)
+			}
+		}
+		if runtime.GOOS == "linux" && (r.Measures["peak_kb"].Median <= 0 || r.Facts["cores"] == "" || r.Facts["ram"] == "") {
+			t.Errorf("on Linux the record has the peak memory and the computer:\n%s", out)
+		}
+	})
+
+	for _, tc := range []struct {
+		label string
+		args  []string
+		exit  int
+		want  string
+	}{
+		{"usage", nil, 2, "usage: bench "},
+		{"runs not a number", []string{"--runs", "many", "/bin/sh"}, 2, "--runs must be a number"},
+		{"no runs", []string{"--runs", "0", "/bin/sh"}, 2, "--runs must not be less than 1"},
+		{"no measurements", []string{"--runs", "1", "--warm", "0", "/bin/sh", "-c", "echo text"}, 1, `bench: the command printed no line that starts with "stats: "`},
+		{"bad measurement", []string{"--runs", "1", "--warm", "0", "/bin/sh", "-c", "echo stats: a=1 b"}, 1, `bench: the part "b" of the measurements is not KEY=NUMBER`},
+		{"different keys", []string{"--runs", "2", "--warm", "0", "/bin/sh", "-c", `echo "stats: k$$=1"`}, 1, "bench: two runs printed different keys"},
+		{"command fails", []string{"--runs", "1", "--warm", "0", "/bin/sh", "-c", "echo broken >&2; exit 3"}, 1, "bench: the command ended with the status 3: broken"},
+		{"no such command", []string{"--runs", "1", "--warm", "0", filepath.Join(dir, "none")}, 1, "bench: the program cannot run "},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			out, err := exec.Command(built["bench"], tc.args...).CombinedOutput()
+			code := 0
+			if exit, ok := err.(*exec.ExitError); ok {
+				code = exit.ExitCode()
+			}
+			if code != tc.exit || !bytes.Contains(out, []byte(tc.want)) {
+				t.Errorf("exit %d, want %d with %q:\n%s", code, tc.exit, tc.want, out)
+			}
+		})
+	}
 }
