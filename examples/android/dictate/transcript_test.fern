@@ -55,6 +55,19 @@ function test_space_and_capital(): test.TestOutcome {
   return test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\ntomorrow[]|a  tomorrow[]|");
 }
 
+// Words that do not start a sentence get a small first letter. The word
+// "I" and a word of capital letters keep theirs.
+function test_small_letter(): test.TestOutcome {
+  let out: string[] = [];
+  for words in ["And so it goes.", "I think so", "I'm here", "NASA said", "and so"] {
+    let (_, edits) = transcript.begin("we went home,").final(words);
+    out = out.append(shown(applied(editor(""), edits)));
+  }
+  let (_, first) = transcript.begin("Done. ").final("And so");
+  out = out.append(shown(applied(editor(""), first)));
+  return test.assert_eq(out.join("|"), " and so it goes.[]| I think so[]| I'm here[]| NASA said[]| and so[]|And so[]");
+}
+
 function test_utterances_follow(): test.TestOutcome {
   let e = editor("Note:");
   let t = transcript.begin("Note:");
@@ -112,6 +125,7 @@ function main(): i32 {
   r = r.it("a partial result replaces the provisional text", test_partials_replace);
   r = r.it("a final result commits one time", test_final_commits_once);
   r = r.it("the text before the cursor gives the space and the capital", test_space_and_capital);
+  r = r.it("words in a sentence get a small first letter", test_small_letter);
   r = r.it("the next words follow a final result", test_utterances_follow);
   r = r.it("a cancel discards the provisional text", test_cancel_discards);
   r = r.it("a partial result after stop does not change the text", test_stop_holds_partials);

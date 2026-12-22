@@ -45,6 +45,23 @@ function starts_sentence(tail: string): boolean {
   return end.ends_with_any([".", "!", "?"]);
 }
 
+function is_upper(b: u8): boolean {
+  return b >= 65u8 && b <= 90u8;
+}
+
+// `words` with a small first letter, when they do not start a sentence.
+// The word "I" and a word of capital letters do not change.
+function lowered(words: string): string {
+  if (words.len() < 2 || !is_upper(words[0]) || is_upper(words[1])) {
+    return words;
+  }
+  if (words[0] == 73u8 && (words[1] == 32u8 || words[1] == 39u8)) {
+    return words;
+  }
+  let (head, rest) = words.split_at(1);
+  return head.to_ascii_lower() + rest;
+}
+
 // The words `text` of the recognizer as they go after `tail`.
 function shaped(tail: string, text: string): string {
   let words = text.trim().to_owned();
@@ -53,6 +70,8 @@ function shaped(tail: string, text: string): string {
   }
   if (starts_sentence(tail)) {
     words = words.to_ascii_capitalize();
+  } else {
+    words = lowered(words);
   }
   if (needs_space(tail)) {
     return " " + words;

@@ -49,8 +49,11 @@ tap, and not before.
 
 These parts are not there yet:
 
-- With the model in Fern, each text reads the speech from its start. The
-  model does not keep its work between two texts.
+- With the model in Fern, each text reads its part of the speech from
+  the start of the part. The model does not keep its work between two
+  texts.
+- A part can end in the middle of a sentence. The model then gives the
+  text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
 - The font has capital letters only, so the keys show capital letters.
 - The enter key writes a new line. It does not do the action of the editor.
@@ -140,14 +143,24 @@ file to its private directory only when the checksum of the file is
 correct. Then the page shows THE SPEECH MODEL IS READY, and you can
 delete the two files from shared storage.
 
-With the model, the keyboard records the speech in memory, at most 60
-seconds. While the person speaks, a second process makes the text of the
-speech so far, and the keyboard shows it. The next text starts when that
-process ends and there is one more second of speech. Each text reads the
-speech from its start, so a long speech gets its text more slowly. At
-the STOP key or at a pause of 1.8 seconds, the process makes the last
-text, and the keyboard commits it. The recording does not go
+With the model, the keyboard records the speech in memory. While the
+person speaks, a second process makes the text of the current part of
+the speech, and the keyboard shows it. The next text starts when that
+process ends and there is one more second of speech.
+
+A part ends at a pause of 0.7 seconds, when the part is at least 4
+seconds long, and always at 25 seconds. The keyboard commits the text of
+a part, and that text does not change after that. Thus the time for a
+text does not grow with the speech, and the speech has no limit of
+length. Quiet time at the end of a part does not go to the model. A part with
+less than 0.3 seconds of speech gets no text.
+
+The dictation ends at the STOP key or at a pause of 1.8 seconds. The
+process makes the text of the last part, and the keyboard commits it. The recording does not go
 to a file.
+
+The keyboard starts no dictation in an editor for a password. A
+dictation ends when the keys show for a different editor.
 
 No test runs this path on a phone or on the emulator.
 

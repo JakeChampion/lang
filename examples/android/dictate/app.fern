@@ -116,17 +116,33 @@ function app_main_entry(): usize;
 // `by_model` tells that the model in Fern does the dictation: `heard` has
 // the samples of the microphone, and `job` makes their text. `turn` counts the
 // dictations and the cancels, and the app discards the text of a job whose
-// `job_turn` is an older one. An `early` job reads the speech so far,
-// while the person speaks. `last_due` tells that the person stopped while
-// an early job ran, and `passed` is the number of samples that the last
-// early job read, at `heard_rate` samples for each second. `setup` copies the files
+// `job_turn` is an older one. `heard` is the current part of the
+// speech. At a pause the part becomes a piece of `todo`, and the jobs make
+// the text of each piece in order. `kind` is the kind of the job: an EARLY
+// job reads the current part while the person speaks, a PART job reads a
+// piece, and the LAST job reads the piece that the stop made. `kept` has
+// the text of the pieces that ended after the stop. `passed` is the number
+// of samples that the last early job read, at `heard_rate` samples for
+// each second. `spoken` is the speech time of the detector at the start
+// of the current part. `setup` copies the files
 // of the model, and `model_note` is the line of the page about the model.
 struct Done { ok: boolean, text: string }
 
-struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, early: boolean, last_due: boolean, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct Piece { samples: i32[], last: boolean }
+
+const EARLY: i32 = 0;
+
+const PART: i32 = 1;
+
+const LAST: i32 = 2;
+
+// The most pieces that can wait for their text.
+const MOST_WAITING: i32 = 8;
+
+struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 function app_main(ctx: usize): usize {
-  let first = App { by_model: false, heard: [], job: None, turn: 0, job_turn: 0, early: false, last_due: false, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -222,9 +238,6 @@ function apply(own s: App, e: board.Effect): App {
         return s;
       }
       if (s.by_model) {
-        if (s.job.is_some()) {
-          return App { ...s, last_due: true };
-        }
         return transcribe(s);
       }
       let (stub, hs) = s.stub.stop();
@@ -234,7 +247,7 @@ function apply(own s: App, e: board.Effect): App {
       if let Some(r) = system_now(s) {
         let sent = speech.cancel(s.ctx, r);
       }
-      return App { ...s, by_system: false, heard: [], turn: s.turn + 1, last_due: false, stub: s.stub.cancel() };
+      return App { ...s, by_system: false, heard: [], todo: [], kept: "", turn: s.turn + 1, stub: s.stub.cancel() };
     }
   }
 }
@@ -263,25 +276,71 @@ function text_of(dir: string, samples: i32[], rate: i32): Done {
   };
 }
 
-// Starts a worker that makes the text of the samples of the dictation.
-// The samples do not stay in the app after that.
+// The first `count` samples of `all`.
+function first(all: i32[], count: i32): i32[] {
+  return all.slice(0, count.min(all.len()));
+}
+
+// The speech of the current part, in milliseconds.
+function spoken_ms(s: App): i32 {
+  return s.ear.loud_ms - s.spoken;
+}
+
+// The person stopped: the current part is the last piece. The samples do
+// not stay in the app after their worker starts.
 function transcribe(own s: App): App {
-  let dir = model_dir(s);
-  let samples = s.heard;
-  let rate = s.heard_rate;
-  return App { ...s, heard: [], early: false, last_due: false, job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+  let keep = engine.last(s.heard.len(), s.heard_rate, s.ear.quiet_ms, spoken_ms(s));
+  let piece = Piece { samples: first(s.heard, keep), last: true };
+  return pump(App { ...s, heard: [], todo: s.todo.append(piece) });
+}
+
+// At a pause, the current part becomes a piece, and its text does not
+// change after that. A new part starts.
+function cut_part(own s: App): App {
+  if (!s.by_model || !s.model.listening()) {
+    return s;
+  }
+  match (engine.cut(s.heard.len(), s.heard_rate, s.ear.spoke, s.ear.quiet_ms, spoken_ms(s))) {
+    engine.Go => {
+      return s;
+    },
+    engine.Drop => {
+      return App { ...s, heard: [], passed: 0, spoken: s.ear.loud_ms };
+    },
+    engine.Part(keep) => {
+      let piece = Piece { samples: first(s.heard, keep), last: false };
+      return App { ...s, heard: [], passed: 0, spoken: s.ear.loud_ms, todo: s.todo.append(piece) };
+    }
+  }
+}
+
+// Starts a worker for the first piece, when no worker runs.
+function pump(own s: App): App {
+  if (s.job.is_some() || s.todo.len() == 0) {
+    return s;
+  }
+  let piece = s.todo[0];
+  let at = App { ...s, todo: s.todo.slice(1, s.todo.len()) };
+  if (piece.samples.len() == 0) {
+    return finish(at, Done { ok: true, text: "" });
+  }
+  let dir = model_dir(at);
+  let samples = piece.samples;
+  let rate = at.heard_rate;
+  return App { ...at, kind: if (piece.last) { LAST } else { PART }, job_turn: at.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
 }
 
 // While the person speaks, starts a worker that makes the text of the
-// speech so far, when no worker runs and there is enough new speech.
+// current part so far, when no worker runs, no piece waits, and there is
+// enough new speech.
 function transcribe_early(own s: App): App {
-  if (!s.by_model || s.job.is_some() || !s.model.listening() || !engine.due(s.heard.len(), s.passed, s.heard_rate)) {
+  if (!s.by_model || s.job.is_some() || s.todo.len() > 0 || !s.model.listening() || !engine.due(s.heard.len(), s.passed, s.heard_rate)) {
     return s;
   }
   let dir = model_dir(s);
   let samples = s.heard;
   let rate = s.heard_rate;
-  return App { ...s, early: true, passed: samples.len(), job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+  return App { ...s, kind: EARLY, passed: samples.len(), job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
 }
 
 // The worker `j` if it runs, or its result if it ended.
@@ -303,36 +362,55 @@ function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[work
   }
 }
 
-// Takes the text of the worker when it ends.
+// The text of the last piece ends the dictation, with the text of the
+// pieces that ended after the stop.
+function finish(own s: App, done: Done): App {
+  let text = (s.kept + " " + done.text).trim().to_owned();
+  let at = App { ...s, kept: "", todo: [] };
+  if (!done.ok) {
+    return send(at, board.Heard(recognizer.Failed(done.text)));
+  }
+  if (text == "") {
+    return send(at, board.Quiet);
+  }
+  return send(at, board.Heard(recognizer.Final(text)));
+}
+
+// The text of a piece that is not the last one stays in the editor.
+// After a stop, it waits for the text of the last piece.
+function keep_part(own s: App, done: Done): App {
+  if (!done.ok) {
+    return send(App { ...s, kept: "", todo: [] }, board.Heard(recognizer.Failed(done.text)));
+  }
+  if (done.text == "") {
+    return s;
+  }
+  if (s.model.listening()) {
+    return send(s, board.Heard(recognizer.Final(done.text)));
+  }
+  return App { ...s, kept: s.kept + " " + done.text };
+}
+
+// Takes the text of the worker when it ends, and starts the next worker.
 function take_text(own s: App): App {
   let (job, ended) = poll_job(s.job);
   let at = App { ...s, job: job };
-  match (ended) {
-    None => {
-      return at;
-    },
-    Some(done) => {
-      if (at.job_turn != at.turn) {
-        return at;
-      }
-      if (at.early) {
-        if (at.last_due) {
-          return transcribe(at);
-        }
-        if (done.ok && done.text != "" && at.model.listening()) {
-          return send(at, board.Heard(recognizer.Partial(done.text)));
-        }
-        return at;
-      }
-      if (!done.ok) {
-        return send(at, board.Heard(recognizer.Failed(done.text)));
-      }
-      if (done.text == "") {
-        return send(at, board.Quiet);
-      }
-      return send(at, board.Heard(recognizer.Final(done.text)));
-    }
+  let Some(done) = ended else {
+    return at;
+  };
+  if (at.job_turn != at.turn) {
+    return pump(at);
   }
+  if (at.kind == LAST) {
+    return finish(at, done);
+  }
+  if (at.kind == PART) {
+    return pump(keep_part(at, done));
+  }
+  if (done.ok && done.text != "" && at.todo.len() == 0 && at.model.listening()) {
+    return pump(send(at, board.Heard(recognizer.Partial(done.text))));
+  }
+  return pump(at);
 }
 
 function copy_model(from: string, to: string): string {
@@ -404,7 +482,7 @@ function start_recognizer(own s: App): App {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
   if (engine.installed(model_dir(s))) {
-    return App { ...s, by_model: true, heard: [], turn: s.turn + 1, passed: 0, last_due: false };
+    return App { ...s, by_model: true, heard: [], todo: [], kept: "", turn: s.turn + 1, passed: 0, spoken: 0 };
   }
   let at = s;
   if (at.system.is_none()) {
@@ -462,7 +540,7 @@ function close_mic(own s: App): App {
 // the microphone itself, so the app does not open it then.
 function sync_mic(own s: App): App {
   if (!s.model.dictating()) {
-    s = App { ...s, by_system: false, by_model: false, heard: [] };
+    s = App { ...s, by_system: false, by_model: false, heard: [], todo: [], kept: "" };
   }
   let wanted = s.model.listening() && !s.by_system;
   if (wanted == s.capturing) {
@@ -481,7 +559,7 @@ function sync_mic(own s: App): App {
 
 // The samples of the microphone since the last step go to the detector of
 // the end of speech. They stay in memory only while the model in Fern
-// does the dictation, until the end of the speech.
+// does the dictation, until the worker of their piece starts.
 function listen(own s: App): App {
   if (!s.capturing) {
     return s;
@@ -496,10 +574,10 @@ function listen(own s: App): App {
   for e in events {
     at = send(at, board.Speech(e));
   }
-  if (at.by_model && at.heard.len() >= engine.MOST_SECONDS * at.mic.rate) {
+  if (at.todo.len() >= MOST_WAITING) {
     return send(at, board.Speech(endpoint.Ended));
   }
-  return transcribe_early(at);
+  return transcribe_early(pump(cut_part(at)));
 }
 
 // Gives `msg` to the keyboard, and does its effects.
@@ -526,8 +604,8 @@ function touched(own s: App, pointers: android.TouchPointer[]): App {
 
 function on_ime(own s: App, ev: ime.Event): App {
   match (ev) {
-    ime.Started(_) => {
-      return draw_keys(send(s, board.Shown));
+    ime.Started(ed) => {
+      return draw_keys(send(s, board.Shown(board.secret(ed.input_type), !ed.restarting)));
     },
     ime.Finished => {
       return draw_keys(send(s, board.Hidden));

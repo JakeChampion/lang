@@ -89,6 +89,58 @@ pub function sound(samples: [i32], rate: i32): f32[] {
   return out;
 }
 
+// A part of the speech ends at a pause of PART_PAUSE_MS, when it is at
+// least PART_MIN_MS long, and always at PART_MOST_MS.
+pub const PART_PAUSE_MS: i32 = 700;
+
+pub const PART_MIN_MS: i32 = 4000;
+
+pub const PART_MOST_MS: i32 = 25000;
+
+// The quiet time that stays at the end of a part.
+pub const KEEP_MS: i32 = 500;
+
+// A part with less speech than this has no text.
+pub const MIN_SPEECH_MS: i32 = 300;
+
+// `Go` tells that the part goes on. `Part` ends it, with the number of
+// samples to keep. `Drop` ends it with no text.
+pub enum Cut { Go, Part(i32), Drop }
+
+// The samples to keep of a part of `have` samples whose last `quiet_ms`
+// were quiet.
+function trimmed(have: i32, rate: i32, quiet_ms: i32): i32 {
+  let off = (quiet_ms - KEEP_MS).max(0) as i64 * (rate as i64) / 1000i64;
+  return (have as i64 - off).max(0i64) as i32;
+}
+
+// What to do with a part of `have` samples while the person speaks.
+// `spoke` tells that the dictation had speech, `quiet_ms` is the time
+// since the last speech, and `speech_ms` is the speech of the part.
+pub function cut(have: i32, rate: i32, spoke: boolean, quiet_ms: i32, speech_ms: i32): Cut {
+  if (rate <= 0) {
+    return Go;
+  }
+  let ms = (have as i64 * 1000i64 / (rate as i64)) as i32;
+  let paused = spoke && quiet_ms >= PART_PAUSE_MS && ms >= PART_MIN_MS;
+  if (!paused && ms < PART_MOST_MS) {
+    return Go;
+  }
+  if (speech_ms < MIN_SPEECH_MS) {
+    return Drop;
+  }
+  return Part(trimmed(have, rate, quiet_ms));
+}
+
+// The samples to keep of the last part of a dictation, or 0 when the part
+// has no text.
+pub function last(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
+  if (rate <= 0 || speech_ms < MIN_SPEECH_MS) {
+    return 0;
+  }
+  return trimmed(have, rate, quiet_ms);
+}
+
 // Whether a recording of `have` samples has enough new speech for a new
 // text, when the last text read `passed` of them: one second.
 pub function due(have: i32, passed: i32, rate: i32): boolean {

@@ -13,16 +13,18 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 
 // `notice` is a line for the person, such as the reason of a failure.
 // `level` is the loudness of the microphone, from 0 to 10. `said` tells
-// that the dictation committed words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean }
+// that the dictation committed words. `secret` tells that the editor is for
+// a password.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
-// before the cursor. `Heard` is a result of the recognizer. `Shown` and
-// `Hidden` tell that the keys show for an editor, or show no more. `Speech`
+// before the cursor. `Heard` is a result of the recognizer. `Shown` tells
+// that the keys show for an editor: whether the editor is for a password,
+// and whether it is a new editor. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown, Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
@@ -39,6 +41,8 @@ pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
 
 pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
 
+pub const NO_SECRET: string = "NO DICTATION IN A PASSWORD";
+
 pub const NOT_STARTED: string = "THE RECOGNIZER DID NOT START";
 
 // The lines of the page of the activity about the speech model.
@@ -49,7 +53,12 @@ pub const MODEL_COPYING: string = "COPYING THE SPEECH MODEL";
 pub const MODEL_READY: string = "THE SPEECH MODEL IS READY";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false };
+}
+
+// The state after a dictation, for the same editor.
+function reset(m: Model): Model {
+  return Model { ...start(), secret: m.secret };
 }
 
 // True while the microphone is, or can be, active.
@@ -113,7 +122,7 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Enter => typed(m, "\n"),
     keys.Shift => (Model { ...m, shift: !m.shift }, []),
     keys.Delete => (m, [Erase]),
-    keys.Mic => (Model { ...m, phase: Asking, notice: "" }, [Ask]),
+    keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "" }, [Ask]) },
     _ => (m, []),
   };
 }
@@ -121,14 +130,14 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
 function stopped(m: Model): (Model, Effect[]) {
   return match (m.phase) {
     Listening => (Model { ...m, phase: Stopping, text: m.text.stop() }, [Stop]),
-    Asking => (start(), []),
+    Asking => (reset(m), []),
     _ => (m, []),
   };
 }
 
 function cancelled(m: Model): (Model, Effect[]) {
   let (_, es) = m.text.cancel();
-  return (start(), edits(es).append(Cancel));
+  return (reset(m), edits(es).append(Cancel));
 }
 
 function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
@@ -149,11 +158,11 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
       if (t.listening) {
         return (Model { ...m, text: t, said: m.said || words.len() > 0 }, edits(es));
       }
-      return (start(), edits(es));
+      return (reset(m), edits(es));
     },
     recognizer.Failed(why) => {
       let (_, es) = m.text.failed();
-      return (Model { ...start(), notice: why }, edits(es).append(Cancel));
+      return (Model { ...reset(m), notice: why }, edits(es).append(Cancel));
     }
   }
 }
@@ -181,7 +190,26 @@ function hidden(m: Model): (Model, Effect[]) {
   if (!m.dictating()) {
     return (m, []);
   }
-  return (start(), [Cancel]);
+  return (reset(m), [Cancel]);
+}
+
+// True when the input type `input_type` of an editor is for a password.
+pub function secret(input_type: i32): boolean {
+  let class = input_type & 15;
+  let variation = input_type & 4080;
+  if (class == 1) {
+    return variation == 128 || variation == 144 || variation == 224;
+  }
+  return class == 2 && variation == 16;
+}
+
+// The keys show for an editor. A dictation does not go on in a new editor.
+function shown(m: Model, is_secret: boolean, fresh: boolean): (Model, Effect[]) {
+  if (fresh && m.dictating()) {
+    let (ended, effects) = hidden(m);
+    return (Model { ...ended, secret: is_secret }, effects);
+  }
+  return (Model { ...m, secret: is_secret }, []);
 }
 
 // The state after `msg`, and the effects for the app.
@@ -196,7 +224,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Speech(e) => speech(m, e),
     Quiet => quiet(m),
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
-    Shown => (m, []),
+    Shown(is_secret, fresh) => shown(m, is_secret, fresh),
     Hidden => hidden(m),
   };
 }

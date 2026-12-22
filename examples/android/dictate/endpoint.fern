@@ -33,14 +33,15 @@ pub enum Event { Started, Ended, Silent }
 
 // `rest` has the samples of a frame that is not complete. `floor` is the
 // power of the noise. `loud` counts the loud frames in a row. `quiet_ms`
-// is the time since the last loud frame, or since the start. `level` is
+// is the time since the last loud frame, or since the start. `loud_ms` is
+// the time of all the loud frames. `level` is
 // the loudness of the last frame, from 0 to 10. `frames` counts the frames
 // up to `CALIBRATE_FRAMES`.
-pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, level: i32 }
+pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, loud_ms: i32, level: i32 }
 
 // A detector for samples at `rate` samples a second.
 pub function start(rate: i32): Endpoint {
-  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, level: 0 };
+  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, loud_ms: 0, level: 0 };
 }
 
 // The mean square of the samples from `from` to `to` of `samples`.
@@ -81,7 +82,8 @@ function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
   } else {
     floor += (p - floor) / 16i64 + 1i64;
   }
-  let at = Endpoint { ...e, floor: floor, frames: (e.frames + 1).min(CALIBRATE_FRAMES), level: level_of(p) };
+  let loud_ms = if (is_loud) { e.loud_ms + FRAME_MS } else { e.loud_ms };
+  let at = Endpoint { ...e, floor: floor, frames: (e.frames + 1).min(CALIBRATE_FRAMES), loud_ms: loud_ms, level: level_of(p) };
   if (is_loud) {
     let loud = e.loud + 1;
     if (!e.spoke && loud >= ONSET_FRAMES) {

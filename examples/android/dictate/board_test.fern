@@ -80,8 +80,23 @@ function test_failure(): test.TestOutcome {
 
 function test_hidden(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("for the old field")), board.Hidden, board.Heard(recognizer.Final("for the old field"))]);
-  let (_, typing) = run(board.start(), [board.Hidden, board.Shown]);
+  let (_, typing) = run(board.start(), [board.Hidden, board.Shown(false, true)]);
   return test.assert_eq(out + "|" + typing + "|" + m.dictating().to_string(), "compose(For the old field) cancel||false");
+}
+
+// No dictation starts in an editor for a password, and a new editor ends
+// a dictation.
+function test_editor(): test.TestOutcome {
+  let (m, none) = run(board.start(), [board.Shown(true, true), board.Pressed(keys.Mic)]);
+  let (_, again) = run(m, [board.Shown(false, true), board.Pressed(keys.Mic)]);
+  let (same, kept) = run(listening(""), [board.Shown(false, false)]);
+  let (other, ended) = run(listening(""), [board.Shown(true, true)]);
+  let kinds = [board.secret(129), board.secret(145), board.secret(225), board.secret(18), board.secret(1), board.secret(33), board.secret(2)];
+  let got = [none, m.status(), again, kept, same.dictating().to_string(), ended, other.dictating().to_string(), other.secret.to_string()];
+  if (kinds != [true, true, true, true, false, false, false]) {
+    return test.fail("the input types of a password");
+  }
+  return test.assert_eq(got.join("|"), "|NO DICTATION IN A PASSWORD|ask||true|cancel|false|true");
 }
 
 function test_keys_follow_the_phase(): test.TestOutcome {
@@ -127,6 +142,7 @@ function main(): i32 {
   r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);
   r = r.it("a failure keeps the text and shows its reason", test_failure);
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
+  r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
