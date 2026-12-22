@@ -1,0 +1,30 @@
+// spec: RH-27
+// The result of the method holds its argument, so the result of the
+// callback borrows the captured handle.
+struct Handle { fd: i32 }
+
+struct Pair { first: Handle, second: Handle }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function (p: Pair) with_second(h: Handle): Pair {
+  return Pair { first: p.first, second: h };
+}
+
+function keep(own p: Pair): i32 {
+  return p.first.fd + p.second.fd;
+}
+
+function call[T](f: () => T): T {
+  return f();
+}
+
+function g(p: Pair, h: Handle): i32 {
+  return keep(call(() => p.with_second(h)));
+}
+
+function main(): i32 {
+  return 0;
+}

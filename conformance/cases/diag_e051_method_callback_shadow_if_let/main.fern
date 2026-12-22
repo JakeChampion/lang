@@ -1,0 +1,46 @@
+// spec: RH-27
+// The body of the callback binds the name of its parameter again, with a
+// type whose method of the same name holds its argument. The result of the
+// callback borrows the captured handle.
+struct Handle { fd: i32 }
+
+struct Log { lengths: i32[] }
+
+struct Keeper { held: Handle }
+
+function (own h: Handle) close(): i32 {
+  return h.fd;
+}
+
+function (l: Log) note(h: Handle): Log {
+  return Log { lengths: l.lengths.append(h.fd) };
+}
+
+function (k: Keeper) note(h: Handle): Keeper {
+  return Keeper { held: h };
+}
+
+function call(own l: Log, f: (own Log) => Keeper): Keeper {
+  return f(l);
+}
+
+function keep(own k: Keeper): i32 {
+  return k.held.close();
+}
+
+function spare(): Keeper {
+  return Keeper { held: Handle { fd: 1 } };
+}
+
+function g(h: Handle, o: Option[Keeper]): i32 {
+  return keep(call(Log { lengths: [] }, (own l: Log): Keeper => {
+    if let Some(l) = o {
+      return l.note(h);
+    }
+    return spare();
+  }));
+}
+
+function main(): i32 {
+  return 0;
+}
