@@ -138,7 +138,8 @@ the replies of the terminal to the program, for example the cursor position.
 `write` sends the bytes of `input.fern` to the program. `resize` gives the
 terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
 `finish` closes the pseudo-terminal and waits for the program. A program
-that still runs gets `SIGHUP`.
+that still runs gets `SIGHUP`. After the end of the output, `finish` waits
+first, because a program closes its terminal a moment before it exits.
 
 The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
 module with the shell of the device, which `tests/android/pty` starts on the

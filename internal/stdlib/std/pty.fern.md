@@ -22,7 +22,7 @@ The search for the program, the report of a child that does not start, and the w
 
 `resize` sets the window size, and the terminal sends `SIGWINCH` to the foreground process group of the child. `size` reads the window size.
 
-`wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`. `finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`.
+`wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`. `finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`. A program can close its terminal a moment before it exits. Thus, after the end of the output, use `wait` and then `close` to get the exit status of the program.
 
 The module needs fork, exec and a terminal, so it works only on a target with processes: Linux, Android and Darwin.
 

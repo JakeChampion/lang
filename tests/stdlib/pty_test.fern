@@ -39,7 +39,8 @@ function ran(program: string, args: string[]): string {
     return "no start";
   };
   let out = text(read_all(c));
-  let (status, signal) = pty.finish(c);
+  let (status, signal) = pty.wait(c);
+  pty.close(c);
   return out + "|" + status.to_string() + "|" + signal.to_string();
 }
 
@@ -75,7 +76,8 @@ function test_window_size(): test.TestOutcome {
     Err(_) => "error",
   };
   let out = text(read_all(c));
-  let (status, _) = pty.finish(c);
+  let (status, _) = pty.wait(c);
+  pty.close(c);
   return test.assert_eq_array([seen, out, status.to_string()], ["31 97", "31 97\r\n", "0"]);
 }
 
@@ -94,6 +96,16 @@ function test_resize_signals_child(): test.TestOutcome {
   let (status, signal) = pty.wait(c);
   pty.close(c);
   return test.assert_eq_array([ready, resized, size, status.to_string(), signal.to_string()], ["ready\r\n", "resized", "40 120\r\n", "0", "0"]);
+}
+
+// `finish` closes the terminal first, so a child that still runs gets
+// SIGHUP.
+function test_finish_hangs_up(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sleep", ["30"], 24, 80) else {
+    return test.fail("spawn sleep");
+  };
+  let (status, signal) = pty.finish(c);
+  return test.assert_eq_array([status, signal], [129, 1]);
 }
 
 // The interrupt key gives SIGINT to the foreground process group. Only a
@@ -120,7 +132,8 @@ function test_large_output(): test.TestOutcome {
     return test.fail("spawn sh");
   };
   let n = read_all(c).len();
-  let (status, _) = pty.finish(c);
+  let (status, _) = pty.wait(c);
+  pty.close(c);
   return test.assert_eq_array([n, status], [228890, 0]);
 }
 
@@ -136,7 +149,8 @@ function test_open_and_start(): test.TestOutcome {
     return test.fail("start");
   };
   let out = text(read_all(c));
-  let (status, _) = pty.finish(c);
+  let (status, _) = pty.wait(c);
+  pty.close(c);
   return test.assert_eq_array([terminals.to_string(), out, status.to_string()], ["true", "10 20\r\n", "0"]);
 }
 
@@ -194,6 +208,7 @@ function main(): i32 {
   r = r.it("echo", test_echo);
   r = r.it("window size", test_window_size);
   r = r.it("a resize signals the child", test_resize_signals_child);
+  r = r.it("finish hangs up a child that still runs", test_finish_hangs_up);
   r = r.it("the interrupt key", test_interrupt_key);
   r = r.it("exit status and terminating signal", test_status_and_signal);
   r = r.it("large output", test_large_output);
