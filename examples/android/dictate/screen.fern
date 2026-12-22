@@ -1,42 +1,57 @@
 // The pictures of the app: the keys of the keyboard, and the page of the
 // activity. It draws on a frame and does no other I/O.
 import "std/android/draw";
+import "std/android/text";
 import "../look";
 import "../matrix";
 import "./board";
 import "./keys";
 
-function key(f: draw.Frame, b: keys.Button, m: board.Model): void {
+// Draws `label` in the middle of `r` with the first font of `fs`. With no
+// font, it draws the label as dots, which have no small letters.
+function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
+  let px = (r.h * 2 / 5).min(r.w * 6 / 5 / label.len().max(1)).max(8);
+  let wide = text.width(fs, 0, px, label);
+  if (wide == 0) {
+    look.dots_in(f, r, label, look.label_pitch(r), color);
+    return c;
+  }
+  let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, label, color);
+}
+
+function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
   match (b.key) {
     keys.Stop => {
       look.pill(f, r, b.label, look.red(), look.ink());
-      return;
+      return c;
     },
     keys.Cancel => {
       look.outlined(f, r, b.label, look.muted());
-      return;
+      return c;
     },
     _ => {}
   }
   let fill = look.surface();
-  let text = look.ink();
+  let ink = look.ink();
   match (b.key) {
     keys.Shift => {
       if (m.shift) {
         fill = look.ink();
-        text = look.bg();
+        ink = look.bg();
       }
     },
     keys.Mic => {
-      text = look.red();
+      ink = look.red();
     },
     _ => {}
   }
   f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, fill);
-  if (b.label.len() > 0) {
-    look.dots_in(f, r, b.label, look.label_pitch(r), text);
+  if (b.label.len() == 0) {
+    return c;
   }
+  return label_in(c, f, fs, r, b.label, ink);
 }
 
 // The part at the right of the strip that the meter has.
@@ -59,7 +74,8 @@ function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
 // The keys of the state `m` on the frame, above the bottom `below` pixels,
 // which a system bar covers. While the microphone can
 // be active, the strip has a red dot and the state in red.
-pub function paint(f: draw.Frame, m: board.Model, below: i32): void {
+// `fs` has the font of the labels of the keys, and `c` keeps its glyphs.
+pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, below: i32): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let h = f.height - below;
   let strip = keys.strip(f.width, h);
@@ -77,9 +93,11 @@ pub function paint(f: draw.Frame, m: board.Model, below: i32): void {
   if (m.listening()) {
     meter(f, strip, m.level);
   }
+  let at = c;
   for b in m.buttons(f.width, h) {
-    key(f, b, m);
+    at = key(at, f, fs, b, m);
   }
+  return at;
 }
 
 // The lines of the page of the activity.

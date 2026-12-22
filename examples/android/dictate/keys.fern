@@ -2,17 +2,28 @@
 // The top of the view is a strip for the state of the dictation.
 import "../look";
 
-// `Letter` has the lower-case letter of the key. `Mark` has a punctuation
-// mark. `Stop` and `Cancel` are the two keys of a dictation.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Stop, Cancel }
+// `Letter` has the letter that the key types. `Mark` has a digit or a
+// mark. `Marks` and `Letters` show the keys for marks and for letters.
+// `Stop` and `Cancel` are the two keys of a dictation.
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
+
+// The keys for small letters, for capital letters, and for digits and
+// marks.
+pub enum Layer { Small, Capital, Signs }
 
 const ROW_ONE: string = "qwertyuiop";
 
 const ROW_TWO: string = "asdfghjkl";
 
 const ROW_THREE: string = "zxcvbnm";
+
+const SIGNS_ONE: string = "1234567890";
+
+const SIGNS_TWO: string = "@#$&-+()/";
+
+const SIGNS_THREE: string = "*\"':;!?";
 
 // The height of the strip: one fifth of the view.
 pub function strip(w: i32, h: i32): look.Rect {
@@ -30,34 +41,76 @@ function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect 
   return look.Rect { x: x0 + gap, y: top + row * row_h + gap, w: x1 - x0 - 2 * gap, h: row_h - 2 * gap };
 }
 
-// One button for each letter of `letters`, in the row `row`, with `lead`
+// One button for each character of `chars`, in the row `row`, with `lead`
 // empty half columns before the first one. A row has 20 half columns.
-function letters_of(w: i32, h: i32, row: i32, lead: i32, letters: string): Button[] {
+function row_of(w: i32, h: i32, row: i32, lead: i32, chars: string, layer: Layer): Button[] {
   let out: Button[] = [];
-  for k in 0..letters.len() {
-    let c = letters.split_at(k).1.split_at(1).0.to_owned();
-    out = out.append(Button { key: Letter(c), rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: c.to_ascii_capitalize() });
+  for k in 0..chars.len() {
+    let c = chars.split_at(k).1.split_at(1).0.to_owned();
+    let key = match (layer) {
+      Small => Letter(c),
+      Capital => Letter(c.to_ascii_capitalize()),
+      Signs => Mark(c),
+    };
+    let label = match (layer) {
+      Capital => c.to_ascii_capitalize(),
+      _ => c,
+    };
+    out = out.append(Button { key: key, rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: label });
   }
   return out;
 }
 
-// The keys for text, on a view of `w` by `h` pixels.
-pub function typing(w: i32, h: i32): Button[] {
-  let out = letters_of(w, h, 0, 0, ROW_ONE);
-  for b in letters_of(w, h, 1, 1, ROW_TWO) {
+// The label of the Enter key for the action `action` of the editor.
+pub function enter_label(action: i32): string {
+  return match (action) {
+    2 => "go",
+    3 => "search",
+    4 => "send",
+    5 => "next",
+    6 => "done",
+    7 => "back",
+    _ => "enter",
+  };
+}
+
+// The keys for text of the layer `layer`, on a view of `w` by `h` pixels.
+// `action` is the action of the Enter key of the editor.
+pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
+  let signs = match (layer) {
+    Signs => true,
+    _ => false,
+  };
+  let out = row_of(w, h, 0, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer);
+  for b in row_of(w, h, 1, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) {
     out = out.append(b);
   }
-  out = out.append(Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "+" });
-  for b in letters_of(w, h, 2, 3, ROW_THREE) {
+  if (!signs) {
+    out = out.append(Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "^" });
+  }
+  for b in row_of(w, h, 2, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) {
     out = out.append(b);
   }
   out = out.append(Button { key: Delete, rect: cell(w, h, 2, 17, 20, 20), label: "<" });
-  out = out.append(Button { key: Mic, rect: cell(w, h, 3, 0, 4, 20), label: "MIC" });
-  out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 4, 6, 20), label: "," });
-  out = out.append(Button { key: Space, rect: cell(w, h, 3, 6, 14, 20), label: "" });
+  if (signs) {
+    out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+  } else {
+    out = out.append(Button { key: Marks, rect: cell(w, h, 3, 0, 3, 20), label: "123" });
+  }
+  out = out.append(Button { key: Mic, rect: cell(w, h, 3, 3, 6, 20), label: "mic" });
+  out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 6, 8, 20), label: "," });
+  out = out.append(Button { key: Space, rect: cell(w, h, 3, 8, 14, 20), label: "" });
   out = out.append(Button { key: Mark("."), rect: cell(w, h, 3, 14, 16, 20), label: "." });
-  out = out.append(Button { key: Enter, rect: cell(w, h, 3, 16, 20, 20), label: "GO" });
+  out = out.append(Button { key: Enter, rect: cell(w, h, 3, 16, 20, 20), label: enter_label(action) });
   return out;
+}
+
+// True for a key that types again while a finger stays on it.
+pub function repeats(key: Key): boolean {
+  return match (key) {
+    Delete => true,
+    _ => false,
+  };
 }
 
 // The two keys of a dictation, which take the place of the keys for text.

@@ -22,6 +22,13 @@ app, so the app cannot reach the network.
   keyboard: a key gives text, and the microphone key starts a dictation
   with two keys, CANCEL and STOP. `screen.fern` draws the keys.
 
+The keys have three sets: small letters, capital letters for one letter
+after the shift key, and digits and marks. The labels use the sans-serif
+font of the phone, and a key shows the letter in the case that it types.
+The Delete key types again while a finger stays on it. The Enter key
+does the action of the editor, such as a search or a send. It makes a
+new line when the editor has no action.
+
 A dictation has three modules:
 
 - `endpoint.fern` finds the end of the speech in the samples of the
@@ -55,9 +62,11 @@ These parts are not there yet:
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
-- The font has capital letters only, so the keys show capital letters.
 - The enter key writes a new line. It does not do the action of the editor.
-- There are no keys for digits and symbols, and a held key does not repeat.
+- The keys have one page of digits and marks. There are no keys for
+  other marks, and none for letters with accents.
+- The shift key is for one letter. It has no lock, and the keyboard does
+  not start a sentence with a capital letter itself.
 
 Build the app and install it:
 

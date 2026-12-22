@@ -68,6 +68,12 @@ pub function do_delete(ctx: usize, before: i32, after: i32): i32 {
 pub function do_ask(ctx: usize, n: i32): i32 {
   return flag(ime.ask_before(ctx, KEYS, n));
 }
+pub function do_act(ctx: usize, action: i32): i32 {
+  return flag(ime.act(ctx, KEYS, action));
+}
+pub function action_of(options: i32): i32 {
+  return ime.Editor { input_type: 1, options: options, restarting: false }.action();
+}
 pub function do_hide(ctx: usize): i32 {
   return flag(ime.hide(ctx, KEYS));
 }
@@ -201,6 +207,7 @@ static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
   char line[160];
   require(obj == CONNECTION, "a call of the InputConnection");
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
+  else if (is(id, "performEditorAction")) snprintf(line, sizeof line, "performEditorAction(%d);", (int)(int32_t)args[0]);
   else if (is(id, "deleteSurroundingText")) snprintf(line, sizeof line, "deleteSurroundingText(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
   else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s',%d);", names[id - 1], string_of(args[0]), (int)(int32_t)args[1]); }
   strcat(calls, line);
@@ -294,8 +301,10 @@ int main(int argc, char **argv) {
   int32_t (*do_delete)(uintptr_t, int32_t, int32_t) = dlsym(lib, "do_delete");
   int32_t (*do_ask)(uintptr_t, int32_t) = dlsym(lib, "do_ask");
   int32_t (*do_hide)(uintptr_t) = dlsym(lib, "do_hide");
+  int32_t (*do_act)(uintptr_t, int32_t) = dlsym(lib, "do_act");
+  int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && action_of, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -378,7 +387,9 @@ int main(int argc, char **argv) {
   require(do_compose(c) == 1 && sent_what == 2 && on_message(e, SERVICE, MESSAGE) == 1, "compose");
   require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
-  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);", "the calls of the InputConnection");
+  require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
+  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);", "the calls of the InputConnection");
+  require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
   expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
   require(do_hide(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && hides == 1, "hide closes the keys");
@@ -416,7 +427,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 8, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 9, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -438,5 +449,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,action_of", check, android)
 }

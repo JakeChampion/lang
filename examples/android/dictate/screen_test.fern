@@ -1,4 +1,6 @@
 import "std/android/draw";
+import "std/android/fonts";
+import "std/android/text";
 import "std/test";
 import "../look";
 import "../matrix";
@@ -31,6 +33,16 @@ function score(flags: boolean[]): string {
   return n.to_string() + " of " + flags.len().to_string();
 }
 
+// The font of the tests: Roboto, from the files of the Paper app.
+function test_fonts(): text.Fonts {
+  let found = [fonts.find_in("../paper/testfonts", "Roboto", 500)];
+  return text.load(found, [500], (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+function paint(f: draw.Frame, m: board.Model, below: i32): void {
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, below);
+}
+
 function button(m: board.Model, key_label: string): look.Rect {
   for b in m.buttons(1080, 660) {
     if (b.label == key_label) {
@@ -44,16 +56,33 @@ function test_typing_keys(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
   defer draw.release(f);
   let m = board.start();
-  screen.paint(f, m, 0);
-  let q = button(m, "Q");
-  let mic = button(m, "MIC");
+  paint(f, m, 0);
+  let q = button(m, "q");
+  let mic = button(m, "mic");
   let strip = keys.strip(1080, 660);
   let (shifted, _) = board.update(m, board.Pressed(keys.Shift));
-  let plain = count(f, button(m, "+"), look.ink());
-  screen.paint(f, shifted, 0);
-  let lit = count(f, button(m, "+"), look.ink());
+  let plain = count(f, button(m, "^"), look.ink());
+  paint(f, shifted, 0);
+  let lit = count(f, button(m, "^"), look.ink());
   let out = [count(f, q, look.surface()) > q.w * q.h / 2, count(f, q, look.ink()) > 0, count(f, mic, look.red()) > 0, count(f, strip, look.red()) == 0, lit > plain * 4];
   return test.assert_eq(score(out), "5 of 5");
+}
+
+// A key shows its letter in the case that it types. With no font, the
+// label draws as dots.
+function test_labels(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  let (shifted, _) = board.update(m, board.Pressed(keys.Shift));
+  let q = button(m, "q");
+  paint(f, m, 0);
+  let small = count(f, q, look.surface());
+  paint(f, shifted, 0);
+  let capital = count(f, q, look.surface());
+  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, 0);
+  let dots = count(f, q, look.ink());
+  return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
 }
 
 function test_dictation_keys(): test.TestOutcome {
@@ -61,10 +90,10 @@ function test_dictation_keys(): test.TestOutcome {
   defer draw.release(f);
   let (asking, _) = board.update(board.start(), board.Pressed(keys.Mic));
   let (m, _) = board.update(asking, board.Before(""));
-  screen.paint(f, m, 0);
+  paint(f, m, 0);
   let stop = button(m, "STOP");
   let strip = keys.strip(1080, 660);
-  let out = [count(f, stop, look.red()) > stop.w * stop.h / 2, count(f, strip, look.red()) > 0, count(f, button(board.start(), "Q"), look.surface()) == 0];
+  let out = [count(f, stop, look.red()) > stop.w * stop.h / 2, count(f, strip, look.red()) > 0, count(f, button(board.start(), "q"), look.surface()) == 0];
   return test.assert_eq(score(out), "3 of 3");
 }
 
@@ -73,8 +102,8 @@ function test_inset(): test.TestOutcome {
   let f = draw.offscreen(1080, 786);
   defer draw.release(f);
   let m = board.start();
-  screen.paint(f, m, 126);
-  let go = button(m, "GO");
+  paint(f, m, 126);
+  let go = button(m, "enter");
   let bar = look.Rect { x: 0, y: 660, w: 1080, h: 126 };
   return test.assert_true(count(f, go, look.surface()) > go.w * go.h / 2 && count(f, bar, look.bg()) == 1080 * 126);
 }
@@ -90,7 +119,7 @@ function test_meter(): test.TestOutcome {
   let reds: i32[] = [];
   for level in [0, 3, 10] {
     let (at, _) = board.update(m, board.Level(level));
-    screen.paint(f, at, 0);
+    paint(f, at, 0);
     reds = reds.append(count(f, right, look.red()));
   }
   return test.assert_true(reds[0] == 0 && reds[1] > 0 && reds[2] > reds[1] * 3);
@@ -99,9 +128,6 @@ function test_meter(): test.TestOutcome {
 // The font has each character of the words that the app draws.
 function test_words(): test.TestOutcome {
   let words = screen.page_lines(true, board.NO_MODEL).concat(screen.page_lines(false, board.MODEL_READY)).append(board.MODEL_COPYING).append(board.MODEL_HALF).append(board.NOT_READ).append("NOT A FILE OF THE SPEECH MODEL").append("WRONG FILE model.safetensors").append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
-  for b in keys.typing(1080, 660) {
-    words = words.append(b.label);
-  }
   for b in keys.dictation(1080, 660) {
     words = words.append(b.label);
   }
@@ -125,6 +151,7 @@ function test_words(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
+  r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
   r = r.it("the keys stay above the part that a system bar covers", test_inset);
   r = r.it("the meter shows the level in red", test_meter);

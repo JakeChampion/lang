@@ -8,6 +8,7 @@ import "std/android/intents";
 import "std/android/ime";
 import "std/android/launch";
 import "std/android/speech";
+import "std/android/text";
 import "std/clock";
 import "std/worker";
 import "./board";
@@ -36,6 +37,12 @@ const READ_MS: i32 = 40;
 
 // The time between two looks at a worker.
 const POLL_MS: i32 = 50;
+
+// The time before a key that repeats types again, and the time between
+// two repeats.
+const REPEAT_FIRST_MS: i64 = 400i64;
+
+const REPEAT_MS: i64 = 60i64;
 
 // The most characters before the cursor that a dictation reads.
 const BEFORE: i32 = 64;
@@ -147,10 +154,10 @@ const LAST: i32 = 2;
 // The most pieces that can wait for their text.
 const MOST_WAITING: i32 = 8;
 
-struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 function app_main(ctx: usize): usize {
-  let first = App { by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -158,6 +165,9 @@ function app_main(ctx: usize): usize {
 // The time to the next step: a read of the microphone, or a step of the
 // stub, or -1 for none.
 function wait_ms(s: App): i32 {
+  if (s.repeat_at > 0i64) {
+    return ((s.repeat_at - now_ms()).max(1i64) as i32).min(POLL_MS);
+  }
   if (s.job.is_some() || s.setup.is_some()) {
     return POLL_MS;
   }
@@ -180,9 +190,9 @@ function draw_keys(own s: App): App {
   if (f.width == 0) {
     return s;
   }
-  screen.paint(f, s.model, s.below);
+  let glyphs = screen.paint(s.glyphs, f, s.fonts, s.model, s.below);
   android.post(f);
-  return s;
+  return App { ...s, glyphs: glyphs };
 }
 
 function draw_page(own s: App): App {
@@ -221,6 +231,10 @@ function apply(own s: App, e: board.Effect): App {
   match (e) {
     board.Type(text) => {
       let sent = ime.commit(s.ctx, KEYS, text);
+      return s;
+    },
+    board.Act(action) => {
+      let sent = ime.act(s.ctx, KEYS, action);
       return s;
     },
     board.Erase => {
@@ -643,6 +657,14 @@ function listen(own s: App): App {
   return transcribe_early(pump(cut_part(at)));
 }
 
+// Types the Delete key again while a finger stays on it.
+function repeat_key(own s: App): App {
+  if (s.repeat_at == 0i64 || now_ms() < s.repeat_at) {
+    return s;
+  }
+  return send(App { ...s, repeat_at: now_ms() + REPEAT_MS }, board.Pressed(keys.Delete));
+}
+
 // Gives `msg` to the keyboard, and does its effects.
 function send(own s: App, msg: board.Msg): App {
   let (model, effects) = board.update(s.model, msg);
@@ -662,13 +684,14 @@ function touched(own s: App, pointers: android.TouchPointer[]): App {
   let Some(key) = keys.hit(s.model.buttons(w.width(), w.height() - s.below), at.x, at.y) else {
     return s;
   };
-  return draw_keys(send(s, board.Pressed(key)));
+  let repeat_at = if (keys.repeats(key)) { now_ms() + REPEAT_FIRST_MS } else { 0i64 };
+  return draw_keys(send(App { ...s, repeat_at: repeat_at }, board.Pressed(key)));
 }
 
 function on_ime(own s: App, ev: ime.Event): App {
   match (ev) {
     ime.Started(ed) => {
-      return draw_keys(send(s, board.Shown(board.secret(ed.input_type), !ed.restarting)));
+      return draw_keys(send(App { ...s, repeat_at: 0i64 }, board.Shown(board.secret(ed.input_type), !ed.restarting, ed.action())));
     },
     ime.Finished => {
       return draw_keys(send(s, board.Hidden));
@@ -685,6 +708,9 @@ function on_ime(own s: App, ev: ime.Event): App {
     ime.Touched(action, _, pointers) => {
       if (action == 0) {
         return touched(s, pointers);
+      }
+      if (action == 1 || action == 3) {
+        return App { ...s, repeat_at: 0i64 };
       }
       return s;
     },
@@ -717,7 +743,7 @@ function step(own s: App, e: android.Event): App {
   match (e) {
     android.Tick => {
       let (stub, hs) = s.stub.step(now_ms());
-      return draw_keys(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs))));
+      return draw_keys(repeat_key(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs)))));
     },
     android.WindowCreated(w) => {
       return draw_page(find_model(App { ...s, page: w.ptr }));

@@ -14,22 +14,24 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `notice` is a line for the person, such as the reason of a failure.
 // `level` is the loudness of the microphone, from 0 to 10. `said` tells
 // that the dictation committed words. `secret` tells that the editor is for
-// a password.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean }
+// a password. `signs` tells that the keys show digits and marks. `action`
+// is the action of the Enter key of the editor, or 0 for a new line.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32 }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
 // that the keys show for an editor: whether the editor is for a password,
-// and whether it is a new editor. `Hidden` tells that the keys show no more. `Speech`
+// whether it is a new editor, and the action of its Enter key. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
+// `Act` does an action of the editor.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -57,12 +59,12 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0 };
 }
 
 // The state after a dictation, for the same editor.
 function reset(m: Model): Model {
-  return Model { ...start(), secret: m.secret };
+  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action };
 }
 
 // True while the microphone is, or can be, active.
@@ -96,7 +98,8 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   if (m.dictating()) {
     return keys.dictation(w, h);
   }
-  return keys.typing(w, h);
+  let layer = if (m.signs) { keys.Signs } else if (m.shift) { keys.Capital } else { keys.Small };
+  return keys.typing(w, h, layer, m.action);
 }
 
 function edits(es: transcript.Edit[]): Effect[] {
@@ -120,10 +123,12 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     };
   }
   return match (key) {
-    keys.Letter(c) => typed(m, if (m.shift) { c.to_ascii_capitalize() } else { c }),
+    keys.Letter(c) => typed(m, c),
     keys.Mark(c) => typed(m, c),
     keys.Space => typed(m, " "),
-    keys.Enter => typed(m, "\n"),
+    keys.Enter => if (m.action > 0) { (m, [Act(m.action)]) } else { typed(m, "\n") },
+    keys.Marks => (Model { ...m, signs: true }, []),
+    keys.Letters => (Model { ...m, signs: false }, []),
     keys.Shift => (Model { ...m, shift: !m.shift }, []),
     keys.Delete => (m, [Erase]),
     keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "" }, [Ask]) },
@@ -208,12 +213,12 @@ pub function secret(input_type: i32): boolean {
 }
 
 // The keys show for an editor. A dictation does not go on in a new editor.
-function shown(m: Model, is_secret: boolean, fresh: boolean): (Model, Effect[]) {
+function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Model, Effect[]) {
   if (fresh && m.dictating()) {
     let (ended, effects) = hidden(m);
-    return (Model { ...ended, secret: is_secret }, effects);
+    return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
-  return (Model { ...m, secret: is_secret }, []);
+  return (Model { ...m, secret: is_secret, action: action }, []);
 }
 
 // The state after `msg`, and the effects for the app.
@@ -228,7 +233,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Speech(e) => speech(m, e),
     Quiet => quiet(m),
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
-    Shown(is_secret, fresh) => shown(m, is_secret, fresh),
+    Shown(is_secret, fresh, action) => shown(m, is_secret, fresh, action),
     Hidden => hidden(m),
   };
 }
