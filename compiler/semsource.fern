@@ -9294,6 +9294,7 @@ function memory_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__alloc_i16", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i16(), view: false }) },
     ssasem.Contract { name: "__alloc_i64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false }) },
     ssasem.Contract { name: "__alloc_f64", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f64(), view: false }) },
+    ssasem.Contract { name: "__alloc_f32", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }) },
     ssasem.Contract { name: "__alloc_bool", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false }) },
     ssasem.Contract { name: "__free", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__ptr_width", params: [], modes: [], result: typeinfo.t_i32() },
