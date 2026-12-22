@@ -12,15 +12,17 @@ import "./transcript";
 pub enum Phase { Typing, Asking, Listening, Stopping }
 
 // `notice` is a line for the person, such as the reason of a failure.
-// `level` is the loudness of the microphone, from 0 to 10.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32 }
+// `level` is the loudness of the microphone, from 0 to 10. `said` tells
+// that the dictation committed words.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` and
 // `Hidden` tell that the keys show for an editor, or show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
-// of the microphone.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Shown, Hidden }
+// of the microphone. `Quiet` tells that the recognizer ended because it
+// heard no more speech.
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown, Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
@@ -37,8 +39,10 @@ pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
 
 pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
 
+pub const NOT_STARTED: string = "THE RECOGNIZER DID NOT START";
+
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0 };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false };
 }
 
 // True while the microphone is, or can be, active.
@@ -136,7 +140,7 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
     recognizer.Final(words) => {
       let (t, es) = m.text.final(words);
       if (t.listening) {
-        return (Model { ...m, text: t }, edits(es));
+        return (Model { ...m, text: t, said: m.said || words.len() > 0 }, edits(es));
       }
       return (start(), edits(es));
     },
@@ -159,6 +163,12 @@ function speech(m: Model, e: endpoint.Event): (Model, Effect[]) {
   };
 }
 
+// The recognizer heard no more speech. The dictation ends with the words
+// that it has. With no words, the strip tells that.
+function quiet(m: Model): (Model, Effect[]) {
+  return heard(m, recognizer.Failed(if (m.said) { "" } else { NO_SPEECH }));
+}
+
 // The keys show no more: a dictation ends, and the new editor gets no edit.
 function hidden(m: Model): (Model, Effect[]) {
   if (!m.dictating()) {
@@ -177,6 +187,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     },
     Heard(h) => heard(m, h),
     Speech(e) => speech(m, e),
+    Quiet => quiet(m),
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
     Shown => (m, []),
     Hidden => hidden(m),

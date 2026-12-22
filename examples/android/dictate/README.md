@@ -5,10 +5,13 @@ person says into the text field that has the focus. The recognition runs
 on the phone, and no audio and no text leaves it.
 
 The app is not complete. It has the keys, the microphone and the flow of
-a dictation, with a stub in the place of the recognizer. The stub does not
-read the audio: it gives the words "this is the stub recognizer", one at a
-time. The microphone is the only permission of the app, so the app cannot
-reach the network.
+a dictation. On a phone with a speech recognizer that does all its work on
+the phone (Android 12 and later), that recognizer gives the words. On
+each other phone a stub takes its place.
+
+The stub does not read the audio: it gives the words "this is the stub
+recognizer", one at a time. The microphone is the only permission of the
+app, so the app cannot reach the network.
 
 - `app.fern` has the two Java classes of `std/android/ime`: the service
   `Keys` that Android binds as the input method, and the view `Board` that
@@ -32,6 +35,11 @@ A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
 
+The recognizer of the phone opens the microphone itself, and it finds
+the end of each phrase. After each phrase the app starts it again, until
+the STOP key or until it hears no more speech. The detector of
+`endpoint.fern` is for the stub, and for the recognizer in Fern.
+
 The microphone is open only while the strip shows LISTENING, with a red
 dot and a meter of the loudness. The samples go to the detector and then
 leave memory. The page of the activity asks for the permission after a
@@ -39,7 +47,9 @@ tap, and not before.
 
 These parts are not there yet:
 
-- The recognizer is the stub, so the text is not what the person said.
+- The recognizer of the phone is the model of the vendor. The recognizer
+  that runs in Fern is not there yet.
+- No test runs the recognizer of the phone: the emulator has none.
 - The font has capital letters only, so the keys show capital letters.
 - The enter key writes a new line. It does not do the action of the editor.
 - There are no keys for digits and symbols, and a held key does not repeat.

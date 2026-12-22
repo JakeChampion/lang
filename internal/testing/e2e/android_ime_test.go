@@ -414,7 +414,7 @@ int main(int argc, char **argv) {
   on_surface(e, turned, HOLDER + 1);
   seen[0] = 0;
   on_destroy(e, SERVICE);
-  expect("77:f0 0x0 w10701 h1;80;", "onDestroy takes the window and sends Destroyed");
+  expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
   require(do_commit(c) == 0 && sends == 8, "no command after onDestroy");
 

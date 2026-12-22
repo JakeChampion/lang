@@ -124,20 +124,22 @@ pub function (x: SpeechRecognizer) object(): jni.Object {
 }
 
 // The class android.speech.SpeechRecognizer and the IDs of its members.
-pub struct SpeechRecognizerClass { class: usize, id_cancel: usize, id_create_speech_recognizer: usize, id_destroy: usize, id_is_recognition_available: usize, id_set_recognition_listener: usize, id_start_listening: usize, id_stop_listening: usize }
+pub struct SpeechRecognizerClass { class: usize, id_cancel: usize, id_create_on_device_speech_recognizer: usize, id_create_speech_recognizer: usize, id_destroy: usize, id_is_on_device_recognition_available: usize, id_is_recognition_available: usize, id_set_recognition_listener: usize, id_start_listening: usize, id_stop_listening: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function speech_recognizer_class(e: usize): Result[SpeechRecognizerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/speech/SpeechRecognizer")?;
   let id_cancel = jni.checked_id(e, class, jni.get_method_id(e, class, "cancel", "()V"))?;
+  let id_create_on_device_speech_recognizer = jni.optional_id(e, jni.get_static_method_id(e, class, "createOnDeviceSpeechRecognizer", "(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;"));
   let id_create_speech_recognizer = jni.checked_id(e, class, jni.get_static_method_id(e, class, "createSpeechRecognizer", "(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;"))?;
   let id_destroy = jni.checked_id(e, class, jni.get_method_id(e, class, "destroy", "()V"))?;
+  let id_is_on_device_recognition_available = jni.optional_id(e, jni.get_static_method_id(e, class, "isOnDeviceRecognitionAvailable", "(Landroid/content/Context;)Z"));
   let id_is_recognition_available = jni.checked_id(e, class, jni.get_static_method_id(e, class, "isRecognitionAvailable", "(Landroid/content/Context;)Z"))?;
   let id_set_recognition_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setRecognitionListener", "(Landroid/speech/RecognitionListener;)V"))?;
   let id_start_listening = jni.checked_id(e, class, jni.get_method_id(e, class, "startListening", "(Landroid/content/Intent;)V"))?;
   let id_stop_listening = jni.checked_id(e, class, jni.get_method_id(e, class, "stopListening", "()V"))?;
-  return Ok(SpeechRecognizerClass { class: class, id_cancel: id_cancel, id_create_speech_recognizer: id_create_speech_recognizer, id_destroy: id_destroy, id_is_recognition_available: id_is_recognition_available, id_set_recognition_listener: id_set_recognition_listener, id_start_listening: id_start_listening, id_stop_listening: id_stop_listening });
+  return Ok(SpeechRecognizerClass { class: class, id_cancel: id_cancel, id_create_on_device_speech_recognizer: id_create_on_device_speech_recognizer, id_create_speech_recognizer: id_create_speech_recognizer, id_destroy: id_destroy, id_is_on_device_recognition_available: id_is_on_device_recognition_available, id_is_recognition_available: id_is_recognition_available, id_set_recognition_listener: id_set_recognition_listener, id_start_listening: id_start_listening, id_stop_listening: id_stop_listening });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -152,6 +154,24 @@ pub function (c: SpeechRecognizerClass) cancel(e: usize, self: SpeechRecognizer)
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
+}
+
+// False when the device does not have the member of `create_on_device_speech_recognizer`.
+pub function (c: SpeechRecognizerClass) has_create_on_device_speech_recognizer(): boolean {
+  return c.id_create_on_device_speech_recognizer != 0 as usize;
+}
+
+// android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;
+pub function (c: SpeechRecognizerClass) create_on_device_speech_recognizer(e: usize, a0: Context): Result[SpeechRecognizer, jni.JavaError] {
+  if (c.id_create_on_device_speech_recognizer == 0 as usize) {
+    return Err(jni.absent("android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer"));
+  }
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_create_on_device_speech_recognizer, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(SpeechRecognizer { ref: got });
 }
 
 // android.speech.SpeechRecognizer.createSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;
@@ -171,6 +191,24 @@ pub function (c: SpeechRecognizerClass) destroy(e: usize, self: SpeechRecognizer
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
+}
+
+// False when the device does not have the member of `is_on_device_recognition_available`.
+pub function (c: SpeechRecognizerClass) has_is_on_device_recognition_available(): boolean {
+  return c.id_is_on_device_recognition_available != 0 as usize;
+}
+
+// android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(Landroid/content/Context;)Z
+pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: usize, a0: Context): Result[boolean, jni.JavaError] {
+  if (c.id_is_on_device_recognition_available == 0 as usize) {
+    return Err(jni.absent("android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable"));
+  }
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_STATIC + 3, c.class, c.id_is_on_device_recognition_available, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
 }
 
 // android.speech.SpeechRecognizer.isRecognitionAvailable(Landroid/content/Context;)Z
