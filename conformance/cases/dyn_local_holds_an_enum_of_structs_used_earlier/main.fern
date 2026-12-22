@@ -1,0 +1,58 @@
+// Two functions use Fig before a body names the dyn type.
+trait Shape {
+  function (s: Self) label(): string;
+}
+
+struct Sq { name: string }
+
+struct Rc { name: string, more: string }
+
+enum Fig { Square(Sq), Rect(Rc) }
+
+impl Shape for Fig {
+  function (f: Self) label(): string {
+    return match (f) {
+      Square(s) => "square " + s.name,
+      Rect(r) => "rect " + r.name + r.more,
+    };
+  }
+}
+
+impl Shape for Sq {
+  function (s: Self) label(): string {
+    return "plain " + s.name;
+  }
+}
+
+function make(n: string, k: i32): Fig {
+  if (k == 0) {
+    return Square(Sq { name: "s" + n });
+  }
+  return Rect(Rc { name: "r" + n, more: "m" + n });
+}
+
+@noinline
+function size(f: Fig): i32 {
+  return match (f) {
+    Square(s) => s.name.len(),
+    Rect(r) => r.name.len() + r.more.len(),
+  };
+}
+
+@noinline
+function late(f: Fig): string {
+  let d: dyn Shape = f;
+  return d.label();
+}
+
+function main(): i32 {
+  let figs: Fig[] = [make("1", 0), make("22", 1), make("333", 0)];
+  let sum = 0;
+  for f in figs {
+    sum += size(f);
+    print(late(f));
+  }
+  let c: dyn Shape = Sq { name: "p" };
+  print(c.label() + " " + sum.to_string());
+  return 0;
+}

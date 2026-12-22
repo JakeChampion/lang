@@ -1,0 +1,47 @@
+// Only a type argument in a body names the dyn type.
+trait Shape {
+  function (s: Self) label(): string;
+}
+
+struct Sq { name: string }
+
+struct Rc { name: string, more: string }
+
+enum Fig { Square(Sq), Rect(Rc) }
+
+impl Shape for Fig {
+  function (f: Self) label(): string {
+    return match (f) {
+      Square(s) => "square " + s.name,
+      Rect(r) => "rect " + r.name + r.more,
+    };
+  }
+}
+
+impl Shape for Sq {
+  function (s: Self) label(): string {
+    return "plain " + s.name;
+  }
+}
+
+function make(n: string, k: i32): Fig {
+  if (k == 0) {
+    return Square(Sq { name: "s" + n });
+  }
+  return Rect(Rc { name: "r" + n, more: "m" + n });
+}
+
+struct Box[T] { item: T, tag: string }
+
+@noinline
+function boxed(f: Fig, plain: Sq): string {
+  let bx = Box[dyn Shape] { item: f, tag: "x" };
+  let by = Box[dyn Shape] { item: plain, tag: "y" };
+  return bx.tag + ": " + bx.item.label() + ", " + by.tag + ": " + by.item.label();
+}
+
+function main(): i32 {
+  print(boxed(make("1", 0), Sq { name: "p1" }));
+  print(boxed(make("2", 1), Sq { name: "p2" }));
+  return 0;
+}

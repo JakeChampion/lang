@@ -92,8 +92,8 @@ struct State {
   modes: i32[],
   funcs: ast.FuncDecl[],
   impls: parser.ImplInfo[],
-  // The receiver base of each impl.
-  implemented: util.NameIndex,
+  // The enums whose box must have a tag of its own: see `Layout`.
+  plain: util.NameIndex,
   try_cleanup: ast.Stmt[],
   replaying: boolean,
   armed: i32,
@@ -113,6 +113,7 @@ struct State {
   tested: Tested[],
   range_proofs: boolean,
   carried: Cell[CarriedMemo],
+  dyn_met: Cell[string[]],
 }
 
 // Value `id` is the bits at `shift` of `word`, a shared word of a variant.
@@ -811,10 +812,10 @@ function union_layout(s: State, name: string): i32 {
 // The variants of an enum and the struct that each one carries, when the
 // box of that struct is the value of the variant. Then the enum has the
 // layout of a union of the structs. Both lists are empty when the enum has
-// type parameters, is an instance of a generic enum or has a trait
-// implementation, or when a variant does not carry exactly one struct of its
-// own with no type parameters. A `drop` and a `dyn` value find the type from
-// the tag of the box.
+// type parameters, is an instance of a generic enum, has a `drop` or can be
+// the value of a `dyn` type, or when a variant does not carry exactly one
+// struct of its own with no type parameters. A `drop` and a `dyn` value find
+// the type from the tag of the box, and such a union has no tag of its own.
 struct CarriedStructs { variants: string[], structs: string[] }
 
 // The carried structs of each union of the module that a body asked about.
@@ -839,7 +840,7 @@ function carried_structs(s: State, owner: string): CarriedStructs {
   if (sig.type_params.len() > 0 || sig.instance != "") {
     return none;
   }
-  if (s.implemented.has(owner)) {
+  if (s.plain.has(owner)) {
     return none;
   }
   let variants = union_variants(s, owner);
@@ -6444,20 +6445,70 @@ function refuse(why: string): Produced {
 }
 
 // What a body takes from the options of the build and from the module.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, implemented: util.NameIndex, carried: Cell[CarriedMemo] }
+// plain has the receivers of each `drop`, and the enums that a `dyn` value can
+// hold, as far as the build knows. dyn_met gets each enum outside plain that a
+// body found in a `dyn` type.
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, carried: Cell[CarriedMemo], dyn_met: Cell[string[]] }
 
-function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], impls: parser.ImplInfo[]): Layout {
+function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[]): Layout {
   let finalized: string[] = [];
+  let plain = dyn_held;
   for row in finalizers {
     finalized = finalized.append(row.receiver);
-  }
-  let implemented: string[] = [];
-  for imp in impls {
-    implemented = implemented.append(parser.receiver_base(imp.impl_type));
+    plain = plain.append(parser.receiver_base(row.receiver));
   }
   let none: string[] = [];
   let carried = cell_new(CarriedMemo { owners: util.name_index(none), rows: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, implemented: util.name_index(implemented), carried: carried };
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), carried: carried, dyn_met: cell_new(none) };
+}
+
+// The types that implement the traits of a `dyn` type which a declaration of
+// the module names: in a parameter, a result, a field or a payload.
+function declared_dyn_implementers(mod: parser.Module, impls: parser.ImplInfo[]): string[] {
+  let sets: string[] = [];
+  for fd in mod.funcs {
+    sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.ret_fn_ret, spelled_dyn_sets(fd.receiver_type, sets)));
+    for t in fd.ret_fn_param_types {
+      sets = spelled_dyn_sets(t, sets);
+    }
+    for p in fd.params {
+      sets = spelled_dyn_sets(p.type_name, spelled_dyn_sets(p.fn_ret, sets));
+      for t in p.fn_param_types {
+        sets = spelled_dyn_sets(t, sets);
+      }
+    }
+  }
+  for sd in mod.structs {
+    for f in sd.fields {
+      sets = spelled_dyn_sets(f.type_name, spelled_dyn_sets(f.fn_ret, sets));
+      for t in f.fn_param_types {
+        sets = spelled_dyn_sets(t, sets);
+      }
+    }
+  }
+  let out: string[] = [];
+  for set in sets {
+    out = util.append_all(out, trait_set_implementers(parser.dyn_trait_set(set), impls));
+  }
+  return out;
+}
+
+// The `dyn` types in the type `spelling`, added to `acc`.
+function spelled_dyn_sets(spelling: string, own acc: string[]): string[] {
+  if (util.index_of_sub(spelling, "dyn ") < 0) {
+    return acc;
+  }
+  return ref_dyn_sets(parser.parse_type_ref(spelling), acc);
+}
+
+function ref_dyn_sets(r: parser.TypeRef, own acc: string[]): string[] {
+  if (r.base.starts_with("dyn ") && !util.has_str(acc, r.base)) {
+    acc = acc.append(r.base);
+  }
+  for a in r.args {
+    acc = ref_dyn_sets(a, acc);
+  }
+  return acc;
 }
 
 function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
@@ -6474,8 +6525,8 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     ok: true, why: "", blocks: [], cur: entry, live: true, next_block: 1, values: [],
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: [],
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
-    name: name, modes: [], funcs: m.funcs, impls: m.impls, implemented: m.layout.implemented, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried,
+    name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
+    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried, dyn_met: m.layout.dyn_met,
   };
 }
 
@@ -7807,14 +7858,34 @@ function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
       out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: n, args: [] }));
     } else if (union_layout(s, n) == semrecords.layout_variant()) {
       out = out.append(typeinfo.TypeUnion(typeinfo.TypeUnion { name: n, args: [] }));
+    } else if (carried(s, n).structs.len() > 0) {
+      // The module is produced again, with a box for each variant of `n`.
+      s.dyn_met.set(s.dyn_met.get().append(n));
     }
   }
   return out;
 }
 
+// A refusal can be the result of a union layout. Thus a refused body also
+// gives the enums of its `dyn` values to `dyn_met`.
+function note_dyn_enums(s: State): void {
+  let none: string[] = [];
+  let empty = TypeSet { types: [], by_spelling: util.name_index(none) };
+  let seen = Reach { fns: empty, dyns: empty };
+  for t in s.values {
+    seen = reach_in(t, seen, false);
+  }
+  for t in seen.dyns.types {
+    let ignored = dyn_concretes(t, s);
+  }
+}
+
 function dyn_impl_names(t: typeinfo.Type, impls: parser.ImplInfo[]): string[] {
+  return trait_set_implementers(parser.dyn_trait_set(typeinfo.spelling(t)), impls);
+}
+
+function trait_set_implementers(traits: string[], impls: parser.ImplInfo[]): string[] {
   let out: string[] = [];
-  let traits = parser.dyn_trait_set(typeinfo.spelling(t));
   if (traits.len() == 0) {
     return out;
   }
@@ -8023,6 +8094,7 @@ struct Entry { nparams: i32, line: i32, col: i32, self_name: string }
 
 function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finalizers: ssasem.Finalizer[], envs: EnvContract[]): Made {
   if (!s.ok) {
+    note_dyn_enums(s);
     return Made { p: refuse(s.why), memo: memo };
   }
   if (s.live && !typeinfo.is_void(s.result)) {
@@ -10377,6 +10449,13 @@ pub function check_views(mod: parser.Module): util.Diag[] {
 
 function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
   let impls = parser.impls_with_derives(mod);
+  return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
+}
+
+// `dyn_held` has the enums that a `dyn` value can hold. A body can find one
+// more in a `dyn` type that only a body names, and then the module is
+// produced again.
+function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impls: parser.ImplInfo[], dyn_held: string[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
   let builtins = module_builtins();
@@ -10384,7 +10463,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
   let shadows = shadowed_builtins(mod, builtins);
-  let layout = layout_of(opts, finalizers, impls);
+  let layout = layout_of(opts, finalizers, dyn_held);
   let views: string[] = [];
   if (scopes.len() > 0) {
     views = view_types(scopes[0], impls, envs);
@@ -10442,6 +10521,9 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
       names = names.append(c.name);
       lending = true;
     }
+  }
+  if (layout.dyn_met.get().len() > 0) {
+    return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
   finalizers = cell_writing_finalizers(closed, names, finalizers);

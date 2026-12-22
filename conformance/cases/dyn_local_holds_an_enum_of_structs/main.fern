@@ -1,0 +1,57 @@
+// Only a body names the dyn type. Each variant of Fig carries one struct.
+trait Shape {
+  function (s: Self) label(): string;
+}
+
+struct Sq { name: string }
+
+struct Rc { name: string, more: string }
+
+enum Fig { Square(Sq), Rect(Rc) }
+
+impl Shape for Fig {
+  function (f: Self) label(): string {
+    return match (f) {
+      Square(s) => "square " + s.name,
+      Rect(r) => "rect " + r.name + r.more,
+    };
+  }
+}
+
+impl Shape for Sq {
+  function (s: Self) label(): string {
+    return "plain " + s.name;
+  }
+}
+
+function make(n: string, k: i32): Fig {
+  if (k == 0) {
+    return Square(Sq { name: "s" + n });
+  }
+  return Rect(Rc { name: "r" + n, more: "m" + n });
+}
+
+@noinline
+function describe(f: Fig, plain: Sq): string {
+  let a: dyn Shape = f;
+  let b: dyn Shape = plain;
+  let hit = match (a as? Fig) {
+    Some(g) => g.label(),
+    None => "none",
+  };
+  let miss = match (b as? Fig) {
+    Some(g) => "wrong",
+    None => "none",
+  };
+  let back = match (b as? Sq) {
+    Some(s) => s.name,
+    None => "none",
+  };
+  return a.label() + ", " + b.label() + ", " + hit + ", " + miss + ", " + back;
+}
+
+function main(): i32 {
+  print(describe(make("1", 0), Sq { name: "p1" }));
+  print(describe(make("2", 1), Sq { name: "p2" }));
+  return 0;
+}
