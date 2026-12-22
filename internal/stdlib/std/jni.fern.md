@@ -756,6 +756,20 @@ pub function java_vm(env: usize): usize {
   }
 }
 
+// The JNIEnv of this thread in the JavaVM `vm`, or 0 when the thread is not
+// attached to it.
+pub function thread_env(vm: usize): usize {
+  unsafe {
+    let buf: usize = alloc_buffer(8);
+    __store_i64(buf, 0i64);
+    // GetEnv of JNIInvokeInterface, with JNI_VERSION_1_6.
+    let status: usize = call2(vm, 6, buf, 65542 as usize);
+    let env: usize = __load_ptr(buf);
+    free_buffer(buf);
+    return env;
+  }
+}
+
 pub function call_static_int_method_a(env: usize, clazz: usize, method: usize, args: usize): i32 {
   return call3(env, 131, clazz, method, args) as i32;
 }

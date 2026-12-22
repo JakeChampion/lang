@@ -44,6 +44,8 @@ The module calls Android SDK methods through `std/android/bindings`, which `jnib
 
 The context `ctx` that `start` gives to the loop thread is valid until `run` returns. The Destroy handler closes resources that need this context. A `Window` is valid from its `WindowCreated` event until `step` returns for its `WindowDestroyed` event. A `Frame` is valid until `post`.
 
+The loop thread is attached to the JVM from its start until the function of the app returns. So the app can close a canvas after `run` returns. A canvas can hold the last reference to the surface of a window, and Android frees such a surface through JNI.
+
 ## Module assembly
 
 ```fern
@@ -455,7 +457,7 @@ function message_event(kind: i32, arg: usize): Event {
 
 ### `the UI thread`
 
-The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the input event of the `Touch`, `Joystick` or `Key` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
+The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the function of the app that the loop thread calls, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the input event of the `Touch`, `Joystick` or `Key` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
 
 Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window. `translucent` needs no request of this kind: NativeActivity sets the format of its window on the UI thread for a call from each thread.
 
@@ -465,7 +467,7 @@ Only the UI thread can change the views of the activity. `immersive` sets bit 0 
 <<the UI thread>>=
 // The context block of an activity, which both threads share.
 @derive(ffi.CLayout)
-struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, input: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize }
+struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, input: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize, entry: usize }
 
 // ANativeActivity.
 @derive(ffi.CLayout)
@@ -763,7 +765,7 @@ function free_context(ctx: usize): void {
 function new_bare_context(activity: usize, vm: usize, sdk: i32): usize {
   unsafe {
     let ctx: usize = __alloc(Context.c_size() as i32);
-    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, input: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8) }.c_store(ctx);
+    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, input: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8), entry: 0 as usize }.c_store(ctx);
     for k in 0..SENDERS {
       __store_i64(Context.c_load_senders(ctx) + (k * 8) as usize, 0i64);
     }
@@ -1004,7 +1006,8 @@ pub(package) function start(activity: usize, thread_main: usize): void {
     hook_memory(e, NativeActivity.c_load_clazz(activity), Context.c_load_app(ctx));
     hook_requests(ctx);
     hook(activity, ctx);
-    if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
+    Context.c_store_entry(ctx, thread_main);
+    if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, loop_thread_entry(), ctx) == 0) {
       let ignored: i32 = c_pthread_detach(Context.c_load_thread(ctx));
     }
     hook_views(activity, ctx);
@@ -1047,7 +1050,8 @@ pub(package) function start_alone(e: usize, service: usize, thread_main: usize, 
     Context.c_store_app(ctx, application_of(e, service));
     hook_memory(e, service, Context.c_load_app(ctx));
     Context.c_store_held(ctx, holder);
-    if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, thread_main, ctx) == 0) {
+    Context.c_store_entry(ctx, thread_main);
+    if (c_pthread_create(ctx + Context.c_offset_thread(), 0 as usize, loop_thread_entry(), ctx) == 0) {
       let ignored: i32 = c_pthread_detach(Context.c_load_thread(ctx));
     }
     set_property(e, LIVE, (ctx as u64).to_string());
@@ -1569,7 +1573,6 @@ function free_alone(ctx: usize): void {
 // returns the last state after the Destroy event.
 pub function run[S](ctx: usize, own state: S, step: (own S, Event) => S, timeout: (S) => i32): S {
   let lp = Loop { ctx: ctx, looper: c_looper_prepare(1), queue: 0 as usize, done: false, alone: false };
-  let vm: usize = attach(ctx);
   unsafe {
     let added: i32 = c_looper_add_fd(lp.looper, Context.c_load_message_read(ctx), IDENT_MESSAGE, 1, 0 as usize, 0 as usize);
   }
@@ -1602,7 +1605,6 @@ pub function run[S](ctx: usize, own state: S, step: (own S, Event) => S, timeout
     state = step(state, Destroy);
     free_alone(ctx);
   }
-  detach(vm);
   return state;
 }
 
@@ -2183,13 +2185,24 @@ function detach(vm: usize): void {
   }
 }
 
-// The JNIEnv of the loop thread. The first call before `run` attaches the
-// thread to the JVM, so JNI calls work on the loop thread at any time.
+@callback("loop_thread")
+function loop_thread_entry(): usize;
+
+// The start function of the loop thread. The thread is attached to the JVM
+// while the function of the app runs, also after `run` frees the context.
+function loop_thread(ctx: usize): usize {
+  unsafe {
+    let vm: usize = attach(ctx);
+    let ignored: usize = __c_call1(Context.c_load_entry(ctx), ctx);
+    detach(vm);
+  }
+  return 0 as usize;
+}
+
+// The JNIEnv of the loop thread. It is valid on the loop thread until the
+// function of the app returns.
 pub function env(ctx: usize): usize {
   unsafe {
-    if (Context.c_load_env(ctx) == 0 as usize) {
-      let vm: usize = attach(ctx);
-    }
     return Context.c_load_env(ctx);
   }
 }

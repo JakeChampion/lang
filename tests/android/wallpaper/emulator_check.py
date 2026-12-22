@@ -18,7 +18,8 @@ OTHER_APK is the APK of a second live wallpaper, the one of
 examples/android/fluid. With it, the check sets that wallpaper in place of
 the one of the app. Android then destroys the service of the app, and the
 check requires that the loop of the app ends after the onDestroy of the
-service.
+service. The loop thread must be attached to the JVM after the loop ends,
+because the app closes its canvas then.
 
 It fails on a crash and on a class that ART cannot use. OUT_DIR gets the
 frames, the trees of UI Automator and logcat.
@@ -114,7 +115,7 @@ def home_screen(out):
 def replaced(out, other):
     """Sets the wallpaper of the APK `other` in place of the one of the
     app, and requires that the loop of the app ends after the onDestroy of
-    its service."""
+    its service, with its thread attached to the JVM."""
     adb("install", "-r", other)
     gone = len(lines(r"papertest: service destroyed"))
     open_wallpaper_preview(OTHER_SERVICE)
@@ -128,7 +129,11 @@ def replaced(out, other):
         return
     deadline = time.time() + 60
     while time.time() < deadline:
-        if ended_after(logcat(), r"papertest: service destroyed", r"papertest: end"):
+        log = logcat()
+        if ended_after(log, r"papertest: service destroyed", r"papertest: end attached true"):
+            return
+        if ended_after(log, r"papertest: service destroyed", r"papertest: end attached false"):
+            fail("the loop thread of the app was not attached to the JVM after the loop ended")
             return
         time.sleep(0.5)
     fail("the loop of the app did not end after the onDestroy of the service of the wallpaper")

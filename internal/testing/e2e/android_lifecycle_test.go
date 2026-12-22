@@ -41,10 +41,13 @@ function note(ctx: usize, kind: i32, arg: usize): void {
 }
 
 function app_main(ctx: usize): usize {
+  let vm = jni.java_vm(android.env(ctx));
   note(ctx, 100, 0 as usize);
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  // The argument tells whether the thread is attached to the JVM after the loop.
+  let attached = if (jni.thread_env(vm) != 0 as usize) { 1 as usize } else { 0 as usize };
   unsafe {
-    c_note(101, 0 as usize, 0 as usize);
+    c_note(101, attached, 0 as usize);
   }
   return 0 as usize;
 }
@@ -161,7 +164,7 @@ void probe_note(int32_t kind, uintptr_t arg, const char *name) {
   const char *dot = name ? strrchr(name, '.') : 0;
   const char *tail = dot ? dot + 1 : name;
   char line[128];
-  if (!name && (kind == 61 || kind == 62)) snprintf(line, sizeof line, "%s(%lu);", text, (unsigned long)arg);
+  if (!name && (kind == 61 || kind == 62 || kind == 101)) snprintf(line, sizeof line, "%s(%lu);", text, (unsigned long)arg);
   else if (!name) snprintf(line, sizeof line, "%s;", text);
   else if (kind == 6 || kind == 7 || kind == 10) snprintf(line, sizeof line, "%s(%s,%lx);", text, tail, (unsigned long)arg);
   else snprintf(line, sizeof line, "%s(%s);", text, tail);
@@ -221,7 +224,7 @@ static uintptr_t fresh(void) {
 static const char *string_of(uintptr_t id) {
   const char *out = 0;
   pthread_mutex_lock(&lock);
-  for (int k = 0; k < nstrings; k++) if (strings[k].id == id) out = strings[k].text;
+  for (int k = 0; k < nstrings && k < 1024; k++) if (strings[k].id == id) out = strings[k].text;
   pthread_mutex_unlock(&lock);
   return out;
 }
@@ -347,8 +350,11 @@ static uintptr_t pop(uintptr_t e, uintptr_t keep) {
 }
 static uintptr_t none(uintptr_t e) { return 0; }
 static void release(uintptr_t e, uintptr_t ref) {}
-static int32_t attach(uintptr_t v, uintptr_t *out, uintptr_t args) { *out = (uintptr_t)&env; return 0; }
-static int32_t detach(uintptr_t v) { return 0; }
+static __thread int attached_here;
+static int32_t attach(uintptr_t v, uintptr_t *out, uintptr_t args) { attached_here = 1; *out = (uintptr_t)&env; return 0; }
+static int32_t detach(uintptr_t v) { attached_here = 0; return 0; }
+static int32_t get_env(uintptr_t v, uintptr_t *out, int32_t version) { *out = attached_here ? (uintptr_t)&env : 0; return attached_here ? 0 : -2; }
+static int32_t get_vm(uintptr_t e, uintptr_t *out) { *out = (uintptr_t)&vm; return 0; }
 
 struct activity { uintptr_t *callbacks; uintptr_t *vm; uintptr_t *env; uintptr_t clazz; const char *in, *ex; int32_t sdk; void *instance; void *assets; const char *obb; uintptr_t cbs[16]; };
 enum { START, RESUME, SAVE, PAUSE, STOP, DESTROY, FOCUS, WINDOW_CREATED, WINDOW_RESIZED, WINDOW_REDRAW, WINDOW_DESTROYED, INPUT_CREATED, INPUT_DESTROYED, CONTENT_RECT, CONFIGURATION, LOW_MEMORY };
@@ -417,6 +423,8 @@ int main(int argc, char **argv) {
   env = (uintptr_t)table;
   vm_table[4] = (uintptr_t)attach;
   vm_table[5] = (uintptr_t)detach;
+  vm_table[6] = (uintptr_t)get_env;
+  table[219] = (uintptr_t)get_vm;
   vm = (uintptr_t)vm_table;
   static struct activity a, b, c;
 
@@ -479,7 +487,7 @@ int main(int argc, char **argv) {
 
   // At TRIM_MODERATE the app lets the loop go, and the loop ends.
   on_trim(&env, MEMORY_OBJECT, 60);
-  expect("memory(60);destroy;end;", "end;", "the loop ends after its last MEMORY event");
+  expect("memory(60);destroy;end(1);", "end(", "the loop ends after its last MEMORY event, with its thread attached to the JVM");
   for (int tries = 0; tries < 500 && property("dev.fern.android.loop"); tries++) usleep(10000);
   require(property("dev.fern.android.loop") == 0 && globals == 0 && frames == 0, "no loop is live, and no global reference is left");
   on_trim(&env, MEMORY_OBJECT, 80);
@@ -494,7 +502,7 @@ int main(int argc, char **argv) {
   on_trim(&env, MEMORY_OBJECT, 15);
   expect("memory(15);", 0, "the new loop gets MEMORY from the same object");
   call(&c, DESTROY);
-  expect("destroy;end;", "end;", "the new loop ends at its Destroy");
+  expect("destroy;end(1);", "end(", "the new loop ends at its Destroy, with its thread attached to the JVM");
   require(c.instance == 0 && globals == 0 && frames == 0 && probe_count(2, 0) == 0, "no global reference is left, and no activity was finished");
   return 0;
 }
