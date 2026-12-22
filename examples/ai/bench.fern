@@ -158,9 +158,9 @@ function field(text: string, key: string): string {
   return "";
 }
 
-// What a Linux system tells about the computer, as JSON fields.
-function machine(): string[] {
-  let out: string[] = [];
+// What a Linux system tells about the computer.
+function machine(): (string, string)[] {
+  let out: (string, string)[] = [];
   let pairs = [("arch", line_of("/proc/sys/kernel/arch")), ("kernel", line_of("/proc/sys/kernel/osrelease"))];
   let Ok(cpu) = read_file("/proc/cpuinfo") else {
     return out;
@@ -179,10 +179,33 @@ function machine(): string[] {
   pairs = pairs.append(("ram", field(memory, "MemTotal")));
   for (key, value) in pairs {
     if (value != "") {
-      out = out.append("\"" + key + "\":\"" + json.escape(value) + "\"");
+      out = out.append((key, value));
     }
   }
   return out;
+}
+
+// The facts as JSON fields. A key has its last value, at the place of its
+// first value.
+function fields(facts: [(string, string)]): string {
+  let keys: string[] = [];
+  let values: string[] = [];
+  for (key, value) in facts {
+    match (keys.index_of(key)) {
+      Some(at) => {
+        values = values.with(at, value);
+      },
+      None => {
+        keys = keys.append(key);
+        values = values.append(value);
+      }
+    }
+  }
+  let out: string[] = [];
+  for i in 0..keys.len() {
+    out = out.append("\"" + json.escape(keys[i]) + "\":\"" + json.escape(values[i]) + "\"");
+  }
+  return out.join(",");
 }
 
 function record(p: Plan): Result[string, string] {
@@ -198,9 +221,9 @@ function record(p: Plan): Result[string, string] {
     let Some((key, value)) = fact.split_once("=") else {
       continue;
     };
-    facts = facts.append("\"" + json.escape(key) + "\":\"" + json.escape(value) + "\"");
+    facts = facts.append((key, value));
   }
-  let out = "{\"facts\":{" + facts.join(",") + "},\"command\":\"" + json.escape(p.command.join(" ")) + "\"";
+  let out = "{\"facts\":{" + fields(facts) + "},\"command\":\"" + json.escape(p.command.join(" ")) + "\"";
   out += ",\"warm\":" + p.warm.to_string() + ",\"runs\":" + p.runs.to_string();
   return Ok(out + ",\"measures\":" + measures(runs)? + "}");
 }

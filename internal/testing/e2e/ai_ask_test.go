@@ -176,7 +176,7 @@ func TestAIBench(t *testing.T) {
 	ask := []string{built["ask"], "--sums", filepath.Join(tiny, "SHA256SUMS"), "--limit", "6", "--stats", tiny, "What is a fern?"}
 
 	t.Run("record", func(t *testing.T) {
-		args := append([]string{"--runs", "3", "--warm", "1", "--fact", "model=a small model", "--fact", "commit=0123abcd"}, ask...)
+		args := append([]string{"--runs", "3", "--warm", "1", "--fact", "model=a small model", "--fact", "commit=0123abcd", "--fact", "arch=mine", "--fact", "arch=changed"}, ask...)
 		var stderr bytes.Buffer
 		cmd := exec.Command(built["bench"], args...)
 		cmd.Stderr = &stderr
@@ -193,6 +193,11 @@ func TestAIBench(t *testing.T) {
 		}
 		if r.Runs != 3 || r.Warm != 1 || r.Command != strings.Join(ask, " ") || r.Facts["model"] != "a small model" || r.Facts["commit"] != "0123abcd" {
 			t.Errorf("the record does not have the plan and the facts:\n%s", out)
+		}
+		// A fact that the command line gives two times, and that the
+		// harness also reads from the computer, is in the record one time.
+		if r.Facts["arch"] != "changed" || bytes.Count(out, []byte(`"arch":`)) != 1 {
+			t.Errorf("the fact arch is not one field with its last value:\n%s", out)
 		}
 		for key, want := range map[string]float64{"prompt_tokens": 89, "answer_tokens": 6} {
 			if m, ok := r.Measures[key]; !ok || m.Median != want || m.Least != want || m.Most != want {

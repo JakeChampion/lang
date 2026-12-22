@@ -105,54 +105,65 @@ The files of the models and the recording are not in the repository.
 ## The baseline of 2026-12-22
 
 The computer is an x86-64 virtual machine with 4 cores of an Intel Xeon at
-2.3 GHz and 16 GB of RAM. The code of the models is the commit `b93f27ae`.
+2.3 GHz and 16 GB of RAM. The code of the models is the commit `f21935d0`.
 The model uses one core.
 
 ### x86-64 Linux
 
-Each cell has the least and the most of the medians of four records. The
-first two records have five runs each, and the last two have seven.
+Each cell has the least and the most of the medians of three records of
+five runs each.
 
 | SmolLM2-360M-Instruct | Value |
 | --- | --- |
-| Load | 712 to 789 ms |
-| Prompt of 36 tokens | 9.6 to 11.2 s, 3.2 to 3.7 tokens for each second |
+| Load | 623 to 662 ms |
+| Prompt of 36 tokens | 3.34 to 3.37 s, 10.6 to 10.7 tokens for each second |
 | Time to the first token | Equal to the time of the prompt |
-| Answer of 32 tokens | 9.5 to 11.8 s, 2.7 to 3.3 tokens for each second |
+| Answer of 32 tokens | 7.71 to 7.99 s, 4.0 to 4.1 tokens for each second |
 | Cache for 68 tokens | 5,440 KiB |
 | Peak resident memory | 1,510 MiB |
 
 | Moonshine streaming tiny | Value |
 | --- | --- |
-| Load | 93 to 108 ms |
-| Encoder, 10.4 s of audio | 2.24 to 2.52 s |
-| Decoder, 43 tokens | 1.29 to 1.58 s |
-| Real-time factor | 0.35 to 0.38 |
-| Peak resident memory | 218 MiB |
+| Load | 78 to 89 ms |
+| Encoder, 10.4 s of audio | 2.15 to 2.19 s |
+| Decoder, 43 tokens | 1.16 to 1.22 s |
+| Real-time factor | 0.32 to 0.33 |
+| Peak resident memory | 222 MiB |
 
 One complete record for each model:
 
 ```
-{"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"b93f27ae","model":"SmolLM2-360M-Instruct","revision":"a10cc1512eabd3dde888204e902eca88bddb4951","dtype":"BF16","date":"2026-12-22"},"command":"./ask --limit 32 --stats smollm2 Explain what a fern is.","warm":1,"runs":7,"measures":{"load_ms":{"median":734,"least":654,"most":772},"prompt_tokens":{"median":36,"least":36,"most":36},"prompt_ms":{"median":9614,"least":8350,"most":11460},"prompt_per_s":{"median":3.7,"least":3.1,"most":4.3},"first_token_ms":{"median":9615,"least":8351,"most":11460},"answer_tokens":{"median":32,"least":32,"most":32},"answer_ms":{"median":9484,"least":8989,"most":13245},"answer_per_s":{"median":3.3,"least":2.4,"most":3.5},"cache_kb":{"median":5440,"least":5440,"most":5440},"peak_kb":{"median":1546676,"least":1546672,"most":1546680}}}
+{"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"f21935d0","model":"SmolLM2-360M-Instruct","revision":"a10cc1512eabd3dde888204e902eca88bddb4951","dtype":"BF16","date":"2026-12-22"},"command":"./ask --limit 32 --stats smollm2 Explain what a fern is.","warm":1,"runs":5,"measures":{"load_ms":{"median":623,"least":612,"most":629},"prompt_tokens":{"median":36,"least":36,"most":36},"prompt_ms":{"median":3343,"least":3325,"most":3374},"prompt_per_s":{"median":10.7,"least":10.6,"most":10.8},"first_token_ms":{"median":3343,"least":3325,"most":3374},"answer_tokens":{"median":32,"least":32,"most":32},"answer_ms":{"median":7707,"least":7400,"most":7795},"answer_per_s":{"median":4.1,"least":4.1,"most":4.3},"cache_kb":{"median":5440,"least":5440,"most":5440},"peak_kb":{"median":1546624,"least":1546624,"most":1546628}}}
 ```
 
 ```
-{"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"b93f27ae","model":"moonshine-streaming-tiny","dtype":"F32","date":"2026-12-22"},"command":"./moonshine_tool model.safetensors tokenizer.json 1.f32","warm":1,"runs":7,"measures":{"load_ms":{"median":93,"least":85,"most":124},"audio_ms":{"median":10435,"least":10435,"most":10435},"encode_ms":{"median":2242,"least":2174,"most":2609},"decode_ms":{"median":1289,"least":1273,"most":1972},"tokens":{"median":43,"least":43,"most":43},"real_time_factor":{"median":0.348,"least":0.33,"most":0.432},"peak_kb":{"median":223408,"least":223404,"most":223412}}}
+{"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"f21935d0","model":"moonshine-streaming-tiny","dtype":"F32","date":"2026-12-22"},"command":"./moonshine_tool model.safetensors tokenizer.json 1.f32","warm":1,"runs":5,"measures":{"load_ms":{"median":78,"least":77,"most":81},"audio_ms":{"median":10435,"least":10435,"most":10435},"encode_ms":{"median":2145,"least":2137,"most":2147},"decode_ms":{"median":1163,"least":1147,"most":1240},"tokens":{"median":43,"least":43,"most":43},"real_time_factor":{"median":0.317,"least":0.314,"most":0.323},"peak_kb":{"median":227380,"least":227376,"most":227380}}}
 ```
 
-### The times do not repeat on this computer
+### The prompt before the commit `f21935d0`
+
+Before that commit, the model read a prompt one token at a time. Each
+token read each matrix from memory again, and the prompt of 36 tokens took
+9.6 to 11.2 s. Now the tokens of a prompt go through each block together,
+and each matrix is read one time. The answer is one token at a time, so
+the speed of memory sets its time: the weights are 1,380 MiB for each
+token.
+
+### How well the times repeat
 
 The issue of this baseline (#21038) has an aim: a second record has medians
-within 5% of the first. This computer does not meet the aim. Its medians
-are as much as 16% apart for the language model and 22% apart for the
-decoder of the speech model. In one record, the slowest run of the prompt
-took 41% more time than the fastest run.
+within 5% of the first. The three records above meet the aim for the time
+of the prompt (0.8% apart), of the answer (3.6%) and of the encoder (2.2%).
+They do not meet it for the load (6% and 14%), and the decoder of the
+speech model is at 5%.
 
-The computer is a virtual machine that shares its processor, so the cause
-is not the model: each run executes the same instructions. The memory
-numbers repeat to 8 KiB. The instruction counts of the profile below repeat
-exactly. For a change of the kernels, compare those counts. A record from a
-computer with no other work is open work.
+Four earlier records on the same day did not meet the aim: their medians
+were as much as 22% apart. The computer is a virtual machine that shares
+its processor, so a record is good only when the computer has no other
+work. Make two records, and use them only if they agree.
+
+The memory numbers repeat to 8 KiB. The instruction counts of the profile below repeat
+exactly. For a change of the kernels, compare those counts.
 
 ### arm64
 
@@ -182,7 +193,8 @@ start, and a step allocates no memory that stays.
 ## The profile
 
 The instrument is callgrind of valgrind 3.22.0, which counts the
-instructions (`Ir`) of each function. The binary is a `-g` build, as
+instructions (`Ir`) of each function. The profile is of the commit
+`b93f27ae`, before the change to the prompt. The binary is a `-g` build, as
 [LOCAL-DEV-LOOP.md](LOCAL-DEV-LOOP.md) requires. A `-g` build is not the
 code of a build with no `-g`. Use the shares to find the function, and
 take the times from the tables above.
