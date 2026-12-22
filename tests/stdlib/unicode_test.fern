@@ -169,6 +169,40 @@ function test_joining_type(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "2 3 1 5 0 0 1 3 2 4");
 }
 
+// A Latin letter is narrow, a Greek letter ambiguous, a kana and a Han
+// character wide, a fullwidth form fullwidth and a halfwidth kana halfwidth.
+// A character that the data does not name is neutral, and so is each
+// number that is not a character with a width.
+function test_east_asian_width(): test.TestOutcome {
+  let got = [0x41, 0x3B1, 0x3042, 0x4E00, 0xFF21, 0xFF71, 0x5D0, 0x1F600, 0x20000, 0x3FFFD, 0x3FFFE, 0x10FFFD, 0x10FFFF].map((c: i32): string => unicode.east_asian_width(c as char).to_string());
+  return test.assert_eq(got.join(" "), "5 1 3 3 4 2 0 3 3 3 0 1 0");
+}
+
+// The ranges of a width are in order. east_asian_width gives that width at
+// the two ends of a range and a different width next to them. The neutral
+// width has no range.
+function test_east_asian_width_ranges(): test.TestOutcome {
+  let none = unicode.east_asian_width_ranges(unicode.EA_NEUTRAL).len() + unicode.east_asian_width_ranges(6).len();
+  let count = 0;
+  for w in [unicode.EA_AMBIGUOUS, unicode.EA_HALFWIDTH, unicode.EA_WIDE, unicode.EA_FULLWIDTH, unicode.EA_NARROW] {
+    let rs = unicode.east_asian_width_ranges(w);
+    let last = -1;
+    for r in 0..rs.len() / 2 {
+      let lo = rs[r * 2];
+      let hi = rs[r * 2 + 1];
+      let inside = unicode.east_asian_width(lo as char) == w && unicode.east_asian_width(hi as char) == w;
+      let outside = unicode.east_asian_width((lo - 1) as char) != w && unicode.east_asian_width((hi + 1) as char) != w;
+      if (lo <= last || hi < lo || !inside || !outside) {
+        return test.fail(f"the width {w} has the bad range {lo} to {hi}");
+      }
+      last = hi;
+    }
+    count += rs.len() / 2;
+  }
+  let full = unicode.east_asian_width_ranges(unicode.EA_FULLWIDTH).map((cp: i32): string => cp.to_string()).join(" ");
+  return test.assert_eq(f"{none} {count > 300} {full}", "0 true 12288 12288 65281 65376 65504 65510");
+}
+
 function test_is_digit(): test.TestOutcome {
   return test.assert_true((48 as char).is_digit() && (0x0669 as char).is_digit()
     && !(97 as char).is_digit());
@@ -284,6 +318,8 @@ function main(): i32 {
   r = r.it("composition", test_composition);
   r = r.it("page edges", test_page_edges);
   r = r.it("joining_type", test_joining_type);
+  r = r.it("east_asian_width", test_east_asian_width);
+  r = r.it("east_asian_width_ranges", test_east_asian_width_ranges);
   r = r.it("is_digit", test_is_digit);
   r = r.it("is_alphanumeric/space", test_is_alnum_whitespace);
   r = r.it("is_upper/lower", test_is_upper_lower);

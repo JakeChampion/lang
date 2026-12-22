@@ -56,10 +56,11 @@ function test_the_ends_of_ranges(): test.TestOutcome {
     test.assert_eq(t.of(0x11ff), 0),
     test.assert_eq(t.of(0x1200), 1),
     // A range that ends in a block, and a range of many blocks.
-    test.assert_eq(t.of(0x4dbf), 2),
-    test.assert_eq(t.of(0x4dc0), 1),
-    test.assert_eq(t.of(0x4dff), 1),
-    test.assert_eq(t.of(0x4e00), 2),
+    test.assert_eq(t.of(0x3247), 2),
+    test.assert_eq(t.of(0x3248), 1),
+    test.assert_eq(t.of(0x324f), 1),
+    test.assert_eq(t.of(0x3250), 2),
+    test.assert_eq(t.of(0x4dc0), 2),
     test.assert_eq(t.of(0xa48c), 2),
     test.assert_eq(t.of(0xa48d), 1),
     test.assert_eq(t.of(0x1ffff), 1),
@@ -103,10 +104,34 @@ function test_the_properties(): test.TestOutcome {
   return all_of([agrees(t, "gcb=Extend", 0, false), agrees(t, "gcb=ZWJ", 0, false), agrees(t, "Emoji_Presentation", 2, true)]);
 }
 
+// A wide or a fullwidth character has the width 2, or 0 when it joins the
+// cell before it. Each other character from U+0300 has the width 2 only
+// when it is an emoji.
+function test_the_east_asian_width(): test.TestOutcome {
+  let t = width.table();
+  let Some(emoji) = unicode.property_ranges("Emoji_Presentation") else {
+    return test.fail("std/unicode has no property Emoji_Presentation");
+  };
+  let e = 0;
+  for cp in 0x300..0x110000 {
+    while (e < emoji.len() && emoji[e + 1] < cp) {
+      e += 2;
+    }
+    let ea = unicode.east_asian_width(cp as char);
+    let wide = ea == unicode.EA_WIDE || ea == unicode.EA_FULLWIDTH || e < emoji.len() && emoji[e] <= cp;
+    let got = t.of(cp);
+    if (got == 2 && !wide || got == 1 && wide) {
+      return test.fail(f"the code point {cp} has the width {got}, and its East_Asian_Width is {ea}");
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("examples/android/terminal width");
   r = r.it("known characters have their width", test_known_characters);
   r = r.it("the first and the last code point of a range", test_the_ends_of_ranges);
   r = r.it("the table agrees with the properties of std/unicode", test_the_properties);
+  r = r.it("the table agrees with the East_Asian_Width of std/unicode", test_the_east_asian_width);
   return r.finish();
 }

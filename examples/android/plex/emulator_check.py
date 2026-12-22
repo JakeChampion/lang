@@ -37,6 +37,7 @@ OUT_DIR gets logcat, the screens and the requests that the server saw.
 
 import http.server
 import os
+from pathlib import Path
 import re
 import struct
 import subprocess
@@ -47,10 +48,14 @@ import wave
 import xml.etree.ElementTree as ET
 import zlib
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.plex"
 POSTER = (30, 170, 160)
 PLAY = (215, 25, 33)
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+(Exception|Error)|fern: |worker: |F DEBUG")
+# The lines that this check also takes as a crash.
+ALSO = re.compile(r"java\.lang\.\w+(Exception|Error)|worker: |F DEBUG")
 
 failures = []
 requests = []
@@ -564,9 +569,8 @@ def main(apk, out, video=None):
         with open(f"{out}/requests.txt", "w") as f:
             f.write("\n".join(requests) + "\n")
         print("\n".join(line for line in log.splitlines() if "plex" in line), flush=True)
-        for line in log.splitlines():
-            if CRASH.search(line):
-                fail("logcat: " + line)
+        for line in emulator.crashes(log, ALSO):
+            fail("logcat: " + line)
         adb("shell", "am", "force-stop", PACKAGE, check=False)
         httpd.shutdown()
     if failures:

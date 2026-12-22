@@ -1,0 +1,68 @@
+// A session of the terminal: a program on a pseudo-terminal, and the
+// terminal that shows its output. The caller waits for `fd` with `poll`,
+// and then calls `read`.
+//
+// It makes no Android call. It needs processes, so the host tests it with
+// the programs of the host.
+import "std/pty";
+import "./term";
+
+// `ended` is true after the end of the output of the program.
+pub struct Session { child: pty.Child, term: term.Term, ended: boolean }
+
+// Starts `program` on a new pseudo-terminal of `rows` by `cols` cells. The
+// terminal has a scrollback of `lines` lines.
+pub function open(program: string, args: string[], rows: i32, cols: i32, lines: i32): Result[Session, IoError] {
+  let child = pty.spawn(program, args, rows, cols)?;
+  return Ok(Session { child: child, term: term.new(rows, cols, lines), ended: false });
+}
+
+// The descriptor that `poll` waits for. `read` does not block when it is
+// ready.
+pub function (s: Session) fd(): i32 {
+  return s.child.output.fd;
+}
+
+// Reads the next output of the program, at most `max` bytes, and gives it
+// to the terminal. The program then gets the replies of the terminal. A
+// program that closed its terminal gets no reply.
+pub function (own s: Session) read(max: i32): Session {
+  let chunk = pty.read(s.child, max);
+  if (chunk.len() == 0) {
+    return Session { ...s, term: s.term.finish(), ended: true };
+  }
+  s = Session { ...s, term: s.term.feed(chunk) };
+  if (s.term.screen.out.len() == 0) {
+    return s;
+  }
+  let _ = s.child.input.write_bytes(s.term.screen.out);
+  return Session { ...s, term: term.Term { ...s.term, screen: s.term.screen.flushed() } };
+}
+
+// Sends bytes to the program: the bytes of a key, a paste or a mouse
+// report.
+pub function (s: Session) write(bytes: [u8]): Result[void, IoError] {
+  return s.child.input.write_bytes(bytes);
+}
+
+// Gives the terminal and the pseudo-terminal a new size. The program gets
+// SIGWINCH.
+pub function (own s: Session) resize(rows: i32, cols: i32): Session {
+  let _ = pty.resize(s.child, rows, cols);
+  return Session { ...s, term: s.term.resize(rows, cols) };
+}
+
+// Ends the session. The result is the exit status of the program and the
+// signal that stopped it, or zero. Before the end of the output, it closes
+// the pseudo-terminal and then waits, and a program that still runs gets
+// SIGHUP. After the end of the output, it waits first: a program closes
+// its terminal a moment before it exits, and SIGHUP in that moment stops
+// it.
+pub function (own s: Session) finish(): (i32, i32) {
+  if (!s.ended) {
+    return pty.finish(s.child);
+  }
+  let result = pty.wait(s.child);
+  pty.close(s.child);
+  return result;
+}

@@ -1,8 +1,9 @@
 # Terminal
 
-This directory has the first part of a terminal emulator for Android: the
-parser of escape sequences and the screen. The two are pure Fern with no
-Android call, and all their tests run on the host.
+This directory has the first parts of a terminal emulator for Android: the
+parser of escape sequences, the screen, the bytes of the input, and a session
+that runs a program on a pseudo-terminal. They are Fern with no Android call,
+and all their tests run on the host.
 
 It is not an app yet. [What it does not have](#what-it-does-not-have) lists
 the parts that come later.
@@ -17,6 +18,10 @@ the parts that come later.
 | `width.fern` | The number of cells of a character: 0, 1 or 2. |
 | `scrollback.fern` | The lines that left the top of the primary screen. |
 | `term.fern` | The parser and the screen as one value, with `feed` and `resize`. |
+| `input.fern` | The bytes that the terminal sends to the program for a key, a character, a mouse event and a paste. |
+| `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
+| `view.fern` | The screen as lists that a painter draws, and the colours of a theme. |
+| `paint.fern` | The painter. It draws the lists of a view and the cursor on a frame. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -63,11 +68,10 @@ A wide character has two cells. A combining mark, a variation selector, a
 skin tone and the characters around a zero width joiner join the cell before
 them. Two regional indicators are one flag.
 
-The width data has two sources. `std/unicode` gives the `Extend`, `ZWJ` and
-`Emoji_Presentation` properties. `width.fern` has a table of the wide and
-fullwidth ranges of Unicode 15.1, because the standard library has no such
-table. A terminal reads the width of a character from a table of two levels
-that it makes from the two sources.
+The width data is that of `std/unicode`: the `Extend`, `ZWJ` and
+`Emoji_Presentation` properties, and the wide and the fullwidth ranges of
+East_Asian_Width. A terminal reads the width of a character from a table of
+two levels that it makes from them.
 
 The scrollback keeps the lines that leave the top of the primary screen. It
 drops its oldest line when it is full. The alternate screen gives it no
@@ -75,6 +79,139 @@ line. A scroll region that does not start at the first row gives it no line.
 
 A new size keeps the text, but it does not join the rows of a long line
 again.
+
+### The input
+
+`input.fern` gives the bytes that the terminal writes to the pseudo-terminal.
+Each function takes the modes of the screen, `t.screen.modes`. The sequences
+are those of xterm.
+
+```fern
+import "./input";
+
+let up = input.key(input.Up, input.CTRL, t.screen.modes);
+let typed = input.character(0x63, input.CTRL);
+let text = input.paste(clip, t.screen.modes);
+```
+
+- `key` is for a key that has no character: the arrows, Home, End, Insert,
+  Delete, Page Up, Page Down, Enter, Tab, Backspace, Escape, and F1 to F12.
+  A modifier adds a parameter, as in `ESC [ 1 ; 5 A` for Ctrl and Up. With
+  DECCKM, an arrow, Home or End with no modifier starts with `ESC O`.
+
+- `character` is for a typed character. Ctrl makes a control character from
+  a letter and from some other characters. Alt sends ESC first.
+
+- `keypad` is for a key of the numeric keypad. With DECKPAM it sends `ESC O`
+  and a letter.
+
+- `paste` puts the text between `ESC [ 200 ~` and `ESC [ 201 ~` when the
+  mode 2004 is on, and removes each ESC from the text. Without the mode,
+  each end of a line becomes CR.
+
+- `mouse` gives the report of a press, a release, a motion or a wheel step.
+  The modes 1000, 1002 and 1003 select the events that have a report. The
+  mode 1006 selects the form `ESC [ < b ; x ; y M`. The other form cannot
+  hold a column or a row above 223, and such an event has no report.
+
+The caller reports a motion only when the cell under the pointer changes.
+
+### The session
+
+`session.fern` starts a program on a pseudo-terminal of `std/pty`, and holds
+the terminal that shows its output.
+
+```fern
+import "./input";
+import "./session";
+
+let s = session.open("/system/bin/sh", [], 24, 80, 100000)?;
+while (!s.ended && poll([s.fd()], -1) == 0) {
+  s = s.read(65536);
+}
+```
+
+`read` gives the next output of the program to the terminal. It then writes
+the replies of the terminal to the program, for example the cursor position.
+`ended` is true after the end of the output.
+
+`write` sends the bytes of `input.fern` to the program. `resize` gives the
+terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
+`finish` closes the pseudo-terminal and waits for the program. A program
+that still runs gets `SIGHUP`. After the end of the output, `finish` waits
+first, because a program closes its terminal a moment before it exits.
+
+The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
+module with the shell of the device, which `tests/android/pty` starts on the
+emulator with `std/pty`.
+
+### The view
+
+`view.fern` reads the cells of the screen into lists for a painter. A
+painter does not read a cell. It asks the screen only for the text of a
+character.
+
+```fern
+import "./view";
+
+let theme = view.theme();
+let v = view.new();
+v = v.update(s.term.screen, theme, 0);
+```
+
+`v.rows[y]` has four lists for the row `y`:
+
+| List | Contents |
+|---|---|
+| `fills` | The runs of cells with a background colour that is not the colour of the theme. |
+| `glyphs` | The column, the character, the colour and the style of each cell with a character. A space has no entry. |
+| `under` | The runs of cells with a line under them. |
+| `strike` | The runs of cells with a line through them. |
+
+A colour is 24 bits of red, green and blue. The view finds it from the
+theme, the palette of 256 colours, and the inverse and faint attributes.
+
+`update` reads only the rows that changed since the screen was last shown.
+`changed` tells for each row that `update` read it. The third argument is the number of lines of
+the scrollback above the screen. With such lines in the view, and after a
+new size, `update` reads each row.
+
+`view.cursor` gives the column, the row and the shape of the cursor. The
+cursor is not shown when the program hid it, or when the lines of the
+scrollback moved its row out of the view.
+
+### The painter
+
+`paint.fern` draws a view on a frame of `std/android/draw`. The fonts come
+from `std/android/text`.
+
+```fern
+import "./paint";
+
+let p = paint.new(fonts, 28, find);
+let (rows, cols) = p.size(frame.width, frame.height);
+p = p.paint(frame, s.term.screen, theme, v, view.cursor(s.term.screen, 0), 0, 0, false);
+```
+
+A cell has the width of a digit of the regular face and the height of a
+line. `size` gives the number of rows and of columns that a frame has room
+for.
+
+`paint` draws only the rows that `update` read. It draws also the row that
+the cursor left and the row that the cursor came to. Thus, the caller
+keeps the frame from one call to the next. With `true` as the last
+argument, `paint` draws each row.
+
+`find` gives the font files for a character that the fonts do not have, as
+`text.system_fallbacks` does on a device. The painter asks one time for
+each such character.
+
+A block cursor fills its cell, and the character in it has the background
+colour of the theme. The other shapes are a line at the bottom of the cell
+and a bar at its left.
+
+With `TERMINAL_PAINT_PNG` set to a directory, `paint_test.fern` writes its
+frames there as PNG files.
 
 ## Sequences
 
@@ -92,7 +229,7 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 | `ESC D`, `ESC E`, `ESC M` | IND, NEL, RI | Yes |
 | `ESC H` | HTS | Yes |
 | `ESC c` | RIS | Yes: it clears the scrollback also |
-| `ESC =`, `ESC >` | DECKPAM, DECKPNM | Yes: the mode is a flag for the caller |
+| `ESC =`, `ESC >` | DECKPAM, DECKPNM | Yes: `input.keypad` reads the mode |
 | `ESC # 8` | DECALN | Yes |
 | `CSI A`, `B`, `C`, `D`, `E`, `F` | CUU, CUD, CUF, CUB, CNL, CPL | Yes |
 | `CSI G`, `` CSI ` ``, `CSI d`, `CSI H`, `CSI f` | CHA, HPA, VPA, CUP, HVP | Yes |
@@ -117,12 +254,12 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 | `CSI c`, `CSI > c` | DA1, DA2 | Yes: `ESC [ ? 62 ; 22 c` and `ESC [ > 1 ; 10 ; 0 c` |
 | `CSI ! p` | DECSTR | Yes |
 | `CSI SP q` | DECSCUSR | Yes: the shape is a number for the caller |
-| `CSI ? 1 h` | DECCKM | Yes: a flag for the caller |
+| `CSI ? 1 h` | DECCKM | Yes: `input.key` reads the mode |
 | `CSI ? 6 h`, `CSI ? 7 h` | DECOM, DECAWM | Yes |
 | `CSI ? 25 h` | DECTCEM | Yes: a flag for the caller |
 | `CSI ? 47 h`, `? 1047 h`, `? 1048 h`, `? 1049 h` | Alternate screen, cursor | Yes |
-| `CSI ? 1000 h`, `? 1002 h`, `? 1003 h`, `? 1006 h` | Mouse modes | Yes: flags for the caller |
-| `CSI ? 2004 h` | Bracketed paste | Yes: a flag for the caller |
+| `CSI ? 1000 h`, `? 1002 h`, `? 1003 h`, `? 1006 h` | Mouse modes | Yes: `input.mouse` reads the modes |
+| `CSI ? 2004 h` | Bracketed paste | Yes: `input.paste` reads the mode |
 | `CSI ? 1004 h`, `? 2026 h`, `? 2027 h` | Focus, synchronized output, grapheme clusters | Not yet |
 | `CSI 4 h` | IRM | Not yet |
 | `CSI ? 5 h`, `CSI ? 12 h` | DECSCNM, cursor blink | Not yet |
@@ -139,11 +276,12 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 
 ## What it does not have
 
-- The pseudo-terminal and the shell process.
 - The Android app: the activity, the service that keeps a session, and the
   notification.
-- The code that draws the cells, the fonts and the cursor.
-- The keys, the soft keyboard, the mouse reports and the paste.
+- The wait for the output of a session in the event loop of the app.
+- The Android side of the input: the key events, the soft keyboard, the
+  touch events and the clipboard. `input.fern` has only the bytes.
+- The focus reports of the mode 1004, and the Kitty keyboard protocol.
 - The selection and the copy of text.
 - The join of the rows of a long line at a new width. A row that is too long
   for the new width loses its end.

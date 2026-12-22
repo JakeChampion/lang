@@ -13,14 +13,16 @@ UI_HIDDEN, which is 20. The check requires those lines of the app in logcat
 in that order, one loop, and no crash. OUT_DIR gets logcat.
 """
 
-import re
+from pathlib import Path
 import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.lifecycletest"
 ACTIVITY = "android.app.NativeActivity"
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|VerifyError|AbstractMethodError|fern: ")
 
 
 def adb(*args):
@@ -83,7 +85,7 @@ def run(apk, out):
     loops = len([line for line in lines if line.startswith("loop ")])
     if loops != 1:
         failures.append(f"the app started {loops} loops, want 1: Android must keep the activity at the change")
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log)]
     return failures
 
 

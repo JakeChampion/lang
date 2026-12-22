@@ -11,10 +11,14 @@ that the app reports the other aliases. README.md is the procedure for a
 phone. OUT_DIR gets logcat of each run.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.keystoretest"
 FIRST = (
@@ -30,7 +34,8 @@ SECOND = (
     re.compile(r"keystore-device: plain key true open ok"),
     re.compile(r"keystore-device: done"),
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|AndroidRuntime|fern: ")
+# The lines that this check also takes as a crash.
+ALSO = re.compile(r"AndroidRuntime")
 
 
 def adb(*args):
@@ -51,7 +56,7 @@ def run(lines, out, name):
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "keystore-device" in line), flush=True)
     failures = [f"{name}: no line matching {p.pattern!r}" for p in lines if not p.search(log)]
-    failures += [f"{name}: logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += [f"{name}: logcat: " + line for line in emulator.crashes(log, ALSO)]
     adb("shell", "am", "force-stop", PACKAGE)
     return failures
 

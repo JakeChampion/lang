@@ -1,0 +1,287 @@
+// Checks the painter on the host. Each test draws a screen on a frame in
+// memory and counts the pixels of a colour in a cell. With
+// TERMINAL_PAINT_PNG set to a directory, a test also writes its frame
+// there as a PNG file.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/test";
+import "./paint";
+import "./term";
+import "./view";
+
+const PX: i32 = 28;
+
+const MAGENTA: i32 = 0xff00ff;
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+// The fonts of the tests: a regular and a bold face, with no font for a
+// character that they do not have. Roboto does not have one width for
+// each character. A cell has the width of a digit, so the tests of one
+// cell use digits.
+function painter(): paint.Painter {
+  let ws = [400, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  let fs = text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  return paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => []);
+}
+
+function made(rows: i32, cols: i32, text: string): term.Term {
+  return term.new(rows, cols, 100).feed(text.as_bytes());
+}
+
+function px(color: i32): i32 {
+  return draw.rgb(color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff);
+}
+
+// A frame with room for `rows` by `cols` cells and 8 pixels more on each
+// side, in magenta.
+function frame_for(p: paint.Painter, rows: i32, cols: i32): draw.Frame {
+  let f = draw.offscreen(cols * p.m.cw + 16, rows * p.m.ch + 16);
+  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  return f;
+}
+
+function saved(f: draw.Frame, name: string): void {
+  if let Some(dir) = env("TERMINAL_PAINT_PNG") {
+    let _ = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+}
+
+// Draws each row of the screen of `t` at 8 pixels from the top left.
+function drawn(own p: paint.Painter, f: draw.Frame, t: term.Term): paint.Painter {
+  let th = view.theme();
+  let v = view.new().update(t.screen, th, 0);
+  return p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
+}
+
+// The number of pixels with the colour `color` in the box.
+function count_in(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, color: i32): i32 {
+  let n = 0;
+  for yy in y..y + h {
+    for xx in x..x + w {
+      if (f.pixel(xx, yy) == px(color)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// The number of pixels with the colour `color` in the cell at the row
+// `row` and the column `col`.
+function count(f: draw.Frame, m: paint.Metrics, row: i32, col: i32, color: i32): i32 {
+  return count_in(f, 8 + col * m.cw, 8 + row * m.ch, m.cw, m.ch, color);
+}
+
+function test_the_size_of_a_cell(): test.TestOutcome {
+  let p = painter();
+  let (rows, cols) = p.size(p.m.cw * 80 + 3, p.m.ch * 24 + 5);
+  let (r1, c1) = p.size(1, 1);
+  return all_of([
+    test.assert_true(p.m.cw > PX / 3 && p.m.cw < PX),
+    test.assert_true(p.m.ch >= PX && p.m.ch < PX * 2),
+    test.assert_true(p.m.base > p.m.ch / 2 && p.m.base < p.m.ch),
+    test.assert_eq_array([rows, cols, r1, c1], [24, 80, 1, 1]),
+  ]);
+}
+
+// A screen with no text is the background of the theme, and the painter
+// draws no pixel outside the cells.
+function test_an_empty_screen(): test.TestOutcome {
+  let p = painter();
+  let f = frame_for(p, 3, 6);
+  defer draw.release(f);
+  p = drawn(p, f, made(3, 6, "\x1b[?25l"));
+  let cells = 3 * 6 * p.m.cw * p.m.ch;
+  return all_of([
+    test.assert_eq(count_in(f, 0, 0, f.width, f.height, view.theme().bg), cells),
+    test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - cells),
+  ]);
+}
+
+// A character has pixels of its colour in its cell only. A bold character
+// has more of them.
+function test_a_character(): test.TestOutcome {
+  let p = painter();
+  let m = p.m;
+  let th = view.theme();
+  let f = frame_for(p, 2, 6);
+  defer draw.release(f);
+  p = drawn(p, f, made(2, 6, "\x1b[?25l0 \x1b[1m0\x1b[m\r\n\x1b[32m0"));
+  saved(f, "character");
+  let plain = count(f, m, 0, 0, th.fg);
+  let bold = count(f, m, 0, 2, th.fg);
+  return all_of([
+    test.assert_true(plain > 20),
+    test.assert_true(bold > plain),
+    test.assert_eq(count(f, m, 0, 1, th.bg), m.cw * m.ch),
+    test.assert_eq(count(f, m, 1, 0, th.fg), 0),
+    test.assert_true(count(f, m, 1, 0, 0x00cd00) > 20),
+    test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - 12 * m.cw * m.ch),
+  ]);
+}
+
+// A run of a background colour fills its cells. A line under a cell and a
+// line through a cell have the colour of the text and the width of the
+// cell.
+function test_the_backgrounds_and_the_lines(): test.TestOutcome {
+  let p = painter();
+  let m = p.m;
+  let th = view.theme();
+  let f = frame_for(p, 1, 8);
+  defer draw.release(f);
+  p = drawn(p, f, made(1, 8, "\x1b[?25l\x1b[41m  \x1b[m \x1b[4m \x1b[24;9m \x1b[m"));
+  saved(f, "lines");
+  let stroke = PX / 12;
+  return all_of([
+    test.assert_eq(count(f, m, 0, 0, 0xcd0000) + count(f, m, 0, 1, 0xcd0000), 2 * m.cw * m.ch),
+    test.assert_eq(count(f, m, 0, 2, th.bg), m.cw * m.ch),
+    test.assert_eq(count(f, m, 0, 3, th.fg), m.cw * stroke),
+    test.assert_eq(count_in(f, 8 + 3 * m.cw, 8 + m.base, m.cw, m.ch - m.base, th.fg), m.cw * stroke),
+    test.assert_eq(count(f, m, 0, 4, th.fg), m.cw * stroke),
+    test.assert_eq(count_in(f, 8 + 4 * m.cw, 8, m.cw, m.base, th.fg), m.cw * stroke),
+  ]);
+}
+
+// A block cursor fills its cell, and the character in it has the colour of
+// the background. The other shapes are a line at the bottom of the cell
+// and a bar at its left.
+function test_the_cursor(): test.TestOutcome {
+  let p = painter();
+  let m = p.m;
+  let th = view.theme();
+  let stroke = PX / 12;
+  let f = frame_for(p, 4, 6);
+  defer draw.release(f);
+  p = drawn(p, f, made(1, 6, "ab"));
+  let empty = count(f, m, 0, 2, th.cursor);
+  p = drawn(p, f, made(1, 6, "ab\x1b[D"));
+  saved(f, "cursor");
+  let over = count(f, m, 0, 1, th.cursor);
+  let letter = count(f, m, 0, 1, th.bg);
+  p = drawn(p, f, made(1, 6, "ab\x1b[4 q"));
+  let line = count(f, m, 0, 2, th.cursor);
+  let low = count_in(f, 8 + 2 * m.cw, 8 + m.ch - stroke, m.cw, stroke, th.cursor);
+  p = drawn(p, f, made(1, 6, "ab\x1b[6 q"));
+  let bar = count(f, m, 0, 2, th.cursor);
+  let left = count_in(f, 8 + 2 * m.cw, 8, stroke, m.ch, th.cursor);
+  // The block of a wide character has two cells.
+  p = drawn(p, f, made(1, 6, "中\x1b[H"));
+  let wide = count(f, m, 0, 0, th.cursor) + count(f, m, 0, 1, th.cursor);
+  return all_of([
+    test.assert_eq(empty, m.cw * m.ch),
+    test.assert_true(letter > 20 && over > m.cw * m.ch / 2 && over < m.cw * m.ch),
+    test.assert_eq_array([line, low, bar, left], [m.cw * stroke, m.cw * stroke, stroke * m.ch, stroke * m.ch]),
+    test.assert_true(wide > m.cw * m.ch),
+  ]);
+}
+
+// After the first picture, the painter draws only the rows that changed
+// and the rows that the cursor left and came to.
+function test_only_the_changed_rows(): test.TestOutcome {
+  let p = painter();
+  let m = p.m;
+  let th = view.theme();
+  let f = frame_for(p, 4, 6);
+  defer draw.release(f);
+  let t = made(4, 6, "a\r\nb\r\nc\r\nd\x1b[H");
+  let v = view.new().update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  // Nothing changed: the painter draws no pixel.
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  let none = count_in(f, 0, 0, f.width, f.height, MAGENTA);
+  // With `all`, it draws each row.
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
+  let each = count_in(f, 8, 8, 6 * m.cw, 4 * m.ch, MAGENTA);
+  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  // The program writes to the third row: the cursor goes from the first
+  // row to the third.
+  t = t.feed("\x1b[3;2Hx".as_bytes());
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  saved(f, "changed");
+  let row = 6 * m.cw * m.ch;
+  let rows: i32[] = [];
+  for y in 0..4 {
+    rows = rows.append(count_in(f, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
+  }
+  // The cursor goes to the fourth row and no text changes.
+  t = term.Term { ...t, screen: t.screen.shown() };
+  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  t = t.feed("\x1b[4;1H".as_bytes());
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  let went: i32[] = [];
+  for y in 0..4 {
+    went = went.append(count_in(f, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
+  }
+  let block = count(f, m, 3, 0, th.cursor);
+  t = t.feed("\x1b[3;3H".as_bytes());
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  // The program hides the cursor: the painter draws its row again.
+  t = term.Term { ...t, screen: t.screen.shown() };
+  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  t = t.feed("\x1b[?25l".as_bytes());
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  let hidden: i32[] = [];
+  for y in 0..4 {
+    hidden = hidden.append(count_in(f, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
+  }
+  return all_of([
+    test.assert_eq_array([none, each], [f.width * f.height, 0]),
+    test.assert_eq_array(rows, [0, row, 0, row]),
+    test.assert_eq_array(went, [row, row, 0, 0]),
+    test.assert_true(block > m.cw * m.ch / 2),
+    test.assert_eq_array(hidden, [row, row, 0, row]),
+    test.assert_eq(count(f, m, 2, 2, th.cursor), 0),
+  ]);
+}
+
+// The painter asks for a font only for a character that its fonts do not
+// have.
+function test_the_fonts_of_other_characters(): test.TestOutcome {
+  let p = painter();
+  let f = frame_for(p, 1, 8);
+  defer draw.release(f);
+  p = drawn(p, f, made(1, 8, "abc~"));
+  let ascii = p.fonts.looked();
+  p = drawn(p, f, made(1, 8, "é中中"));
+  return test.assert_eq_array([ascii, p.fonts.looked()], [0, 1]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal paint");
+  r = r.it("the size of a cell", test_the_size_of_a_cell);
+  r = r.it("an empty screen", test_an_empty_screen);
+  r = r.it("a character", test_a_character);
+  r = r.it("the backgrounds and the lines", test_the_backgrounds_and_the_lines);
+  r = r.it("the cursor", test_the_cursor);
+  r = r.it("only the changed rows", test_only_the_changed_rows);
+  r = r.it("the fonts of other characters", test_the_fonts_of_other_characters);
+  return r.finish();
+}

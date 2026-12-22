@@ -38,6 +38,32 @@ func TestAndroidTerminalScrollback(t *testing.T) {
 	runAppSuite(t, terminalApp, "scrollback_test.fern")
 }
 
+// input_test.fern checks the bytes that the terminal sends to the program for
+// keys, typed characters, mouse events and a paste, in each mode that changes
+// them.
+func TestAndroidTerminalInput(t *testing.T) {
+	runAppSuite(t, terminalApp, "input_test.fern")
+}
+
+// session_test.fern runs programs of the host on a pseudo-terminal and reads
+// the screen: the output, the keys, the replies of the terminal, a new size,
+// the interrupt key and the hangup.
+func TestAndroidTerminalSession(t *testing.T) {
+	runAppSuite(t, terminalApp, "session_test.fern")
+}
+
+// The view gives the lists that a painter draws: the colours, the runs of
+// a row, the rows that changed, and the lines of the scrollback.
+func TestAndroidTerminalView(t *testing.T) {
+	runAppSuite(t, terminalApp, "view_test.fern")
+}
+
+// The painter draws a view on a frame in memory: the cells, the lines, the
+// shapes of the cursor, and only the rows that changed.
+func TestAndroidTerminalPaint(t *testing.T) {
+	runAppSuite(t, terminalApp, "paint_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {

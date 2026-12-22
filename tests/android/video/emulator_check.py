@@ -16,6 +16,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.videotest"
 
 fixture_spec = importlib.util.spec_from_file_location("native_av_fixture", Path(__file__).with_name("native_av_fixture.py"))
@@ -194,7 +197,7 @@ def main(apk, out_dir, content_uri=None, av_path=None, av_uri=None):
         (out / "logcat.txt").write_text(log)
         print("\n".join(line for line in log.splitlines() if "videotest:" in line), flush=True)
         require("videotest: FAIL" not in log, log)
-        require(not re.search(r"Fatal signal|UnsatisfiedLinkError|FATAL EXCEPTION|fern: ", log), log)
+        require(not emulator.crashes(log), log)
         require("videotest: roundtrip complete" in log, "codec test timeout")
         if content_uri is None and av_path is None:
             require("export surface=false frames=12" in log, log)
