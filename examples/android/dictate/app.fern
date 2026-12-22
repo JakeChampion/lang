@@ -872,7 +872,7 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
 function on_ime(own s: App, ev: ime.Event): App {
   match (ev) {
     ime.Started(ed) => {
-      return draw_keys(send(App { ...s, repeat_at: 0i64 }, board.Shown(board.secret(ed.input_type), !ed.restarting, ed.action())));
+      return draw_keys(send(App { ...s, repeat_at: 0i64 }, board.Shown(board.secret(ed.input_type), !ed.restarting, ed.action(), board.sentences(ed.input_type))));
     },
     ime.Finished => {
       return draw_keys(save_learned(send(s, board.Hidden)));

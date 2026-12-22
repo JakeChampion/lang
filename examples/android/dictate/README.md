@@ -186,6 +186,22 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+## Capitals and the full stop
+
+Some editors tell the keyboard that they want a capital at the start of
+each sentence. In such an editor, the keys show capitals at the start of
+the text and on a new line. They also show capitals after a full stop,
+a "!" or a "?". The
+Shift key there makes the next letter small. Other editors, such as one
+for an address of a website, get small letters.
+
+A second space directly after a word puts a full stop in the place of
+the first space. A third space is a space. An editor for a password
+gets none of this.
+
+The keyboard does not know when the person moves the cursor. If the
+cursor moves after a space, the next space can become a full stop.
+
 ## Correction of a word
 
 When the keyboard is sure that a word has an error, the strip shows the
