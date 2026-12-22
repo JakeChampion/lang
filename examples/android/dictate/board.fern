@@ -41,6 +41,13 @@ pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
 
 pub const NOT_STARTED: string = "THE RECOGNIZER DID NOT START";
 
+// The lines of the page of the activity about the speech model.
+pub const NO_MODEL: string = "NO SPEECH MODEL";
+
+pub const MODEL_COPYING: string = "COPYING THE SPEECH MODEL";
+
+pub const MODEL_READY: string = "THE SPEECH MODEL IS READY";
+
 pub function start(): Model {
   return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false };
 }

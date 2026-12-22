@@ -2,9 +2,11 @@
 // weights of testdata/tiny.safetensors are random, for a model with 2
 // layers. testdata/golden.json has what the reference gives for them.
 
+import "std/clock";
 import "std/f32";
 import "std/json";
 import "std/test";
+import "./moonshine/engine";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
 import "./moonshine/weights";
@@ -178,6 +180,76 @@ function test_vocabulary(): test.TestOutcome {
   return test.assert_eq(v.text([1, 5, 6, 7, 8, 3, 4, 9, 2, 40, 0 - 1]) + "|" + v.text([]) + "|" + bad, "And so, cafés||the token a has a number outside the vocabulary");
 }
 
+// The samples of the microphone become values from -1 to 1 at 16000
+// samples for each second.
+function test_sound(): test.TestOutcome {
+  let same = engine.sound([0, 16384, -32768], 16000);
+  let half: i32[] = [];
+  for i in 0..32 {
+    half = half.append(i * 1000);
+  }
+  let slow = engine.sound(half, 32000);
+  let fast = engine.sound([0, 16384], 8000);
+  let none = engine.sound([], 16000).len() + engine.sound([1], 0).len();
+  let got = [same.len().to_string(), same[1].to_string(), same[2].to_string(), slow.len().to_string(), (slow[3] * 32768.0f32).to_string(), fast.len().to_string(), fast[1].to_string(), none.to_string()];
+  return test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0");
+}
+
+function temp(name: string): string {
+  let dir = "/tmp/fern-dictate-" + name + "-" + clock.unix_nanos().to_string();
+  let made = create_dir_all(dir);
+  return dir;
+}
+
+function outcome(r: Result[void, string]): string {
+  return match (r) {
+    Ok(_) => "installed",
+    Err(why) => why,
+  };
+}
+
+// A file with a wrong checksum is not copied, and the model is installed
+// only after the two files are there.
+function test_install(): test.TestOutcome {
+  let from = temp("from");
+  let to = temp("to") + "/model";
+  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let none = outcome(engine.install(from, to, good));
+  let wrote = write_file(from + "/" + engine.WEIGHTS, "abc").is_ok() && write_file(from + "/" + engine.TOKENIZER, "xyz").is_ok();
+  let wrong = outcome(engine.install(from, to, good));
+  let before = engine.installed(to);
+  let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
+  let done = outcome(engine.install(from, to, good));
+  let got = [none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
+  return test.assert_eq(got.join("|"), "NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
+}
+
+// The text of a recording, from the files of a directory. The small
+// model has no words, so its vocabulary gives each token a letter.
+function heard_text(): Result[string, string] {
+  let dir = temp("model");
+  let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
+    return Err("no file of weights");
+  };
+  let pieces: string[] = [];
+  for id in 0..48 {
+    pieces = pieces.append("\"t" + id.to_string() + "\":" + id.to_string());
+  }
+  if (write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err()) {
+    return Err("cannot write the model");
+  }
+  let empty: f32[] = [];
+  let missing = match (engine.transcribe(dir + "/none", small(), audio())) {
+    Ok(text) => text,
+    Err(why) => why,
+  };
+  return Ok(engine.transcribe(dir, small(), audio())? + "|" + engine.transcribe(dir, small(), empty)? + "|" + missing);
+}
+
+function test_transcribe(): test.TestOutcome {
+  return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
+}
+
 function main(): i32 {
   let r = test.new("moonshine");
   r = r.it("the encoder gives the values of the reference", test_encoder);
@@ -185,5 +257,8 @@ function main(): i32 {
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);
   r = r.it("a bad file of weights gives an error", test_bad_files);
   r = r.it("the text of the tokens", test_vocabulary);
+  r = r.it("the samples of the microphone at the rate of the model", test_sound);
+  r = r.it("the files of the model are copied only with the correct checksums", test_install);
+  r = r.it("the text of a recording from the files of a directory", test_transcribe);
   return r.finish();
 }

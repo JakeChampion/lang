@@ -3,13 +3,17 @@
 // the keyboard on. The app has no permission for the network.
 import "std/android";
 import "std/android/audio";
+import "std/android/download";
 import "std/android/ime";
 import "std/android/launch";
 import "std/android/speech";
 import "std/clock";
+import "std/worker";
 import "./board";
 import "./endpoint";
 import "./keys";
+import "./moonshine/engine";
+import "./moonshine/model";
 import "./recognizer";
 import "./screen";
 import "./transcript";
@@ -28,6 +32,9 @@ const RATE: i32 = 16000;
 
 // The longest time between two reads of the microphone.
 const READ_MS: i32 = 40;
+
+// The time between two looks at a worker.
+const POLL_MS: i32 = 50;
 
 // The most characters before the cursor that a dictation reads.
 const BEFORE: i32 = 64;
@@ -106,10 +113,16 @@ function app_main_entry(): usize;
 // the bottom `below` pixels of the view of the keys.
 // `system` is the recognizer of the device, after the first dictation on
 // a device that has one. `by_system` tells that it does the dictation.
-struct App { system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+// `by_model` tells that the model in Fern does the dictation: `heard` has
+// the samples of the microphone, and `job` makes their text. `wanted` is
+// false when the person does not want that text. `setup` copies the files
+// of the model, and `model_note` is the line of the page about the model.
+struct Done { ok: boolean, text: string }
+
+struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], wanted: boolean, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 function app_main(ctx: usize): usize {
-  let first = App { system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { by_model: false, heard: [], job: None, wanted: false, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -117,6 +130,9 @@ function app_main(ctx: usize): usize {
 // The time to the next step: a read of the microphone, or a step of the
 // stub, or -1 for none.
 function wait_ms(s: App): i32 {
+  if (s.job.is_some() || s.setup.is_some()) {
+    return POLL_MS;
+  }
   let stub = s.stub.wait_ms(now_ms());
   if (s.capturing && (stub < 0 || stub > READ_MS)) {
     return READ_MS;
@@ -128,7 +144,7 @@ function now_ms(): i64 {
   return clock.monotonic_nanos() / 1000000i64;
 }
 
-function draw_keys(s: App): App {
+function draw_keys(own s: App): App {
   if (s.keys == 0 as usize) {
     return s;
   }
@@ -141,7 +157,7 @@ function draw_keys(s: App): App {
   return s;
 }
 
-function draw_page(s: App): App {
+function draw_page(own s: App): App {
   if (s.page == 0 as usize) {
     return s;
   }
@@ -149,7 +165,7 @@ function draw_page(s: App): App {
   if (f.width == 0) {
     return s;
   }
-  screen.page(f, android.has_permission(s.ctx, MIC));
+  screen.page(f, android.has_permission(s.ctx, MIC), s.model_note);
   android.post(f);
   return s;
 }
@@ -165,7 +181,7 @@ function edit(s: App, e: transcript.Edit): void {
 }
 
 // Gives each result of `hs` to the keyboard.
-function hear(s: App, hs: recognizer.Heard[]): App {
+function hear(own s: App, hs: recognizer.Heard[]): App {
   let at = s;
   for h in hs {
     at = send(at, board.Heard(h));
@@ -173,7 +189,7 @@ function hear(s: App, hs: recognizer.Heard[]): App {
   return at;
 }
 
-function apply(s: App, e: board.Effect): App {
+function apply(own s: App, e: board.Effect): App {
   match (e) {
     board.Type(text) => {
       let sent = ime.commit(s.ctx, KEYS, text);
@@ -201,6 +217,9 @@ function apply(s: App, e: board.Effect): App {
         let sent = speech.stop(s.ctx, r);
         return s;
       }
+      if (s.by_model) {
+        return transcribe(s);
+      }
       let (stub, hs) = s.stub.stop();
       return hear(App { ...s, stub: stub }, hs);
     },
@@ -208,7 +227,7 @@ function apply(s: App, e: board.Effect): App {
       if let Some(r) = system_now(s) {
         let sent = speech.cancel(s.ctx, r);
       }
-      return App { ...s, by_system: false, stub: s.stub.cancel() };
+      return App { ...s, by_system: false, heard: [], wanted: false, stub: s.stub.cancel() };
     }
   }
 }
@@ -221,11 +240,118 @@ function system_now(s: App): Option[speech.Recognizer] {
   return s.system;
 }
 
-// Starts the recognizer of a dictation. The recognizer of the device does
-// all its work on the device. A device with none gets the stub.
-function start_recognizer(s: App): App {
+// The directory of the files of the model. Other apps cannot read it.
+function model_dir(s: App): string {
+  let dir = android.data_dir(s.ctx);
+  if (dir == "") {
+    return "";
+  }
+  return dir + "/moonshine";
+}
+
+function text_of(dir: string, samples: i32[], rate: i32): Done {
+  return match (engine.transcribe(dir, model.tiny(), engine.sound(samples, rate))) {
+    Ok(text) => Done { ok: true, text: text },
+    Err(why) => Done { ok: false, text: why },
+  };
+}
+
+// Starts a worker that makes the text of the samples of the dictation.
+// The samples do not stay in the app after that.
+function transcribe(own s: App): App {
+  let dir = model_dir(s);
+  let samples = s.heard;
+  let rate = s.mic.rate;
+  return App { ...s, heard: [], wanted: true, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+}
+
+// The worker `j` if it runs, or its result if it ended.
+function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.Worker[T]], Option[T]) {
+  match (j) {
+    Some(w) => {
+      match (w.poll()) {
+        worker.Finished(body) => {
+          return (None, Some(body));
+        },
+        worker.Running(again) => {
+          return (Some(again), None);
+        }
+      }
+    },
+    None => {
+      return (None, None);
+    }
+  }
+}
+
+// Takes the text of the worker when it ends.
+function take_text(own s: App): App {
+  let (job, ended) = poll_job(s.job);
+  let at = App { ...s, job: job };
+  match (ended) {
+    None => {
+      return at;
+    },
+    Some(done) => {
+      if (!at.wanted) {
+        return at;
+      }
+      if (!done.ok) {
+        return send(at, board.Heard(recognizer.Failed(done.text)));
+      }
+      if (done.text == "") {
+        return send(at, board.Quiet);
+      }
+      return send(at, board.Heard(recognizer.Final(done.text)));
+    }
+  }
+}
+
+function copy_model(from: string, to: string): string {
+  return match (engine.install(from, to, engine.tiny_sums())) {
+    Ok(_) => board.MODEL_READY,
+    Err(why) => why,
+  };
+}
+
+// The line of the page about the model. When the model is not there, and
+// the directory of the app on shared storage has its files, a worker
+// starts to copy them.
+function find_model(own s: App): App {
+  if (s.setup.is_some()) {
+    return s;
+  }
+  let to = model_dir(s);
+  if (engine.installed(to)) {
+    return App { ...s, model_note: board.MODEL_READY };
+  }
+  let from = download.dir(s.ctx);
+  if (to == "" || from == "" || stat(from + "/" + engine.WEIGHTS).is_err()) {
+    return App { ...s, model_note: board.NO_MODEL };
+  }
+  return App { ...s, model_note: board.MODEL_COPYING, setup: Some(worker.spawn((): string => copy_model(from, to))) };
+}
+
+// Takes the result of the copy of the model when its worker ends.
+function take_setup(own s: App): App {
+  let (setup, ended) = poll_job(s.setup);
+  let at = App { ...s, setup: setup };
+  let Some(note) = ended else {
+    return at;
+  };
+  return draw_page(App { ...at, model_note: note });
+}
+
+// Starts the recognizer of a dictation. The model in Fern does the
+// dictation when its files are there. If not, the recognizer of the
+// device does it, with all its work on the device. A device with none
+// gets the stub.
+function start_recognizer(own s: App): App {
   if (!android.has_permission(s.ctx, MIC)) {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
+  }
+  if (s.job.is_none() && engine.installed(model_dir(s))) {
+    return App { ...s, by_model: true, heard: [] };
   }
   let at = s;
   if (at.system.is_none()) {
@@ -242,7 +368,7 @@ function start_recognizer(s: App): App {
 
 // A change of the recognizer of the device. After the words of one
 // phrase, the recognizer starts again for the next phrase.
-function on_speech(s: App, change: speech.Change): App {
+function on_speech(own s: App, change: speech.Change): App {
   let Some(r) = system_now(s) else {
     return s;
   };
@@ -269,7 +395,7 @@ function on_speech(s: App, change: speech.Change): App {
   }
 }
 
-function close_mic(s: App): App {
+function close_mic(own s: App): App {
   if (!s.capturing) {
     return s;
   }
@@ -283,7 +409,7 @@ function close_mic(s: App): App {
 // the microphone itself, so the app does not open it then.
 function sync_mic(own s: App): App {
   if (!s.model.dictating()) {
-    s = App { ...s, by_system: false };
+    s = App { ...s, by_system: false, by_model: false, heard: [] };
   }
   let wanted = s.model.listening() && !s.by_system;
   if (wanted == s.capturing) {
@@ -301,24 +427,30 @@ function sync_mic(own s: App): App {
 }
 
 // The samples of the microphone since the last step go to the detector of
-// the end of speech. No sample stays in memory after that.
-function listen(s: App): App {
+// the end of speech. They stay in memory only while the model in Fern
+// does the dictation, until the end of the speech.
+function listen(own s: App): App {
   if (!s.capturing) {
     return s;
   }
   if (s.mic.disconnected()) {
     return send(s, board.Heard(recognizer.Failed(board.MICROPHONE_LOST)));
   }
-  let (ear, events) = s.ear.feed(s.mic.read(s.mic.rate / 5, 0));
-  let at = send(App { ...s, ear: ear }, board.Level(ear.level));
+  let samples = s.mic.read(s.mic.rate / 5, 0);
+  let (ear, events) = s.ear.feed(samples);
+  let heard = if (s.by_model) { s.heard.concat(samples) } else { s.heard };
+  let at = send(App { ...s, ear: ear, heard: heard }, board.Level(ear.level));
   for e in events {
     at = send(at, board.Speech(e));
+  }
+  if (at.by_model && at.heard.len() >= engine.MOST_SECONDS * at.mic.rate) {
+    return send(at, board.Speech(endpoint.Ended));
   }
   return at;
 }
 
 // Gives `msg` to the keyboard, and does its effects.
-function send(s: App, msg: board.Msg): App {
+function send(own s: App, msg: board.Msg): App {
   let (model, effects) = board.update(s.model, msg);
   let at = App { ...s, model: model };
   for e in effects {
@@ -327,7 +459,7 @@ function send(s: App, msg: board.Msg): App {
   return sync_mic(at);
 }
 
-function touched(s: App, pointers: android.TouchPointer[]): App {
+function touched(own s: App, pointers: android.TouchPointer[]): App {
   if (s.keys == 0 as usize || pointers.len() == 0 || pointers[0].samples.len() == 0) {
     return s;
   }
@@ -339,7 +471,7 @@ function touched(s: App, pointers: android.TouchPointer[]): App {
   return draw_keys(send(s, board.Pressed(key)));
 }
 
-function on_ime(s: App, ev: ime.Event): App {
+function on_ime(own s: App, ev: ime.Event): App {
   match (ev) {
     ime.Started(_) => {
       return draw_keys(send(s, board.Shown));
@@ -388,10 +520,10 @@ function step(own s: App, e: android.Event): App {
   match (e) {
     android.Tick => {
       let (stub, hs) = s.stub.step(now_ms());
-      return draw_keys(hear(listen(App { ...s, stub: stub }), hs));
+      return draw_keys(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs))));
     },
     android.WindowCreated(w) => {
-      return draw_page(App { ...s, page: w.ptr });
+      return draw_page(find_model(App { ...s, page: w.ptr }));
     },
     android.WindowResized(w) => {
       return draw_page(App { ...s, page: w.ptr });
@@ -403,7 +535,7 @@ function step(own s: App, e: android.Event): App {
       return App { ...s, page: 0 as usize };
     },
     android.Resume => {
-      return draw_page(s);
+      return draw_page(find_model(s));
     },
     android.Touch(action, _, _) => {
       if (action == 1 && !android.has_permission(s.ctx, MIC)) {

@@ -1,0 +1,101 @@
+// The Moonshine model as a recognizer: the files of the model in a
+// directory, and the text of a recording.
+
+import "std/crypto";
+import "std/hex";
+import "./model";
+import "./vocabulary";
+import "./weights";
+
+pub const WEIGHTS: string = "model.safetensors";
+
+pub const TOKENIZER: string = "tokenizer.json";
+
+// The sample rate that the model reads.
+pub const RATE: i32 = 16000;
+
+// The longest recording that the model reads, in seconds.
+pub const MOST_SECONDS: i32 = 60;
+
+// The SHA-256 of each file of the model, in hexadecimal.
+pub struct Sums { weights: string, tokenizer: string }
+
+// The files of UsefulSensors/moonshine-streaming-tiny at the commit
+// f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a.
+pub function tiny_sums(): Sums {
+  return Sums { weights: "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040", tokenizer: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
+}
+
+// Whether the directory `dir` has the two files of the model.
+pub function installed(dir: string): boolean {
+  return dir != "" && stat(dir + "/" + WEIGHTS).is_ok() && stat(dir + "/" + TOKENIZER).is_ok();
+}
+
+function copied(from: string, to: string, name: string, want: string): Result[void, string] {
+  let Ok(bytes) = read_file_bytes(from + "/" + name) else {
+    return Err("NO FILE " + name);
+  };
+  if (hex.encode(crypto.sha256(bytes)) != want) {
+    return Err("WRONG FILE " + name);
+  }
+  if (write_file_bytes(to + "/" + name + ".part", bytes).is_err() || rename(to + "/" + name + ".part", to + "/" + name).is_err()) {
+    return Err("CANNOT WRITE " + name);
+  }
+  return Ok(());
+}
+
+// Copies the two files of the model from the directory `from` to the
+// directory `to`. A file whose checksum is not in `want` is not copied.
+// The weights go last, so `installed` is true only after the two copies.
+pub function install(from: string, to: string, want: Sums): Result[void, string] {
+  if (create_dir_all(to).is_err()) {
+    return Err("CANNOT MAKE THE DIRECTORY");
+  }
+  copied(from, to, TOKENIZER, want.tokenizer)?;
+  return copied(from, to, WEIGHTS, want.weights);
+}
+
+// The 16-bit samples `samples` at `rate` samples for each second, as the
+// values from -1 to 1 at the rate of the model. A value between two
+// samples is on the line between them.
+pub function sound(samples: [i32], rate: i32): f32[] {
+  let out: f32[] = [];
+  if (rate <= 0 || samples.len() == 0) {
+    return out;
+  }
+  let count = (samples.len() as i64 * (RATE as i64) / (rate as i64)) as i32;
+  for i in 0..count {
+    let place = i as i64 * (rate as i64);
+    let at = (place / (RATE as i64)) as i32;
+    let part = (place % (RATE as i64)) as f32 / (RATE as f32);
+    let a = samples[at] as f32;
+    let b = if (at + 1 < samples.len()) { samples[at + 1] as f32 } else { a };
+    out = out.append((a + (b - a) * part) / 32768.0f32);
+  }
+  return out;
+}
+
+// The text of the recording `heard`, with the model of the directory
+// `dir`. The model reads full frames, and at most MOST_SECONDS.
+pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
+  let Ok(file) = read_file_bytes(dir + "/" + WEIGHTS) else {
+    return Err("NO MODEL");
+  };
+  let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
+    return Err("NO MODEL");
+  };
+  let m = model.Model { config: c, weights: weights.parse(file)? };
+  let words = vocabulary.parse(tokenizer)?;
+  let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
+  if (frames == 0) {
+    return Ok("");
+  }
+  let whole: f32[] = [];
+  for i in 0..frames * c.frame {
+    whole = whole.append(heard[i]);
+  }
+  let (rows, count) = m.encode(whole)?;
+  // A person says fewer than 8 tokens in each second.
+  let most = 16 + 8 * frames * c.frame / RATE;
+  return Ok(words.text(m.tokens(rows, count, most)?));
+}
