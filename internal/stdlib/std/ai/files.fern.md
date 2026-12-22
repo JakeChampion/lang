@@ -1,0 +1,207 @@
+# The files of a model
+
+This module loads the tensors of a safetensors file at a path.
+
+## Model
+
+`load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together.
+
+The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
+
+## Contracts
+
+`load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
+
+A file that becomes shorter during the read gives `Truncated` with the name of the tensor. `load` does not read bytes that a file gets after its last tensor.
+
+## Executable example
+
+```fern test name=std-ai-files-example
+import "std/ai/files";
+
+function main(): i32 {
+  match (files.load("no/such/model.safetensors")) {
+    Ok(_) => { return 1; },
+    Err(e) => {
+      if (e.message() != "files: the program cannot open no/such/model.safetensors") { return 2; }
+    }
+  }
+  return 0;
+}
+```
+
+## Module assembly
+
+The root chunk preserves the declaration order. The chunks below contain the complete implementation.
+
+```fern
+<<*>>=
+<<module introduction>>
+
+<<dependencies>>
+
+<<errors>>
+
+<<parts>>
+
+<<load>>
+```
+
+### `module introduction`
+
+```fern
+<<module introduction>>=
+// This module loads the tensors of a safetensors file at a path.
+```
+
+### `dependencies`
+
+```fern
+<<dependencies>>=
+import "core/cmp";
+import "core/error";
+import "std/ai/safetensors";
+import "std/ai/tensor";
+```
+
+### `errors`
+
+```fern
+<<errors>>=
+pub enum Error {
+  // The program cannot open the file at the path of the string.
+  CannotOpen(string),
+  // The file is not a correct safetensors file.
+  Format(safetensors.Error),
+}
+
+pub function (e: Error) message(): string {
+  match (e) {
+    CannotOpen(path) => {
+      return "files: the program cannot open " + path;
+    },
+    Format(inner) => {
+      return "files: " + inner.message();
+    }
+  }
+}
+
+pub function (e: Error) to_string(): string {
+  return e.message();
+}
+
+impl error.Error for Error {}
+
+impl cmp.Display for Error {}
+```
+
+### `parts`
+
+A read of a file can return fewer bytes than it asks for. `exactly` reads again until it has the count or the file ends.
+
+```fern
+<<parts>>=
+const PART: i32 = 1048576;
+
+// The next `count` bytes of `r`. None when the file ends before them.
+function exactly(r: Reader, count: i32): Option[u8[]] {
+  let out: u8[] = [];
+  while (out.len() < count) {
+    let Ok(more) = r.read_chunk_bytes(count - out.len()) else {
+      return None;
+    };
+    if (more.len() == 0) {
+      return None;
+    }
+    out = if (out.len() == 0) { more } else { out.concat(more) };
+  }
+  return Some(out);
+}
+
+// The next `count` bytes of `r`, which are data of the tensor `name`.
+function part(r: Reader, count: i32, name: string): Result[u8[], Error] {
+  let Some(bytes) = exactly(r, count) else {
+    return Err(Format(safetensors.Truncated(name)));
+  };
+  return Ok(bytes);
+}
+
+// Reads and drops `count` bytes.
+function skip(r: Reader, count: i32, name: string): Result[void, Error] {
+  let left = count;
+  while (left > 0) {
+    let want = left.min(PART);
+    part(r, want, name)?;
+    left -= want;
+  }
+  return Ok(());
+}
+```
+
+### `load`
+
+```fern
+<<load>>=
+function format[T](r: Result[T, safetensors.Error]): Result[T, Error] {
+  match (r) {
+    Ok(value) => {
+      return Ok(value);
+    },
+    Err(e) => {
+      return Err(Format(e));
+    }
+  }
+}
+
+// The header of the file that `r` reads from its start, and the index in
+// the file of the first byte after the header.
+function header_from(r: Reader): Result[(safetensors.Header, i32), Error] {
+  let Some(first) = exactly(r, 8) else {
+    return Err(Format(safetensors.TooShort));
+  };
+  let size = format(safetensors.header_length(first))?;
+  let Some(head) = exactly(r, size) else {
+    return Err(Format(safetensors.HeaderLength));
+  };
+  return Ok((format(safetensors.header(head))?, 8 + size));
+}
+
+// The values of the tensor `e`, which starts where `r` is.
+function values_from(r: Reader, e: safetensors.Entry): Result[f32[], Error] {
+  let out = __alloc_f32(e.count);
+  let done = 0;
+  while (done < e.count) {
+    let count = (e.count - done).min(PART / e.dtype.width());
+    let bytes = part(r, count * e.dtype.width(), e.name)?;
+    out = safetensors.fill(out, done, bytes, 0, count, e.dtype);
+    done += count;
+  }
+  return Ok(out);
+}
+
+function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
+  let (h, data) = header_from(r)?;
+  // The index in the file of the next byte that `r` gives. The entries are
+  // in the order of their data.
+  let at = data;
+  let all: tensor.Tensor[] = [];
+  for e in h.entries {
+    if (e.size() > 0) {
+      skip(r, e.start - at, e.name)?;
+      at = e.start + e.size();
+    }
+    all = all.append(tensor.Tensor { shape: e.shape, data: values_from(r, e)? });
+  }
+  return Ok(safetensors.Tensors { places: h.places, tensors: all });
+}
+
+// The tensors of the safetensors file at `path`.
+pub function load(path: string): Result[safetensors.Tensors, Error] {
+  let Ok(r) = open_reader(path) else {
+    return Err(CannotOpen(path));
+  };
+  let out = tensors_from(r);
+  r.close();
+  return out;
+}
+```

@@ -4,7 +4,7 @@
 the model writes it. The model runs in the process of the tool. The tool
 does not use the network.
 
-The code of the model is in the standard library: `std/ai/safetensors`,
+The code of the model is in the standard library: `std/ai/files`, `std/ai/safetensors`,
 `std/ai/tensor`, `std/ai/tokenizer`, `std/ai/decoder`, `std/ai/chat` and
 `std/ai/generate`. `docs/AI-RUNTIME.md` has the design.
 

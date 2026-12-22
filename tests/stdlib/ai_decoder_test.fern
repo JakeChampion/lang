@@ -3,6 +3,7 @@
 // the error of each configuration and each file that the module does not
 // run.
 import "std/ai/decoder";
+import "std/ai/files";
 import "std/ai/safetensors";
 import "std/bench";
 import "std/f32";
@@ -206,12 +207,18 @@ function load_fault(config: string, bytes: u8[]): string {
   let Ok(_) = write_file_bytes(made.path, bytes) else {
     return "the test cannot write the file";
   };
-  let got = match (decoder.load(c, made.path)) {
+  let found = files.load(made.path);
+  let _ = remove_file(made.path);
+  let all = match (found) {
+    Ok(all) => all,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  return match (decoder.model(c, all)) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
-  let _ = remove_file(made.path);
-  return got;
 }
 
 function test_bad_weights(): test.TestOutcome {
@@ -227,22 +234,14 @@ function test_bad_weights(): test.TestOutcome {
     load_fault(text, [1u8, 2u8]),
     load_fault(text, bytes),
   ];
-  let Ok(c) = decoder.config(text) else {
-    return test.fail("the configuration does not parse");
-  };
-  let missing = match (decoder.load(c, "no/such/file.safetensors")) {
-    Ok(_) => "ok",
-    Err(e) => e.message(),
-  };
-  got = got.append(missing);
+
   let want = [
     "decoder: the weights have no tensor model.layers.2.input_layernorm.weight",
     "decoder: the tensor model.layers.0.mlp.gate_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.layers.0.self_attn.k_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.embed_tokens.weight does not have the shape of the configuration",
-    "decoder: safetensors: the file has fewer than 8 bytes",
+    "files: safetensors: the file has fewer than 8 bytes",
     "ok",
-    "decoder: safetensors: the program cannot open no/such/file.safetensors",
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }

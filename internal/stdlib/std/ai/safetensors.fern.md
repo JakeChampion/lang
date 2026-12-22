@@ -4,7 +4,7 @@ This module reads the tensors of a safetensors file.
 
 ## Model
 
-A safetensors file has three parts: the length of its header in 8 bytes, the header as JSON text, and the data of the tensors. `parse` reads the first two parts and checks each tensor entry against the length of the file. It reads no tensor data. `read` gives the values of one tensor as 32-bit floats. `tensors` and `load` give all the tensors.
+A safetensors file has three parts: the length of its header in 8 bytes, the header as JSON text, and the data of the tensors. `parse` reads the first two parts and checks each tensor entry against the length of the file. It reads no tensor data. `read` gives the values of one tensor as 32-bit floats. `tensors` gives all the tensors.
 
 The module reads tensors of F32 and of BF16. A BF16 value is the high 16 bits of an F32 value.
 
@@ -14,7 +14,7 @@ The module reads tensors of F32 and of BF16. A BF16 value is the high 16 bits of
 
 `read` needs the bytes of the file that `parse` read. It returns `Truncated` when the view is shorter than the range of the entry.
 
-`tensors` gives all the tensors of a file that is in memory. `load` gives all the tensors of a file at a path. `load` reads the file in order, one part at a time. Thus the process does not hold the bytes of the file and the values together. For a file that becomes shorter during the read, `load` returns `Truncated`. It does not read bytes that a file gets after its last tensor.
+`tensors` gives all the tensors of a file that is in memory. The module does not open files: `std/ai/files` loads a file at a path. `header_length`, `header` and `fill` are the parts of a read that gets the file one part at a time.
 
 An offset is an `i32`. A tensor that starts or ends after 2 GiB gives `Outside`.
 
@@ -80,7 +80,6 @@ import "core/map";
 import "std/ai/tensor";
 import "std/binary";
 import "std/i32";
-import "std/io";
 import "std/json";
 import "std/utf8";
 ```
@@ -155,8 +154,6 @@ pub enum Error {
   BadShape(string),
   // The bytes are shorter than the byte range of the tensor.
   Truncated(string),
-  // The program cannot open the file at the path of the string.
-  CannotOpen(string),
 }
 
 // One arm for each case.
@@ -192,9 +189,6 @@ pub function (e: Error) message(): string {
     },
     Truncated(name) => {
       return "safetensors: the bytes do not have the data of the tensor " + name;
-    },
-    CannotOpen(path) => {
-      return "safetensors: the program cannot open " + path;
     }
   }
 }
@@ -389,6 +383,27 @@ function header_of(fields: json.JsonObject, data: i32, end: i32): Result[Header,
   return Ok(Header { entries: entries, places: places });
 }
 
+// The specification of the format has this limit for the header.
+const HEADER_LIMIT: u64 = 100000000u64;
+
+// The number of bytes of the header, from the first 8 bytes of a file.
+pub function header_length(first: [u8]): Result[i32, Error] {
+  let Ok(size) = binary.read_u64_le(first, 0) else {
+    return Err(TooShort);
+  };
+  if (size > HEADER_LIMIT) {
+    return Err(HeaderLength);
+  }
+  return Ok(size as i32);
+}
+
+// The header with the bytes `head`, which come after the first 8 bytes of
+// a file. The function does not know the length of the file, so it does
+// not check that the data of each tensor is inside the file.
+pub function header(head: [u8]): Result[Header, Error] {
+  return header_of(fields_of(head)?, 8 + head.len(), 2147483647);
+}
+
 // The header of the file `bytes`. It reads no data of a tensor.
 pub function parse(bytes: [u8]): Result[Header, Error] {
   let Ok(size) = binary.read_u64_le(bytes, 0) else {
@@ -411,8 +426,9 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 ```fern
 <<read>>=
 // `out` with `count` values from the index `to`: the values of the dtype
-// `dtype` that start at the index `at` of `bytes`.
-function filled(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
+// `dtype` that start at the index `at` of `bytes`. A caller that reads a
+// file in parts uses it for each part.
+pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
   match (dtype) {
     F32 => {
       for i in 0..count {
@@ -435,13 +451,11 @@ pub function read(bytes: [u8], e: Entry): Result[f32[], Error] {
   if (e.start < 0 || e.count < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
     return Err(Truncated(e.name));
   }
-  return Ok(filled(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype));
+  return Ok(fill(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype));
 }
 ```
 
 ### `tensors`
-
-`load` reads the file in order, one part of 1 MiB at a time. The process does not hold the bytes of the file and the values of the tensors together.
 
 ```fern
 <<tensors>>=
@@ -469,95 +483,5 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
     all = all.append(tensor.Tensor { shape: e.shape, data: read(bytes, e)? });
   }
   return Ok(Tensors { places: h.places, tensors: all });
-}
-
-// The specification of the format has this limit for the header.
-const HEADER_LIMIT: u64 = 100000000u64;
-
-const PART: i32 = 1048576;
-
-function part(r: Reader, count: i32, name: string): Result[u8[], Error] {
-  match (io.read_up_to(r, count)) {
-    Ok(bytes) => {
-      if (bytes.len() < count) {
-        return Err(Truncated(name));
-      }
-      return Ok(bytes);
-    },
-    Err(_) => {
-      return Err(Truncated(name));
-    }
-  }
-}
-
-// The header of the file that `r` reads from its start, and the index of
-// the first byte after the header.
-function header_from(r: Reader): Result[(Header, i32), Error] {
-  let Ok(first) = io.read_up_to(r, 8) else {
-    return Err(TooShort);
-  };
-  let Ok(size) = binary.read_u64_le(first, 0) else {
-    return Err(TooShort);
-  };
-  if (size > HEADER_LIMIT) {
-    return Err(HeaderLength);
-  }
-  let Ok(head) = io.read_up_to(r, size as i32) else {
-    return Err(HeaderLength);
-  };
-  if (head.len() < size as i32) {
-    return Err(HeaderLength);
-  }
-  let data = 8 + size as i32;
-  return Ok((header_of(fields_of(head)?, data, 2147483647)?, data));
-}
-
-// Reads and drops `count` bytes.
-function skip(r: Reader, count: i32, name: string): Result[void, Error] {
-  let left = count;
-  while (left > 0) {
-    let want = left.min(PART);
-    part(r, want, name)?;
-    left -= want;
-  }
-  return Ok(());
-}
-
-// The values of the tensor `e`, which starts where `r` is.
-function values_from(r: Reader, e: Entry): Result[f32[], Error] {
-  let out = __alloc_f32(e.count);
-  let done = 0;
-  while (done < e.count) {
-    let count = (e.count - done).min(PART / e.dtype.width());
-    let bytes = part(r, count * e.dtype.width(), e.name)?;
-    out = filled(out, done, bytes, 0, count, e.dtype);
-    done += count;
-  }
-  return Ok(out);
-}
-
-function tensors_from(r: Reader): Result[Tensors, Error] {
-  let (h, data) = header_from(r)?;
-  let at = data;
-  let all: tensor.Tensor[] = [];
-  for e in h.entries {
-    if (e.size() > 0) {
-      skip(r, e.start - at, e.name)?;
-      at = e.start + e.size();
-    }
-    all = all.append(tensor.Tensor { shape: e.shape, data: values_from(r, e)? });
-  }
-  return Ok(Tensors { places: h.places, tensors: all });
-}
-
-// The tensors of the file at `path`. A file that becomes shorter during
-// the read gives `Truncated`.
-pub function load(path: string): Result[Tensors, Error] {
-  let Ok(r) = open_reader(path) else {
-    return Err(CannotOpen(path));
-  };
-  let out = tensors_from(r);
-  r.close();
-  return out;
 }
 ```

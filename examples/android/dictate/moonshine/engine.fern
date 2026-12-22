@@ -1,7 +1,7 @@
 // The Moonshine model as a recognizer: the files of the model in a
 // directory, and the text of a recording.
 
-import "std/ai/safetensors";
+import "std/ai/files";
 import "std/crypto";
 import "std/hex";
 import "./model";
@@ -78,9 +78,9 @@ pub function sound(samples: [i32], rate: i32): f32[] {
 // The text of the recording `heard`, with the model of the directory
 // `dir`. The model reads full frames, and at most MOST_SECONDS.
 pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
-  let all = match (safetensors.load(dir + "/" + WEIGHTS)) {
+  let all = match (files.load(dir + "/" + WEIGHTS)) {
     Ok(all) => all,
-    Err(safetensors.CannotOpen(_)) => {
+    Err(files.CannotOpen(_)) => {
       return Err("NO MODEL");
     },
     Err(e) => {

@@ -45,13 +45,17 @@ the first change. Each module is a literate document, as
 
 | Module | Contents | Issue |
 | --- | --- | --- |
-| `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and the load of all the tensors of a file. | #21024, #21025 |
+| `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The manifest of a model, and the install of its files with checksums. | #21027 |
+| `std/ai/files` | The load of the tensors of a file at a path. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
 | `std/ai/generate` | Greedy generation, the samplers and the model worker. | #21033, #21034, #21035 |
+
+Only `std/ai/files` opens files. The other modules reach no part of the host, so a
+program with no file system can use them. A test of the platform package
+checks this (`TestStdPartitionIsDerivedNotAsserted`).
 
 `examples/ai/ask.fern` is a tool that uses these modules: it gives a
 question to a model on the computer and prints the answer (#21036).
@@ -258,7 +262,7 @@ No tensor is a bias.
 
 ### The load
 
-`safetensors.load` reads the file in order, one part of 1 MiB at a time, and
+`files.load` reads the file in order, one part of 1 MiB at a time, and
 converts each part to F32. The process does not hold the bytes of the file
 and the values together. It makes the array of each tensor one time, with
 its full length (`__alloc_f32`, #21045).
@@ -267,7 +271,7 @@ The table has the peak resident memory and the time of a load, as the
 median of three runs. The machine is an x86-64 container with 4 cores, and
 the base is main at `53a81426`.
 
-| Load | File | Values as F32 | Read all the file, then convert | `safetensors.load` |
+| Load | File | Values as F32 | Read all the file, then convert | `files.load` |
 | --- | --- | --- | --- | --- |
 | Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 186 MiB, 109 ms |
 | SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,484 MiB, 698 ms |

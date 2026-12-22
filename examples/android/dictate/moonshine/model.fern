@@ -4,6 +4,7 @@
 
 import "std/f32";
 import "std/f64";
+import "std/ai/files";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 
@@ -35,7 +36,7 @@ pub function from_bytes(c: Config, bytes: [u8]): Result[Model, string] {
 // The model of the configuration `c` with the tensors of the safetensors
 // file at `path`.
 pub function load(c: Config, path: string): Result[Model, string] {
-  match (safetensors.load(path)) {
+  match (files.load(path)) {
     Ok(all) => {
       return Ok(Model { config: c, weights: all });
     },

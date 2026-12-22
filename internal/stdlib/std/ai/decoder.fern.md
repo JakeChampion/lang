@@ -4,7 +4,7 @@ This module runs a language model of the Llama family: a stack of decoder blocks
 
 ## Model
 
-A `Config` has the sizes of the model, from its `config.json` file. `load` reads the tensors of a safetensors file and checks each shape against the configuration. `model` does the same for tensors that the program has. `forward` takes a list of tokens and gives the scores at each position.
+A `Config` has the sizes of the model, from its `config.json` file. `model` takes the tensors of a safetensors file and checks each shape against the configuration. `forward` takes a list of tokens and gives the scores at each position.
 
 Each block has an RMS norm and attention to the positions at and before its own. Then it has a second RMS norm and an MLP with a SiLU gate. The attention turns the queries and the keys by their positions (rotary positions). It can have fewer heads for the keys and the values than for the queries. The output matrix is the embedding matrix.
 
@@ -12,7 +12,7 @@ Each block has an RMS norm and attention to the positions at and before its own.
 
 `config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
 
-`load` and `model` return an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
+`model` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
 `forward` computes each position again for each call. It is the reference for the cache. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
 
@@ -113,8 +113,6 @@ pub enum Error {
   NoTokens,
   // A cache cannot have the number of tokens.
   BadLimit(i32),
-  // The file of the weights is not correct.
-  Weights(safetensors.Error),
   // A kernel refused a shape.
   Kernel(tensor.Error),
 }
@@ -149,9 +147,6 @@ pub function (e: Error) message(): string {
     },
     BadLimit(limit) => {
       return "decoder: a cache cannot have " + limit.to_string() + " tokens";
-    },
-    Weights(inner) => {
-      return "decoder: " + inner.message();
     },
     Kernel(inner) => {
       return "decoder: " + inner.message();
@@ -377,19 +372,6 @@ pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
     layers = layers.append(layer(c, all, n)?);
   }
   return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, "model.norm.weight", c.hidden)? });
-}
-
-// The model of the configuration `c` with the weights of the safetensors
-// file at `path`.
-pub function load(c: Config, path: string): Result[Model, Error] {
-  match (safetensors.load(path)) {
-    Ok(all) => {
-      return model(c, all);
-    },
-    Err(e) => {
-      return Err(Weights(e));
-    }
-  }
 }
 ```
 

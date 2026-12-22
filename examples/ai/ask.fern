@@ -10,6 +10,7 @@
 import "core/error";
 import "std/ai/chat";
 import "std/ai/decoder";
+import "std/ai/files";
 import "std/ai/generate";
 import "std/ai/tokenizer";
 import "std/cli";
@@ -133,7 +134,7 @@ function loaded(dir: string): Result[Loaded, string] {
   let config = told(decoder.config(text_of(dir + "/config.json")?))?;
   let words = told(tokenizer.parse(text_of(dir + "/tokenizer.json")?))?;
   let stops = told(chat.stops(text_of(dir + "/generation_config.json")?))?;
-  let model = told(decoder.load(config, dir + "/model.safetensors"))?;
+  let model = told(decoder.model(config, told(files.load(dir + "/model.safetensors"))?))?;
   return Ok(Loaded { model: model, words: words, stops: stops });
 }
 
