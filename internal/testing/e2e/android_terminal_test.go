@@ -52,6 +52,12 @@ func TestAndroidTerminalSession(t *testing.T) {
 	runAppSuite(t, terminalApp, "session_test.fern")
 }
 
+// The view gives the lists that a painter draws: the colours, the runs of
+// a row, the rows that changed, and the lines of the scrollback.
+func TestAndroidTerminalView(t *testing.T) {
+	runAppSuite(t, terminalApp, "view_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {

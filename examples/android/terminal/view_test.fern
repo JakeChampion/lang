@@ -1,0 +1,222 @@
+// Checks the lists of the view on the host: the colours of a cell, the
+// runs of a row, the rows that an update reads, and the lines of the
+// scrollback in the view.
+import "std/i32";
+import "std/string";
+import "std/test";
+import "./cell";
+import "./term";
+import "./view";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// A terminal with a scrollback of 100 lines, after the program wrote
+// `text`.
+function made(rows: i32, cols: i32, text: string): term.Term {
+  return term.new(rows, cols, 100).feed(text.as_bytes());
+}
+
+function seen(t: term.Term, back: i32): view.View {
+  return view.new().update(t.screen, view.theme(), back);
+}
+
+function hex(n: i32): string {
+  return n.to_string_radix(16);
+}
+
+// The numbers of a list, with the colours in hexadecimal. `width` is the
+// number of numbers of an entry, and the colour is the third.
+function listed(list: [i32], width: i32): string {
+  let out = "";
+  for i in 0..list.len() {
+    let sep = if (i == 0) { "" } else if (i % width == 0) { " | " } else { " " };
+    out += sep + (if (i % width == 2) { hex(list[i]) } else { list[i].to_string() });
+  }
+  return out;
+}
+
+// The characters of a row: the column and the text of each.
+function glyphs_of(t: term.Term, row: view.Row): string {
+  let out = "";
+  for i in 0..row.glyphs.len() / 4 {
+    out += row.glyphs[i * 4].to_string() + t.screen.glyph(row.glyphs[i * 4 + 1]) + " ";
+  }
+  return out;
+}
+
+function test_the_palette(): test.TestOutcome {
+  let th = view.theme();
+  let got = [1, 9, 16, 17, 18, 21, 52, 196, 231, 232, 255].map((n: i32): string => hex(th.indexed(n)));
+  return test.assert_eq(got.join(" "), "cd0000 ff0000 0 5f 87 ff 5f0000 ff0000 ffffff 80808 eeeeee");
+}
+
+function test_the_colours_of_a_cell(): test.TestOutcome {
+  let th = view.theme();
+  let (fg, bg) = th.colors(cell.DEFAULT, cell.DEFAULT);
+  let (ifg, ibg) = th.colors(cell.INVERSE, cell.DEFAULT);
+  let (pfg, pbg) = th.colors(cell.palette(2), cell.rgb(1, 2, 3));
+  let (qfg, qbg) = th.colors(cell.palette(2) | cell.INVERSE, cell.rgb(1, 2, 3));
+  let (ffg, fbg) = th.colors(cell.rgb(200, 100, 0) | cell.FAINT, cell.rgb(0, 0, 100));
+  // A faint inverse cell: the colour of the character is between the two.
+  let (gfg, gbg) = th.colors(cell.rgb(200, 100, 0) | cell.FAINT | cell.INVERSE, cell.rgb(0, 0, 100));
+  return all_of([
+    test.assert_eq(hex(fg) + " " + hex(bg), "d0d0d0 101010"),
+    test.assert_eq(hex(ifg) + " " + hex(ibg), "101010 d0d0d0"),
+    test.assert_eq(hex(pfg) + " " + hex(pbg), "cd00 10203"),
+    test.assert_eq(hex(qfg) + " " + hex(qbg), "10203 cd00"),
+    test.assert_eq(hex(ffg) + " " + hex(fbg), "643232 64"),
+    test.assert_eq(hex(gfg) + " " + hex(gbg), "643232 c86400"),
+  ]);
+}
+
+function test_plain_text(): test.TestOutcome {
+  let t = made(3, 10, "ab c\r\n  d");
+  let v = seen(t, 0);
+  return all_of([
+    test.assert_eq(v.rows.len(), 3),
+    test.assert_eq(v.drawn, 3),
+    test.assert_eq(listed(v.rows[0].glyphs, 4), "0 97 d0d0d0 0 | 1 98 d0d0d0 0 | 3 99 d0d0d0 0"),
+    test.assert_eq(glyphs_of(t, v.rows[1]), "2d "),
+    test.assert_eq(v.rows[0].fills.len() + v.rows[0].under.len() + v.rows[0].strike.len(), 0),
+    test.assert_eq(v.rows[2].glyphs.len(), 0),
+  ]);
+}
+
+// A run of one background colour is one entry. A space has a background
+// and no character. The default background has no run.
+function test_the_runs_of_a_background(): test.TestOutcome {
+  let t = made(2, 12, "a\x1b[41mb c\x1b[44md\x1b[49me\x1b[41mf\x1b[7m \x1b[m g");
+  let row = seen(t, 0).rows[0];
+  return all_of([
+    test.assert_eq(listed(row.fills, 3), "1 3 cd0000 | 4 1 ee | 6 1 cd0000 | 7 1 d0d0d0"),
+    test.assert_eq(glyphs_of(t, row), "0a 1b 3c 4d 5e 6f 9g "),
+  ]);
+}
+
+function test_the_styles_and_the_lines(): test.TestOutcome {
+  let t = made(2, 12, "\x1b[1ma\x1b[3mb\x1b[22mc\x1b[m \x1b[4;31mde\x1b[32mf\x1b[24;9mg\x1b[4mh\x1b[m");
+  let row = seen(t, 0).rows[0];
+  let styles = "";
+  for i in 0..row.glyphs.len() / 4 {
+    styles += row.glyphs[i * 4 + 3].to_string();
+  }
+  return all_of([
+    test.assert_eq(styles, "13200000"),
+    test.assert_eq(listed(row.under, 3), "4 2 cd0000 | 6 1 cd00 | 8 1 cd00"),
+    test.assert_eq(listed(row.strike, 3), "7 2 cd00"),
+  ]);
+}
+
+// A wide character is one entry with WIDE, and its background has two
+// columns. A character with a mark is one entry with CLUSTER.
+function test_wide_characters_and_clusters(): test.TestOutcome {
+  let t = made(2, 12, "\x1b[42m中\x1b[mx é");
+  let row = seen(t, 0).rows[0];
+  return all_of([
+    test.assert_eq(listed(row.fills, 3), "0 2 cd00"),
+    test.assert_eq(glyphs_of(t, row), "0中 2x 4é "),
+    test.assert_true((row.glyphs[1] & cell.WIDE) != 0),
+    test.assert_true((row.glyphs[9] & cell.CLUSTER) != 0),
+  ]);
+}
+
+// After the screen is shown, an update reads only the rows that the
+// program wrote to.
+function test_an_update_reads_the_changed_rows(): test.TestOutcome {
+  let th = view.theme();
+  let t = made(4, 10, "one\r\ntwo\r\nthree");
+  let v = view.new().update(t.screen, th, 0);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  let still = view.new().update(t.screen, th, 0);
+  v = v.update(t.screen, th, 0);
+  let none = v.drawn;
+  t = t.feed("\x1b[2;1HTWO".as_bytes());
+  v = v.update(t.screen, th, 0);
+  let one = v.drawn;
+  t = term.Term { ...t, screen: t.screen.shown() };
+  // A new size reads each row.
+  t = t.resize(3, 8);
+  v = v.update(t.screen, th, 0);
+  return all_of([
+    test.assert_eq(still.drawn, 4),
+    test.assert_eq(none, 0),
+    test.assert_eq(one, 1),
+    test.assert_eq(v.drawn, 3),
+    test.assert_eq(v.cols, 8),
+    test.assert_eq(glyphs_of(t, v.rows[1]), "0T 1W 2O "),
+    test.assert_eq(glyphs_of(t, v.rows[0]), "0o 1n 2e "),
+  ]);
+}
+
+// With two lines of the scrollback above the screen, the first two rows of
+// the view are those lines, with their colours.
+function test_the_scrollback_in_the_view(): test.TestOutcome {
+  let th = view.theme();
+  let t = made(3, 10, "\x1b[41ma\x1b[m\r\nb\r\nc\r\nd\r\ne");
+  let v = view.new().update(t.screen, th, 0);
+  let live = glyphs_of(t, v.rows[0]) + glyphs_of(t, v.rows[2]);
+  v = v.update(t.screen, th, 2);
+  let back = glyphs_of(t, v.rows[0]) + glyphs_of(t, v.rows[1]) + glyphs_of(t, v.rows[2]);
+  let fills = listed(v.rows[0].fills, 3);
+  let far = view.new().update(t.screen, th, 99);
+  let home = v.update(t.screen, th, -1);
+  return all_of([
+    test.assert_eq(live, "0c 0e "),
+    test.assert_eq(back, "0a 0b 0c "),
+    test.assert_eq(fills, "0 1 cd0000"),
+    test.assert_eq(far.back, 2),
+    test.assert_eq(home.back, 0),
+    test.assert_eq(home.drawn, 3),
+    test.assert_eq(glyphs_of(t, home.rows[2]), "0e "),
+  ]);
+}
+
+// A line that left a wider screen shows its first cells only.
+function test_a_long_line_of_the_scrollback(): test.TestOutcome {
+  let t = made(2, 10, "abcdefghij\r\nb\r\nc\r\nd").resize(2, 4);
+  let v = seen(t, 2);
+  return all_of([
+    test.assert_eq(t.screen.history.len(0), 10),
+    test.assert_eq(glyphs_of(t, v.rows[0]), "0a 1b 2c 3d "),
+    test.assert_eq(glyphs_of(t, v.rows[1]), "0b "),
+  ]);
+}
+
+function shown(c: view.Cursor): string {
+  return f"{c.shown} {c.x} {c.y} {c.shape}";
+}
+
+function test_the_cursor(): test.TestOutcome {
+  let t = made(3, 10, "a\r\nb\r\nc\r\nd\r\nef\x1b[5 q");
+  let hidden = made(3, 10, "ab\x1b[?25l");
+  return all_of([
+    test.assert_eq(shown(view.cursor(t.screen, 0)), "true 2 2 5"),
+    // The lines of the scrollback move the row of the cursor down.
+    test.assert_eq(shown(view.cursor(made(3, 10, "a\r\nb\r\nc\r\nd\x1b[A").screen, 1)), "true 1 2 0"),
+    test.assert_eq(shown(view.cursor(t.screen, 1)), "false 2 3 5"),
+    test.assert_eq(shown(view.cursor(t.screen, 99)), "false 2 4 5"),
+    test.assert_eq(shown(view.cursor(hidden.screen, 0)), "false 2 0 0"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal view");
+  r = r.it("the palette of 256 colours", test_the_palette);
+  r = r.it("the colours of a cell", test_the_colours_of_a_cell);
+  r = r.it("plain text", test_plain_text);
+  r = r.it("the runs of a background", test_the_runs_of_a_background);
+  r = r.it("the styles and the lines", test_the_styles_and_the_lines);
+  r = r.it("wide characters and clusters", test_wide_characters_and_clusters);
+  r = r.it("an update reads the changed rows", test_an_update_reads_the_changed_rows);
+  r = r.it("the scrollback in the view", test_the_scrollback_in_the_view);
+  r = r.it("a long line of the scrollback", test_a_long_line_of_the_scrollback);
+  r = r.it("the cursor", test_the_cursor);
+  return r.finish();
+}

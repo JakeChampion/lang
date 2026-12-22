@@ -1,0 +1,187 @@
+// The screen as lists that a painter draws: for each row, the runs of
+// background colour, the characters, and the lines under and through them.
+// A view keeps the lists of a row until the row changes.
+//
+// It makes no Android call, so the host tests it.
+import "./cell";
+import "./grid";
+
+// The colours of a terminal. Each is 24 bits of red, green and blue.
+// `ansi` has the 16 colours that a program names by number.
+pub struct Theme { fg: i32, bg: i32, cursor: i32, ansi: i32[] }
+
+// The colours of xterm on a dark background.
+pub function theme(): Theme {
+  return Theme {
+    fg: 0xd0d0d0,
+    bg: 0x101010,
+    cursor: 0xd0d0d0,
+    ansi: [
+      0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
+      0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
+    ],
+  };
+}
+
+// The six levels of red, green and blue of the colour cube.
+const LEVELS: i32[] = [0, 95, 135, 175, 215, 255];
+
+// The colour `n` of the palette of 256 colours: the 16 colours of the
+// theme, a cube of 216 colours, and 24 greys.
+pub function (t: Theme) indexed(n: i32): i32 {
+  if (n < 16) {
+    return t.ansi[n];
+  }
+  if (n < 232) {
+    let c = n - 16;
+    return LEVELS[c / 36] << 16 | LEVELS[c / 6 % 6] << 8 | LEVELS[c % 6];
+  }
+  let grey = 8 + (n - 232) * 10;
+  return grey << 16 | grey << 8 | grey;
+}
+
+function (t: Theme) plain(word: i32, default: i32): i32 {
+  if ((word & cell.RGB) != 0) {
+    return word & 0xffffff;
+  }
+  if ((word & cell.PALETTE) != 0) {
+    return t.indexed(word & 0xff);
+  }
+  return default;
+}
+
+function between(a: i32, b: i32): i32 {
+  let r = ((a >> 16 & 0xff) + (b >> 16 & 0xff)) / 2;
+  let g = ((a >> 8 & 0xff) + (b >> 8 & 0xff)) / 2;
+  return r << 16 | g << 8 | ((a & 0xff) + (b & 0xff)) / 2;
+}
+
+// The foreground and the background colour of a cell with the words 1 and
+// 2. An inverse cell has the two colours the other way round. A faint
+// character has the colour between the two.
+pub function (t: Theme) colors(w1: i32, w2: i32): (i32, i32) {
+  let fg = t.plain(w1, t.fg);
+  let bg = t.plain(w2, t.bg);
+  if ((w1 & cell.INVERSE) != 0) {
+    let was = fg;
+    fg = bg;
+    bg = was;
+  }
+  if ((w1 & cell.FAINT) != 0) {
+    fg = between(fg, bg);
+  }
+  return (fg, bg);
+}
+
+// The style bits of a character.
+pub const BOLD: i32 = 1;
+
+pub const ITALIC: i32 = 2;
+
+// The lists of one row.
+//
+//   fills    3 numbers for each run of cells with a background colour that
+//            is not that of the theme: the first column, the number of
+//            columns, the colour
+//   glyphs   4 numbers for each character: the column, word 0 of its cell,
+//            the colour, the style bits
+//   under    the runs of cells with a line under them, as in `fills`
+//   strike   the runs of cells with a line through them, as in `fills`
+pub struct Row { fills: i32[], glyphs: i32[], under: i32[], strike: i32[] }
+
+// Adds the column `x` to the runs. It makes the last run longer when that
+// run ends at `x` with the same colour.
+function extended(own runs: i32[], x: i32, color: i32): i32[] {
+  let last = runs.len() - 3;
+  if (last >= 0 && runs[last] + runs[last + 1] == x && runs[last + 2] == color) {
+    return runs.with(last + 1, runs[last + 1] + 1);
+  }
+  return runs.append(x).append(1).append(color);
+}
+
+function style_of(w1: i32): i32 {
+  let bold = if ((w1 & cell.BOLD) != 0) { BOLD } else { 0 };
+  return if ((w1 & cell.ITALIC) != 0) { bold | ITALIC } else { bold };
+}
+
+// Adds the cell at the column `x`, with the words `w0`, `w1` and `w2`.
+function (own row: Row) with_cell(t: Theme, x: i32, w0: i32, w1: i32, w2: i32): Row {
+  let (fg, bg) = t.colors(w1, w2);
+  if (bg != t.bg) {
+    row = Row { ...row, fills: extended(row.fills, x, bg) };
+  }
+  if ((w1 & cell.UNDERLINE) != 0) {
+    row = Row { ...row, under: extended(row.under, x, fg) };
+  }
+  if ((w2 & cell.STRIKE) != 0) {
+    row = Row { ...row, strike: extended(row.strike, x, fg) };
+  }
+  // The right half of a wide character has no character.
+  let ch = w0 & (cell.CODE | cell.CLUSTER);
+  if (ch != 0 && ch != 0x20) {
+    row = Row { ...row, glyphs: row.glyphs.append(x).append(w0).append(fg).append(style_of(w1)) };
+  }
+  return row;
+}
+
+// Reads the cells of the row `r` of the view. With `back` lines of the
+// scrollback above the screen, the first `back` rows are those lines.
+function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
+  let row = Row { fills: [], glyphs: [], under: [], strike: [] };
+  if (r >= back) {
+    for x in 0..g.cols {
+      row = row.with_cell(t, x, g.word(r - back, x, 0), g.word(r - back, x, 1), g.word(r - back, x, 2));
+    }
+    return row;
+  }
+  let line = g.history.count - back + r;
+  let n = if (g.history.len(line) < g.cols) { g.history.len(line) } else { g.cols };
+  for x in 0..n {
+    row = row.with_cell(t, x, g.history.word(line, x, 0), g.history.word(line, x, 1), g.history.word(line, x, 2));
+  }
+  return row;
+}
+
+// The lists of each row of the screen. `back` is the number of lines of
+// the scrollback above the screen. `drawn` is the number of rows that the
+// last `update` read.
+pub struct View { rows: Row[], cols: i32, back: i32, drawn: i32 }
+
+pub function new(): View {
+  return View { rows: [], cols: 0, back: 0, drawn: 0 };
+}
+
+// Reads the rows that changed since the last `update`. The caller then
+// tells the screen that it is shown. With lines of the scrollback in view,
+// or after a change of the size or of `back`, it reads each row. `back` is
+// at most the number of lines of the scrollback.
+pub function (own v: View) update(g: grid.Grid, t: Theme, back: i32): View {
+  let above = if (back < 0) { 0 } else if (back > g.history.count) { g.history.count } else { back };
+  if (above != 0 || v.back != 0 || v.rows.len() != g.rows || v.cols != g.cols) {
+    let rows: Row[] = [];
+    for r in 0..g.rows {
+      rows = rows.append(row_of(g, t, r, above));
+    }
+    return View { rows: rows, cols: g.cols, back: above, drawn: g.rows };
+  }
+  let drawn = 0;
+  for r in 0..g.rows {
+    if (g.damaged(r)) {
+      v = View { ...v, rows: v.rows.with(r, row_of(g, t, r, 0)) };
+      drawn += 1;
+    }
+  }
+  return View { ...v, drawn: drawn };
+}
+
+// The cursor in the view. `shape` is the number of DECSCUSR: 0 to 2 are a
+// block, 3 and 4 a line under the cell, 5 and 6 a bar at its left.
+pub struct Cursor { shown: boolean, x: i32, y: i32, shape: i32 }
+
+// The cursor has no place in the view when the program hid it, or when
+// the lines of the scrollback moved its row below the last row.
+pub function cursor(g: grid.Grid, back: i32): Cursor {
+  let above = if (back < 0) { 0 } else if (back > g.history.count) { g.history.count } else { back };
+  let y = g.cy + above;
+  return Cursor { shown: (g.modes & grid.CURSOR_VISIBLE) != 0 && y < g.rows, x: g.cx, y: y, shape: g.cursor_shape };
+}
