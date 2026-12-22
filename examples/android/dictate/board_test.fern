@@ -1,0 +1,124 @@
+import "std/test";
+import "./board";
+import "./endpoint";
+import "./keys";
+import "./recognizer";
+import "./transcript";
+
+function name_of(e: board.Effect): string {
+  return match (e) {
+    board.Type(s) => "type(" + s + ")",
+    board.Erase => "erase",
+    board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
+    board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
+    board.Edit(transcript.Clear) => "clear",
+    board.Edit(transcript.Keep) => "keep",
+    board.Ask => "ask",
+    board.Listen => "listen",
+    board.Stop => "stop",
+    board.Cancel => "cancel",
+  };
+}
+
+// The effects of `msgs` from the state `m`, and the state after them.
+function run(m: board.Model, msgs: board.Msg[]): (board.Model, string) {
+  let names: string[] = [];
+  let at = m;
+  for msg in msgs {
+    let (next, effects) = board.update(at, msg);
+    at = next;
+    for e in effects {
+      names = names.append(name_of(e));
+    }
+  }
+  return (at, names.join(" "));
+}
+
+function listening(before: string): board.Model {
+  let (m, _) = run(board.start(), [board.Pressed(keys.Mic), board.Before(before)]);
+  return m;
+}
+
+function test_typing(): test.TestOutcome {
+  let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("h")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
+  return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) type( ) erase type(\n) false");
+}
+
+function test_dictation(): test.TestOutcome {
+  let (m, out) = run(board.start(), [
+    board.Pressed(keys.Mic),
+    board.Heard(recognizer.Partial("too early")),
+    board.Before("Dear Sam,"),
+    board.Heard(recognizer.Partial("thank")),
+    board.Heard(recognizer.Partial("thank you")),
+    board.Pressed(keys.Letter("x")),
+    board.Pressed(keys.Stop),
+    board.Heard(recognizer.Partial("thank you for")),
+    board.Heard(recognizer.Final("thank you.")),
+    board.Heard(recognizer.Final("thank you.")),
+  ]);
+  return test.assert_eq(out + " " + m.status() + m.dictating().to_string(), "ask listen compose( thank) compose( thank you) stop commit( thank you.) false");
+}
+
+function test_status(): test.TestOutcome {
+  let (asking, _) = run(board.start(), [board.Pressed(keys.Mic)]);
+  let (stopping, _) = run(listening(""), [board.Pressed(keys.Stop)]);
+  return test.assert_eq(asking.status() + " " + listening("").status() + " " + stopping.status(), "STARTING LISTENING FINISHING");
+}
+
+function test_cancel(): test.TestOutcome {
+  let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("no")), board.Pressed(keys.Cancel), board.Heard(recognizer.Final("no thanks"))]);
+  let (early, none) = run(board.start(), [board.Pressed(keys.Mic), board.Pressed(keys.Cancel), board.Before("late")]);
+  return test.assert_eq(out + "|" + none + "|" + m.dictating().to_string() + early.dictating().to_string(), "compose(No) clear cancel|ask cancel|falsefalse");
+}
+
+function test_failure(): test.TestOutcome {
+  let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("half")), board.Heard(recognizer.Failed("NO MICROPHONE"))]);
+  let (after, _) = run(m, [board.Pressed(keys.Letter("a"))]);
+  return test.assert_eq(out + " " + m.status() + " [" + after.status() + "]", "compose(Half) keep cancel NO MICROPHONE []");
+}
+
+function test_hidden(): test.TestOutcome {
+  let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("for the old field")), board.Hidden, board.Heard(recognizer.Final("for the old field"))]);
+  let (_, typing) = run(board.start(), [board.Hidden, board.Shown]);
+  return test.assert_eq(out + "|" + typing + "|" + m.dictating().to_string(), "compose(For the old field) cancel||false");
+}
+
+function test_keys_follow_the_phase(): test.TestOutcome {
+  let typing = board.start().buttons(1080, 660);
+  let dictation = listening("").buttons(1080, 660);
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "33 2");
+}
+
+// The end of the speech stops the recognizer as the STOP key does. No
+// speech ends the dictation with a line for the person.
+function test_end_of_speech(): test.TestOutcome {
+  let (ended, a) = run(listening(""), [board.Speech(endpoint.Started), board.Heard(recognizer.Partial("one")), board.Speech(endpoint.Ended)]);
+  let (silent, b) = run(listening(""), [board.Speech(endpoint.Silent)]);
+  let (typing, c) = run(board.start(), [board.Speech(endpoint.Ended), board.Speech(endpoint.Silent)]);
+  let got = a + " " + ended.status() + " | " + b + " " + silent.status() + " | " + c + typing.status();
+  return test.assert_eq(got, "compose(One) stop FINISHING | cancel NO SPEECH | ");
+}
+
+// The level shows only while the microphone is open.
+function test_level(): test.TestOutcome {
+  let (on, _) = run(listening(""), [board.Level(7)]);
+  let (stopping, _) = run(on, [board.Pressed(keys.Stop), board.Level(5)]);
+  let (off, _) = run(board.start(), [board.Level(7)]);
+  let got = [on.level.to_string(), stopping.level.to_string(), off.level.to_string(), on.listening().to_string(), stopping.listening().to_string()];
+  return test.assert_eq(got.join(" "), "7 0 0 true false");
+}
+
+function main(): i32 {
+  let r = test.new("dictate board");
+  r = r.it("the keys type text, and shift is for one letter", test_typing);
+  r = r.it("a dictation asks for the text, listens, and commits one time", test_dictation);
+  r = r.it("the strip shows the state of a dictation", test_status);
+  r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);
+  r = r.it("a failure keeps the text and shows its reason", test_failure);
+  r = r.it("hidden keys end a dictation with no edit", test_hidden);
+  r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
+  r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
+  r = r.it("the level shows only while the microphone is open", test_level);
+  return r.finish();
+}

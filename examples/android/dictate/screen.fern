@@ -1,0 +1,109 @@
+// The pictures of the app: the keys of the keyboard, and the page of the
+// activity. It draws on a frame and does no other I/O.
+import "std/android/draw";
+import "../look";
+import "../matrix";
+import "./board";
+import "./keys";
+
+function key(f: draw.Frame, b: keys.Button, m: board.Model): void {
+  let r = b.rect;
+  match (b.key) {
+    keys.Stop => {
+      look.pill(f, r, b.label, look.red(), look.ink());
+      return;
+    },
+    keys.Cancel => {
+      look.outlined(f, r, b.label, look.muted());
+      return;
+    },
+    _ => {}
+  }
+  let fill = look.surface();
+  let text = look.ink();
+  match (b.key) {
+    keys.Shift => {
+      if (m.shift) {
+        fill = look.ink();
+        text = look.bg();
+      }
+    },
+    keys.Mic => {
+      text = look.red();
+    },
+    _ => {}
+  }
+  f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, fill);
+  if (b.label.len() > 0) {
+    look.dots_in(f, r, b.label, look.label_pitch(r), text);
+  }
+}
+
+// The part at the right of the strip that the meter has.
+pub function meter_rect(strip: look.Rect): look.Rect {
+  let w = (strip.h * 5 / 2).min(strip.w / 3);
+  return look.Rect { x: strip.w - w, y: 0, w: w, h: strip.h };
+}
+
+// The loudness of the microphone at the right of the strip: ten dots, with
+// `level` of them red.
+function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
+  let pitch = meter_rect(strip).w / 12;
+  let r = (pitch / 3).max(1);
+  for k in 0..10 {
+    let color = if (k < level) { look.red() } else { look.outline() };
+    f.disc(strip.w - pitch - (9 - k) * pitch, strip.h / 2, r, color);
+  }
+}
+
+// The keys of the state `m` on the frame, above the bottom `below` pixels,
+// which a system bar covers. While the microphone can
+// be active, the strip has a red dot and the state in red.
+pub function paint(f: draw.Frame, m: board.Model, below: i32): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let h = f.height - below;
+  let strip = keys.strip(f.width, h);
+  let color = look.muted();
+  if (m.dictating()) {
+    color = look.red();
+    f.disc(strip.h / 2, strip.h / 2, strip.h / 5, color);
+  }
+  let status = m.status();
+  if (status.len() > 0) {
+    let side = if (m.dictating()) { meter_rect(strip).w } else { 0 };
+    let words = look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h };
+    look.dots_in(f, words, status, (strip.h / 14).max(1), color);
+  }
+  if (m.listening()) {
+    meter(f, strip, m.level);
+  }
+  for b in m.buttons(f.width, h) {
+    key(f, b, m);
+  }
+}
+
+// The lines of the page of the activity.
+pub function page_lines(allowed: boolean): string[] {
+  let last = if (allowed) { "THE MICROPHONE IS ALLOWED" } else { "TAP TO ALLOW THE MICROPHONE" };
+  return ["FERN DICTATE", "", "1. OPEN ANDROID SETTINGS", "2. FIND ON-SCREEN KEYBOARD", "3. TURN ON FERN DICTATE", "4. SELECT IT IN A TEXT FIELD", "", last];
+}
+
+// The page of the activity: how to turn the keyboard on, and the state of
+// the permission for the microphone.
+pub function page(f: draw.Frame, allowed: boolean): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let lines = page_lines(allowed);
+  let widest = lines[0];
+  for line in lines {
+    if (line.len() > widest.len()) {
+      widest = line;
+    }
+  }
+  let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1));
+  let line_h = matrix.height(pitch) * 2;
+  let top = (f.height - line_h * lines.len()) / 2;
+  for k in 0..lines.len() {
+    let color = if (k == 0) { look.ink() } else if (k == lines.len() - 1 && !allowed) { look.red() } else { look.muted() };
+    matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
+  }
+}

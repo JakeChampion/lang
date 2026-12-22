@@ -1,0 +1,103 @@
+import "std/test";
+import "../look";
+import "./keys";
+import "./recognizer";
+
+function overlap(a: look.Rect, b: look.Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// Each button is in the view, under the strip, and on no other button.
+function fits(buttons: keys.Button[], w: i32, h: i32): string {
+  let top = keys.strip(w, h).h;
+  for k in 0..buttons.len() {
+    let r = buttons[k].rect;
+    if (r.x < 0 || r.y < top || r.x + r.w > w || r.y + r.h > h || r.w <= 0 || r.h <= 0) {
+      return "button " + k.to_string() + " is off the keys at " + w.to_string() + "x" + h.to_string();
+    }
+    for j in 0..k {
+      if (overlap(r, buttons[j].rect)) {
+        return "buttons " + j.to_string() + " and " + k.to_string() + " overlap at " + w.to_string() + "x" + h.to_string();
+      }
+    }
+  }
+  return "";
+}
+
+function test_buttons_fit(): test.TestOutcome {
+  for size in [[1080, 660], [2400, 600], [320, 200]] {
+    for buttons in [keys.typing(size[0], size[1]), keys.dictation(size[0], size[1])] {
+      let bad = fits(buttons, size[0], size[1]);
+      if (bad.len() > 0) {
+        return test.fail(bad);
+      }
+    }
+  }
+  return test.pass();
+}
+
+function name_of(k: Option[keys.Key]): string {
+  return match (k) {
+    Some(keys.Letter(c)) => c,
+    Some(keys.Mark(c)) => c,
+    Some(keys.Shift) => "shift",
+    Some(keys.Delete) => "delete",
+    Some(keys.Space) => "space",
+    Some(keys.Enter) => "enter",
+    Some(keys.Mic) => "mic",
+    Some(keys.Stop) => "stop",
+    Some(keys.Cancel) => "cancel",
+    None => "none",
+  };
+}
+
+// The middle of each button hits its key, and the strip hits none.
+function test_hits(): test.TestOutcome {
+  let buttons = keys.typing(1080, 660);
+  let names: string[] = [];
+  for b in buttons {
+    names = names.append(name_of(keys.hit(buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32)));
+  }
+  names = names.append(name_of(keys.hit(buttons, 540.0 as f32, 20.0 as f32)));
+  let two = keys.dictation(1080, 660);
+  names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
+  names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemic,space.enternonecancelstop");
+}
+
+function heard(hs: recognizer.Heard[]): string {
+  let out = "";
+  for h in hs {
+    out += match (h) {
+      recognizer.Partial(s) => "p(" + s + ")",
+      recognizer.Final(s) => "f(" + s + ")",
+      recognizer.Failed(s) => "x(" + s + ")",
+    };
+  }
+  return out;
+}
+
+function test_stub(): test.TestOutcome {
+  let step = recognizer.STUB_STEP_MS;
+  let s = recognizer.stub().start(1000i64);
+  let out = (s.wait_ms(1000i64 + step / 4i64) * 4 / (step as i32)).to_string() + " ";
+  let now = 1000i64;
+  for k in 0..10 {
+    now += step / 2i64;
+    let (next, hs) = s.step(now);
+    s = next;
+    out += heard(hs);
+  }
+  let (early, a) = recognizer.stub().start(0i64).step(step + 1i64);
+  let (_, b) = early.stop();
+  let (_, c) = early.cancel().step(step * 40i64);
+  return test.assert_eq(out + " " + s.wait_ms(now).to_string() + " " + heard(a) + heard(b) + heard(c), "3 p(this)p(this is)p(this is the)p(this is the stub)f(this is the stub recognizer.) -1 p(this)f(this)");
+}
+
+function main(): i32 {
+  let r = test.new("dictate keys");
+  r = r.it("the buttons fit and do not overlap", test_buttons_fit);
+  r = r.it("a touch hits the key under it", test_hits);
+  r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
+  return r.finish();
+}

@@ -1,0 +1,783 @@
+# Android input methods
+
+This module gives the callbacks of an input method, which is a keyboard, to the loop of an app of `std/android`. It gives the loop a surface for the keys, and it lets the loop change the text of the editor that has the focus.
+
+## Model
+
+The app declares two @jni classes. The first one extends `android.inputmethodservice.InputMethodService` and implements `android.os.Handler$Callback`. `fern -apk` declares that service with the permission and the intent filter of an input method. Each native method of the service class calls the function of this module for it:
+
+| Java method | Function |
+|---|---|
+| `android.view.View onCreateInputView()` | `input_view` |
+| `void onStartInputView(android.view.inputmethod.EditorInfo, boolean)` | `started` |
+| `void onFinishInputView(boolean)` | `finished` |
+| `boolean handleMessage(android.os.Message)` | `message` |
+| `void onDestroy()` | `destroyed` |
+
+The second class is the view of the keys. It extends `android.view.SurfaceView`, and it takes a context in its constructor:
+
+```
+dev.example.Board(android.content.Context) extends android.view.SurfaceView implements android.view.SurfaceHolder$Callback
+```
+
+| Java method | Function |
+|---|---|
+| `void surfaceCreated(android.view.SurfaceHolder)` | `surface_created` |
+| `void surfaceChanged(android.view.SurfaceHolder, int, int, int)` | `surface_changed` |
+| `void surfaceDestroyed(android.view.SurfaceHolder)` | `surface_destroyed` |
+| `void onMeasure(int, int)` | `measured` |
+| `android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets)` | `insets` |
+| `boolean onTouchEvent(android.view.MotionEvent)` | `touched` |
+
+Android binds the service while no activity of the app runs. So `input_view` starts the loop of the app with no activity, or holds the live loop. `destroyed` lets the loop go. A process has one input method service at a time.
+
+`input_view` makes the view, with the height that the app gives in dp. The width is the width of the screen. `SurfaceCreated` gives the surface of the view as an `android.Window`. Give that window to `attach` of `std/android/gl`. `Touched` has the action and the pointers of a touch on the view as `Touch` of `std/android` has them, with one place for each pointer.
+
+A system bar can cover the bottom of the window of an input method. Then the view is higher by the height of that bar, and `Inset` gives that height in pixels. Draw the keys above it, and fill the part below with the background.
+
+`Started` comes when Android shows the keys for an editor. Its `Editor` has the `inputType` and the `imeOptions` of the `EditorInfo`. `Finished` comes when the keys go.
+
+The loop changes the text of the editor with five functions. Each one sends a command to the main thread through `std/android/handler`, because an input method calls its `InputConnection` there. The main thread runs the commands in their order.
+
+- `commit` puts text at the cursor. The text replaces the composing text, when the editor has one.
+- `compose` makes text the composing text. That is provisional text, which the next `compose` or `commit` replaces.
+- `finish` makes the composing text stay as it is.
+- `delete` removes characters before and after the cursor.
+- `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
+
+`hide` closes the keys.
+
+`posted` makes the event of the loop that carries an event of this module. A host test gives such an event to the step of the app, and then frees it with `release`.
+
+## Contracts
+
+`input_view`, `started`, `finished`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `measured` and `insets` waits until the step of the loop returns.
+
+Call `event` one time for each `Posted` event, in the step that gets it. `event` frees the text of a `Before` event. The memory of each other event is valid only until the step returns.
+
+The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
+
+Call `commit`, `compose`, `finish`, `delete`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+
+`delete` takes at most 32767 characters on each side.
+
+An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
+
+The kinds 73 to 81 of `Posted` events belong to this module.
+
+## Module assembly
+
+```fern
+<<*>>=
+<<module introduction>>
+
+<<events>>
+
+<<the table>>
+
+<<the service>>
+
+<<the view>>
+
+<<the main thread>>
+
+<<the loop>>
+```
+
+### `module introduction`
+
+```fern
+<<module introduction>>=
+// This module gives the callbacks of an input method to the loop of the
+// app, and changes the text of the editor that has the focus.
+import "std/android";
+import "std/android/handler";
+import "std/ffi";
+import "std/jni";
+```
+
+### `events`
+
+The argument of `Started`, of the surface events and of `Touched` is the address of a `Note`. The main thread makes the note, and frees it after the step of the loop returns. The argument of `Before` is a buffer of `android.text_buffer`.
+
+```fern
+<<events>>=
+const STARTED: i32 = 73;
+
+const FINISHED: i32 = 74;
+
+const SURFACE_CREATED: i32 = 75;
+
+const SURFACE_CHANGED: i32 = 76;
+
+const SURFACE_DESTROYED: i32 = 77;
+
+const TOUCHED: i32 = 78;
+
+const BEFORE: i32 = 79;
+
+const DESTROYED: i32 = 80;
+
+const INSET: i32 = 81;
+
+// The editor that the keys are for. `input_type` is the inputType of its
+// EditorInfo and `options` is its imeOptions. `restarting` tells that the
+// same editor starts its input again.
+pub struct Editor { input_type: i32, options: i32, restarting: boolean }
+
+// `SurfaceChanged` has the width and the height of the surface in pixels.
+// `Touched` has the action of a touch, the index of the pointer of an
+// action 5 or 6, and the pointers. `Before` has the text before the
+// cursor, as `ask_before` asked for it. `Inset` has the height in pixels
+// of the bottom part of the view that a system bar covers.
+pub enum Event {
+  Started(Editor),
+  Finished,
+  SurfaceCreated(android.Window),
+  SurfaceChanged(android.Window, i32, i32),
+  SurfaceDestroyed(android.Window),
+  Touched(i32, i32, android.TouchPointer[]),
+  Before(string),
+  Destroyed,
+  Inset(i32),
+}
+
+// What an event carries from the main thread to the loop. For Started,
+// `flag` tells that the input starts again, `width` is the inputType and
+// `height` is the imeOptions. For Touched, `flag` is the action, `width`
+// is the index, `height` is the number of pointers, and `points` is the
+// address of one point for each pointer.
+@derive(ffi.CLayout)
+struct Note { flag: i32, width: i32, height: i32, window: usize, points: usize }
+
+function note_of(flag: i32, width: i32, height: i32): Note {
+  return Note { flag: flag, width: width, height: height, window: 0 as usize, points: 0 as usize };
+}
+
+// The address of a new note of `n`.
+function stored(n: Note): usize {
+  unsafe {
+    let at: usize = __alloc(Note.c_size() as i32);
+    n.c_store(at);
+    return at;
+  }
+}
+
+// The kind and the argument of the event `ev`.
+function packed(ev: Event): (i32, usize) {
+  return match (ev) {
+    Started(ed) => (STARTED, stored(note_of(if (ed.restarting) { 1 } else { 0 }, ed.input_type, ed.options))),
+    Finished => (FINISHED, 0 as usize),
+    SurfaceCreated(w) => (SURFACE_CREATED, stored(Note { ...note_of(0, 0, 0), window: w.ptr })),
+    SurfaceChanged(w, width, height) => (SURFACE_CHANGED, stored(Note { ...note_of(0, width, height), window: w.ptr })),
+    SurfaceDestroyed(w) => (SURFACE_DESTROYED, stored(Note { ...note_of(0, 0, 0), window: w.ptr })),
+    Touched(action, index, pointers) => (TOUCHED, stored(Note { ...note_of(action, index, pointers.len()), points: android.points_of(pointers) })),
+    Before(text) => (BEFORE, android.text_buffer(text)),
+    Destroyed => (DESTROYED, 0 as usize),
+    Inset(bottom) => (INSET, bottom as usize),
+  };
+}
+
+// The event of the kind `kind` that the note `n` carries.
+function unpacked(kind: i32, n: Note): Event {
+  let w = android.Window { ptr: n.window };
+  if (kind == STARTED) {
+    return Started(Editor { input_type: n.width, options: n.height, restarting: n.flag != 0 });
+  }
+  if (kind == SURFACE_CREATED) {
+    return SurfaceCreated(w);
+  }
+  if (kind == SURFACE_CHANGED) {
+    return SurfaceChanged(w, n.width, n.height);
+  }
+  if (kind == SURFACE_DESTROYED) {
+    return SurfaceDestroyed(w);
+  }
+  return Touched(n.flag, n.width, android.pointers_of(n.points, n.height));
+}
+
+// True for the kinds whose argument is a note.
+function noted(kind: i32): boolean {
+  return kind == STARTED || kind >= SURFACE_CREATED && kind <= TOUCHED;
+}
+
+// The event of this module in the event `e` of the loop, or None. Call it
+// one time, in the step that gets `e`.
+pub function event(e: android.Event): Option[Event] {
+  let android.Posted(kind, arg) = e else {
+    return None;
+  };
+  if (kind == FINISHED) {
+    return Some(Finished);
+  }
+  if (kind == DESTROYED) {
+    return Some(Destroyed);
+  }
+  if (kind == INSET) {
+    return Some(Inset(arg as i32));
+  }
+  if (kind == BEFORE && arg != 0 as usize) {
+    return Some(Before(android.taken_text(arg)));
+  }
+  if (!noted(kind) || arg == 0 as usize) {
+    return None;
+  }
+  unsafe {
+    return Some(unpacked(kind, Note.c_load(arg)));
+  }
+}
+
+// The event of the loop that carries `ev`, for a host test. Free it with
+// `release`, but not a `Before` event that `event` took.
+pub function posted(ev: Event): android.Event {
+  let (kind, arg) = packed(ev);
+  return android.Posted(kind, arg);
+}
+
+// Frees the memory of the event `e` of `posted`.
+pub function release(e: android.Event): void {
+  let android.Posted(kind, arg) = e else {
+    return;
+  };
+  if (!noted(kind) || arg == 0 as usize) {
+    return;
+  }
+  unsafe {
+    let n = Note.c_load(arg);
+    android.free_points(n.points, n.height);
+    __free(arg, Note.c_size() as i32);
+  }
+}
+```
+
+### `the table`
+
+The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in pixels. The last word is the height of the system bar that covers the bottom of the view.
+
+A word is 0 when the service has none. Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
+
+```fern
+<<the table>>=
+const SERVICE: i32 = 0;
+
+const HANDLER: i32 = 1;
+
+const VIEW: i32 = 2;
+
+const WINDOW: i32 = 3;
+
+const HEIGHT: i32 = 4;
+
+const BELOW: i32 = 5;
+
+const WORDS: i32 = 6;
+
+// The table of the class `class`, which this call makes when `make` is
+// true and the class has none. It is 0 when there is none.
+function table_of(e: usize, class: usize, make: boolean): usize {
+  let field = jni.get_static_field_id(e, class, "fern", "J");
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  let table = jni.get_static_long_field(e, class, field);
+  if (table != 0 as usize || !make) {
+    return table;
+  }
+  unsafe {
+    table = __alloc(WORDS * 8);
+    for k in 0..WORDS {
+      __store_i64(table + (k * 8) as usize, 0i64);
+    }
+  }
+  let set: usize = jni.set_static_long_field(e, class, field, table);
+  return table;
+}
+
+// The table of the class of the object `obj`, or 0.
+function table_from(e: usize, obj: usize): usize {
+  let class: usize = jni.get_object_class(e, obj);
+  let table = table_of(e, class, false);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  return table;
+}
+
+function word(table: usize, k: i32): usize {
+  unsafe {
+    return __load_ptr(table + (k * 8) as usize);
+  }
+}
+
+function set_word(table: usize, k: i32, value: usize): void {
+  unsafe {
+    __store_i64(table + (k * 8) as usize, value as i64);
+  }
+}
+
+// Deletes the global reference of the word `k`, and makes the word 0.
+function drop_ref(e: usize, table: usize, k: i32): void {
+  let ref = word(table, k);
+  if (ref != 0 as usize) {
+    let dropped: usize = jni.delete_global_ref(e, ref);
+    set_word(table, k, 0 as usize);
+  }
+}
+
+// Sends `ev` to the live loop and waits for its step. It is false when no
+// loop took the event.
+function send(e: usize, ev: Event): boolean {
+  let (kind, arg) = packed(ev);
+  let sent = android.tell(e, kind, arg);
+  if (kind == BEFORE) {
+    if (!sent) {
+      let dropped = android.taken_text(arg);
+    }
+    return sent;
+  }
+  release(android.Posted(kind, arg));
+  return sent;
+}
+```
+
+### `the service`
+
+`ANativeWindow_fromSurface` gives a window that the caller holds. `drop_window` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
+
+Android can ask for a new view while the old one lives, for example when the screen turns. Then the old view goes, and its surface callbacks do nothing.
+
+```fern
+<<the service>>=
+@import("libandroid.so", "ANativeWindow_fromSurface")
+function c_window_from_surface(env: usize, surface: usize): usize;
+
+@import("libandroid.so", "ANativeWindow_release")
+function c_window_release(window: usize): void;
+
+const VIEW_CTOR: string = "(Landroid/content/Context;)V";
+
+const SERVICE_CLASS: string = "android/inputmethodservice/InputMethodService";
+
+// A global reference to a Handler on the main Looper that gives each
+// message to `service`, or 0 when the service class does not implement
+// android.os.Handler$Callback.
+function handler_of(e: usize, service: usize): usize {
+  let callbacks = jni.find_class(e, "android/os/Handler$Callback");
+  if (jni.check(e).is_err() || callbacks == 0 as usize) {
+    return 0 as usize;
+  }
+  let takes = jni.is_instance_of(e, service, callbacks) != 0;
+  let dropped: usize = jni.delete_local_ref(e, callbacks);
+  if (!takes) {
+    return 0 as usize;
+  }
+  return match (handler.new(e, service)) {
+    Ok(h) => h.ref,
+    Err(_) => 0 as usize,
+  };
+}
+
+// The number of pixels of one dp on the display of `service`.
+function density(e: usize, service: usize): f32 {
+  let resources: usize = jni.call_object(e, service, "getResources", "()Landroid/content/res/Resources;", []);
+  if (jni.check(e).is_err() || resources == 0 as usize) {
+    return 1.0 as f32;
+  }
+  let metrics: usize = jni.call_object(e, resources, "getDisplayMetrics", "()Landroid/util/DisplayMetrics;", []);
+  let a: usize = jni.delete_local_ref(e, resources);
+  if (jni.check(e).is_err() || metrics == 0 as usize) {
+    return 1.0 as f32;
+  }
+  let class: usize = jni.get_object_class(e, metrics);
+  let field = jni.get_field_id(e, class, "density", "F");
+  let b: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err()) {
+    return 1.0 as f32;
+  }
+  let got = jni.get_float_field(e, metrics, field);
+  let c: usize = jni.delete_local_ref(e, metrics);
+  return got;
+}
+
+// Lets the window of the view go, after the loop gets its
+// SurfaceDestroyed event.
+function drop_window(e: usize, table: usize): void {
+  let window = word(table, WINDOW);
+  if (window == 0 as usize) {
+    return;
+  }
+  let sent = send(e, SurfaceDestroyed(android.Window { ptr: window }));
+  c_window_release(window);
+  set_word(table, WINDOW, 0 as usize);
+}
+
+// A new view of the @jni class `class_name`, such as "dev.example.Board",
+// or 0 when the class cannot make one.
+function view_of(e: usize, service: usize, class_name: string, table: usize): usize {
+  let class: usize = jni.load_class(e, service, class_name);
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return 0 as usize;
+  }
+  let ctor = jni.optional_id(e, jni.get_method_id(e, class, "<init>", VIEW_CTOR));
+  let field = jni.optional_id(e, jni.get_static_field_id(e, class, "fern", "J"));
+  if (ctor == 0 as usize || field == 0 as usize) {
+    let dropped: usize = jni.delete_local_ref(e, class);
+    return 0 as usize;
+  }
+  let set: usize = jni.set_static_long_field(e, class, field, table);
+  let args: usize = jni.jvalues([service]);
+  let made: usize = jni.new_object_a(e, class, ctor, args);
+  jni.free_buffer(args);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  return made;
+}
+
+// The onCreateInputView of the service: a new view of the @jni class
+// `view_class`, `height_dp` dp high. `thread_main` is the entry of the loop
+// of the app, as `launch.start` takes it. It gives the view, or 0, which
+// is null, when the class cannot make one.
+pub function input_view(e: usize, service: usize, view_class: string, height_dp: i32, thread_main: usize): usize {
+  android.start_alone(e, service, thread_main, android.HOLDER_IME);
+  let class: usize = jni.get_object_class(e, service);
+  let table = table_of(e, class, true);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (table == 0 as usize) {
+    return 0 as usize;
+  }
+  if (word(table, SERVICE) == 0 as usize) {
+    set_word(table, SERVICE, jni.new_global_ref(e, service));
+    set_word(table, HANDLER, handler_of(e, service));
+  }
+  let made = view_of(e, service, view_class, table);
+  if (made == 0 as usize) {
+    return 0 as usize;
+  }
+  drop_window(e, table);
+  drop_ref(e, table, VIEW);
+  set_word(table, VIEW, jni.new_global_ref(e, made));
+  set_word(table, HEIGHT, ((height_dp as f32 * density(e, service)) as i32) as usize);
+  let holder: usize = jni.call_object(e, made, "getHolder", "()Landroid/view/SurfaceHolder;", []);
+  if (jni.check(e).is_ok() && holder != 0 as usize) {
+    let added = jni.call_void(e, holder, "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [made]);
+    let gone: usize = jni.delete_local_ref(e, holder);
+  }
+  return made;
+}
+
+// The number of the int field `name` of `obj`, or 0.
+function int_field(e: usize, obj: usize, name: string): i32 {
+  let class: usize = jni.get_object_class(e, obj);
+  let field = jni.get_field_id(e, class, name, "I");
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err()) {
+    return 0;
+  }
+  return jni.get_int_field(e, obj, field);
+}
+
+// The onStartInputView of the service, with its EditorInfo.
+pub function started(e: usize, service: usize, info: usize, restarting: u8): void {
+  let ed = Editor { input_type: 0, options: 0, restarting: restarting != 0u8 };
+  if (info != 0 as usize) {
+    ed = Editor { ...ed, input_type: int_field(e, info, "inputType"), options: int_field(e, info, "imeOptions") };
+  }
+  let sent = send(e, Started(ed));
+}
+
+// The onFinishInputView of the service.
+pub function finished(e: usize): void {
+  let sent = send(e, Finished);
+}
+
+// The onDestroy of the service: the loop gets Destroyed, the references of
+// the table go, the onDestroy of InputMethodService runs, and the loop is
+// free to end.
+pub function destroyed(e: usize, service: usize): void {
+  let table = table_from(e, service);
+  if (table != 0 as usize) {
+    drop_window(e, table);
+    let sent = send(e, Destroyed);
+    drop_ref(e, table, VIEW);
+    drop_ref(e, table, HANDLER);
+    drop_ref(e, table, SERVICE);
+  }
+  let class = jni.find_class(e, SERVICE_CLASS);
+  if (jni.check(e).is_ok()) {
+    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+    let checked = jni.check(e).is_ok();
+    let dropped: usize = jni.delete_local_ref(e, class);
+  }
+  android.hold_loop(e, android.HOLDER_IME, false);
+}
+```
+
+### `the view`
+
+A size of `onMeasure` has its mode in its two high bits. The view takes the width that its parent gives, and the height of `input_view`.
+
+```fern
+<<the view>>=
+const SIZE_MASK: i32 = 0x3fffffff;
+
+// The table of the view `view`, or 0 when `view` is not the view that
+// `input_view` made last.
+function table_for(e: usize, view: usize): usize {
+  let table = table_from(e, view);
+  if (table == 0 as usize || word(table, VIEW) == 0 as usize) {
+    return 0 as usize;
+  }
+  if (jni.is_same_object(e, word(table, VIEW), view) == 0) {
+    return 0 as usize;
+  }
+  return table;
+}
+
+// The window of the surface of `holder`, which the caller holds, or 0.
+function window_of(e: usize, holder: usize): usize {
+  let surface: usize = jni.call_object(e, holder, "getSurface", "()Landroid/view/Surface;", []);
+  if (jni.check(e).is_err() || surface == 0 as usize) {
+    return 0 as usize;
+  }
+  let window: usize = c_window_from_surface(e, surface);
+  let dropped: usize = jni.delete_local_ref(e, surface);
+  return window;
+}
+
+// The surfaceCreated of the view.
+pub function surface_created(e: usize, view: usize, holder: usize): void {
+  let table = table_for(e, view);
+  if (table == 0 as usize) {
+    return;
+  }
+  drop_window(e, table);
+  let window = window_of(e, holder);
+  if (window == 0 as usize) {
+    return;
+  }
+  set_word(table, WINDOW, window);
+  let sent = send(e, SurfaceCreated(android.Window { ptr: window }));
+}
+
+// The surfaceChanged of the view, with the new size of the surface.
+pub function surface_changed(e: usize, view: usize, holder: usize, format: i32, width: i32, height: i32): void {
+  let table = table_for(e, view);
+  if (table == 0 as usize || word(table, WINDOW) == 0 as usize) {
+    return;
+  }
+  let sent = send(e, SurfaceChanged(android.Window { ptr: word(table, WINDOW) }, width, height));
+}
+
+// The surfaceDestroyed of the view. It returns after the step of the loop
+// for the event, and then the window is gone.
+pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
+  let table = table_for(e, view);
+  if (table != 0 as usize) {
+    drop_window(e, table);
+  }
+}
+
+// The onMeasure of the view.
+pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
+  let table = table_from(e, view);
+  let height = if (table == 0 as usize) { 0 as usize } else { word(table, HEIGHT) + word(table, BELOW) };
+  let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
+}
+
+// The onApplyWindowInsets of the view, with its WindowInsets. It gives the
+// same insets. When the height of the system bar at the bottom changes,
+// the view gets a new height and the loop gets `Inset`.
+pub function insets(e: usize, view: usize, given: usize): usize {
+  let table = table_for(e, view);
+  if (table == 0 as usize || given == 0 as usize) {
+    return given;
+  }
+  let class: usize = jni.get_object_class(e, given);
+  let none: usize = jni.jvalue_alloc(0);
+  let bottom: i32 = jni.call_int_method_a(e, given, jni.get_method_id(e, class, "getSystemWindowInsetBottom", "()I"), none);
+  jni.free_buffer(none);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  if (jni.check(e).is_err() || bottom < 0 || bottom as usize == word(table, BELOW)) {
+    return given;
+  }
+  set_word(table, BELOW, bottom as usize);
+  let asked = jni.call_void(e, view, "requestLayout", "()V", []);
+  let sent = send(e, Inset(bottom));
+  return given;
+}
+
+// The onTouchEvent of the view, with its MotionEvent. It gives 1: the view
+// takes each touch.
+pub function touched(e: usize, view: usize, motion: usize): u8 {
+  if (table_for(e, view) == 0 as usize) {
+    return 1u8;
+  }
+  if let Some((action, index, pointers)) = android.motion_touch(e, motion) {
+    let sent = send(e, Touched(action, index, pointers));
+  }
+  return 1u8;
+}
+```
+
+### `the main thread`
+
+`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give.
+
+The text of `commitText` and of `setComposingText` goes with the cursor position 1, which puts the cursor after the text.
+
+```fern
+<<the main thread>>=
+const COMMIT: i32 = 1;
+
+const COMPOSE: i32 = 2;
+
+const FINISH: i32 = 3;
+
+const DELETE: i32 = 4;
+
+const ASK_BEFORE: i32 = 5;
+
+const HIDE: i32 = 6;
+
+const CONNECTION: string = "()Landroid/view/inputmethod/InputConnection;";
+
+const SET_TEXT: string = "(Ljava/lang/CharSequence;I)Z";
+
+// Calls the boolean method `name` of `obj`. It is false when the method
+// gives false or throws.
+function call_flag(e: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
+  let args: usize = jni.jvalues(values);
+  let class: usize = jni.get_object_class(e, obj);
+  let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
+  jni.free_buffer(args);
+  let dropped: usize = jni.delete_local_ref(e, class);
+  return jni.check(e).is_ok() && got != 0;
+}
+
+// The text before the cursor of the editor of `ic`, at most `n`
+// characters, or "".
+function text_before(e: usize, ic: usize, n: i32): string {
+  let seq: usize = jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]);
+  if (jni.check(e).is_err() || seq == 0 as usize) {
+    return "";
+  }
+  let text: usize = jni.call_object(e, seq, "toString", "()Ljava/lang/String;", []);
+  if (jni.check(e).is_err() || text == 0 as usize) {
+    return "";
+  }
+  return jni.string_of(e, text);
+}
+
+// Runs the command `m` of the service.
+function run(e: usize, service: usize, m: handler.Command): void {
+  if (m.what == HIDE) {
+    let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
+    return;
+  }
+  let ic: usize = jni.call_object(e, service, "getCurrentInputConnection", CONNECTION, []);
+  if (jni.check(e).is_err()) {
+    ic = 0 as usize;
+  }
+  if (m.what == ASK_BEFORE) {
+    let sent = send(e, Before(if (ic == 0 as usize) { "" } else { text_before(e, ic, m.arg) }));
+    return;
+  }
+  if (ic == 0 as usize) {
+    return;
+  }
+  if (m.what == COMMIT && m.obj != 0 as usize) {
+    let done = call_flag(e, ic, "commitText", SET_TEXT, [m.obj, 1 as usize]);
+  } else if (m.what == COMPOSE && m.obj != 0 as usize) {
+    let done = call_flag(e, ic, "setComposingText", SET_TEXT, [m.obj, 1 as usize]);
+  } else if (m.what == FINISH) {
+    let done = call_flag(e, ic, "finishComposingText", "()Z", []);
+  } else if (m.what == DELETE) {
+    let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [(m.arg >> 16) as usize, (m.arg & 0xffff) as usize]);
+  }
+}
+
+// The handleMessage of the service, on the main thread: it runs one
+// command of the loop. It gives 1, as the message needs no other handler.
+pub function message(e: usize, service: usize, msg: usize): u8 {
+  if (!jni.push_local_frame(e, 16)) {
+    return 1u8;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  if let Ok(m) = handler.command(e, msg) {
+    run(e, service, m);
+  }
+  return 1u8;
+}
+```
+
+### `the loop`
+
+```fern
+<<the loop>>=
+const MOST: i32 = 32767;
+
+// Sends the command `what` with the number `arg` and the text `text` to
+// the Handler of the service class `class_name`. `texted` tells that the
+// command has a text.
+function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: boolean, text: string): boolean {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 16)) {
+    return false;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  let class: usize = jni.load_class(e, android.activity_object(ctx), class_name);
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return false;
+  }
+  let table = table_of(e, class, false);
+  if (table == 0 as usize) {
+    return false;
+  }
+  let h = handler.Handler { ref: word(table, HANDLER) };
+  if (!h.live()) {
+    return false;
+  }
+  let obj = 0 as usize;
+  if (texted) {
+    obj = jni.new_string(e, text);
+    if (jni.check(e).is_err() || obj == 0 as usize) {
+      return false;
+    }
+  }
+  return h.send(e, what, arg, obj);
+}
+
+// Puts `text` at the cursor of the editor, in the place of the composing
+// text when the editor has one. `class_name` is the service class, such as
+// "dev.example.Keys".
+pub function commit(ctx: usize, class_name: string, text: string): boolean {
+  return command(ctx, class_name, COMMIT, 0, true, text);
+}
+
+// Makes `text` the composing text of the editor.
+pub function compose(ctx: usize, class_name: string, text: string): boolean {
+  return command(ctx, class_name, COMPOSE, 0, true, text);
+}
+
+// Makes the composing text of the editor stay as it is.
+pub function finish(ctx: usize, class_name: string): boolean {
+  return command(ctx, class_name, FINISH, 0, false, "");
+}
+
+// Removes `before` characters before the cursor and `after` characters
+// after it.
+pub function delete(ctx: usize, class_name: string, before: i32, after: i32): boolean {
+  return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
+}
+
+// Asks for the text before the cursor, at most `n` characters. The answer
+// comes as a Before event.
+pub function ask_before(ctx: usize, class_name: string, n: i32): boolean {
+  return command(ctx, class_name, ASK_BEFORE, n.max(0), false, "");
+}
+
+// Closes the keys.
+pub function hide(ctx: usize, class_name: string): boolean {
+  return command(ctx, class_name, HIDE, 0, false, "");
+}
+```

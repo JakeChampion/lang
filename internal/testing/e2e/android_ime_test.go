@@ -1,0 +1,442 @@
+package e2e
+
+import "testing"
+
+// The input method of std/android/ime on a fake JNI, with a thread of the
+// harness in the place of the loop of the app. input_view makes an object
+// of the view class with the service as its context, holds the loop with
+// the bit of the input method, adds the view to the callbacks of its
+// holder, and makes a Handler for the service. The view takes the width of
+// its parent and the height of input_view in pixels. A surface gives a
+// window, which the view holds until the loop took SurfaceDestroyed. A
+// view that is not the last one sends nothing. Each command of the loop
+// goes to the Handler, and the main thread runs it on the InputConnection
+// of the service. With no editor, a command does nothing, and ask_before
+// gives an empty text. onDestroy deletes each reference and lets the loop
+// go.
+func TestAndroidIme(t *testing.T) {
+	const src = `import "std/android/ime";
+const KEYS: string = "dev.fern.imetest.Keys";
+pub function make(e: usize, service: usize): usize {
+  return ime.input_view(e, service, "dev.fern.imetest.Board", 240, 0 as usize);
+}
+pub function on_start(e: usize, service: usize, info: usize, restarting: i32): void {
+  ime.started(e, service, info, restarting as u8);
+}
+pub function on_finish(e: usize): void {
+  ime.finished(e);
+}
+pub function on_destroy(e: usize, service: usize): void {
+  ime.destroyed(e, service);
+}
+pub function on_message(e: usize, service: usize, msg: usize): i32 {
+  return ime.message(e, service, msg) as i32;
+}
+pub function on_surface(e: usize, view: usize, holder: usize): void {
+  ime.surface_created(e, view, holder);
+}
+pub function on_size(e: usize, view: usize, holder: usize, width: i32, height: i32): void {
+  ime.surface_changed(e, view, holder, 1, width, height);
+}
+pub function on_gone(e: usize, view: usize, holder: usize): void {
+  ime.surface_destroyed(e, view, holder);
+}
+pub function on_measure(e: usize, view: usize, width_spec: i32): void {
+  ime.measured(e, view, width_spec, 0);
+}
+pub function on_insets(e: usize, view: usize, insets: usize): usize {
+  return ime.insets(e, view, insets);
+}
+pub function on_touch(e: usize, view: usize, motion: usize): i32 {
+  return ime.touched(e, view, motion) as i32;
+}
+function flag(on: boolean): i32 {
+  return if (on) { 1 } else { 0 };
+}
+pub function do_commit(ctx: usize): i32 {
+  return flag(ime.commit(ctx, KEYS, "Hello"));
+}
+pub function do_compose(ctx: usize): i32 {
+  return flag(ime.compose(ctx, KEYS, "wor"));
+}
+pub function do_finish(ctx: usize): i32 {
+  return flag(ime.finish(ctx, KEYS));
+}
+pub function do_delete(ctx: usize, before: i32, after: i32): i32 {
+  return flag(ime.delete(ctx, KEYS, before, after));
+}
+pub function do_ask(ctx: usize, n: i32): i32 {
+  return flag(ime.ask_before(ctx, KEYS, n));
+}
+pub function do_hide(ctx: usize): i32 {
+  return flag(ime.hide(ctx, KEYS));
+}
+`
+	const android = `
+int fern_windows_held;
+void *ANativeWindow_fromSurface(void *env, void *surface) { fern_windows_held++; return (void *)((unsigned long)surface + 0x10000); }
+void ANativeWindow_release(void *window) { fern_windows_held--; }
+`
+	const check = `#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <dlfcn.h>
+
+enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400,
+       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
+       VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
+struct point { int32_t id, tool; float x, y; int64_t ns; };
+struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
+struct message { int32_t kind; uintptr_t arg; };
+
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, callbacks = 1, has_editor = 1, *windows_held;
+static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
+static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
+static const char *names[64];
+static struct { uintptr_t id; char text[96]; } strings[512];
+static char seen[4096], calls[1024];
+static uintptr_t ctx[40];
+static pthread_mutex_t lock;
+static int live;
+
+static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "ime: %s (globals=%d windows=%d)\nseen: %s\ncalls: %s\n", what, globals, *windows_held, seen, calls); exit(1); } }
+static uintptr_t fresh(void) { return next++; }
+static const char *string_of(uintptr_t id) {
+  for (int k = 0; k < nstrings; k++) if (strings[k].id == id) return strings[k].text;
+  return 0;
+}
+static uintptr_t text(const char *s) {
+  require(nstrings < 512, "the strings are full");
+  uintptr_t id = fresh();
+  strings[nstrings].id = id;
+  strcpy(strings[nstrings++].text, s);
+  return id;
+}
+static int is_view(uintptr_t obj) { return obj >= VIEW && obj < VIEW + 16; }
+// Set for a view class that has no constructor from a context.
+static int no_ctor;
+static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (no_ctor && cls == BOARD_CLASS && !strcmp(name, "<init>")) return 0;
+  for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
+  require(nnames < 64, "the names are full");
+  names[nnames++] = strdup(name);
+  return nnames;
+}
+static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
+static uintptr_t find_class(uintptr_t e, const char *name) {
+  if (!strcmp(name, "android/os/Handler")) return HANDLER_CLASS;
+  if (!strcmp(name, "android/os/Handler$Callback")) return CALLBACK_CLASS;
+  return strstr(name, "InputMethodService") ? IME_CLASS : fresh();
+}
+static uintptr_t instance(uintptr_t e, uintptr_t obj, uintptr_t cls) { require(obj == SERVICE && cls == CALLBACK_CLASS, "the service is a Handler.Callback or not"); return callbacks; }
+static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return obj == SERVICE ? KEYS_CLASS : is_view(obj) ? BOARD_CLASS : fresh(); }
+static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) {
+  if (cls == HANDLER_CLASS) { handler_callback = args[1]; return HANDLER + handlers++; }
+  require(cls == BOARD_CLASS && is(ctor, "<init>"), "the constructor of the view class");
+  made_with = args[0];
+  return VIEW + views++;
+}
+static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getClassLoader")) return LOADER;
+  if (is(id, "loadClass")) {
+    require(obj == LOADER, "a class of the app by its name");
+    if (!strcmp(string_of(args[0]), "dev.fern.imetest.Board")) return BOARD_CLASS;
+    require(!strcmp(string_of(args[0]), "dev.fern.imetest.Keys"), "the service class by its name");
+    return KEYS_CLASS;
+  }
+  if (is(id, "getHolder")) { require(is_view(obj), "the holder of the view"); return HOLDER + (obj & 15); }
+  if (is(id, "getSurface")) return SURFACE + (obj & 15);
+  if (is(id, "getResources")) { require(obj == SERVICE, "the resources of the service"); return RESOURCES; }
+  if (is(id, "getDisplayMetrics")) { require(obj == RESOURCES, "the metrics of the resources"); return METRICS; }
+  if (is(id, "obtainMessage")) {
+    require(obj == HANDLER + handlers - 1, "the Handler of the service");
+    sent_what = (int32_t)args[0];
+    sent_arg = (int32_t)args[1];
+    sent_obj = args[3];
+    return MESSAGE;
+  }
+  if (is(id, "getCurrentInputConnection")) { require(obj == SERVICE, "the connection of the service"); return has_editor ? CONNECTION : 0; }
+  if (is(id, "getTextBeforeCursor")) { require(obj == CONNECTION && args[1] == 0, "the text before the cursor"); asked = (int32_t)args[0]; return SEQ; }
+  if (is(id, "toString")) { require(obj == SEQ, "the text of the CharSequence"); return text("Dear Sam,"); }
+  return fresh();
+}
+static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getProperty")) {
+    char number[32];
+    const char *key = string_of(args[0]);
+    uintptr_t value = !strcmp(key, "dev.fern.android.lock") ? (uintptr_t)&lock : live ? (uintptr_t)ctx : 0;
+    if (!value) return text("");
+    snprintf(number, sizeof number, "%lu", (unsigned long)value);
+    return text(number);
+  }
+  return fresh();
+}
+// A MotionEvent of one pointer that goes down.
+static uintptr_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == INSETS) { require(is(id, "getSystemWindowInsetBottom"), "the bottom of the insets"); return inset_bottom; }
+  require(obj == MOTION, "a call on the MotionEvent");
+  if (is(id, "getActionMasked")) return 0;
+  if (is(id, "getActionIndex")) return 0;
+  if (is(id, "getPointerCount")) return 1;
+  if (is(id, "getPointerId")) return 3;
+  if (is(id, "getToolType")) return 1;
+  require(0, "a method of MotionEvent that gives an int");
+  return 0;
+}
+static int64_t jcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(obj == MOTION && is(id, "getEventTime"), "getEventTime"); return 1234; }
+static float fcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { require(obj == MOTION, "a place of the MotionEvent"); return is(id, "getX") ? 100.5f : 200.25f; }
+static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "sendToTarget")) { require(obj == MESSAGE, "the message goes to its Handler"); sends++; return; }
+  if (is(id, "addCallback")) { require(obj == HOLDER + (args[0] & 15) && is_view(args[0]), "the view is the callback of its holder"); added++; return; }
+  if (is(id, "requestLayout")) { require(is_view(obj), "the layout of the view"); layouts++; return; }
+  if (is(id, "setMeasuredDimension")) { require(is_view(obj), "the size of the view"); measured_width = (int32_t)args[0]; measured_height = (int32_t)args[1]; return; }
+  require(is(id, "requestHideSelf") && obj == SERVICE && args[0] == 0, "requestHideSelf(0)");
+  hides++;
+}
+// A call of the InputConnection: its name and its arguments.
+static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  char line[160];
+  require(obj == CONNECTION, "a call of the InputConnection");
+  if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
+  else if (is(id, "deleteSurroundingText")) snprintf(line, sizeof line, "deleteSurroundingText(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
+  else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s',%d);", names[id - 1], string_of(args[0]), (int)(int32_t)args[1]); }
+  strcat(calls, line);
+  return 1;
+}
+static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
+  if (obj == INFO) return is(id, "inputType") ? 131073 : is(id, "imeOptions") ? 6 : 0;
+  require(obj == MESSAGE, "a field of the message");
+  return is(id, "what") ? sent_what : is(id, "arg1") ? sent_arg : 0;
+}
+static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == METRICS && is(id, "density"), "the density of the display"); return 2.75f; }
+static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_obj; }
+static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
+static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app"); return cls == KEYS_CLASS ? keys_field : board_field; }
+static void set_long(uintptr_t e, uintptr_t cls, uintptr_t field, uintptr_t value) {
+  require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app");
+  if (cls == KEYS_CLASS) keys_field = value; else board_field = value;
+}
+static uintptr_t same(uintptr_t e, uintptr_t a, uintptr_t b) { return a == b; }
+static uintptr_t new_global(uintptr_t e, uintptr_t ref) { globals++; return ref; }
+static void delete_global(uintptr_t e, uintptr_t ref) { require(globals > 0, "a global reference deleted twice"); globals--; }
+static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
+  char s[96];
+  require(n < 96, "a short string");
+  for (uintptr_t i = 0; i < n; i++) s[i] = (char)units[i];
+  s[n] = 0;
+  return text(s);
+}
+static int32_t utf_length(uintptr_t e, uintptr_t s) { return (int32_t)strlen(string_of(s)); }
+static const char *utf_chars(uintptr_t e, uintptr_t s, uintptr_t copy) { return string_of(s); }
+static void utf_release(uintptr_t e, uintptr_t s, const char *chars) {}
+static int32_t push(uintptr_t e, int32_t n) { return 0; }
+static uintptr_t pop(uintptr_t e, uintptr_t keep) { return 0; }
+static uintptr_t none(uintptr_t e) { return 0; }
+static void release(uintptr_t e, uintptr_t ref) {}
+
+// The loop of the app: it writes what each event carries, with the number
+// of windows that the view holds at that time, and then it replies.
+static void *loop(void *arg) {
+  int *fds = (int *)ctx;
+  struct message m;
+  while (read(fds[0], &m, sizeof m) == sizeof m) {
+    char line[200];
+    if (m.kind == 81) {
+      snprintf(line, sizeof line, "81:%d;", (int)m.arg);
+    } else if (m.kind == 79) {
+      int32_t n = *(int32_t *)m.arg;
+      snprintf(line, sizeof line, "79:'%.*s';", (int)n, (const char *)m.arg + 4);
+    } else if (!m.arg) {
+      snprintf(line, sizeof line, "%d;", m.kind);
+    } else {
+      struct note *n = (struct note *)m.arg;
+      snprintf(line, sizeof line, "%d:f%d %dx%d w%lx h%d;", m.kind, n->flag, n->width, n->height, (unsigned long)n->window, *windows_held);
+      if (m.kind == 78) snprintf(line + strlen(line), sizeof line - strlen(line), "(%d/%d %d,%d %ld)", n->points[0].id, n->points[0].tool, (int)(n->points[0].x * 100), (int)(n->points[0].y * 100), (long)n->points[0].ns);
+    }
+    strcat(seen, line);
+    char one = 1;
+    if (write(fds[3], &one, 1) != 1) break;
+  }
+  return 0;
+}
+static void expect(const char *want, const char *what) {
+  require(!strcmp(seen, want), what);
+  seen[0] = 0;
+}
+static void called(const char *want, const char *what) {
+  require(!strcmp(calls, want), what);
+  calls[0] = 0;
+}
+int main(int argc, char **argv) {
+  void *lib = dlopen(argv[1], RTLD_NOW);
+  if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  void *android = dlopen("libandroid.so", RTLD_NOW);
+  if (!android) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+  windows_held = dlsym(android, "fern_windows_held");
+  uintptr_t (*make)(uintptr_t, uintptr_t) = dlsym(lib, "make");
+  void (*on_start)(uintptr_t, uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_start");
+  void (*on_finish)(uintptr_t) = dlsym(lib, "on_finish");
+  void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
+  int32_t (*on_message)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_message");
+  void (*on_surface)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_surface");
+  void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
+  void (*on_gone)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_gone");
+  void (*on_measure)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_measure");
+  uintptr_t (*on_insets)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_insets");
+  int32_t (*on_touch)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_touch");
+  int32_t (*do_commit)(uintptr_t) = dlsym(lib, "do_commit");
+  int32_t (*do_compose)(uintptr_t) = dlsym(lib, "do_compose");
+  int32_t (*do_finish)(uintptr_t) = dlsym(lib, "do_finish");
+  int32_t (*do_delete)(uintptr_t, int32_t, int32_t) = dlsym(lib, "do_delete");
+  int32_t (*do_ask)(uintptr_t, int32_t) = dlsym(lib, "do_ask");
+  int32_t (*do_hide)(uintptr_t) = dlsym(lib, "do_hide");
+  require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide, "the entries");
+  static uintptr_t table[240];
+  static uintptr_t env;
+  table[6] = (uintptr_t)find_class;
+  table[15] = (uintptr_t)none;
+  table[17] = (uintptr_t)none;
+  table[19] = (uintptr_t)push;
+  table[20] = (uintptr_t)pop;
+  table[21] = (uintptr_t)new_global;
+  table[22] = (uintptr_t)delete_global;
+  table[23] = (uintptr_t)release;
+  table[24] = (uintptr_t)same;
+  table[25] = (uintptr_t)new_local;
+  table[30] = (uintptr_t)new_object;
+  table[31] = (uintptr_t)get_class;
+  table[32] = (uintptr_t)instance;
+  table[33] = (uintptr_t)member;
+  table[36] = (uintptr_t)object;
+  table[39] = (uintptr_t)bcall;
+  table[51] = (uintptr_t)icall;
+  table[54] = (uintptr_t)jcall;
+  table[57] = (uintptr_t)fcall;
+  table[63] = (uintptr_t)vcall;
+  table[93] = (uintptr_t)nonvirtual;
+  table[94] = (uintptr_t)member;
+  table[95] = (uintptr_t)object_field;
+  table[100] = (uintptr_t)int_field;
+  table[102] = (uintptr_t)float_field;
+  table[113] = (uintptr_t)member;
+  table[116] = (uintptr_t)static_object;
+  table[144] = (uintptr_t)member;
+  table[151] = (uintptr_t)get_long;
+  table[160] = (uintptr_t)set_long;
+  table[163] = (uintptr_t)new_string;
+  table[168] = (uintptr_t)utf_length;
+  table[169] = (uintptr_t)utf_chars;
+  table[170] = (uintptr_t)utf_release;
+  env = (uintptr_t)table;
+  uintptr_t e = (uintptr_t)&env;
+  int *fds = (int *)ctx, *held = (int *)ctx + 58;
+  ctx[4] = e;
+  require(pipe(fds) == 0 && pipe(fds + 2) == 0, "the pipes of the loop");
+  pthread_t thread;
+  require(pthread_create(&thread, 0, loop, 0) == 0, "the thread of the loop");
+  live = 1;
+  uintptr_t c = (uintptr_t)ctx;
+  // The media browser of the app holds the loop too.
+  *held = 1;
+
+  uintptr_t board = make(e, SERVICE);
+  require(board == VIEW && made_with == SERVICE, "input_view makes an object of the view class with the service");
+  require(*held == 9, "input_view holds the loop with the bit of the input method");
+  require(globals == 3 && handlers == 1 && handler_callback == SERVICE, "the service, its Handler and the view each have one global reference");
+  require(added == 1 && keys_field != 0 && board_field == keys_field && seen[0] == 0, "the view is the callback of its holder, and the two classes have one table");
+
+  // 240 dp at 2.75 pixels to the dp, and the width of an AT_MOST size.
+  on_measure(e, board, (int32_t)0x80000000 | 1080);
+  require(measured_width == 1080 && measured_height == 660, "the view takes the width of its parent and its own height");
+
+  // A system bar of 126 pixels covers the bottom of the view.
+  inset_bottom = 126;
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 1, "new insets ask for a layout");
+  expect("81:126;", "the loop gets the height of the bar");
+  on_measure(e, board, (int32_t)0x80000000 | 1080);
+  require(measured_height == 786, "the view is higher by the height of the bar");
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 1 && seen[0] == 0, "the same insets do nothing");
+  inset_bottom = 0;
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 2, "the bar goes");
+  expect("81:0;", "the loop gets the height 0");
+
+  on_start(e, SERVICE, INFO, 1);
+  on_surface(e, board, HOLDER);
+  on_size(e, board, HOLDER, 1080, 660);
+  expect("73:f1 131073x6 w0 h0;75:f0 0x0 w10700 h1;76:f0 1080x660 w10700 h1;", "the keys start for an editor and get a surface");
+  require(on_touch(e, board, MOTION) == 1, "the view takes the touch");
+  expect("78:f0 0x1 w0 h1;(3/1 10050,20025 1234000000)", "a touch of one pointer");
+
+  // Each command goes to the Handler, and the main thread runs it.
+  require(do_commit(c) == 1 && sends == 1 && sent_what == 1 && !strcmp(string_of(sent_obj), "Hello"), "commit sends its text");
+  require(on_message(e, SERVICE, MESSAGE) == 1, "the message needs no other handler");
+  require(do_compose(c) == 1 && sent_what == 2 && on_message(e, SERVICE, MESSAGE) == 1, "compose");
+  require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
+  require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
+  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);", "the calls of the InputConnection");
+  require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
+  expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
+  require(do_hide(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && hides == 1, "hide closes the keys");
+
+  // With no editor, a command does nothing, and ask_before gives "".
+  has_editor = 0;
+  require(do_commit(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && calls[0] == 0, "a commit with no editor");
+  require(do_ask(c, 8) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "ask_before with no editor");
+  expect("79:'';", "an empty text with no editor");
+  has_editor = 1;
+
+  // A new view takes the place of the old one: the window of the old view
+  // goes, and its callbacks send nothing.
+  uintptr_t turned = make(e, SERVICE);
+  require(turned == VIEW + 1 && globals == 3 && handlers == 1 && *windows_held == 0, "a second view, with no second Handler");
+  expect("77:f0 0x0 w10700 h1;", "the window of the old view goes");
+  on_surface(e, turned, HOLDER + 1);
+  on_gone(e, board, HOLDER);
+  on_size(e, board, HOLDER, 5, 5);
+  require(on_touch(e, board, MOTION) == 1, "the old view takes its touch");
+  expect("75:f0 0x0 w10701 h1;", "the old view sends nothing");
+  on_finish(e);
+  on_gone(e, turned, HOLDER + 1);
+  expect("74;77:f0 0x0 w10701 h1;", "the keys go, and then the surface");
+  require(*windows_held == 0, "the view holds no window after SurfaceDestroyed");
+
+  // A view class with no constructor from a context gives null, and the
+  // view before it stays.
+  no_ctor = 1;
+  require(make(e, SERVICE) == 0 && globals == 3, "no view from a class with no constructor");
+  no_ctor = 0;
+
+  on_surface(e, turned, HOLDER + 1);
+  seen[0] = 0;
+  on_destroy(e, SERVICE);
+  expect("77:f0 0x0 w10701 h1;80;", "onDestroy takes the window and sends Destroyed");
+  require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
+  require(do_commit(c) == 0 && sends == 8, "no command after onDestroy");
+
+  // A service that is not a Handler.Callback takes no command.
+  callbacks = 0;
+  uintptr_t plain = make(e, SERVICE);
+  require(plain == VIEW + 2 && globals == 2 && do_commit(c) == 0, "a service with no Handler");
+  on_destroy(e, SERVICE);
+  require(globals == 0, "the service with no Handler leaves nothing");
+
+  // When the loop is gone, a surface still comes and goes.
+  callbacks = 1;
+  seen[0] = 0;
+  uintptr_t alone = make(e, SERVICE);
+  live = 0;
+  on_surface(e, alone, HOLDER + 3);
+  require(*windows_held == 1, "a view holds its window with no loop");
+  on_gone(e, alone, HOLDER + 3);
+  on_destroy(e, SERVICE);
+  require(*windows_held == 0 && globals == 0 && seen[0] == 0, "a view with no loop leaves nothing");
+  return 0;
+}
+`
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide", check, android)
+}
