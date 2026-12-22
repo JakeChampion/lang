@@ -165,9 +165,8 @@ after the program stopped. A caller with an event loop uses `reap`, because
 a program can close its terminal and continue to run. `note` writes a text
 on the screen, and the program does not get that text.
 
-The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
-module with the shell of the device, which `tests/android/pty` starts on the
-emulator with `std/pty`.
+The tests run `sh`, `cat` and `sleep` of the host. The app uses the same
+module with the shell of the device.
 
 ### The view
 
