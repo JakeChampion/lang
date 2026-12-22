@@ -128,7 +128,13 @@ adb push model.safetensors /sdcard/Android/data/dev.fern.dictate/files/
 adb push tokenizer.json /sdcard/Android/data/dev.fern.dictate/files/
 ```
 
-A second way needs no computer. Build the APK with the two files as
+A second way needs only the phone. Download the two files with a
+browser. In the list of downloads or in a file manager, open each file
+with Fern Dictate, or share it to Fern Dictate. The app reads the file,
+and keeps it only when its checksum is the checksum of a file of the
+model. After the first file the page shows NOW GIVE THE OTHER FILE.
+
+A third way puts the model in the APK. Build the APK with the two files as
 assets, and the app writes them to its private directory when its page
 opens:
 

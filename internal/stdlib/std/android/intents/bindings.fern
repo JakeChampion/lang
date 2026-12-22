@@ -12,6 +12,10 @@ pub function (x: Activity) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Activity) as_context(): Context {
+  return Context { ref: x.ref };
+}
+
 // The class android.app.Activity and the IDs of its members.
 pub struct ActivityClass { class: usize, id_get_intent: usize, id_set_intent: usize }
 
@@ -210,8 +214,167 @@ pub function (c: ParcelableClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
 }
 
+// A android.content.Context.
+pub struct Context { ref: usize }
+
+pub function (x: Context) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Context) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: usize, id_get_content_resolver: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/Context")?;
+  let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
+  return Ok(ContextClass { class: class, id_get_content_resolver: id_get_content_resolver });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.Context.getContentResolver()Landroid/content/ContentResolver;
+pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Result[ContentResolver, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_content_resolver, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ContentResolver { ref: got });
+}
+
+// A android.content.ContentResolver.
+pub struct ContentResolver { ref: usize }
+
+pub function (x: ContentResolver) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ContentResolver) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.ContentResolver and the IDs of its members.
+pub struct ContentResolverClass { class: usize, id_open_file_descriptor: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function content_resolver_class(e: usize): Result[ContentResolverClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/ContentResolver")?;
+  let id_open_file_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;"))?;
+  return Ok(ContentResolverClass { class: class, id_open_file_descriptor: id_open_file_descriptor });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContentResolverClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.ContentResolver.openFileDescriptor(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;
+pub function (c: ContentResolverClass) open_file_descriptor(e: usize, self: ContentResolver, a0: Uri, a1: string): Result[ParcelFileDescriptor, jni.JavaError] {
+  let s1 = jni.checked_string(e, a1)?;
+  defer jni.delete_local_ref(e, s1);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, s1);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_open_file_descriptor, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ParcelFileDescriptor { ref: got });
+}
+
+// A android.net.Uri.
+pub struct Uri { ref: usize }
+
+pub function (x: Uri) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Uri) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: Uri) as_parcelable(): Parcelable {
+  return Parcelable { ref: x.ref };
+}
+
+// The class android.net.Uri and the IDs of its members.
+pub struct UriClass { class: usize, id_parse: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/net/Uri")?;
+  let id_parse = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"))?;
+  return Ok(UriClass { class: class, id_parse: id_parse });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: UriClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
+pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_parse, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Uri { ref: got });
+}
+
+// A android.os.ParcelFileDescriptor.
+pub struct ParcelFileDescriptor { ref: usize }
+
+pub function (x: ParcelFileDescriptor) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ParcelFileDescriptor) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: ParcelFileDescriptor) as_parcelable(): Parcelable {
+  return Parcelable { ref: x.ref };
+}
+
+// The class android.os.ParcelFileDescriptor and the IDs of its members.
+pub struct ParcelFileDescriptorClass { class: usize, id_detach_fd: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function parcel_file_descriptor_class(e: usize): Result[ParcelFileDescriptorClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/ParcelFileDescriptor")?;
+  let id_detach_fd = jni.checked_id(e, class, jni.get_method_id(e, class, "detachFd", "()I"))?;
+  return Ok(ParcelFileDescriptorClass { class: class, id_detach_fd: id_detach_fd });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ParcelFileDescriptorClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.ParcelFileDescriptor.detachFd()I
+pub function (c: ParcelFileDescriptorClass) detach_fd(e: usize, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_detach_fd, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
 // The struct of IDs of each class of this module.
-pub struct Classes { activity: ActivityClass, intent: IntentClass, parcelable: ParcelableClass }
+pub struct Classes { activity: ActivityClass, intent: IntentClass, parcelable: ParcelableClass, context: ContextClass, content_resolver: ContentResolverClass, uri: UriClass, parcel_file_descriptor: ParcelFileDescriptorClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -234,7 +397,15 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let intent = deleted_on_error(e, intent_class(e), made)?;
   made = made.append(intent.class);
   let parcelable = deleted_on_error(e, parcelable_class(e), made)?;
-  return Ok(Classes { activity: activity, intent: intent, parcelable: parcelable });
+  made = made.append(parcelable.class);
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let content_resolver = deleted_on_error(e, content_resolver_class(e), made)?;
+  made = made.append(content_resolver.class);
+  let uri = deleted_on_error(e, uri_class(e), made)?;
+  made = made.append(uri.class);
+  let parcel_file_descriptor = deleted_on_error(e, parcel_file_descriptor_class(e), made)?;
+  return Ok(Classes { activity: activity, intent: intent, parcelable: parcelable, context: context, content_resolver: content_resolver, uri: uri, parcel_file_descriptor: parcel_file_descriptor });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -242,4 +413,8 @@ pub function (c: Classes) release(e: usize): void {
   c.activity.release(e);
   c.intent.release(e);
   c.parcelable.release(e);
+  c.context.release(e);
+  c.content_resolver.release(e);
+  c.uri.release(e);
+  c.parcel_file_descriptor.release(e);
 }

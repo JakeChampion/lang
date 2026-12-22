@@ -52,6 +52,10 @@ pub const MODEL_COPYING: string = "COPYING THE SPEECH MODEL";
 
 pub const MODEL_READY: string = "THE SPEECH MODEL IS READY";
 
+pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
+
+pub const NOT_READ: string = "CANNOT READ THE FILE";
+
 pub function start(): Model {
   return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false };
 }

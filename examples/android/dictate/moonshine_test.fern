@@ -268,6 +268,34 @@ function test_install(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
 }
 
+function taken(from: string, to: string, want: engine.Sums): string {
+  let Ok(r) = open_reader(from) else {
+    return "no reader";
+  };
+  let out = match (engine.take_file(r, to, want)) {
+    Ok(name) => name,
+    Err(why) => why,
+  };
+  let closed = r.close();
+  return out;
+}
+
+// A file that another app gives is kept only when its checksum is the
+// checksum of a file of the model, under the name of that file.
+function test_take_file(): test.TestOutcome {
+  let from = temp("given");
+  let to = temp("taken") + "/model";
+  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
+  let other = taken(from + "/c", to, good);
+  let left = stat(to + "/import.part").is_ok();
+  let first = taken(from + "/a", to, good);
+  let half = engine.installed(to);
+  let second = taken(from + "/b", to, good);
+  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to).to_string()];
+  return test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true");
+}
+
 // The text of a recording, from the files of a directory. The small
 // model has no words, so its vocabulary gives each token a letter.
 function heard_text(): Result[string, string] {
@@ -304,6 +332,7 @@ function main(): i32 {
   r = r.it("the samples of the microphone at the rate of the model", test_sound);
   r = r.it("a part of the speech ends at a pause, with no quiet time at its end", test_parts);
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
+  r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
   return r.finish();
 }

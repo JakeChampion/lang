@@ -98,7 +98,7 @@ function test_meter(): test.TestOutcome {
 
 // The font has each character of the words that the app draws.
 function test_words(): test.TestOutcome {
-  let words = screen.page_lines(true, board.NO_MODEL).concat(screen.page_lines(false, board.MODEL_READY)).append(board.MODEL_COPYING).append("WRONG FILE model.safetensors").append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
+  let words = screen.page_lines(true, board.NO_MODEL).concat(screen.page_lines(false, board.MODEL_READY)).append(board.MODEL_COPYING).append(board.MODEL_HALF).append(board.NOT_READ).append("NOT A FILE OF THE SPEECH MODEL").append("WRONG FILE model.safetensors").append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
   for b in keys.typing(1080, 660) {
     words = words.append(b.label);
   }

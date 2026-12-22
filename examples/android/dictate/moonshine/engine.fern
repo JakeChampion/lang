@@ -58,6 +58,68 @@ pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, want: Sum
   return kept(weights, to, WEIGHTS, want.weights);
 }
 
+// The name of the file of the model with the SHA-256 `sum`, or None.
+function named(sum: string, want: Sums): Option[string] {
+  if (sum == want.weights) {
+    return Some(WEIGHTS);
+  }
+  if (sum == want.tokenizer) {
+    return Some(TOKENIZER);
+  }
+  return None;
+}
+
+const CHUNK: i32 = 1048576;
+
+// Writes the bytes of `r` to the file `part`, and gives their SHA-256.
+function drained(r: Reader, part: string): Result[string, string] {
+  let Ok(w) = open_writer(part) else {
+    return Err("CANNOT WRITE THE FILE");
+  };
+  let sum = crypto.sha256_new();
+  let ok = true;
+  while (ok) {
+    let Ok(chunk) = r.read_chunk_bytes(CHUNK) else {
+      ok = false;
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    sum = sum.update(chunk);
+    ok = w.write_bytes(chunk).is_ok();
+  }
+  if (w.close().is_err() || !ok) {
+    return Err("CANNOT COPY THE FILE");
+  }
+  return Ok(hex.encode(sum.finish()));
+}
+
+// Copies the bytes of `r` to the directory `to` when they are a file of
+// the model, and gives the name of that file. The SHA-256 of the bytes
+// tells which file they are. Other bytes do not stay.
+pub function take_file(r: Reader, to: string, want: Sums): Result[string, string] {
+  if (create_dir_all(to).is_err()) {
+    return Err("CANNOT MAKE THE DIRECTORY");
+  }
+  let part = to + "/import.part";
+  let name = match (drained(r, part)) {
+    Ok(sum) => named(sum, want),
+    Err(why) => {
+      let gone = remove_file(part);
+      return Err(why);
+    },
+  };
+  let Some(file) = name else {
+    let gone = remove_file(part);
+    return Err("NOT A FILE OF THE SPEECH MODEL");
+  };
+  if (rename(part, to + "/" + file).is_err()) {
+    return Err("CANNOT WRITE " + file);
+  }
+  return Ok(file);
+}
+
 // Copies the two files of the model from the directory `from` to the
 // directory `to`. A file whose checksum is not in `want` is not copied.
 // The weights go last, so `installed` is true only after the two copies.
