@@ -44,7 +44,7 @@ jobs:
         run: make check-sources
       - name: Check generated sources
         if: ${{ !cancelled() && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.generators) }}
-        run: make -j"$(nproc)" -k digest-check log-table-check huffman-table-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check runtime-bundle-check
+        run: make -j"$(nproc)" -k digest-check log-table-check huffman-table-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check runtime-bundle-check
       # TestEveryExampleChecks checks each program file alone, but only in the
       # full suite. This checks the files that the change touches.
       - name: fern -check changed programs
