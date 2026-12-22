@@ -9,6 +9,7 @@ function name_of(e: board.Effect): string {
   return match (e) {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
+    board.Look => "look",
     board.Learn(before, word) => "learn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
@@ -31,7 +32,10 @@ function run(m: board.Model, msgs: board.Msg[]): (board.Model, string) {
     let (next, effects) = board.update(at, msg);
     at = next;
     for e in effects {
-      names = names.append(name_of(e));
+      // Each key of the keys for text looks at the editor: test_look.
+      if (name_of(e) != "look") {
+        names = names.append(name_of(e));
+      }
     }
   }
   return (at, names.join(" "));
@@ -161,6 +165,34 @@ function test_learning(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "type(H) type(i) type( ) learn(,Hi)|type(y) type(o) type(u) type(.) learn(hi,you)|type(T) type(h) swap(2,The ) learn(^,The)|type(e) type(n) type(d) type(\n) learn(the,end)|type( ) type(.)|type(p) type(w) type( )");
 }
 
+function looks(m: board.Model, msg: board.Msg): string {
+  let (_, effects) = board.update(m, msg);
+  let n = 0;
+  for e in effects {
+    if (name_of(e) == "look") {
+      n += 1;
+    }
+  }
+  return n.to_string();
+}
+
+// The keys for text look at the editor after a key, a suggestion and a
+// new editor. The text before the cursor then gives the word and the
+// word before it. A dictation and an editor for a password get no look.
+function test_look(): test.TestOutcome {
+  let m = board.start();
+  let (secret, _) = board.update(m, board.Shown(true, true, 0));
+  let asked = [looks(m, board.Pressed(keys.Letter("a"))), looks(m, board.Picked("the")), looks(m, board.Shown(false, true, 0)), looks(m, board.Pressed(keys.Mic)), looks(listening(""), board.Pressed(keys.Stop)), looks(secret, board.Pressed(keys.Letter("a"))), looks(m, board.Level(3))];
+  let got: string[] = [];
+  for text in ["", "what featur", "Hello. ", "one, two", "see you  ", "end.\nNew", "a-b", "don't st", "café lat"] {
+    let (word, before) = board.context(text);
+    got = got.append(word + "/" + before);
+  }
+  let (lost, _) = run(m, letters("eatur"));
+  let (found, _) = board.update(lost, board.Before("what featur"));
+  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/ featur/what");
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -214,6 +246,7 @@ function main(): i32 {
   r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
   r = r.it("the word that the person types, and a suggestion", test_words);
   r = r.it("the end of a word teaches the word", test_learning);
+  r = r.it("the keys for text look at the editor", test_look);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

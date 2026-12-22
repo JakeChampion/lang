@@ -280,6 +280,12 @@ function apply(own s: App, e: board.Effect): App {
       let sent = ime.commit(s.ctx, KEYS, text);
       return s;
     },
+    board.Look => {
+      if (!ime.ask_before(s.ctx, KEYS, BEFORE)) {
+        return send(s, board.Before(""));
+      }
+      return s;
+    },
     board.Learn(before, word) => {
       let mine = s.mine.add(before, word);
       let at = App { ...s, mine: mine, unsaved: s.unsaved + 1 };

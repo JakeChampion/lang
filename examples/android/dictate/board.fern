@@ -1,5 +1,6 @@
 // The keyboard as a state and the effects of each message. It does no
 // I/O: the app sends the effects to the editor and to the recognizer.
+import "std/utf8";
 import "std/string";
 import "./endpoint";
 import "./keys";
@@ -35,10 +36,11 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
 // place. `Learn` tells that the person typed a word after the word
-// before it. `Act` does an action of the editor.
+// before it. `Look` asks the editor for the text before the cursor, which
+// comes back as `Before`. `Act` does an action of the editor.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -293,12 +295,79 @@ function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Mode
   return (Model { ...m, secret: is_secret, action: action }, []);
 }
 
-// The state after `msg`, and the effects for the app.
+function word_byte(c: u8): boolean {
+  return c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8;
+}
+
+function part(b: [u8], from: i32, to: i32): string {
+  let out: u8[] = [];
+  for k in from..to {
+    out = out.append(b[k]);
+  }
+  return utf8.from_bytes_lossy(out);
+}
+
+// The word at the end of `text`, and the word before it in small letters.
+// The word before is "^" at the start of the text and after the end of a
+// sentence, and "" when the text does not tell it.
+pub function context(text: string): (string, string) {
+  let b = text.as_bytes();
+  let i = b.len();
+  while (i > 0 && word_byte(b[i - 1])) {
+    i -= 1;
+  }
+  let word = part(b, i, b.len());
+  let j = i;
+  while (j > 0 && b[j - 1] == 32u8) {
+    j -= 1;
+  }
+  if (j == 0) {
+    return (word, "^");
+  }
+  let last = b[j - 1];
+  if (last == 46u8 || last == 33u8 || last == 63u8 || last == 10u8) {
+    return (word, "^");
+  }
+  let k = j;
+  while (k > 0 && word_byte(b[k - 1])) {
+    k -= 1;
+  }
+  if (k == j || j == i) {
+    return (word, "");
+  }
+  return (word, part(b, k, j).to_ascii_lower());
+}
+
+// The text before the cursor gives the word and the word before it, so
+// they are correct after the cursor moves or the editor changes.
+function looked(m: Model, text: string): (Model, Effect[]) {
+  let (word, before) = context(text);
+  return (Model { ...m, word: word, before: before }, []);
+}
+
+// The state after `msg`, and the effects for the app. After a key, a
+// suggestion or a new editor, the keys for text look at the editor. They
+// do not look at an editor for a password.
 pub function update(m: Model, msg: Msg): (Model, Effect[]) {
+  let (next, effects) = changed(m, msg);
+  let looks = match (msg) {
+    Pressed(_) => !next.dictating(),
+    Picked(_) => !next.dictating(),
+    Shown(_, _, _) => !next.dictating(),
+    _ => false,
+  };
+  if (looks && !next.secret) {
+    return (next, effects.append(Look));
+  }
+  return (next, effects);
+}
+
+function changed(m: Model, msg: Msg): (Model, Effect[]) {
   return match (msg) {
     Pressed(key) => pressed(m, key),
     Before(text) => match (m.phase) {
       Asking => (Model { ...m, phase: Listening, text: transcript.begin(text) }, [Listen]),
+      Typing => looked(m, text),
       _ => (m, []),
     },
     Heard(h) => heard(m, h),

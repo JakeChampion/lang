@@ -69,9 +69,10 @@ These parts are not there yet:
 
 The suggestions have these limits:
 
-- The keyboard knows only the words that its keys typed. After the
-  cursor moves or a new editor opens, the strip shows no words until the
-  person types a letter.
+- After each key, the keyboard reads the 64 characters before the cursor
+  to find the word and the word before it. It does not read an editor
+  for a password. It does not know that the cursor moved until the next
+  key.
 - The keyboard does not change a word itself.
 
 Build the app and install it:
