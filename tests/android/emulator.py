@@ -16,6 +16,14 @@ import xml.etree.ElementTree as ET
 # The log lines that show a crash, a refused library, or a Fern abort.
 CRASH = re.compile(r"Fatal signal|SIGSYS|UnsatisfiedLinkError|FATAL EXCEPTION|ClassNotFoundException|VerifyError|fern: |Unable to load native library")
 
+# The first line of a fatal exception of the Java runtime, and the line
+# after it, which names the process. The group 1 is the tag of the process.
+FATAL = re.compile(r"(E/AndroidRuntime\(\s*\d+\): )FATAL EXCEPTION")
+PROCESS = re.compile(r"(E/AndroidRuntime\(\s*\d+\): )Process: ([\w.:]+)")
+
+# The start of the package name of each app of Fern.
+OURS = "dev.fern."
+
 # The errors of a class that ART cannot use, which CRASH does not all have.
 CLASS_ERRORS = re.compile(r"NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|IncompatibleClassChangeError")
 
@@ -104,8 +112,25 @@ def ended_after(log, first, second):
 
 
 def crashes(log):
-    """The lines of `log` that show a crash."""
-    return [line for line in log.splitlines() if CRASH.search(line)]
+    """The lines of `log` that show a crash. An app of the system image can
+    crash during a check, so the fatal exception of a process that is not
+    an app of Fern is no crash."""
+    found = []
+    other = None
+    lines = log.splitlines()
+    for at, line in enumerate(lines):
+        if other and line.startswith(other):
+            continue
+        other = None
+        thrown = FATAL.match(line)
+        if thrown:
+            process = PROCESS.match(lines[at + 1]) if at + 1 < len(lines) else None
+            if process and process.group(1) == thrown.group(1) and not process.group(2).startswith(OURS):
+                other = thrown.group(1)
+                continue
+        if CRASH.search(line):
+            found.append(line)
+    return found
 
 
 def class_errors(package):
