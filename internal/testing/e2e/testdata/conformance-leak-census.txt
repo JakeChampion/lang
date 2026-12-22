@@ -770,6 +770,7 @@ generic_assoc_through_type_param                     0
 generic_associated_fn                                0
 generic_box                                          0
 generic_call_binds_through_closure_array_param       0
+generic_call_gives_a_shared_variant_its_enum         0
 generic_call_gives_its_expected_type_to_an_array_argument 0
 generic_call_in_a_value_block_takes_its_destination  0
 generic_call_in_struct_field                         0

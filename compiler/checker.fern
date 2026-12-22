@@ -51245,7 +51245,7 @@ function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util
       } else if (s.ident_binding(id) < 0) {
         let settled = s.settled_variant(id.name);
         callee = ast.ExprIdent(ast.ExprIdent { ...id, name: settled });
-        dests = match (s.lookup_sig(settled)) { Some(sig) => generic_arg_dests(sig, want, s), None => variant_payload_dests(ast.ExprCall { ...c, callee: callee }, want, s, []) };
+        dests = match (s.lookup_sig(settled)) { Some(sig) => generic_arg_dests(sig, c, want, s), None => variant_payload_dests(ast.ExprCall { ...c, callee: callee }, want, s, []) };
       }
     },
     ast.ExprFieldAccess(fa) => {
@@ -51272,11 +51272,18 @@ function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util
 
 // generic_arg_dests is the parameter types of sig, with each type parameter
 // that the result type takes from want filled in.
-function generic_arg_dests(sig: FuncSig, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  if (sig.type_params.len() == 0 || is_unknown(want)) {
+// The type that each parameter of a generic function expects. The written
+// type arguments bind the type parameters first, then the expected result.
+function generic_arg_dests(sig: FuncSig, c: ast.ExprCall, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  if (sig.all_type_params.len() == 0) {
     return sig.param_types;
   }
-  let (bn, bt) = gc_bind_param(sig_ret_ref(sig), want, sig.type_params, s.type_names(), [], []);
+  let (bn, bt) = written_type_bindings(sig, c, s);
+  if (!is_unknown(want)) {
+    let (rn, rt) = gc_bind_param(sig_ret_ref(sig), want, sig_type_params(sig), s.type_names(), bn, bt);
+    bn = rn;
+    bt = rt;
+  }
   if (bn.len() == 0) {
     return sig.param_types;
   }
