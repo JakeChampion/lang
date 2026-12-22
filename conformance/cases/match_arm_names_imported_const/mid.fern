@@ -1,0 +1,9 @@
+import "./k";
+pub use "./k".{TWO};
+
+pub function inner(n: i32): string {
+  return match (n) {
+    k.ONE => "inner-one",
+    _ => "inner-other",
+  };
+}

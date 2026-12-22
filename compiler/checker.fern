@@ -24437,7 +24437,7 @@ function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverP
     }
     return CoverPat { ...base, args: args };
   }
-  return cover_any();
+  return pattern_cover(p);
 }
 
 function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Scope): CoverPat {
@@ -24457,10 +24457,17 @@ function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Sc
 }
 
 function nested_tests(p: ast.Pattern): boolean {
-  if let ast.PatVariant(np) = p {
-    return np.type_name.len() > 0 || np.tup_kinds.len() > 0;
+  match (p) {
+    ast.PatVariant(np) => {
+      return np.type_name.len() > 0 || np.tup_kinds.len() > 0;
+    },
+    ast.PatLiteral(_) => {
+      return true;
+    },
+    ast.PatWildcard => {
+      return false;
+    }
   }
-  return false;
 }
 
 function slot_literal_cover(cond: ast.Expr, slot: string): CoverPat {
@@ -24668,6 +24675,17 @@ function cover_tail(r: CoverPat[]): CoverPat[] {
     out = out.append(r[j]);
   }
   return out;
+}
+
+// An if-let or a let-else whose pattern is a literal tests a scalar value.
+function tests_literal(m: ast.StmtMatch, scrut: typeinfo.Type): boolean {
+  if (m.arms.len() == 0 || !literal_match_type(scrut)) {
+    return false;
+  }
+  if let ast.PatLiteral(_) = m.arms[0].pattern {
+    return true;
+  }
+  return false;
 }
 
 function ordinary_match_origin(origin: string): boolean {
@@ -24879,7 +24897,7 @@ function literal_chain_diags(chain: ast.StmtIf, arms: ast.LitArm[], at: i32, sco
 
 function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope): util.Diag[] {
   let out: util.Diag[] = [];
-  if (literal_match_type(mst) && ordinary_match_origin(m.origin)) {
+  if (literal_match_type(mst) && (ordinary_match_origin(m.origin) || tests_literal(m, mst))) {
     out = util.append_diags(out, scalar_unreachable_diags(m.arms, mst, cur));
     for arm in m.arms {
       match (arm.pattern) {
@@ -24892,7 +24910,8 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
             out = out.append(dg_at("E035", kind + " pattern names " + util.demangle(epv.type_name) + ", but the part it matches has type " + type_label(mst), arm.line, arm.col));
           } else if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0) {
             let expected: string = if (is_primitive_type(mst)) { "literal patterns, a binding name, or `_`" } else { "literal patterns or `_`" };
-            out = out.append(dg_at("E035", "match on non-enum value `" + type_label(mst) + "` only accepts " + expected, arm.line, arm.col));
+            let named: string = if (epv.bare_name || !parser.is_name_pattern(epv)) { "" } else { "`" + util.demangle(epv.type_name) + "` names no constant: " };
+            out = out.append(dg_at("E035", named + "match on non-enum value `" + type_label(mst) + "` only accepts " + expected, arm.line, arm.col));
           }
         },
         _ => {}
@@ -24999,7 +25018,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
           if (m.origin == "let_else") {
             kind_label = "let-else";
           }
-          if (!src_is_enum && !is_unknown(mst)) {
+          if (!src_is_enum && !is_unknown(mst) && !tests_literal(m, mst)) {
             out = out.append(dg_at("E022", kind_label + " source must be an enum value, got " + type_label(mst), expr_line(m.scrutinee), expr_col(m.scrutinee)));
           } else if (m.origin == "let_else" && src_is_enum && !src_unknown_enum) {
             let le_last = m.arms.len() - 1;

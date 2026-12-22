@@ -1,0 +1,9 @@
+pub const ONE: i32 = 1;
+
+pub const TWO: i32 = 2;
+
+pub const NAME: string = "fern";
+
+pub enum Colour { Red, Green }
+
+pub struct P { x: i32, y: i32 }

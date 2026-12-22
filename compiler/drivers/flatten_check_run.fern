@@ -7,12 +7,12 @@ import "std/test";
 
 function flatten_source(src: string): parser.Module {
   let none: string[] = [];
-  return flatten.flatten_qualified(parser.parse_module(lexer.tokenize(src)), none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none));
+  return flatten.flatten_qualified(parser.parse_module(lexer.tokenize(src)), none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
 }
 
 function mangle_source(src: string, prefix: string): parser.Module {
   let none: string[] = [];
-  return flatten.mangle_module(parser.parse_module(lexer.tokenize(src)), prefix, none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none));
+  return flatten.mangle_module(parser.parse_module(lexer.tokenize(src)), prefix, none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
 }
 
 function test_prefix_collisions(): test.TestOutcome {
@@ -244,7 +244,7 @@ function test_mangled_declarations(): test.TestOutcome {
 }
 
 function test_type_names(): test.TestOutcome {
-  let ctx = flatten.RewriteCtx { type_params: [], modnames: ["lexer", "test"], modprefixes: ["lexer", "test"], prefix: "lx", declnames: util.name_index(["Token", "Token"]), declnames_mangled: ["lx__Token", "shadowed__Token"], locals: util.name_index([]), enumnames: [], imported_enums: [], ivars: flatten.imported_variants(["Fail"], ["test__Fail"]), variant_scope: ["lexer", "test"], reexport_keys: [], reexport_targets: [], own_variants: [], method_paths: util.name_index([]) };
+  let ctx = flatten.RewriteCtx { type_params: [], modnames: ["lexer", "test"], modprefixes: ["lexer", "test"], prefix: "lx", declnames: util.name_index(["Token", "Token"]), declnames_mangled: ["lx__Token", "shadowed__Token"], locals: util.name_index([]), enumnames: [], imported_enums: [], ivars: flatten.imported_variants(["Fail"], ["test__Fail"]), variant_scope: ["lexer", "test"], reexport_keys: [], reexport_targets: [], own_variants: [], method_paths: util.name_index([]), consts: util.name_index([]) };
   for (source, expected) in [
     ("lexer.Token[]", "lexer__Token[]"),
     ("Token[]", "lx__Token[]"),
@@ -411,6 +411,41 @@ function test_reexport(): test.TestOutcome {
   return test.pass();
 }
 
+// The kind of the pattern of arm `at` of the match that starts `body`.
+function arm_kind(body: ast.Stmt[], at: i32): string {
+  let ast.StmtMatch(m) = body[0] else {
+    return "no match";
+  };
+  match (m.arms[at].pattern) {
+    ast.PatLiteral(_) => {
+      return "literal";
+    },
+    ast.PatVariant(_) => {
+      return "variant";
+    },
+    ast.PatWildcard => {
+      return "wildcard";
+    }
+  }
+}
+
+function test_const_pattern(): test.TestOutcome {
+  let kmod: parser.Module = parser.parse_module(lexer.tokenize(
+    "pub const ONE: i32 = 1; pub enum Colour { Red, Green }",
+  ));
+  let emod: parser.Module = parser.parse_module(lexer.tokenize(
+    "import \"./k\"; function main(): i32 { match (2) { k.ONE => { return 1; }, k.Red => { return 2; }, k.ONE(x) => { return 3; }, _ => { return 0; } } }",
+  ));
+  let loaded: flatten.LoadedModule[] = [flatten.LoadedModule { name: "k", ident: "", mod: kmod }];
+  let merged = flatten.bundle(emod, loaded, "");
+  for fd in merged.funcs {
+    if (fd.name == "main") {
+      return test.assert_eq(arm_kind(fd.body, 0) + " " + arm_kind(fd.body, 1) + " " + arm_kind(fd.body, 2), "literal variant variant");
+    }
+  }
+  return test.fail("the bundle has no main");
+}
+
 function main(): i32 {
   let r = test.new("flatten");
   r = r.it("module prefix collisions", test_prefix_collisions);
@@ -420,5 +455,6 @@ function main(): i32 {
   r = r.it("type name rewriting", test_type_names);
   r = r.it("bundled functions", test_bundle);
   r = r.it("re-exported calls", test_reexport);
+  r = r.it("a pattern that names an imported constant", test_const_pattern);
   return r.finish();
 }

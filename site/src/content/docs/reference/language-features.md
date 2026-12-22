@@ -355,6 +355,26 @@ function answer(s: string): i32 {
 }
 ```
 
+The name of a constant is a literal pattern. The arm matches the value of
+the constant. A constant of an imported module has the name of its module
+before it, as in `keys.ENTER`. A constant can also be a bound of a range.
+
+```fern
+const ENTER: i32 = 66;
+
+const FIRST_DIGIT: i32 = 7;
+
+const LAST_DIGIT: i32 = 16;
+
+function key(code: i32): string {
+    return match (code) {
+        ENTER => "enter",
+        FIRST_DIGIT..=LAST_DIGIT => "digit",
+        _ => "other",
+    };
+}
+```
+
 ## Value blocks and expression forms
 
 `if`, `match` and a bare `{ … }` block can all produce a value. A block's
