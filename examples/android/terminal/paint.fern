@@ -55,7 +55,7 @@ pub function (p: Painter) size(width: i32, height: i32): (i32, i32) {
 }
 
 // The pixel word of a colour of the view.
-function pixel(color: i32): i32 {
+pub function pixel(color: i32): i32 {
   return draw.rgb(color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff);
 }
 

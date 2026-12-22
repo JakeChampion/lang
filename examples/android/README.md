@@ -3,11 +3,13 @@
 An app with no Java code runs in NativeActivity through `std/android`, and
 `fern -apk` writes the signed APK with no Android SDK.
 
-Start a new app with `std/android/ui`. The app gives a state, a `view` that
-makes a tree of elements from the state, and an `update` that changes the
-state for each message. The module does the layout, the drawing on the GPU,
-the touches, the lists that scroll, the dark theme and the accessibility
-tree. [`counter/`](counter/README.md) is the smallest such app, and
+Start a new app with `std/android/ui`. The app gives a state and two
+functions. `view` makes a tree of elements from the state, and `update`
+changes the state for each message. The module does the layout, the drawing
+on the GPU, the touches, the lists that scroll, the dark theme and the
+accessibility tree.
+
+[`counter/`](counter/README.md) is the smallest such app, and
 [`todo/`](todo/README.md) has a text field and a list that scrolls.
 `std/android/ui/sim` runs both in tests on the host. The
 [Android guide](https://fern-lang.netlify.app/android/) explains each part.
@@ -29,9 +31,9 @@ the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
-[`terminal/`](terminal/README.md) has the parser of escape sequences and the
-screen of a terminal emulator. It is not an app yet, and its tests run on
-the host.
+[Fern Terminal](terminal/README.md) is a terminal emulator. It runs the
+shell of the phone on a pseudo-terminal, and its parser and its screen are
+Fern.
 
 Fern also compiles to a native, position-independent shared object that an
 Android app with Java code loads with `System.loadLibrary`. This directory
@@ -162,8 +164,9 @@ but the installed app is the APK and the libraries:
 The Android emulator check records exact measurements for both library forms
 in `native/installed-size.json` and `native-compressed/installed-size.json`
 inside the `fern-stopwatch-emulator` CI artifact. Each record includes the
-download file size, the APK and extracted library sizes on the device, and
-the allocated storage of the installation directory before the app starts.
+download file size, and the APK and extracted library sizes on the device.
+It includes also the allocated storage of the installation directory before
+the app starts.
 The measurements exclude app data. They distinguish file sizes from allocated
 storage. Directory and block allocation can make these totals differ.
 

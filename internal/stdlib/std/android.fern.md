@@ -274,7 +274,7 @@ A gamepad gives its buttons as `Key` events. Its sticks, its triggers and its D-
 
 `Key` has the Android key code and the action: 0 down and 1 up. Key code 4 is the back key. The volume keys and the mute key (24, 25 and 164) come as `Key` events too, and then the system changes the volume. The headset hook and the media keys (79, 85 to 90, 126 and 127) come as `Key` events too, and then the system gives them to the media session that plays.
 
-In the step of a `Key` event, `key_meta` gives the modifier keys that are down. `key_source` and `key_device` tell where the key comes from. `key_repeat` counts the repeats of a key that a person holds.
+In the step of a `Key` event, `key_meta` gives the modifier keys that are down. `key_source` and `key_device` tell where the key comes from. `key_repeat` counts the repeats of a key that a person holds. `key_character` gives the character that the key types with a set of modifier keys that the app chooses. For example, a terminal emulator asks for the character with Shift only when Ctrl is down.
 
 From Android 13 the system gives the back key and the back gesture to a callback of the activity, to the input queue, or to both. The loop gives one `Key` down and one `Key` up of key code 4 for each back. The app decides what back does, for example with `finish` or `to_background`.
 
@@ -1972,6 +1972,20 @@ pub function key_repeat(ctx: usize): i32 {
   }
   unsafe {
     return c_key_repeat(ev);
+  }
+}
+
+// The character that the key of the `Key` event of the step that runs now
+// types with the META_ bits `meta` on its keyboard. It is 0 for a key that
+// types no character, for a dead key, and outside such a step.
+pub function key_character(ctx: usize, meta: i32): i32 {
+  let ev = input_of(ctx, EVENT_KEY);
+  if (ev == 0 as usize) {
+    return 0;
+  }
+  unsafe {
+    let c = key_char(ctx, c_event_device(ev), c_key_code(ev), meta);
+    return if (c > 0) { c } else { 0 };
   }
 }
 

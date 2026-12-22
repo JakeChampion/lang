@@ -176,7 +176,43 @@ function __proc_child(paths: string[], argv: string[], source: Reader, out: Writ
 // exec_or_fail runs the program in the child. When no path starts, the
 // child sends the error. It does not return.
 pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writer): void {
-  fail_child(status, "exec", __proc_exec(paths, argv));
+  fail_child(status, "exec", __proc_exec(paths, argv, environ()));
+}
+
+// exec_in_or_fail is exec_or_fail for a child with the environment `envp`
+// that starts in the directory `dir`. An empty `dir` is the directory of
+// the caller.
+pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): void {
+  if (dir.len() > 0) {
+    if let Err(e) = chdir(dir) {
+      fail_child(status, "chdir", errno.of(e));
+    }
+  }
+  fail_child(status, "exec", __proc_exec(paths, argv, envp));
+}
+
+// environment_with gives the environment of the caller with the entries
+// of `more`. Each entry is NAME=value. An entry of `more` replaces the
+// entry of the caller with the same name.
+pub(package) function environment_with(more: string[]): string[] {
+  let out: string[] = [];
+  for entry in environ() {
+    if (!__proc_names(more, entry)) {
+      out = out.append(entry);
+    }
+  }
+  return out.concat(more);
+}
+
+// An entry of `entries` has the name of `entry`.
+function __proc_names(entries: string[], entry: string): boolean {
+  let name = entry.split("=")[0] + "=";
+  for e in entries {
+    if (e.starts_with(name)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // fail_child sends the step that failed and its error number to the
@@ -203,8 +239,7 @@ pub(package) function await_start(pid: i32, status: Reader, program: string): Re
 // A successful exec never returns. Remember a permission error while
 // searching, and report other errors (such as a bad executable format)
 // immediately.
-function __proc_exec(paths: string[], argv: string[]): i32 {
-  let envp = environ();
+function __proc_exec(paths: string[], argv: string[], envp: string[]): i32 {
   let denied = false;
   let rc = errno.ENOENT;
   for path in paths {
@@ -298,6 +333,17 @@ pub(package) function wait_pid(pid: i32): (i32, i32) {
   }
   let signal = w & 127;
   return if (signal == 0) { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
+}
+
+// try_wait_pid gives the exit status of the child `pid` when it stopped,
+// and None while it runs. The status is the exit code, or 128 and the
+// number of the signal that stopped the child.
+pub(package) function try_wait_pid(pid: i32): Option[i32] {
+  let status = proc_waitpid_nohang(pid);
+  if (status == -1) {
+    return None;
+  }
+  return Some(if (status < 0) { 127 } else { status });
 }
 ```
 
