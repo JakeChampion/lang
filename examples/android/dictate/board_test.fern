@@ -100,6 +100,16 @@ function test_end_of_speech(): test.TestOutcome {
   return test.assert_eq(got, "compose(One) stop FINISHING | cancel NO SPEECH | ");
 }
 
+// When the recognizer hears no more speech, the dictation ends. The strip
+// tells that only when the dictation has no words.
+function test_quiet(): test.TestOutcome {
+  let (spoke, a) = run(listening(""), [board.Heard(recognizer.Final("one two")), board.Quiet]);
+  let (silent, b) = run(listening(""), [board.Quiet]);
+  let (stopping, c) = run(listening(""), [board.Pressed(keys.Stop), board.Quiet]);
+  let got = a + " [" + spoke.status() + "] " + spoke.dictating().to_string() + " | " + b + " [" + silent.status() + "] | " + c + " [" + stopping.status() + "]";
+  return test.assert_eq(got, "commit(One two) cancel [] false | cancel [NO SPEECH] | stop cancel [NO SPEECH]");
+}
+
 // The level shows only while the microphone is open.
 function test_level(): test.TestOutcome {
   let (on, _) = run(listening(""), [board.Level(7)]);
@@ -119,6 +129,7 @@ function main(): i32 {
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
+  r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
   r = r.it("the level shows only while the microphone is open", test_level);
   return r.finish();
 }

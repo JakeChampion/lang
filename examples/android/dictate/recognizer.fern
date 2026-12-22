@@ -7,6 +7,26 @@ import "std/string";
 // has words that do not change. `Failed` has the reason for the person.
 pub enum Heard { Partial(string), Final(string), Failed(string) }
 
+// The code of the recognizer of the system for no speech in the time that
+// it waits, and for speech with no words.
+const SYSTEM_SPEECH_TIMEOUT: i32 = 6;
+
+const SYSTEM_NO_MATCH: i32 = 7;
+
+const SYSTEM_PERMISSIONS: i32 = 9;
+
+// The line for the person after the recognizer of the system failed with
+// the code `code`, or None when it only heard no more speech.
+pub function system_failure(code: i32): Option[string] {
+  if (code == SYSTEM_SPEECH_TIMEOUT || code == SYSTEM_NO_MATCH) {
+    return None;
+  }
+  if (code == SYSTEM_PERMISSIONS) {
+    return Some("ALLOW THE MICROPHONE IN THE APP");
+  }
+  return Some("THE RECOGNIZER FAILED " + code.to_string());
+}
+
 // The words that the stub gives, one more at each step.
 pub const STUB_WORDS: string = "this is the stub recognizer";
 

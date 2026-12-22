@@ -73,7 +73,7 @@ func TestAndroidDictateApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board"} {
+	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board", "dev/fern/android/Speech"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}
