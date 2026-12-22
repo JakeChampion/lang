@@ -1,0 +1,242 @@
+// Gives a question to a language model on this computer and prints the
+// answer while the model writes it.
+//
+//   ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION
+//
+// DIR has the files of a checkpoint: config.json, generation_config.json,
+// tokenizer.json and model.safetensors. README.md tells where they come
+// from.
+
+import "core/error";
+import "std/ai/chat";
+import "std/ai/decoder";
+import "std/ai/generate";
+import "std/ai/tokenizer";
+import "std/cli";
+import "std/clock";
+import "std/crypto";
+import "std/hex";
+import "std/i32";
+import "std/io";
+import "std/string";
+
+const FILES: string[] = ["config.json", "generation_config.json", "model.safetensors", "tokenizer.json"];
+
+// The SHA-256 of each file of SmolLM2-360M-Instruct at the commit
+// a10cc1512eabd3dde888204e902eca88bddb4951, in the form of sha256sum.
+const SMOLLM2: string = "224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee  config.json\n87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013  generation_config.json\ne6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e  model.safetensors\n9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c  tokenizer.json\n";
+
+function spec(): cli.CliSpec {
+  let s = cli.new("ask", "Gives a question to a language model on this computer.");
+  s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
+  s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
+  s = s.flag("raw", "r", "Give the question to the model with no chat template.");
+  s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of SmolLM2-360M-Instruct.");
+  s = s.flag("stats", "", "Print the times and the memory after the answer.");
+  return s.flag("tokens", "", "Print the token numbers of the answer after it.");
+}
+
+function millis(from: i64, to: i64): i64 {
+  return (to - from) / 1000000i64;
+}
+
+// The SHA-256 of the file at `path`, in hexadecimal.
+function digest(path: string): Result[string, string] {
+  let Ok(r) = open_reader(path) else {
+    return Err("cannot open " + path);
+  };
+  let h = crypto.sha256_new();
+  while (true) {
+    match (io.read_up_to(r, 1048576)) {
+      Ok(part) => {
+        if (part.len() == 0) {
+          break;
+        }
+        h = h.update(part);
+      },
+      Err(_) => {
+        r.close();
+        return Err("cannot read " + path);
+      }
+    }
+  }
+  r.close();
+  return Ok(hex.encode(h.finish()));
+}
+
+// The sum that `sums` has for the file `name`.
+function wanted(sums: string, name: string): Option[string] {
+  for line in sums.split("\n") {
+    if (line.len() == 66 + name.len() && line.ends_with("  " + name)) {
+      return Some(line.take(64));
+    }
+  }
+  return None;
+}
+
+// Each file of `dir` must have its sum of `sums`.
+function verified(dir: string, sums: string): Result[void, string] {
+  for name in FILES {
+    let Some(want) = wanted(sums, name) else {
+      return Err("the sums have no line for " + name);
+    };
+    let got = digest(dir + "/" + name)?;
+    if (got != want) {
+      return Err(dir + "/" + name + " is not the file of the checkpoint: its SHA-256 is " + got + ", not " + want);
+    }
+  }
+  return Ok(());
+}
+
+function text_of(path: string): Result[string, string] {
+  match (read_file(path)) {
+    Ok(text) => {
+      return Ok(text);
+    },
+    Err(_) => {
+      return Err("cannot read " + path);
+    }
+  }
+}
+
+// The peak resident memory of this process, from the Linux kernel.
+function peak_memory(): string {
+  let Ok(status) = read_file("/proc/self/status") else {
+    return "not known on this system";
+  };
+  for line in status.split("\n") {
+    if (line.starts_with("VmHWM:")) {
+      return line.drop(6).trim();
+    }
+  }
+  return "not known on this system";
+}
+
+function show(text: string): void {
+  let _ = stdout().write(text);
+}
+
+function told[T, E: error.Error](r: Result[T, E]): Result[T, string] {
+  match (r) {
+    Ok(value) => {
+      return Ok(value);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+struct Loaded { model: decoder.Model, words: tokenizer.Tokenizer, stops: i32[] }
+
+function loaded(dir: string): Result[Loaded, string] {
+  let config = told(decoder.config(text_of(dir + "/config.json")?))?;
+  let words = told(tokenizer.parse(text_of(dir + "/tokenizer.json")?))?;
+  let stops = told(chat.stops(text_of(dir + "/generation_config.json")?))?;
+  let model = told(decoder.load(config, dir + "/model.safetensors"))?;
+  return Ok(Loaded { model: model, words: words, stops: stops });
+}
+
+function prompt_of(a: cli.CliArgs, question: string): string {
+  if (a.is_set("raw")) {
+    return question;
+  }
+  let template = match (a.value("system")) {
+    Some(text) => chat.chatml(text),
+    None => chat.smollm2(),
+  };
+  return template.prompt([chat.user(question)], true);
+}
+
+// An answer that the tool printed. `first` is the time of its first token.
+struct Answer { numbers: string[], stop: string, first: i64 }
+
+// Prints the text of each token of the run `r` when the model writes it.
+function written(l: Loaded, own r: generate.Run): Result[Answer, string] {
+  let first = clock.monotonic_nanos();
+  let s = tokenizer.stream(true);
+  let numbers: string[] = [];
+  while (true) {
+    let (after, token) = told(generate.next(l.model, r))?;
+    r = after;
+    let Some(id) = token else {
+      break;
+    };
+    if (numbers.len() == 0) {
+      first = clock.monotonic_nanos();
+    }
+    numbers = numbers.append(id.to_string());
+    let (rest, part) = l.words.next(s, id);
+    s = rest;
+    show(part);
+  }
+  show(s.rest() + "\n");
+  let stop = match (r.stop()) {
+    Some(why) => why.name(),
+    None => "no stop",
+  };
+  return Ok(Answer { numbers: numbers, stop: stop, first: first });
+}
+
+// The sums of the file that the user gives, or the sums of SmolLM2.
+function sums_of(a: cli.CliArgs): Result[string, string] {
+  match (a.value("sums")) {
+    Some(path) => {
+      return text_of(path);
+    },
+    None => {
+      return Ok(SMOLLM2);
+    }
+  }
+}
+
+function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
+  verified(dir, sums_of(a)?)?;
+  let t0 = clock.monotonic_nanos();
+  let l = loaded(dir)?;
+  let t1 = clock.monotonic_nanos();
+  let ids = l.words.encode(prompt_of(a, question));
+  let room = (ids.len() + limit).min(l.model.config.context);
+  let cache = told(l.model.cache(room))?;
+  let r = told(generate.start(l.model, cache, ids, l.stops, limit))?;
+  let t2 = clock.monotonic_nanos();
+  let answer = written(l, r)?;
+  let t3 = clock.monotonic_nanos();
+  if (a.is_set("tokens")) {
+    print("tokens: " + answer.numbers.join(" "));
+  }
+  if (a.is_set("stats")) {
+    print("load " + millis(t0, t1).to_string() + " ms, prompt " + ids.len().to_string() + " tokens in " + millis(t1, t2).to_string() + " ms, first token after " + millis(t1, answer.first).to_string() + " ms, answer " + answer.numbers.len().to_string() + " tokens in " + millis(t2, t3).to_string() + " ms, stop at " + answer.stop + ", peak memory " + peak_memory());
+  }
+  return Ok(());
+}
+
+function main(): i32 {
+  let s = spec();
+  let a = match (s.parse(args())) {
+    Ok(a) => a,
+    Err(e) => {
+      eprint(e.message());
+      eprint("usage: ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+      return 2;
+    },
+  };
+  let operands = a.operands();
+  let Ok(limit) = i32.parse_i32(a.value_or("limit", "256")) else {
+    eprint("ask: --limit is not a number");
+    return 2;
+  };
+  if (operands.len() != 2 || limit < 0) {
+    eprint("usage: ask [--limit N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+    return 2;
+  }
+  match (run(a, operands[0], operands[1], limit)) {
+    Ok(_) => {
+      return 0;
+    },
+    Err(why) => {
+      eprint("ask: " + why);
+      return 1;
+    }
+  }
+}

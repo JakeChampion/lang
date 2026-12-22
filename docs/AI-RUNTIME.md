@@ -53,6 +53,9 @@ the first change. Each module is a literate document, as
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
 | `std/ai/generate` | Greedy generation, the samplers and the model worker. | #21033, #21034, #21035 |
 
+`examples/ai/ask.fern` is a tool that uses these modules: it gives a
+question to a model on the computer and prints the answer (#21036).
+
 The Moonshine model stays in `examples/android/dictate/moonshine/` until
 [#21013](https://github.com/JakeChampion/lang/pull/21013) merges, because
 that change edits the same files. It uses `std/ai/safetensors` and
