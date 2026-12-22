@@ -933,10 +933,11 @@ keeps the number of its source.
 
 `TestSelfHostCallNestChecksInPolynomialTime` checks nests of generic calls
 at one depth and at twice that depth. It fails when the time grows more
-than sixteen times. It is blind to a nest of array literals of calls. The
-literal inference still walks such a nest two times for each level (#20997).
-It is also blind to a nest of `match` values in calls. The tree of a `match`
-holds each arm two times, so a comparison of two such nests is exponential.
+than sixteen times. One of its nests is a call in an array literal. The time
+of that nest grows as the cube of its depth, which the test permits.
+The test is blind to a nest of `match` values in calls. The tree of a `match`
+holds each arm two times, so a comparison of two such nests is exponential
+(#21008).
 
 `TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
 nest of 21 `match` values. A comparison reads a limited number of nodes

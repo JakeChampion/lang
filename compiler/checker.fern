@@ -56811,6 +56811,9 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
   if (!is_unknown(typed)) {
     w = typed;
   }
+  if (is_unknown(w)) {
+    return st;
+  }
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (floated[k]) {
       continue;

@@ -69,6 +69,9 @@ enum Msg { A, B }
 		{"an if value in an array literal", 8, func(n int) string {
 			return strings.Repeat("column([if (c > 0) { ", n) + `text("x")` + strings.Repeat(` } else { text("n") }])`, n)
 		}},
+		{"a call in an array literal", 8, func(n int) string {
+			return strings.Repeat("column([", n) + `text("x")` + strings.Repeat("])", n)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
