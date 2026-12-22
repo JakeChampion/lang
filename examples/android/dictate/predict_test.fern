@@ -149,15 +149,15 @@ function test_swipe(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "think think the the good good here here dog dog cat cat is is");
 }
 
-// A swipe gives a learned word, a word with an apostrophe, and the other
-// words that are near the path. A path with no word near its ends gives
+// A swipe gives a word that the person typed one time, a learned word, a
+// word with an apostrophe, and the other words that are near the path. A path with no word near its ends gives
 // no word.
 function test_swipe_words(): test.TestOutcome {
   let l = lexicon.parse("w\tdon't\t50\nw\tdone\t40\nw\thello\t20\nw\thelp\t90\n");
   let c = places();
-  let mine = typed(typed(learned.empty(), "Kirsten"), "see Kirsten");
-  let got = [swipe.decode(l, mine, c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
-  return test.assert_eq(got.join("|"), "Kirsten|don't|hello help|||");
+  let mine = typed(typed(learned.empty(), "Kirsten"), "see Kirsten swipe");
+  let got = [swipe.decode(l, mine, c, KEY_W, drawn(c, "swipe", 30.0f32), 1).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
+  return test.assert_eq(got.join("|"), "swipe|Kirsten|don't|hello help|||");
 }
 
 // A tap moves the finger less than a swipe does.

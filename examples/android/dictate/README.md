@@ -240,10 +240,16 @@ in the place of the word.
 
 `predict/swipe.fern` finds the words. The path of a word goes through
 the middle of the key of each of its letters. The decoder takes the
-words of the list and the learned words. It keeps each word whose first
-and last letters are near the ends of the path of the finger. It gives each path 24
-points at equal distances and compares them. A frequent word wins from
-a rare word with a path that is almost the same.
+words of the list and each word that the person typed, also a word that
+the person typed one time. It keeps each word whose first and last
+letters are near the ends of the path of the finger. It gives each path
+24 points at equal distances and compares them.
+
+A point of one path can match a point of the other path a small
+distance before or after it. Thus a finger that cuts a corner still
+matches. A frequent word wins from a
+rare word with a path that is almost the same. A word that the person
+typed wins from the two.
 
 A letter key types its letter when the finger lifts, not when it goes
 down. The keyboard does not know before then that the touch is not a
@@ -252,7 +258,8 @@ first one, so two thumbs can type fast.
 
 Swipe typing has these limits:
 
-- It knows only the words of the list and the learned words.
+- It knows only the words of the list and the words that the person
+  typed.
 - Two words with the same path, such as "to" and "too", give the more
   frequent word first.
 - No test runs a swipe of a real finger. The tests use paths that a
@@ -269,8 +276,8 @@ curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.ts
 python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
 ```
 
-The file has 20,000 words and the 5 most frequent next words of each
-one, in 0.6 MB. Add it to the files of `-apk-asset`. The keyboard reads
+The file has 33,493 words and the 5 most frequent next words of each
+one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
 it from the APK when it starts, with or without the page of the app.
 With no such file, the strip shows no words.
 

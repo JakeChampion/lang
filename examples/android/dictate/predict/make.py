@@ -23,7 +23,7 @@ import collections
 import re
 import sys
 
-WORDS = 20000
+WORDS = 40000
 LEAST = 5
 NEXT = 5
 # The sentences of Tatoeba use these two names much more than other text.
