@@ -935,6 +935,14 @@ keeps the number of its source.
 at one depth and at twice that depth. It fails when the time grows more
 than sixteen times. It is blind to a nest of array literals of calls. The
 literal inference still walks such a nest two times for each level (#20997).
+It is also blind to a nest of `match` values in calls. The tree of a `match`
+holds each arm two times, so a comparison of two such nests is exponential.
+
+`TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
+nest of 21 `match` values. A comparison reads a limited number of nodes
+(`LIMIT` in `scripts/gen_ast_eq.py`). The memo keeps no answer for a call
+above the limit, and no answer for a value block. The test fails when the
+memo compares such a call again and again.
 
 ## The constant-time gate
 

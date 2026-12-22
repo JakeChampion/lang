@@ -33,9 +33,9 @@ enum Msg { A, B }
 		var b strings.Builder
 		b.WriteString(header)
 		for i := range 4 {
-			fmt.Fprintf(&b, "function view%d(): El[Msg] { return %s; }\n", i, nest)
+			fmt.Fprintf(&b, "function view%d(c: i32): El[Msg] { return %s; }\n", i, nest)
 		}
-		b.WriteString("function main(): i32 { return view0().n; }\n")
+		b.WriteString("function main(): i32 { return view0(1).n; }\n")
 		return b.String()
 	}
 	// An exponent makes the deep nest run for hours, so each check has a limit.
@@ -66,6 +66,9 @@ enum Msg { A, B }
 		{"a method on an array of one call", 12, func(n int) string {
 			return strings.Repeat("column([", n) + `text("x").wide()` + strings.Repeat("]).wide()", n)
 		}},
+		{"an if value in an array literal", 8, func(n int) string {
+			return strings.Repeat("column([if (c > 0) { ", n) + `text("x")` + strings.Repeat(` } else { text("n") }])`, n)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -95,6 +98,39 @@ enum Msg { A, B }
 			// exponent gives more than a thousand.
 			if long > 16*short {
 				t.Errorf("depth %d takes %v and depth %d takes %v: the time grows faster than a power of the depth", tc.depth, short, 2*tc.depth, long)
+			}
+		})
+	}
+}
+
+// The memo of the checker compares two calls by value, and the tree of a
+// `match` holds each arm two times. A comparison with no limit read a number
+// of nodes that was exponential in the depth of the nest of matches. Each
+// case took more than a minute.
+func TestSelfHostCheckOfACallOnALargeValueIsFast(t *testing.T) {
+	const depth = 21
+	value := "arr[i32](1)"
+	for range depth {
+		value = "match (c) { 0 => [5], _ => { let q = 1; let z = " + value + "; z } }"
+	}
+	const header = "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction id[T](x: T): T {\n  return x;\n}\n\nfunction two[T](a: T, b: T): T {\n  return a;\n}\n\nfunction main(): void {\n  let c = 1;\n  let x = "
+	cli := buildSelfHostCLI(t)
+	for _, tc := range []struct{ name, value string }{
+		{"a value block", value},
+		{"a generic call on a value block", "two(id(" + value + "), id(arr(2)))"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(src, []byte(header+tc.value+";\n  print(x.len());\n}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+			if took := time.Since(start); took > 10*time.Second {
+				t.Errorf("the check took %v", took)
+			}
+			if err != nil || len(out) > 0 {
+				t.Errorf("want a clean check, got %v:\n%s", err, out)
 			}
 		})
 	}

@@ -45,10 +45,10 @@ class AstEqGateTest(unittest.TestCase):
 
     def test_drifted_file_fails(self):
         text = pathlib.Path(COMMITTED).read_text(encoding="utf-8")
-        self.assertIn("a.line == b.line && ", text)
+        self.assertIn(" || a.line != b.line", text)
         with tempfile.TemporaryDirectory() as directory:
             target = os.path.join(directory, "asteq.fern")
-            pathlib.Path(target).write_text(text.replace("a.line == b.line && ", "", 1), encoding="utf-8")
+            pathlib.Path(target).write_text(text.replace(" || a.line != b.line", "", 1), encoding="utf-8")
             result = self.check(target)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("not current", result.stderr)
@@ -66,26 +66,44 @@ class AstEqGeneratorTest(unittest.TestCase):
     def test_each_field_is_compared(self):
         out = render()
         self.assertIn(
-            "pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): boolean {\n"
-            "  return a.line == b.line && a.tags == b.tags && same_expr(a.callee, b.callee)"
-            " && same_expr_list(a.args, b.args);\n}", out)
-        self.assertIn("return a.name == b.name && same_type(a.of, b.of);", out)
-        self.assertIn("pub function same_type(a: typeinfo.Type, b: typeinfo.Type): boolean {", out)
+            "function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {\n"
+            "  if (left <= 0 || a.line != b.line || a.tags != b.tags) {\n    return -1;\n  }\n"
+            "  left = expr_left(a.callee, b.callee, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
+            "  return expr_list_left(a.args, b.args, left);\n}", out)
+        self.assertIn("  if (left <= 0 || a.name != b.name) {\n    return -1;\n  }\n"
+                      "  return type_left(a.of, b.of, left - 1);\n}", out)
+
+    def test_a_comparison_has_a_limit(self):
+        out = render()
+        self.assertIn(f"const LIMIT: i32 = {gen_ast_eq.LIMIT};", out)
+        self.assertIn("pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): boolean {\n"
+                      "  return expr_call_left(a, b, LIMIT) >= 0;\n}", out)
+        self.assertIn("pub function same_type(a: typeinfo.Type, b: typeinfo.Type): boolean {\n"
+                      "  return type_left(a, b, LIMIT) >= 0;\n}", out)
+        # A struct with no node below it is one node.
+        self.assertIn("  if (left <= 0 || a.width != b.width) {\n    return -1;\n  }\n  return left - 1;\n}", out)
+        # Each element of a list takes from the same number.
+        self.assertIn("    left = expr_left(a[i], b[i], left);\n    if (left < 0) {\n      return -1;\n    }", out)
 
     def test_each_variant_is_compared(self):
         out = render()
         self.assertIn("    ast.ExprName(x) => {\n      if let ast.ExprName(y) = b {\n"
-                      "        return same_expr_name(x, y);\n      }\n    },", out)
-        self.assertIn("    ast.ExprNone => {\n      if let ast.ExprNone = b {\n        return true;\n      }\n"
-                      "    }\n  }\n  return false;", out)
+                      "        return expr_name_left(x, y, left);\n      }\n    },", out)
+        self.assertIn("    ast.ExprNone => {\n      if let ast.ExprNone = b {\n        return left;\n      }\n"
+                      "    }\n  }\n  return -1;", out)
+
+    def test_a_scalar_payload_is_compared(self):
+        out = render(ast=AST.replace("ExprNone }", "ExprNone, ExprCount(i32) }"))
+        self.assertIn("    ast.ExprCount(x) => {\n      if let ast.ExprCount(y) = b {\n"
+                      "        if (x == y) {\n          return left;\n        }\n      }\n    }", out)
 
     def test_a_new_field_changes_the_output(self):
         grown = AST.replace("line: i32, tags", "line: i32, col: i32, tags")
-        self.assertIn("a.col == b.col", render(ast=grown))
+        self.assertIn("a.col != b.col", render(ast=grown))
         self.assertNotEqual(render(), render(ast=grown))
 
     def test_a_type_that_no_call_holds_has_no_function(self):
-        self.assertNotIn("same_unused", render())
+        self.assertNotIn("unused_left", render())
 
     def test_a_type_with_no_declaration_is_refused(self):
         with self.assertRaises(SystemExit) as raised:

@@ -2419,6 +2419,15 @@ function (s: Scope) next_id(): i32 {
 // An answer is for one query, one scope, one call and one destination type.
 // The call and the type compare by value, because a call node has no
 // identity and the checker builds changed copies of a call at one position.
+//
+// A comparison reads a limited number of nodes (`asteq.same_expr_call`),
+// because the tree of a `match` holds each arm two times. A call that is
+// larger than the limit never compares the same. The memo keeps the position
+// of such a call as an entry of the query Q_LARGE, and then it does not
+// compare a call at that position again.
+//
+// The memo keeps no answer for a value block. A value block is not a call of
+// a function, and the check reads its body one time without the memo.
 struct QueryMemo {
   // The first entry of each bucket plus 1, or 0. The number of buckets is a
   // power of 2, or 0 with no entry.
@@ -2444,30 +2453,63 @@ const Q_OPEN_CALL: i32 = 3;
 
 const Q_HELD_OPEN_CALL: i32 = 4;
 
+const Q_LARGE: i32 = 5;
+
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
 
-function memo_hash(q: i32, c: ast.ExprCall, s: Scope): i32 {
-  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (s.id & 65535) * 131 + q;
+function memo_hash(q: i32, c: ast.ExprCall, scope: i32): i32 {
+  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + q;
+}
+
+// memo_holds_position is true when m has an entry of the query q in the
+// scope `scope` for a call at the position of c.
+function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall): boolean {
+  if (m.head.len() == 0) {
+    return false;
+  }
+  let h = memo_hash(q, c, scope);
+  let mask = m.head.len() - 1;
+  let i = m.head[h & mask] - 1;
+  while (i >= 0) {
+    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == scope && m.calls[i].line == c.line && m.calls[i].col == c.col) {
+      return true;
+    }
+    i = m.next[i];
+  }
+  return false;
+}
+
+// memo_large is true when m has the position of c as that of a call that is
+// too large for one comparison.
+function memo_large(m: QueryMemo, c: ast.ExprCall): boolean {
+  return memo_holds_position(m, Q_LARGE, 0, c);
 }
 
 // memo_read is the answer of the query q on the call c at the destination
 // type dest in the scope s, when the memo has it. The first part is false
 // when the memo does not have it.
 function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
-  if (s.unions.queries.size.get() == 0) {
+  if (s.unions.queries.size.get() == 0 || parser.is_value_block(c)) {
     return (false, dest, false, false);
   }
   let Some(m) = s.unions.queries.memo.get() else {
     return (false, dest, false, false);
   };
-  let h = memo_hash(q, c, s);
+  let h = memo_hash(q, c, s.id);
   let mask = m.head.len() - 1;
   let i = m.head[h & mask] - 1;
+  let compared = false;
   while (i >= 0) {
-    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == s.id && asteq.same_expr_call(m.calls[i], c) && asteq.same_type(m.dests[i], dest)) {
-      return (true, m.types[i], m.found[i], m.held[i]);
+    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == s.id) {
+      if (!compared && memo_large(m, c)) {
+        return (false, dest, false, false);
+      }
+      compared = true;
+      if (asteq.same_expr_call(m.calls[i], c) && asteq.same_type(m.dests[i], dest)) {
+        return (true, m.types[i], m.found[i], m.held[i]);
+      }
     }
     i = m.next[i];
   }
@@ -2477,11 +2519,25 @@ function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boo
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
 function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
+  if (parser.is_value_block(c)) {
+    return;
+  }
   let size = s.unions.queries.size.get();
   let m = if (size > 0 && size < MEMO_LIMIT) { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
+  if (memo_large(m, c)) {
+    return;
+  }
+  let h = memo_hash(q, c, s.id);
+  // memo_read did not find c at an answer for its position. Then c differs
+  // from the call of that answer, or c is too large to compare the same.
+  let large = memo_holds_position(m, q, s.id, c) && !asteq.same_expr_call(c, c);
   // The cell gives up the memo, so the arrays of the memo grow in place.
   s.unions.queries.memo.set(None);
-  s.unions.queries.memo.set(Some(memo_with(m, memo_hash(q, c, s), q, s.id, c, dest, t, found, held)));
+  if (large) {
+    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(Q_LARGE, c, 0), Q_LARGE, 0, c, dest, t, false, false)));
+  } else {
+    s.unions.queries.memo.set(Some(memo_with(m, h, q, s.id, c, dest, t, found, held)));
+  }
   s.unions.queries.size.set(if (size < MEMO_LIMIT) { size + 1 } else { 1 });
 }
 
