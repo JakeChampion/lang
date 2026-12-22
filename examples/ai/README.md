@@ -103,3 +103,8 @@ checkpoint. The answers must have the tokens of the reference, with the
 chat template and with `--raw`. The test also checks the stop token, the
 usage message and the message for a file with a wrong sum. `TestAIBench`
 runs `bench.fern` on the same checkpoint and checks the record.
+
+`session_test.fern` checks `std/ai/session`, the model in its own process,
+with the same checkpoint. One worker serves prompt after prompt, the worker
+stops in one step, a cancel ends an answer, and a failure gives a message.
+`TestAISession` builds and runs it.

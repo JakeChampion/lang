@@ -235,3 +235,22 @@ func TestAIBench(t *testing.T) {
 		})
 	}
 }
+
+// session_test.fern checks std/ai/session with the small checkpoint: one
+// worker for two prompts, a stop in one step, a cancel, and a failure.
+func TestAISession(t *testing.T) {
+	host := e2eharness.HostSelfHostTarget()
+	if host == "" {
+		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	bin := filepath.Join(t.TempDir(), "session_test")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(aiExamples, "session_test.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern: %v\n%s", err, o)
+	}
+	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny")).CombinedOutput()
+	if err != nil || !bytes.Contains(out, []byte("# pass 4\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+		t.Fatalf("session_test: %v\n%s", err, out)
+	}
+}

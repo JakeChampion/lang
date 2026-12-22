@@ -47,14 +47,16 @@ the first change. Each module is a literate document, as
 | --- | --- | --- |
 | `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The load of the tensors of a file at a path. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
+| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
-| `std/ai/generate` | Greedy generation, the samplers and the model worker. | #21033, #21034, #21035 |
+| `std/ai/generate` | Greedy generation and the samplers. | #21033, #21034 |
+| `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 
-Only `std/ai/files` opens files. The other modules reach no part of the host, so a
-program with no file system can use them. A test of the platform package
+Only `std/ai/files` opens files, and only `std/ai/session` starts a process. The
+other modules reach no part of the host, so a program with no file system can
+use them. A test of the platform package
 checks this (`TestStdPartitionIsDerivedNotAsserted`).
 
 `examples/ai/ask.fern` is a tool that uses these modules: it gives a
@@ -172,9 +174,28 @@ milestone.
 
 A worker of `std/worker` is a process, and a value crosses its boundary by
 copy (`docs/WORKERS.md`). Thus the process that loads the model is the
-process that runs it. The app process does not hold the weights. #21035 gives
-the design of the model worker: it stays loaded for many requests, it sends
-each token when it is ready, and it stops on a cancel.
+process that runs it. The app process does not hold the weights.
+
+`std/ai/session` is the model worker (#21035). It uses a service of
+`std/worker` (#21048): one process that makes its state one time and then
+serves request after request.
+
+| Need | How the session meets it |
+| --- | --- |
+| The weights load one time | The state of the service is the checkpoint. `start` of the service loads it in the worker. |
+| Text shows while the model writes it | The worker sends one part for each token, with the text of the token. The loop of the app calls `poll`, which does not wait. |
+| A cancel | The app sends a cancel. The worker looks for it before each token of the prompt and after each token of the answer. Thus it stops in one step, and it is ready for the next prompt. |
+| A worker that the system stops | The app reads `Gone` with the status of the process. It closes the session and starts a new one. |
+| A worker that does not answer | `stop` ends the process. |
+
+A request is the limit of the answer and the text of the prompt. The worker
+has the tokenizer, so the app process holds no vocabulary. An answer is a
+list of `Token` events and then one `Ended` event with its cause, or one
+`Failed` event with a message.
+
+Two limits stay. Each answer has a new cache, so a conversation gives its
+full text again for each answer. A session has one answer at work at a
+time.
 
 ## The first language model
 
