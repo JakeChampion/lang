@@ -3,6 +3,7 @@
 // phone: the clock, the files of the app, the window, the network through
 // workers, the image decoder and the ExoPlayer.
 import "std/android";
+import "std/android/intents";
 import "std/android/access";
 import "std/android/browse";
 import "std/android/download";
@@ -740,7 +741,7 @@ function app_main(ctx: usize): usize {
   let none_awake: Option[service.Awake] = None;
   let media = Media { session: session.new(ctx, "dev.fern.plex.Controls", "Fern for Plex"), awake: cell_new(none_awake), focus: focus.music(ctx, "dev.fern.plex.Focus") };
   let rec = speech.new(ctx);
-  let first = control.new(device(rec, ctx, ps, gpu, media), android.data_dir(ctx), android.intent_extra(ctx, "server"), android.intent_extra(ctx, "token"), android.intent_extra(ctx, "play"));
+  let first = control.new(device(rec, ctx, ps, gpu, media), android.data_dir(ctx), intents.current_extra(ctx, "server"), intents.current_extra(ctx, "token"), intents.current_extra(ctx, "play"));
   log.info("plex: started");
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => control.timeout(s, mono_ms()));
   control.close(last);

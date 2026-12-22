@@ -10,6 +10,7 @@ import "std/android/draw";
 import "std/android/focus";
 import "std/android/noisy";
 import "std/android/image";
+import "std/android/intents";
 import "std/android/media" as store;
 import "std/android/service";
 import "std/android/session";
@@ -285,7 +286,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     write_bytes: (path: string, bytes: u8[]): boolean => write_file_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
     ask_write: (path: string): boolean => store.ask_write(ctx, path),
     to_back: (): void => android.to_background(ctx),
-    asked: (): tune.Msg[] => of_action(shortcuts.action(ctx), clock.monotonic_nanos()),
+    asked: (): tune.Msg[] => of_action(intents.take_action(ctx), clock.monotonic_nanos()),
     write_text: (path: string, text: string): boolean => write_file(path, text).is_ok(),
     kept: (name: string): u8[] => read(dir + "/../covers/" + name),
     put: (name: string, bytes: u8[]): void => { let kept = write_file_bytes(dir + "/../covers/" + name, bytes); },
@@ -410,7 +411,7 @@ function system(e: android.Event): Option[tune.Msg] {
 // action at the next Resume.
 @jni("dev.fern.tune.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
 pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
-  shortcuts.keep_intent(env, thiz, intent);
+  intents.arrived(env, thiz, intent);
 }
 
 // The actions of the shortcuts of the launcher.
@@ -457,7 +458,7 @@ function app_main(ctx: usize): usize {
     log.info("tune: the launcher took no shortcuts");
   }
   first = tune.update(first, tune.Restore(library.place_from(read_file(android.data_dir(ctx) + "/place.txt").unwrap_or(""))));
-  for msg in of_action(shortcuts.action(ctx), dev.now()) {
+  for msg in of_action(intents.take_action(ctx), dev.now()) {
     first = tune.update(first, msg);
   }
   let ran = app.run(ctx, player.wrap(first), player.program(dev).with_system(system));

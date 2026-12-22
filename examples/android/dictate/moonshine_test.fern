@@ -1,0 +1,189 @@
+// The Moonshine model in Fern against the reference implementation. The
+// weights of testdata/tiny.safetensors are random, for a model with 2
+// layers. testdata/golden.json has what the reference gives for them.
+
+import "std/f32";
+import "std/json";
+import "std/test";
+import "./moonshine/model";
+import "./moonshine/vocabulary";
+import "./moonshine/weights";
+
+function small(): model.Config {
+  return model.Config { hidden: 24, heads: 3, head_dim: 8, frame: 80, layers: 2, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+}
+
+function loaded(): Result[model.Model, string] {
+  let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
+    return Err("no file of weights");
+  };
+  return Ok(model.Model { config: small(), weights: weights.parse(bytes)? });
+}
+
+// The audio that the reference read: 24 frames of a tone with a changing
+// level.
+function audio(): f32[] {
+  let out: f32[] = [];
+  for i in 0..80 * 24 {
+    out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  return out;
+}
+
+function golden(name: string): Result[f32[], string] {
+  let Ok(text) = read_file("moonshine/testdata/golden.json") else {
+    return Err("no golden file");
+  };
+  let Ok(json.JObject(all)) = json.parse(text) else {
+    return Err("the golden file is not JSON");
+  };
+  let Some(json.JArray(items)) = all.get(name) else {
+    return Err("no " + name + " in the golden file");
+  };
+  let out: f32[] = [];
+  for item in items {
+    let json.JNumber(digits) = item else {
+      return Err("a value of " + name + " is not a number");
+    };
+    let Ok(x) = f32.parse_f32(digits) else {
+      return Err("a value of " + name + " is not a number");
+    };
+    out = out.append(x);
+  }
+  return Ok(out);
+}
+
+// The largest difference between `got` and `want`, or a line that tells
+// that the lengths are different.
+function gap(got: f32[], want: f32[]): string {
+  if (got.len() != want.len()) {
+    return got.len().to_string() + " values, not " + want.len().to_string();
+  }
+  let worst = 0.0f32;
+  for i in 0..got.len() {
+    worst = worst.max((got[i] - want[i]).abs());
+  }
+  if (worst < 0.0002f32) {
+    return "near";
+  }
+  return "a difference of " + worst.to_string();
+}
+
+function told(r: Result[string, string]): string {
+  return match (r) {
+    Ok(text) => text,
+    Err(text) => text,
+  };
+}
+
+function encoder_gap(): Result[string, string] {
+  let m = loaded()?;
+  let (heard, frames) = m.encode(audio())?;
+  return Ok(frames.to_string() + " frames, " + gap(heard, golden("encoder")?));
+}
+
+function test_encoder(): test.TestOutcome {
+  return test.assert_eq(told(encoder_gap()), "6 frames, near");
+}
+
+// The scores after the first token, the scores after 10 tokens, and the
+// token with the largest score at each step.
+function decoder_gap(): Result[string, string] {
+  let m = loaded()?;
+  let (heard, frames) = m.encode(audio())?;
+  let d = m.decoder(heard, frames)?;
+  let want = golden("ids")?;
+  let token = m.config.first_token;
+  let lines: string[] = [];
+  let ids: string[] = [];
+  for step in 0..10 {
+    let (next, scores) = m.step(d, token)?;
+    d = next;
+    token = model.best(scores);
+    ids = ids.append(token.to_string());
+    if (token != want[step + 1] as i32) {
+      return Ok("step " + step.to_string() + " gives the token " + token.to_string());
+    }
+    if (step == 0) {
+      lines = lines.append("first " + gap(scores, golden("first_logits")?));
+    }
+    if (step == 9) {
+      lines = lines.append("last " + gap(scores, golden("last_logits")?));
+    }
+  }
+  return Ok(lines.join(", ") + ": " + ids.join(" "));
+}
+
+function test_decoder(): test.TestOutcome {
+  return test.assert_eq(told(decoder_gap()), "first near, last near: 6 6 6 6 6 4 0 4 0 4");
+}
+
+// `tokens` stops before the last token of the model, or at the limit.
+function counts(): Result[string, string] {
+  let m = loaded()?;
+  let (heard, frames) = m.encode(audio())?;
+  let limited = m.tokens(heard, frames, 4)?;
+  let ending = model.Model { config: model.Config { ...small(), last_token: 4 }, weights: m.weights };
+  let ended = ending.tokens(heard, frames, 10)?;
+  return Ok(limited.len().to_string() + " " + ended.len().to_string());
+}
+
+function test_tokens(): test.TestOutcome {
+  return test.assert_eq(told(counts()), "4 5");
+}
+
+function why(bytes: u8[]): string {
+  return match (weights.parse(bytes)) {
+    Ok(w) => w.names.len().to_string() + " tensors",
+    Err(text) => text,
+  };
+}
+
+function file(header: string, data: i32): u8[] {
+  let out: u8[] = [header.len() as u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  for b in header.as_bytes() {
+    out = out.append(b);
+  }
+  for _ in 0..data {
+    out = out.append(0u8);
+  }
+  return out;
+}
+
+// A file that is not a safetensors file of 32-bit floats gives an error,
+// not a tensor.
+function test_bad_files(): test.TestOutcome {
+  let got = [
+    why([1u8, 2u8]),
+    why(file("[]", 0)),
+    why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
+    why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 4)),
+    why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,4]}}", 8)),
+    why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
+  ];
+  return test.assert_eq(got.join("|"), "the file is too short|the header is not a JSON object|a tensor of F16, not of F32|a tensor whose data is not in the file|a tensor whose data is not in the file|1 tensors");
+}
+
+// The marks of the model give no text, a piece of one byte gives its
+// byte, and a token outside the vocabulary gives nothing.
+function test_vocabulary(): test.TestOutcome {
+  let file = "{\"model\":{\"vocab\":{\"<unk>\":0,\"<s>\":1,\"</s>\":2,\"<0xC3>\":3,\"<0xA9>\":4,\"▁And\":5,\"▁so\":6,\",\":7,\"▁caf\":8,\"s\":9}}}";
+  let Ok(v) = vocabulary.parse(file) else {
+    return test.fail("no vocabulary");
+  };
+  let bad = match (vocabulary.parse("{\"model\":{\"vocab\":{\"a\":4}}}")) {
+    Ok(_) => "a vocabulary",
+    Err(why) => why,
+  };
+  return test.assert_eq(v.text([1, 5, 6, 7, 8, 3, 4, 9, 2, 40, 0 - 1]) + "|" + v.text([]) + "|" + bad, "And so, cafés||the token a has a number outside the vocabulary");
+}
+
+function main(): i32 {
+  let r = test.new("moonshine");
+  r = r.it("the encoder gives the values of the reference", test_encoder);
+  r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
+  r = r.it("the tokens stop at the last token or at the limit", test_tokens);
+  r = r.it("a bad file of weights gives an error", test_bad_files);
+  r = r.it("the text of the tokens", test_vocabulary);
+  return r.finish();
+}

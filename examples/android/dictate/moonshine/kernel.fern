@@ -1,0 +1,30 @@
+// The sum of products that the layers of the model are made of.
+
+// The sum of `a[i + at_a] * b[i + at_b]` for the `count` values of `i`
+// from 0. Four sums of four lanes each run at the same time, so the
+// result is not the same to the last bit as a sum in order.
+pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
+  let s0 = __f32x4_splat(0.0f32);
+  let s1 = s0;
+  let s2 = s0;
+  let s3 = s0;
+  let i = 0;
+  while (i + 16 <= count) {
+    s0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), __f32x4_load_view(b, at_b + i), s0);
+    s1 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 4), __f32x4_load_view(b, at_b + i + 4), s1);
+    s2 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 8), __f32x4_load_view(b, at_b + i + 8), s2);
+    s3 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 12), __f32x4_load_view(b, at_b + i + 12), s3);
+    i += 16;
+  }
+  while (i + 4 <= count) {
+    s0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), __f32x4_load_view(b, at_b + i), s0);
+    i += 4;
+  }
+  let s = s0 + s1 + (s2 + s3);
+  let sum = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
+  while (i < count) {
+    sum += a[at_a + i] * b[at_b + i];
+    i += 1;
+  }
+  return sum;
+}

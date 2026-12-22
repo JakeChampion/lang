@@ -5,11 +5,12 @@ import "testing"
 // The intents of std/android/intents on a fake JNI, with the harness in the
 // place of the loop of the app. current gives a global reference to the
 // intent of the activity in front, and None when the activity has no
-// intent or the loop has no activity. Each reader gives the value of the
-// intent, and "" or the default for a value that the intent does not have.
-// onNewIntent makes the intent the intent of the activity and sends it to
-// the loop, and deletes its reference when no loop takes it. release
-// deletes the reference.
+// intent or the loop has no activity. take gives that intent one time, and
+// marks it. Each reader gives the value of the intent, and "" or the
+// default for a value that the intent does not have. onNewIntent makes the
+// intent the intent of the activity and tells the loop. release deletes
+// the reference. take_action and current_extra read one value and keep no
+// reference, and a Java exception gives "".
 func TestAndroidIntents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/intents";
@@ -21,6 +22,21 @@ pub function current(ctx: usize): usize {
     Some(i) => i.held,
     None => 0 as usize,
   };
+}
+pub function take(ctx: usize): usize {
+  return match (intents.take(ctx)) {
+    Some(i) => i.held,
+    None => 0 as usize,
+  };
+}
+pub function arrival(kind: i32): i32 {
+  return bit(intents.event(android.Posted(kind, 0 as usize)), 1) + bit(intents.event(android.Resume), 2);
+}
+pub function took(ctx: usize): i32 {
+  return intents.take_action(ctx).len();
+}
+pub function one_extra(ctx: usize): i32 {
+  return intents.current_extra(ctx, "note").len();
 }
 function bit(ok: boolean, n: i32): i32 {
   return if (ok) { n } else { 0 };
@@ -48,10 +64,11 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, URI = 0x900 };
+enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int frames, globals, next = 5000, nnames, nstrings, sets;
+static int frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
+static uintptr_t marked[4];
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[512];
 static char seen[4096];
@@ -81,13 +98,25 @@ static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char
 static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
 static uintptr_t find_class(uintptr_t e, const char *name) { return fresh(); }
 static uintptr_t class_of(uintptr_t e, uintptr_t obj) { return fresh(); }
-static int an_intent(uintptr_t obj) { return obj == INTENT || obj == NEW_INTENT || obj == BLANK_INTENT; }
+static int an_intent(uintptr_t obj) { return obj == INTENT || obj == NEW_INTENT || obj == BLANK_INTENT || obj == LATE_INTENT; }
+static int has_mark(uintptr_t obj) {
+  for (int k = 0; k < marks; k++) if (marked[k] == obj) return 1;
+  return 0;
+}
 // The members of an intent, and of the URI of its stream extra. The intent
 // BLANK_INTENT has no action, no data and no type.
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == THROWN) return is(id, "toString") ? text("java.lang.RuntimeException") : 0;
   if (is(id, "getIntent")) { require(obj == ACTIVITY, "getIntent of the activity"); return kept; }
   if (is(id, "toString")) { require(obj == URI, "toString of the URI"); return text("content://x/1"); }
   require(an_intent(obj), "a call of an intent");
+  if (is(id, "putExtra")) {
+    require(!strcmp(string_of(args[0]), "dev.fern.intents.taken") && args[1] == 1, "the mark is the boolean extra dev.fern.intents.taken");
+    require(marks < 4 && !has_mark(obj), "an intent gets its mark one time");
+    marked[marks++] = obj;
+    return obj;
+  }
+  if (is(id, "getStringExtra") && throws) { pending = 1; return 0; }
   if (is(id, "getStringExtra")) return !strcmp(string_of(args[0]), "note") ? text("hello") : 0;
   if (is(id, "getParcelableExtra")) return !strcmp(string_of(args[0]), "stream") ? URI : 0;
   if (obj == BLANK_INTENT) return 0;
@@ -100,6 +129,11 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
 static int32_t int_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   require(an_intent(obj) && is(id, "getIntExtra"), "getIntExtra of an intent");
   return !strcmp(string_of(args[0]), "count") ? 7 : (int32_t)args[1];
+}
+static uint8_t bool_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  require(an_intent(obj) && is(id, "getBooleanExtra"), "getBooleanExtra of an intent");
+  require(!strcmp(string_of(args[0]), "dev.fern.intents.taken") && args[1] == 0, "the module reads its mark, with false for no mark");
+  return has_mark(obj);
 }
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   require(obj == ACTIVITY && is(id, "setIntent"), "setIntent of the activity");
@@ -130,9 +164,10 @@ static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
 static int32_t utf_length(uintptr_t e, uintptr_t s) { return (int32_t)strlen(string_of(s)); }
 static const char *utf_chars(uintptr_t e, uintptr_t s, uintptr_t copy) { return string_of(s); }
 static void utf_release(uintptr_t e, uintptr_t s, const char *chars) {}
-static int32_t push(uintptr_t e, int32_t n) { frames++; return 0; }
+static int32_t push(uintptr_t e, int32_t n) { if (refuse) return -1; frames++; return 0; }
 static uintptr_t pop(uintptr_t e, uintptr_t keep) { frames--; return 0; }
-static uintptr_t none(uintptr_t e) { return 0; }
+static uintptr_t thrown(uintptr_t e) { return pending ? THROWN : 0; }
+static uintptr_t cleared(uintptr_t e) { pending = 0; return 0; }
 static void release(uintptr_t e, uintptr_t ref) {}
 
 // The loop of the app: it writes the kind and the argument of each event,
@@ -157,12 +192,16 @@ int main(int argc, char **argv) {
   int32_t (*reads)(uintptr_t, uintptr_t) = dlsym(lib, "reads");
   int32_t (*blanks)(uintptr_t, uintptr_t) = dlsym(lib, "blanks");
   void (*drop)(uintptr_t, uintptr_t) = dlsym(lib, "drop");
-  require(on_new_intent && current && reads && blanks && drop, "the entries");
+  uintptr_t (*take)(uintptr_t) = dlsym(lib, "take");
+  int32_t (*arrival)(int32_t) = dlsym(lib, "arrival");
+  int32_t (*took)(uintptr_t) = dlsym(lib, "took");
+  int32_t (*one_extra)(uintptr_t) = dlsym(lib, "one_extra");
+  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
-  table[15] = (uintptr_t)none;
-  table[17] = (uintptr_t)none;
+  table[15] = (uintptr_t)thrown;
+  table[17] = (uintptr_t)cleared;
   table[19] = (uintptr_t)push;
   table[20] = (uintptr_t)pop;
   table[21] = (uintptr_t)new_global;
@@ -171,6 +210,7 @@ int main(int argc, char **argv) {
   table[31] = (uintptr_t)class_of;
   table[33] = (uintptr_t)member;
   table[36] = (uintptr_t)object;
+  table[39] = (uintptr_t)bool_call;
   table[51] = (uintptr_t)int_call;
   table[63] = (uintptr_t)vcall;
   table[113] = (uintptr_t)member;
@@ -201,17 +241,37 @@ int main(int argc, char **argv) {
   require(globals == 0, "release deletes the reference to the intent");
   require(blanks(c, BLANK_INTENT) == 7, "an intent with no action, no data and no type gives three empty strings");
 
-  // onNewIntent: the activity keeps the intent, and the loop gets it.
+  // take gives the intent one time. current gives it each time.
+  refuse = 1;
+  require(take(c) == 0 && marks == 0 && globals == 0 && frames == 0, "take gives None when it cannot mark the intent");
+  refuse = 0;
+  require(take(c) == INTENT && marks == 1 && globals == 1 && frames == 0, "take gives one reference to the intent, and marks the intent");
+  drop(c, INTENT);
+  require(take(c) == 0 && marks == 1 && globals == 0 && frames == 0, "the second take gives None, and keeps no reference");
+  require(current(c) == INTENT && globals == 1, "current gives an intent that take gave");
+  drop(c, INTENT);
+
+  // onNewIntent: the activity keeps the intent, and the loop gets an event.
   on_new_intent(e, ACTIVITY, NEW_INTENT);
   require(sets == 1 && kept == NEW_INTENT, "onNewIntent makes the intent the intent of the activity");
-  require(!strcmp(seen, "60:300;") && globals == 1 && frames == 0, "onNewIntent sends kind 60 with one reference to the intent");
+  require(!strcmp(seen, "60:0;") && globals == 0 && frames == 0, "onNewIntent sends kind 60 with no reference");
   seen[0] = 0;
-  require(current(c) == NEW_INTENT && globals == 2, "current gives the intent of onNewIntent after it");
+  require(arrival(60) == 1 && arrival(59) == 0, "event is true only for the event of onNewIntent");
+  require(take(c) == NEW_INTENT && marks == 2 && globals == 1, "take gives the intent of onNewIntent after it");
   drop(c, NEW_INTENT);
-  drop(c, NEW_INTENT);
-  require(globals == 0, "each reference has one release");
+  require(take(c) == 0 && globals == 0, "take gives the intent of onNewIntent one time");
 
-  // A loop that does not take the event: the reference goes at once.
+  // The two readers of one value.
+  kept = LATE_INTENT;
+  require(one_extra(c) == 5 && globals == 0 && frames == 0, "current_extra gives the extra, and keeps no reference");
+  throws = 1;
+  require(one_extra(c) == 0 && !pending && globals == 0 && frames == 0, "an extra whose read throws is empty, and no exception stays");
+  throws = 0;
+  require(took(c) == 26 && marks == 3 && globals == 0 && frames == 0, "take_action gives the action, and keeps no reference");
+  require(took(c) == 0 && marks == 3 && globals == 0, "take_action gives the action one time");
+  kept = NEW_INTENT;
+
+  // A loop that does not take the event: the activity keeps the intent.
   int out = fds[1];
   fds[1] = -1;
   on_new_intent(e, ACTIVITY, INTENT);
@@ -224,10 +284,10 @@ int main(int argc, char **argv) {
 
   // An activity with no intent, and a loop with no activity.
   kept = 0;
-  require(current(c) == 0 && globals == 0 && frames == 0, "an activity with no intent gives None");
+  require(current(c) == 0 && take(c) == 0 && globals == 0 && frames == 0, "an activity with no intent gives None");
   kept = INTENT;
   ctx[2] = 0;
-  require(current(c) == 0 && globals == 0 && frames == 0, "a loop with no activity gives None");
+  require(current(c) == 0 && take(c) == 0 && globals == 0 && frames == 0, "a loop with no activity gives None");
 
   // With no loop, onNewIntent keeps the intent and sends nothing.
   live = 0;
@@ -236,5 +296,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_new_intent,current,reads,blanks,drop", check)
+	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,drop", check)
 }

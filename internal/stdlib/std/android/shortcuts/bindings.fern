@@ -1,6 +1,5 @@
 // Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
 import "std/jni";
-import "std/option";
 
 // A android.app.Activity.
 pub struct Activity { ref: usize }
@@ -18,16 +17,14 @@ pub function (x: Activity) as_context(): Context {
 }
 
 // The class android.app.Activity and the IDs of its members.
-pub struct ActivityClass { class: usize, id_get_component_name: usize, id_get_intent: usize, id_set_intent: usize }
+pub struct ActivityClass { class: usize, id_get_component_name: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
   let id_get_component_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getComponentName", "()Landroid/content/ComponentName;"))?;
-  let id_get_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntent", "()Landroid/content/Intent;"))?;
-  let id_set_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "setIntent", "(Landroid/content/Intent;)V"))?;
-  return Ok(ActivityClass { class: class, id_get_component_name: id_get_component_name, id_get_intent: id_get_intent, id_set_intent: id_set_intent });
+  return Ok(ActivityClass { class: class, id_get_component_name: id_get_component_name });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -42,25 +39,6 @@ pub function (c: ActivityClass) get_component_name(e: usize, self: Activity): Re
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ComponentName { ref: got });
-}
-
-// android.app.Activity.getIntent()Landroid/content/Intent;
-pub function (c: ActivityClass) get_intent(e: usize, self: Activity): Result[Intent, jni.JavaError] {
-  let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_intent, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  return Ok(Intent { ref: got });
-}
-
-// android.app.Activity.setIntent(Landroid/content/Intent;)V
-pub function (c: ActivityClass) set_intent(e: usize, self: Activity, a0: Intent): Result[void, jni.JavaError] {
-  let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_intent, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  return Ok(());
 }
 
 // A android.content.ComponentName.
@@ -140,17 +118,15 @@ pub function (x: Intent) object(): jni.Object {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_new: usize, id_get_action: usize, id_set_action: usize, id_set_component: usize }
+pub struct IntentClass { class: usize, id_new: usize, id_set_component: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
   let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V"))?;
-  let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
-  let id_set_action = jni.checked_id(e, class, jni.get_method_id(e, class, "setAction", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
   let id_set_component = jni.checked_id(e, class, jni.get_method_id(e, class, "setComponent", "(Landroid/content/ComponentName;)Landroid/content/Intent;"))?;
-  return Ok(IntentClass { class: class, id_new: id_new, id_get_action: id_get_action, id_set_action: id_set_action, id_set_component: id_set_component });
+  return Ok(IntentClass { class: class, id_new: id_new, id_set_component: id_set_component });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -165,32 +141,6 @@ pub function (c: IntentClass) new(e: usize, a0: string): Result[Intent, jni.Java
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
   let got = jni.invoke(e, 30, c.class, c.id_new, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  return Ok(Intent { ref: got });
-}
-
-// android.content.Intent.getAction()Ljava/lang/String;
-pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
-  let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
-  return Ok(text);
-}
-
-// android.content.Intent.setAction(Ljava/lang/String;)Landroid/content/Intent;
-pub function (c: IntentClass) set_action(e: usize, self: Intent, a0: Option[string]): Result[Intent, jni.JavaError] {
-  let s0 = 0 as usize;
-  if let Some(t0) = a0 {
-    s0 = jni.checked_string(e, t0)?;
-  }
-  defer jni.delete_local_ref(e, s0);
-  let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });

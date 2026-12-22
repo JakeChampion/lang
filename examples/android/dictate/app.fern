@@ -5,6 +5,7 @@ import "std/android";
 import "std/android/audio";
 import "std/android/ime";
 import "std/android/launch";
+import "std/android/speech";
 import "std/clock";
 import "./board";
 import "./endpoint";
@@ -103,10 +104,12 @@ function app_main_entry(): usize;
 // the activity, each 0 for none. `mic` is open only while `capturing`, and
 // `ear` finds the end of the speech in its samples. A system bar covers
 // the bottom `below` pixels of the view of the keys.
-struct App { below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+// `system` is the recognizer of the device, after the first dictation on
+// a device that has one. `by_system` tells that it does the dictation.
+struct App { system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 function app_main(ctx: usize): usize {
-  let first = App { below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -191,14 +194,77 @@ function apply(s: App, e: board.Effect): App {
       return send(s, board.Before(""));
     },
     board.Listen => {
-      return App { ...s, stub: s.stub.start(now_ms()) };
+      return start_recognizer(s);
     },
     board.Stop => {
+      if let Some(r) = system_now(s) {
+        let sent = speech.stop(s.ctx, r);
+        return s;
+      }
       let (stub, hs) = s.stub.stop();
       return hear(App { ...s, stub: stub }, hs);
     },
     board.Cancel => {
-      return App { ...s, stub: s.stub.cancel() };
+      if let Some(r) = system_now(s) {
+        let sent = speech.cancel(s.ctx, r);
+      }
+      return App { ...s, by_system: false, stub: s.stub.cancel() };
+    }
+  }
+}
+
+// The recognizer of the device while it does the dictation.
+function system_now(s: App): Option[speech.Recognizer] {
+  if (!s.by_system) {
+    return None;
+  }
+  return s.system;
+}
+
+// Starts the recognizer of a dictation. The recognizer of the device does
+// all its work on the device. A device with none gets the stub.
+function start_recognizer(s: App): App {
+  if (!android.has_permission(s.ctx, MIC)) {
+    return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
+  }
+  let at = s;
+  if (at.system.is_none()) {
+    at = App { ...at, system: speech.new_on_device(at.ctx) };
+  }
+  let Some(r) = at.system else {
+    return App { ...at, stub: at.stub.start(now_ms()) };
+  };
+  if (!speech.start(at.ctx, r, "")) {
+    return send(at, board.Heard(recognizer.Failed(board.NOT_STARTED)));
+  }
+  return App { ...at, by_system: true };
+}
+
+// A change of the recognizer of the device. After the words of one
+// phrase, the recognizer starts again for the next phrase.
+function on_speech(s: App, change: speech.Change): App {
+  let Some(r) = system_now(s) else {
+    return s;
+  };
+  match (change) {
+    speech.Ready => {
+      return s;
+    },
+    speech.Partial(words) => {
+      return send(s, board.Heard(recognizer.Partial(words)));
+    },
+    speech.Words(words) => {
+      let at = send(s, board.Heard(recognizer.Final(words)));
+      if (at.model.listening() && !speech.start(at.ctx, r, "")) {
+        return send(at, board.Quiet);
+      }
+      return at;
+    },
+    speech.Failed(code) => {
+      if let Some(why) = recognizer.system_failure(code) {
+        return send(s, board.Heard(recognizer.Failed(why)));
+      }
+      return send(s, board.Quiet);
     }
   }
 }
@@ -213,16 +279,18 @@ function close_mic(s: App): App {
 }
 
 // Opens the microphone when the keyboard starts to listen, and closes it
-// when the keyboard listens no more.
-function sync_mic(s: App): App {
-  if (s.model.listening() == s.capturing) {
+// when the keyboard listens no more. The recognizer of the device opens
+// the microphone itself, so the app does not open it then.
+function sync_mic(own s: App): App {
+  if (!s.model.dictating()) {
+    s = App { ...s, by_system: false };
+  }
+  let wanted = s.model.listening() && !s.by_system;
+  if (wanted == s.capturing) {
     return s;
   }
-  if (!s.model.listening()) {
+  if (!wanted) {
     return close_mic(s);
-  }
-  if (!android.has_permission(s.ctx, MIC)) {
-    return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
   let mic = audio.capture(RATE);
   if (!mic.start()) {
@@ -301,7 +369,11 @@ function on_ime(s: App, ev: ime.Event): App {
       return draw_keys(App { ...s, below: bottom });
     },
     ime.Destroyed => {
-      return App { ...send(s, board.Hidden), keys: 0 as usize };
+      let at = send(s, board.Hidden);
+      if let Some(r) = at.system {
+        speech.close(at.ctx, r);
+      }
+      return App { ...at, system: None, keys: 0 as usize };
     }
   }
 }
@@ -309,6 +381,9 @@ function on_ime(s: App, ev: ime.Event): App {
 function step(own s: App, e: android.Event): App {
   if let Some(ev) = ime.event(e) {
     return on_ime(s, ev);
+  }
+  if let Some(change) = speech.event(e) {
+    return draw_keys(on_speech(s, change));
   }
   match (e) {
     android.Tick => {

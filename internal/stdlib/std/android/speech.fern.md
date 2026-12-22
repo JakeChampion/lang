@@ -1,6 +1,6 @@
 # Android speech recognition
 
-This module recognizes the speech of a person with the `SpeechRecognizer` of Android, for a NativeActivity app of `std/android`.
+This module recognizes the speech of a person with the `SpeechRecognizer` of Android, for an app of `std/android`. The loop of the app needs no activity, so a service such as an input method can use it.
 
 ## Model
 
@@ -17,17 +17,19 @@ The listener sends each change to the live loop of the app with `android.tell`. 
 - `Words` has the words of the person, after the person stops or after `stop`. The recognizer does not listen after it.
 - `Failed` has an `ERROR_` code of `SpeechRecognizer`. The recognizer does not listen after it.
 
+`new` makes the default recognizer of the device, which can send the audio to a server. `new_on_device` makes a recognizer that does all its work on the device, from Android 12. `available_on_device` tells whether the device has one. Use these two when no audio can leave the device.
+
 `start` listens in the language of a BCP 47 tag, such as `en-US`. An empty tag is the language of the device.
 
 `stop` tells the recognizer to listen no more, and the words that it heard come as `Words`. `cancel` ends the recognition with no event.
 
-An app needs the permission `RECORD_AUDIO`: give `RECORD_AUDIO` to `-apk-permission`. `allowed` tells whether the person gave it, and `ask` shows the dialog. A `start` with no permission gives `Failed(ERROR_PERMISSIONS)`.
+An app needs the permission `RECORD_AUDIO`: give `RECORD_AUDIO` to `-apk-permission`. `allowed` tells whether the person gave it, and `ask` shows the dialog. `ask` needs an activity. A `start` with no permission gives `Failed(ERROR_PERMISSIONS)`.
 
 From Android 11 an app sees the recognition service only when its manifest has a query for it. `fern -apk` writes that query for an app that has a class that implements `android.speech.RecognitionListener`.
 
 ## Contracts
 
-Call `available`, `allowed`, `ask`, `new`, `start`, `stop`, `cancel`, `close` and `event` on the loop thread. Call `close` one time for each recognizer before Destroy.
+Call `available`, `available_on_device`, `allowed`, `ask`, `new`, `new_on_device`, `start`, `stop`, `cancel`, `close` and `event` on the loop thread. Call `close` one time for each recognizer before Destroy.
 
 `start`, `stop` and `cancel` do not wait for the main thread. They are true when the command went to the main thread.
 
@@ -171,6 +173,27 @@ pub function available(ctx: usize): boolean {
   return found;
 }
 
+// Whether the device has a recognition service that does all its work on
+// the device. It is false before Android 12.
+pub function available_on_device(ctx: usize): boolean {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 32)) {
+    return false;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  let Ok(c) = bindings.speech_recognizer_class(e) else {
+    return false;
+  };
+  defer c.release(e);
+  if (!c.has_is_on_device_recognition_available()) {
+    return false;
+  }
+  let Ok(found) = c.is_on_device_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
+    return false;
+  };
+  return found;
+}
+
 function made(e: usize, activity: bindings.Context): Result[Recognizer, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
@@ -193,11 +216,28 @@ function forget(e: usize, r: Recognizer): void {
 }
 
 // A recognizer, or None when the device has no recognition service. The
-// main thread makes its SpeechRecognizer with the activity as its context.
+// main thread makes its SpeechRecognizer with the activity as its context,
+// or with the Application Context when the loop has no activity.
 pub function new(ctx: usize): Option[Recognizer] {
   if (!available(ctx)) {
     return None;
   }
+  return recognizer(ctx, 0);
+}
+
+// A recognizer that does all its work on the device, or None when the
+// device has no such recognition service.
+pub function new_on_device(ctx: usize): Option[Recognizer] {
+  if (!available_on_device(ctx)) {
+    return None;
+  }
+  return recognizer(ctx, ON_DEVICE);
+}
+
+// The number of a CREATE command for a recognizer on the device.
+const ON_DEVICE: i32 = 1;
+
+function recognizer(ctx: usize, where: i32): Option[Recognizer] {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return None;
@@ -207,7 +247,7 @@ pub function new(ctx: usize): Option[Recognizer] {
   let Ok(r) = made(e, bindings.Context { ref: activity }) else {
     return None;
   };
-  if (!r.handler.send(e, CREATE, 0, activity)) {
+  if (!r.handler.send(e, CREATE, where, activity)) {
     forget(e, r);
     return None;
   }
@@ -302,7 +342,7 @@ function command(e: usize, c: bindings.Classes, listener: usize, msg: usize): Re
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
   if (m.what == CREATE) {
-    return create(e, c, box, bindings.Context { ref: m.obj });
+    return create(e, c, box, bindings.Context { ref: m.obj }, m.arg == ON_DEVICE);
   }
   let held = c.atomic_reference.get(e, box)?;
   if (held.ref == 0 as usize) {
@@ -326,8 +366,8 @@ function command(e: usize, c: bindings.Classes, listener: usize, msg: usize): Re
 }
 
 // Makes the SpeechRecognizer of the listener `box`, which holds it.
-function create(e: usize, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context): Result[void, jni.JavaError] {
-  let r = c.speech_recognizer.create_speech_recognizer(e, activity)?;
+function create(e: usize, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: boolean): Result[void, jni.JavaError] {
+  let r = if (on_device) { c.speech_recognizer.create_on_device_speech_recognizer(e, activity)? } else { c.speech_recognizer.create_speech_recognizer(e, activity)? };
   if (r.is_null()) {
     return Err(jni.JavaError { text: "no speech recognizer" });
   }

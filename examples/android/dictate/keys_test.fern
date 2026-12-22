@@ -94,10 +94,16 @@ function test_stub(): test.TestOutcome {
   return test.assert_eq(out + " " + s.wait_ms(now).to_string() + " " + heard(a) + heard(b) + heard(c), "3 p(this)p(this is)p(this is the)p(this is the stub)f(this is the stub recognizer.) -1 p(this)f(this)");
 }
 
+function test_system_failure(): test.TestOutcome {
+  let got = [recognizer.system_failure(6).unwrap_or("quiet"), recognizer.system_failure(7).unwrap_or("quiet"), recognizer.system_failure(9).unwrap_or("quiet"), recognizer.system_failure(13).unwrap_or("quiet")];
+  return test.assert_eq(got.join("|"), "quiet|quiet|ALLOW THE MICROPHONE IN THE APP|THE RECOGNIZER FAILED 13");
+}
+
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
   r = r.it("a touch hits the key under it", test_hits);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
+  r = r.it("the codes of the recognizer of the device", test_system_failure);
   return r.finish();
 }

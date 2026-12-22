@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -44,6 +45,32 @@ func TestAndroidDictateScreen(t *testing.T) {
 	runAppSuite(t, dictateApp, "screen_test.fern")
 }
 
+// moonshine_test.fern checks the Moonshine speech model in Fern against
+// the reference implementation: the values of the encoder, the scores of
+// the decoder, and the tokens, for a small model with random weights.
+func TestAndroidDictateMoonshine(t *testing.T) {
+	runAppSuite(t, dictateApp, "moonshine_test.fern")
+}
+
+// moonshine_tool.fern runs the model on a file of audio. With no
+// arguments it tells how to call it.
+func TestAndroidDictateMoonshineTool(t *testing.T) {
+	host := e2eharness.HostSelfHostTarget()
+	if host == "" {
+		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	bin := filepath.Join(t.TempDir(), "moonshine_tool")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(dictateApp, "moonshine_tool.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern: %v\n%s", err, o)
+	}
+	out, err := exec.Command(bin).CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !bytes.Contains(out, []byte("usage: moonshine_tool WEIGHTS TOKENIZER AUDIO")) {
+		t.Fatalf("moonshine_tool with no arguments: %v\n%s", err, out)
+	}
+}
+
 // fern -apk builds the keyboard from its fern.toml. The manifest declares
 // the input method. The microphone is the only permission of the app, so
 // the app cannot reach the network.
@@ -73,7 +100,7 @@ func TestAndroidDictateApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board"} {
+	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board", "dev/fern/android/Speech"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}

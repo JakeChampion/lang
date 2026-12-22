@@ -6,7 +6,7 @@
 import "std/android";
 import "std/android/launch";
 import "std/android/notify";
-import "std/android/shortcuts";
+import "std/android/intents";
 import "std/log";
 import "std/clock";
 
@@ -52,7 +52,7 @@ function step(s: App, e: android.Event): App {
 
 function post(s: App): App {
   notify.channel(s.ctx, notify.Channel { id: "fern-test", name: "Fern test", importance: notify.DEFAULT });
-  if (shortcuts.action(s.ctx) == "dev.fern.notifytest.POST_HELD") {
+  if (intents.take_action(s.ctx) == "dev.fern.notifytest.POST_HELD") {
     let held = notify.note(ID, "fern-test", "Fern intent probe", "Paper held intent probe");
     log.warn("notifytest: held probe " + notify.post(s.ctx, held).to_string());
     android.finish(s.ctx);

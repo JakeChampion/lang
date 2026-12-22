@@ -11,7 +11,6 @@ func TestAndroidContextCalls(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function typed(ctx: usize): i32 { return key_char(ctx, 3, 29, 1); }
-pub function extra(ctx: usize): i32 { return intent_extra(ctx, "name").len(); }
 pub function action(ctx: usize, intent: usize): i32 { return intent_action(env(ctx), intent).len(); }
 pub function dirs(ctx: usize): i32 { return files_dir(ctx).len() * 10000 + no_backup_dir(ctx).len() * 100 + cache_dir(ctx).len(); }
 pub function allowed(ctx: usize): i32 {
@@ -31,7 +30,7 @@ pub function tool(ctx: usize): i32 { return if (program_path(ctx, "list") == "/d
 `
 	const check = androidBindingsMock + `
 enum { MAP = 400, ZONE, INTENT, FILES, NO_BACKUP, CACHE, RESOURCES, CONFIGURATION, LOCALES, INFO };
-static int asked, moved, throw_extra, no_directory;
+static int asked, moved, no_directory;
 static uintptr_t statics(const char *cls, const char *name, const uintptr_t *args) {
   if (!strcmp(name, "load")) { assert(!strcmp(cls, "android/view/KeyCharacterMap") && (int)args[0] == 3); return MAP; }
   assert(!strcmp(name, "getDefault") && !strcmp(cls, "java/util/TimeZone"));
@@ -44,12 +43,6 @@ static int32_t ints(uintptr_t obj, const char *name, const uintptr_t *args) {
   return !strcmp(text(args[0]), "android.permission.CAMERA") ? 0 : -1;
 }
 static uintptr_t objects(uintptr_t obj, const char *name, const uintptr_t *args) {
-  if (!strcmp(name, "getIntent")) { assert(obj == ACTIVITY); return INTENT; }
-  if (!strcmp(name, "getStringExtra")) {
-    assert(obj == INTENT && !strcmp(text(args[0]), "name"));
-    if (throw_extra) { pending = 1; return 0; }
-    return java_text("value");
-  }
   if (!strcmp(name, "getAction")) { assert(obj == INTENT); return java_text("go"); }
   if (!strcmp(name, "getFilesDir")) { assert(obj == ACTIVITY); return FILES; }
   if (!strcmp(name, "getNoBackupFilesDir")) { assert(obj == ACTIVITY); return NO_BACKUP; }
@@ -79,19 +72,15 @@ static int booleans(uintptr_t obj, const char *name, const uintptr_t *args) {
 int main(int argc, char **argv) {
   void *lib = dlopen(argv[1], RTLD_NOW);
   assert(lib);
-  int (*typed)(uintptr_t) = dlsym(lib, "typed"), (*extra)(uintptr_t) = dlsym(lib, "extra"), (*dirs)(uintptr_t) = dlsym(lib, "dirs");
+  int (*typed)(uintptr_t) = dlsym(lib, "typed"), (*dirs)(uintptr_t) = dlsym(lib, "dirs");
   int (*allowed)(uintptr_t) = dlsym(lib, "allowed"), (*zone)(uintptr_t) = dlsym(lib, "zone"), (*tongues)(uintptr_t) = dlsym(lib, "tongues");
   int (*action)(uintptr_t, uintptr_t) = dlsym(lib, "action");
   void (*ask)(uintptr_t) = dlsym(lib, "ask"), (*away)(uintptr_t) = dlsym(lib, "away");
   int (*tool)(uintptr_t) = dlsym(lib, "tool");
-  assert(typed && extra && dirs && allowed && zone && tongues && action && ask && away && tool);
+  assert(typed && dirs && allowed && zone && tongues && action && ask && away && tool);
   uintptr_t ctx = mock_ctx();
   on_static_object = statics; on_int = ints; on_object = objects; on_void = voids; on_boolean = booleans; on_object_field = fields;
   assert(typed(ctx) == 65); clean();
-  assert(extra(ctx) == 5); clean();
-  // getStringExtra throws: no text, and no exception stays.
-  throw_extra = 1;
-  assert(extra(ctx) == 0); clean();
   assert(action(ctx, INTENT) == 2); clean();
   assert(dirs(ctx) == 90802); clean();
   assert(allowed(ctx) == 10); clean();
@@ -108,5 +97,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "typed,extra,action,dirs,allowed,ask,zone,tongues,away,tool", check)
+	androidJNIMockCheck(t, src, "typed,action,dirs,allowed,ask,zone,tongues,away,tool", check)
 }

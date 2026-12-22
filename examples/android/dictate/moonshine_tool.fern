@@ -1,0 +1,57 @@
+// Runs the Moonshine model on a file of audio: 16000 samples for each
+// second, each one a 32-bit float in little-endian order.
+//
+//   moonshine_tool WEIGHTS TOKENIZER AUDIO
+
+import "std/clock";
+import "./moonshine/model";
+import "./moonshine/vocabulary";
+import "./moonshine/weights";
+
+function samples(bytes: [u8]): f32[] {
+  let out: f32[] = [];
+  for i in 0..bytes.len() / 4 {
+    let at = 4 * i;
+    out = out.append(f32_from_bits(bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24));
+  }
+  return out;
+}
+
+function run(paths: string[]): Result[string, string] {
+  let Ok(file) = read_file_bytes(paths[0]) else {
+    return Err("cannot read " + paths[0]);
+  };
+  let Ok(tokenizer) = read_file(paths[1]) else {
+    return Err("cannot read " + paths[1]);
+  };
+  let words = vocabulary.parse(tokenizer)?;
+  let Ok(sound) = read_file_bytes(paths[2]) else {
+    return Err("cannot read " + paths[2]);
+  };
+  let t0 = clock.monotonic_nanos() / 1000000i64;
+  let m = model.Model { config: model.tiny(), weights: weights.parse(file)? };
+  let t1 = clock.monotonic_nanos() / 1000000i64;
+  let (heard, frames) = m.encode(samples(sound))?;
+  let t2 = clock.monotonic_nanos() / 1000000i64;
+  let ids = m.tokens(heard, frames, 200)?;
+  let t3 = clock.monotonic_nanos() / 1000000i64;
+  return Ok("load " + (t1 - t0).to_string() + " ms, encode " + (t2 - t1).to_string() + " ms, decode " + (t3 - t2).to_string() + " ms for " + ids.len().to_string() + " tokens\n" + words.text(ids));
+}
+
+function main(): i32 {
+  let paths = args();
+  if (paths.len() != 4) {
+    print("usage: moonshine_tool WEIGHTS TOKENIZER AUDIO");
+    return 2;
+  }
+  match (run([paths[1], paths[2], paths[3]])) {
+    Ok(text) => {
+      print(text);
+      return 0;
+    },
+    Err(why) => {
+      print(why);
+      return 1;
+    }
+  }
+}
