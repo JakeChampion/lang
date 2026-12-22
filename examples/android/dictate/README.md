@@ -186,6 +186,35 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+## Swipe typing
+
+A finger that goes down on a letter key and moves across the keys types
+a word. The finger goes from the first letter of the word across each
+letter to the last one, and then it lifts. A red trail shows the path.
+The keyboard types the best word with a space after it. The strip shows
+the other words that the path can mean. A touch on one of them puts it
+in the place of the word.
+
+`predict/swipe.fern` finds the words. The path of a word goes through
+the middle of the key of each of its letters. The decoder takes the
+words of the list and the learned words. It keeps each word whose first
+and last letters are near the ends of the path of the finger. It gives each path 24
+points at equal distances and compares them. A frequent word wins from
+a rare word with a path that is almost the same.
+
+A letter key types its letter when the finger lifts, not when it goes
+down. The keyboard does not know before then that the touch is not a
+swipe. A second finger that goes down ends the touch of the
+first one, so two thumbs can type fast.
+
+Swipe typing has these limits:
+
+- It knows only the words of the list and the learned words.
+- Two words with the same path, such as "to" and "too", give the more
+  frequent word first.
+- No test runs a swipe of a real finger. The tests use paths that a
+  program draws.
+
 `predict/lexicon.fern` finds the words of the list. The app has no
 access to the network. The words come from the file
 `lexicon.txt`, which is not in the repository. `predict/make.py` makes it

@@ -193,6 +193,21 @@ function test_look(): test.TestOutcome {
   return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/ featur/what");
 }
 
+// A swipe types its best word with a space, and the strip gets the
+// other words. One of them takes the place of the word. A key ends that.
+function test_swipe(): test.TestOutcome {
+  let (a, first) = run(board.start(), [board.Shown(false, true, 0), board.Before(""), board.Swiped(["hello", "help", "held"])]);
+  let (b, other) = run(a, [board.Picked("Help")]);
+  let (c, second) = run(b, [board.Swiped(["there"])]);
+  let (d, after) = run(c, letters("x").concat([board.Swiped(["ray", "rat"])]));
+  let (e, key) = run(d, [board.Pressed(keys.Mark("."))]);
+  let (_, none) = run(listening(""), [board.Swiped(["no"])]);
+  let (_, empty) = run(board.start(), [board.Swiped([])]);
+  let (shifted, capital) = run(board.start(), [board.Pressed(keys.Shift), board.Swiped(["paris"])]);
+  let got = [first, a.alts.join(",") + "/" + a.before, other, b.alts.len().to_string() + b.swiped.to_string(), second, after, d.alts.join(","), key + e.alts.len().to_string(), none + empty, capital + shifted.shift.to_string()];
+  return test.assert_eq(got.join("|"), "type(Hello ) learn(^,Hello)|Help,Held/hello|swap(6,Help ) learn(hello,Help)|00|type(there ) learn(help,there)|type(x) type( ray ) learn(there,x) learn(x,ray)|rat|swap(1,.)0||type(Paris ) learn(,Paris)false");
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -247,6 +262,7 @@ function main(): i32 {
   r = r.it("the word that the person types, and a suggestion", test_words);
   r = r.it("the end of a word teaches the word", test_learning);
   r = r.it("the keys for text look at the editor", test_look);
+  r = r.it("a swipe types a word, and the strip has the other words", test_swipe);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

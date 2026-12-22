@@ -68,6 +68,17 @@ function find(sorted: string[], key: string): i32 {
   return -1;
 }
 
+// The indexes of the words that start with `prefix`: the first one, and
+// the one after the last.
+pub function (l: Lexicon) starting(prefix: string): (i32, i32) {
+  let from = lower(l.keys, prefix);
+  let to = from;
+  while (to < l.keys.len() && l.keys[to].starts_with(prefix)) {
+    to += 1;
+  }
+  return (from, to);
+}
+
 // `picked` with the index `at`, when `picked` has fewer than `most`
 // indexes or `at` is more frequent than its last one. The most frequent
 // index is first.

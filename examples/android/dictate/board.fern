@@ -20,18 +20,21 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `word` has the letters that the person typed since the last space, and
 // `before` is the word before them in small letters, "^" at the start of
 // a sentence, or "" when the keyboard does not know it. `spaced` tells
-// that the last text was a suggestion, which ends with a space.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean }
+// that the last text was a suggestion, which ends with a space. After a
+// swipe, `alts` has the other words that the swipe can mean, and `swiped`
+// is the number of characters that the swipe typed.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32 }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
 // that the keys show for an editor: whether the editor is for a password,
 // whether it is a new editor, and the action of its Enter key. `Picked` is a suggestion that a
-// finger went down on. `Hidden` tells that the keys show no more. `Speech`
+// finger went down on. `Swiped` has the words that a swipe across the
+// letter keys can mean, the best first. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Picked(string), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Picked(string), Swiped(string[]), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -68,7 +71,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0 };
 }
 
 // The state after a dictation, for the same editor.
@@ -173,7 +176,32 @@ function picked(m: Model, text: string): (Model, Effect[]) {
   if (m.dictating() || text.len() == 0) {
     return (m, []);
   }
-  return (Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true }, [Swap(m.word.len(), text + " ")].concat(learnt(m, text)));
+  let after = Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true, alts: [], swiped: 0 };
+  if (m.swiped > 0) {
+    // One of the other words of a swipe takes the place of its word.
+    return (after, [Swap(m.swiped, text + " ")].concat(learnt(m, text)));
+  }
+  return (after, [Swap(m.word.len(), text + " ")].concat(learnt(m, text)));
+}
+
+// A swipe types its best word with a space after it, and keeps the other
+// words for the strip. After letters with no space, it types a space
+// first. The word gets a capital after the shift key and at the start of
+// a sentence.
+function swiped(m: Model, words: string[]): (Model, Effect[]) {
+  if (m.dictating() || words.len() == 0) {
+    return (m, []);
+  }
+  let capital = m.shift || m.before == "^" && m.word.len() == 0;
+  let forms: string[] = [];
+  for w in words {
+    forms = forms.append(if (capital) { w.to_ascii_capitalize() } else { w });
+  }
+  let lead = if (m.word.len() > 0) { " " } else { "" };
+  let from = if (m.word.len() > 0) { Model { ...m, before: m.word.to_ascii_lower() } } else { m };
+  let text = lead + forms[0] + " ";
+  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: forms[0].len() + 1 };
+  return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
 }
 
 // The Enter key does the action of the editor, or makes a new line.
@@ -193,6 +221,11 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
       _ => (m, []),
     };
   }
+  let plain = Model { ...m, alts: [], swiped: 0 };
+  return keyed(plain, key);
+}
+
+function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
   return match (key) {
     keys.Letter(c) => lettered(m, c),
     keys.Mark(c) => marked(m, c),
@@ -353,6 +386,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
   let looks = match (msg) {
     Pressed(_) => !next.dictating(),
     Picked(_) => !next.dictating(),
+    Swiped(_) => !next.dictating(),
     Shown(_, _, _) => !next.dictating(),
     _ => false,
   };
@@ -376,6 +410,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
     Shown(is_secret, fresh, action) => shown(m, is_secret, fresh, action),
     Picked(text) => picked(m, text),
+    Swiped(words) => swiped(m, words),
     Hidden => hidden(m),
   };
 }

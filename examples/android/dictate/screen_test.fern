@@ -40,7 +40,7 @@ function test_fonts(): text.Fonts {
 }
 
 function paint(f: draw.Frame, m: board.Model, below: i32): void {
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], below);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], below);
 }
 
 function button(m: board.Model, key_label: string): look.Rect {
@@ -80,9 +80,22 @@ function test_labels(): test.TestOutcome {
   let small = count(f, q, look.surface());
   paint(f, shifted, 0);
   let capital = count(f, q, look.surface());
-  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], 0);
+  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], [], 0);
   let dots = count(f, q, look.ink());
   return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
+}
+
+// The trail of a swipe is red on the keys.
+function test_trail(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  let q = button(m, "q");
+  let p = button(m, "p");
+  paint(f, m, 0);
+  let before = count(f, q, look.red()) + count(f, p, look.red());
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], 0);
+  return test.assert_true(before == 0 && count(f, q, look.red()) > 0 && count(f, p, look.red()) > 0);
 }
 
 // The strip shows the suggestions, each in its part. It shows none in a
@@ -93,13 +106,13 @@ function test_hints(): test.TestOutcome {
   let m = board.start();
   let left = keys.hint_rect(1080, 660, 2, 0);
   let right = keys.hint_rect(1080, 660, 2, 1);
-  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], 0);
+  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], 0);
   let empty = count(f, keys.strip(1080, 660), look.ink());
-  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], 0);
+  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], 0);
   let shown = [count(f, left, look.ink()) > 0, count(f, right, look.ink()) > 0];
   let (asking, _) = board.update(m, board.Pressed(keys.Mic));
   let (heard, _) = board.update(asking, board.Before(""));
-  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], 0);
+  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], [], 0);
   let out = [empty == 0, shown[0], shown[1], count(f, left, look.ink()) == 0];
   return test.assert_eq(score(out), "4 of 4");
 }
@@ -176,6 +189,7 @@ function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
   r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
+  r = r.it("the trail of a swipe", test_trail);
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
   r = r.it("the keys stay above the part that a system bar covers", test_inset);

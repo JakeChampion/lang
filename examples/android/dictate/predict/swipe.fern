@@ -1,0 +1,234 @@
+// Swipe typing: the words that a path of a finger across the letter keys
+// can mean. The path of a word goes through the middle of the key of each
+// of its letters. The decoder compares the path of the finger with the
+// path of each word that starts and ends near the ends of the path of the
+// finger. It does no I/O.
+import "std/f32";
+import "std/string";
+import "./learned";
+import "./lexicon";
+
+pub struct Point { x: f32, y: f32 }
+
+// The number of points that each path has for the comparison.
+const STEPS: i32 = 24;
+
+// A word starts or ends at a key at most this many key widths from the
+// end of the path of the finger.
+const REACH: f32 = 1.3f32;
+
+// The weight of how frequent a word is, for each doubling of its count.
+const FREQUENT: f32 = 0.02f32;
+
+// The weight of the distance at the two ends of the path. A finger starts
+// and stops on a key with more care than it passes one.
+const TIPS: f32 = 0.25f32;
+
+// A path is a swipe when the finger goes this many key widths from its
+// first point.
+pub const LEAST: f32 = 0.6f32;
+
+function distance(a: Point, b: Point): f32 {
+  let dx = a.x - b.x;
+  let dy = a.y - b.y;
+  return (dx * dx + dy * dy).sqrt();
+}
+
+// The length of the path `points`.
+pub function length(points: Point[]): f32 {
+  let sum = 0.0f32;
+  for k in 1..points.len() {
+    sum += distance(points[k - 1], points[k]);
+  }
+  return sum;
+}
+
+// The largest distance of a point of `points` from the first point.
+pub function reach(points: Point[]): f32 {
+  let most = 0.0f32;
+  for p in points {
+    most = most.max(distance(points[0], p));
+  }
+  return most;
+}
+
+// STEPS points at equal distances along the path `points`, which has one
+// point or more.
+function resampled(points: Point[]): Point[] {
+  let out: Point[] = [points[0]];
+  let total = length(points);
+  if (total <= 0.0f32) {
+    for k in 1..STEPS {
+      out = out.append(points[0]);
+    }
+    return out;
+  }
+  let step = total / ((STEPS - 1) as f32);
+  let gone = 0.0f32;
+  let at = 1;
+  let from = points[0];
+  while (out.len() < STEPS && at < points.len()) {
+    let d = distance(from, points[at]);
+    let want = step * (out.len() as f32);
+    if (d > 0.0f32 && gone + d >= want) {
+      let t = (want - gone) / d;
+      let p = Point { x: from.x + (points[at].x - from.x) * t, y: from.y + (points[at].y - from.y) * t };
+      out = out.append(p);
+      gone = want;
+      from = p;
+    } else {
+      gone += d;
+      from = points[at];
+      at += 1;
+    }
+  }
+  while (out.len() < STEPS) {
+    out = out.append(points[points.len() - 1]);
+  }
+  return out;
+}
+
+// The index from 0 to 25 of the letter `c` in small or capital form, or -1.
+function letter(c: u8): i32 {
+  if (c >= 97u8 && c <= 122u8) {
+    return (c - 97u8) as i32;
+  }
+  if (c >= 65u8 && c <= 90u8) {
+    return (c - 65u8) as i32;
+  }
+  return -1;
+}
+
+// The path of the word `key` across `centres`, which has the middle of
+// the key of each letter from a to z. A letter two times in a row is one
+// point, and an apostrophe is no point.
+pub function ideal(centres: Point[], key: string): Point[] {
+  let out: Point[] = [];
+  let last = -1;
+  for c in key.as_bytes() {
+    let at = letter(c);
+    if (at >= 0 && at != last) {
+      out = out.append(centres[at]);
+      last = at;
+    }
+  }
+  return out;
+}
+
+// The floor of the binary logarithm of `n`, for n of 1 or more.
+function log2(n: i32): i32 {
+  let bits = 0;
+  let rest = n;
+  while (rest > 1) {
+    rest /= 2;
+    bits += 1;
+  }
+  return bits;
+}
+
+// How much the path of `key` is not the resampled path `path`, in key
+// widths: the mean distance of the points and the distance of the two
+// ends, less for a frequent word.
+function cost(centres: Point[], path: Point[], key: string, count: i32, key_w: f32): f32 {
+  let shape = resampled(ideal(centres, key));
+  let sum = 0.0f32;
+  for k in 0..STEPS {
+    sum += distance(path[k], shape[k]);
+  }
+  let tips = distance(path[0], shape[0]) + distance(path[STEPS - 1], shape[STEPS - 1]);
+  return (sum / (STEPS as f32) + TIPS * tips) / key_w - FREQUENT * (log2(count.max(1)) as f32);
+}
+
+// The letters whose keys are near the point `p`.
+function near(centres: Point[], p: Point, key_w: f32): boolean[] {
+  let out: boolean[] = [];
+  for c in centres {
+    out = out.append(distance(c, p) <= REACH * key_w);
+  }
+  return out;
+}
+
+struct Found { forms: string[], costs: f32[] }
+
+// `found` with the word `form` at its cost, the least cost first, at most
+// `most` words, and no word two times.
+function placed(found: Found, form: string, value: f32, most: i32): Found {
+  for have in found.forms {
+    if (have.to_ascii_lower() == form.to_ascii_lower()) {
+      return found;
+    }
+  }
+  let forms: string[] = [];
+  let costs: f32[] = [];
+  let done = false;
+  for k in 0..found.forms.len() {
+    if (!done && value < found.costs[k]) {
+      forms = forms.append(form);
+      costs = costs.append(value);
+      done = true;
+    }
+    forms = forms.append(found.forms[k]);
+    costs = costs.append(found.costs[k]);
+  }
+  if (!done) {
+    forms = forms.append(form);
+    costs = costs.append(value);
+  }
+  if (forms.len() > most) {
+    return Found { forms: forms.slice(0, most), costs: costs.slice(0, most) };
+  }
+  return Found { forms: forms, costs: costs };
+}
+
+// True when the word `key` can be the path: its first and last letters
+// are near the ends of the path, and its own path is not much shorter or
+// longer.
+function fits(centres: Point[], key: string, starts: boolean[], ends: boolean[], long: f32, key_w: f32): boolean {
+  let first = letter(key[0]);
+  let last = -1;
+  for c in key.as_bytes() {
+    let at = letter(c);
+    if (at >= 0) {
+      last = at;
+    }
+  }
+  if (first < 0 || last < 0 || !starts[first] || !ends[last]) {
+    return false;
+  }
+  let own = length(ideal(centres, key));
+  return own <= long * 1.6f32 + key_w && long <= own * 1.6f32 + key_w;
+}
+
+// At most `most` words for the path `points` of a finger, the best first.
+// `centres` has the middle of the key of each letter from a to z, and
+// `key_w` is the width of a key. The words of the person count as often
+// as a frequent word of the lexicon.
+pub function decode(words: lexicon.Lexicon, mine: learned.Learned, centres: Point[], key_w: f32, points: Point[], most: i32): string[] {
+  if (points.len() == 0 || centres.len() != 26 || key_w <= 0.0f32) {
+    return [];
+  }
+  let path = resampled(points);
+  let long = length(points);
+  let starts = near(centres, points[0], key_w);
+  let ends = near(centres, points[points.len() - 1], key_w);
+  let found = Found { forms: [], costs: [] };
+  for k in 0..mine.keys.len() {
+    if (mine.counts[k] >= learned.LEAST && fits(centres, mine.keys[k], starts, ends, long, key_w)) {
+      found = placed(found, mine.forms[k], cost(centres, path, mine.keys[k], mine.counts[k] * 4096, key_w), most);
+    }
+  }
+  for first in 0..26 {
+    if (!starts[first]) {
+      continue;
+    }
+    let (from, to) = words.starting(LETTERS[first]);
+    for k in from..to {
+      if (fits(centres, words.keys[k], starts, ends, long, key_w)) {
+        found = placed(found, words.forms[k], cost(centres, path, words.keys[k], words.counts[k], key_w), most);
+      }
+    }
+  }
+  return found.forms;
+}
+
+const LETTERS: string[] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"];

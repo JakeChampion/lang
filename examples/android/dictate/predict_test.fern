@@ -1,6 +1,8 @@
 import "std/test";
 import "./predict/learned";
+import "./keys";
 import "./predict/lexicon";
+import "./predict/swipe";
 
 function small(): lexicon.Lexicon {
   return lexicon.parse(read_file("predict/testdata/lexicon.txt").unwrap_or(""));
@@ -80,6 +82,78 @@ function test_learned_text(): test.TestOutcome {
   return test.assert_eq(text + "#" + (back.text() == text).to_string() + "#" + empty_text, "w\tone\t2\nw\ttwo\t1\np\t^ one\t2\np\tone two\t1\n#true#\n");
 }
 
+// The middle of the key of each letter, on keys of 1080 by 660 pixels.
+function places(): swipe.Point[] {
+  let out: swipe.Point[] = [];
+  for k in 0..26 {
+    out = out.append(swipe.Point { x: 0.0f32, y: 0.0f32 });
+  }
+  for b in keys.typing(1080, 660, keys.Small, 0) {
+    match (b.key) {
+      keys.Letter(c) => {
+        out = out.with((c[0] - 97u8) as i32, swipe.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32 });
+      },
+      _ => {}
+    }
+  }
+  return out;
+}
+
+// A path as a finger makes it for `word`: 8 points between two keys, and
+// each key `off` pixels to one side and then to the other.
+function drawn(c: swipe.Point[], word: string, off: f32): swipe.Point[] {
+  let ideal = swipe.ideal(c, word);
+  let out: swipe.Point[] = [];
+  for k in 0..ideal.len() {
+    let p = ideal[k];
+    let side = if (k % 2 == 0) { off } else { 0.0f32 - off };
+    out = out.append(swipe.Point { x: p.x + side, y: p.y + side * 0.5f32 });
+    if (k + 1 < ideal.len()) {
+      let q = ideal[k + 1];
+      for step in 1..8 {
+        let t = step as f32 / 8.0f32;
+        out = out.append(swipe.Point { x: p.x + (q.x - p.x) * t + side * (1.0f32 - t), y: p.y + (q.y - p.y) * t });
+      }
+    }
+  }
+  return out;
+}
+
+const KEY_W: f32 = 108.0f32;
+
+// A path across the keys of a word gives the word, with the path on the
+// middle of each key and 40 pixels off it.
+function test_swipe(): test.TestOutcome {
+  let l = small();
+  let c = places();
+  let got: string[] = [];
+  for word in ["think", "the", "good", "here", "dog", "cat", "is"] {
+    for off in [0.0f32, 40.0f32] {
+      got = got.append(swipe.decode(l, learned.empty(), c, KEY_W, drawn(c, word, off), 1).join(" "));
+    }
+  }
+  return test.assert_eq(got.join(" "), "think think the the good good here here dog dog cat cat is is");
+}
+
+// A swipe gives a learned word, a word with an apostrophe, and the other
+// words that are near the path. A path with no word near its ends gives
+// no word.
+function test_swipe_words(): test.TestOutcome {
+  let l = lexicon.parse("w\tdon't\t50\nw\tdone\t40\nw\thello\t20\nw\thelp\t90\n");
+  let c = places();
+  let mine = typed(typed(learned.empty(), "Kirsten"), "see Kirsten");
+  let got = [swipe.decode(l, mine, c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
+  return test.assert_eq(got.join("|"), "Kirsten|don't|hello help|||");
+}
+
+// A tap moves the finger less than a swipe does.
+function test_swipe_reach(): test.TestOutcome {
+  let c = places();
+  let tap = [swipe.Point { x: 500.0f32, y: 300.0f32 }, swipe.Point { x: 520.0f32, y: 310.0f32 }, swipe.Point { x: 505.0f32, y: 298.0f32 }];
+  let far = drawn(c, "as", 0.0f32);
+  return test.assert_true(swipe.reach(tap) < swipe.LEAST * KEY_W && swipe.reach(far) >= swipe.LEAST * KEY_W && swipe.reach([]) == 0.0f32);
+}
+
 function main(): i32 {
   let r = test.new("dictate predict");
   r = r.it("the words that complete the letters", test_completions);
@@ -89,5 +163,8 @@ function main(): i32 {
   r = r.it("a word that the person typed two times comes first", test_learned_words);
   r = r.it("the case of a learned word", test_learned_case);
   r = r.it("the text of the learned words", test_learned_text);
+  r = r.it("a swipe across the keys of a word gives the word", test_swipe);
+  r = r.it("a swipe gives learned words, and the other words near the path", test_swipe_words);
+  r = r.it("a tap is not a swipe", test_swipe_reach);
   return r.finish();
 }

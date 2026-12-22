@@ -76,7 +76,8 @@ function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
 // be active, the strip has a red dot and the state in red.
 // `fs` has the font of the labels of the keys, and `c` keeps its glyphs.
 // With no line of the state, the strip shows the suggestions `hints`.
-pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, hints: string[], below: i32): text.Cache {
+// `trail` has the x and the y of each point of a swipe.
+pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, hints: string[], trail: i32[], below: i32): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let h = f.height - below;
   let strip = keys.strip(f.width, h);
@@ -106,6 +107,10 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   }
   for b in m.buttons(f.width, h) {
     at = key(at, f, fs, b, m);
+  }
+  let dot = (h / 60).max(2);
+  for k in 0..trail.len() / 2 {
+    f.disc(trail[2 * k], trail[2 * k + 1], dot, look.red());
   }
   return at;
 }
