@@ -4,7 +4,7 @@
 
 import "std/f32";
 import "std/f64";
-import "./kernel";
+import "std/ai/tensor";
 import "./weights";
 
 // `back` and `ahead` have one entry for each layer of the encoder: a frame
@@ -31,78 +31,33 @@ function zeros(n: i32): f32[] {
   return out;
 }
 
-function silu(x: f32): f32 {
-  return x / (1.0f32 + (-x).exp());
-}
-
-// The complement of the error function. Its relative error is less than
-// 1.2e-7.
-function erfc(x: f64): f64 {
-  let z = x.abs();
-  let t = 1.0 / (1.0 + 0.5 * z);
-  let poly = -1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))));
-  let got = t * (poly - z * z).exp();
-  if (x >= 0.0) {
-    return got;
-  }
-  return 2.0 - got;
-}
-
-function gelu(x: f32): f32 {
-  let wide = x as f64;
-  return (0.5 * wide * erfc(-wide * 0.7071067811865476)) as f32;
-}
-
-// `count` rows of `x` through the matrix `w`, which has one row for each
-// output value, and then plus `bias` when it has values.
-function linear(x: f32[], count: i32, w: weights.Tensor, bias: f32[]): f32[] {
-  let outs = w.shape[0];
-  let ins = w.shape[1];
-  let out: f32[] = [];
-  for row in 0..count {
-    let from = row * ins;
-    for o in 0..outs {
-      let sum = kernel.dot(x, from, w.data, o * ins, ins);
-      if (bias.len() > 0) {
-        sum += bias[o];
-      }
-      out = out.append(sum);
+function told[T](r: Result[T, tensor.Error]): Result[T, string] {
+  match (r) {
+    Ok(value) => {
+      return Ok(value);
+    },
+    Err(e) => {
+      return Err(e.message());
     }
   }
-  return out;
 }
 
-// Each row of `width` values of `x` gets a mean of 0 and a variance of 1,
-// and then the scale `gain[i] + offset`.
-function normalized(x: f32[], width: i32, gain: f32[], offset: f32): f32[] {
-  let out: f32[] = [];
-  let rows = x.len() / width;
-  for row in 0..rows {
-    let from = row * width;
-    let mean = 0.0f32;
-    for i in 0..width {
-      mean += x[from + i];
-    }
-    mean /= width as f32;
-    let spread = 0.0f32;
-    for i in 0..width {
-      let d = x[from + i] - mean;
-      spread += d * d;
-    }
-    let scale = 1.0f32 / (spread / (width as f32) + NORM_EPS).sqrt();
-    for i in 0..width {
-      out = out.append((x[from + i] - mean) * scale * (gain[i] + offset));
-    }
-  }
-  return out;
+function linear(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): Result[f32[], string] {
+  return told(tensor.linear(x, count, w, bias));
 }
 
-function plus(a: f32[], b: f32[]): f32[] {
-  let out: f32[] = [];
-  for i in 0..a.len() {
-    out = out.append(a[i] + b[i]);
+// The layer norm of the rows of `x`, with the scale `gain[i] + offset`.
+function normalized(x: f32[], width: i32, gain: f32[], offset: f32): Result[f32[], string] {
+  let scale: f32[] = [];
+  for g in gain {
+    scale = scale.append(g + offset);
   }
-  return out;
+  let none: f32[] = [];
+  return told(tensor.layer_norm(x, width, scale, none, NORM_EPS));
+}
+
+function plus(own a: f32[], b: f32[]): Result[f32[], string] {
+  return told(tensor.add(a, b));
 }
 
 // Whether the query `q` reads the key `k`. `back` is EVERY when each
@@ -131,7 +86,7 @@ function attend(c: Config, q: f32[], nq: i32, k: f32[], v: f32[], nk: i32, back:
         if (!reads(qi, ki, back, ahead)) {
           continue;
         }
-        let sum = kernel.dot(q, qi * width + col, k, ki * width + col, c.head_dim) * scale;
+        let sum = tensor.dot(q, qi * width + col, k, ki * width + col, c.head_dim) * scale;
         score = score.with(ki, sum);
         if (!any || sum > top) {
           top = sum;
@@ -161,7 +116,7 @@ function attend(c: Config, q: f32[], nq: i32, k: f32[], v: f32[], nk: i32, back:
   return out;
 }
 
-function (m: Model) tensor(name: string): Result[weights.Tensor, string] {
+function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
   return m.weights.get(name);
 }
 
@@ -192,15 +147,15 @@ function (m: Model) embedded(audio: [f32]): Result[(f32[], i32), string] {
     }
   }
   let none: f32[] = [];
-  let first = linear(shaped, count, m.tensor("model.encoder.embedder.linear.weight")?, none);
+  let first = linear(shaped, count, m.tensor("model.encoder.embedder.linear.weight")?, none)?;
   let active: f32[] = [];
   for x in first {
-    active = active.append(silu(x));
+    active = active.append(tensor.silu(x));
   }
   let (one, n1) = halved(active, count, m.tensor("model.encoder.embedder.conv1.weight")?, m.tensor("model.encoder.embedder.conv1.bias")?.data);
   let smooth: f32[] = [];
   for x in one {
-    smooth = smooth.append(silu(x));
+    smooth = smooth.append(tensor.silu(x));
   }
   let (two, n2) = halved(smooth, n1, m.tensor("model.encoder.embedder.conv2.weight")?, m.tensor("model.encoder.embedder.conv2.bias")?.data);
   return Ok((two, n2));
@@ -208,7 +163,7 @@ function (m: Model) embedded(audio: [f32]): Result[(f32[], i32), string] {
 
 // A convolution with a step of 2 that reads no frame after its own. `w`
 // has the shape (outputs, inputs, taps).
-function halved(x: f32[], count: i32, w: weights.Tensor, bias: f32[]): (f32[], i32) {
+function halved(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): (f32[], i32) {
   let outs = w.shape[0];
   let ins = w.shape[1];
   let taps = w.shape[2];
@@ -232,7 +187,7 @@ function halved(x: f32[], count: i32, w: weights.Tensor, bias: f32[]): (f32[], i
         if (frame < 0) {
           continue;
         }
-        sum += kernel.dot(x, frame * ins, by_tap, (o * taps + t) * ins, ins);
+        sum += tensor.dot(x, frame * ins, by_tap, (o * taps + t) * ins, ins);
       }
       out = out.append(sum);
     }
@@ -247,21 +202,21 @@ pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
   let none: f32[] = [];
   for layer in 0..c.layers {
     let at = "model.encoder.layers." + layer.to_string() + ".";
-    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.gamma")?.data, 1.0f32);
-    let q = linear(a, count, m.tensor(at + "self_attn.q_proj.weight")?, none);
-    let k = linear(a, count, m.tensor(at + "self_attn.k_proj.weight")?, none);
-    let v = linear(a, count, m.tensor(at + "self_attn.v_proj.weight")?, none);
+    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.gamma")?.data, 1.0f32)?;
+    let q = linear(a, count, m.tensor(at + "self_attn.q_proj.weight")?, none)?;
+    let k = linear(a, count, m.tensor(at + "self_attn.k_proj.weight")?, none)?;
+    let v = linear(a, count, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
     let mixed = attend(c, q, count, k, v, count, c.back[layer], c.ahead[layer]);
-    x = plus(x, linear(mixed, count, m.tensor(at + "self_attn.o_proj.weight")?, none));
-    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32);
-    let wide = linear(b, count, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data);
+    x = plus(x, linear(mixed, count, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
+    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32)?;
+    let wide = linear(b, count, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
     let bent: f32[] = [];
     for value in wide {
-      bent = bent.append(gelu(value));
+      bent = bent.append(tensor.gelu(value));
     }
-    x = plus(x, linear(bent, count, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data));
+    x = plus(x, linear(bent, count, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
   }
-  return Ok((normalized(x, c.hidden, m.tensor("model.encoder.final_norm.gamma")?.data, 1.0f32), count));
+  return Ok((normalized(x, c.hidden, m.tensor("model.encoder.final_norm.gamma")?.data, 1.0f32)?, count));
 }
 
 // The state of a decoder. `keys` and `values` have what each layer keeps
@@ -285,8 +240,8 @@ pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, stri
   let d = Decoder { frames: frames, tokens: 0, keys: empty, values: empty, heard_keys: empty, heard_values: empty };
   for layer in 0..c.layers {
     let at = "model.decoder.layers." + layer.to_string() + ".encoder_attn.";
-    let k = linear(placed, frames, m.tensor(at + "k_proj.weight")?, none);
-    let v = linear(placed, frames, m.tensor(at + "v_proj.weight")?, none);
+    let k = linear(placed, frames, m.tensor(at + "k_proj.weight")?, none)?;
+    let v = linear(placed, frames, m.tensor(at + "v_proj.weight")?, none)?;
     d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(k), heard_values: d.heard_values.append(v) };
   }
   return Ok(d);
@@ -328,42 +283,31 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
   let place = d.tokens;
   for layer in 0..c.layers {
     let at = "model.decoder.layers." + layer.to_string() + ".";
-    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.weight")?.data, 0.0f32);
-    let q = c.turned(linear(a, 1, m.tensor(at + "self_attn.q_proj.weight")?, none), place);
-    let k = c.turned(linear(a, 1, m.tensor(at + "self_attn.k_proj.weight")?, none), place);
-    let v = linear(a, 1, m.tensor(at + "self_attn.v_proj.weight")?, none);
+    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.weight")?.data, 0.0f32)?;
+    let q = c.turned(linear(a, 1, m.tensor(at + "self_attn.q_proj.weight")?, none)?, place);
+    let k = c.turned(linear(a, 1, m.tensor(at + "self_attn.k_proj.weight")?, none)?, place);
+    let v = linear(a, 1, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
     let keys = d.keys[layer].concat(k);
     let values = d.values[layer].concat(v);
     let own_mix = attend(c, q, 1, keys, values, place + 1, EVERY, 0);
     d = Decoder { ...d, keys: d.keys.with(layer, keys), values: d.values.with(layer, values) };
-    x = plus(x, linear(own_mix, 1, m.tensor(at + "self_attn.o_proj.weight")?, none));
-    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.weight")?.data, 0.0f32);
-    let ask = linear(b, 1, m.tensor(at + "encoder_attn.q_proj.weight")?, none);
+    x = plus(x, linear(own_mix, 1, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
+    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.weight")?.data, 0.0f32)?;
+    let ask = linear(b, 1, m.tensor(at + "encoder_attn.q_proj.weight")?, none)?;
     let heard_mix = attend(c, ask, 1, d.heard_keys[layer], d.heard_values[layer], d.frames, EVERY, 0);
-    x = plus(x, linear(heard_mix, 1, m.tensor(at + "encoder_attn.o_proj.weight")?, none));
-    let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32);
-    let wide = linear(e, 1, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data);
+    x = plus(x, linear(heard_mix, 1, m.tensor(at + "encoder_attn.o_proj.weight")?, none)?)?;
+    let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32)?;
+    let wide = linear(e, 1, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
     let half = wide.len() / 2;
     let gated: f32[] = [];
     for i in 0..half {
-      gated = gated.append(silu(wide[half + i]) * wide[i]);
+      gated = gated.append(tensor.silu(wide[half + i]) * wide[i]);
     }
-    x = plus(x, linear(gated, 1, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data));
+    x = plus(x, linear(gated, 1, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
   }
-  let last = normalized(x, c.hidden, m.tensor("model.decoder.norm.weight")?.data, 0.0f32);
-  let scores = linear(last, 1, m.tensor("proj_out.weight")?, none);
+  let last = normalized(x, c.hidden, m.tensor("model.decoder.norm.weight")?.data, 0.0f32)?;
+  let scores = linear(last, 1, m.tensor("proj_out.weight")?, none)?;
   return Ok((Decoder { ...d, tokens: place + 1 }, scores));
-}
-
-// The index of the largest value of `scores`.
-pub function best(scores: f32[]): i32 {
-  let at = 0;
-  for i in 1..scores.len() {
-    if (scores[i] > scores[at]) {
-      at = i;
-    }
-  }
-  return at;
 }
 
 // The tokens of the rows `heard` of the encoder: at each step, the token
@@ -376,7 +320,10 @@ pub function (m: Model) tokens(heard: f32[], frames: i32, most: i32): Result[i32
   for _ in 0..most {
     let (next, scores) = m.step(d, token)?;
     d = next;
-    token = best(scores);
+    let Some(top) = tensor.argmax(scores) else {
+      return Err("the model gives no scores");
+    };
+    token = top;
     if (token == m.config.last_token) {
       break;
     }

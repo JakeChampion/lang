@@ -1,0 +1,199 @@
+// Tests of std/ai/tensor against the values of NumPy in
+// ai_tensor_vectors.fern, and the error of each wrong shape.
+import "std/ai/tensor";
+import "std/f32";
+import "std/result";
+import "std/test";
+import "./ai_tensor_vectors";
+
+// The input values that scripts/gen-ai-tensor-vectors.py also makes.
+function values(n: i32, seed: i32): f32[] {
+  let out: f32[] = [];
+  for i in 0..n {
+    out = out.append((((i * 37 + seed) % 201 - 100) as f64 / 250.0) as f32);
+  }
+  return out;
+}
+
+// "near" when each value of `got` is within `bound` of its value of
+// `want`. If not, the largest difference.
+function gap(got: f32[], want: f32[], bound: f32): string {
+  if (got.len() != want.len()) {
+    return got.len().to_string() + " values, not " + want.len().to_string();
+  }
+  let worst = 0.0f32;
+  for i in 0..got.len() {
+    worst = worst.max((got[i] - want[i]).abs());
+  }
+  if (worst <= bound) {
+    return "near";
+  }
+  return "a difference of " + worst.to_string();
+}
+
+function why[T](r: Result[T, tensor.Error]): string {
+  match (r) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_dot(): test.TestOutcome {
+  let a = values(80, 3);
+  let b = values(80, 11);
+  let counts = [0, 1, 3, 4, 5, 16, 17, 19, 35, 64];
+  let at_a = [0, 0, 2, 1, 0, 0, 3, 0, 4, 0];
+  let at_b = [0, 0, 5, 0, 3, 0, 1, 7, 4, 0];
+  let want = ai_tensor_vectors.dots();
+  let sizes = ai_tensor_vectors.dot_sizes();
+  let bad: string[] = [];
+  for k in 0..counts.len() {
+    let got = tensor.dot(a, at_a[k], b, at_b[k], counts[k]);
+    if ((got - want[k]).abs() > 0.000002f32 * sizes[k]) {
+      bad = bad.append(counts[k].to_string() + ": " + got.to_string() + ", not " + want[k].to_string());
+    }
+  }
+  return test.assert_eq(bad.join(", "), "");
+}
+
+function test_linear(): test.TestOutcome {
+  let w = tensor.Tensor { shape: [5, 19], data: values(5 * 19, 23) };
+  let x = values(3 * 19, 5);
+  let none: f32[] = [];
+  let Ok(plain) = tensor.linear(x, 3, w, none) else {
+    return test.fail("linear with no bias gives an error");
+  };
+  let Ok(biased) = tensor.linear(x, 3, w, values(5, 41)) else {
+    return test.fail("linear with a bias gives an error");
+  };
+  let Ok(first) = tensor.linear(x, 1, w, none) else {
+    return test.fail("linear of one row gives an error");
+  };
+  return test.assert_eq(gap(plain, ai_tensor_vectors.linear_plain(), 0.000005f32) + " " + gap(biased, ai_tensor_vectors.linear_biased(), 0.000005f32) + " " + first.len().to_string(), "near near 5");
+}
+
+function test_linear_shapes(): test.TestOutcome {
+  let none: f32[] = [];
+  let w = tensor.Tensor { shape: [2, 3], data: values(6, 1) };
+  let got = [
+    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [6], data: values(6, 1) }, none)),
+    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [2, 3], data: values(5, 1) }, none)),
+    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [2, 0], data: none }, none)),
+    why(tensor.linear(values(5, 2), 2, w, none)),
+    why(tensor.linear(values(6, 2), -1, w, none)),
+    why(tensor.linear(values(6, 2), 2, w, values(3, 4))),
+    why(tensor.linear(values(6, 2), 0, w, none)),
+  ];
+  let matrix = "tensor: linear: the weights are not a matrix";
+  let rows = "tensor: linear: the input does not have the rows for the matrix";
+  return test.assert_eq(got.join("|"), matrix + "|" + matrix + "|" + rows + "|" + rows + "|" + rows + "|tensor: linear: the bias does not have one value for each output|ok");
+}
+
+function test_add(): test.TestOutcome {
+  let Ok(sum) = tensor.add([1.0f32, 2.0f32, -3.0f32], [0.5f32, 0.25f32, 3.0f32]) else {
+    return test.fail("add gives an error");
+  };
+  return test.assert_eq(sum[0].to_string() + " " + sum[1].to_string() + " " + sum[2].to_string() + " " + why(tensor.add([1.0f32], [1.0f32, 2.0f32])), "1.5 2.25 0 tensor: add: the two inputs do not have the same length");
+}
+
+function test_layer_norm(): test.TestOutcome {
+  let x = values(3 * 7, 9);
+  let none: f32[] = [];
+  let Ok(plain) = tensor.layer_norm(x, 7, values(7, 50), none, 0.00001f32) else {
+    return test.fail("layer_norm with no bias gives an error");
+  };
+  let Ok(biased) = tensor.layer_norm(x, 7, values(7, 50), values(7, 77), 0.00001f32) else {
+    return test.fail("layer_norm with a bias gives an error");
+  };
+  let rows = "tensor: layer_norm: the input is not rows of the width";
+  let width = "tensor: layer_norm: the gain or the bias does not have the width";
+  let faults = [
+    why(tensor.layer_norm(x, 0, none, none, 0.00001f32)),
+    why(tensor.layer_norm(x, 8, values(8, 1), none, 0.00001f32)),
+    why(tensor.layer_norm(x, 7, values(6, 1), none, 0.00001f32)),
+    why(tensor.layer_norm(x, 7, values(7, 1), values(3, 1), 0.00001f32)),
+  ];
+  return test.assert_eq(gap(plain, ai_tensor_vectors.layer_plain(), 0.00001f32) + " " + gap(biased, ai_tensor_vectors.layer_biased(), 0.00001f32) + " " + faults.join("|"), "near near " + rows + "|" + rows + "|" + width + "|" + width);
+}
+
+function test_rms_norm(): test.TestOutcome {
+  let x = values(2 * 20, 13);
+  let Ok(got) = tensor.rms_norm(x, 20, values(20, 60), 0.00001f32) else {
+    return test.fail("rms_norm gives an error");
+  };
+  let faults = [
+    why(tensor.rms_norm(x, 0, values(20, 60), 0.00001f32)),
+    why(tensor.rms_norm(x, 7, values(7, 60), 0.00001f32)),
+    why(tensor.rms_norm(x, 20, values(19, 60), 0.00001f32)),
+  ];
+  let rows = "tensor: rms_norm: the input is not rows of the width";
+  return test.assert_eq(gap(got, ai_tensor_vectors.rms(), 0.00001f32) + " " + faults.join("|"), "near " + rows + "|" + rows + "|tensor: rms_norm: the gain does not have the width");
+}
+
+function test_softmax(): test.TestOutcome {
+  let x: f32[] = [];
+  for v in values(12, 29) {
+    x = x.append(v * 8.0f32);
+  }
+  let Ok(got) = tensor.softmax(x, 3, 7) else {
+    return test.fail("softmax gives an error");
+  };
+  // Scores that give an infinity when the largest one is not subtracted.
+  let Ok(large) = tensor.softmax([1000.0f32, 1001.0f32, -1000.0f32], 0, 3) else {
+    return test.fail("softmax of large scores gives an error");
+  };
+  let range = "tensor: softmax: the range is not inside the input";
+  let faults = [
+    why(tensor.softmax([1.0f32, 2.0f32], 1, 2)),
+    why(tensor.softmax([1.0f32, 2.0f32], -1, 1)),
+    why(tensor.softmax([1.0f32, 2.0f32], 0, 0)),
+  ];
+  return test.assert_eq(gap(got, ai_tensor_vectors.soft(), 0.000001f32) + " " + gap(large, [0.26894143f32, 0.7310586f32, 0.0f32], 0.000001f32) + " " + faults.join("|"), "near near " + range + "|" + range + "|" + range);
+}
+
+function test_argmax(): test.TestOutcome {
+  let none: f32[] = [];
+  let got = [tensor.argmax([1.0f32, 3.0f32, 2.0f32]).unwrap_or(-1), tensor.argmax([2.0f32, 5.0f32, 5.0f32]).unwrap_or(-1), tensor.argmax([-4.0f32]).unwrap_or(-1), tensor.argmax(none).unwrap_or(-1)];
+  return test.assert_eq(got[0].to_string() + " " + got[1].to_string() + " " + got[2].to_string() + " " + got[3].to_string(), "1 1 0 -1");
+}
+
+function test_activations(): test.TestOutcome {
+  let silus: f32[] = [];
+  let gelus: f32[] = [];
+  for x in ai_tensor_vectors.acts() {
+    silus = silus.append(tensor.silu(x));
+    gelus = gelus.append(tensor.gelu(x));
+  }
+  return test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near");
+}
+
+function test_tensor_shape(): test.TestOutcome {
+  let t = tensor.Tensor { shape: [2, 3], data: values(6, 1) };
+  let v = tensor.Tensor { shape: [4], data: values(4, 1) };
+  let huge = tensor.Tensor { shape: [65536, 65536], data: values(1, 1) };
+  let got = [t.count() == 6, t.is_matrix(2, 3), t.is_matrix(3, 2), t.is_vector(6), v.is_vector(4), v.is_matrix(4, 1), huge.count() == -1, huge.is_matrix(65536, 65536)];
+  let text: string[] = [];
+  for flag in got {
+    text = text.append(flag.to_string());
+  }
+  return test.assert_eq(text.join(" "), "true true false false true false true false");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/tensor");
+  r = r.it("dot is the sum in order within its bound, for each count", test_dot);
+  r = r.it("linear gives the rows of NumPy", test_linear);
+  r = r.it("linear refuses each wrong shape", test_linear_shapes);
+  r = r.it("add gives the sums and refuses two lengths", test_add);
+  r = r.it("layer_norm gives the rows of NumPy and refuses each wrong shape", test_layer_norm);
+  r = r.it("rms_norm gives the rows of NumPy and refuses each wrong shape", test_rms_norm);
+  r = r.it("softmax changes only its range and gives no infinity", test_softmax);
+  r = r.it("argmax gives the lowest index of the largest value", test_argmax);
+  r = r.it("silu and gelu give the values of NumPy", test_activations);
+  r = r.it("a tensor knows its shape", test_tensor_shape);
+  return r.finish();
+}

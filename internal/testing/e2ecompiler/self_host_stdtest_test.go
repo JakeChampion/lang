@@ -654,6 +654,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"audio_tags", langSrcAbs(t, "tests/stdlib/audio_tags_test.fern"), ""},
 		{"audio_eq", langSrcAbs(t, "tests/stdlib/audio_eq_test.fern"), ""},
 		{"ai_safetensors", langSrcAbs(t, "tests/stdlib/ai_safetensors_test.fern"), ""},
+		{"ai_tensor", langSrcAbs(t, "tests/stdlib/ai_tensor_test.fern"), ""},
 		{"audio_spectrum", langSrcAbs(t, "tests/stdlib/audio_spectrum_test.fern"), ""},
 		{"audio_tempo", langSrcAbs(t, "tests/stdlib/audio_tempo_test.fern"), ""},
 		{"flac_file_smoke", langSrcAbs(t, "tests/stdlib/flac_file_smoke_test.fern"), ""},

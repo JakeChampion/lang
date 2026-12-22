@@ -81,11 +81,11 @@ of `examples/android/todo`. The Android workflow runs it.
 `moonshine/` has the Moonshine streaming speech model in Fern. The
 keyboard uses it when the phone has the files of the model.
 
-- `weights.fern` reads the tensors of a safetensors file.
+- `weights.fern` reads the tensors of the model with `std/ai/safetensors`.
 - `model.fern` has the encoder and the decoder. The encoder reads audio
   at 16000 samples for each second. The decoder gives one token at a
   time.
-- `kernel.fern` has the sum of products that the layers are made of.
+- `std/ai/tensor` has the kernels that the layers are made of.
 - `vocabulary.fern` gives the text of the tokens.
 - `engine.fern` copies the files of the model with a check of their
   checksums, and gives the text of a recording.

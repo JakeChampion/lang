@@ -5,6 +5,8 @@
 import "std/clock";
 import "std/f32";
 import "std/json";
+import "std/ai/tensor";
+import "std/option";
 import "std/test";
 import "./moonshine/engine";
 import "./moonshine/model";
@@ -101,7 +103,7 @@ function decoder_gap(): Result[string, string] {
   for step in 0..10 {
     let (next, scores) = m.step(d, token)?;
     d = next;
-    token = model.best(scores);
+    token = tensor.argmax(scores).unwrap_or(-1);
     ids = ids.append(token.to_string());
     if (token != want[step + 1] as i32) {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
