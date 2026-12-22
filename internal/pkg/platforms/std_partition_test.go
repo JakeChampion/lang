@@ -24,6 +24,7 @@ var stdlibModuleReach = map[string]string{
 	"core/primitive_text":                     "",
 	"core/utf8_scalar":                        "",
 	"std/_test_empty":                         "",
+	"std/ai/decoder":                          "",
 	"std/ai/safetensors":                      "",
 	"std/ai/tensor":                           "",
 	"std/ai/tokenizer":                        "",
