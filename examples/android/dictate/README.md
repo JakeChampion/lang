@@ -73,3 +73,44 @@ done
 
 `emulator_check.py` drives the keyboard on an emulator, in the text field
 of `examples/android/todo`. The Android workflow runs it.
+
+## The speech model in Fern
+
+`moonshine/` has the Moonshine streaming speech model in Fern. The
+keyboard does not use it yet.
+
+- `weights.fern` reads the tensors of a safetensors file.
+- `model.fern` has the encoder and the decoder. The encoder reads audio
+  at 16000 samples for each second. The decoder gives one token at a
+  time.
+- `kernel.fern` has the sum of products that the layers are made of.
+- `vocabulary.fern` gives the text of the tokens.
+
+The model is `UsefulSensors/moonshine-streaming-tiny` on Hugging Face,
+at the commit `f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a`. Its licence
+is MIT. The repository does not have the weights: the file is 176 MB.
+
+| File | SHA-256 |
+| --- | --- |
+| `model.safetensors` | `0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040` |
+| `tokenizer.json` | `28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54` |
+
+The reference is the implementation in the `transformers` library
+(`models/moonshine_streaming`, Apache-2.0). `moonshine_test.fern`
+compares the Fern model with it. `moonshine/testdata/make.py` made the
+two files of that test with the reference: a small model with random
+weights, and the values that the reference gives for it.
+
+`moonshine_tool.fern` runs the model on a file of audio. The file has
+16000 samples for each second, each one a 32-bit float in little-endian
+order.
+
+```
+fern -o moonshine_tool moonshine_tool.fern
+./moonshine_tool model.safetensors tokenizer.json speech.f32
+```
+
+On one x86-64 computer, 11 seconds of speech took 4.7 seconds in the
+encoder and 1.4 seconds in the decoder. The tokens were the same as the
+tokens of the reference. The model reads the full audio at one time. It
+does not give text while the person speaks.

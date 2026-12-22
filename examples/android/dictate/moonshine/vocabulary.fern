@@ -1,0 +1,104 @@
+// The text of the tokens of the model, from the tokenizer.json file of
+// the model.
+
+import "std/i32";
+import "std/json";
+import "std/utf8";
+
+// `pieces[id]` is the text of the token `id`. A token with no text has an
+// empty piece.
+pub struct Vocabulary { pieces: string[] }
+
+// The vocabulary of the tokenizer file `text`.
+pub function parse(text: string): Result[Vocabulary, string] {
+  let Ok(json.JObject(all)) = json.parse(text) else {
+    return Err("the tokenizer file is not a JSON object");
+  };
+  let Some(json.JObject(kind)) = all.get("model") else {
+    return Err("the tokenizer file has no model");
+  };
+  let Some(json.JObject(vocab)) = kind.get("vocab") else {
+    return Err("the tokenizer file has no vocabulary");
+  };
+  let pieces: string[] = [];
+  for _ in 0..vocab.len() {
+    pieces = pieces.append("");
+  }
+  for (piece, value) in vocab.entries() {
+    let json.JNumber(digits) = value else {
+      return Err("the token " + piece + " has no number");
+    };
+    let Ok(id) = i32.parse_i32(digits) else {
+      return Err("the token " + piece + " has no number");
+    };
+    if (id < 0 || id >= pieces.len()) {
+      return Err("the token " + piece + " has a number outside the vocabulary");
+    }
+    pieces = pieces.with(id, piece);
+  }
+  return Ok(Vocabulary { pieces: pieces });
+}
+
+function hex(b: u8): i32 {
+  if (b >= 48u8 && b <= 57u8) {
+    return b as i32 - 48;
+  }
+  if (b >= 65u8 && b <= 70u8) {
+    return b as i32 - 55;
+  }
+  return -1;
+}
+
+// The byte of a piece of the form <0xNN>, or -1 for each other piece.
+function lone_byte(piece: [u8]): i32 {
+  if (piece.len() != 6 || piece[0] != 60u8 || piece[1] != 48u8 || piece[2] != 120u8 || piece[5] != 62u8) {
+    return -1;
+  }
+  let high = hex(piece[3]);
+  let low = hex(piece[4]);
+  if (high < 0 || low < 0) {
+    return -1;
+  }
+  return high * 16 + low;
+}
+
+// A piece of the form <name> that is not a byte: a mark of the model, not
+// text.
+function mark(piece: [u8]): boolean {
+  return piece.len() > 2 && piece[0] == 60u8 && piece[piece.len() - 1] == 62u8;
+}
+
+// The text of the tokens `ids`. The mark U+2581 of a piece is a space,
+// and the text does not start with a space.
+pub function (v: Vocabulary) text(ids: i32[]): string {
+  let out: u8[] = [];
+  for id in ids {
+    if (id < 0 || id >= v.pieces.len()) {
+      continue;
+    }
+    let piece = v.pieces[id].as_bytes();
+    let byte = lone_byte(piece);
+    if (byte >= 0) {
+      out = out.append(byte as u8);
+      continue;
+    }
+    if (mark(piece)) {
+      continue;
+    }
+    let i = 0;
+    while (i < piece.len()) {
+      if (i + 2 < piece.len() && piece[i] == 226u8 && piece[i + 1] == 150u8 && piece[i + 2] == 129u8) {
+        out = out.append(32u8);
+        i += 3;
+        continue;
+      }
+      out = out.append(piece[i]);
+      i += 1;
+    }
+  }
+  let text = utf8.from_bytes_lossy(out);
+  if (text.starts_with(" ")) {
+    return text.drop(1);
+  }
+  return text;
+}
