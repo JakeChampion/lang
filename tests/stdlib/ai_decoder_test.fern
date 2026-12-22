@@ -51,7 +51,7 @@ function test_config(): test.TestOutcome {
   for n in sizes {
     parts = parts.append(n.to_string());
   }
-  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string(), "64 24 2 6 2 4 40 32 1 2 1e-5 100000");
+  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000");
 }
 
 // The first value that is more than 5e-5 from the reference, by its name.
@@ -115,7 +115,7 @@ function test_bad_tokens(): test.TestOutcome {
     },
   };
   let many: i32[] = [];
-  for _ in 0..33 {
+  for _ in 0..65 {
     many = many.append(3);
   }
   let got: string[] = [];
@@ -314,8 +314,8 @@ function test_cache_limits(): test.TestOutcome {
     cache_fault(m, 3, [1, 64], -1),
     cache_fault(m, 3, [1], 64),
     cache_fault(m, 0, [1], -1),
-    cache_fault(m, 33, [1], -1),
-    cache_fault(m, 32, [1], 2),
+    cache_fault(m, 65, [1], -1),
+    cache_fault(m, 64, [1], 2),
   ];
   let want = [
     "ok",
@@ -325,7 +325,7 @@ function test_cache_limits(): test.TestOutcome {
     "decoder: the token 64 is not in the vocabulary",
     "decoder: the token 64 is not in the vocabulary",
     "decoder: a cache cannot have 0 tokens",
-    "decoder: a cache cannot have 33 tokens",
+    "decoder: a cache cannot have 65 tokens",
     "ok",
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));

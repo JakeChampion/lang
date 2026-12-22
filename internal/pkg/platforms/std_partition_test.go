@@ -26,6 +26,7 @@ var stdlibModuleReach = map[string]string{
 	"std/_test_empty":                         "",
 	"std/ai/chat":                             "",
 	"std/ai/decoder":                          "",
+	"std/ai/generate":                         "",
 	"std/ai/safetensors":                      "",
 	"std/ai/tensor":                           "",
 	"std/ai/tokenizer":                        "",
