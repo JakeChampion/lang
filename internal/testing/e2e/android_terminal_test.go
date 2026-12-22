@@ -1,6 +1,9 @@
 package e2e
 
 import (
+	"archive/zip"
+	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -98,5 +101,47 @@ func TestAndroidTerminalThroughputRuns(t *testing.T) {
 		if !strings.Contains(string(out), name+": 1 MB in ") {
 			t.Errorf("no row for %s in\n%s", name, out)
 		}
+	}
+}
+
+// fern -apk builds the terminal with the settings of its fern.toml: a
+// NativeActivity with its launcher icon, the class of the soft keyboard
+// field, and no permission.
+func TestAndroidTerminalApk(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "terminal.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
+		e2eharness.RepoPath(terminalApp, "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, f := range zr.File {
+		have[f.Name] = true
+	}
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "res/drawable/icon.png", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		if !have[name] {
+			t.Errorf("the APK has no %s", name)
+		}
+	}
+	if !bytes.Contains(readZipEntry(t, zr, "classes.dex"), []byte("dev/fern/android/TextField")) {
+		t.Error("classes.dex has no class dev/fern/android/TextField")
+	}
+	manifest := readZipEntry(t, zr, "AndroidManifest.xml")
+	for _, want := range []string{"dev.fern.terminal", "Fern Terminal"} {
+		if !bytes.Contains(manifest, utf16le(want)) {
+			t.Errorf("the manifest does not have %q", want)
+		}
+	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 0 {
+		t.Errorf("the manifest names %d permissions, want none", n)
 	}
 }

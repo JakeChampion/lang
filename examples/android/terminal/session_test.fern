@@ -63,6 +63,16 @@ function test_the_output_is_on_the_screen(): test.TestOutcome {
   return test.assert_eq_array([rows, colour.to_string(), ended.to_string(), status.to_string()], ["hello|red|||||", (cell.PALETTE | 1).to_string(), "true", "0"]);
 }
 
+function test_the_environment_of_the_program(): test.TestOutcome {
+  let Ok(s) = session.open_in("sh", ["-c", "echo $TERM; pwd"], ["TERM=fern-test"], "/", 6, 40, 100) else {
+    return test.fail("the shell did not start");
+  };
+  s = drained(s);
+  let rows = rows_of(s);
+  let status = s.finish();
+  return test.assert_eq_array([rows, status.to_string()], ["fern-test|/|||||", "0"]);
+}
+
 // The terminal echoes the keys, and `cat` writes the line again. Enter
 // sends CR, which the terminal gives to `cat` as a line feed.
 function test_the_keys_reach_the_program(): test.TestOutcome {
@@ -181,6 +191,7 @@ function test_much_output(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("examples/android/terminal session");
   r = r.it("the output of a program is on the screen", test_the_output_is_on_the_screen);
+  r = r.it("the environment and the directory of the program", test_the_environment_of_the_program);
   r = r.it("the keys reach the program", test_the_keys_reach_the_program);
   r = r.it("the program gets the replies of the terminal", test_the_program_gets_the_replies);
   r = r.it("a new size reaches the program", test_a_new_size);

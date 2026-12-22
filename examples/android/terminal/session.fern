@@ -15,7 +15,13 @@ pub struct Session { child: pty.Child, term: term.Term, ended: boolean, status: 
 // Starts `program` on a new pseudo-terminal of `rows` by `cols` cells. The
 // terminal has a scrollback of `lines` lines.
 pub function open(program: string, args: string[], rows: i32, cols: i32, lines: i32): Result[Session, IoError] {
-  let child = pty.spawn(program, args, rows, cols)?;
+  return open_in(program, args, [], "", rows, cols, lines);
+}
+
+// `open` for a program with more environment that starts in the directory
+// `dir`, as `pty.spawn_in` gives them.
+pub function open_in(program: string, args: string[], env: string[], dir: string, rows: i32, cols: i32, lines: i32): Result[Session, IoError] {
+  let child = pty.spawn_in(program, args, env, dir, rows, cols)?;
   return Ok(Session { child: child, term: term.new(rows, cols, lines), ended: false, status: None });
 }
 

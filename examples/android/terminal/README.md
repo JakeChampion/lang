@@ -1,12 +1,25 @@
 # Terminal
 
-This directory has the parts of a terminal emulator for Android. They are
-the parser of escape sequences, the screen, the bytes of the input, and a
-session that runs a program on a pseudo-terminal. They are also the painter
-and the behaviour of the app on its events. All their tests run on the host.
+Fern Terminal is a terminal emulator for Android. It runs the shell of the
+phone, `/system/bin/sh`, on a pseudo-terminal. It is a NativeActivity with
+no Java code of its own.
 
-It is not an app yet. [What it does not have](#what-it-does-not-have) lists
-the parts that come later.
+```sh
+fern -apk fern-terminal.apk examples/android/terminal/app.fern
+adb install fern-terminal.apk
+```
+
+Tap the screen to show the soft keyboard. Move a finger up or down to read
+the scrollback. A hardware keyboard works also, with Ctrl and Alt. The back
+key puts the app in the background, and the shell continues to run while
+Android keeps the process.
+
+The parts are the parser of escape sequences, the screen, the bytes of the
+input, and a session that runs a program on a pseudo-terminal. They are
+also the painter and the behaviour of the app on its events. The tests of
+each part run on the host.
+[What it does not have](#what-it-does-not-have) lists the parts that come
+later.
 
 ## What it has
 
@@ -24,6 +37,7 @@ the parts that come later.
 | `paint.fern` | The painter. It draws the lists of a view and the cursor on a frame. |
 | `keys.fern` | The bytes for a key of Android, and for a change of the text of the soft keyboard. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
+| `app.fern` | The activity. It gives `control.fern` the device of the phone. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -288,6 +302,27 @@ that closed its terminal still runs, and no `Tick` at all other times.
 With `TERMINAL_CONTROL_PNG` set to a directory, `control_test.fern` writes
 the last frame of each test there as a PNG file.
 
+### The activity
+
+`app.fern` gives `control.fern` the device of the phone. The loop of
+`std/android` watches the descriptor of the session, and gives a `Ready`
+event when the shell wrote.
+
+The shell starts in the data directory of the app. It gets these variables,
+and the other variables of the app process:
+
+| Variable | Value |
+|---|---|
+| `TERM` | `xterm-256color` |
+| `COLORTERM` | `truecolor` |
+| `HOME` | The data directory of the app |
+| `TMPDIR` | The cache directory of the app |
+
+The font is the `monospace` family of the device, at 13 scale-independent
+pixels. Thus, the text follows the font size of the settings of the
+person. A character that the font does not have comes from the fallback
+fonts of the system.
+
 ## Sequences
 
 The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
@@ -351,8 +386,9 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 
 ## What it does not have
 
-- The Android app: the activity that gives `control.fern` the device of the
-  phone, the service that keeps a session, and the notification.
+- A service that keeps the session when Android stops the activity, and
+  its notification.
+- More than one session.
 - The clipboard, and the mouse reports for a touch.
 - A row of keys for Ctrl, Alt, Esc, Tab and the arrows on the screen.
 - The focus reports of the mode 1004, and the Kitty keyboard protocol.
@@ -367,12 +403,17 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 ## Tests
 
 `go test ./internal/testing/e2e/ -run TestAndroidTerminal` builds each suite
-for the host and runs it. One suite also runs alone:
+for the host and runs it, and builds the APK. One suite also runs alone:
 
 ```sh
 fern -o grid_test examples/android/terminal/grid_test.fern
 (cd examples/android/terminal && ../../../grid_test)
 ```
+
+`emulator_check.py` drives the APK on a device or an emulator, and CI runs
+it. It types commands with key events. It requires their effect, the
+environment of the shell, the interrupt key, the text on the screen, and the
+exit status of the shell.
 
 Two tests use random input. The first test sends the same bytes three
 times: as one chunk, one byte at a time, and in chunks of random sizes. Each
