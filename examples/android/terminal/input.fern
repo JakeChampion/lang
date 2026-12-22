@@ -1,0 +1,263 @@
+// The bytes that the terminal sends to the program: for a key, a typed
+// character, a mouse event and a paste. Each function reads the modes of
+// the screen (`grid.Grid.modes`) and gives the bytes for the
+// pseudo-terminal. The sequences are those of xterm.
+//
+// It makes no Android call, so the host tests it.
+import "std/utf8";
+import "./grid";
+
+// The modifier bits of a key, a character and a mouse event.
+pub const SHIFT: i32 = 1;
+
+pub const ALT: i32 = 2;
+
+pub const CTRL: i32 = 4;
+
+// A key that has no character. `F(n)` is the function key `n`, from 1 to 12.
+pub enum Key { Up, Down, Right, Left, Home, End, Insert, Delete, PageUp, PageDown, Enter, Tab, Backspace, Escape, F(i32) }
+
+pub enum MouseAction { Press, Release, Move, WheelUp, WheelDown }
+
+// The buttons of a mouse event. A motion with no button down has NO_BUTTON.
+pub const LEFT: i32 = 0;
+
+pub const MIDDLE: i32 = 1;
+
+pub const RIGHT: i32 = 2;
+
+pub const NO_BUTTON: i32 = 3;
+
+// A mouse event on the cell at the column `x` and the row `y`, which count
+// from 0. A wheel event has no button.
+pub struct Mouse { action: MouseAction, button: i32, x: i32, y: i32, mods: i32 }
+
+const ESC: u8 = 0x1bu8;
+
+// The largest column and row that a report of the form ESC [ M can hold.
+const LEGACY_LIMIT: i32 = 223;
+
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for b in text {
+    out = out.append(b);
+  }
+  return out;
+}
+
+// Alt sends ESC before the bytes of the key.
+function with_alt(mods: i32, text: string): u8[] {
+  return bytes_of(if ((mods & ALT) != 0) { "\x1b" + text } else { text });
+}
+
+// The parameter that names the modifiers of a key: 1 and the bits.
+function modifier(mods: i32): i32 {
+  return 1 + (mods & (SHIFT | ALT | CTRL));
+}
+
+// A key that ends with a letter: ESC [ 1 ; m X with modifiers. With no
+// modifier it is ESC O X when `ss3` is on, and ESC [ X when it is off.
+function letter_key(last: string, mods: i32, ss3: boolean): u8[] {
+  if (modifier(mods) != 1) {
+    return bytes_of(f"\x1b[1;{modifier(mods)}{last}");
+  }
+  return bytes_of(if (ss3) { "\x1bO" + last } else { "\x1b[" + last });
+}
+
+// A key with a number: ESC [ n ~, and ESC [ n ; m ~ with modifiers.
+function tilde_key(n: i32, mods: i32): u8[] {
+  if (modifier(mods) != 1) {
+    return bytes_of(f"\x1b[{n};{modifier(mods)}~");
+  }
+  return bytes_of(f"\x1b[{n}~");
+}
+
+function function_key(n: i32, mods: i32): u8[] {
+  return match (n) {
+    1 => letter_key("P", mods, true),
+    2 => letter_key("Q", mods, true),
+    3 => letter_key("R", mods, true),
+    4 => letter_key("S", mods, true),
+    5 => tilde_key(15, mods),
+    6 => tilde_key(17, mods),
+    7 => tilde_key(18, mods),
+    8 => tilde_key(19, mods),
+    9 => tilde_key(20, mods),
+    10 => tilde_key(21, mods),
+    11 => tilde_key(23, mods),
+    12 => tilde_key(24, mods),
+    _ => [],
+  };
+}
+
+// The bytes of the key `k` with the modifiers `mods`. DECCKM changes the
+// arrows, Home and End when they have no modifier.
+pub function key(k: Key, mods: i32, modes: i32): u8[] {
+  let app = (modes & grid.APP_CURSOR) != 0;
+  return match (k) {
+    Up => letter_key("A", mods, app),
+    Down => letter_key("B", mods, app),
+    Right => letter_key("C", mods, app),
+    Left => letter_key("D", mods, app),
+    Home => letter_key("H", mods, app),
+    End => letter_key("F", mods, app),
+    Insert => tilde_key(2, mods),
+    Delete => tilde_key(3, mods),
+    PageUp => tilde_key(5, mods),
+    PageDown => tilde_key(6, mods),
+    Enter => with_alt(mods, "\r"),
+    Tab => with_alt(mods, if ((mods & SHIFT) != 0) { "\x1b[Z" } else { "\t" }),
+    Backspace => with_alt(mods, if ((mods & CTRL) != 0) { "\x08" } else { "\x7f" }),
+    Escape => with_alt(mods, "\x1b"),
+    F(n) => function_key(n, mods),
+  };
+}
+
+// The control character that Ctrl makes from the character `code`, or
+// `code` when Ctrl does not change it.
+function control_of(code: i32): i32 {
+  // `@`, the capital letters, `[`, `\`, `]`, `^` and `_`, and the small
+  // letters.
+  if (code >= 0x40 && code <= 0x5f || code >= 0x61 && code <= 0x7a) {
+    return code & 0x1f;
+  }
+  return match (code) {
+    0x20 => 0,
+    0x32 => 0,
+    0x33 => 0x1b,
+    0x34 => 0x1c,
+    0x35 => 0x1d,
+    0x36 => 0x1e,
+    0x37 => 0x1f,
+    0x2f => 0x1f,
+    0x38 => 0x7f,
+    0x3f => 0x7f,
+    _ => code,
+  };
+}
+
+function is_scalar(code: i32): boolean {
+  return code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+}
+
+// The bytes of the character `code` that the person typed with `mods`. The
+// keyboard applied Shift to the character already. A number that is not a
+// Unicode scalar value gives no byte.
+pub function character(code: i32, mods: i32): u8[] {
+  if (!is_scalar(code)) {
+    return [];
+  }
+  let sent = if ((mods & CTRL) != 0) { control_of(code) } else { code };
+  return with_alt(mods, utf8.encode(sent as char));
+}
+
+// The last byte of the sequence of a key of the numeric keypad in the
+// application mode, or 0 for a character that the keypad does not have.
+function keypad_letter(code: i32): i32 {
+  if (code >= 0x30 && code <= 0x39) {
+    return 0x70 + code - 0x30;
+  }
+  return match (code) {
+    0x2a => 0x6a,
+    0x2b => 0x6b,
+    0x2c => 0x6c,
+    0x2d => 0x6d,
+    0x2e => 0x6e,
+    0x2f => 0x6f,
+    0x3d => 0x58,
+    0x0d => 0x4d,
+    _ => 0,
+  };
+}
+
+// The bytes of a key of the numeric keypad that makes the character `code`.
+// Its Enter key has the code 13. With DECKPAM, the key sends ESC O and a
+// letter. Without it, the key sends its character.
+pub function keypad(code: i32, mods: i32, modes: i32): u8[] {
+  let letter = keypad_letter(code);
+  if ((modes & grid.APP_KEYPAD) != 0 && letter != 0) {
+    return [ESC, 0x4fu8, letter as u8];
+  }
+  return character(code, mods);
+}
+
+// The bytes of a paste of `text`. With the mode 2004, the paste comes
+// between two markers, and it has no ESC, so that the text cannot end the
+// paste. Without the mode, each end of a line is CR, as the Enter key sends
+// it.
+pub function paste(text: [u8], modes: i32): u8[] {
+  if ((modes & grid.BRACKETED_PASTE) != 0) {
+    let out = bytes_of("\x1b[200~");
+    for b in text {
+      if (b != ESC) {
+        out = out.append(b);
+      }
+    }
+    for b in "\x1b[201~" {
+      out = out.append(b);
+    }
+    return out;
+  }
+  let out: u8[] = [];
+  let k = 0;
+  while (k < text.len()) {
+    if (text[k] == 0x0du8 && k + 1 < text.len() && text[k + 1] == 0x0au8) {
+      k += 1;
+    }
+    out = out.append(if (text[k] == 0x0au8) { 0x0du8 } else { text[k] });
+    k += 1;
+  }
+  return out;
+}
+
+// True when the modes ask for a report of the event.
+function reported(m: Mouse, modes: i32): boolean {
+  let motion = (modes & grid.MOUSE_MOTION) != 0;
+  let drag = motion || (modes & grid.MOUSE_DRAG) != 0;
+  if let Move = m.action {
+    return motion || drag && m.button != NO_BUTTON;
+  }
+  return drag || (modes & grid.MOUSE_BUTTONS) != 0;
+}
+
+// The bytes of the report of a mouse event, or no byte when the modes ask
+// for no report of it. The mode 1006 selects the form ESC [ < b ; x ; y M,
+// which ends with `m` for a release. The other form is ESC [ M and three
+// bytes. It does not name the button of a release, and it cannot hold a
+// column or a row above 223.
+//
+// The caller reports a motion only when the cell changes.
+pub function mouse(m: Mouse, modes: i32): u8[] {
+  if (!reported(m, modes) || m.x < 0 || m.y < 0 || m.button < LEFT || m.button > NO_BUTTON) {
+    return [];
+  }
+  let sgr = (modes & grid.MOUSE_SGR) != 0;
+  let release = false;
+  let code = match (m.action) {
+    Press => m.button,
+    Release => {
+      release = true;
+      if (sgr) { m.button } else { NO_BUTTON }
+    },
+    Move => m.button + 32,
+    WheelUp => 64,
+    WheelDown => 65,
+  };
+  if ((m.mods & SHIFT) != 0) {
+    code += 4;
+  }
+  if ((m.mods & ALT) != 0) {
+    code += 8;
+  }
+  if ((m.mods & CTRL) != 0) {
+    code += 16;
+  }
+  if (sgr) {
+    let last = if (release) { "m" } else { "M" };
+    return bytes_of(f"\x1b[<{code};{m.x + 1};{m.y + 1}{last}");
+  }
+  if (m.x >= LEGACY_LIMIT || m.y >= LEGACY_LIMIT) {
+    return [];
+  }
+  return [ESC, 0x5bu8, 0x4du8, (32 + code) as u8, (33 + m.x) as u8, (33 + m.y) as u8];
+}

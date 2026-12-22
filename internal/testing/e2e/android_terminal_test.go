@@ -38,6 +38,13 @@ func TestAndroidTerminalScrollback(t *testing.T) {
 	runAppSuite(t, terminalApp, "scrollback_test.fern")
 }
 
+// input_test.fern checks the bytes that the terminal sends to the program for
+// keys, typed characters, mouse events and a paste, in each mode that changes
+// them.
+func TestAndroidTerminalInput(t *testing.T) {
+	runAppSuite(t, terminalApp, "input_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {
