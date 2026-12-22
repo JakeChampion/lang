@@ -1,0 +1,516 @@
+// The queue of GATT operations of one device. Android permits one GATT
+// operation at a time on a connection, and it drops an operation that
+// starts before the last one ended. The queue starts the next operation when
+// the last one has its answer.
+//
+// The queue does no input and no output, and it reads no clock. `step`
+// takes the state, the time and one event. It gives the new state, the
+// commands for the transport and the reports for the user.
+//
+// The transport does each command with a call of `BluetoothDevice` or
+// `BluetoothGatt`, and it gives each call of `BluetoothGattCallback` as an
+// event. A call of Android can tell that the operation did not start. The
+// transport then gives the answer event of the operation with the status
+// GATT_FAILURE.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/hex";
+import "std/i32";
+import "std/string";
+import "./uuid";
+
+pub const GATT_SUCCESS: i32 = 0;
+
+// Android gives this status for many faults of its Bluetooth stack. A
+// second try is frequently successful.
+pub const GATT_ERROR: i32 = 133;
+
+pub const GATT_FAILURE: i32 = 257;
+
+// The MTU of a connection before the two devices agree on a larger one.
+pub const DEFAULT_MTU: i32 = 23;
+
+const NEVER: i64 = 9223372036854775807;
+
+// A characteristic of the device: its service and its own UUID. Two
+// characteristics of one service with the same UUID are one characteristic
+// here.
+@derive(cmp.Eq)
+pub struct Characteristic { service: uuid.Uuid, id: uuid.Uuid }
+
+// What the device sends when the value of a characteristic changes. An
+// indication has an acknowledgement, and a notification has none.
+@derive(cmp.Eq)
+pub enum Mode { Off, Notify, Indicate }
+
+// The value of the Client Characteristic Configuration descriptor for the
+// mode.
+pub function (m: Mode) encode(): u8[] {
+  return match (m) {
+    Off => [0u8, 0u8],
+    Notify => [1u8, 0u8],
+    Indicate => [2u8, 0u8],
+  };
+}
+
+pub function (m: Mode) to_string(): string {
+  return match (m) {
+    Off => "off",
+    Notify => "notify",
+    Indicate => "indicate",
+  };
+}
+
+pub enum Operation {
+  // `BluetoothGatt.discoverServices`.
+  Discover,
+  // `BluetoothGatt.readCharacteristic`.
+  Read(Characteristic),
+  // `BluetoothGatt.writeCharacteristic`, with the write type that has a
+  // response or the write type that has none.
+  Write { ch: Characteristic, value: u8[], response: boolean },
+  // `BluetoothGatt.setCharacteristicNotification`, then a write of the
+  // Client Characteristic Configuration descriptor.
+  Subscribe { ch: Characteristic, mode: Mode },
+  // `BluetoothGatt.requestMtu`.
+  RequestMtu(i32),
+}
+
+// The text of the operation for a log, with the brief form of the UUID of
+// its characteristic.
+pub function (op: Operation) to_string(): string {
+  return match (op) {
+    Discover => "discover",
+    Read(ch) => "read " + ch.id.brief(),
+    Write { ch, value, response } => "write " + ch.id.brief() + " " + hex.encode(value) + (if (response) { "" } else { " with no response" }),
+    Subscribe { ch, mode } => "subscribe " + ch.id.brief() + " " + mode.to_string(),
+    RequestMtu(mtu) => f"mtu {mtu}",
+  };
+}
+
+pub enum Command {
+  // `BluetoothDevice.connectGatt`. With `auto`, Android makes the
+  // connection when it next sees the device, and it does not stop the try.
+  Connect { auto: boolean },
+  // `BluetoothGatt.disconnect`.
+  Disconnect,
+  // `BluetoothGatt.close`. No event comes after it.
+  Close,
+  Start(Operation),
+}
+
+pub function (c: Command) to_string(): string {
+  return match (c) {
+    Connect { auto } => if (auto) { "connect auto" } else { "connect" },
+    Disconnect => "disconnect",
+    Close => "close",
+    Start(op) => op.to_string(),
+  };
+}
+
+pub enum Event {
+  // The user wants a connection.
+  Open { auto: boolean },
+  // The user wants no connection.
+  Shut,
+  // The user gives an operation. Its report has the same tag.
+  Submit { tag: i32, op: Operation },
+  // `onConnectionStateChange` with the connected state.
+  Connected,
+  // `onConnectionStateChange` with the disconnected state and this status.
+  Disconnected(i32),
+  // `onServicesDiscovered`.
+  ServicesDiscovered(i32),
+  // `onCharacteristicRead`.
+  CharacteristicRead { ch: Characteristic, status: i32, value: u8[] },
+  // `onCharacteristicWrite`. Android calls it for each write type.
+  CharacteristicWritten { ch: Characteristic, status: i32 },
+  // `onDescriptorWrite`.
+  DescriptorWritten { ch: Characteristic, descriptor: uuid.Uuid, status: i32 },
+  // `onCharacteristicChanged`: a notification or an indication.
+  CharacteristicChanged { ch: Characteristic, value: u8[] },
+  // `onMtuChanged`.
+  MtuChanged { mtu: i32, status: i32 },
+  // Time passed.
+  Tick,
+}
+
+// How an operation ended.
+pub enum Outcome {
+  Succeeded,
+  // The value of a read.
+  Value(u8[]),
+  // The MTU that the two devices agreed on.
+  Mtu(i32),
+  // The status of Android, which is not GATT_SUCCESS.
+  Failed(i32),
+  // No answer came in time. The queue ends the connection then, because an
+  // answer that comes late looks like the answer of a later operation.
+  TimedOut,
+  // The connection ended before the operation did, or there was none.
+  NotConnected,
+}
+
+pub function (o: Outcome) to_string(): string {
+  return match (o) {
+    Succeeded => "ok",
+    Value(v) => "value " + hex.encode(v),
+    Mtu(mtu) => f"mtu {mtu}",
+    Failed(status) => f"failed {status}",
+    TimedOut => "timed out",
+    NotConnected => "not connected",
+  };
+}
+
+// Why there is no connection.
+pub enum Cause {
+  // The user asked for that.
+  Requested,
+  // Android did not make the connection, with this status.
+  Refused(i32),
+  // The connection ended with this status.
+  Lost(i32),
+  // The connection or an operation got no answer in time.
+  Stalled,
+}
+
+pub function (c: Cause) to_string(): string {
+  return match (c) {
+    Requested => "requested",
+    Refused(status) => f"refused {status}",
+    Lost(status) => f"lost {status}",
+    Stalled => "stalled",
+  };
+}
+
+pub enum Report {
+  // The connection is there, and operations run.
+  Up,
+  // There is no connection, and the queue does nothing until the next Open.
+  Down(Cause),
+  // The operation with this tag ended. The reports of the operations come
+  // in the sequence of their Submit events.
+  Done { tag: i32, outcome: Outcome },
+  // The device sent a new value of a characteristic.
+  Changed { ch: Characteristic, value: u8[] },
+}
+
+pub function (r: Report) to_string(): string {
+  return match (r) {
+    Up => "up",
+    Down(cause) => "down " + cause.to_string(),
+    Done { tag, outcome } => f"{tag} " + outcome.to_string(),
+    Changed { ch, value } => "changed " + ch.id.brief() + " " + hex.encode(value),
+  };
+}
+
+// Times are in milliseconds. `retries` is the number of new tries after the
+// status GATT_ERROR, for a connection and for an operation. The wait before
+// the first new try is `backoff`, and each subsequent wait is two times the
+// one before.
+pub struct Config { connect_timeout: i64, operation_timeout: i64, disconnect_timeout: i64, retries: i32, backoff: i64 }
+
+// Android stops a connection try after 30 seconds, and the attribute
+// protocol ends a connection that has no answer for 30 seconds.
+pub const DEFAULTS: Config = Config { connect_timeout: 35000, operation_timeout: 10000, disconnect_timeout: 2000, retries: 3, backoff: 250 };
+
+enum Phase {
+  Idle,
+  Connecting { auto: boolean, attempt: i32, deadline: i64 },
+  // After GATT_ERROR, before the next connection try.
+  Waiting { auto: boolean, attempt: i32, until: i64 },
+  Ready,
+  // After a Disconnect command, before its event.
+  Closing { cause: Cause, deadline: i64 },
+}
+
+struct Entry { tag: i32, op: Operation }
+
+// The operation that has no answer yet. When `sent`, `at` is the time
+// limit of the answer. If not, the operation waits for a new try at `at`.
+struct Active { entry: Entry, attempt: i32, sent: boolean, at: i64 }
+
+// `waiting` holds the operations that did not start, from `head`.
+pub struct Queue { config: Config, phase: Phase, active: Option[Active], waiting: Entry[], head: i32, mtu: i32 }
+
+pub function new(config: Config): Queue {
+  return Queue { config: config, phase: Idle, active: None, waiting: [], head: 0, mtu: DEFAULT_MTU };
+}
+
+// True when the connection is there.
+pub function (q: Queue) ready(): boolean {
+  if let Ready = q.phase {
+    return true;
+  }
+  return false;
+}
+
+// True when there is no connection and no connection try.
+pub function (q: Queue) idle(): boolean {
+  if let Idle = q.phase {
+    return true;
+  }
+  return false;
+}
+
+// The number of operations that have no report yet.
+pub function (q: Queue) depth(): i32 {
+  let active = if let Some(_) = q.active { 1 } else { 0 };
+  return q.waiting.len() - q.head + active;
+}
+
+// The time of the next step that the queue needs when no event comes
+// before it, or None when it waits only for events.
+pub function (q: Queue) deadline(): Option[i64] {
+  let at = match (q.phase) {
+    Connecting { deadline, .. } => deadline,
+    Waiting { until, .. } => until,
+    Closing { deadline, .. } => deadline,
+    Idle | Ready => NEVER,
+  };
+  if let Some(active) = q.active {
+    if (active.at < at) {
+      at = active.at;
+    }
+  }
+  return if (at == NEVER) { None } else { Some(at) };
+}
+
+function (c: Config) wait(attempt: i32): i64 {
+  return c.backoff << (if (attempt > 16) { 16 } else { attempt });
+}
+
+// One step in progress: the state, and the output so far.
+struct Step { q: Queue, now: i64, commands: Command[], reports: Report[] }
+
+function (s: Step) send(c: Command): Step {
+  return Step { ...s, commands: s.commands.append(c) };
+}
+
+function (s: Step) report(r: Report): Step {
+  return Step { ...s, reports: s.reports.append(r) };
+}
+
+function (s: Step) phase(p: Phase): Step {
+  return Step { ...s, q: Queue { ...s.q, phase: p } };
+}
+
+function (s: Step) activate(a: Option[Active]): Step {
+  return Step { ...s, q: Queue { ...s.q, active: a } };
+}
+
+// Starts the next operation when the connection is free.
+function (s: Step) pump(): Step {
+  if (!s.q.ready() || s.q.depth() == 0) {
+    return s;
+  }
+  if let Some(_) = s.q.active {
+    return s;
+  }
+  let entry = s.q.waiting[s.q.head];
+  let head = s.q.head + 1;
+  let last = head == s.q.waiting.len();
+  let active = Active { entry: entry, attempt: 0, sent: true, at: s.now + s.q.config.operation_timeout };
+  let q = Queue { ...s.q, active: Some(active), waiting: if (last) { [] } else { s.q.waiting }, head: if (last) { 0 } else { head } };
+  return Step { ...s, q: q }.send(Start(entry.op));
+}
+
+// Ends each operation that has no report with `outcome`.
+function (s: Step) fail_all(outcome: Outcome): Step {
+  if let Some(active) = s.q.active {
+    s = s.report(Done { tag: active.entry.tag, outcome: outcome });
+  }
+  for k in s.q.head..s.q.waiting.len() {
+    s = s.report(Done { tag: s.q.waiting[k].tag, outcome: outcome });
+  }
+  return Step { ...s, q: Queue { ...s.q, active: None, waiting: [], head: 0 } };
+}
+
+function (s: Step) down(cause: Cause): Step {
+  return s.fail_all(NotConnected).phase(Idle).report(Down(cause));
+}
+
+function (s: Step) connect(auto: boolean, attempt: i32): Step {
+  let deadline = if (auto) { NEVER } else { s.now + s.q.config.connect_timeout };
+  return s.phase(Connecting { auto: auto, attempt: attempt, deadline: deadline }).send(Connect { auto: auto });
+}
+
+function (s: Step) open(auto: boolean): Step {
+  if let Idle = s.q.phase {
+    return s.connect(auto, 0);
+  }
+  return s;
+}
+
+function (s: Step) shut(): Step {
+  return match (s.q.phase) {
+    Idle | Closing { .. } => s,
+    Connecting { .. } => s.send(Disconnect).send(Close).down(Requested),
+    Waiting { .. } => s.down(Requested),
+    Ready => s.close(Requested),
+  };
+}
+
+// Ends the connection that is there.
+function (s: Step) close(cause: Cause): Step {
+  let deadline = s.now + s.q.config.disconnect_timeout;
+  return s.fail_all(NotConnected).send(Disconnect).phase(Closing { cause: cause, deadline: deadline });
+}
+
+function (s: Step) submit(entry: Entry): Step {
+  match (s.q.phase) {
+    Idle | Closing { .. } => {
+      return s.report(Done { tag: entry.tag, outcome: NotConnected });
+    },
+    _ => {}
+  }
+  return Step { ...s, q: Queue { ...s.q, waiting: s.q.waiting.append(entry) } }.pump();
+}
+
+function (s: Step) connected(): Step {
+  if let Connecting { .. } = s.q.phase {
+    return Step { ...s, q: Queue { ...s.q, phase: Ready, mtu: DEFAULT_MTU } }.report(Up).pump();
+  }
+  return s;
+}
+
+function (s: Step) disconnected(status: i32): Step {
+  return match (s.q.phase) {
+    Idle | Waiting { .. } => s,
+    Connecting { auto, attempt, .. } => if (status == GATT_ERROR && attempt < s.q.config.retries) {
+      let until = s.now + s.q.config.wait(attempt);
+      s.send(Close).phase(Waiting { auto: auto, attempt: attempt + 1, until: until })
+    } else {
+      s.send(Close).down(Refused(status))
+    },
+    Ready => s.send(Close).down(Lost(status)),
+    Closing { cause, .. } => s.send(Close).down(cause),
+  };
+}
+
+function (s: Step) changed(ch: Characteristic, value: u8[]): Step {
+  if (!s.q.ready()) {
+    return s;
+  }
+  return s.report(Changed { ch: ch, value: value });
+}
+
+// The status and the outcome that the event `e` gives to the operation
+// `op`. None when the event is not the answer of the operation.
+function answer(op: Operation, e: Event): Option[(i32, Outcome)] {
+  match (op) {
+    Discover => {
+      if let ServicesDiscovered(status) = e {
+        return Some((status, Succeeded));
+      }
+    },
+    Read(want) => {
+      if let CharacteristicRead { ch, status, value } = e {
+        if (ch == want) {
+          return Some((status, Value(value)));
+        }
+      }
+    },
+    Write { ch: want, .. } => {
+      if let CharacteristicWritten { ch, status } = e {
+        if (ch == want) {
+          return Some((status, Succeeded));
+        }
+      }
+    },
+    Subscribe { ch: want, .. } => {
+      if let DescriptorWritten { ch, descriptor, status } = e {
+        if (ch == want && descriptor == uuid.CLIENT_CONFIGURATION) {
+          return Some((status, Succeeded));
+        }
+      }
+    },
+    RequestMtu(_) => {
+      if let MtuChanged { mtu, status } = e {
+        return Some((status, Mtu(mtu)));
+      }
+    }
+  }
+  return None;
+}
+
+// An event of the transport that can be the answer of the operation in
+// progress. An event that is not the answer does nothing, but a device can
+// change the MTU when no operation asked for that.
+function (s: Step) answered(e: Event): Step {
+  let reply: Option[(i32, Outcome)] = None;
+  if let Some(active) = s.q.active {
+    if (active.sent) {
+      reply = answer(active.entry.op, e);
+    }
+  }
+  let Some((status, outcome)) = reply else {
+    if let MtuChanged { mtu, status } = e {
+      if (status == GATT_SUCCESS && s.q.ready()) {
+        return Step { ...s, q: Queue { ...s.q, mtu: mtu } };
+      }
+    }
+    return s;
+  };
+  let Some(active) = s.q.active else {
+    return s;
+  };
+  if (status == GATT_ERROR && active.attempt < s.q.config.retries) {
+    let at = s.now + s.q.config.wait(active.attempt);
+    return s.activate(Some(Active { ...active, attempt: active.attempt + 1, sent: false, at: at }));
+  }
+  if (status != GATT_SUCCESS) {
+    return s.activate(None).report(Done { tag: active.entry.tag, outcome: Failed(status) }).pump();
+  }
+  if let Mtu(mtu) = outcome {
+    s = Step { ...s, q: Queue { ...s.q, mtu: mtu } };
+  }
+  return s.activate(None).report(Done { tag: active.entry.tag, outcome: outcome }).pump();
+}
+
+// Does what is due at the time of the step.
+function (s: Step) timers(): Step {
+  match (s.q.phase) {
+    Connecting { deadline, .. } when s.now >= deadline => {
+      return s.send(Disconnect).send(Close).down(Stalled);
+    },
+    Waiting { auto, attempt, until } when s.now >= until => {
+      return s.connect(auto, attempt);
+    },
+    Closing { cause, deadline } when s.now >= deadline => {
+      return s.send(Close).down(cause);
+    },
+    _ => {}
+  }
+  let Some(active) = s.q.active else {
+    return s;
+  };
+  if (s.now < active.at) {
+    return s;
+  }
+  if (active.sent) {
+    return s.activate(None).report(Done { tag: active.entry.tag, outcome: TimedOut }).close(Stalled);
+  }
+  let again = Active { ...active, sent: true, at: s.now + s.q.config.operation_timeout };
+  return s.activate(Some(again)).send(Start(active.entry.op));
+}
+
+// The queue after the event `e` at the time `now`, the commands for the
+// transport, and the reports for the user. `now` is in milliseconds, and
+// it does not go back. An answer that comes with its time limit is in time.
+pub function step(q: Queue, now: i64, e: Event): (Queue, Command[], Report[]) {
+  let s = Step { q: q, now: now, commands: [], reports: [] };
+  s = match (e) {
+    Open { auto } => s.open(auto),
+    Shut => s.shut(),
+    Submit { tag, op } => s.submit(Entry { tag: tag, op: op }),
+    Connected => s.connected(),
+    Disconnected(status) => s.disconnected(status),
+    CharacteristicChanged { ch, value } => s.changed(ch, value),
+    Tick => s,
+    _ => s.answered(e),
+  };
+  s = s.timers();
+  return (s.q, s.commands, s.reports);
+}

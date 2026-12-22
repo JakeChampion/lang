@@ -1,0 +1,498 @@
+// Checks the decoders and the encoders of the GATT values on the host:
+// known values, values that are not correct, the values between two
+// cycling samples, and a decode of each value that the encoders give.
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/rand";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./profile";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function numbers(list: [u16]): string {
+  let out: string[] = [];
+  for v in list {
+    out = out.append(v.to_string());
+  }
+  return out.join(" ");
+}
+
+function heart_rate_text(m: profile.HeartRate): string {
+  let out = m.bpm.to_string() + " bpm";
+  match (m.contact) {
+    profile.NotSupported => {},
+    profile.NotDetected => {
+      out += ", no contact";
+    },
+    profile.Detected => {
+      out += ", contact";
+    }
+  }
+  if let Some(energy) = m.energy {
+    out += f", {energy} kJ";
+  }
+  if (m.rr.len() > 0) {
+    out += ", rr " + numbers(m.rr);
+  }
+  return out;
+}
+
+function heart_rate(b: [u8]): string {
+  return match (profile.heart_rate(b)) {
+    Ok(m) => heart_rate_text(m),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_heart_rate(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(heart_rate([0x00, 0x48]), "72 bpm"),
+    test.assert_eq(heart_rate([0x16, 0x48, 0x00, 0x04, 0xcd, 0x03]), "72 bpm, contact, rr 1024 973"),
+    test.assert_eq(heart_rate([0x0f, 0x2c, 0x01, 0x10, 0x27]), "300 bpm, contact, 10000 kJ"),
+    test.assert_eq(heart_rate([0x01, 0x48, 0x00]), "72 bpm"),
+    test.assert_eq(heart_rate([0x04, 0x00]), "0 bpm, no contact"),
+    // The detected bit means nothing when the sensor cannot tell.
+    test.assert_eq(heart_rate([0x02, 0x48]), "72 bpm"),
+    test.assert_eq(heart_rate([0x18, 0xff, 0xff, 0xff, 0xff, 0xff]), "255 bpm, 65535 kJ, rr 65535"),
+    // The three flag bits that the specification reserves.
+    test.assert_eq(heart_rate([0xe0, 0x48]), "72 bpm"),
+  ]);
+}
+
+function test_heart_rate_errors(): test.TestOutcome {
+  let truncated = "error: the value ends before the end of a field";
+  return all_of([
+    test.assert_eq(heart_rate([]), truncated),
+    test.assert_eq(heart_rate([0x00]), truncated),
+    test.assert_eq(heart_rate([0x01, 0x48]), truncated),
+    test.assert_eq(heart_rate([0x08, 0x48, 0x10]), truncated),
+    // The flag tells that an interval follows, and none does.
+    test.assert_eq(heart_rate([0x10, 0x48]), truncated),
+    test.assert_eq(heart_rate([0x10, 0x48, 0x00, 0x04, 0xcd]), truncated),
+    test.assert_eq(heart_rate([0x00, 0x48, 0x00]), "error: the value has 1 bytes after its last field"),
+    test.assert_eq(heart_rate([0x08, 0x48, 0x10, 0x27, 0x00, 0x04]), "error: the value has 2 bytes after its last field"),
+  ]);
+}
+
+function test_millis(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(profile.millis(1024), 1000),
+    test.assert_eq(profile.millis(973), 950),
+    test.assert_eq(profile.millis(0), 0),
+    test.assert_eq(profile.millis(65535), 63999),
+  ]);
+}
+
+function location(b: [u8]): string {
+  return match (profile.body_sensor_location(b)) {
+    Ok(l) => hex.encode(l.encode()),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_body_sensor_location(): test.TestOutcome {
+  let chest = match (profile.body_sensor_location([0x01])) {
+    Ok(profile.Location.Chest) => true,
+    _ => false,
+  };
+  return all_of([
+    test.assert_true(chest),
+    test.assert_eq(location([0x00]) + location([0x03]) + location([0x06]), "000306"),
+    test.assert_eq(location([0x07]), "error: 7 is not a permitted body sensor location"),
+    test.assert_eq(location([]), "error: the value ends before the end of a field"),
+    test.assert_eq(location([0x01, 0x01]), "error: the value has 1 bytes after its last field"),
+  ]);
+}
+
+function csc_text(m: profile.Csc): string {
+  let out: string[] = [];
+  if let Some(w) = m.wheel {
+    out = out.append(f"wheel {w.revolutions} at {w.time}");
+  }
+  if let Some(c) = m.crank {
+    out = out.append(f"crank {c.revolutions} at {c.time}");
+  }
+  return if (out.len() == 0) { "nothing" } else { out.join(", ") };
+}
+
+function csc(b: [u8]): string {
+  return match (profile.csc(b)) {
+    Ok(m) => csc_text(m),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_csc(): test.TestOutcome {
+  let both: u8[] = [0x03, 0x10, 0x27, 0x00, 0x00, 0x00, 0x08, 0x64, 0x00, 0x00, 0x04];
+  let truncated = "error: the value ends before the end of a field";
+  let cut: test.TestOutcome[] = [];
+  for n in 0..both.len() {
+    cut = cut.append(test.assert_eq(csc(both[0:n]), truncated));
+  }
+  return all_of(cut.concat([
+    test.assert_eq(csc(both), "wheel 10000 at 2048, crank 100 at 1024"),
+    test.assert_eq(csc([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), "wheel 4294967295 at 65535"),
+    test.assert_eq(csc([0x02, 0x64, 0x00, 0x00, 0x04]), "crank 100 at 1024"),
+    test.assert_eq(csc([0x00]), "nothing"),
+    test.assert_eq(csc([0xfc]), "nothing"),
+    test.assert_eq(csc([0x02, 0x64, 0x00, 0x00, 0x04, 0x00]), "error: the value has 1 bytes after its last field"),
+    test.assert_eq(csc([0x00, 0x64, 0x00, 0x00, 0x04]), "error: the value has 4 bytes after its last field"),
+  ]));
+}
+
+function turn_text(t: Option[profile.Turn], circumference: i32): string {
+  let Some(turn) = t else {
+    return "no new revolution";
+  };
+  return f"{turn.revolutions} in {turn.ticks}: {turn.speed(circumference)} mm/s, {turn.distance(circumference)} mm, {turn.cadence()} rpm";
+}
+
+function wheel(before: u32, t0: u16, after: u32, t1: u16): string {
+  return turn_text(profile.wheel_turn(profile.Wheel { revolutions: before, time: t0 }, profile.Wheel { revolutions: after, time: t1 }), 2105);
+}
+
+function crank(before: u16, t0: u16, after: u16, t1: u16): string {
+  return turn_text(profile.crank_turn(profile.Crank { revolutions: before, time: t0 }, profile.Crank { revolutions: after, time: t1 }), 0);
+}
+
+function test_wheel_turn(): test.TestOutcome {
+  return all_of([
+    // Two revolutions of 2.105 m in one second.
+    test.assert_eq(wheel(1000, 1024, 1002, 2048), "2 in 1024: 4210 mm/s, 4210 mm, 120 rpm"),
+    // The event time wraps at 16 bits.
+    test.assert_eq(wheel(1000, 65000, 1002, 488), "2 in 1024: 4210 mm/s, 4210 mm, 120 rpm"),
+    // The count wraps at 32 bits.
+    test.assert_eq(wheel(0xffffffff, 1024, 1, 2048), "2 in 1024: 4210 mm/s, 4210 mm, 120 rpm"),
+    test.assert_eq(wheel(0xffffffff, 65535, 0, 0), "1 in 1: 2155520 mm/s, 2105 mm, 61440 rpm"),
+    // The sensor sends the same sample again when the wheel does not turn.
+    test.assert_eq(wheel(1002, 2048, 1002, 2048), "no new revolution"),
+    test.assert_eq(wheel(1002, 2048, 1003, 2048), "no new revolution"),
+    // The wheel went back.
+    test.assert_eq(wheel(1002, 1024, 1000, 2048), "-2 in 1024: -4210 mm/s, -4210 mm, -120 rpm"),
+    test.assert_eq(wheel(0, 0, 0xffffffff, 2048), "-1 in 2048: -1053 mm/s, -2105 mm, -30 rpm"),
+    test.assert_eq(wheel(7, 100, 8, 99), "1 in 65535: 33 mm/s, 2105 mm, 1 rpm"),
+  ]);
+}
+
+function test_crank_turn(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(crank(100, 1024, 101, 1707), "1 in 683: 0 mm/s, 0 mm, 90 rpm"),
+    // The count and the event time wrap at 16 bits.
+    test.assert_eq(crank(65535, 64512, 1, 600), "2 in 1624: 0 mm/s, 0 mm, 76 rpm"),
+    test.assert_eq(crank(5, 300, 5, 300), "no new revolution"),
+    // A crank count has no sign: a lower count is a count that wrapped.
+    test.assert_eq(crank(5, 0, 4, 1024), "65535 in 1024: 0 mm/s, 0 mm, 3932100 rpm"),
+  ]);
+}
+
+function feature(b: [u8]): string {
+  return match (profile.csc_feature(b)) {
+    Ok(f) => f"{f.wheel} {f.crank} {f.locations} " + hex.encode(f.encode()),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_csc_feature(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(feature([0x03, 0x00]), "true true false 0300"),
+    test.assert_eq(feature([0x04, 0xff]), "false false true 0400"),
+    test.assert_eq(feature([0x03]), "error: the value ends before the end of a field"),
+    test.assert_eq(feature([0x03, 0x00, 0x00]), "error: the value has 1 bytes after its last field"),
+  ]);
+}
+
+function rsc_text(m: profile.Rsc): string {
+  let out = (if (m.running) { "running" } else { "walking" }) + f" {m.speed}/256 m/s ({m.speed_mm_s()} mm/s), {m.cadence} rpm";
+  if let Some(stride) = m.stride {
+    out += f", stride {stride} cm";
+  }
+  if let Some(distance) = m.distance {
+    out += f", {distance} dm";
+  }
+  return out;
+}
+
+function rsc(b: [u8]): string {
+  return match (profile.rsc(b)) {
+    Ok(m) => rsc_text(m),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_rsc(): test.TestOutcome {
+  let whole: u8[] = [0x07, 0x80, 0x02, 0xaa, 0x6e, 0x00, 0x39, 0x30, 0x00, 0x00];
+  let truncated = "error: the value ends before the end of a field";
+  let cut: test.TestOutcome[] = [];
+  for n in 0..whole.len() {
+    cut = cut.append(test.assert_eq(rsc(whole[0:n]), truncated));
+  }
+  return all_of(cut.concat([
+    test.assert_eq(rsc([0x00, 0x00, 0x03, 0xb4]), "walking 768/256 m/s (3000 mm/s), 180 rpm"),
+    test.assert_eq(rsc(whole), "running 640/256 m/s (2500 mm/s), 170 rpm, stride 110 cm, 12345 dm"),
+    test.assert_eq(rsc([0x02, 0x01, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff]), "walking 1/256 m/s (4 mm/s), 0 rpm, 4294967295 dm"),
+    test.assert_eq(rsc([0xf9, 0xff, 0xff, 0xff, 0x6e, 0x00]), "walking 65535/256 m/s (255996 mm/s), 255 rpm, stride 110 cm"),
+    test.assert_eq(rsc([0x00, 0x00, 0x03, 0xb4, 0x6e, 0x00]), "error: the value has 2 bytes after its last field"),
+  ]));
+}
+
+function temperature(b: [u8]): string {
+  return match (profile.temperature(b)) {
+    Ok(Some(t)) => t.to_string(),
+    Ok(None()) => "not known",
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function humidity(b: [u8]): string {
+  return match (profile.humidity(b)) {
+    Ok(Some(h)) => h.to_string(),
+    Ok(None()) => "not known",
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function pressure(b: [u8]): string {
+  return match (profile.pressure(b)) {
+    Ok(p) => p.to_string(),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function battery(b: [u8]): string {
+  return match (profile.battery_level(b)) {
+    Ok(p) => p.to_string(),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_environment(): test.TestOutcome {
+  let truncated = "error: the value ends before the end of a field";
+  let excess = "error: the value has 1 bytes after its last field";
+  return all_of([
+    test.assert_eq(temperature([0x2a, 0x08]), "2090"),
+    test.assert_eq(temperature([0x18, 0xfc]), "-1000"),
+    test.assert_eq(temperature([0xff, 0x7f]), "32767"),
+    test.assert_eq(temperature([0x4d, 0x95]), "-27315"),
+    test.assert_eq(temperature([0x4c, 0x95]), "error: -27316 is not a permitted temperature"),
+    test.assert_eq(temperature([0x01, 0x80]), "error: -32767 is not a permitted temperature"),
+    test.assert_eq(temperature([0x00, 0x80]), "not known"),
+    test.assert_eq(temperature([0x2a]), truncated),
+    test.assert_eq(temperature([0x2a, 0x08, 0x00]), excess),
+    test.assert_eq(humidity([0x88, 0x13]), "5000"),
+    test.assert_eq(humidity([0x00, 0x00]), "0"),
+    test.assert_eq(humidity([0x10, 0x27]), "10000"),
+    test.assert_eq(humidity([0x11, 0x27]), "error: 10001 is not a permitted humidity"),
+    test.assert_eq(humidity([0xfe, 0xff]), "error: 65534 is not a permitted humidity"),
+    test.assert_eq(humidity([0xff, 0xff]), "not known"),
+    test.assert_eq(humidity([]), truncated),
+    test.assert_eq(humidity([0x88, 0x13, 0x00]), excess),
+    test.assert_eq(pressure([0xa8, 0x76, 0x0f, 0x00]), "1013416"),
+    test.assert_eq(pressure([0xff, 0xff, 0xff, 0xff]), "4294967295"),
+    test.assert_eq(pressure([0xa8, 0x76, 0x0f]), truncated),
+    test.assert_eq(pressure([0xa8, 0x76, 0x0f, 0x00, 0x00]), excess),
+  ]);
+}
+
+function test_battery(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(battery([0x00]), "0"),
+    test.assert_eq(battery([0x64]), "100"),
+    test.assert_eq(battery([0x65]), "error: 101 is not a permitted battery level"),
+    test.assert_eq(battery([0xff]), "error: 255 is not a permitted battery level"),
+    test.assert_eq(battery([]), "error: the value ends before the end of a field"),
+    test.assert_eq(battery([0x64, 0x00]), "error: the value has 1 bytes after its last field"),
+  ]);
+}
+
+function encoded(r: Result[u8[], profile.Error]): string {
+  return match (r) {
+    Ok(b) => hex.encode(b),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_encoders(): test.TestOutcome {
+  let rate = profile.HeartRate { bpm: 72, contact: profile.Detected, energy: None, rr: [1024, 973] };
+  let wide = profile.HeartRate { bpm: 300, contact: profile.NotDetected, energy: Some(10000), rr: [] };
+  let cycle = profile.Csc { wheel: Some(profile.Wheel { revolutions: 10000, time: 2048 }), crank: Some(profile.Crank { revolutions: 100, time: 1024 }) };
+  let run = profile.Rsc { speed: 640, cadence: 170, stride: Some(110), distance: Some(12345), running: true };
+  return all_of([
+    test.assert_eq(hex.encode(rate.encode()), "16480004cd03"),
+    test.assert_eq(hex.encode(wide.encode()), "0d2c011027"),
+    test.assert_eq(hex.encode(cycle.encode()), "0310270000000864000004"),
+    test.assert_eq(hex.encode(profile.Csc { wheel: None, crank: None }.encode()), "00"),
+    test.assert_eq(hex.encode(run.encode()), "078002aa6e0039300000"),
+    test.assert_eq(encoded(profile.encode_temperature(Some(2090))), "2a08"),
+    test.assert_eq(encoded(profile.encode_temperature(Some(-1000))), "18fc"),
+    test.assert_eq(encoded(profile.encode_temperature(None)), "0080"),
+    test.assert_eq(encoded(profile.encode_temperature(Some(-27316))), "error: -27316 is not a permitted temperature"),
+    test.assert_eq(encoded(profile.encode_temperature(Some(-32768))), "error: -32768 is not a permitted temperature"),
+    test.assert_eq(encoded(profile.encode_humidity(Some(5000))), "8813"),
+    test.assert_eq(encoded(profile.encode_humidity(None)), "ffff"),
+    test.assert_eq(encoded(profile.encode_humidity(Some(10001))), "error: 10001 is not a permitted humidity"),
+    test.assert_eq(encoded(profile.encode_humidity(Some(65535))), "error: 65535 is not a permitted humidity"),
+    test.assert_eq(hex.encode(profile.encode_pressure(1013416)), "a8760f00"),
+    test.assert_eq(encoded(profile.encode_battery_level(100)), "64"),
+    test.assert_eq(encoded(profile.encode_battery_level(101)), "error: 101 is not a permitted battery level"),
+  ]);
+}
+
+// A number below `n`, and the generator for the next one.
+function below(state: i64, n: i32): (i64, i32) {
+  return rand.rng_below(state, n);
+}
+
+function random_heart_rate(state: i64): (i64, profile.HeartRate) {
+  let (s1, bpm) = below(state, 400);
+  let (s2, contact) = below(s1, 3);
+  let (s3, energy) = below(s2, 0x20000);
+  let (s4, count) = below(s3, 9);
+  let rr: u16[] = [];
+  let s = s4;
+  for _ in 0..count {
+    let (next, interval) = below(s, 0x10000);
+    s = next;
+    rr = rr.append(interval as u16);
+  }
+  let touch = match (contact) {
+    0 => profile.NotSupported,
+    1 => profile.NotDetected,
+    _ => profile.Detected,
+  };
+  return (s, profile.HeartRate { bpm: bpm as u16, contact: touch, energy: if (energy > 0xffff) { None } else { Some(energy as u16) }, rr: rr });
+}
+
+function random_csc(state: i64): (i64, profile.Csc) {
+  let (s1, bytes) = rand.rng_bytes(state, 11);
+  let wheel = profile.Wheel { revolutions: bytes[1] as u32 | bytes[2] as u32 << 8 | bytes[3] as u32 << 16 | bytes[4] as u32 << 24, time: bytes[5] as u16 | bytes[6] as u16 << 8 };
+  let crank = profile.Crank { revolutions: bytes[7] as u16 | bytes[8] as u16 << 8, time: bytes[9] as u16 | bytes[10] as u16 << 8 };
+  return (s1, profile.Csc { wheel: if ((bytes[0] & 1) != 0) { Some(wheel) } else { None }, crank: if ((bytes[0] & 2) != 0) { Some(crank) } else { None } });
+}
+
+function random_rsc(state: i64): (i64, profile.Rsc) {
+  let (s1, bytes) = rand.rng_bytes(state, 10);
+  let stride = bytes[4] as u16 | bytes[5] as u16 << 8;
+  let distance = bytes[6] as u32 | bytes[7] as u32 << 8 | bytes[8] as u32 << 16 | bytes[9] as u32 << 24;
+  return (s1, profile.Rsc { speed: bytes[1] as u16 | bytes[2] as u16 << 8, cadence: bytes[3], stride: if ((bytes[0] & 1) != 0) { Some(stride) } else { None }, distance: if ((bytes[0] & 2) != 0) { Some(distance) } else { None }, running: (bytes[0] & 4) != 0 });
+}
+
+// A decoder gives back each value that its encoder took.
+function test_round_trips(): test.TestOutcome {
+  let state = rand.rng_seed(20875);
+  for _ in 0..2000 {
+    let (s1, rate) = random_heart_rate(state);
+    let (s2, cycle) = random_csc(s1);
+    let (s3, run) = random_rsc(s2);
+    state = s3;
+    if (heart_rate(rate.encode()) != heart_rate_text(rate)) {
+      return test.fail(heart_rate_text(rate) + " came back as " + heart_rate(rate.encode()));
+    }
+    if (csc(cycle.encode()) != csc_text(cycle)) {
+      return test.fail(csc_text(cycle) + " came back as " + csc(cycle.encode()));
+    }
+    if (rsc(run.encode()) != rsc_text(run)) {
+      return test.fail(rsc_text(run) + " came back as " + rsc(run.encode()));
+    }
+  }
+  for t in -27315..32768 {
+    let bytes = encoded(profile.encode_temperature(Some(t as i16)));
+    if (temperature(hex.decode(bytes).unwrap_or([])) != t.to_string()) {
+      return test.fail(f"the temperature {t} came back from {bytes} as another number");
+    }
+  }
+  for h in 0..10001 {
+    let bytes = encoded(profile.encode_humidity(Some(h as u16)));
+    if (humidity(hex.decode(bytes).unwrap_or([])) != h.to_string()) {
+      return test.fail(f"the humidity {h} came back from {bytes} as another number");
+    }
+  }
+  return test.pass();
+}
+
+// The text of each decoder for the bytes `b`, and the same for the bytes
+// that the encoder gives for each value that decodes.
+function decoded(b: [u8]): (string, string) {
+  let first = [heart_rate(b), csc(b), rsc(b)].join("; ");
+  let again: string[] = [];
+  again = again.append(match (profile.heart_rate(b)) {
+    Ok(m) => heart_rate(m.encode()),
+    Err(e) => "error: " + e.to_string(),
+  });
+  again = again.append(match (profile.csc(b)) {
+    Ok(m) => csc(m.encode()),
+    Err(e) => "error: " + e.to_string(),
+  });
+  again = again.append(match (profile.rsc(b)) {
+    Ok(m) => rsc(m.encode()),
+    Err(e) => "error: " + e.to_string(),
+  });
+  return (first, again.join("; "));
+}
+
+// No bytes stop a decoder, and a value that decodes has one meaning.
+function test_random_bytes(): test.TestOutcome {
+  let state = rand.rng_seed(133);
+  let decodes = 0;
+  for _ in 0..20000 {
+    let (s1, n) = below(state, 14);
+    let (s2, b) = rand.rng_bytes(s1, n);
+    state = s2;
+    let (first, again) = decoded(b);
+    if (first != again) {
+      return test.fail(hex.encode(b) + ": " + first + " is not " + again);
+    }
+    if (profile.heart_rate(b).is_ok() || profile.csc(b).is_ok() || profile.rsc(b).is_ok()) {
+      decodes += 1;
+    }
+    temperature(b);
+    humidity(b);
+    pressure(b);
+    battery(b);
+    location(b);
+    feature(b);
+  }
+  return test.assert_gt(decodes, 1000);
+}
+
+// A heart rate value that stops early is an error, or it has fewer
+// intervals. It never has other numbers.
+function test_heart_rate_prefixes(): test.TestOutcome {
+  let whole = profile.HeartRate { bpm: 300, contact: profile.Detected, energy: Some(7), rr: [1000, 1001, 1002] };
+  let b = whole.encode();
+  let seen: string[] = [];
+  for n in 0..b.len() {
+    seen = seen.append(heart_rate(b[0:n]));
+  }
+  let truncated = "error: the value ends before the end of a field";
+  return test.assert_eq(seen.join("\n"), [truncated, truncated, truncated, truncated, truncated, truncated, truncated, "300 bpm, contact, 7 kJ, rr 1000", truncated, "300 bpm, contact, 7 kJ, rr 1000 1001", truncated].join("\n"));
+}
+
+function main(): i32 {
+  let r = test.new("ble profile");
+  r = r.it("a heart rate measurement decodes", test_heart_rate);
+  r = r.it("a heart rate measurement that is not correct is an error", test_heart_rate_errors);
+  r = r.it("a heart rate value that stops early has no other numbers", test_heart_rate_prefixes);
+  r = r.it("units of 1/1024 second become milliseconds", test_millis);
+  r = r.it("a body sensor location decodes", test_body_sensor_location);
+  r = r.it("a cycling measurement decodes", test_csc);
+  r = r.it("two wheel samples give a speed and a distance", test_wheel_turn);
+  r = r.it("two crank samples give a cadence", test_crank_turn);
+  r = r.it("the features of a cycling sensor decode", test_csc_feature);
+  r = r.it("a running measurement decodes", test_rsc);
+  r = r.it("the environment values decode", test_environment);
+  r = r.it("a battery level decodes", test_battery);
+  r = r.it("the encoders give the bytes of the specification", test_encoders);
+  r = r.it("a decoder gives back each value that its encoder took", test_round_trips);
+  r = r.it("no bytes stop a decoder", test_random_bytes);
+  return r.finish();
+}

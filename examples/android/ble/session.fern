@@ -1,0 +1,252 @@
+// The log of one session: a row for each sample, with the time and the
+// values that the sensors gave. A session can be hours long, so each column
+// is an array of small numbers, and a row is 14 bytes.
+//
+// The largest number of a column tells that the row has no value there.
+// These are also the numbers that a FIT file uses for a field with no
+// value.
+//
+// It makes no Android call, so the host tests it.
+import "std/option";
+
+const NO_U8: u8 = 0xff;
+
+const NO_U16: u16 = 0xffff;
+
+const NO_U32: u32 = 0xffffffff;
+
+const NO_I16: i16 = 0x7fff;
+
+// One row. `time` is in milliseconds from the start of the session.
+// `heart_rate` is in beats for each minute, and `cadence` is in revolutions
+// for each minute. `speed` is in millimetres for each second. `distance` is
+// in centimetres from the start of the session. `temperature` is in units
+// of 0.01 degree Celsius.
+pub struct Sample {
+  time: i64,
+  heart_rate: Option[u8],
+  cadence: Option[u8],
+  speed: Option[u16],
+  distance: Option[u32],
+  temperature: Option[i16],
+}
+
+// A sample at `time` with no value.
+pub function sample(time: i64): Sample {
+  return Sample { time: time, heart_rate: None, cadence: None, speed: None, distance: None, temperature: None };
+}
+
+// `start` is the time of the start of the session in milliseconds from
+// 1970-01-01T00:00:00Z.
+pub struct Log {
+  start: i64,
+  time: u32[],
+  heart_rate: u8[],
+  cadence: u8[],
+  speed: u16[],
+  distance: u32[],
+  temperature: i16[],
+}
+
+pub function new(start: i64): Log {
+  return Log { start: start, time: [], heart_rate: [], cadence: [], speed: [], distance: [], temperature: [] };
+}
+
+// The number of rows.
+pub function (l: Log) len(): i32 {
+  return l.time.len();
+}
+
+// The bytes of the values of the log.
+pub function (l: Log) size(): i32 {
+  return l.len() * 14;
+}
+
+// The time of the last row in milliseconds from the start of the session.
+pub function (l: Log) duration(): i64 {
+  let n = l.len();
+  return if (n == 0) { 0i64 } else { l.time[n - 1] };
+}
+
+// The log with one more row. The time of a row is not before the time of
+// the row before it, and not after 49 days: a time outside these limits
+// becomes the nearest time in them. A value that is the largest number of
+// its column is no value.
+pub function add(own l: Log, s: Sample): Log {
+  let time = s.time;
+  if (time < l.duration()) {
+    time = l.duration();
+  }
+  if (time > 0xffffffff) {
+    time = 0xffffffff;
+  }
+  return Log {
+    ...l,
+    time: l.time.append(time as u32),
+    heart_rate: l.heart_rate.append(s.heart_rate.unwrap_or(NO_U8)),
+    cadence: l.cadence.append(s.cadence.unwrap_or(NO_U8)),
+    speed: l.speed.append(s.speed.unwrap_or(NO_U16)),
+    distance: l.distance.append(s.distance.unwrap_or(NO_U32)),
+    temperature: l.temperature.append(s.temperature.unwrap_or(NO_I16)),
+  };
+}
+
+function some_u8(v: u8): Option[u8] {
+  return if (v == NO_U8) { None } else { Some(v) };
+}
+
+// The row `i`.
+pub function (l: Log) at(i: i32): Sample {
+  let speed = l.speed[i];
+  let distance = l.distance[i];
+  let temperature = l.temperature[i];
+  return Sample {
+    time: l.time[i],
+    heart_rate: some_u8(l.heart_rate[i]),
+    cadence: some_u8(l.cadence[i]),
+    speed: if (speed == NO_U16) { None } else { Some(speed) },
+    distance: if (distance == NO_U32) { None } else { Some(distance) },
+    temperature: if (temperature == NO_I16) { None } else { Some(temperature) },
+  };
+}
+
+// A column of the log that a chart shows.
+pub enum Channel { HeartRate, Cadence, Speed, Distance, Temperature }
+
+function known(v: i64, none: i64): Option[i64] {
+  return if (v == none) { None } else { Some(v) };
+}
+
+// The value of the row `i` in the channel, or None when the row has none.
+pub function (l: Log) value(c: Channel, i: i32): Option[i64] {
+  return match (c) {
+    HeartRate => known(l.heart_rate[i], NO_U8),
+    Cadence => known(l.cadence[i], NO_U8),
+    Speed => known(l.speed[i], NO_U16),
+    Distance => known(l.distance[i], NO_U32),
+    Temperature => known(l.temperature[i], NO_I16),
+  };
+}
+
+// The values of one column of a chart: the least, the largest and their
+// number. A column with no value has the number 0.
+pub struct Column { min: i64, max: i64, count: i32 }
+
+const EMPTY: Column = Column { min: 0, max: 0, count: 0 };
+
+function (c: Column) with_value(v: i64): Column {
+  if (c.count == 0) {
+    return Column { min: v, max: v, count: 1 };
+  }
+  return Column { min: if (v < c.min) { v } else { c.min }, max: if (v > c.max) { v } else { c.max }, count: c.count + 1 };
+}
+
+// The first row with a time that is not before `time`.
+function (l: Log) first_at(time: i64): i32 {
+  let low = 0;
+  let high = l.len();
+  while (low < high) {
+    let middle = low + (high - low) / 2;
+    if (l.time[middle] as i64 < time) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+// The channel from the time `from` to the time `to` as `columns` columns
+// of a chart. Each column has the same part of the time, and it has the
+// values of the rows of that part. The times are in milliseconds from the
+// start of the session, and `to` is not in the range.
+pub function (l: Log) chart(c: Channel, from: i64, to: i64, columns: i32): Column[] {
+  let out: Column[] = [];
+  if (columns <= 0 || to <= from) {
+    return out;
+  }
+  let current = EMPTY;
+  let i = l.first_at(from);
+  while (i < l.len() && l.time[i] as i64 < to) {
+    let k = ((l.time[i] as i64 - from) * (columns as i64) / (to - from)) as i32;
+    while (out.len() < k) {
+      out = out.append(current);
+      current = EMPTY;
+    }
+    if let Some(v) = l.value(c, i) {
+      current = current.with_value(v);
+    }
+    i += 1;
+  }
+  while (out.len() < columns) {
+    out = out.append(current);
+    current = EMPTY;
+  }
+  return out;
+}
+
+// The least value, the largest value and the mean of the values of a
+// channel.
+pub struct Range { min: i64, max: i64, mean: i64 }
+
+// The range of the channel, or None when no row has a value there.
+pub function (l: Log) range(c: Channel): Option[Range] {
+  let all = EMPTY;
+  let sum = 0i64;
+  for i in 0..l.len() {
+    if let Some(v) = l.value(c, i) {
+      all = all.with_value(v);
+      sum += v;
+    }
+  }
+  if (all.count == 0) {
+    return None;
+  }
+  let n = all.count as i64;
+  let mean = if (sum < 0) { -((n / 2 - sum) / n) } else { (sum + n / 2) / n };
+  return Some(Range { min: all.min, max: all.max, mean: mean });
+}
+
+// `duration` is in milliseconds, and `distance` is the last distance of
+// the log in centimetres.
+pub struct Summary {
+  samples: i32,
+  duration: i64,
+  distance: Option[u32],
+  heart_rate: Option[Range],
+  cadence: Option[Range],
+  speed: Option[Range],
+  temperature: Option[Range],
+}
+
+pub function (l: Log) summary(): Summary {
+  let distance: Option[u32] = None;
+  for k in 0..l.len() {
+    let i = l.len() - 1 - k;
+    if (l.distance[i] != NO_U32) {
+      distance = Some(l.distance[i]);
+      break;
+    }
+  }
+  return Summary {
+    samples: l.len(),
+    duration: l.duration(),
+    distance: distance,
+    heart_rate: l.range(HeartRate),
+    cadence: l.range(Cadence),
+    speed: l.range(Speed),
+    temperature: l.range(Temperature),
+  };
+}
+
+// The mean speed of the session in millimetres for each second: the
+// distance for the duration. A log with no distance gives the mean of its
+// speed values.
+pub function (s: Summary) mean_speed(): Option[i64] {
+  if let Some(distance) = s.distance {
+    if (s.duration > 0) {
+      return Some((distance as i64 * 10000 + s.duration / 2) / s.duration);
+    }
+  }
+  return s.speed.map((r: Range) => r.mean);
+}

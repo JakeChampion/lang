@@ -1,0 +1,87 @@
+// Checks the CSV file of a session on the host.
+import "std/csv";
+import "std/i32";
+import "std/string";
+import "std/test";
+import "./csv_file";
+import "./session";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function ride(): session.Log {
+  let l = session.new(1798797600000);
+  l = session.add(l, session.Sample { time: 0, heart_rate: Some(120), cadence: Some(85), speed: Some(8333), distance: Some(0), temperature: Some(2090) });
+  l = session.add(l, session.Sample { time: 1000, heart_rate: Some(122), cadence: None, speed: Some(8400), distance: Some(840), temperature: Some(-350) });
+  return session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None });
+}
+
+function test_file(): test.TestOutcome {
+  let want = [
+    "time,elapsed_s,heart_rate_bpm,cadence_rpm,speed_m_s,distance_m,temperature_c",
+    "2027-01-01T10:00:00Z,0.000,120,85,8.333,0.00,20.90",
+    "2027-01-01T10:00:01Z,1.000,122,,8.400,8.40,-3.50",
+    "2027-01-01T10:00:02Z,2.500,,88,,21.00,",
+    "",
+  ];
+  return all_of([
+    test.assert_eq(csv_file.encode(ride()), want.join("\r\n")),
+    test.assert_eq(csv_file.encode(session.new(0)), want[0] + "\r\n"),
+  ]);
+}
+
+function test_decimal(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(csv_file.decimal(0, 3), "0.000"),
+    test.assert_eq(csv_file.decimal(5, 3), "0.005"),
+    test.assert_eq(csv_file.decimal(-5, 2), "-0.05"),
+    test.assert_eq(csv_file.decimal(-27315, 2), "-273.15"),
+    test.assert_eq(csv_file.decimal(65534, 3), "65.534"),
+    test.assert_eq(csv_file.decimal(4294967294, 2), "42949672.94"),
+    test.assert_eq(csv_file.decimal(4294967295, 3), "4294967.295"),
+  ]);
+}
+
+// The time of a record is the start of the session and the time of the
+// row. The test goes across midnight, and its start is not a whole second.
+function test_time(): test.TestOutcome {
+  let l = session.new(1798847999600);
+  l = session.add(l, session.sample(0));
+  l = session.add(l, session.sample(399));
+  l = session.add(l, session.sample(400));
+  l = session.add(l, session.sample(86400400));
+  let want = ["2027-01-01T23:59:59Z,0.000,,,,,", "2027-01-01T23:59:59Z,0.399,,,,,", "2027-01-02T00:00:00Z,0.400,,,,,", "2027-01-03T00:00:00Z,86400.400,,,,,", ""];
+  return test.assert_eq(csv_file.encode(l), csv.join(csv_file.HEADER) + "\r\n" + want.join("\r\n"));
+}
+
+// A CSV reader gives one record of seven fields for each row.
+function test_reads_back(): test.TestOutcome {
+  let l = session.new(0);
+  for k in 0..3600 {
+    l = session.add(l, session.Sample { ...session.sample(k as i64 * 1000), heart_rate: Some((100 + k % 80) as u8), speed: Some((k % 9000) as u16) });
+  }
+  let Ok(records) = csv.parse(csv_file.encode(l)) else {
+    return test.fail("the file is not CSV");
+  };
+  for record in records {
+    if (record.len() != 7) {
+      return test.fail(f"a record has {record.len()} fields");
+    }
+  }
+  return test.assert_eq(f"{records.len()} " + records[0].join("|") + " " + records[3600].join("|"), "3601 time|elapsed_s|heart_rate_bpm|cadence_rpm|speed_m_s|distance_m|temperature_c 1970-01-01T00:59:59Z|3599.000|179||3.599||");
+}
+
+function main(): i32 {
+  let r = test.new("ble csv file");
+  r = r.it("the file has a header and a record for each row", test_file);
+  r = r.it("a number has its decimal places", test_decimal);
+  r = r.it("the time of a record is the time of the row", test_time);
+  r = r.it("a CSV reader reads the file", test_reads_back);
+  return r.finish();
+}
