@@ -913,6 +913,37 @@ Regenerate with `uv run --no-project scripts/gen_digests.py`. Digest test vector
 remain the separate check of algorithm correctness; this gate checks that a
 future regeneration cannot silently overwrite a hand-applied fix (#9057).
 
+## The memo of the checker
+
+The checker keeps the answers of its queries on a call in a memo
+(`QueryMemo` in `compiler/checker.fern`). An answer is for one query, one
+scope, one call and one destination type. Three gates keep the memo exact.
+
+`make ast-eq-check` runs in the lint lane. The memo compares two calls by
+value with `compiler/asteq.fern`. `scripts/gen_ast_eq.py` writes that file
+from the declarations in `compiler/ast.fern` and `compiler/typeinfo.fern`.
+The gate fails when the file is not current. Thus a new field of a syntax
+node cannot stay out of the comparison. Regenerate the file with
+`uv run --no-project scripts/gen_ast_eq.py`.
+
+`TestCheckerScopeCopiesTakeANumber` (`internal/testing/e2ecompiler`) reads
+`compiler/checker.fern`. The memo reads the number of a `Scope` as the
+identity of the scope. The test fails when a copy of a `Scope` with a change
+keeps the number of its source.
+
+`TestSelfHostCallNestChecksInPolynomialTime` checks nests of generic calls
+at one depth and at twice that depth. It fails when the time grows more
+than sixteen times. It is blind to a nest of array literals of calls. The
+literal inference still walks such a nest two times for each level (#20997).
+It is also blind to a nest of `match` values in calls. The tree of a `match`
+holds each arm two times, so a comparison of two such nests is exponential.
+
+`TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
+nest of 21 `match` values. A comparison reads a limited number of nodes
+(`LIMIT` in `scripts/gen_ast_eq.py`). The memo keeps no answer for a call
+above the limit, and no answer for a value block. The test fails when the
+memo compares such a call again and again.
+
 ## The constant-time gate
 
 `__ct_secret(b)` tells valgrind's memcheck that the bytes of `b` are

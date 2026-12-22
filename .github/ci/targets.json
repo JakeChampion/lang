@@ -110,7 +110,10 @@
         "cmd/*gen/**",
         "tools/**",
         "scripts/gen*",
-        "scripts/test_gen*"
+        "scripts/test_gen*",
+        "compiler/ast.fern",
+        "compiler/typeinfo.fern",
+        "compiler/asteq.fern"
       ]
     }
   },

@@ -4,6 +4,7 @@ import "./util";
 import "./lexer";
 import "./parser";
 import "./astbuild";
+import "./asteq";
 import "./derive";
 import "./monomorph";
 import "./localfuncs";
@@ -2378,6 +2379,185 @@ pub struct Scope {
   range_indexes: i32[],
   // The scope of an instance of a generic function.
   instance: boolean,
+  // The number of this scope among the scopes of its module. Each scope
+  // that differs from the scope that it comes from has a number of its own.
+  // A function that grows an array of the scope takes the number first, so
+  // the array grows in place.
+  id: i32,
+}
+
+// The state of the queries on calls, which the scopes of a module share.
+struct Queries {
+  // The scopes numbered so far.
+  ids: Cell[i32],
+  // None until the first answer.
+  memo: Cell[Option[QueryMemo]],
+  // The answers in the memo.
+  size: Cell[i32],
+}
+
+function new_queries(): Queries {
+  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0) };
+}
+
+function next_scope_id(q: Queries): i32 {
+  let n = q.ids.get() + 1;
+  q.ids.set(n);
+  return n;
+}
+
+function (s: Scope) next_id(): i32 {
+  return next_scope_id(s.unions.queries);
+}
+
+// QueryMemo holds the answers of the queries on the calls of one module.
+// The checker keeps no table of answers for a syntax node: a query computes
+// its answer from the node, and it asks more than one query on each call
+// below the node. The memo makes each of those queries run one time, so the
+// time of a nest of calls is not exponential in its depth.
+//
+// An answer is for one query, one scope, one call and one destination type.
+// The call and the type compare by value, because a call node has no
+// identity and the checker builds changed copies of a call at one position.
+//
+// A comparison reads a limited number of nodes (`asteq.same_expr_call`),
+// because the tree of a `match` holds each arm two times. A call that is
+// larger than the limit never compares the same. The memo keeps the position
+// of such a call as an entry of the query Q_LARGE, and then it does not
+// compare a call at that position again.
+//
+// The memo keeps no answer for a value block. A value block is not a call of
+// a function, and the check reads its body one time without the memo.
+struct QueryMemo {
+  // The first entry of each bucket plus 1, or 0. The number of buckets is a
+  // power of 2, or 0 with no entry.
+  head: i32[],
+  next: i32[],
+  hashes: i32[],
+  queries: i32[],
+  scopes: i32[],
+  calls: ast.ExprCall[],
+  dests: typeinfo.Type[],
+  types: typeinfo.Type[],
+  found: boolean[],
+  held: boolean[],
+}
+
+const MEMO_LIMIT: i32 = 4096;
+
+const Q_RESULT: i32 = 1;
+
+const Q_OPEN_VALUE: i32 = 2;
+
+const Q_OPEN_CALL: i32 = 3;
+
+const Q_HELD_OPEN_CALL: i32 = 4;
+
+const Q_LARGE: i32 = 5;
+
+function empty_query_memo(): QueryMemo {
+  return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
+}
+
+function memo_hash(q: i32, c: ast.ExprCall, scope: i32): i32 {
+  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + q;
+}
+
+// memo_holds_position is true when m has an entry of the query q in the
+// scope `scope` for a call at the position of c.
+function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall): boolean {
+  if (m.head.len() == 0) {
+    return false;
+  }
+  let h = memo_hash(q, c, scope);
+  let mask = m.head.len() - 1;
+  let i = m.head[h & mask] - 1;
+  while (i >= 0) {
+    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == scope && m.calls[i].line == c.line && m.calls[i].col == c.col) {
+      return true;
+    }
+    i = m.next[i];
+  }
+  return false;
+}
+
+// memo_large is true when m has the position of c as that of a call that is
+// too large for one comparison.
+function memo_large(m: QueryMemo, c: ast.ExprCall): boolean {
+  return memo_holds_position(m, Q_LARGE, 0, c);
+}
+
+// memo_read is the answer of the query q on the call c at the destination
+// type dest in the scope s, when the memo has it. The first part is false
+// when the memo does not have it.
+function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
+  if (s.unions.queries.size.get() == 0 || parser.is_value_block(c)) {
+    return (false, dest, false, false);
+  }
+  let Some(m) = s.unions.queries.memo.get() else {
+    return (false, dest, false, false);
+  };
+  let h = memo_hash(q, c, s.id);
+  let mask = m.head.len() - 1;
+  let i = m.head[h & mask] - 1;
+  let compared = false;
+  while (i >= 0) {
+    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == s.id) {
+      if (!compared && memo_large(m, c)) {
+        return (false, dest, false, false);
+      }
+      compared = true;
+      if (asteq.same_expr_call(m.calls[i], c) && asteq.same_type(m.dests[i], dest)) {
+        return (true, m.types[i], m.found[i], m.held[i]);
+      }
+    }
+    i = m.next[i];
+  }
+  return (false, dest, false, false);
+}
+
+// memo_keep puts an answer that memo_read did not have in the memo. A full
+// memo starts again with no answer, so the memo of a large module stays small.
+function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
+  if (parser.is_value_block(c)) {
+    return;
+  }
+  let size = s.unions.queries.size.get();
+  let m = if (size > 0 && size < MEMO_LIMIT) { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
+  if (memo_large(m, c)) {
+    return;
+  }
+  let h = memo_hash(q, c, s.id);
+  // memo_read did not find c at an answer for its position. Then c differs
+  // from the call of that answer, or c is too large to compare the same.
+  let large = memo_holds_position(m, q, s.id, c) && !asteq.same_expr_call(c, c);
+  // The cell gives up the memo, so the arrays of the memo grow in place.
+  s.unions.queries.memo.set(None);
+  if (large) {
+    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(Q_LARGE, c, 0), Q_LARGE, 0, c, dest, t, false, false)));
+  } else {
+    s.unions.queries.memo.set(Some(memo_with(m, h, q, s.id, c, dest, t, found, held)));
+  }
+  s.unions.queries.size.set(if (size < MEMO_LIMIT) { size + 1 } else { 1 });
+}
+
+function memo_with(own m: QueryMemo, h: i32, q: i32, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): QueryMemo {
+  let at = m.queries.len();
+  let head = m.head;
+  let next = m.next;
+  if (at >= head.len()) {
+    // Four times the buckets, with each entry in its new bucket.
+    head = __alloc_i32((head.len() * 4).max(64));
+    let wide = head.len() - 1;
+    for i in 0..at {
+      let b = m.hashes[i] & wide;
+      next = next.with(i, head[b] - 1);
+      head = head.with(b, i + 1);
+    }
+  }
+  let mask = head.len() - 1;
+  let b = h & mask;
+  return QueryMemo { head: head.with(b, at + 1), next: next.append(head[b] - 1), hashes: m.hashes.append(h), queries: m.queries.append(q), scopes: m.scopes.append(scope), calls: m.calls.append(c), dests: m.dests.append(dest), types: m.types.append(t), found: m.found.append(found), held: m.held.append(held) };
 }
 
 // A local of lit_values and the literal that it holds. A read before the
@@ -2541,6 +2721,7 @@ pub struct UnionTable {
   bhead: i32[],
   bnext: i32[],
   view_memo: Cell[ViewMemo],
+  queries: Queries,
 }
 
 function enum_union_sig(ed: parser.EnumDecl): UnionSig {
@@ -2585,7 +2766,7 @@ function union_table(unions: UnionSig[]): UnionTable {
   for m in 0..unions.len() {
     names = names.append(unions[m].name);
   }
-  return UnionTable { unions: unions, vnames: vnames, vowner: vowner, index: util.name_index(names), head: head, next: next, lib_head: lib_head, lib_next: lib_next, from_import: false, bnames: bnames, bhead: bhead, bnext: bnext, view_memo: new_view_memo() };
+  return UnionTable { unions: unions, vnames: vnames, vowner: vowner, index: util.name_index(names), head: head, next: next, lib_head: lib_head, lib_next: lib_next, from_import: false, bnames: bnames, bhead: bhead, bnext: bnext, view_memo: new_view_memo(), queries: new_queries() };
 }
 
 function declared_by_entry(u: UnionSig): boolean {
@@ -2754,10 +2935,11 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false };
+  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
+  let id = s.next_id();
   let ns = s.names.append(name);
   let ts = s.types.append(t);
   let ix = s.by_name.with_last_of(ns);
@@ -2766,7 +2948,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
     values = values.added(name, None);
   }
   if (!s.lit_locals.has(name)) {
-    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values };
+    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values, id: id };
   }
   let lits: string[] = [];
   for lit in s.lit_locals.names {
@@ -2774,7 +2956,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
       lits = lits.append(lit);
     }
   }
-  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values };
+  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id };
 }
 
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
@@ -2784,11 +2966,12 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let held = s.held_lit_value(v.init);
   let until = s.lit_value_until(v.init);
   let b = s.bind(v.name, t);
+  let id = b.next_id();
   if (unsettled) {
-    return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name) };
+    return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name), id: id };
   }
   if let Some(init) = held {
-    return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: until, ty: t })) };
+    return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: until, ty: t })), id: id };
   }
   return b;
 }
@@ -2873,7 +3056,8 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let Some(init) = held else {
     return b;
   };
-  return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t })) };
+  let id = b.next_id();
+  return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t })), id: id };
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
@@ -2990,7 +3174,7 @@ function lit_part_read(e: ast.Expr, t: typeinfo.Type, untils: i64[], first: i32,
 }
 
 function (s: Scope) with_tparams(tparams: string[], tbounds: string[]): Scope {
-  return Scope { ...s, tparams: tparams, tbounds: tbounds };
+  return Scope { ...s, tparams: tparams, tbounds: tbounds, id: s.next_id() };
 }
 
 // is_range_index reports the index of a range `for`, which the loop sets on each turn.
@@ -3329,19 +3513,19 @@ function for_iter_is_range(iter: ast.Expr): boolean {
 }
 
 function (s: Scope) enter_loop(): Scope {
-  return Scope { ...s, loop_depth: s.loop_depth + 1 };
+  return Scope { ...s, loop_depth: s.loop_depth + 1, id: s.next_id() };
 }
 
 function (s: Scope) with_ret_type(rt: typeinfo.Type): Scope {
-  return Scope { ...s, ret_type: rt, try_ret: rt };
+  return Scope { ...s, ret_type: rt, try_ret: rt, id: s.next_id() };
 }
 
 function (s: Scope) for_diagnostics(): Scope {
-  return Scope { ...s, reporting: true };
+  return Scope { ...s, reporting: true, id: s.next_id() };
 }
 
 function (s: Scope) with_block_ret(rt: typeinfo.Type): Scope {
-  return Scope { ...s, ret_type: rt };
+  return Scope { ...s, ret_type: rt, id: s.next_id() };
 }
 
 // The local an identifier names: none for one that names a builtin.
@@ -6210,6 +6394,17 @@ function open_value_parts(e: ast.Expr, s: Scope): (typeinfo.Type, boolean, boole
   let ast.ExprCall(c) = e else {
     return (none, false, false);
   };
+  let (known, kept, kept_found, kept_held) = memo_read(s, Q_OPEN_VALUE, c, none);
+  if (known) {
+    return (kept, kept_found, kept_held);
+  }
+  let (open, found, held) = open_value_parts_once(e, c, s);
+  memo_keep(s, Q_OPEN_VALUE, c, none, open, found, held);
+  return (open, found, held);
+}
+
+function open_value_parts_once(e: ast.Expr, c: ast.ExprCall, s: Scope): (typeinfo.Type, boolean, boolean) {
+  let none = t_unknown("not an open value");
   let (open, found) = held_open_call_type(e, s);
   if (!found) {
     return (none, false, false);
@@ -6634,6 +6829,16 @@ function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
 }
 
 function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  let (known, kept, _, _) = memo_read(s, Q_RESULT, c, dest);
+  if (known) {
+    return kept;
+  }
+  let t = call_result_type_once(c, dest, s);
+  memo_keep(s, Q_RESULT, c, dest, t, false, false);
+  return t;
+}
+
+function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if (c.args.len() == 0) {
     match (c.callee) {
       ast.ExprLambda(lm) => {
@@ -11351,9 +11556,10 @@ function const_tparams(fd: ast.FuncDecl): string[] {
 }
 
 function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
-  let s = Scope { ...new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs), fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance };
+  let fresh = new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs);
+  let s = Scope { ...fresh, fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance, id: fresh.next_id() };
   if (fd.impl_trait.len() > 0 && parser.is_inherited_default(impls, trait_reqs, fd)) {
-    s = Scope { ...s, default_trait: fd.impl_trait, default_recv: util.base_type_name(fd.receiver_type) };
+    s = Scope { ...s, default_trait: fd.impl_trait, default_recv: util.base_type_name(fd.receiver_type), id: s.next_id() };
   }
   let tps = func_scope_tparams(fd);
   let declared_from = tps.len();
@@ -24699,7 +24905,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
 // The then body of an unsafe block is an unsafe context.
 function then_scope(f: ast.StmtIf, s: Scope): Scope {
   if (f.origin == "unsafe") {
-    return Scope { ...s, in_unsafe: true };
+    return Scope { ...s, in_unsafe: true, id: s.next_id() };
   }
   return s;
 }
@@ -48621,9 +48827,9 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
     pts = pts.append(s.resolve_param(param));
   }
   let rt = lambda_ret_type(lm, s);
-  let ls = Scope { ...s, loop_depth: 0, ret_type: rt, try_ret: rt };
+  let ls = Scope { ...s, loop_depth: 0, ret_type: rt, try_ret: rt, id: s.next_id() };
   if (parser.is_value_block_origin(lm.origin)) {
-    ls = Scope { ...s, loop_depth: 0, ret_type: rt };
+    ls = Scope { ...s, loop_depth: 0, ret_type: rt, id: s.next_id() };
   }
   if (self_name.len() > 0) {
     ls = ls.bind(self_name, t_func_result(pts, lambda_owns(lm), rt, lm.ret_own));
@@ -48637,7 +48843,7 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
   }
   let body = ls;
   if (lm.ret_type.len() == 0 || parser.is_value_block_origin(lm.origin)) {
-    body = Scope { ...ls, ret_type: t_unknown("") };
+    body = Scope { ...ls, ret_type: t_unknown(""), id: ls.next_id() };
   }
   return ast.ExprLambda(ast.ExprLambda { ...typed, body: annotate_block(lm.body, body), captures: captures, captures_known: true });
 }
@@ -48839,7 +49045,8 @@ function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
   let body = s.enter_loop();
   let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
   if (bound.names.len() > body.names.len()) {
-    bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.names.len() - 1) };
+    let id = bound.next_id();
+    bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.names.len() - 1), id: id };
   }
   return ForBinding { scope: bound, valid: fr.destr.binds.len() == 0 };
 }
@@ -51280,6 +51487,18 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
+  let q = if (open_args_bind) { Q_OPEN_CALL } else { Q_HELD_OPEN_CALL };
+  let (known, kept, kept_found, _) = memo_read(s, q, c, none);
+  if (known) {
+    return (kept, kept_found);
+  }
+  let (open, found) = open_call_type_once(c, s, open_args_bind);
+  memo_keep(s, q, c, none, open, found, false);
+  return (open, found);
+}
+
+function open_call_type_once(c: ast.ExprCall, s: Scope, open_args_bind: boolean): (typeinfo.Type, boolean) {
+  let none = t_unknown("not an open call");
   if let ast.ExprFieldAccess(fa) = c.callee {
     return open_chain_type(c, fa, s);
   }
@@ -52984,7 +53203,7 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
 // lit_keyed is s with the binding sites of st, so that a reader of a lambda
 // argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
-  return Scope { ...s, lit_keys: st.keys };
+  return Scope { ...s, lit_keys: st.keys, id: s.next_id() };
 }
 
 function lit_call_result_site(e: ast.Expr): LitBindingSite {
@@ -58242,7 +58461,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
       types = types.with(i, lit_typed_type(original, st, true));
     }
   }
-  return Scope { ...s, types: types, lit_locals: lits };
+  return Scope { ...s, types: types, lit_locals: lits, id: s.next_id() };
 }
 
 const OPEN_STRUCT_ARGUMENT: string = "open struct argument";
