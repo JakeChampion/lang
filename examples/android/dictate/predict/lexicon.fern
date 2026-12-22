@@ -184,7 +184,7 @@ function unique(picked: i32[], most: i32): i32[] {
 }
 
 // `form` with a capital first letter when `word` has one.
-function cased(form: string, word: string): string {
+pub function cased(form: string, word: string): string {
   if (word.len() > 0 && word[0] >= 65u8 && word[0] <= 90u8) {
     return form.to_ascii_capitalize();
   }

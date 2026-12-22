@@ -158,11 +158,16 @@ function test_words(): test.TestOutcome {
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true, board.MODEL_READY);
+  screen.page(f, true, board.MODEL_READY, 0);
   let granted = count(f, all, look.red());
-  screen.page(f, false, board.NO_MODEL);
+  let low = screen.forget_rect(1080, 2400);
+  let plain = count(f, low, look.bg());
+  screen.page(f, false, board.NO_MODEL, 12);
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
+  }
+  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12))) {
+    return test.fail("the page shows the line that forgets the learned words, and only with learned words");
   }
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
 }

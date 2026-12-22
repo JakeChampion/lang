@@ -72,8 +72,7 @@ The suggestions have these limits:
 - The keyboard knows only the words that its keys typed. After the
   cursor moves or a new editor opens, the strip shows no words until the
   person types a letter.
-- The keyboard does not change a word itself, and it does not learn the
-  words of the person.
+- The keyboard does not change a word itself.
 
 Build the app and install it:
 
@@ -172,8 +171,22 @@ After a space, they are the words that often follow
 the last word. A touch on a word puts it in the editor with a space
 after it. A comma or a full stop then takes the place of that space.
 
-`predict/lexicon.fern` finds the words. It has no access to the network,
-and it keeps no text that the person types. The words come from the file
+The keyboard learns the words that the person types. A space, a mark,
+the Enter key or a touch on a suggestion ends a word. The strip then
+shows a word that the person typed two times before the words of the
+list. It also shows the words that the person typed after the last word.
+`predict/learned.fern` keeps a count for each word and for each two
+words in a row, and no other text. It keeps at most 4,000 words and
+12,000 pairs.
+
+The counts are in the file `learned.txt` in the directory of the app
+that Android does not back up. Other apps cannot read it. An editor for
+a password teaches no word. A dictation teaches no word. The page of
+the app shows the number of learned words, and a tap on that line
+removes the file.
+
+`predict/lexicon.fern` finds the words of the list. The app has no
+access to the network. The words come from the file
 `lexicon.txt`, which is not in the repository. `predict/make.py` makes it
 from the English sentences of Tatoeba, which have the licence CC BY 2.0
 FR:

@@ -34,10 +34,11 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
-// place. `Act` does an action of the editor.
+// place. `Learn` tells that the person typed a word after the word
+// before it. `Act` does an action of the editor.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -120,6 +121,14 @@ function typed(m: Model, text: string): (Model, Effect[]) {
   return (Model { ...m, shift: false, notice: "", spaced: false }, [Type(text)]);
 }
 
+// The effect that learns `word`. An editor for a password teaches no word.
+function learnt(m: Model, word: string): Effect[] {
+  if (m.secret || word.len() == 0) {
+    return [];
+  }
+  return [Learn(m.before, word)];
+}
+
 // A letter goes to the word that the person types.
 function lettered(m: Model, c: string): (Model, Effect[]) {
   let (next, effects) = typed(m, c);
@@ -138,7 +147,7 @@ function marked(m: Model, c: string): (Model, Effect[]) {
   if (m.spaced && (ends || c == ",")) {
     return (after, [Swap(1, c)]);
   }
-  return (after, [Type(c)]);
+  return (after, [Type(c)].concat(learnt(m, m.word)));
 }
 
 function spaced(m: Model): (Model, Effect[]) {
@@ -146,7 +155,7 @@ function spaced(m: Model): (Model, Effect[]) {
   if (m.word.len() == 0) {
     return (next, effects);
   }
-  return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, effects);
+  return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, effects.concat(learnt(m, m.word)));
 }
 
 function erased(m: Model): (Model, Effect[]) {
@@ -162,7 +171,16 @@ function picked(m: Model, text: string): (Model, Effect[]) {
   if (m.dictating() || text.len() == 0) {
     return (m, []);
   }
-  return (Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true }, [Swap(m.word.len(), text + " ")]);
+  return (Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true }, [Swap(m.word.len(), text + " ")].concat(learnt(m, text)));
+}
+
+// The Enter key does the action of the editor, or makes a new line.
+function entered(m: Model): (Model, Effect[]) {
+  if (m.action > 0) {
+    return (Model { ...m, word: "", before: "" }, [Act(m.action)].concat(learnt(m, m.word)));
+  }
+  let (next, effects) = typed(Model { ...m, word: "", before: "^" }, "\n");
+  return (next, effects.concat(learnt(m, m.word)));
 }
 
 function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
@@ -177,7 +195,7 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Letter(c) => lettered(m, c),
     keys.Mark(c) => marked(m, c),
     keys.Space => spaced(m),
-    keys.Enter => if (m.action > 0) { (Model { ...m, word: "", before: "" }, [Act(m.action)]) } else { typed(Model { ...m, word: "", before: "^" }, "\n") },
+    keys.Enter => entered(m),
     keys.Marks => (Model { ...m, signs: true }, []),
     keys.Letters => (Model { ...m, signs: false }, []),
     keys.Shift => (Model { ...m, shift: !m.shift }, []),

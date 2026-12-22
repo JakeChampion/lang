@@ -9,6 +9,7 @@ function name_of(e: board.Effect): string {
   return match (e) {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
+    board.Learn(before, word) => "learn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
@@ -43,7 +44,7 @@ function listening(before: string): board.Model {
 
 function test_typing(): test.TestOutcome {
   let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("H")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
-  return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) type( ) erase type(\n) false");
+  return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) learn(,Hi) type( ) erase type(\n) false");
 }
 
 function test_dictation(): test.TestOutcome {
@@ -144,7 +145,20 @@ function test_words(): test.TestOutcome {
   let (same, _) = run(typing, [board.Shown(false, false, 0)]);
   let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
   let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
-  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello )|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,)");
+  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,) learn(,Helo)");
+}
+
+// The end of a word teaches the word and the word before it. A word in
+// an editor for a password teaches nothing.
+function test_learning(): test.TestOutcome {
+  let (a, space) = run(board.start(), letters("Hi").concat([board.Pressed(keys.Space)]));
+  let (b, stop) = run(a, letters("you").concat([board.Pressed(keys.Mark("."))]));
+  let (c, pick) = run(b, letters("Th").concat([board.Picked("The")]));
+  let (d, enter) = run(c, letters("end").concat([board.Pressed(keys.Enter)]));
+  let (_, alone) = run(board.start(), [board.Pressed(keys.Space), board.Pressed(keys.Mark("."))]);
+  let (_, hidden) = run(board.start(), [board.Shown(true, true, 0)].concat(letters("pw")).concat([board.Pressed(keys.Space)]));
+  let got = [space, stop, pick, enter, alone, hidden];
+  return test.assert_eq(got.join("|"), "type(H) type(i) type( ) learn(,Hi)|type(y) type(o) type(u) type(.) learn(hi,you)|type(T) type(h) swap(2,The ) learn(^,The)|type(e) type(n) type(d) type(\n) learn(the,end)|type( ) type(.)|type(p) type(w) type( )");
 }
 
 // A dictation takes no suggestion.
@@ -199,6 +213,7 @@ function main(): i32 {
   r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
   r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
   r = r.it("the word that the person types, and a suggestion", test_words);
+  r = r.it("the end of a word teaches the word", test_learning);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

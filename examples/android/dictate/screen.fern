@@ -118,8 +118,9 @@ pub function page_lines(allowed: boolean, model: string): string[] {
 
 // The page of the activity: how to turn the keyboard on, the state of
 // the permission for the microphone, and the line `model` about the
-// speech model.
-pub function page(f: draw.Frame, allowed: boolean, model: string): void {
+// speech model. With learned words, the bottom of the page has a line
+// that tells how to forget them.
+pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32): void {
   f.fill(0, 0, f.width, f.height, look.bg());
   let lines = page_lines(allowed, model);
   let widest = lines[0];
@@ -135,4 +136,16 @@ pub function page(f: draw.Frame, allowed: boolean, model: string): void {
     let color = if (k == 0) { look.ink() } else if (k == lines.len() - 1 && !allowed) { look.red() } else { look.muted() };
     matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
   }
+  if (learned > 0) {
+    look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned), pitch, look.muted());
+  }
+}
+
+pub function forget_line(learned: i32): string {
+  return "TAP HERE TO FORGET " + learned.to_string() + " LEARNED WORDS";
+}
+
+// The part of the page that forgets the learned words at a tap.
+pub function forget_rect(w: i32, h: i32): look.Rect {
+  return look.Rect { x: 0, y: h - h / 6, w: w, h: h / 6 };
 }

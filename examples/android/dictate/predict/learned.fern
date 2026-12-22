@@ -1,0 +1,273 @@
+// The words that the person typed: how often each word, and how often
+// each word after an other word. The keyboard suggests them before the
+// words of the lexicon. It does no I/O.
+import "std/i32";
+import "std/result";
+import "std/string";
+import "./lexicon";
+
+// `keys` has each word in small letters, in the order of their bytes.
+// `forms` has the word as the person typed it, and `counts` how often.
+// `pairs` has "first next" for each two words in a row, in the order of
+// their bytes, and `pair_counts` how often.
+pub struct Learned { keys: string[], forms: string[], counts: i32[], pairs: string[], pair_counts: i32[] }
+
+// The keyboard suggests a word that the person typed this many times.
+pub const LEAST: i32 = 2;
+
+// The most words and the most pairs that the keyboard keeps.
+const WORDS_MOST: i32 = 4000;
+
+const PAIRS_MOST: i32 = 12000;
+
+// The most letters of a word that the keyboard learns.
+const LONGEST: i32 = 32;
+
+pub function empty(): Learned {
+  return Learned { keys: [], forms: [], counts: [], pairs: [], pair_counts: [] };
+}
+
+// The index of the first item of `sorted` that is not before `key`.
+function lower(sorted: string[], key: string): i32 {
+  let low = 0;
+  let high = sorted.len();
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (sorted[mid].cmp(key) < 0) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+// True for a word of letters and apostrophes that starts with a letter.
+pub function is_word(word: string): boolean {
+  if (word.len() == 0 || word.len() > LONGEST || word[0] == 39u8) {
+    return false;
+  }
+  for c in word.as_bytes() {
+    let letter = c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8;
+    if (!letter && c != 39u8) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function with_string(items: string[], at: i32, item: string): string[] {
+  return items.slice(0, at).append(item).concat(items.slice(at, items.len()));
+}
+
+function with_count(items: i32[], at: i32, item: i32): i32[] {
+  return items.slice(0, at).append(item).concat(items.slice(at, items.len()));
+}
+
+// The least count of `counts` when it has more than `most` items, or 0.
+function floor_of(counts: i32[], most: i32): i32 {
+  if (counts.len() <= most) {
+    return 0;
+  }
+  let least = counts[0];
+  for c in counts {
+    least = least.min(c);
+  }
+  return least;
+}
+
+// `l` without the words and the pairs of the least count, when it has too
+// many of them.
+function trimmed(l: Learned): Learned {
+  let word_floor = floor_of(l.counts, WORDS_MOST);
+  let pair_floor = floor_of(l.pair_counts, PAIRS_MOST);
+  if (word_floor == 0 && pair_floor == 0) {
+    return l;
+  }
+  let out = empty();
+  for k in 0..l.keys.len() {
+    if (l.counts[k] > word_floor) {
+      out = Learned { ...out, keys: out.keys.append(l.keys[k]), forms: out.forms.append(l.forms[k]), counts: out.counts.append(l.counts[k]) };
+    }
+  }
+  for k in 0..l.pairs.len() {
+    if (l.pair_counts[k] > pair_floor) {
+      out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
+    }
+  }
+  return out;
+}
+
+// `l` after the person typed `word` after the word `before`, which is in
+// small letters, lexicon.START, or "" when the keyboard does not know it.
+// A text that is not a word changes nothing. The first word of a sentence
+// does not tell its own case, so it does not change the case of a word.
+pub function (l: Learned) add(before: string, word: string): Learned {
+  if (!is_word(word)) {
+    return l;
+  }
+  let key = word.to_ascii_lower();
+  let at = lower(l.keys, key);
+  let out = l;
+  if (at < out.keys.len() && out.keys[at] == key) {
+    let forms = if (before == lexicon.START) { out.forms } else { out.forms.with(at, word) };
+    out = Learned { ...out, forms: forms, counts: out.counts.with(at, out.counts[at] + 1) };
+  } else {
+    let form = if (before == lexicon.START) { key } else { word };
+    out = Learned { ...out, keys: with_string(out.keys, at, key), forms: with_string(out.forms, at, form), counts: with_count(out.counts, at, 1) };
+  }
+  if (before.len() > 0) {
+    let pair = before + " " + key;
+    let p = lower(out.pairs, pair);
+    if (p < out.pairs.len() && out.pairs[p] == pair) {
+      out = Learned { ...out, pair_counts: out.pair_counts.with(p, out.pair_counts[p] + 1) };
+    } else {
+      out = Learned { ...out, pairs: with_string(out.pairs, p, pair), pair_counts: with_count(out.pair_counts, p, 1) };
+    }
+  }
+  return trimmed(out);
+}
+
+// The text that `parse` reads: a line "w", form, count for each word, and
+// a line "p", pair, count for each pair, with tabs between the parts.
+pub function (l: Learned) text(): string {
+  let lines: string[] = [];
+  for k in 0..l.keys.len() {
+    lines = lines.append("w\t" + l.forms[k] + "\t" + l.counts[k].to_string());
+  }
+  for k in 0..l.pairs.len() {
+    lines = lines.append("p\t" + l.pairs[k] + "\t" + l.pair_counts[k].to_string());
+  }
+  return lines.join("\n") + "\n";
+}
+
+// The words of the text `text`. A line that is not a word or a pair, or
+// that is out of order, is ignored.
+pub function parse(text: string): Learned {
+  let out = empty();
+  for line in text.split("\n") {
+    let parts = line.split("\t");
+    if (parts.len() != 3) {
+      continue;
+    }
+    let count = i32.parse_i32(parts[2]).unwrap_or(0);
+    if (count <= 0) {
+      continue;
+    }
+    if (parts[0] == "w" && is_word(parts[1].to_owned())) {
+      let key = parts[1].to_ascii_lower();
+      if (out.keys.len() == 0 || out.keys[out.keys.len() - 1].cmp(key) < 0) {
+        out = Learned { ...out, keys: out.keys.append(key), forms: out.forms.append(parts[1].to_owned()), counts: out.counts.append(count) };
+      }
+    } else if (parts[0] == "p") {
+      let pair = parts[1].to_owned();
+      if (out.pairs.len() == 0 || out.pairs[out.pairs.len() - 1].cmp(pair) < 0) {
+        out = Learned { ...out, pairs: out.pairs.append(pair), pair_counts: out.pair_counts.append(count) };
+      }
+    }
+  }
+  return out;
+}
+
+// The number of words that the keyboard suggests from `l`.
+pub function (l: Learned) known(): i32 {
+  let n = 0;
+  for c in l.counts {
+    if (c >= LEAST) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// `picked` with the index `at`, the larger count of `counts` first, and at
+// most `most` indexes.
+function ranked(counts: i32[], picked: i32[], at: i32, most: i32): i32[] {
+  let out: i32[] = [];
+  let placed = false;
+  for have in picked {
+    if (!placed && counts[at] > counts[have]) {
+      out = out.append(at);
+      placed = true;
+    }
+    out = out.append(have);
+  }
+  if (!placed) {
+    out = out.append(at);
+  }
+  if (out.len() > most) {
+    return out.slice(0, most);
+  }
+  return out;
+}
+
+// The words of the person that start with the small letters `prefix`, the
+// most frequent first.
+pub function (l: Learned) completions(prefix: string, most: i32): string[] {
+  let picked: i32[] = [];
+  let at = lower(l.keys, prefix);
+  while (at < l.keys.len() && l.keys[at].starts_with(prefix)) {
+    if (l.counts[at] >= LEAST) {
+      picked = ranked(l.counts, picked, at, most);
+    }
+    at += 1;
+  }
+  let out: string[] = [];
+  for k in picked {
+    out = out.append(l.forms[k]);
+  }
+  return out;
+}
+
+// The words that the person often typed after `before`, the most frequent
+// first.
+pub function (l: Learned) following(before: string, most: i32): string[] {
+  let out: string[] = [];
+  if (before.len() == 0) {
+    return out;
+  }
+  let prefix = before + " ";
+  let picked: i32[] = [];
+  let at = lower(l.pairs, prefix);
+  while (at < l.pairs.len() && l.pairs[at].starts_with(prefix)) {
+    if (l.pair_counts[at] >= LEAST) {
+      picked = ranked(l.pair_counts, picked, at, most);
+    }
+    at += 1;
+  }
+  for k in picked {
+    let key = l.pairs[k].split_at(prefix.len()).1.to_owned();
+    let word = lower(l.keys, key);
+    if (word < l.keys.len() && l.keys[word] == key) {
+      out = out.append(l.forms[word]);
+    }
+  }
+  return out;
+}
+
+// At most `most` words for the letters `word` after the word `before`:
+// the words of the person first, and then the words of the lexicon. No
+// word is there twice.
+pub function suggest(words: lexicon.Lexicon, mine: Learned, word: string, before: string, most: i32): string[] {
+  let first: string[] = [];
+  if (word.len() == 0) {
+    for form in mine.following(before, most) {
+      first = first.append(if (before == lexicon.START) { form.to_ascii_capitalize() } else { form });
+    }
+  } else {
+    for form in mine.completions(word.to_ascii_lower(), most) {
+      first = first.append(lexicon.cased(form, word));
+    }
+  }
+  let out: string[] = [];
+  for form in first.concat(words.suggest(word, before, most)) {
+    let seen = false;
+    for have in out {
+      seen = seen || have.to_ascii_lower() == form.to_ascii_lower();
+    }
+    if (!seen && out.len() < most) {
+      out = out.append(form);
+    }
+  }
+  return out;
+}
