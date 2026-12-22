@@ -1,0 +1,49 @@
+import "std/test";
+import "./predict/lexicon";
+
+function small(): lexicon.Lexicon {
+  return lexicon.parse(read_file("predict/testdata/lexicon.txt").unwrap_or(""));
+}
+
+// The words that complete the letters, the most frequent first.
+function test_completions(): test.TestOutcome {
+  let l = small();
+  let got = [l.suggest("t", "", 3).join(" "), l.suggest("th", "", 1).join(" "), l.suggest("T", "", 3).join(" "), l.suggest("x", "", 3).join(" "), l.suggest("i", "", 3).join(" ")];
+  return test.assert_eq(got.join("|"), "the think|the|The Think||is i");
+}
+
+// A known word one change away: a letter less, a letter more, an other
+// letter, and two letters in the other order.
+function test_corrections(): test.TestOutcome {
+  let l = small();
+  let more = lexicon.parse("w\tdon't\t5\nw\tI'm\t9\nw\timportant\t7\nw\timpossible\t6\nw\tin\t20\n");
+  if (more.suggest("im", "", 3).join(" ") != "I'm important impossible" || more.suggest("dont", "", 3).join(" ") != "don't") {
+    return test.fail("a word with one apostrophe more comes first: " + more.suggest("im", "", 3).join(" ") + "|" + more.suggest("dont", "", 3).join(" "));
+  }
+  let got = [l.suggest("thinnk", "", 3).join(" "), l.suggest("thnk", "", 3).join(" "), l.suggest("thonk", "", 3).join(" "), l.suggest("htink", "", 3).join(" "), l.suggest("Godo", "", 3).join(" "), l.suggest("q", "", 3).join(" "), l.suggest("zzzz", "", 3).join(" ")];
+  return test.assert_eq(got.join("|"), "think|think|think|think|Good||");
+}
+
+// The words that often follow a word, and the words that start a
+// sentence, which get a capital.
+function test_following(): test.TestOutcome {
+  let l = small();
+  let got = [l.suggest("", "the", 3).join(" "), l.suggest("", "is", 1).join(" "), l.suggest("", lexicon.START, 3).join(" "), l.suggest("", "zebra", 3).join(" "), l.suggest("", "", 3).join(" ")];
+  return test.assert_eq(got.join("|"), "cat dog|good|I The||");
+}
+
+// A text that is not a lexicon gives no words.
+function test_bad_text(): test.TestOutcome {
+  let l = lexicon.parse("w\tone\nx\ty\tz\n\np\tonly two");
+  let none = lexicon.empty().suggest("a", "", 3).len() + lexicon.empty().suggest("", "a", 3).len();
+  return test.assert_eq(l.keys.len().to_string() + " " + l.firsts.len().to_string() + " " + none.to_string(), "0 0 0");
+}
+
+function main(): i32 {
+  let r = test.new("dictate predict");
+  r = r.it("the words that complete the letters", test_completions);
+  r = r.it("a known word one change away", test_corrections);
+  r = r.it("the words that follow a word, and that start a sentence", test_following);
+  r = r.it("a text that is not a lexicon", test_bad_text);
+  return r.finish();
+}

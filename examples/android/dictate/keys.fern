@@ -105,6 +105,24 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
   return out;
 }
 
+// The index of the suggestion at the place x and y, when the strip shows
+// `count` suggestions in equal parts, or None.
+pub function hint_at(w: i32, h: i32, count: i32, x: f32, y: f32): Option[i32] {
+  let top = strip(w, h);
+  if (count <= 0 || !look.contains(top, x, y)) {
+    return None;
+  }
+  return Some((x as i32 * count / w.max(1)).min(count - 1).max(0));
+}
+
+// The part of the strip for the suggestion `index` of `count`.
+pub function hint_rect(w: i32, h: i32, count: i32, index: i32): look.Rect {
+  let top = strip(w, h);
+  let x0 = w * index / count.max(1);
+  let x1 = w * (index + 1) / count.max(1);
+  return look.Rect { x: x0, y: 0, w: x1 - x0, h: top.h };
+}
+
 // True for a key that types again while a finger stays on it.
 pub function repeats(key: Key): boolean {
   return match (key) {

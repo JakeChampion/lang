@@ -9,6 +9,7 @@ function name_of(e: board.Effect): string {
   return match (e) {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
+    board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -120,6 +121,38 @@ function test_layers(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter");
 }
 
+function letters(word: string): board.Msg[] {
+  let out: board.Msg[] = [];
+  for k in 0..word.len() {
+    out = out.append(board.Pressed(keys.Letter(word.split_at(k).1.split_at(1).0.to_owned())));
+  }
+  return out;
+}
+
+// The keyboard keeps the letters of the word and the word before it. A
+// suggestion takes the place of the letters, and a full stop after it
+// takes the place of its space.
+function test_words(): test.TestOutcome {
+  let (typing, _) = run(board.start(), letters("Helo"));
+  let (less, _) = run(typing, [board.Pressed(keys.Delete)]);
+  let (picked, swap) = run(typing, [board.Picked("Hello")]);
+  let (ended, stop) = run(picked, [board.Pressed(keys.Mark("."))]);
+  let (next, _) = run(picked, letters("yo").concat([board.Pressed(keys.Space)]));
+  let (quote, _) = run(board.start(), letters("don").concat([board.Pressed(keys.Mark("'")), board.Pressed(keys.Letter("t"))]));
+  let (gone, _) = run(next, [board.Pressed(keys.Delete)]);
+  let (fresh, _) = run(typing, [board.Shown(false, true, 0)]);
+  let (same, _) = run(typing, [board.Shown(false, false, 0)]);
+  let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
+  let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
+  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello )|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,)");
+}
+
+// A dictation takes no suggestion.
+function test_no_pick_in_dictation(): test.TestOutcome {
+  let (m, out) = run(listening(""), [board.Picked("word")]);
+  return test.assert_eq(out, "");
+}
+
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
@@ -165,6 +198,8 @@ function main(): i32 {
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
   r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
   r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
+  r = r.it("the word that the person types, and a suggestion", test_words);
+  r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);

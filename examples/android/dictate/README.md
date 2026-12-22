@@ -62,11 +62,18 @@ These parts are not there yet:
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
-- The enter key writes a new line. It does not do the action of the editor.
 - The keys have one page of digits and marks. There are no keys for
   other marks, and none for letters with accents.
 - The shift key is for one letter. It has no lock, and the keyboard does
   not start a sentence with a capital letter itself.
+
+The suggestions have these limits:
+
+- The keyboard knows only the words that its keys typed. After the
+  cursor moves or a new editor opens, the strip shows no words until the
+  person types a letter.
+- The keyboard does not change a word itself, and it does not learn the
+  words of the person.
 
 Build the app and install it:
 
@@ -152,6 +159,34 @@ fern -apk dictate.apk -apk-asset model.safetensors,tokenizer.json examples/andro
 ```
 
 That APK is 176 MB larger.
+
+## The suggestions
+
+The strip above the keys shows at most three words. While the person
+types a word, the first are the words that complete its letters, the most
+frequent first. The known words one change away from the letters follow. One
+change is a letter less, a letter more, an other letter, or two letters
+in the other order.
+
+After a space, they are the words that often follow
+the last word. A touch on a word puts it in the editor with a space
+after it. A comma or a full stop then takes the place of that space.
+
+`predict/lexicon.fern` finds the words. It has no access to the network,
+and it keeps no text that the person types. The words come from the file
+`lexicon.txt`, which is not in the repository. `predict/make.py` makes it
+from the English sentences of Tatoeba, which have the licence CC BY 2.0
+FR:
+
+```
+curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
+python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
+```
+
+The file has 20,000 words and the 5 most frequent next words of each
+one, in 0.6 MB. Add it to the files of `-apk-asset`. The app copies it
+to its private directory when it opens. With no such file, the strip
+shows no words.
 
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each
 file to its private directory only when the checksum of the file is

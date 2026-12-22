@@ -1,0 +1,234 @@
+// The words that the keyboard suggests: the words that complete the
+// letters so far, a known word one change away from them, and the words
+// that often follow the word before. It does no I/O.
+import "std/i32";
+import "std/result";
+import "std/string";
+import "std/utf8";
+
+// `keys` has each word in small letters, in the order of their bytes.
+// `forms` has the word as text shows it, and `counts` how often text has
+// it. `firsts` has the first words of the pairs in the same order, and
+// `nexts` the words that follow each one, with a space between them.
+pub struct Lexicon { keys: string[], forms: string[], counts: i32[], firsts: string[], nexts: string[] }
+
+// The first word of the pairs for the start of a sentence.
+pub const START: string = "^";
+
+pub function empty(): Lexicon {
+  return Lexicon { keys: [], forms: [], counts: [], firsts: [], nexts: [] };
+}
+
+// The lexicon of the text `text`, as predict/make.py writes it. A line
+// that is not a word or a pair is ignored.
+pub function parse(text: string): Lexicon {
+  let keys: string[] = [];
+  let forms: string[] = [];
+  let counts: i32[] = [];
+  let firsts: string[] = [];
+  let nexts: string[] = [];
+  for line in text.split("\n") {
+    let parts = line.split("\t");
+    if (parts.len() != 3) {
+      continue;
+    }
+    if (parts[0] == "w") {
+      keys = keys.append(parts[1].to_ascii_lower());
+      forms = forms.append(parts[1].to_owned());
+      counts = counts.append(i32.parse_i32(parts[2]).unwrap_or(0));
+    } else if (parts[0] == "p") {
+      firsts = firsts.append(parts[1].to_owned());
+      nexts = nexts.append(parts[2].to_owned());
+    }
+  }
+  return Lexicon { keys: keys, forms: forms, counts: counts, firsts: firsts, nexts: nexts };
+}
+
+// The index of the first item of `sorted` that is not before `key`.
+function lower(sorted: string[], key: string): i32 {
+  let low = 0;
+  let high = sorted.len();
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (sorted[mid].cmp(key) < 0) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+// The index of `key` in `sorted`, or -1.
+function find(sorted: string[], key: string): i32 {
+  let at = lower(sorted, key);
+  if (at < sorted.len() && sorted[at] == key) {
+    return at;
+  }
+  return -1;
+}
+
+// `picked` with the index `at`, when `picked` has fewer than `most`
+// indexes or `at` is more frequent than its last one. The most frequent
+// index is first.
+function ranked(l: Lexicon, own picked: i32[], at: i32, most: i32): i32[] {
+  for have in picked {
+    if (have == at) {
+      return picked;
+    }
+  }
+  let out: i32[] = [];
+  let placed = false;
+  for have in picked {
+    if (!placed && l.counts[at] > l.counts[have]) {
+      out = out.append(at);
+      placed = true;
+    }
+    out = out.append(have);
+  }
+  if (!placed) {
+    out = out.append(at);
+  }
+  if (out.len() > most) {
+    return out.slice(0, most);
+  }
+  return out;
+}
+
+// The indexes of the most frequent words that start with `prefix`.
+function completions(l: Lexicon, prefix: string, most: i32): i32[] {
+  let picked: i32[] = [];
+  let at = lower(l.keys, prefix);
+  while (at < l.keys.len() && l.keys[at].starts_with(prefix)) {
+    picked = ranked(l, picked, at, most);
+    at += 1;
+  }
+  return picked;
+}
+
+const LETTERS: string = "abcdefghijklmnopqrstuvwxyz'";
+
+function joined(a: [u8], from_a: i32, to_a: i32, middle: u8[], b: [u8], from_b: i32, to_b: i32): string {
+  let out: u8[] = [];
+  for k in from_a..to_a {
+    out = out.append(a[k]);
+  }
+  for v in middle {
+    out = out.append(v);
+  }
+  for k in from_b..to_b {
+    out = out.append(b[k]);
+  }
+  return utf8.from_bytes_lossy(out);
+}
+
+// The indexes of the most frequent words that are one change away from
+// `word`: one letter less, one letter more, one other letter, or two
+// letters in the other order.
+function near(l: Lexicon, word: string, own picked: i32[], most: i32): i32[] {
+  let w = word.as_bytes();
+  let n = w.len();
+  let letters = LETTERS.as_bytes();
+  let tries: string[] = [];
+  for k in 0..n {
+    tries = tries.append(joined(w, 0, k, [], w, k + 1, n));
+    if (k + 1 < n) {
+      tries = tries.append(joined(w, 0, k, [w[k + 1], w[k]], w, k + 2, n));
+    }
+    for c in letters {
+      tries = tries.append(joined(w, 0, k, [c], w, k + 1, n));
+    }
+  }
+  for k in 0..n + 1 {
+    for c in letters {
+      tries = tries.append(joined(w, 0, k, [c], w, k, n));
+    }
+  }
+  let out = picked;
+  for t in tries {
+    let at = find(l.keys, t);
+    if (at >= 0) {
+      out = ranked(l, out, at, most);
+    }
+  }
+  return out;
+}
+
+// The indexes of the words that are `key` with one apostrophe more, such
+// as "i'm" for "im".
+function apostrophes(l: Lexicon, key: string, most: i32): i32[] {
+  let w = key.as_bytes();
+  let out: i32[] = [];
+  for k in 1..w.len() {
+    let at = find(l.keys, joined(w, 0, k, [39u8], w, k, w.len()));
+    if (at >= 0 && out.len() < most) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
+// The first `most` indexes of `picked`, each one time.
+function unique(picked: i32[], most: i32): i32[] {
+  let out: i32[] = [];
+  for at in picked {
+    let seen = false;
+    for have in out {
+      seen = seen || have == at;
+    }
+    if (!seen && out.len() < most) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
+// `form` with a capital first letter when `word` has one.
+function cased(form: string, word: string): string {
+  if (word.len() > 0 && word[0] >= 65u8 && word[0] <= 90u8) {
+    return form.to_ascii_capitalize();
+  }
+  return form;
+}
+
+// The words that often follow `before`, which is a word in small letters
+// or START.
+pub function (l: Lexicon) following(before: string, most: i32): string[] {
+  let out: string[] = [];
+  let at = find(l.firsts, before);
+  if (at < 0) {
+    return out;
+  }
+  for key in l.nexts[at].split(" ") {
+    let word = find(l.keys, key.to_owned());
+    if (word >= 0 && out.len() < most) {
+      out = out.append(l.forms[word]);
+    }
+  }
+  return out;
+}
+
+// At most `most` words for the letters `word` that the person typed after
+// the word `before`. With no letters, they are the words that often
+// follow `before`. With letters, they are the words that complete them,
+// and then the known words one change away. A word that starts a sentence
+// gets a capital.
+pub function (l: Lexicon) suggest(word: string, before: string, most: i32): string[] {
+  let out: string[] = [];
+  if (word.len() == 0) {
+    for form in l.following(before, most) {
+      out = out.append(if (before == START) { form.to_ascii_capitalize() } else { form });
+    }
+    return out;
+  }
+  let key = word.to_ascii_lower();
+  let picked = apostrophes(l, key, most).concat(completions(l, key, most));
+  picked = unique(picked, most);
+  if (picked.len() < most && key.len() > 1) {
+    picked = near(l, key, picked, most);
+  }
+  for at in picked {
+    out = out.append(cased(l.forms[at], word));
+  }
+  return out;
+}

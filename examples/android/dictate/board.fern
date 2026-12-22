@@ -16,22 +16,28 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // that the dictation committed words. `secret` tells that the editor is for
 // a password. `signs` tells that the keys show digits and marks. `action`
 // is the action of the Enter key of the editor, or 0 for a new line.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32 }
+// `word` has the letters that the person typed since the last space, and
+// `before` is the word before them in small letters, "^" at the start of
+// a sentence, or "" when the keyboard does not know it. `spaced` tells
+// that the last text was a suggestion, which ends with a space.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
 // that the keys show for an editor: whether the editor is for a password,
-// whether it is a new editor, and the action of its Enter key. `Hidden` tells that the keys show no more. `Speech`
+// whether it is a new editor, and the action of its Enter key. `Picked` is a suggestion that a
+// finger went down on. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Picked(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
-// `Act` does an action of the editor.
+// `Swap` removes characters before the cursor and puts text in their
+// place. `Act` does an action of the editor.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Act(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -59,7 +65,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0 };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false };
 }
 
 // The state after a dictation, for the same editor.
@@ -111,7 +117,52 @@ function edits(es: transcript.Edit[]): Effect[] {
 }
 
 function typed(m: Model, text: string): (Model, Effect[]) {
-  return (Model { ...m, shift: false, notice: "" }, [Type(text)]);
+  return (Model { ...m, shift: false, notice: "", spaced: false }, [Type(text)]);
+}
+
+// A letter goes to the word that the person types.
+function lettered(m: Model, c: string): (Model, Effect[]) {
+  let (next, effects) = typed(m, c);
+  return (Model { ...next, word: m.word + c }, effects);
+}
+
+// A mark ends the word. After a suggestion, a mark that ends a clause
+// takes the place of the space of the suggestion.
+function marked(m: Model, c: string): (Model, Effect[]) {
+  if (c == "'" && m.word.len() > 0) {
+    return lettered(m, c);
+  }
+  let ends = c == "." || c == "!" || c == "?";
+  let before = if (ends) { "^" } else { "" };
+  let after = Model { ...m, shift: false, notice: "", spaced: false, word: "", before: before };
+  if (m.spaced && (ends || c == ",")) {
+    return (after, [Swap(1, c)]);
+  }
+  return (after, [Type(c)]);
+}
+
+function spaced(m: Model): (Model, Effect[]) {
+  let (next, effects) = typed(m, " ");
+  if (m.word.len() == 0) {
+    return (next, effects);
+  }
+  return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, effects);
+}
+
+function erased(m: Model): (Model, Effect[]) {
+  if (m.word.len() > 0) {
+    return (Model { ...m, word: m.word.split_at(m.word.len() - 1).0.to_owned(), spaced: false }, [Erase]);
+  }
+  return (Model { ...m, before: "", spaced: false }, [Erase]);
+}
+
+// A suggestion takes the place of the letters of the word, with a space
+// after it.
+function picked(m: Model, text: string): (Model, Effect[]) {
+  if (m.dictating() || text.len() == 0) {
+    return (m, []);
+  }
+  return (Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true }, [Swap(m.word.len(), text + " ")]);
 }
 
 function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
@@ -123,15 +174,15 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     };
   }
   return match (key) {
-    keys.Letter(c) => typed(m, c),
-    keys.Mark(c) => typed(m, c),
-    keys.Space => typed(m, " "),
-    keys.Enter => if (m.action > 0) { (m, [Act(m.action)]) } else { typed(m, "\n") },
+    keys.Letter(c) => lettered(m, c),
+    keys.Mark(c) => marked(m, c),
+    keys.Space => spaced(m),
+    keys.Enter => if (m.action > 0) { (Model { ...m, word: "", before: "" }, [Act(m.action)]) } else { typed(Model { ...m, word: "", before: "^" }, "\n") },
     keys.Marks => (Model { ...m, signs: true }, []),
     keys.Letters => (Model { ...m, signs: false }, []),
     keys.Shift => (Model { ...m, shift: !m.shift }, []),
-    keys.Delete => (m, [Erase]),
-    keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "" }, [Ask]) },
+    keys.Delete => erased(m),
+    keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "", word: "", before: "", spaced: false }, [Ask]) },
     _ => (m, []),
   };
 }
@@ -218,6 +269,9 @@ function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Mode
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
+  if (fresh) {
+    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false }, []);
+  }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }
 
@@ -234,6 +288,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Quiet => quiet(m),
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
     Shown(is_secret, fresh, action) => shown(m, is_secret, fresh, action),
+    Picked(text) => picked(m, text),
     Hidden => hidden(m),
   };
 }
