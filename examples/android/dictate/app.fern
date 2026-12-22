@@ -114,15 +114,19 @@ function app_main_entry(): usize;
 // `system` is the recognizer of the device, after the first dictation on
 // a device that has one. `by_system` tells that it does the dictation.
 // `by_model` tells that the model in Fern does the dictation: `heard` has
-// the samples of the microphone, and `job` makes their text. `wanted` is
-// false when the person does not want that text. `setup` copies the files
+// the samples of the microphone, and `job` makes their text. `turn` counts the
+// dictations and the cancels, and the app discards the text of a job whose
+// `job_turn` is an older one. An `early` job reads the speech so far,
+// while the person speaks. `last_due` tells that the person stopped while
+// an early job ran, and `passed` is the number of samples that the last
+// early job read, at `heard_rate` samples for each second. `setup` copies the files
 // of the model, and `model_note` is the line of the page about the model.
 struct Done { ok: boolean, text: string }
 
-struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], wanted: boolean, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, early: boolean, last_due: boolean, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 function app_main(ctx: usize): usize {
-  let first = App { by_model: false, heard: [], job: None, wanted: false, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { by_model: false, heard: [], job: None, turn: 0, job_turn: 0, early: false, last_due: false, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -218,6 +222,9 @@ function apply(own s: App, e: board.Effect): App {
         return s;
       }
       if (s.by_model) {
+        if (s.job.is_some()) {
+          return App { ...s, last_due: true };
+        }
         return transcribe(s);
       }
       let (stub, hs) = s.stub.stop();
@@ -227,7 +234,7 @@ function apply(own s: App, e: board.Effect): App {
       if let Some(r) = system_now(s) {
         let sent = speech.cancel(s.ctx, r);
       }
-      return App { ...s, by_system: false, heard: [], wanted: false, stub: s.stub.cancel() };
+      return App { ...s, by_system: false, heard: [], turn: s.turn + 1, last_due: false, stub: s.stub.cancel() };
     }
   }
 }
@@ -261,8 +268,20 @@ function text_of(dir: string, samples: i32[], rate: i32): Done {
 function transcribe(own s: App): App {
   let dir = model_dir(s);
   let samples = s.heard;
-  let rate = s.mic.rate;
-  return App { ...s, heard: [], wanted: true, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+  let rate = s.heard_rate;
+  return App { ...s, heard: [], early: false, last_due: false, job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+}
+
+// While the person speaks, starts a worker that makes the text of the
+// speech so far, when no worker runs and there is enough new speech.
+function transcribe_early(own s: App): App {
+  if (!s.by_model || s.job.is_some() || !s.model.listening() || !engine.due(s.heard.len(), s.passed, s.heard_rate)) {
+    return s;
+  }
+  let dir = model_dir(s);
+  let samples = s.heard;
+  let rate = s.heard_rate;
+  return App { ...s, early: true, passed: samples.len(), job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
 }
 
 // The worker `j` if it runs, or its result if it ended.
@@ -293,7 +312,16 @@ function take_text(own s: App): App {
       return at;
     },
     Some(done) => {
-      if (!at.wanted) {
+      if (at.job_turn != at.turn) {
+        return at;
+      }
+      if (at.early) {
+        if (at.last_due) {
+          return transcribe(at);
+        }
+        if (done.ok && done.text != "" && at.model.listening()) {
+          return send(at, board.Heard(recognizer.Partial(done.text)));
+        }
         return at;
       }
       if (!done.ok) {
@@ -375,8 +403,8 @@ function start_recognizer(own s: App): App {
   if (!android.has_permission(s.ctx, MIC)) {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
-  if (s.job.is_none() && engine.installed(model_dir(s))) {
-    return App { ...s, by_model: true, heard: [] };
+  if (engine.installed(model_dir(s))) {
+    return App { ...s, by_model: true, heard: [], turn: s.turn + 1, passed: 0, last_due: false };
   }
   let at = s;
   if (at.system.is_none()) {
@@ -464,14 +492,14 @@ function listen(own s: App): App {
   let samples = s.mic.read(s.mic.rate / 5, 0);
   let (ear, events) = s.ear.feed(samples);
   let heard = if (s.by_model) { s.heard.concat(samples) } else { s.heard };
-  let at = send(App { ...s, ear: ear, heard: heard }, board.Level(ear.level));
+  let at = send(App { ...s, ear: ear, heard: heard, heard_rate: s.mic.rate }, board.Level(ear.level));
   for e in events {
     at = send(at, board.Speech(e));
   }
   if (at.by_model && at.heard.len() >= engine.MOST_SECONDS * at.mic.rate) {
     return send(at, board.Speech(endpoint.Ended));
   }
-  return at;
+  return transcribe_early(at);
 }
 
 // Gives `msg` to the keyboard, and does its effects.

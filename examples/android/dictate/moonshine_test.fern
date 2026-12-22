@@ -191,6 +191,10 @@ function test_sound(): test.TestOutcome {
   let slow = engine.sound(half, 32000);
   let fast = engine.sound([0, 16384], 8000);
   let none = engine.sound([], 16000).len() + engine.sound([1], 0).len();
+  let due = [engine.due(15999, 0, 16000), engine.due(16000, 0, 16000), engine.due(40000, 30000, 16000), engine.due(48000, 30000, 16000), engine.due(5, 0, 0)];
+  if (due != [false, true, false, true, false]) {
+    return test.fail("a new text is due after one second of new speech");
+  }
   let got = [same.len().to_string(), same[1].to_string(), same[2].to_string(), slow.len().to_string(), (slow[3] * 32768.0f32).to_string(), fast.len().to_string(), fast[1].to_string(), none.to_string()];
   return test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0");
 }

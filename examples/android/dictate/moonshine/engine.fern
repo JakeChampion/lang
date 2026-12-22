@@ -89,6 +89,12 @@ pub function sound(samples: [i32], rate: i32): f32[] {
   return out;
 }
 
+// Whether a recording of `have` samples has enough new speech for a new
+// text, when the last text read `passed` of them: one second.
+pub function due(have: i32, passed: i32, rate: i32): boolean {
+  return rate > 0 && have - passed >= rate;
+}
+
 // The text of the recording `heard`, with the model of the directory
 // `dir`. The model reads full frames, and at most MOST_SECONDS.
 pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {

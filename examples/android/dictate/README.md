@@ -49,8 +49,8 @@ tap, and not before.
 
 These parts are not there yet:
 
-- With the model in Fern, the text comes after the speech ends, not
-  while the person speaks.
+- With the model in Fern, each text reads the speech from its start. The
+  model does not keep its work between two texts.
 - No test runs the recognizer of the phone: the emulator has none.
 - The font has capital letters only, so the keys show capital letters.
 - The enter key writes a new line. It does not do the action of the editor.
@@ -141,8 +141,12 @@ correct. Then the page shows THE SPEECH MODEL IS READY, and you can
 delete the two files from shared storage.
 
 With the model, the keyboard records the speech in memory, at most 60
-seconds. At the STOP key or at a pause of 1.8 seconds, a second process
-makes the text, and the keyboard commits it. The recording does not go
+seconds. While the person speaks, a second process makes the text of the
+speech so far, and the keyboard shows it. The next text starts when that
+process ends and there is one more second of speech. Each text reads the
+speech from its start, so a long speech gets its text more slowly. At
+the STOP key or at a pause of 1.8 seconds, the process makes the last
+text, and the keyboard commits it. The recording does not go
 to a file.
 
 No test runs this path on a phone or on the emulator.
