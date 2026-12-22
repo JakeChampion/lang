@@ -1,7 +1,7 @@
 android.content.Context getPackageName getApplicationInfo getNoBackupFilesDir getCacheDir getFilesDir checkSelfPermission getContentResolver getSystemService(Ljava/lang/String;)Ljava/lang/Object; getResources getApplicationContext registerComponentCallbacks AUDIO_SERVICE INPUT_METHOD_SERVICE POWER_SERVICE
-android.app.Activity getIntent requestPermissions setVolumeControlStream moveTaskToBack getWindow getWindowManager setRequestedOrientation isInPictureInPictureMode()Z? setPictureInPictureParams? getOnBackInvokedDispatcher? addContentView
+android.app.Activity requestPermissions setVolumeControlStream moveTaskToBack getWindow getWindowManager setRequestedOrientation isInPictureInPictureMode()Z? setPictureInPictureParams? getOnBackInvokedDispatcher? addContentView
 java.io.File getAbsolutePath
-android.content.Intent getAction getStringExtra
+android.content.Intent getAction
 android.content.pm.ApplicationInfo nativeLibraryDir
 android.content.pm.PackageManager PERMISSION_GRANTED
 android.view.KeyCharacterMap load get(II)I

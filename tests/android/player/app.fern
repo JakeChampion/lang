@@ -1,5 +1,6 @@
 // This app checks platform A/V playback, pause, seek, EOS, and reuse.
 import "std/android";
+import "std/android/intents";
 import "std/android/launch";
 import "std/android/player";
 import "std/log";
@@ -42,8 +43,8 @@ pub function seeked(env: usize, thiz: usize, mp: usize): void {
 }
 
 function app_main(ctx: usize): usize {
-  let uri = android.intent_extra(ctx, "uri");
-  let error_uri = android.intent_extra(ctx, "error_uri");
+  let uri = intents.current_extra(ctx, "uri");
+  let error_uri = intents.current_extra(ctx, "error_uri");
   let first = App { ctx: ctx, media: None, window: None, uri: uri, error_uri: if (error_uri.len() == 0) { uri + ".missing" } else { error_uri }, phase: 0, round: 0, paused_ms: 0i64, wait_ns: 0i64, deadline_ns: clock.monotonic_nanos() + 30000000000i64, timestamps: 0, rendered: false, done: false, sped_ns: 0i64 };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   let _ = close(last);

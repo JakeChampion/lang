@@ -1,5 +1,6 @@
 // This app verifies real Android codecs, MP4 export, surface playback, and seek.
 import "std/android";
+import "std/android/intents";
 import "std/android/launch";
 import "std/android/video/player";
 import "std/android/video/source";
@@ -60,15 +61,15 @@ function start(own s: App, window: android.Window): App {
   let env = android.env(s.ctx);
   let api = android.sdk_version(s.ctx);
   log.warn("videotest: sdk=" + api.to_string() + " directory=" + base);
-  let path = android.intent_extra(s.ctx, "av_path");
+  let path = intents.current_extra(s.ctx, "av_path");
   if (path != "") {
     return start_av(s, window, path);
   }
-  let av_uri = android.intent_extra(s.ctx, "av_uri");
+  let av_uri = intents.current_extra(s.ctx, "av_uri");
   if (av_uri != "") {
     return start_content(s, window, av_uri, true);
   }
-  let uri = android.intent_extra(s.ctx, "uri");
+  let uri = intents.current_extra(s.ctx, "uri");
   if (uri != "") {
     return start_content(s, window, uri, false);
   }

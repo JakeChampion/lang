@@ -4,6 +4,7 @@ import "std/android/launch";
 import "std/android/draw";
 import "std/android/download";
 import "std/android/focus";
+import "std/android/intents";
 import "std/android/player";
 import "std/android/service";
 import "std/android/session" as media_session;
@@ -42,8 +43,6 @@ const MEDIA_NEXT_ACTION: string = "dev.fern.storydeck.media.NEXT";
 
 const MEDIA_REWIND_ACTION: string = "dev.fern.storydeck.media.REWIND";
 
-const SHORTCUT_INTENT: i32 = 0x53444354;
-
 struct Media {
   session: Option[media_session.Session],
   token: usize,
@@ -60,8 +59,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @jni("dev.fern.storydeck.MainActivity extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
 pub function new_intent(env: usize, thiz: usize, intent: usize): void {
-  shortcuts.keep_intent(env, thiz, intent);
-  let posted = android.tell(env, SHORTCUT_INTENT, 0 as usize);
+  intents.arrived(env, thiz, intent);
 }
 
 @jni("dev.fern.storydeck.MainActivity", "void onActivityResult(int, int, android.content.Intent)")
@@ -557,8 +555,8 @@ function app_main(ctx: usize): usize {
         media.showing.set(true);
         return Some(deck.MediaReady);
       }
-      if (kind == SHORTCUT_INTENT) {
-        let action = shortcuts.action(ctx);
+      if (intents.event(event)) {
+        let action = intents.take_action(ctx);
         if (action.starts_with("dev.fern.storydeck.")) {
           return Some(deck.ShortcutAction(action));
         }
@@ -590,7 +588,7 @@ function app_main(ctx: usize): usize {
       }
     }
     if let android.Resume = event {
-      let action = shortcuts.action(ctx);
+      let action = intents.take_action(ctx);
       if (action.starts_with("dev.fern.storydeck.")) {
         return Some(deck.ShortcutAction(action));
       }
@@ -628,7 +626,7 @@ function app_main(ctx: usize): usize {
   let opened = deck.with_listening(deck.with_downloads(deck.restored(saved), catalog), stored_listening);
   let cards = if (opened.refresh.len() > 0) { library_cache.load(dir) } else { [] };
   let indexed = deck.with_cover_pipe(deck.with_index(opened, dir, cards), cover.request_pipe);
-  let ready = deck.shortcut_received(deck.with_art(indexed, cache), shortcuts.action(ctx));
+  let ready = deck.shortcut_received(deck.with_art(indexed, cache), intents.take_action(ctx));
   let closed = app.run(ctx, ready, p);
   return 0 as usize;
 }

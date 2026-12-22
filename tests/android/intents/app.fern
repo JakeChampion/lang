@@ -1,8 +1,10 @@
 // A NativeActivity app with intent filters that have data, for the checks
 // that fern -apk writes the data elements and that std/android/intents
-// gives each intent to the loop. The loop writes a line to logcat for the
-// intent that started it, for each intent that comes to the first activity
-// while it runs, and for the intent of each activity that comes in front.
+// gives each intent to the loop one time. The loop writes a line to logcat
+// for the intent that started it, for each intent that comes to the first
+// activity while it runs, and for the intent of each activity that comes in
+// front. An activity that comes back in front has no new intent, and the
+// line tells that.
 import "std/android";
 import "std/android/intents";
 import "std/android/launch";
@@ -30,24 +32,38 @@ function tell(ctx: usize, what: string, i: intents.Intent): void {
   intents.release(ctx, i);
 }
 
-function app_main(ctx: usize): usize {
-  if let Some(i) = intents.current(ctx) {
-    tell(ctx, "start", i);
+// Writes the line of the intent that the app did not take before. With no
+// such intent, the line has the action of the intent of the activity.
+function took(ctx: usize, what: string): void {
+  if let Some(i) = intents.take(ctx) {
+    tell(ctx, what, i);
+    return;
   }
+  let old = "";
+  if let Some(i) = intents.current(ctx) {
+    old = intents.action(ctx, i);
+    intents.release(ctx, i);
+  }
+  log.warn("intents: " + what + " none of " + old);
+}
+
+function app_main(ctx: usize): usize {
+  took(ctx, "start");
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   return 0 as usize;
 }
 
 function step(own s: App, e: android.Event): App {
-  if let Some(i) = intents.event(e) {
-    tell(s.ctx, "new", i);
+  if (intents.event(e)) {
+    took(s.ctx, "new");
   }
   if let android.Posted(kind, _) = e {
     if (kind == android.FRONT) {
-      if let Some(i) = intents.current(s.ctx) {
-        tell(s.ctx, "front " + android.activity_name(s.ctx), i);
-      }
+      took(s.ctx, "front " + android.activity_name(s.ctx));
     }
+  }
+  if let android.WindowCreated(_) = e {
+    log.warn("intentstest: window " + android.activity_name(s.ctx));
   }
   if let android.Key(code, action) = e {
     if (code == 4 && action == 1) {

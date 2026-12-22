@@ -22,6 +22,7 @@
 // at most.
 // Each change of the session writes a line to logcat.
 import "std/android";
+import "std/android/intents";
 import "std/android/draw";
 import "std/android/keyboard";
 import "std/android/keystore";
@@ -85,15 +86,15 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function wanted(ctx: usize, k: kept.Kept): Result[settings.Settings, string] {
-  let text = android.intent_extra(ctx, "invite");
+  let text = intents.current_extra(ctx, "invite");
   if (text != "") {
     return settings.from_invite(text);
   }
-  let address = android.intent_extra(ctx, "host");
+  let address = intents.current_extra(ctx, "host");
   if (address == "") {
     return find(ctx, k);
   }
-  return settings.parse(address, android.intent_extra(ctx, "port"), android.intent_extra(ctx, "secret"));
+  return settings.parse(address, intents.current_extra(ctx, "port"), intents.current_extra(ctx, "secret"));
 }
 
 // The settings of the newest kept host that answers on the local link.
@@ -208,7 +209,7 @@ function app_main(ctx: usize): usize {
   match (start(ctx)) {
     Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(android.intent_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), edges: screen.no_edges(), drawn: 0i64, pushed_ms: 0i64, open: false, streams: false, again: None, over: false, why: "" };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(intents.current_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), edges: screen.no_edges(), drawn: 0i64, pushed_ms: 0i64, open: false, streams: false, again: None, over: false, why: "" };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
       last.end.close();

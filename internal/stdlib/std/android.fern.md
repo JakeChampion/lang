@@ -2166,38 +2166,6 @@ pub function intent_action(e: usize, intent: usize): string {
   };
 }
 
-// The string extra `name` of the Intent that started the activity, or ""
-// when it has none. Call it on the loop thread.
-pub function intent_extra(ctx: usize, name: string): string {
-  // The Application of a loop with no activity has no Intent.
-  if (detached(ctx)) {
-    return "";
-  }
-  let e: usize = env(ctx);
-  if (!jni.push_local_frame(e, 8)) {
-    return "";
-  }
-  defer end_frame(e);
-  let Ok(activities) = bindings.activity_class(e) else {
-    return "";
-  };
-  defer activities.release(e);
-  let Ok(intents) = bindings.intent_class(e) else {
-    return "";
-  };
-  defer intents.release(e);
-  let Ok(intent) = activities.get_intent(e, bindings.Activity { ref: activity_object(ctx) }) else {
-    return "";
-  };
-  if (intent.is_null()) {
-    return "";
-  }
-  return match (intents.get_string_extra(e, intent, name)) {
-    Ok(value) => value,
-    Err(_) => "",
-  };
-}
-
 // The API level of the device.
 pub function sdk_version(ctx: usize): i32 {
   unsafe {
