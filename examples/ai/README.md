@@ -77,6 +77,10 @@ With the checkpoint above, the answer is equal to greedy generation of the
 | `./ask --tokens smollm2 "What is the capital of France?"` | `504 3575 282 4649 314 7042 30`, then the stop token 2 |
 | `./ask --raw --limit 8 --tokens smollm2 "The capital of France is"` | `7042 30 198 198 38634 314 260 3575` |
 
+`scripts/ai-checkpoints check` downloads the checkpoint, checks the sums,
+and compares the tokens and the scores with the reference. `logits.fern`
+makes the comparison of the scores. `docs/AI-RUNTIME.md` has the details.
+
 ## The measurements
 
 With `--stats`, the last line starts with `stats: ` and has `KEY=NUMBER`

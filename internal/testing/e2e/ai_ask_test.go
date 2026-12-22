@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -252,5 +253,72 @@ func TestAISession(t *testing.T) {
 	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny")).CombinedOutput()
 	if err != nil || !bytes.Contains(out, []byte("# pass 4\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("session_test: %v\n%s", err, out)
+	}
+}
+
+// logits.fern compares the scores of a model with a reference file.
+// testdata/logits.tsv has the scores of the transformers library for the
+// small checkpoint.
+func TestAILogits(t *testing.T) {
+	host := e2eharness.HostSelfHostTarget()
+	if host == "" {
+		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "logits")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(aiExamples, "logits.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern: %v\n%s", err, o)
+	}
+	tiny := e2eharness.RepoPath(aiExamples, "testdata", "tiny")
+	reference, err := os.ReadFile(e2eharness.RepoPath(aiExamples, "testdata", "logits.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first score of the first line, moved by 0.4, and the first two
+	// tokens of the first line in the other order.
+	line, _, _ := strings.Cut(string(reference), "\n")
+	prompt, scores, _ := strings.Cut(line, "\t")
+	parts := strings.Fields(scores)
+	token, score, _ := strings.Cut(parts[0], ":")
+	value, err := strconv.ParseFloat(score, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest := strings.Join(parts[2:], " ")
+	moved := fmt.Sprintf("%s\t%s:%f %s %s", prompt, token, value+0.4, parts[1], rest)
+	swapped := fmt.Sprintf("%s\t%s %s %s", prompt, parts[1], parts[0], rest)
+	for _, tc := range []struct {
+		label     string
+		args      []string
+		reference string
+		exit      int
+		want      string
+	}{
+		{"within", nil, string(reference), 0, "the largest difference from the reference is "},
+		{"a score is far", nil, moved, 1, "logits: the largest difference from the reference is 0.39999"},
+		{"a wide bound", []string{"--within", "0.5"}, moved, 0, "the largest difference from the reference is 0.39999"},
+		{"a different best token", nil, swapped, 1, "logits: after \"What is a fern?\" the best token is 344, and the reference has 360"},
+		{"no lines", nil, "\n", 1, "logits: the reference has no lines"},
+		{"a bad part", nil, "A fern is\t12\n", 1, "logits: the part \"12\" is not TOKEN:SCORE"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "reference.tsv")
+			if err := os.WriteFile(path, []byte(tc.reference), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, err := exec.Command(bin, append(tc.args, tiny, path)...).CombinedOutput()
+			code := 0
+			if exit, ok := err.(*exec.ExitError); ok {
+				code = exit.ExitCode()
+			}
+			if code != tc.exit || !bytes.Contains(out, []byte(tc.want)) {
+				t.Errorf("exit %d, want %d with %q:\n%s", code, tc.exit, tc.want, out)
+			}
+		})
+	}
+	if out, err := exec.Command(bin).CombinedOutput(); err == nil || !bytes.Contains(out, []byte("usage: logits ")) {
+		t.Errorf("logits with no arguments: %v\n%s", err, out)
 	}
 }

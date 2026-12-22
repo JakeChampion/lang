@@ -1,11 +1,15 @@
-// Runs the Moonshine model on a file of audio: 16000 samples for each
-// second, each one a 32-bit float in little-endian order.
+// Runs the Moonshine model on a file of audio with one channel and 16000
+// samples for each second. A file whose name ends with .flac is FLAC with
+// 16 bits for each sample. Each other file has 32-bit floats in
+// little-endian order.
 //
-//   moonshine_tool WEIGHTS TOKENIZER AUDIO
+//   moonshine_tool [--tokens] WEIGHTS TOKENIZER AUDIO
 //
 // It prints the text, then one line of measurements.
 // docs/AI-BENCHMARKS.md has the meaning of each key.
 
+import "std/audio/flac";
+import "std/audio/pcm";
 import "std/clock";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
@@ -42,34 +46,59 @@ function ratio(part: i64, whole: i64): string {
   return (thousandths / 1000i64).to_string() + "." + (thousandths % 1000i64).to_string().pad_start(3, '0');
 }
 
-function run(paths: string[]): Result[string, string] {
+// The samples of the FLAC file `bytes`, each one from -1 to 1.
+function flac_samples(bytes: [u8]): Result[f32[], string] {
+  let Ok(block) = flac.decode(bytes, pcm.default_limits()) else {
+    return Err("the audio is not a FLAC file that the tool supports");
+  };
+  if (block.format.channels != 1 || block.format.sample_rate != 16000 || block.format.bits_per_sample != 16) {
+    return Err("the FLAC file must have one channel, 16000 samples for each second, and 16 bits for each sample");
+  }
+  let out = __alloc_f32(block.samples.len());
+  for i in 0..block.samples.len() {
+    out = out.with(i, block.samples[i] as f32 / 32768.0f32);
+  }
+  return Ok(out);
+}
+
+function run(paths: string[], numbers: boolean): Result[string, string] {
+  let Ok(sound) = read_file_bytes(paths[2]) else {
+    return Err("cannot read " + paths[2]);
+  };
+  let audio = if (paths[2].ends_with(".flac")) { flac_samples(sound)? } else { samples(sound) };
   let Ok(tokenizer) = read_file(paths[1]) else {
     return Err("cannot read " + paths[1]);
   };
   let words = vocabulary.parse(tokenizer)?;
-  let Ok(sound) = read_file_bytes(paths[2]) else {
-    return Err("cannot read " + paths[2]);
-  };
   let t0 = clock.monotonic_nanos() / 1000000i64;
   let m = model.load(model.tiny(), paths[0])?;
   let t1 = clock.monotonic_nanos() / 1000000i64;
-  let audio = samples(sound);
   let audio_ms = audio.len() as i64 / 16i64;
   let (heard, frames) = m.encode(audio)?;
   let t2 = clock.monotonic_nanos() / 1000000i64;
   let ids = m.tokens(heard, frames, 200)?;
   let t3 = clock.monotonic_nanos() / 1000000i64;
   let stats = "stats: load_ms=" + (t1 - t0).to_string() + " audio_ms=" + audio_ms.to_string() + " encode_ms=" + (t2 - t1).to_string() + " decode_ms=" + (t3 - t2).to_string() + " tokens=" + ids.len().to_string();
-  return Ok(words.text(ids) + "\n" + stats + " real_time_factor=" + ratio(t3 - t1, audio_ms) + peak_memory());
+  let text = words.text(ids);
+  if (numbers) {
+    let shown: string[] = [];
+    for id in ids {
+      shown = shown.append(id.to_string());
+    }
+    text += "\ntokens: " + shown.join(" ");
+  }
+  return Ok(text + "\n" + stats + " real_time_factor=" + ratio(t3 - t1, audio_ms) + peak_memory());
 }
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() != 4) {
-    print("usage: moonshine_tool WEIGHTS TOKENIZER AUDIO");
+  let numbers = paths.len() == 5 && paths[1] == "--tokens";
+  let first = if (numbers) { 2 } else { 1 };
+  if (paths.len() != first + 3) {
+    print("usage: moonshine_tool [--tokens] WEIGHTS TOKENIZER AUDIO");
     return 2;
   }
-  match (run([paths[1], paths[2], paths[3]])) {
+  match (run([paths[first], paths[first + 1], paths[first + 2]], numbers)) {
     Ok(text) => {
       print(text);
       return 0;

@@ -197,6 +197,36 @@ Two limits stay. Each answer has a new cache, so a conversation gives its
 full text again for each answer. A session has one answer at work at a
 time.
 
+## The check of the real checkpoints
+
+The pull request lanes use small checkpoints with random weights. They
+prove the arithmetic. They do not prove that the names, the shapes and the
+tokenizer of a real checkpoint load, or that real weights stay in the
+tolerance. `scripts/ai-checkpoints` proves that (#21037).
+
+```
+scripts/ai-checkpoints check
+```
+
+The script downloads the files of `examples/ai/checkpoints/manifest.tsv`
+from Hugging Face, with no login, into `~/.cache/fern-ai`. The manifest has
+the repository, the revision, the licence and the SHA-256 of each file. A
+file with a different sum stops the script. The repository does not have
+the files: they are 900 MB, and the project does not distribute them.
+
+The script then builds the tools and makes four comparisons:
+
+| Comparison | Reference |
+| --- | --- |
+| The tokens of the answer of SmolLM2-360M to a chat question | Greedy generation of `transformers` 4.46.3 |
+| The tokens after a text, with no chat template | The same |
+| The eight largest scores after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/smollm2.logits.tsv` |
+| The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
+
+The largest difference of a score was 1.6e-5 on 2026-12-22. The workflow
+`ai-checkpoints.yml` runs the script one time each week and on demand. It
+keeps the files in a cache whose key is the manifest.
+
 ## The first language model
 
 The owner selected the checkpoint on 2026-12-22.

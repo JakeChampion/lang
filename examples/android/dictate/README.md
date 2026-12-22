@@ -105,9 +105,11 @@ compares the Fern model with it. `moonshine/testdata/make.py` made the
 two files of that test with the reference: a small model with random
 weights, and the values that the reference gives for it.
 
-`moonshine_tool.fern` runs the model on a file of audio. The file has
-16000 samples for each second, each one a 32-bit float in little-endian
-order.
+`moonshine_tool.fern` runs the model on a file of audio with one channel
+and 16000 samples for each second. A file whose name ends with `.flac` is
+FLAC with 16 bits for each sample. Each other file has 32-bit floats in
+little-endian order. With `--tokens`, the tool also prints the token
+numbers.
 
 ```
 fern -o moonshine_tool moonshine_tool.fern
@@ -142,6 +144,7 @@ to a file.
 No test runs this path on a phone or on the emulator.
 
 On one x86-64 computer, 10.4 seconds of speech took 2.3 seconds in the
-encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`). In an
-earlier check, the tokens were the same as the tokens of the reference. The model reads the full audio at one time. It
+encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
+`scripts/ai-checkpoints check` compares the tokens of a recording with the
+tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.
