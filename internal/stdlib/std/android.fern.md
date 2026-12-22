@@ -214,6 +214,9 @@ function c_activity_window_format(activity: usize, format: i32): void;
 @import("libandroid.so", "AAssetManager_open")
 function c_asset_open(manager: usize, name: usize, mode: i32): usize;
 
+@import("libandroid.so", "AAssetManager_fromJava")
+function c_asset_manager_of(env: usize, assets: usize): usize;
+
 @import("libandroid.so", "AAsset_getLength64")
 function c_asset_length(asset: usize): i64;
 
@@ -2756,14 +2759,36 @@ pub function utc_offset_ms(ctx: usize, unix_ms: i64): i32 {
   };
 }
 
-// The file `name` under assets/ in the APK, or None when the APK has no
-// such file.
-pub function asset(ctx: usize, name: string): Option[u8[]] {
-  if (detached(ctx)) {
-    return None;
-  }
+// The asset manager of the app, or 0. With no activity, it is the manager
+// of the Application Context, which lives as long as the process.
+function asset_manager(ctx: usize): usize {
   unsafe {
-    let manager: usize = NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx));
+    if (!detached(ctx)) {
+      return NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx));
+    }
+    let app = activity_object(ctx);
+    let e = env(ctx);
+    if (app == 0 as usize || !jni.push_local_frame(e, 4)) {
+      return 0 as usize;
+    }
+    defer end_frame(e);
+    let assets: usize = jni.call_object(e, app, "getAssets", "()Landroid/content/res/AssetManager;", []);
+    if (assets == 0 as usize) {
+      return 0 as usize;
+    }
+    return c_asset_manager_of(e, assets);
+  }
+}
+
+// The file `name` under assets/ in the APK, or None when the APK has no
+// such file. It reads the file with or without an activity. Call it on
+// the loop thread.
+pub function asset(ctx: usize, name: string): Option[u8[]] {
+  unsafe {
+    let manager: usize = asset_manager(ctx);
+    if (manager == 0 as usize) {
+      return None;
+    }
     let path: usize = jni.cstr(name);
     // AASSET_MODE_BUFFER
     let a: usize = c_asset_open(manager, path, 3);

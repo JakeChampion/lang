@@ -1,0 +1,15 @@
+w	cat	7
+w	dog	3
+w	good	5
+w	here	5
+w	i	7
+w	is	11
+w	the	10
+w	think	7
+p	^	i the
+p	cat	is
+p	dog	is
+p	i	think
+p	is	good here
+p	the	cat dog
+p	think	the

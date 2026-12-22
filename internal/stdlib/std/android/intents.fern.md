@@ -27,6 +27,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `action`, `data`, `mime`, `extra`, `extra_int` and `extra_uri` read an intent. The extras of an intent are not a list that the app can trust: the app asks for each extra by its name.
 
+`open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `reader_from_fd` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
+
 Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
 
 ## Contracts
@@ -38,6 +40,8 @@ Each `Intent` holds a global reference until `release`. Call `release` one time 
 `take` puts the boolean extra `dev.fern.intents.taken` into the intent that it gives. A sender that puts this extra into its intent hides that intent from `take`.
 
 The sender of an intent can be any app. Treat each value of an intent as input that is not trusted.
+
+Close the file descriptor of `open` one time. Android does not close it.
 
 Kind 60 of `Posted` events belongs to this module.
 
@@ -286,5 +290,37 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
 // Deletes the reference of the intent `i`. Do not use `i` after this call.
 pub function release(ctx: usize, i: Intent): void {
   let dropped: usize = jni.delete_global_ref(android.env(ctx), i.held);
+}
+
+// A file descriptor that reads the content of the URI `uri`, such as
+// "content://downloads/1", or None when the app cannot read it. The app
+// owns the descriptor and closes it.
+pub function open(ctx: usize, uri: string): Option[i32] {
+  let e = android.env(ctx);
+  if (uri == "" || android.detached(ctx) || !begin(e)) {
+    return None;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return None;
+  };
+  defer c.release(e);
+  return match (descriptor(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri)) {
+    Ok(fd) => if (fd < 0) { None } else { Some(fd) },
+    Err(_) => None,
+  };
+}
+
+function descriptor(e: usize, c: bindings.Classes, app: bindings.Context, uri: string): Result[i32, jni.JavaError] {
+  let resolver = c.context.get_content_resolver(e, app)?;
+  let parsed = c.uri.parse(e, uri)?;
+  if (resolver.is_null() || parsed.is_null()) {
+    return Ok(-1);
+  }
+  let file = c.content_resolver.open_file_descriptor(e, resolver, parsed, "r")?;
+  if (file.is_null()) {
+    return Ok(-1);
+  }
+  return c.parcel_file_descriptor.detach_fd(e, file);
 }
 ```

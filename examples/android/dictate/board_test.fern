@@ -9,6 +9,8 @@ function name_of(e: board.Effect): string {
   return match (e) {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
+    board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
+    board.Act(action) => "act(" + action.to_string() + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
     board.Edit(transcript.Clear) => "clear",
@@ -40,7 +42,7 @@ function listening(before: string): board.Model {
 }
 
 function test_typing(): test.TestOutcome {
-  let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("h")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
+  let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("H")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
   return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) type( ) erase type(\n) false");
 }
 
@@ -80,14 +82,81 @@ function test_failure(): test.TestOutcome {
 
 function test_hidden(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("for the old field")), board.Hidden, board.Heard(recognizer.Final("for the old field"))]);
-  let (_, typing) = run(board.start(), [board.Hidden, board.Shown]);
+  let (_, typing) = run(board.start(), [board.Hidden, board.Shown(false, true, 0)]);
   return test.assert_eq(out + "|" + typing + "|" + m.dictating().to_string(), "compose(For the old field) cancel||false");
+}
+
+// No dictation starts in an editor for a password, and a new editor ends
+// a dictation.
+function test_editor(): test.TestOutcome {
+  let (m, none) = run(board.start(), [board.Shown(true, true, 0), board.Pressed(keys.Mic)]);
+  let (_, again) = run(m, [board.Shown(false, true, 0), board.Pressed(keys.Mic)]);
+  let (same, kept) = run(listening(""), [board.Shown(false, false, 0)]);
+  let (other, ended) = run(listening(""), [board.Shown(true, true, 0)]);
+  let kinds = [board.secret(129), board.secret(145), board.secret(225), board.secret(18), board.secret(1), board.secret(33), board.secret(2)];
+  let got = [none, m.status(), again, kept, same.dictating().to_string(), ended, other.dictating().to_string(), other.secret.to_string()];
+  if (kinds != [true, true, true, true, false, false, false]) {
+    return test.fail("the input types of a password");
+  }
+  return test.assert_eq(got.join("|"), "|NO DICTATION IN A PASSWORD|ask||true|cancel|false|true");
+}
+
+function label_at(m: board.Model, at: i32): string {
+  return m.buttons(1080, 660)[at].label;
+}
+
+// Shift shows capital letters for one letter. The key for marks shows the
+// digits and the marks, until the key for letters. The Enter key does the
+// action of the editor when the editor has one.
+function test_layers(): test.TestOutcome {
+  let m = board.start();
+  let (shifted, _) = run(m, [board.Pressed(keys.Shift)]);
+  let (after, _) = run(shifted, [board.Pressed(keys.Letter("Q"))]);
+  let (signs, _) = run(m, [board.Pressed(keys.Marks)]);
+  let (still, typed) = run(signs, [board.Pressed(keys.Mark("7"))]);
+  let (back, _) = run(still, [board.Pressed(keys.Letters)]);
+  let (search, acted) = run(m, [board.Shown(false, true, 3), board.Pressed(keys.Enter)]);
+  let last = search.buttons(1080, 660).len() - 1;
+  let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, label_at(search, last), label_at(m, last)];
+  return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter");
+}
+
+function letters(word: string): board.Msg[] {
+  let out: board.Msg[] = [];
+  for k in 0..word.len() {
+    out = out.append(board.Pressed(keys.Letter(word.split_at(k).1.split_at(1).0.to_owned())));
+  }
+  return out;
+}
+
+// The keyboard keeps the letters of the word and the word before it. A
+// suggestion takes the place of the letters, and a full stop after it
+// takes the place of its space.
+function test_words(): test.TestOutcome {
+  let (typing, _) = run(board.start(), letters("Helo"));
+  let (less, _) = run(typing, [board.Pressed(keys.Delete)]);
+  let (picked, swap) = run(typing, [board.Picked("Hello")]);
+  let (ended, stop) = run(picked, [board.Pressed(keys.Mark("."))]);
+  let (next, _) = run(picked, letters("yo").concat([board.Pressed(keys.Space)]));
+  let (quote, _) = run(board.start(), letters("don").concat([board.Pressed(keys.Mark("'")), board.Pressed(keys.Letter("t"))]));
+  let (gone, _) = run(next, [board.Pressed(keys.Delete)]);
+  let (fresh, _) = run(typing, [board.Shown(false, true, 0)]);
+  let (same, _) = run(typing, [board.Shown(false, false, 0)]);
+  let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
+  let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
+  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello )|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,)");
+}
+
+// A dictation takes no suggestion.
+function test_no_pick_in_dictation(): test.TestOutcome {
+  let (m, out) = run(listening(""), [board.Picked("word")]);
+  return test.assert_eq(out, "");
 }
 
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
-  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "33 2");
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "34 2");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No
@@ -127,6 +196,10 @@ function main(): i32 {
   r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);
   r = r.it("a failure keeps the text and shows its reason", test_failure);
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
+  r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
+  r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
+  r = r.it("the word that the person types, and a suggestion", test_words);
+  r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);

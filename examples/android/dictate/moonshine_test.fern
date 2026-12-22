@@ -191,14 +191,55 @@ function test_sound(): test.TestOutcome {
   let slow = engine.sound(half, 32000);
   let fast = engine.sound([0, 16384], 8000);
   let none = engine.sound([], 16000).len() + engine.sound([1], 0).len();
+  let due = [engine.due(15999, 0, 16000), engine.due(16000, 0, 16000), engine.due(40000, 30000, 16000), engine.due(48000, 30000, 16000), engine.due(5, 0, 0)];
+  if (due != [false, true, false, true, false]) {
+    return test.fail("a new text is due after one second of new speech");
+  }
   let got = [same.len().to_string(), same[1].to_string(), same[2].to_string(), slow.len().to_string(), (slow[3] * 32768.0f32).to_string(), fast.len().to_string(), fast[1].to_string(), none.to_string()];
   return test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0");
+}
+
+function cut_name(c: engine.Cut): string {
+  return match (c) {
+    engine.Go => "go",
+    engine.Drop => "drop",
+    engine.Part(keep) => "part " + keep.to_string(),
+  };
+}
+
+// A part ends at a pause when it is long, and always at its limit. The
+// quiet time at its end does not stay, and a part with no speech has no
+// text.
+function test_parts(): test.TestOutcome {
+  let got = [
+    cut_name(engine.cut(48000, 16000, true, 700, 2000)),
+    cut_name(engine.cut(80000, 16000, true, 600, 2000)),
+    cut_name(engine.cut(80000, 16000, true, 700, 2000)),
+    cut_name(engine.cut(80000, 16000, true, 400, 200)),
+    cut_name(engine.cut(80000, 16000, true, 1500, 200)),
+    cut_name(engine.cut(400000, 16000, true, 0, 9000)),
+    cut_name(engine.cut(400000, 16000, false, 25000, 0)),
+    cut_name(engine.cut(80000, 0, true, 700, 2000)),
+    engine.last(32000, 16000, 1800, 900).to_string(),
+    engine.last(32000, 16000, 100, 900).to_string(),
+    engine.last(32000, 16000, 1800, 200).to_string(),
+    engine.last(8000, 16000, 5000, 900).to_string(),
+  ];
+  return test.assert_eq(got.join("|"), "go|go|part 76800|go|drop|part 400000|drop|go|11200|32000|0|0");
 }
 
 function temp(name: string): string {
   let dir = "/tmp/fern-dictate-" + name + "-" + clock.unix_nanos().to_string();
   let made = create_dir_all(dir);
   return dir;
+}
+
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for b in text.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
 }
 
 function outcome(r: Result[void, string]): string {
@@ -220,8 +261,39 @@ function test_install(): test.TestOutcome {
   let before = engine.installed(to);
   let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
   let done = outcome(engine.install(from, to, good));
-  let got = [none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
-  return test.assert_eq(got.join("|"), "NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
+  let other = temp("bytes") + "/model";
+  let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
+  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other).to_string();
+  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
+  return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
+}
+
+function taken(from: string, to: string, want: engine.Sums): string {
+  let Ok(r) = open_reader(from) else {
+    return "no reader";
+  };
+  let out = match (engine.take_file(r, to, want)) {
+    Ok(name) => name,
+    Err(why) => why,
+  };
+  let closed = r.close();
+  return out;
+}
+
+// A file that another app gives is kept only when its checksum is the
+// checksum of a file of the model, under the name of that file.
+function test_take_file(): test.TestOutcome {
+  let from = temp("given");
+  let to = temp("taken") + "/model";
+  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
+  let other = taken(from + "/c", to, good);
+  let left = stat(to + "/import.part").is_ok();
+  let first = taken(from + "/a", to, good);
+  let half = engine.installed(to);
+  let second = taken(from + "/b", to, good);
+  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to).to_string()];
+  return test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true");
 }
 
 // The text of a recording, from the files of a directory. The small
@@ -258,7 +330,9 @@ function main(): i32 {
   r = r.it("a bad file of weights gives an error", test_bad_files);
   r = r.it("the text of the tokens", test_vocabulary);
   r = r.it("the samples of the microphone at the rate of the model", test_sound);
+  r = r.it("a part of the speech ends at a pause, with no quiet time at its end", test_parts);
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
+  r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
   return r.finish();
 }

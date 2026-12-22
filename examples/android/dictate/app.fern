@@ -4,9 +4,12 @@
 import "std/android";
 import "std/android/audio";
 import "std/android/download";
+import "std/android/intents";
 import "std/android/ime";
 import "std/android/launch";
 import "std/android/speech";
+import "std/android/text";
+import "std/utf8";
 import "std/clock";
 import "std/worker";
 import "./board";
@@ -14,6 +17,7 @@ import "./endpoint";
 import "./keys";
 import "./moonshine/engine";
 import "./moonshine/model";
+import "./predict/lexicon";
 import "./recognizer";
 import "./screen";
 import "./transcript";
@@ -35,6 +39,12 @@ const READ_MS: i32 = 40;
 
 // The time between two looks at a worker.
 const POLL_MS: i32 = 50;
+
+// The time before a key that repeats types again, and the time between
+// two repeats.
+const REPEAT_FIRST_MS: i64 = 400i64;
+
+const REPEAT_MS: i64 = 60i64;
 
 // The most characters before the cursor that a dictation reads.
 const BEFORE: i32 = 64;
@@ -100,6 +110,13 @@ pub function on_touch_event(env: usize, thiz: usize, motion: usize): u8 {
   return ime.touched(env, thiz, motion);
 }
 
+// The activity of the app. Another app gives it a file of the model with
+// an intent, and the page takes the file at the next step of the loop.
+@jni("dev.fern.dictate.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+  intents.arrived(env, thiz, intent);
+}
+
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
 }
@@ -114,15 +131,49 @@ function app_main_entry(): usize;
 // `system` is the recognizer of the device, after the first dictation on
 // a device that has one. `by_system` tells that it does the dictation.
 // `by_model` tells that the model in Fern does the dictation: `heard` has
-// the samples of the microphone, and `job` makes their text. `wanted` is
-// false when the person does not want that text. `setup` copies the files
+// the samples of the microphone, and `job` makes their text. `turn` counts the
+// dictations and the cancels, and the app discards the text of a job whose
+// `job_turn` is an older one. `heard` is the current part of the
+// speech. At a pause the part becomes a piece of `todo`, and the jobs make
+// the text of each piece in order. `kind` is the kind of the job: an EARLY
+// job reads the current part while the person speaks, a PART job reads a
+// piece, and the LAST job reads the piece that the stop made. `kept` has
+// the text of the pieces that ended after the stop. `passed` is the number
+// of samples that the last early job read, at `heard_rate` samples for
+// each second. `spoken` is the speech time of the detector at the start
+// of the current part. `setup` copies the files
 // of the model, and `model_note` is the line of the page about the model.
 struct Done { ok: boolean, text: string }
 
-struct App { by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], wanted: boolean, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct Piece { samples: i32[], last: boolean }
+
+const EARLY: i32 = 0;
+
+const PART: i32 = 1;
+
+const LAST: i32 = 2;
+
+// The most pieces that can wait for their text.
+const MOST_WAITING: i32 = 8;
+
+struct App { words: lexicon.Lexicon, hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+
+const WORDS: string = "lexicon.txt";
+
+// The most suggestions that the strip shows.
+const HINTS: i32 = 3;
+
+// The words of the lexicon in the assets of the APK, or no words when the
+// APK has no such file.
+function read_words(ctx: usize): lexicon.Lexicon {
+  return match (android.asset(ctx, WORDS)) {
+    Some(bytes) => lexicon.parse(utf8.from_bytes_lossy(bytes)),
+    None => lexicon.empty(),
+  };
+}
 
 function app_main(ctx: usize): usize {
-  let first = App { by_model: false, heard: [], job: None, wanted: false, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { words: read_words(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.start(), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -130,6 +181,9 @@ function app_main(ctx: usize): usize {
 // The time to the next step: a read of the microphone, or a step of the
 // stub, or -1 for none.
 function wait_ms(s: App): i32 {
+  if (s.repeat_at > 0i64) {
+    return ((s.repeat_at - now_ms()).max(1i64) as i32).min(POLL_MS);
+  }
   if (s.job.is_some() || s.setup.is_some()) {
     return POLL_MS;
   }
@@ -152,9 +206,9 @@ function draw_keys(own s: App): App {
   if (f.width == 0) {
     return s;
   }
-  screen.paint(f, s.model, s.below);
+  let glyphs = screen.paint(s.glyphs, f, s.fonts, s.model, s.hints, s.below);
   android.post(f);
-  return s;
+  return App { ...s, glyphs: glyphs };
 }
 
 function draw_page(own s: App): App {
@@ -195,6 +249,17 @@ function apply(own s: App, e: board.Effect): App {
       let sent = ime.commit(s.ctx, KEYS, text);
       return s;
     },
+    board.Swap(count, words) => {
+      if (count > 0) {
+        let gone = ime.delete(s.ctx, KEYS, count, 0);
+      }
+      let sent = ime.commit(s.ctx, KEYS, words);
+      return s;
+    },
+    board.Act(action) => {
+      let sent = ime.act(s.ctx, KEYS, action);
+      return s;
+    },
     board.Erase => {
       let sent = ime.delete(s.ctx, KEYS, 1, 0);
       return s;
@@ -227,7 +292,7 @@ function apply(own s: App, e: board.Effect): App {
       if let Some(r) = system_now(s) {
         let sent = speech.cancel(s.ctx, r);
       }
-      return App { ...s, by_system: false, heard: [], wanted: false, stub: s.stub.cancel() };
+      return App { ...s, by_system: false, heard: [], todo: [], kept: "", turn: s.turn + 1, stub: s.stub.cancel() };
     }
   }
 }
@@ -256,13 +321,71 @@ function text_of(dir: string, samples: i32[], rate: i32): Done {
   };
 }
 
-// Starts a worker that makes the text of the samples of the dictation.
-// The samples do not stay in the app after that.
+// The first `count` samples of `all`.
+function first(all: i32[], count: i32): i32[] {
+  return all.slice(0, count.min(all.len()));
+}
+
+// The speech of the current part, in milliseconds.
+function spoken_ms(s: App): i32 {
+  return s.ear.loud_ms - s.spoken;
+}
+
+// The person stopped: the current part is the last piece. The samples do
+// not stay in the app after their worker starts.
 function transcribe(own s: App): App {
+  let keep = engine.last(s.heard.len(), s.heard_rate, s.ear.quiet_ms, spoken_ms(s));
+  let piece = Piece { samples: first(s.heard, keep), last: true };
+  return pump(App { ...s, heard: [], todo: s.todo.append(piece) });
+}
+
+// At a pause, the current part becomes a piece, and its text does not
+// change after that. A new part starts.
+function cut_part(own s: App): App {
+  if (!s.by_model || !s.model.listening()) {
+    return s;
+  }
+  match (engine.cut(s.heard.len(), s.heard_rate, s.ear.spoke, s.ear.quiet_ms, spoken_ms(s))) {
+    engine.Go => {
+      return s;
+    },
+    engine.Drop => {
+      return App { ...s, heard: [], passed: 0, spoken: s.ear.loud_ms };
+    },
+    engine.Part(keep) => {
+      let piece = Piece { samples: first(s.heard, keep), last: false };
+      return App { ...s, heard: [], passed: 0, spoken: s.ear.loud_ms, todo: s.todo.append(piece) };
+    }
+  }
+}
+
+// Starts a worker for the first piece, when no worker runs.
+function pump(own s: App): App {
+  if (s.job.is_some() || s.todo.len() == 0) {
+    return s;
+  }
+  let piece = s.todo[0];
+  let at = App { ...s, todo: s.todo.slice(1, s.todo.len()) };
+  if (piece.samples.len() == 0) {
+    return finish(at, Done { ok: true, text: "" });
+  }
+  let dir = model_dir(at);
+  let samples = piece.samples;
+  let rate = at.heard_rate;
+  return App { ...at, kind: if (piece.last) { LAST } else { PART }, job_turn: at.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+}
+
+// While the person speaks, starts a worker that makes the text of the
+// current part so far, when no worker runs, no piece waits, and there is
+// enough new speech.
+function transcribe_early(own s: App): App {
+  if (!s.by_model || s.job.is_some() || s.todo.len() > 0 || !s.model.listening() || !engine.due(s.heard.len(), s.passed, s.heard_rate)) {
+    return s;
+  }
   let dir = model_dir(s);
   let samples = s.heard;
-  let rate = s.mic.rate;
-  return App { ...s, heard: [], wanted: true, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
+  let rate = s.heard_rate;
+  return App { ...s, kind: EARLY, passed: samples.len(), job_turn: s.turn, job: Some(worker.spawn((): Done => text_of(dir, samples, rate))) };
 }
 
 // The worker `j` if it runs, or its result if it ended.
@@ -284,27 +407,55 @@ function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[work
   }
 }
 
-// Takes the text of the worker when it ends.
+// The text of the last piece ends the dictation, with the text of the
+// pieces that ended after the stop.
+function finish(own s: App, done: Done): App {
+  let text = (s.kept + " " + done.text).trim().to_owned();
+  let at = App { ...s, kept: "", todo: [] };
+  if (!done.ok) {
+    return send(at, board.Heard(recognizer.Failed(done.text)));
+  }
+  if (text == "") {
+    return send(at, board.Quiet);
+  }
+  return send(at, board.Heard(recognizer.Final(text)));
+}
+
+// The text of a piece that is not the last one stays in the editor.
+// After a stop, it waits for the text of the last piece.
+function keep_part(own s: App, done: Done): App {
+  if (!done.ok) {
+    return send(App { ...s, kept: "", todo: [] }, board.Heard(recognizer.Failed(done.text)));
+  }
+  if (done.text == "") {
+    return s;
+  }
+  if (s.model.listening()) {
+    return send(s, board.Heard(recognizer.Final(done.text)));
+  }
+  return App { ...s, kept: s.kept + " " + done.text };
+}
+
+// Takes the text of the worker when it ends, and starts the next worker.
 function take_text(own s: App): App {
   let (job, ended) = poll_job(s.job);
   let at = App { ...s, job: job };
-  match (ended) {
-    None => {
-      return at;
-    },
-    Some(done) => {
-      if (!at.wanted) {
-        return at;
-      }
-      if (!done.ok) {
-        return send(at, board.Heard(recognizer.Failed(done.text)));
-      }
-      if (done.text == "") {
-        return send(at, board.Quiet);
-      }
-      return send(at, board.Heard(recognizer.Final(done.text)));
-    }
+  let Some(done) = ended else {
+    return at;
+  };
+  if (at.job_turn != at.turn) {
+    return pump(at);
   }
+  if (at.kind == LAST) {
+    return finish(at, done);
+  }
+  if (at.kind == PART) {
+    return pump(keep_part(at, done));
+  }
+  if (done.ok && done.text != "" && at.todo.len() == 0 && at.model.listening()) {
+    return pump(send(at, board.Heard(recognizer.Partial(done.text))));
+  }
+  return pump(at);
 }
 
 function copy_model(from: string, to: string): string {
@@ -314,10 +465,84 @@ function copy_model(from: string, to: string): string {
   };
 }
 
-// The line of the page about the model. When the model is not there, and
-// the directory of the app on shared storage has its files, a worker
-// starts to copy them.
-function find_model(own s: App): App {
+function unpack_model(weights: u8[], tokenizer: u8[], to: string): string {
+  return match (engine.install_bytes(weights, tokenizer, to, engine.tiny_sums())) {
+    Ok(_) => board.MODEL_READY,
+    Err(why) => why,
+  };
+}
+
+// A worker that writes the files of the model from the assets of the APK,
+// or None when the APK does not have them.
+function from_assets(ctx: usize, to: string): Option[worker.Worker[string]] {
+  let Some(tokenizer) = android.asset(ctx, engine.TOKENIZER) else {
+    return None;
+  };
+  let Some(weights) = android.asset(ctx, engine.WEIGHTS) else {
+    return None;
+  };
+  return Some(worker.spawn((): string => unpack_model(weights, tokenizer, to)));
+}
+
+const STREAM: string = "android.intent.extra.STREAM";
+
+// The line of the page after the file of the descriptor `fd` went to the
+// directory `to`, or did not.
+function take_given(fd: i32, to: string): string {
+  let Ok(r) = reader_from_fd(fd) else {
+    return board.NOT_READ;
+  };
+  let got = engine.take_file(r, to, engine.tiny_sums());
+  let closed = r.close();
+  return match (got) {
+    Ok(_) => if (engine.installed(to)) { board.MODEL_READY } else { board.MODEL_HALF },
+    Err(why) => why,
+  };
+}
+
+// The URI of the file that another app gave with the intent of the
+// activity, or "". The intent gives it one time.
+function given(ctx: usize): string {
+  let Some(i) = intents.take(ctx) else {
+    return "";
+  };
+  let uri = intents.extra_uri(ctx, i, STREAM);
+  if (uri == "") {
+    uri = intents.data(ctx, i);
+  }
+  intents.release(ctx, i);
+  return uri;
+}
+
+// Starts a worker that copies a file that another app gave, when it is a
+// file of the model.
+function take_shared(own s: App): App {
+  if (s.setup.is_some() || s.page == 0 as usize) {
+    return s;
+  }
+  let uri = given(s.ctx);
+  let to = model_dir(s);
+  if (uri == "" || to == "") {
+    return s;
+  }
+  let Some(fd) = intents.open(s.ctx, uri) else {
+    return App { ...s, model_note: board.NOT_READ };
+  };
+  let job = worker.spawn((): string => take_given(fd, to));
+  // The worker process has its own copy of the descriptor.
+  if (worker.parallel()) {
+    if let Ok(mine) = reader_from_fd(fd) {
+      let closed = mine.close();
+    }
+  }
+  return App { ...s, model_note: board.MODEL_COPYING, setup: Some(job) };
+}
+
+// The line of the page about the model. When the model is not there, a
+// worker starts to copy its files from the directory of the app on shared
+// storage, or from the assets of the APK.
+function find_model(own t: App): App {
+  let s = take_shared(t);
   if (s.setup.is_some()) {
     return s;
   }
@@ -326,8 +551,14 @@ function find_model(own s: App): App {
     return App { ...s, model_note: board.MODEL_READY };
   }
   let from = download.dir(s.ctx);
-  if (to == "" || from == "" || stat(from + "/" + engine.WEIGHTS).is_err()) {
+  if (to == "") {
     return App { ...s, model_note: board.NO_MODEL };
+  }
+  if (from == "" || stat(from + "/" + engine.WEIGHTS).is_err()) {
+    let Some(job) = from_assets(s.ctx, to) else {
+      return App { ...s, model_note: board.NO_MODEL };
+    };
+    return App { ...s, model_note: board.MODEL_COPYING, setup: Some(job) };
   }
   return App { ...s, model_note: board.MODEL_COPYING, setup: Some(worker.spawn((): string => copy_model(from, to))) };
 }
@@ -350,8 +581,8 @@ function start_recognizer(own s: App): App {
   if (!android.has_permission(s.ctx, MIC)) {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
-  if (s.job.is_none() && engine.installed(model_dir(s))) {
-    return App { ...s, by_model: true, heard: [] };
+  if (engine.installed(model_dir(s))) {
+    return App { ...s, by_model: true, heard: [], todo: [], kept: "", turn: s.turn + 1, passed: 0, spoken: 0 };
   }
   let at = s;
   if (at.system.is_none()) {
@@ -409,7 +640,7 @@ function close_mic(own s: App): App {
 // the microphone itself, so the app does not open it then.
 function sync_mic(own s: App): App {
   if (!s.model.dictating()) {
-    s = App { ...s, by_system: false, by_model: false, heard: [] };
+    s = App { ...s, by_system: false, by_model: false, heard: [], todo: [], kept: "" };
   }
   let wanted = s.model.listening() && !s.by_system;
   if (wanted == s.capturing) {
@@ -428,7 +659,7 @@ function sync_mic(own s: App): App {
 
 // The samples of the microphone since the last step go to the detector of
 // the end of speech. They stay in memory only while the model in Fern
-// does the dictation, until the end of the speech.
+// does the dictation, until the worker of their piece starts.
 function listen(own s: App): App {
   if (!s.capturing) {
     return s;
@@ -439,14 +670,22 @@ function listen(own s: App): App {
   let samples = s.mic.read(s.mic.rate / 5, 0);
   let (ear, events) = s.ear.feed(samples);
   let heard = if (s.by_model) { s.heard.concat(samples) } else { s.heard };
-  let at = send(App { ...s, ear: ear, heard: heard }, board.Level(ear.level));
+  let at = send(App { ...s, ear: ear, heard: heard, heard_rate: s.mic.rate }, board.Level(ear.level));
   for e in events {
     at = send(at, board.Speech(e));
   }
-  if (at.by_model && at.heard.len() >= engine.MOST_SECONDS * at.mic.rate) {
+  if (at.todo.len() >= MOST_WAITING) {
     return send(at, board.Speech(endpoint.Ended));
   }
-  return at;
+  return transcribe_early(pump(cut_part(at)));
+}
+
+// Types the Delete key again while a finger stays on it.
+function repeat_key(own s: App): App {
+  if (s.repeat_at == 0i64 || now_ms() < s.repeat_at) {
+    return s;
+  }
+  return send(App { ...s, repeat_at: now_ms() + REPEAT_MS }, board.Pressed(keys.Delete));
 }
 
 // Gives `msg` to the keyboard, and does its effects.
@@ -456,7 +695,8 @@ function send(own s: App, msg: board.Msg): App {
   for e in effects {
     at = apply(at, e);
   }
-  return sync_mic(at);
+  let hints = if (at.model.dictating()) { [] } else { at.words.suggest(at.model.word, at.model.before, HINTS) };
+  return sync_mic(App { ...at, hints: hints });
 }
 
 function touched(own s: App, pointers: android.TouchPointer[]): App {
@@ -465,16 +705,23 @@ function touched(own s: App, pointers: android.TouchPointer[]): App {
   }
   let w = android.Window { ptr: s.keys };
   let at = pointers[0].samples[0];
+  if let Some(index) = keys.hint_at(w.width(), w.height() - s.below, s.hints.len(), at.x, at.y) {
+    if (!s.model.dictating() && s.model.status() == "") {
+      let hint = s.hints[index].to_owned();
+      return draw_keys(send(s, board.Picked(hint)));
+    }
+  }
   let Some(key) = keys.hit(s.model.buttons(w.width(), w.height() - s.below), at.x, at.y) else {
     return s;
   };
-  return draw_keys(send(s, board.Pressed(key)));
+  let repeat_at = if (keys.repeats(key)) { now_ms() + REPEAT_FIRST_MS } else { 0i64 };
+  return draw_keys(send(App { ...s, repeat_at: repeat_at }, board.Pressed(key)));
 }
 
 function on_ime(own s: App, ev: ime.Event): App {
   match (ev) {
-    ime.Started(_) => {
-      return draw_keys(send(s, board.Shown));
+    ime.Started(ed) => {
+      return draw_keys(send(App { ...s, repeat_at: 0i64 }, board.Shown(board.secret(ed.input_type), !ed.restarting, ed.action())));
     },
     ime.Finished => {
       return draw_keys(send(s, board.Hidden));
@@ -491,6 +738,9 @@ function on_ime(own s: App, ev: ime.Event): App {
     ime.Touched(action, _, pointers) => {
       if (action == 0) {
         return touched(s, pointers);
+      }
+      if (action == 1 || action == 3) {
+        return App { ...s, repeat_at: 0i64 };
       }
       return s;
     },
@@ -514,13 +764,16 @@ function step(own s: App, e: android.Event): App {
   if let Some(ev) = ime.event(e) {
     return on_ime(s, ev);
   }
+  if (intents.event(e)) {
+    return draw_page(find_model(s));
+  }
   if let Some(change) = speech.event(e) {
     return draw_keys(on_speech(s, change));
   }
   match (e) {
     android.Tick => {
       let (stub, hs) = s.stub.step(now_ms());
-      return draw_keys(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs))));
+      return draw_keys(repeat_key(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs)))));
     },
     android.WindowCreated(w) => {
       return draw_page(find_model(App { ...s, page: w.ptr }));

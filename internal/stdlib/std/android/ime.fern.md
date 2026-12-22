@@ -43,6 +43,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `compose` makes text the composing text. That is provisional text, which the next `compose` or `commit` replaces.
 - `finish` makes the composing text stay as it is.
 - `delete` removes characters before and after the cursor.
+- `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -57,7 +58,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -124,6 +125,18 @@ const INSET: i32 = 81;
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the
 // same editor starts its input again.
 pub struct Editor { input_type: i32, options: i32, restarting: boolean }
+
+// The action that the Enter key of the editor does, for `act`: 2 for go,
+// 3 for search, 4 for send, 5 for next, 6 for done and 7 for previous. It
+// is 0 when the Enter key makes a new line.
+pub function (ed: Editor) action(): i32 {
+  let action = ed.options & 255;
+  // IME_FLAG_NO_ENTER_ACTION
+  if ((ed.options & 1073741824) != 0 || action < 2 || action > 7) {
+    return 0;
+  }
+  return action;
+}
 
 // `SurfaceChanged` has the width and the height of the surface in pixels.
 // `Touched` has the action of a touch, the index of the pointer of an
@@ -639,6 +652,8 @@ const ASK_BEFORE: i32 = 5;
 
 const HIDE: i32 = 6;
 
+const ACT: i32 = 7;
+
 const CONNECTION: string = "()Landroid/view/inputmethod/InputConnection;";
 
 const SET_TEXT: string = "(Ljava/lang/CharSequence;I)Z";
@@ -693,6 +708,8 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let done = call_flag(e, ic, "finishComposingText", "()Z", []);
   } else if (m.what == DELETE) {
     let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [(m.arg >> 16) as usize, (m.arg & 0xffff) as usize]);
+  } else if (m.what == ACT) {
+    let done = call_flag(e, ic, "performEditorAction", "(I)Z", [m.arg as usize]);
   }
 }
 
@@ -768,6 +785,11 @@ pub function finish(ctx: usize, class_name: string): boolean {
 // after it.
 pub function delete(ctx: usize, class_name: string, before: i32, after: i32): boolean {
   return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
+}
+
+// Does the action `action` of the editor, as its `action` gives it.
+pub function act(ctx: usize, class_name: string, action: i32): boolean {
+  return command(ctx, class_name, ACT, action, false, "");
 }
 
 // Asks for the text before the cursor, at most `n` characters. The answer

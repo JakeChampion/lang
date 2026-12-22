@@ -15,7 +15,8 @@ import "testing"
 // gives an empty text. onDestroy deletes each reference and lets the loop
 // go.
 func TestAndroidIme(t *testing.T) {
-	const src = `import "std/android/ime";
+	const src = `import "std/android";
+import "std/android/ime";
 const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
   return ime.input_view(e, service, "dev.fern.imetest.Board", 240, 0 as usize);
@@ -68,14 +69,56 @@ pub function do_delete(ctx: usize, before: i32, after: i32): i32 {
 pub function do_ask(ctx: usize, n: i32): i32 {
   return flag(ime.ask_before(ctx, KEYS, n));
 }
+pub function do_act(ctx: usize, action: i32): i32 {
+  return flag(ime.act(ctx, KEYS, action));
+}
+pub function action_of(options: i32): i32 {
+  return ime.Editor { input_type: 1, options: options, restarting: false }.action();
+}
+// The bytes of an asset, read with no activity: the count, and the sum.
+pub function asset_sum(ctx: usize): i32 {
+  let Some(bytes) = android.asset(ctx, "words.txt") else {
+    return -1;
+  };
+  let sum = 0;
+  for b in bytes {
+    sum += b as i32;
+  }
+  return bytes.len() * 1000 + sum;
+}
+pub function no_asset(ctx: usize): i32 {
+  return flag(android.asset(ctx, "none.txt").is_none());
+}
 pub function do_hide(ctx: usize): i32 {
   return flag(ime.hide(ctx, KEYS));
 }
 `
 	const android = `
+#include <string.h>
 int fern_windows_held;
 void *ANativeWindow_fromSurface(void *env, void *surface) { fern_windows_held++; return (void *)((unsigned long)surface + 0x10000); }
 void ANativeWindow_release(void *window) { fern_windows_held--; }
+// The assets of the Application Context: the Java object 0x580 gives the
+// manager 0x5800, which has the one file words.txt.
+int fern_assets_open;
+static int asset_at;
+void *AAssetManager_fromJava(void *env, void *assets) { return assets == (void *)0x580 ? (void *)0x5800 : 0; }
+void *AAssetManager_open(void *manager, const char *name, int mode) {
+  if (manager != (void *)0x5800 || mode != 3 || strcmp(name, "words.txt")) return 0;
+  fern_assets_open++;
+  asset_at = 0;
+  return (void *)0x5900;
+}
+long long AAsset_getLength64(void *asset) { return 5; }
+// Gives at most 2 bytes at a time, as a short read does.
+int AAsset_read(void *asset, void *buf, unsigned long n) {
+  int k = 5 - asset_at < 2 ? 5 - asset_at : 2;
+  if ((unsigned long)k > n) k = (int)n;
+  memcpy(buf, "abcde" + asset_at, k);
+  asset_at += k;
+  return k;
+}
+void AAsset_close(void *asset) { fern_assets_open--; }
 `
 	const check = `#include <pthread.h>
 #include <stdint.h>
@@ -87,7 +130,7 @@ void ANativeWindow_release(void *window) { fern_windows_held--; }
 
 enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400,
        RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
-       VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
+       APP = 0x570, ASSETS = 0x580, VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
@@ -141,6 +184,7 @@ static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const ui
 }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (is(id, "getClassLoader")) return LOADER;
+  if (is(id, "getAssets")) { require(obj == APP, "the assets of the Application Context"); return ASSETS; }
   if (is(id, "loadClass")) {
     require(obj == LOADER, "a class of the app by its name");
     if (!strcmp(string_of(args[0]), "dev.fern.imetest.Board")) return BOARD_CLASS;
@@ -201,6 +245,7 @@ static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
   char line[160];
   require(obj == CONNECTION, "a call of the InputConnection");
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
+  else if (is(id, "performEditorAction")) snprintf(line, sizeof line, "performEditorAction(%d);", (int)(int32_t)args[0]);
   else if (is(id, "deleteSurroundingText")) snprintf(line, sizeof line, "deleteSurroundingText(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
   else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s',%d);", names[id - 1], string_of(args[0]), (int)(int32_t)args[1]); }
   strcat(calls, line);
@@ -294,8 +339,13 @@ int main(int argc, char **argv) {
   int32_t (*do_delete)(uintptr_t, int32_t, int32_t) = dlsym(lib, "do_delete");
   int32_t (*do_ask)(uintptr_t, int32_t) = dlsym(lib, "do_ask");
   int32_t (*do_hide)(uintptr_t) = dlsym(lib, "do_hide");
+  int32_t (*asset_sum)(uintptr_t) = dlsym(lib, "asset_sum");
+  int32_t (*no_asset)(uintptr_t) = dlsym(lib, "no_asset");
+  int *assets_open = dlsym(android, "fern_assets_open");
+  int32_t (*do_act)(uintptr_t, int32_t) = dlsym(lib, "do_act");
+  int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -378,10 +428,20 @@ int main(int argc, char **argv) {
   require(do_compose(c) == 1 && sent_what == 2 && on_message(e, SERVICE, MESSAGE) == 1, "compose");
   require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
-  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);", "the calls of the InputConnection");
+  require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
+  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);", "the calls of the InputConnection");
+  require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
   expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
   require(do_hide(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && hides == 1, "hide closes the keys");
+
+  // The loop has no activity, so an asset comes from the Application Context.
+  require(ctx[2] == 0, "the loop has no activity");
+  ctx[21] = APP;
+  require(asset_sum(c) == 5 * 1000 + 'a' + 'b' + 'c' + 'd' + 'e' && *assets_open == 0, "an asset with no activity, read in parts and closed");
+  require(no_asset(c) == 1 && *assets_open == 0, "no asset of that name");
+  ctx[21] = 0;
+  require(no_asset(c) == 1, "no asset with no Application Context");
 
   // With no editor, a command does nothing, and ask_before gives "".
   has_editor = 0;
@@ -416,7 +476,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 8, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 9, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -438,5 +498,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,action_of,asset_sum,no_asset", check, android)
 }

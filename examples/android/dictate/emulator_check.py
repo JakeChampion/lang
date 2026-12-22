@@ -172,7 +172,7 @@ def main(apk, todo_apk, out):
     adb("install", "-r", todo_apk)
     adb("logcat", "-c")
 
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.Main")
     ink = 0
     deadline = time.time() + 30
     while time.time() < deadline and ink < MIN_PIXELS:

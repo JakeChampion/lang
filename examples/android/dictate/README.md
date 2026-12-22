@@ -22,6 +22,13 @@ app, so the app cannot reach the network.
   keyboard: a key gives text, and the microphone key starts a dictation
   with two keys, CANCEL and STOP. `screen.fern` draws the keys.
 
+The keys have three sets: small letters, capital letters for one letter
+after the shift key, and digits and marks. The labels use the sans-serif
+font of the phone, and a key shows the letter in the case that it types.
+The Delete key types again while a finger stays on it. The Enter key
+does the action of the editor, such as a search or a send. It makes a
+new line when the editor has no action.
+
 A dictation has three modules:
 
 - `endpoint.fern` finds the end of the speech in the samples of the
@@ -49,12 +56,24 @@ tap, and not before.
 
 These parts are not there yet:
 
-- With the model in Fern, the text comes after the speech ends, not
-  while the person speaks.
+- With the model in Fern, each text reads its part of the speech from
+  the start of the part. The model does not keep its work between two
+  texts.
+- A part can end in the middle of a sentence. The model then gives the
+  text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
-- The font has capital letters only, so the keys show capital letters.
-- The enter key writes a new line. It does not do the action of the editor.
-- There are no keys for digits and symbols, and a held key does not repeat.
+- The keys have one page of digits and marks. There are no keys for
+  other marks, and none for letters with accents.
+- The shift key is for one letter. It has no lock, and the keyboard does
+  not start a sentence with a capital letter itself.
+
+The suggestions have these limits:
+
+- The keyboard knows only the words that its keys typed. After the
+  cursor moves or a new editor opens, the strip shows no words until the
+  person types a letter.
+- The keyboard does not change a word itself, and it does not learn the
+  words of the person.
 
 Build the app and install it:
 
@@ -125,15 +144,73 @@ adb push model.safetensors /sdcard/Android/data/dev.fern.dictate/files/
 adb push tokenizer.json /sdcard/Android/data/dev.fern.dictate/files/
 ```
 
+A second way needs only the phone. Download the two files with a
+browser. In the list of downloads or in a file manager, open each file
+with Fern Dictate, or share it to Fern Dictate. The app reads the file,
+and keeps it only when its checksum is the checksum of a file of the
+model. After the first file the page shows NOW GIVE THE OTHER FILE.
+
+A third way puts the model in the APK. Build the APK with the two files as
+assets, and the app writes them to its private directory when its page
+opens:
+
+```
+fern -apk dictate.apk -apk-asset model.safetensors,tokenizer.json examples/android/dictate/app.fern
+```
+
+That APK is 176 MB larger.
+
+## The suggestions
+
+The strip above the keys shows at most three words. While the person
+types a word, the first are the words that complete its letters, the most
+frequent first. The known words one change away from the letters follow. One
+change is a letter less, a letter more, an other letter, or two letters
+in the other order.
+
+After a space, they are the words that often follow
+the last word. A touch on a word puts it in the editor with a space
+after it. A comma or a full stop then takes the place of that space.
+
+`predict/lexicon.fern` finds the words. It has no access to the network,
+and it keeps no text that the person types. The words come from the file
+`lexicon.txt`, which is not in the repository. `predict/make.py` makes it
+from the English sentences of Tatoeba, which have the licence CC BY 2.0
+FR:
+
+```
+curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
+python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
+```
+
+The file has 20,000 words and the 5 most frequent next words of each
+one, in 0.6 MB. Add it to the files of `-apk-asset`. The keyboard reads
+it from the APK when it starts, with or without the page of the app.
+With no such file, the strip shows no words.
+
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each
 file to its private directory only when the checksum of the file is
 correct. Then the page shows THE SPEECH MODEL IS READY, and you can
 delete the two files from shared storage.
 
-With the model, the keyboard records the speech in memory, at most 60
-seconds. At the STOP key or at a pause of 1.8 seconds, a second process
-makes the text, and the keyboard commits it. The recording does not go
+With the model, the keyboard records the speech in memory. While the
+person speaks, a second process makes the text of the current part of
+the speech, and the keyboard shows it. The next text starts when that
+process ends and there is one more second of speech.
+
+A part ends at a pause of 0.7 seconds, when the part is at least 4
+seconds long, and always at 25 seconds. The keyboard commits the text of
+a part, and that text does not change after that. Thus the time for a
+text does not grow with the speech, and the speech has no limit of
+length. Quiet time at the end of a part does not go to the model. A part with
+less than 0.3 seconds of speech gets no text.
+
+The dictation ends at the STOP key or at a pause of 1.8 seconds. The
+process makes the text of the last part, and the keyboard commits it. The recording does not go
 to a file.
+
+The keyboard starts no dictation in an editor for a password. A
+dictation ends when the keys show for a different editor.
 
 No test runs this path on a phone or on the emulator.
 

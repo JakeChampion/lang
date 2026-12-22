@@ -80,6 +80,18 @@ function test_block_size(): test.TestOutcome {
   return test.assert_eq(run(parts, 77, false) + "| " + run(parts, 4801, false), "started ended | started ended ");
 }
 
+// The detector counts the time of the loud frames.
+function test_loud_time(): test.TestOutcome {
+  let e = endpoint.start(RATE);
+  let got: string[] = [];
+  for part in [[400, 0], [500, 4000], [300, 0], [200, 4000]] {
+    let (next, _) = e.feed(tone(part[0], part[1]));
+    e = next;
+    got = got.append(e.loud_ms.to_string() + "/" + e.quiet_ms.to_string());
+  }
+  return test.assert_eq(got.join(" "), "0/400 500/0 500/300 700/0");
+}
+
 function test_level_and_done(): test.TestOutcome {
   let e = endpoint.start(RATE);
   let (quiet, _) = e.feed(tone(300, 20));
@@ -99,6 +111,7 @@ function main(): i32 {
   r = r.it("speech over noise starts and ends", test_speech_over_noise);
   r = r.it("a loud sound that does not stop becomes the noise floor", test_loud_sound_that_stays);
   r = r.it("the block size does not change the result", test_block_size);
+  r = r.it("the time of the loud frames, and the time since the last one", test_loud_time);
   r = r.it("the level follows the loudness, and the detector stops", test_level_and_done);
   return r.finish();
 }

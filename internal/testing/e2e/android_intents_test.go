@@ -10,7 +10,9 @@ import "testing"
 // default for a value that the intent does not have. onNewIntent makes the
 // intent the intent of the activity and tells the loop. release deletes
 // the reference. take_action and current_extra read one value and keep no
-// reference, and a Java exception gives "".
+// reference, and a Java exception gives "". open gives the detached file
+// descriptor of the content of a URI, and None for a URI that the resolver
+// does not open, for a Java exception, and for a loop with no activity.
 func TestAndroidIntents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/intents";
@@ -52,6 +54,13 @@ pub function blanks(ctx: usize, held: usize): i32 {
   let i = intents.Intent { held: held };
   return bit(intents.action(ctx, i) == "", 1) + bit(intents.data(ctx, i) == "", 2) + bit(intents.mime(ctx, i) == "", 4);
 }
+pub function opened(ctx: usize, which: i32): i32 {
+  let uri = if (which == 0) { "content://x/1" } else if (which == 1) { "content://x/none" } else if (which == 2) { "content://x/denied" } else { "" };
+  return match (intents.open(ctx, uri)) {
+    Some(fd) => fd,
+    None => -1,
+  };
+}
 pub function drop(ctx: usize, held: usize): void {
   intents.release(ctx, intents.Intent { held: held });
 }
@@ -64,10 +73,10 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900 };
+enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
+static int detached, frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
 static uintptr_t marked[4];
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[512];
@@ -109,6 +118,12 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   if (obj == THROWN) return is(id, "toString") ? text("java.lang.RuntimeException") : 0;
   if (is(id, "getIntent")) { require(obj == ACTIVITY, "getIntent of the activity"); return kept; }
   if (is(id, "toString")) { require(obj == URI, "toString of the URI"); return text("content://x/1"); }
+  if (is(id, "getContentResolver")) { require(obj == ACTIVITY, "getContentResolver of the activity"); return RESOLVER; }
+  if (is(id, "openFileDescriptor")) {
+    require(obj == RESOLVER && !strcmp(string_of(args[1]), "r"), "the resolver opens the URI for reading");
+    if (args[0] == PARSED_DENIED) { pending = 1; return 0; }
+    return args[0] == PARSED ? OPENED : 0;
+  }
   require(an_intent(obj), "a call of an intent");
   if (is(id, "putExtra")) {
     require(!strcmp(string_of(args[0]), "dev.fern.intents.taken") && args[1] == 1, "the mark is the boolean extra dev.fern.intents.taken");
@@ -127,6 +142,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   return 0;
 }
 static int32_t int_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "detachFd")) { require(obj == OPENED, "detachFd of the file"); detached++; return 77; }
   require(an_intent(obj) && is(id, "getIntExtra"), "getIntExtra of an intent");
   return !strcmp(string_of(args[0]), "count") ? 7 : (int32_t)args[1];
 }
@@ -149,6 +165,10 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
     if (!value) return text("");
     snprintf(number, sizeof number, "%lu", (unsigned long)value);
     return text(number);
+  }
+  if (is(id, "parse")) {
+    const char *uri = string_of(args[0]);
+    return !strcmp(uri, "content://x/1") ? PARSED : !strcmp(uri, "content://x/none") ? PARSED_NONE : PARSED_DENIED;
   }
   return fresh();
 }
@@ -196,7 +216,8 @@ int main(int argc, char **argv) {
   int32_t (*arrival)(int32_t) = dlsym(lib, "arrival");
   int32_t (*took)(uintptr_t) = dlsym(lib, "took");
   int32_t (*one_extra)(uintptr_t) = dlsym(lib, "one_extra");
-  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra, "the entries");
+  int32_t (*opened)(uintptr_t, int32_t) = dlsym(lib, "opened");
+  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra && opened, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -240,6 +261,13 @@ int main(int argc, char **argv) {
   drop(c, INTENT);
   require(globals == 0, "release deletes the reference to the intent");
   require(blanks(c, BLANK_INTENT) == 7, "an intent with no action, no data and no type gives three empty strings");
+
+  // open gives the descriptor that the file gave away, one time for each
+  // call.
+  require(opened(c, 0) == 77 && detached == 1 && globals == 0 && frames == 0, "open gives the detached descriptor of the content, and keeps no reference");
+  require(opened(c, 1) == -1 && detached == 1 && frames == 0, "a URI that the resolver does not open gives None");
+  require(opened(c, 2) == -1 && !pending && detached == 1 && globals == 0 && frames == 0, "a URI whose open throws gives None, and no exception stays");
+  require(opened(c, 3) == -1 && detached == 1, "an empty URI gives None");
 
   // take gives the intent one time. current gives it each time.
   refuse = 1;
@@ -288,6 +316,7 @@ int main(int argc, char **argv) {
   kept = INTENT;
   ctx[2] = 0;
   require(current(c) == 0 && take(c) == 0 && globals == 0 && frames == 0, "a loop with no activity gives None");
+  require(opened(c, 0) == -1 && detached == 1, "open gives None for a loop with no activity");
 
   // With no loop, onNewIntent keeps the intent and sends nothing.
   live = 0;
@@ -296,5 +325,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,drop", check)
+	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,opened,drop", check)
 }
