@@ -11,17 +11,13 @@ import "std/test";
 import "./moonshine/engine";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
-import "./moonshine/weights";
 
 function small(): model.Config {
   return model.Config { hidden: 24, heads: 3, head_dim: 8, frame: 80, layers: 2, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
 }
 
 function loaded(): Result[model.Model, string] {
-  let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
-    return Err("no file of weights");
-  };
-  return Ok(model.Model { config: small(), weights: weights.parse(bytes)? });
+  return model.load(small(), "moonshine/testdata/tiny.safetensors");
 }
 
 // The audio that the reference read: 24 frames of a tone with a changing
@@ -137,8 +133,8 @@ function test_tokens(): test.TestOutcome {
 }
 
 function why(bytes: u8[]): string {
-  return match (weights.parse(bytes)) {
-    Ok(w) => w.tensors.len().to_string() + " tensors",
+  return match (model.from_bytes(small(), bytes)) {
+    Ok(m) => m.weights.len().to_string() + " tensors",
     Err(text) => text,
   };
 }

@@ -4,8 +4,8 @@
 
 import "std/f32";
 import "std/f64";
+import "std/ai/safetensors";
 import "std/ai/tensor";
-import "./weights";
 
 // `back` and `ahead` have one entry for each layer of the encoder: a frame
 // reads `back - 1` frames before it and `ahead - 1` frames after it.
@@ -17,7 +17,33 @@ pub function tiny(): Config {
   return Config { hidden: 320, heads: 8, head_dim: 40, frame: 80, layers: 6, back: [16, 16, 16, 16, 16, 16], ahead: [4, 4, 0, 0, 4, 4], rotary: 32, first_token: 1, last_token: 2 };
 }
 
-pub struct Model { config: Config, weights: weights.Weights }
+pub struct Model { config: Config, weights: safetensors.Tensors }
+
+// The model of the configuration `c` with the tensors of the safetensors
+// file `bytes`.
+pub function from_bytes(c: Config, bytes: [u8]): Result[Model, string] {
+  match (safetensors.tensors(bytes)) {
+    Ok(all) => {
+      return Ok(Model { config: c, weights: all });
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+// The model of the configuration `c` with the tensors of the safetensors
+// file at `path`.
+pub function load(c: Config, path: string): Result[Model, string] {
+  match (safetensors.load(path)) {
+    Ok(all) => {
+      return Ok(Model { config: c, weights: all });
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
 
 const EVERY: i32 = -1;
 
@@ -117,7 +143,14 @@ function attend(c: Config, q: f32[], nq: i32, k: f32[], v: f32[], nk: i32, back:
 }
 
 function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
-  return m.weights.get(name);
+  match (m.weights.find(name)) {
+    Some(found) => {
+      return Ok(found);
+    },
+    None => {
+      return Err("no tensor " + name);
+    }
+  }
 }
 
 // The frames of the audio `audio`, one for each `frame` samples, before

@@ -2,6 +2,7 @@
 // each fault of a file.
 import "std/ai/safetensors";
 import "std/fuzz";
+import "std/io";
 import "std/test";
 
 // A file with the header `head` and the data `data`.
@@ -152,6 +153,122 @@ function test_shape(): test.TestOutcome {
 }
 
 // A parse of any bytes returns, and each tensor of a good header reads.
+// The names, the shapes and the values of all the tensors, or the error.
+function listed(found: Result[safetensors.Tensors, safetensors.Error]): string {
+  let all = match (found) {
+    Ok(all) => all,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  let parts: string[] = [];
+  for name in ["b", "a", "none", "gone"] {
+    match (all.find(name)) {
+      Some(t) => {
+        let line = name + " [";
+        for n in t.shape {
+          line += n.to_string() + ";";
+        }
+        line += "]";
+        for x in t.data {
+          line += " " + x.to_string();
+        }
+        parts = parts.append(line);
+      },
+      None => {
+        parts = parts.append(name + " is not there");
+      }
+    }
+  }
+  return all.len().to_string() + " tensors: " + parts.join(", ");
+}
+
+// A file with a gap before its first tensor, a tensor with no values, and
+// two bytes after the last tensor. `b` is BF16 with the values 1 and -2.
+function mixed(): u8[] {
+  let head = "{" + entry("a", "F32", "[1,2]", 6, 14) + "," + entry("none", "F32", "[0,3]", 2, 2) + "," + entry("b", "BF16", "[2]", 2, 6) + ",\"__metadata__\":{\"format\":\"pt\"}}";
+  return file(head, [9u8, 9u8, 128u8, 63u8, 0u8, 192u8, 0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8, 7u8, 7u8]);
+}
+
+// What `load` gives for a file with the bytes `bytes`.
+function loaded(bytes: u8[]): string {
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return "there is no temporary file";
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return "the test cannot write the file";
+  };
+  let got = listed(safetensors.load(made.path));
+  let _ = remove_file(made.path);
+  return got;
+}
+
+const MIXED: string = "3 tensors: b [2;] 1 -2, a [1;2;] 1 -2, none [0;3;], gone is not there";
+
+function test_tensors(): test.TestOutcome {
+  return test.assert_eq(listed(safetensors.tensors(mixed())), MIXED);
+}
+
+function test_load(): test.TestOutcome {
+  return test.assert_eq(loaded(mixed()), MIXED);
+}
+
+// A tensor of more than one part of 1 MiB: 375000 values of 1.0 as F32.
+function test_load_of_parts(): test.TestOutcome {
+  let data: u8[] = [0u8, 0u8, 128u8, 63u8];
+  while (data.len() < 1500000) {
+    data = data.concat(data);
+  }
+  data = data.truncate(1500000);
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, file("{" + entry("w", "F32", "[375000]", 0, 1500000) + "}", data)) else {
+    return test.fail("the test cannot write the file");
+  };
+  let found = safetensors.load(made.path);
+  let _ = remove_file(made.path);
+  let Ok(all) = found else {
+    return test.fail("the file does not load");
+  };
+  let Some(w) = all.find("w") else {
+    return test.fail("the tensor is not there");
+  };
+  let sum = 0.0f32;
+  for x in w.data {
+    sum += x;
+  }
+  return test.assert_eq(w.data.len().to_string() + " " + sum.to_string(), "375000 375000");
+}
+
+// A file that stops in the header, in a gap and in a tensor, and a path
+// with no file.
+function test_load_faults(): test.TestOutcome {
+  let whole = mixed();
+  let head = whole.len() - 16;
+  let got = [
+    loaded(whole.truncate(5)),
+    loaded(whole.truncate(head - 1)),
+    loaded(whole.truncate(head + 1)),
+    loaded(whole.truncate(head + 5)),
+    loaded(whole.truncate(head + 13)),
+    loaded(whole.truncate(head + 14)),
+    loaded(file("[1]", [])),
+    listed(safetensors.load("no/such/file.safetensors")),
+  ];
+  let want = [
+    "safetensors: the file has fewer than 8 bytes",
+    "safetensors: the header is longer than the file",
+    "safetensors: the bytes do not have the data of the tensor b",
+    "safetensors: the bytes do not have the data of the tensor b",
+    "safetensors: the bytes do not have the data of the tensor a",
+    MIXED,
+    "safetensors: the header is not a JSON object",
+    "safetensors: the program cannot open no/such/file.safetensors",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function check_parse(input: u8[]): test.TestOutcome {
   let Ok(h) = safetensors.parse(input) else {
     return test.pass();
@@ -182,6 +299,10 @@ function main(): i32 {
   r = r.it("a byte range that is not the size of the shape", test_range_size);
   r = r.it("two byte ranges that overlap", test_overlap);
   r = r.it("a shape that is negative or too large", test_shape);
+  r = r.it("all the tensors of a file in memory", test_tensors);
+  r = r.it("all the tensors of a file at a path", test_load);
+  r = r.it("a tensor of more than one part", test_load_of_parts);
+  r = r.it("a file at a path that is short, wrong or not there", test_load_faults);
   let good = file("{" + entry("a", "BF16", "[2]", 0, 4) + "," + entry("b", "F32", "[1,2]", 4, 12) + "}", zeros(12));
   r = r.fuzz("parse returns for any bytes", [good, file("{}", []), [8u8, 0u8, 0u8, 0u8]], fuzz.DEFAULT_ITERATIONS, check_parse);
   return r.finish();

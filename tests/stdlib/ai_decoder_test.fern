@@ -3,9 +3,11 @@
 // the error of each configuration and each file that the module does not
 // run.
 import "std/ai/decoder";
+import "std/ai/safetensors";
 import "std/bench";
 import "std/f32";
 import "std/hex";
+import "std/io";
 import "std/test";
 import "./ai_decoder_vectors";
 
@@ -32,7 +34,13 @@ function model(): Result[decoder.Model, string] {
   let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
     return Err("the weights are not hexadecimal");
   };
-  match (decoder.load(c, bytes)) {
+  let all = match (safetensors.tensors(bytes)) {
+    Ok(all) => all,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (decoder.model(c, all)) {
     Ok(m) => {
       return Ok(m);
     },
@@ -188,18 +196,22 @@ function test_bad_configs(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
-function load_fault(config: string, bytes: [u8]): string {
+function load_fault(config: string, bytes: u8[]): string {
   let Ok(c) = decoder.config(config) else {
     return "the configuration does not parse";
   };
-  match (decoder.load(c, bytes)) {
-    Ok(_) => {
-      return "ok";
-    },
-    Err(e) => {
-      return e.message();
-    }
-  }
+  let Ok(made) = io.temp_file("ai-decoder-test") else {
+    return "there is no temporary file";
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return "the test cannot write the file";
+  };
+  let got = match (decoder.load(c, made.path)) {
+    Ok(_) => "ok",
+    Err(e) => e.message(),
+  };
+  let _ = remove_file(made.path);
+  return got;
 }
 
 function test_bad_weights(): test.TestOutcome {
@@ -213,13 +225,24 @@ function test_bad_weights(): test.TestOutcome {
     load_fault(text.replace("\"num_key_value_heads\":2", "\"num_key_value_heads\":3"), bytes),
     load_fault(text.replace("\"vocab_size\":64", "\"vocab_size\":65"), bytes),
     load_fault(text, [1u8, 2u8]),
+    load_fault(text, bytes),
   ];
+  let Ok(c) = decoder.config(text) else {
+    return test.fail("the configuration does not parse");
+  };
+  let missing = match (decoder.load(c, "no/such/file.safetensors")) {
+    Ok(_) => "ok",
+    Err(e) => e.message(),
+  };
+  got = got.append(missing);
   let want = [
     "decoder: the weights have no tensor model.layers.2.input_layernorm.weight",
     "decoder: the tensor model.layers.0.mlp.gate_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.layers.0.self_attn.k_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.embed_tokens.weight does not have the shape of the configuration",
     "decoder: safetensors: the file has fewer than 8 bytes",
+    "ok",
+    "decoder: safetensors: the program cannot open no/such/file.safetensors",
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }

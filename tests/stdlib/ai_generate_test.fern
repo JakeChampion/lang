@@ -1,6 +1,7 @@
 // Tests of std/ai/generate with the model and the greedy tokens of the
 // transformers library in ai_decoder_vectors.fern.
 import "std/ai/decoder";
+import "std/ai/safetensors";
 import "std/ai/generate";
 import "std/hex";
 import "std/test";
@@ -16,7 +17,13 @@ function model(): Result[decoder.Model, string] {
   let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
     return Err("the weights are not hexadecimal");
   };
-  match (decoder.load(c, bytes)) {
+  let all = match (safetensors.tensors(bytes)) {
+    Ok(all) => all,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (decoder.model(c, all)) {
     Ok(m) => {
       return Ok(m);
     },

@@ -6,7 +6,6 @@
 import "std/clock";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
-import "./moonshine/weights";
 
 function samples(bytes: [u8]): f32[] {
   let out: f32[] = [];
@@ -18,9 +17,6 @@ function samples(bytes: [u8]): f32[] {
 }
 
 function run(paths: string[]): Result[string, string] {
-  let Ok(file) = read_file_bytes(paths[0]) else {
-    return Err("cannot read " + paths[0]);
-  };
   let Ok(tokenizer) = read_file(paths[1]) else {
     return Err("cannot read " + paths[1]);
   };
@@ -29,7 +25,7 @@ function run(paths: string[]): Result[string, string] {
     return Err("cannot read " + paths[2]);
   };
   let t0 = clock.monotonic_nanos() / 1000000i64;
-  let m = model.Model { config: model.tiny(), weights: weights.parse(file)? };
+  let m = model.load(model.tiny(), paths[0])?;
   let t1 = clock.monotonic_nanos() / 1000000i64;
   let (heard, frames) = m.encode(samples(sound))?;
   let t2 = clock.monotonic_nanos() / 1000000i64;

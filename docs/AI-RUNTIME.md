@@ -45,7 +45,7 @@ the first change. Each module is a literate document, as
 
 | Module | Contents | Issue |
 | --- | --- | --- |
-| `std/ai/safetensors` | The header of a safetensors file, and the read of one tensor. | #21024 |
+| `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and the load of all the tensors of a file. | #21024, #21025 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
 | `std/ai/files` | The manifest of a model, and the install of its files with checksums. | #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
@@ -253,9 +253,33 @@ No tensor is a bias.
 | The cache for each token | 81,920 (32 layers, keys and values, 320 values, 4 bytes) |
 | The cache for 2,048 tokens | 168 MB |
 
-A load that reads the file and then makes an F32 copy holds 2.17 GB at its
-peak. A load that maps the file and converts one tensor at a time holds
-1.45 GB of its own memory (#21025).
+### The load
+
+`safetensors.load` reads the file in order, one part of 1 MiB at a time, and
+converts each part to F32. The process does not hold the bytes of the file
+and the values together. The table has the peak resident memory and the
+time of a load, as the median of three runs. The machine is an x86-64
+container with 4 cores, and the base is main at `53a81426`.
+
+| Load | File | Values as F32 | Read all the file, then convert | `safetensors.load` |
+| --- | --- | --- | --- | --- |
+| Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 300 MiB, 174 ms |
+| SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,912 MiB, 958 ms |
+
+The peak of `safetensors.load` is 1.8 times the F32 values for Moonshine and
+1.4 times for SmolLM2. The cause is the array of each tensor. `append`
+makes it, and an array that grows has more capacity than values. The
+standard library has no function that makes an `f32[]` of a given length.
+[#21045](https://github.com/JakeChampion/lang/issues/21045) adds one. With
+it, the peak is the F32 values and one part.
+
+The load does not map the file. A mapped file counts in the resident memory
+while its pages are in use. The kernels read `f32[]`, so a map puts the F32
+file of Moonshine in memory two times. A map is correct only with kernels
+that read the bytes of the file (#21038 measures them).
+
+A file that becomes shorter during the load gives `Truncated`. The load does
+not read bytes that a file gets after its last tensor.
 
 ## The second language model
 

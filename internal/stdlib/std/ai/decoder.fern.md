@@ -4,7 +4,7 @@ This module runs a language model of the Llama family: a stack of decoder blocks
 
 ## Model
 
-A `Config` has the sizes of the model, from its `config.json` file. `load` reads the tensors of a safetensors file and checks each shape against the configuration. `forward` takes a list of tokens and gives the scores at each position.
+A `Config` has the sizes of the model, from its `config.json` file. `load` reads the tensors of a safetensors file and checks each shape against the configuration. `model` does the same for tensors that the program has. `forward` takes a list of tokens and gives the scores at each position.
 
 Each block has an RMS norm and attention to the positions at and before its own. Then it has a second RMS norm and an MLP with a SiLU gate. The attention turns the queries and the keys by their positions (rotary positions). It can have fewer heads for the keys and the values than for the queries. The output matrix is the embedding matrix.
 
@@ -12,7 +12,7 @@ Each block has an RMS norm and attention to the positions at and before its own.
 
 `config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
 
-`load` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
+`load` and `model` return an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
 `forward` computes each position again for each call. It is the reference for the cache. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
 
@@ -342,62 +342,54 @@ pub struct Layer { norm_in: f32[], q: tensor.Tensor, k: tensor.Tensor, v: tensor
 // A model with its weights. `embed` has one row for each token.
 pub struct Model { config: Config, embed: tensor.Tensor, layers: Layer[], norm: f32[] }
 
-function matrix(bytes: [u8], h: safetensors.Header, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
-  let Some(entry) = h.find(name) else {
+function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
+  let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (entry.shape.len() != 2 || entry.shape[0] != rows || entry.shape[1] != cols) {
+  if (!found.is_matrix(rows, cols)) {
     return Err(WrongShape(name));
   }
-  match (safetensors.read(bytes, entry)) {
-    Ok(data) => {
-      return Ok(tensor.Tensor { shape: entry.shape, data: data });
-    },
-    Err(e) => {
-      return Err(Weights(e));
-    }
-  }
+  return Ok(found);
 }
 
-function vector(bytes: [u8], h: safetensors.Header, name: string, count: i32): Result[f32[], Error] {
-  let Some(entry) = h.find(name) else {
+function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[], Error] {
+  let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (entry.shape.len() != 1 || entry.shape[0] != count) {
+  if (!found.is_vector(count)) {
     return Err(WrongShape(name));
   }
-  match (safetensors.read(bytes, entry)) {
-    Ok(data) => {
-      return Ok(data);
-    },
-    Err(e) => {
-      return Err(Weights(e));
-    }
-  }
+  return Ok(found.data);
 }
 
-function layer(c: Config, bytes: [u8], h: safetensors.Header, n: i32): Result[Layer, Error] {
+function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error] {
   let at = "model.layers." + n.to_string() + ".";
   let wide = c.heads * c.head_dim;
   let narrow = c.kv_heads * c.head_dim;
-  return Ok(Layer { norm_in: vector(bytes, h, at + "input_layernorm.weight", c.hidden)?, q: matrix(bytes, h, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(bytes, h, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(bytes, h, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(bytes, h, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(bytes, h, at + "post_attention_layernorm.weight", c.hidden)?, gate: matrix(bytes, h, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, up: matrix(bytes, h, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, down: matrix(bytes, h, at + "mlp.down_proj.weight", c.hidden, c.mlp)? });
+  return Ok(Layer { norm_in: vector(all, at + "input_layernorm.weight", c.hidden)?, q: matrix(all, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(all, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(all, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(all, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(all, at + "post_attention_layernorm.weight", c.hidden)?, gate: matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, up: matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, down: matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)? });
+}
+
+// The model of the configuration `c` with the tensors `all`.
+pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
+  let embed = matrix(all, "model.embed_tokens.weight", c.vocab, c.hidden)?;
+  let layers: Layer[] = [];
+  for n in 0..c.layers {
+    layers = layers.append(layer(c, all, n)?);
+  }
+  return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, "model.norm.weight", c.hidden)? });
 }
 
 // The model of the configuration `c` with the weights of the safetensors
-// file `bytes`.
-pub function load(c: Config, bytes: [u8]): Result[Model, Error] {
-  let h = match (safetensors.parse(bytes)) {
-    Ok(h) => h,
+// file at `path`.
+pub function load(c: Config, path: string): Result[Model, Error] {
+  match (safetensors.load(path)) {
+    Ok(all) => {
+      return model(c, all);
+    },
     Err(e) => {
       return Err(Weights(e));
-    },
-  };
-  let embed = matrix(bytes, h, "model.embed_tokens.weight", c.vocab, c.hidden)?;
-  let layers: Layer[] = [];
-  for n in 0..c.layers {
-    layers = layers.append(layer(c, bytes, h, n)?);
+    }
   }
-  return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(bytes, h, "model.norm.weight", c.hidden)? });
 }
 ```
 
