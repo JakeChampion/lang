@@ -2,6 +2,7 @@
 // emoji with no selector after it, from Unicode 12 or before.
 
 import "std/string";
+import "std/truetype";
 import "std/utf8";
 
 // The number of emoji on one page, and the number of pages of a group.
@@ -54,9 +55,23 @@ pub function used(recent: string[], e: string): string[] {
   return out;
 }
 
+// Whether the font `index` of the file `bytes` gives a picture for the
+// code point `cp`: "DRAWS", "NO PICTURE" for a glyph that does not draw in
+// colors, "NO GLYPH", or "NOT READ" for a file that is not a font.
+pub function picture(bytes: u8[], index: i32, cp: i32): string {
+  let Some(f) = truetype.parse_index(bytes, index) else {
+    return "NOT READ";
+  };
+  let g = f.glyph(cp);
+  if (g == 0) {
+    return "NO GLYPH";
+  }
+  return if (f.render_color(g, 64.0, 0.0, 0).width > 0) { "DRAWS" } else { "NO PICTURE" };
+}
+
 // How the font file `bytes` holds its emoji: "COLR" for layers of
-// outlines, which the keyboard can draw, "CBDT" or "SBIX" for bitmaps,
-// "SVG" for drawings, "OUTLINES" for a font with none of these, and
+// outlines, "CBDT" or "SBIX" for bitmaps, "SVG" for drawings, which the
+// keyboard cannot draw, "OUTLINES" for a font with none of these, and
 // "NOT A FONT".
 pub function font_kind(bytes: u8[]): string {
   if (bytes.len() < 12) {

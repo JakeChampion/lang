@@ -320,14 +320,15 @@ function draw_keys(own s: App): App {
 }
 
 // A line for the page about the font of the system for emoji: the name
-// of its file, and how it holds its emoji. The keyboard draws only the
-// emoji of a "COLR" font.
+// of its file, how it holds its emoji, and whether an emoji draws.
 function emoji_font_note(ctx: usize): string {
   let found = fonts.fallbacks(ctx, "sans-serif", 500, 0x1F600);
   for f in found {
     let name = f.path.split("/").last().unwrap_or("").to_owned();
     if (name.to_ascii_lower().contains("moji")) {
-      return "EMOJI FONT " + name.to_ascii_upper() + " " + emoji.font_kind(read_file_bytes(f.path).unwrap_or([]));
+      let bytes = read_file_bytes(f.path).unwrap_or([]);
+      let kind = emoji.font_kind(bytes);
+      return "EMOJI FONT " + name.to_ascii_upper() + " " + kind + " " + emoji.picture(bytes, f.index, 0x1F600);
     }
   }
   return "NO EMOJI FONT IN " + found.len().to_string() + " FONTS";

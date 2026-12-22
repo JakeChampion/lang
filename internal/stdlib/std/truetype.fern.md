@@ -6,19 +6,27 @@ This module reads TrueType fonts and draws their glyphs as coverage maps.
 
 `parse` reads the tables of a font: the character map, the horizontal metrics, the outlines, the kerning of the GPOS table and of the `kern` table, and the GSUB and GDEF tables. A variable font holds one set of outlines and the changes that each axis, such as the weight, makes to them. `at_axis` gives the font at a value on one axis. `glyph` gives the glyph of a code point, and `advance` and `kerning` give the space between glyphs in font units. `render` scales the outline of a glyph to a size in pixels and gives the part of each pixel that the outline covers.
 
-`render_color` draws a color glyph of the `COLR` table, with the colors of the `CPAL` table, as a color for each pixel.
+`render_color` draws a color glyph of the `COLR` table, with the colors of the `CPAL` table, as a color for each pixel. A glyph with no paint in `COLR` can have a color bitmap in the `CBDT` table or in the `sbix` table: a PNG image for one size or more. `render_color` draws that image.
 
 The rasterizer adds the signed area that each line of the outline covers to the cells of a buffer. The running sum of the buffer is then the coverage of each pixel. Curves become lines first, quadratic curves of TrueType and cubic curves of CFF alike. The rasterizer uses the nonzero rule, with the coverage limited to one.
 
 ## Contracts
 
-`parse` accepts a font with `glyf` outlines, a `CFF` table or a `CFF2` table, and a Unicode character map of format 4 or 12. It gives None for other fonts. `parse_index` takes one font of a collection file, `.ttc`, by its index.
+`parse` accepts a font with a Unicode character map of format 4 or 12. The font must have outlines or color bitmaps. The outlines are in `glyf`, in a `CFF` table or in a `CFF2` table. The color bitmaps are in the `CBDT` and `CBLC` tables, or in the `sbix` table. `parse` gives None for other fonts.
+
+A font with color bitmaps and no outlines gives an empty bitmap from `render`. `parse_index` takes one font of a collection file, `.ttc`, by its index.
 
 A CFF table can use CIDs, with a font dict for each group of glyphs. The charstrings are of Type 2. They draw cubic curves, and their hints have no effect. In a variable CFF2 font, `blend` takes the place of the font on each axis that `at_axis` sets.
 
 A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. `parse` reads 35000 lookup indexes of the `kern` features at most, and 35000 subtables of their lookups. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
 
 The work for one glyph has limits, because a small hostile font can ask for a large quantity of work. The outline of a glyph reads 65536 points at most: the points that its simple glyphs say they have, and the parts of its composite glyphs. A simple glyph that is not correct takes its points too. A tuple of `gvar` takes one of these points, and one more for each 256 points that it moves. The points and the tuples after the limit have no effect. `render` gives an empty bitmap for a box above 16777216 pixels, and for lines that cross more than 4194304 cells.
+
+A color bitmap comes from a strike with the glyph. That strike is the smallest that is not smaller than the size that `render_color` draws, or else the largest.
+
+`render_color` scales a color bitmap to the size: each pixel is the mean of the part of the image that it covers. An image has 1048576 pixels at most. In `CBLC` and `CBDT`, `render_color` reads the index formats 1 to 5 and the image formats 17, 18 and 19. In `sbix`, it reads the images of the type `png ` and one level of `dupe`.
+
+A color bitmap of some other format gives an empty bitmap. A font with the two kinds of table draws the image of `CBDT`.
 
 `render_color` gives an empty bitmap for a box above 2097152 pixels. The paints of a color glyph visit 67108864 cells at most, and a fill visits each pixel. The paints after the limit do not draw. The paints nest 64 levels deep at most. A paint that clips its child to a glyph holds values for each pixel, and so does a composite paint. Such a paint is one more level for each 524288 values that it holds.
 
@@ -80,6 +88,8 @@ The root chunk keeps the order of the declarations.
 <<the rasterizer>>
 
 <<color glyphs>>
+
+<<bitmap glyphs>>
 ```
 
 ### `module introduction`
@@ -90,13 +100,15 @@ The root chunk keeps the order of the declarations.
 import "core/cmp";
 import "std/array";
 import "std/f64";
+import "std/png";
 import "std/u64";
 
 // A font in the bytes `data`, with the offsets of its tables. `cmap` is the
 // offset of the character map subtable, of format `cmap_format`. `pairs`
 // are the offsets of the GPOS pair adjustment subtables of the kern feature.
 // `gsub`, `gpos`, `gdef`, `colr` and `cpal` are the offsets of the GSUB,
-// GPOS, GDEF, COLR and CPAL tables, or -1.
+// GPOS, GDEF, COLR and CPAL tables, or -1. `cbdt`, `cblc` and `sbix` are
+// the offsets of the tables of the color bitmaps, or -1.
 // `fvar`, `avar`, `gvar` and `hvar` are the offsets of the tables of a
 // variable font, or -1. `coords` holds the place of the font on each axis,
 // from -1 to 1, and is empty at the default design.
@@ -127,6 +139,9 @@ pub struct Font {
   gdef: i32,
   colr: i32,
   cpal: i32,
+  cbdt: i32,
+  cblc: i32,
+  sbix: i32,
   fvar: i32,
   avar: i32,
   gvar: i32,
@@ -203,8 +218,8 @@ function table_record(b: [u8], base: i32, tag: string): i32 {
   return -1;
 }
 
-// The font in `data`, or None when it is not a font with outlines. For a
-// collection, it is the first font.
+// The font in `data`, or None when it is not a font with outlines or with
+// color bitmaps. For a collection, it is the first font.
 pub function parse(data: u8[]): Option[Font] {
   return parse_index(data, 0);
 }
@@ -230,11 +245,13 @@ pub function parse_index(data: u8[], index: i32): Option[Font] {
   }
   let loca = table(b, base, "loca");
   let glyf = table(b, base, "glyf");
-  if (sub < 0 || upem <= 0 || cff.charstrings < 0 && (loca < 0 || glyf < 0)) {
+  let (cbdt, cblc, sbix) = bitmap_tables(b, base);
+  let bitmaps = cblc >= 0 || sbix >= 0;
+  if (sub < 0 || upem <= 0 || cff.charstrings < 0 && (loca < 0 || glyf < 0) && !bitmaps) {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [] });
+  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [] });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -4377,8 +4394,13 @@ function base_record(f: Font, g: i32): i32 {
 }
 
 // Whether glyph `g` has colors in COLR.
-pub function (f: Font) has_colors(g: i32): boolean {
+function (f: Font) has_paints(g: i32): boolean {
   return f.cpal >= 0 && (base_paint(f, g) >= 0 || base_record(f, g) >= 0);
+}
+
+// Whether glyph `g` has colors: in COLR, or as a color bitmap.
+pub function (f: Font) has_colors(g: i32): boolean {
+  return f.has_paints(g) || f.has_bitmap(g);
 }
 
 // The premultiplied color of palette entry `i` of the first palette, with
@@ -4415,11 +4437,12 @@ function color_box(f: Font, g: i32): (f64, f64, f64, f64) {
 // The colors of glyph `g` at `px` pixels to the em, with its pen `dx`
 // pixels right of a pixel edge. The palette entry 65535 takes `fg`, an
 // ARGB color. A glyph with no colors gives an empty bitmap, and so does a
-// glyph whose box holds more than 2097152 pixels.
+// glyph whose box holds more than 2097152 pixels. A glyph with no paint in
+// COLR draws its color bitmap.
 pub function (f: Font) render_color(g: i32, px: f64, dx: f64, fg: i32): ColorBitmap {
   let empty = ColorBitmap { width: 0, height: 0, left: 0, top: 0, rgba: [] };
-  if (!f.has_colors(g)) {
-    return empty;
+  if (!f.has_paints(g)) {
+    return f.render_bitmap(g, px, dx);
   }
   let scale = px / (f.units_per_em as f64);
   let (x0, y0, x1, y1) = color_box(f, g);
@@ -4905,5 +4928,248 @@ function with_lum(c: f64[], l: f64): f64[] {
 function with_sat(c: f64[], s: f64): f64[] {
   let (lo, hi) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
   return c.map((v: f64): f64 => if (hi > lo) { (v - lo) * s / (hi - lo) } else { 0.0 });
+}
+```
+
+### `bitmap glyphs`
+
+The `sbix` table has a strike for each size too. A strike has the offset of the data of each glyph, and the data holds the PNG file.
+
+The `CBLC` table has a strike for each size of the bitmaps. A strike has index subtables, each for a range of glyphs. An index subtable gives the place of the image of a glyph in the `CBDT` table. The image is a PNG file. Its metrics are in pixels of the strike: the size of the image, and the place of its top left corner from the pen on the baseline.
+
+```fern
+<<bitmap glyphs>>=
+// The most pixels of the PNG image of a color bitmap.
+const MAX_SBIT_PIXELS: i32 = 1048576;
+
+function i8_at(b: [u8], at: i32): i32 {
+  let v = u8_at(b, at);
+  return if (v >= 128) { v - 256 } else { v };
+}
+
+// The image of a glyph in a strike: the offset and the length of its PNG
+// file, the place of its left edge and of its top edge from the pen in
+// pixels of the strike, with y up, and the pixels to the em of the strike
+// on each axis. `len` is 0 for no image. With `bottom`, `top` is the place
+// of the bottom edge.
+struct Sbit { at: i32, len: i32, left: i32, top: i32, ppem_x: i32, ppem_y: i32, bottom: boolean }
+
+const NO_SBIT: Sbit = Sbit { at: 0, len: 0, left: 0, top: 0, ppem_x: 0, ppem_y: 0, bottom: false };
+
+// The offset in an index subtable of format 4 or 5 of the entry of glyph
+// `g`: the glyph ids start at `ids`, each in `step` bytes, and there are
+// `n` of them. It gives -1 for no entry.
+function sbit_entry(b: [u8], ids: i32, step: i32, n: i32, g: i32): i32 {
+  for k in 0..n.min(65536) {
+    if (u16_at(b, ids + step * k) == g) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The offsets of the CBDT, the CBLC and the sbix tables of the font at
+// `base`, or -1. A font has the CBDT and the CBLC tables together.
+function bitmap_tables(b: [u8], base: i32): (i32, i32, i32) {
+  let cbdt = table(b, base, "CBDT");
+  let cblc = table(b, base, "CBLC");
+  let sbix = table(b, base, "sbix");
+  return if (cbdt >= 0 && cblc >= 0) { (cbdt, cblc, sbix) } else { (-1, -1, sbix) };
+}
+
+// Where the image of glyph `g` is, from the index subtable at `sub` whose
+// first glyph is `first`: its offset, its length, and the offset of the
+// metrics of each image of the subtable, or -1. `data` is the offset of
+// the images of the subtable. The offset of the image is -1 for no image.
+function sbit_place(b: [u8], sub: i32, data: i32, g: i32, first: i32): (i32, i32, i32) {
+  let index = u16_at(b, sub);
+  let k = g - first;
+  if (index == 1) {
+    return (data + u32_at(b, sub + 8 + 4 * k), u32_at(b, sub + 12 + 4 * k) - u32_at(b, sub + 8 + 4 * k), -1);
+  }
+  if (index == 2) {
+    return (data + u32_at(b, sub + 8) * k, u32_at(b, sub + 8), sub + 12);
+  }
+  if (index == 3) {
+    return (data + u16_at(b, sub + 8 + 2 * k), u16_at(b, sub + 10 + 2 * k) - u16_at(b, sub + 8 + 2 * k), -1);
+  }
+  if (index == 4) {
+    let j = sbit_entry(b, sub + 12, 4, u32_at(b, sub + 8), g);
+    return if (j < 0) { (-1, 0, -1) } else { (data + u16_at(b, sub + 14 + 4 * j), u16_at(b, sub + 18 + 4 * j) - u16_at(b, sub + 14 + 4 * j), -1) };
+  }
+  if (index == 5) {
+    let j = sbit_entry(b, sub + 24, 2, u32_at(b, sub + 20), g);
+    return if (j < 0) { (-1, 0, -1) } else { (data + u32_at(b, sub + 8) * j, u32_at(b, sub + 8), sub + 12) };
+  }
+  return (-1, 0, -1);
+}
+
+// The number of bytes of metrics before the length of the PNG file in the
+// image format `image`, or -1 for a format with no PNG file. The image
+// format 19 has its metrics in the index subtable.
+function sbit_head(image: i32): i32 {
+  return if (image == 17) { 5 } else if (image == 18) { 8 } else if (image == 19) { 0 } else { -1 };
+}
+
+// The image of the image format `image` in the `len` bytes at `at`, for
+// the strike whose record is at `r`. `shared` is the offset of the metrics
+// of each image of the subtable, or -1. The metrics start with the height
+// and the width, and then the place of the left edge and of the top edge.
+function sbit_png(f: Font, r: i32, image: i32, at: i32, len: i32, shared: i32): Sbit {
+  let b = f.data;
+  let head = sbit_head(image);
+  let metrics = if (head > 0) { at } else { shared };
+  if (head < 0 || metrics < 0 || at < f.cbdt || len <= head + 4 || len > b.len() - at) {
+    return NO_SBIT;
+  }
+  let size = u32_at(b, at + head);
+  if (size <= 0 || size > len - head - 4) {
+    return NO_SBIT;
+  }
+  return Sbit { at: at + head + 4, len: size, left: i8_at(b, metrics + 2), top: i8_at(b, metrics + 3), ppem_x: u8_at(b, r + 44), ppem_y: u8_at(b, r + 45), bottom: false };
+}
+
+// The image of glyph `g` in the strike whose record is at `r`.
+function sbit(f: Font, r: i32, g: i32): Sbit {
+  let b = f.data;
+  if (g < u16_at(b, r + 40) || g > u16_at(b, r + 42)) {
+    return NO_SBIT;
+  }
+  let array = f.cblc + u32_at(b, r);
+  for k in 0..u32_at(b, r + 8).min(65536) {
+    let e = array + 8 * k;
+    let first = u16_at(b, e);
+    if (g < first || g > u16_at(b, e + 2)) {
+      continue;
+    }
+    let sub = array + u32_at(b, e + 4);
+    let (at, len, shared) = sbit_place(b, sub, f.cbdt + u32_at(b, sub + 4), g, first);
+    return sbit_png(f, r, u16_at(b, sub + 2), at, len, shared);
+  }
+  return NO_SBIT;
+}
+
+// The one of the images `best` and `s` for `px` pixels to the em: the one
+// of the smallest strike that is not smaller, or else of the largest.
+function better(best: Sbit, s: Sbit, px: f64): Sbit {
+  if (s.len <= 0 || s.ppem_x <= 0 || s.ppem_y <= 0) {
+    return best;
+  }
+  if (best.len <= 0) {
+    return s;
+  }
+  let enough = s.ppem_y as f64 >= px;
+  if (enough != best.ppem_y as f64 >= px) {
+    return if (enough) { s } else { best };
+  }
+  return if (s.ppem_y != best.ppem_y && s.ppem_y < best.ppem_y == enough) { s } else { best };
+}
+
+// The image of glyph `g` in the strike at `strike` of the `sbix` table.
+// The data of a glyph has the place of the bottom left corner of its image,
+// a type of four letters and the image. The type `dupe` gives the glyph
+// that has the image, and `again` is whether to read that glyph.
+function sbix_image(f: Font, strike: i32, g: i32, again: boolean): Sbit {
+  let b = f.data;
+  let ppem = u16_at(b, strike);
+  let at = strike + u32_at(b, strike + 4 + 4 * g);
+  let len = u32_at(b, strike + 8 + 4 * g) - u32_at(b, strike + 4 + 4 * g);
+  if (g < 0 || g >= f.glyphs || at < strike || len <= 8 || len > b.len() - at) {
+    return NO_SBIT;
+  }
+  if (table_tag(b, at + 4, "dupe")) {
+    return if (again && len >= 10) { sbix_image(f, strike, u16_at(b, at + 8), false) } else { NO_SBIT };
+  }
+  if (!table_tag(b, at + 4, "png ")) {
+    return NO_SBIT;
+  }
+  return Sbit { at: at + 8, len: len - 8, left: i16_at(b, at), top: i16_at(b, at + 2), ppem_x: ppem, ppem_y: ppem, bottom: true };
+}
+
+function table_tag(b: [u8], at: i32, tag: string): boolean {
+  return at >= 0 && b.len() >= at + 4 && b[at] == tag[0] && b[at + 1] == tag[1] && b[at + 2] == tag[2] && b[at + 3] == tag[3];
+}
+
+// The image of glyph `g` for `px` pixels to the em, from `CBDT` or else
+// from `sbix`. It comes from the smallest strike with the glyph that is
+// not smaller, or else from the largest.
+function sbit_for(f: Font, g: i32, px: f64): Sbit {
+  let b = f.data;
+  let best = NO_SBIT;
+  if (f.cblc >= 0) {
+    for i in 0..u32_at(b, f.cblc + 4).min(256) {
+      best = better(best, sbit(f, f.cblc + 8 + 48 * i, g), px);
+    }
+  }
+  if (best.len <= 0 && f.sbix >= 0) {
+    for i in 0..u32_at(b, f.sbix + 4).min(256) {
+      best = better(best, sbix_image(f, f.sbix + u32_at(b, f.sbix + 8 + 4 * i), g, true), px);
+    }
+  }
+  return best;
+}
+
+// Whether glyph `g` has a color bitmap.
+pub function (f: Font) has_bitmap(g: i32): boolean {
+  return sbit_for(f, g, 0.0).len > 0;
+}
+
+// The part of the range from `from` to `to` that the cell `k` holds.
+function cell_part(k: i32, from: f64, to: f64): f64 {
+  return (to.min((k + 1) as f64) - from.max(k as f64)).max(0.0);
+}
+
+// The premultiplied color of the pixel (x, y) of `img` at a scale of `sx`
+// and `sy`: the mean of the part of the image that the pixel covers.
+function mean(img: png.Image, x: i32, y: i32, sx: f64, sy: f64): (u8, u8, u8, u8) {
+  let (x0, y0) = (x as f64 / sx, y as f64 / sy);
+  let x1 = ((x + 1) as f64 / sx).min(img.width as f64);
+  let y1 = ((y + 1) as f64 / sy).min(img.height as f64);
+  let (r, g, b, a) = (0.0, 0.0, 0.0, 0.0);
+  for v in y0.floor() as i32..y1.ceil() as i32 {
+    let tall = cell_part(v, y0, y1);
+    for u in x0.floor() as i32..x1.ceil() as i32 {
+      let k = 4 * (v * img.width + u);
+      let part = tall * cell_part(u, x0, x1) * (img.rgba[k + 3] as f64);
+      r += part * (img.rgba[k] as f64);
+      g += part * (img.rgba[k + 1] as f64);
+      b += part * (img.rgba[k + 2] as f64);
+      a += part;
+    }
+  }
+  // The pixel is 1 / sx wide and 1 / sy high in the image.
+  let whole = sx * sy;
+  return ((r * whole / 255.0 + 0.5) as u8, (g * whole / 255.0 + 0.5) as u8, (b * whole / 255.0 + 0.5) as u8, (a * whole + 0.5) as u8);
+}
+
+// The color bitmap of glyph `g` at `px` pixels to the em, with its pen
+// `dx` pixels right of a pixel edge. Each pixel is the mean of the part of
+// the image that it covers. A glyph with no color bitmap, or with one that
+// is not a PNG file of MAX_SBIT_PIXELS pixels at most, gives an empty
+// bitmap.
+function (f: Font) render_bitmap(g: i32, px: f64, dx: f64): ColorBitmap {
+  let empty = ColorBitmap { width: 0, height: 0, left: 0, top: 0, rgba: [] };
+  let s = sbit_for(f, g, px);
+  if (s.len <= 0 || !(px > 0.0)) {
+    return empty;
+  }
+  let Ok(img) = png.decode_rgba8(f.data[s.at:s.at + s.len], MAX_SBIT_PIXELS) else {
+    return empty;
+  };
+  let (sx, sy) = (px / (s.ppem_x as f64), px / (s.ppem_y as f64));
+  let above = if (s.bottom) { s.top + img.height } else { s.top };
+  let w = (img.width as f64 * sx).ceil() as i32;
+  let h = (img.height as f64 * sy).ceil() as i32;
+  if (w <= 0 || h <= 0 || !(w as f64 * (h as f64) <= MAX_COLOR_PIXELS)) {
+    return empty;
+  }
+  let out: u8[] = [];
+  for y in 0..h {
+    for x in 0..w {
+      let (r, gr, b, a) = mean(img, x, y, sx, sy);
+      out = out.append(r).append(gr).append(b).append(a);
+    }
+  }
+  return ColorBitmap { width: w, height: h, left: (s.left as f64 * sx + dx).floor() as i32, top: (0.0 - above as f64 * sy).floor() as i32, rgba: out };
 }
 ```

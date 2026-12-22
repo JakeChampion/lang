@@ -201,11 +201,14 @@ in a backup keeps the emoji that the person used.
 
 The keyboard draws an emoji with the font of the system for emoji. It
 reads that font, which is large, when the keys for emoji show for the
-first time. `std/truetype` draws the glyphs of the `COLR` table. A font
-that has its emoji as bitmaps does not draw, and each key then shows
-an empty box. The top of the page of the app tells the name of the file
-of the font, and how it holds its emoji: "COLR" for the kind that the
-keyboard draws, and "CBDT" or "SBIX" for bitmaps.
+first time. `std/truetype` draws the glyphs of the `COLR` table, and the
+PNG bitmaps of the `CBDT` table and of the `sbix` table. A font that has
+its emoji in some other form does not draw, and each key then shows an
+empty box.
+
+The top of the page of the app tells the name of the file of
+the font, and how it holds its emoji: "COLR", "CBDT" or "SBIX". Then it
+tells whether one emoji draws.
 
 The Delete key sends the editor the key event of a Delete key, with
 `ime.key`. The editor then removes a whole emoji. `ime.delete` counts

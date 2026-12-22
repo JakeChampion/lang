@@ -1,5 +1,7 @@
+import "std/base64";
 import "std/test";
 import "../look";
+import "../../../tests/stdlib/bitmap_vectors";
 import "./emoji";
 import "./keys";
 import "./recognizer";
@@ -82,6 +84,16 @@ function test_font_kind(): test.TestOutcome {
   let font = (a: string, b: string): u8[] => head.concat(a.as_bytes()).concat(rest).concat(b.as_bytes()).concat(rest);
   let got = [emoji.font_kind(font("CBDT", "CBLC")), emoji.font_kind(font("glyf", "COLR")), emoji.font_kind(font("glyf", "sbix")), emoji.font_kind(font("glyf", "SVG ")), emoji.font_kind(font("glyf", "loca")), emoji.font_kind(head), emoji.font_kind([])];
   return test.assert_eq(got.join(","), "CBDT,COLR,SBIX,SVG,OUTLINES,NOT A FONT,NOT A FONT");
+}
+
+// A font with bitmaps gives a picture for a letter that has an image.
+function test_picture(): test.TestOutcome {
+  let got: string[] = [];
+  for data in [bitmap_vectors.sbix(), bitmap_vectors.strikes()] {
+    let bytes = base64.decode(data).unwrap_or([]);
+    got = got.append(emoji.picture(bytes, 0, 65)).append(emoji.picture(bytes, 0, 68)).append(emoji.picture(bytes, 0, 0x1F600));
+  }
+  return test.assert_eq(got.join(",") + "," + emoji.picture([], 0, 65), "DRAWS,NO PICTURE,NO GLYPH,DRAWS,DRAWS,NO GLYPH,NOT READ");
 }
 
 // The keys for the texts of the clipboard have one key for each text, 6
@@ -183,6 +195,7 @@ function main(): i32 {
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
   r = r.it("the keys for emoji", test_faces);
   r = r.it("the kind of a font file", test_font_kind);
+  r = r.it("whether a font gives a picture", test_picture);
   r = r.it("the keys for the texts of the clipboard", test_clips);
   r = r.it("a touch hits the key under it", test_hits);
   r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
