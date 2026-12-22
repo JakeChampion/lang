@@ -26,6 +26,7 @@ var stdlibModuleReach = map[string]string{
 	"std/_test_empty":                         "",
 	"std/ai/safetensors":                      "",
 	"std/ai/tensor":                           "",
+	"std/ai/tokenizer":                        "",
 	"std/android":                             "atomics,cabi,now",
 	"std/android/access":                      "atomics,cabi,now",
 	"std/android/attestation":                 "env,fs,log,mmio,mmsg,multicast,now,pollable,privileged,reactor,tcp,unix,uring,userid,vsock",
