@@ -143,12 +143,12 @@ function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
 }
 
 // The lists of each row of the screen. `back` is the number of lines of
-// the scrollback above the screen. `drawn` is the number of rows that the
-// last `update` read.
-pub struct View { rows: Row[], cols: i32, back: i32, drawn: i32 }
+// the scrollback above the screen. `changed[y]` tells that the last
+// `update` read the row `y`.
+pub struct View { rows: Row[], cols: i32, back: i32, changed: boolean[] }
 
 pub function new(): View {
-  return View { rows: [], cols: 0, back: 0, drawn: 0 };
+  return View { rows: [], cols: 0, back: 0, changed: [] };
 }
 
 // Reads the rows that changed since the last `update`. The caller then
@@ -159,19 +159,21 @@ pub function (own v: View) update(g: grid.Grid, t: Theme, back: i32): View {
   let above = if (back < 0) { 0 } else if (back > g.history.count) { g.history.count } else { back };
   if (above != 0 || v.back != 0 || v.rows.len() != g.rows || v.cols != g.cols) {
     let rows: Row[] = [];
+    let changed: boolean[] = [];
     for r in 0..g.rows {
       rows = rows.append(row_of(g, t, r, above));
+      changed = changed.append(true);
     }
-    return View { rows: rows, cols: g.cols, back: above, drawn: g.rows };
+    return View { rows: rows, cols: g.cols, back: above, changed: changed };
   }
-  let drawn = 0;
   for r in 0..g.rows {
-    if (g.damaged(r)) {
+    let damaged = g.damaged(r);
+    if (damaged) {
       v = View { ...v, rows: v.rows.with(r, row_of(g, t, r, 0)) };
-      drawn += 1;
     }
+    v = View { ...v, changed: v.changed.with(r, damaged) };
   }
-  return View { ...v, drawn: drawn };
+  return v;
 }
 
 // The cursor in the view. `shape` is the number of DECSCUSR: 0 to 2 are a

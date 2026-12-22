@@ -21,6 +21,7 @@ the parts that come later.
 | `input.fern` | The bytes that the terminal sends to the program for a key, a character, a mouse event and a paste. |
 | `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
 | `view.fern` | The screen as lists that a painter draws, and the colours of a theme. |
+| `paint.fern` | The painter. It draws the lists of a view and the cursor on a frame. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -148,7 +149,8 @@ emulator with `std/pty`.
 ### The view
 
 `view.fern` reads the cells of the screen into lists for a painter. A
-painter does not read a cell.
+painter does not read a cell. It asks the screen only for the text of a
+character.
 
 ```fern
 import "./view";
@@ -170,14 +172,47 @@ v = v.update(s.term.screen, theme, 0);
 A colour is 24 bits of red, green and blue. The view finds it from the
 theme, the palette of 256 colours, and the inverse and faint attributes.
 
-`update` reads only the rows that changed since the screen was last shown,
-and `drawn` is their number. The third argument is the number of lines of
+`update` reads only the rows that changed since the screen was last shown.
+`changed` tells for each row that `update` read it. The third argument is the number of lines of
 the scrollback above the screen. With such lines in the view, and after a
 new size, `update` reads each row.
 
 `view.cursor` gives the column, the row and the shape of the cursor. The
 cursor is not shown when the program hid it, or when the lines of the
 scrollback moved its row out of the view.
+
+### The painter
+
+`paint.fern` draws a view on a frame of `std/android/draw`. The fonts come
+from `std/android/text`.
+
+```fern
+import "./paint";
+
+let p = paint.new(fonts, 28, find);
+let (rows, cols) = p.size(frame.width, frame.height);
+p = p.paint(frame, s.term.screen, theme, v, view.cursor(s.term.screen, 0), 0, 0, false);
+```
+
+A cell has the width of a digit of the regular face and the height of a
+line. `size` gives the number of rows and of columns that a frame has room
+for.
+
+`paint` draws only the rows that `update` read. It draws also the row that
+the cursor left and the row that the cursor came to. Thus, the caller
+keeps the frame from one call to the next. With `true` as the last
+argument, `paint` draws each row.
+
+`find` gives the font files for a character that the fonts do not have, as
+`text.system_fallbacks` does on a device. The painter asks one time for
+each such character.
+
+A block cursor fills its cell, and the character in it has the background
+colour of the theme. The other shapes are a line at the bottom of the cell
+and a bar at its left.
+
+With `TERMINAL_PAINT_PNG` set to a directory, `paint_test.fern` writes its
+frames there as PNG files.
 
 ## Sequences
 
@@ -245,7 +280,6 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 - The Android app: the activity, the service that keeps a session, and the
   notification.
 - The wait for the output of a session in the event loop of the app.
-- The painter of the lists of `view.fern`, with the fonts and the cursor.
 - The Android side of the input: the key events, the soft keyboard, the
   touch events and the clipboard. `input.fern` has only the bytes.
 - The focus reports of the mode 1004, and the Kitty keyboard protocol.

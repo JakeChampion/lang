@@ -1,0 +1,162 @@
+// Draws the lists of a view on a frame: the backgrounds, the characters,
+// the lines and the cursor. A painter draws only the rows that changed, so
+// the caller keeps the frame from one call to the next.
+//
+// It draws on a frame in memory, so the host tests it.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/text";
+import "./cell";
+import "./grid";
+import "./view";
+
+// The size of a cell in pixels for text of `px` pixels to the em. `base`
+// is the row of the baseline in a cell.
+pub struct Metrics { px: i32, cw: i32, ch: i32, base: i32 }
+
+// The cell of the fonts `fs`: the width of a digit of the regular face and
+// the height of a line.
+pub function metrics(fs: text.Fonts, px: i32): Metrics {
+  let face = text.face_for(fs, 400);
+  let cw = text.width(fs, face, px, "0");
+  return Metrics { px: px, cw: if (cw < 1) { 1 } else { cw }, ch: text.line(fs, face, px), base: text.ascent(fs, face, px) };
+}
+
+// `find` gives the font files to try for a weight and a character that the
+// fonts do not have. `cursor` is the cursor that the last `paint` drew.
+pub struct Painter {
+  fonts: text.Fonts,
+  find: (i32, i32) => fonts.Found[],
+  cache: text.Cache,
+  m: Metrics,
+  regular: i32,
+  bold: i32,
+  cursor: view.Cursor,
+}
+
+pub function new(fs: text.Fonts, px: i32, find: (i32, i32) => fonts.Found[]): Painter {
+  return Painter {
+    fonts: fs,
+    find: find,
+    cache: text.new_cache(),
+    m: metrics(fs, px),
+    regular: text.face_for(fs, 400),
+    bold: text.face_for(fs, 700),
+    cursor: view.Cursor { shown: false, x: 0, y: 0, shape: 0 },
+  };
+}
+
+// The number of rows and of columns that a frame of `width` by `height`
+// pixels has room for. Each is 1 at least.
+pub function (p: Painter) size(width: i32, height: i32): (i32, i32) {
+  let rows = height / p.m.ch;
+  let cols = width / p.m.cw;
+  return (if (rows < 1) { 1 } else { rows }, if (cols < 1) { 1 } else { cols });
+}
+
+// The pixel word of a colour of the view.
+function pixel(color: i32): i32 {
+  return draw.rgb(color >> 16 & 0xff, color >> 8 & 0xff, color & 0xff);
+}
+
+// The thickness of a line under or through text, and of a cursor that is
+// not a block.
+function (p: Painter) stroke(): i32 {
+  let t = p.m.px / 12;
+  return if (t < 1) { 1 } else { t };
+}
+
+// Draws the character of word 0 `w0` with its first pen at `x` and its
+// baseline at `y`.
+function (own p: Painter) glyph(f: draw.Frame, g: grid.Grid, w0: i32, style: i32, x: i32, y: i32, color: i32): Painter {
+  let s = g.glyph(w0);
+  let face = if ((style & view.BOLD) != 0) { p.bold } else { p.regular };
+  let fs = p.fonts.covering(face, s, p.find);
+  return Painter { ...p, fonts: fs, cache: text.text(p.cache, f, fs, face, p.m.px, 0, x, y, s, pixel(color)) };
+}
+
+// Fills each run of `runs`: `h` rows from the row `top`.
+function (p: Painter) runs(f: draw.Frame, runs: [i32], x0: i32, top: i32, h: i32): void {
+  for i in 0..runs.len() / 3 {
+    f.fill(x0 + runs[i * 3] * p.m.cw, top, runs[i * 3 + 1] * p.m.cw, h, pixel(runs[i * 3 + 2]));
+  }
+}
+
+// Draws the row `y` of the view, with the top left of the view at `x0`
+// and `y0`.
+function (own p: Painter) row(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, y: i32, x0: i32, y0: i32): Painter {
+  let m = p.m;
+  let top = y0 + y * m.ch;
+  let r = v.rows[y];
+  f.fill(x0, top, v.cols * m.cw, m.ch, pixel(th.bg));
+  p.runs(f, r.fills, x0, top, m.ch);
+  for i in 0..r.glyphs.len() / 4 {
+    p = p.glyph(f, g, r.glyphs[i * 4 + 1], r.glyphs[i * 4 + 3], x0 + r.glyphs[i * 4] * m.cw, top + m.base, r.glyphs[i * 4 + 2]);
+  }
+  let under = top + m.base + p.stroke();
+  let room = top + m.ch - p.stroke();
+  p.runs(f, r.under, x0, if (under > room) { room } else { under }, p.stroke());
+  p.runs(f, r.strike, x0, top + m.base - m.px / 3, p.stroke());
+  return p;
+}
+
+// The place in the list `glyphs` of the character at the column `x`, or
+// -1.
+function at_column(glyphs: [i32], x: i32): i32 {
+  for i in 0..glyphs.len() / 4 {
+    if (glyphs[i * 4] == x) {
+      return i * 4;
+    }
+  }
+  return -1;
+}
+
+// Draws the cursor on its row. A block has the colour of the cursor, and
+// the character in it has the background colour of the theme.
+function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32): Painter {
+  let left = x0 + c.x * p.m.cw;
+  let top = y0 + c.y * p.m.ch;
+  if (c.shape >= 5) {
+    f.fill(left, top, p.stroke(), p.m.ch, pixel(th.cursor));
+    return p;
+  }
+  if (c.shape >= 3) {
+    f.fill(left, top + p.m.ch - p.stroke(), p.m.cw, p.stroke(), pixel(th.cursor));
+    return p;
+  }
+  let at = at_column(v.rows[c.y].glyphs, c.x);
+  let wide = at >= 0 && (v.rows[c.y].glyphs[at + 1] & cell.WIDE) != 0;
+  f.fill(left, top, if (wide) { p.m.cw * 2 } else { p.m.cw }, p.m.ch, pixel(th.cursor));
+  if (at < 0) {
+    return p;
+  }
+  let base = top + p.m.base;
+  return p.glyph(f, g, v.rows[c.y].glyphs[at + 1], v.rows[c.y].glyphs[at + 3], left, base, th.bg);
+}
+
+function same(a: view.Cursor, b: view.Cursor): boolean {
+  return a.shown == b.shown && a.x == b.x && a.y == b.y && a.shape == b.shape;
+}
+
+// The cursor `c` is on the row `y`.
+function on(c: view.Cursor, y: i32): boolean {
+  return c.shown && c.y == y;
+}
+
+// Draws the view on `f`, with its top left at `x0` and `y0`. It draws the
+// rows that the last update of the view read, and the rows of the cursor
+// when the cursor is not as the last call drew it. With `all`, it draws
+// each row: the caller gives a frame that does not have the last picture.
+pub function (own p: Painter) paint(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32, all: boolean): Painter {
+  let moved = !same(c, p.cursor);
+  let was = p.cursor;
+  for y in 0..v.rows.len() {
+    if (all || v.changed[y] || moved && (on(was, y) || on(c, y))) {
+      p = p.row(f, g, th, v, y, x0, y0);
+      if (on(c, y) && c.x < v.cols) {
+        p = p.cursor_on(f, g, th, v, c, x0, y0);
+      }
+    }
+  }
+  return Painter { ...p, cursor: c };
+}

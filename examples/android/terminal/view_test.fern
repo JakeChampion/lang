@@ -27,6 +27,17 @@ function seen(t: term.Term, back: i32): view.View {
   return view.new().update(t.screen, view.theme(), back);
 }
 
+// The number of rows that the last update read.
+function count(v: view.View): i32 {
+  let n = 0;
+  for c in v.changed {
+    if (c) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
 function hex(n: i32): string {
   return n.to_string_radix(16);
 }
@@ -81,7 +92,7 @@ function test_plain_text(): test.TestOutcome {
   let v = seen(t, 0);
   return all_of([
     test.assert_eq(v.rows.len(), 3),
-    test.assert_eq(v.drawn, 3),
+    test.assert_eq(count(v), 3),
     test.assert_eq(listed(v.rows[0].glyphs, 4), "0 97 d0d0d0 0 | 1 98 d0d0d0 0 | 3 99 d0d0d0 0"),
     test.assert_eq(glyphs_of(t, v.rows[1]), "2d "),
     test.assert_eq(v.rows[0].fills.len() + v.rows[0].under.len() + v.rows[0].strike.len(), 0),
@@ -136,19 +147,19 @@ function test_an_update_reads_the_changed_rows(): test.TestOutcome {
   t = term.Term { ...t, screen: t.screen.shown() };
   let still = view.new().update(t.screen, th, 0);
   v = v.update(t.screen, th, 0);
-  let none = v.drawn;
+  let none = count(v);
   t = t.feed("\x1b[2;1HTWO".as_bytes());
   v = v.update(t.screen, th, 0);
-  let one = v.drawn;
+  let one = count(v);
   t = term.Term { ...t, screen: t.screen.shown() };
   // A new size reads each row.
   t = t.resize(3, 8);
   v = v.update(t.screen, th, 0);
   return all_of([
-    test.assert_eq(still.drawn, 4),
+    test.assert_eq(count(still), 4),
     test.assert_eq(none, 0),
     test.assert_eq(one, 1),
-    test.assert_eq(v.drawn, 3),
+    test.assert_eq(count(v), 3),
     test.assert_eq(v.cols, 8),
     test.assert_eq(glyphs_of(t, v.rows[1]), "0T 1W 2O "),
     test.assert_eq(glyphs_of(t, v.rows[0]), "0o 1n 2e "),
@@ -173,7 +184,7 @@ function test_the_scrollback_in_the_view(): test.TestOutcome {
     test.assert_eq(fills, "0 1 cd0000"),
     test.assert_eq(far.back, 2),
     test.assert_eq(home.back, 0),
-    test.assert_eq(home.drawn, 3),
+    test.assert_eq(count(home), 3),
     test.assert_eq(glyphs_of(t, home.rows[2]), "0e "),
   ]);
 }

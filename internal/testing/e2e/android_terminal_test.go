@@ -58,6 +58,12 @@ func TestAndroidTerminalView(t *testing.T) {
 	runAppSuite(t, terminalApp, "view_test.fern")
 }
 
+// The painter draws a view on a frame in memory: the cells, the lines, the
+// shapes of the cursor, and only the rows that changed.
+func TestAndroidTerminalPaint(t *testing.T) {
+	runAppSuite(t, terminalApp, "paint_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {
