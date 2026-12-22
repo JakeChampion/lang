@@ -45,6 +45,13 @@ func TestAndroidTerminalInput(t *testing.T) {
 	runAppSuite(t, terminalApp, "input_test.fern")
 }
 
+// session_test.fern runs programs of the host on a pseudo-terminal and reads
+// the screen: the output, the keys, the replies of the terminal, a new size,
+// the interrupt key and the hangup.
+func TestAndroidTerminalSession(t *testing.T) {
+	runAppSuite(t, terminalApp, "session_test.fern")
+}
+
 // The throughput program runs each type of output through the terminal and
 // prints one row for each.
 func TestAndroidTerminalThroughputRuns(t *testing.T) {

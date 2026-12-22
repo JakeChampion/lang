@@ -1,8 +1,9 @@
 # Terminal
 
 This directory has the first parts of a terminal emulator for Android: the
-parser of escape sequences, the screen, and the bytes of the input. They are
-pure Fern with no Android call, and all their tests run on the host.
+parser of escape sequences, the screen, the bytes of the input, and a session
+that runs a program on a pseudo-terminal. They are Fern with no Android call,
+and all their tests run on the host.
 
 It is not an app yet. [What it does not have](#what-it-does-not-have) lists
 the parts that come later.
@@ -18,6 +19,7 @@ the parts that come later.
 | `scrollback.fern` | The lines that left the top of the primary screen. |
 | `term.fern` | The parser and the screen as one value, with `feed` and `resize`. |
 | `input.fern` | The bytes that the terminal sends to the program for a key, a character, a mouse event and a paste. |
+| `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -113,6 +115,34 @@ let text = input.paste(clip, t.screen.modes);
 
 The caller reports a motion only when the cell under the pointer changes.
 
+### The session
+
+`session.fern` starts a program on a pseudo-terminal of `std/pty`, and holds
+the terminal that shows its output.
+
+```fern
+import "./input";
+import "./session";
+
+let s = session.open("/system/bin/sh", [], 24, 80, 100000)?;
+while (!s.ended && poll([s.fd()], -1) == 0) {
+  s = s.read(65536);
+}
+```
+
+`read` gives the next output of the program to the terminal. It then writes
+the replies of the terminal to the program, for example the cursor position.
+`ended` is true after the end of the output.
+
+`write` sends the bytes of `input.fern` to the program. `resize` gives the
+terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
+`finish` closes the pseudo-terminal and waits for the program. A program
+that still runs gets `SIGHUP`.
+
+The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
+module with the shell of the device, which `tests/android/pty` starts on the
+emulator with `std/pty`.
+
 ## Sequences
 
 The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
@@ -176,9 +206,9 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 
 ## What it does not have
 
-- The pseudo-terminal and the shell process.
 - The Android app: the activity, the service that keeps a session, and the
   notification.
+- The wait for the output of a session in the event loop of the app.
 - The code that draws the cells, the fonts and the cursor.
 - The Android side of the input: the key events, the soft keyboard, the
   touch events and the clipboard. `input.fern` has only the bytes.
