@@ -31,10 +31,7 @@ pub function installed(dir: string): boolean {
   return dir != "" && stat(dir + "/" + WEIGHTS).is_ok() && stat(dir + "/" + TOKENIZER).is_ok();
 }
 
-function copied(from: string, to: string, name: string, want: string): Result[void, string] {
-  let Ok(bytes) = read_file_bytes(from + "/" + name) else {
-    return Err("NO FILE " + name);
-  };
+function kept(bytes: u8[], to: string, name: string, want: string): Result[void, string] {
   if (hex.encode(crypto.sha256(bytes)) != want) {
     return Err("WRONG FILE " + name);
   }
@@ -42,6 +39,23 @@ function copied(from: string, to: string, name: string, want: string): Result[vo
     return Err("CANNOT WRITE " + name);
   }
   return Ok(());
+}
+
+function copied(from: string, to: string, name: string, want: string): Result[void, string] {
+  let Ok(bytes) = read_file_bytes(from + "/" + name) else {
+    return Err("NO FILE " + name);
+  };
+  return kept(bytes, to, name, want);
+}
+
+// Writes the two files of the model to the directory `to`, with the same
+// checks as `install`.
+pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, want: Sums): Result[void, string] {
+  if (create_dir_all(to).is_err()) {
+    return Err("CANNOT MAKE THE DIRECTORY");
+  }
+  kept(tokenizer, to, TOKENIZER, want.tokenizer)?;
+  return kept(weights, to, WEIGHTS, want.weights);
 }
 
 // Copies the two files of the model from the directory `from` to the

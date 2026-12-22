@@ -201,6 +201,14 @@ function temp(name: string): string {
   return dir;
 }
 
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for b in text.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
+}
+
 function outcome(r: Result[void, string]): string {
   return match (r) {
     Ok(_) => "installed",
@@ -220,8 +228,11 @@ function test_install(): test.TestOutcome {
   let before = engine.installed(to);
   let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
   let done = outcome(engine.install(from, to, good));
-  let got = [none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
-  return test.assert_eq(got.join("|"), "NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
+  let other = temp("bytes") + "/model";
+  let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
+  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other).to_string();
+  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
+  return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
 }
 
 // The text of a recording, from the files of a directory. The small

@@ -125,6 +125,16 @@ adb push model.safetensors /sdcard/Android/data/dev.fern.dictate/files/
 adb push tokenizer.json /sdcard/Android/data/dev.fern.dictate/files/
 ```
 
+A second way needs no computer. Build the APK with the two files as
+assets, and the app writes them to its private directory when its page
+opens:
+
+```
+fern -apk dictate.apk -apk-asset model.safetensors,tokenizer.json examples/android/dictate/app.fern
+```
+
+That APK is 176 MB larger.
+
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each
 file to its private directory only when the checksum of the file is
 correct. Then the page shows THE SPEECH MODEL IS READY, and you can
