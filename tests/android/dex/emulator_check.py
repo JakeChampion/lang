@@ -13,14 +13,16 @@ outer instance of an inner superclass. The check requires the eleven lines of th
 and no crash. OUT_DIR gets logcat.
 """
 
-import re
+from pathlib import Path
 import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.dextest"
 WANT = ("dextest: activity class bound", "dextest: ping 42", "dextest: field 99", "dextest: string Fern ü", "dextest: parse 42", "dextest: value 7", "dextest: named worker 1", "dextest: wide 1234567890123 2", "dextest: range 45 3", "dextest: five calm 6", "dextest: inner 4 5", "dextest: overload 11 12")
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|VerifyError|AbstractMethodError|fern: ")
 
 
 def adb(*args):
@@ -42,7 +44,7 @@ def main(apk, out):
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
     failures = [f"no line {w!r} in logcat" for w in WANT if w not in log]
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

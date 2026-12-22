@@ -17,7 +17,12 @@ import threading
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.playertest"
+# The lines that this check also takes as a crash.
+ALSO = re.compile(r"JNI DETECTED ERROR")
 
 
 def adb(*args, binary=False):
@@ -145,7 +150,7 @@ def run_playback(uri, error_uri, out):
                 audio_dump = True
             time.sleep(0.1)
         print("\n".join(line for line in log.splitlines() if "playertest:" in line), flush=True)
-        if "playertest: FAIL" in log or re.search(r"Fatal signal|FATAL EXCEPTION|UnsatisfiedLinkError|JNI DETECTED ERROR", log):
+        if "playertest: FAIL" in log or emulator.crashes(log, ALSO):
             raise AssertionError(log)
         for marker in ("opened", "prepared round=0", "paused position_ms=", "pause stable",
                        "seeked position_ms=", "timestamp media_us=", "completed round=0",

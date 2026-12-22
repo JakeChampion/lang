@@ -115,6 +115,30 @@ class EmulatorTest(unittest.TestCase):
         self.assertEqual(emulator.crashes(system[0]), [system[0]])
         self.assertEqual(emulator.crashes("\n".join([system[0], ours[1]])), [system[0]])
 
+    def test_crashes_of_another_process_with_a_time_on_each_line(self):
+        system = [
+            "12-21 10:00:01.250 E/AndroidRuntime( 1092): FATAL EXCEPTION: main",
+            "12-21 10:00:01.250 E/AndroidRuntime( 1092): Process: com.android.permissioncontroller, PID: 1092",
+            "12-21 10:00:01.251 E/AndroidRuntime( 1092): java.lang.UnsatisfiedLinkError: no library",
+        ]
+        ours = "12-21 10:00:01.300 F/libc    ( 7774): Fatal signal 6 (SIGABRT)"
+        self.assertEqual(emulator.crashes("\n".join(system + [ours])), [ours])
+
+    def test_crashes_with_a_pattern_of_the_check(self):
+        system = [
+            "E/AndroidRuntime( 1092): FATAL EXCEPTION: main",
+            "E/AndroidRuntime( 1092): Process: com.android.permissioncontroller, PID: 1092",
+            "E/AndroidRuntime( 1092): java.lang.IllegalStateException: no window",
+        ]
+        ours = "I/fern    ( 7774): focustest: java.lang.SecurityException: no focus"
+        refused = "E/AndroidRuntime( 7774): java.lang.AbstractMethodError: abstract method"
+        log = "\n".join(system + [ours, refused])
+        # With no pattern, the line of the app is no crash.
+        self.assertEqual(emulator.crashes(log), [refused])
+        # The pattern takes the line of the app, and not the line of the
+        # other process.
+        self.assertEqual(emulator.crashes(log, emulator.EXCEPTION), [ours, refused])
+
     def test_screen_and_count(self):
         # A frame of 2 by 2 pixels after a header of 16 bytes: three paper
         # pixels and one black pixel.

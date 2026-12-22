@@ -36,11 +36,13 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
+import emulator  # noqa: E402
+
 FIRST = "dev.fern.walkie"
 SECOND = "dev.fern.walkie2"
 ACTIVITY = "/android.app.NativeActivity"
 START = re.compile(r"walkie: node \d+, port (4712[01]), socket (-?\d+), speaker rate ([1-9]\d*)")
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 IDENTITY = re.compile(r"walkie: identity [0-9a-f]{8}, (\d+) known phones")
 SERVER = "rooms.example.com"
 LOST = re.compile(r"walkie: (the peer stopped answering|the other phone did not confirm the code|the peer left|the connection was lost)")
@@ -393,7 +395,7 @@ def run(apk, second_apk, out, cleanup):
     lost = [line for line in log.splitlines() if LOST.search(line)]
     if lost:
         raise Failure("a copy lost its peer: " + "; ".join(lost))
-    crashes = [line for line in log.splitlines() if CRASH.search(line)]
+    crashes = emulator.crashes(log, emulator.EXCEPTION)
     if crashes:
         raise Failure("logcat: " + "; ".join(crashes))
     meet_again(out)
