@@ -20,6 +20,8 @@ the parts that come later.
 | `term.fern` | The parser and the screen as one value, with `feed` and `resize`. |
 | `input.fern` | The bytes that the terminal sends to the program for a key, a character, a mouse event and a paste. |
 | `session.fern` | A program on a pseudo-terminal, and the terminal that shows its output. |
+| `view.fern` | The screen as lists that a painter draws, and the colours of a theme. |
+| `paint.fern` | The painter. It draws the lists of a view and the cursor on a frame. |
 | `throughput.fern` | The measurement of [Throughput](#throughput). |
 
 A caller makes a terminal, gives it each chunk that the program writes, and
@@ -136,11 +138,80 @@ the replies of the terminal to the program, for example the cursor position.
 `write` sends the bytes of `input.fern` to the program. `resize` gives the
 terminal and the pseudo-terminal a new size, and the program gets `SIGWINCH`.
 `finish` closes the pseudo-terminal and waits for the program. A program
-that still runs gets `SIGHUP`.
+that still runs gets `SIGHUP`. After the end of the output, `finish` waits
+first, because a program closes its terminal a moment before it exits.
 
 The tests run `sh`, `cat` and `sleep` of the host. The app will use the same
 module with the shell of the device, which `tests/android/pty` starts on the
 emulator with `std/pty`.
+
+### The view
+
+`view.fern` reads the cells of the screen into lists for a painter. A
+painter does not read a cell. It asks the screen only for the text of a
+character.
+
+```fern
+import "./view";
+
+let theme = view.theme();
+let v = view.new();
+v = v.update(s.term.screen, theme, 0);
+```
+
+`v.rows[y]` has four lists for the row `y`:
+
+| List | Contents |
+|---|---|
+| `fills` | The runs of cells with a background colour that is not the colour of the theme. |
+| `glyphs` | The column, the character, the colour and the style of each cell with a character. A space has no entry. |
+| `under` | The runs of cells with a line under them. |
+| `strike` | The runs of cells with a line through them. |
+
+A colour is 24 bits of red, green and blue. The view finds it from the
+theme, the palette of 256 colours, and the inverse and faint attributes.
+
+`update` reads only the rows that changed since the screen was last shown.
+`changed` tells for each row that `update` read it. The third argument is the number of lines of
+the scrollback above the screen. With such lines in the view, and after a
+new size, `update` reads each row.
+
+`view.cursor` gives the column, the row and the shape of the cursor. The
+cursor is not shown when the program hid it, or when the lines of the
+scrollback moved its row out of the view.
+
+### The painter
+
+`paint.fern` draws a view on a frame of `std/android/draw`. The fonts come
+from `std/android/text`.
+
+```fern
+import "./paint";
+
+let p = paint.new(fonts, 28, find);
+let (rows, cols) = p.size(frame.width, frame.height);
+p = p.paint(frame, s.term.screen, theme, v, view.cursor(s.term.screen, 0), 0, 0, false);
+```
+
+A cell has the width of a digit of the regular face and the height of a
+line. `size` gives the number of rows and of columns that a frame has room
+for.
+
+`paint` draws only the rows that `update` read. It draws also the row that
+the cursor left and the row that the cursor came to. Thus, the caller
+keeps the frame from one call to the next. With `true` as the last
+argument, `paint` draws each row.
+
+`find` gives the font files for a character that the fonts do not have, as
+`text.system_fallbacks` does on a device. The painter asks one time for
+each such character.
+
+A block cursor fills its cell, and the character in it has the background
+colour of the theme. The other shapes are a line at the bottom of the cell
+and a bar at its left.
+
+With `TERMINAL_PAINT_PNG` set to a directory, `paint_test.fern` writes its
+frames there as PNG files.
 
 ## Sequences
 
@@ -208,7 +279,6 @@ The tests in `vt_test.fern` and `grid_test.fern` check each row that shows
 - The Android app: the activity, the service that keeps a session, and the
   notification.
 - The wait for the output of a session in the event loop of the app.
-- The code that draws the cells, the fonts and the cursor.
 - The Android side of the input: the key events, the soft keyboard, the
   touch events and the clipboard. `input.fern` has only the bytes.
 - The focus reports of the mode 1004, and the Kitty keyboard protocol.

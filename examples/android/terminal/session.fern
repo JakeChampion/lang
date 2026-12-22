@@ -52,9 +52,17 @@ pub function (own s: Session) resize(rows: i32, cols: i32): Session {
   return Session { ...s, term: s.term.resize(rows, cols) };
 }
 
-// Closes the pseudo-terminal and waits for the program. A program that
-// still runs gets SIGHUP. The result is the exit status and the signal
-// that stopped the program, or zero.
+// Ends the session. The result is the exit status of the program and the
+// signal that stopped it, or zero. Before the end of the output, it closes
+// the pseudo-terminal and then waits, and a program that still runs gets
+// SIGHUP. After the end of the output, it waits first: a program closes
+// its terminal a moment before it exits, and SIGHUP in that moment stops
+// it.
 pub function (own s: Session) finish(): (i32, i32) {
-  return pty.finish(s.child);
+  if (!s.ended) {
+    return pty.finish(s.child);
+  }
+  let result = pty.wait(s.child);
+  pty.close(s.child);
+  return result;
 }

@@ -133,7 +133,8 @@ function ended(own s: App): App {
   let at_end = s.stage == ENDING;
   if let Some(c) = s.shell {
     android.unwatch(c.output.fd);
-    let (status, signal) = pty.finish(c);
+    let (status, signal) = pty.wait(c);
+    pty.close(c);
     log.warn("ptytest: end " + at_end.to_string() + " status " + status.to_string() + " signal " + signal.to_string());
   }
   log.warn("ptytest: done");

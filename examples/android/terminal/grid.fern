@@ -379,7 +379,8 @@ pub function (g: Grid) word(y: i32, x: i32, k: i32): i32 {
   return g.cells[g.row(y) + x * cell.WORDS + k];
 }
 
-function (g: Grid) glyph(ch: i32): string {
+// The text of the character or the cluster of word 0 `ch`.
+pub function (g: Grid) glyph(ch: i32): string {
   if ((ch & cell.CLUSTER) != 0) {
     return g.clusters[ch & cell.CODE];
   }
