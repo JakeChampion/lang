@@ -136,7 +136,7 @@ function test_tokens(): test.TestOutcome {
 
 function why(bytes: u8[]): string {
   return match (weights.parse(bytes)) {
-    Ok(w) => w.names.len().to_string() + " tensors",
+    Ok(w) => w.tensors.len().to_string() + " tensors",
     Err(text) => text,
   };
 }
@@ -152,18 +152,14 @@ function file(header: string, data: i32): u8[] {
   return out;
 }
 
-// A file that is not a safetensors file of 32-bit floats gives an error,
-// not a tensor.
+// A file that std/ai/safetensors refuses gives its message, not a tensor.
 function test_bad_files(): test.TestOutcome {
   let got = [
     why([1u8, 2u8]),
-    why(file("[]", 0)),
     why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
-    why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 4)),
-    why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,4]}}", 8)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "the file is too short|the header is not a JSON object|a tensor of F16, not of F32|a tensor whose data is not in the file|a tensor whose data is not in the file|1 tensors");
+  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|1 tensors");
 }
 
 // The marks of the model give no text, a piece of one byte gives its

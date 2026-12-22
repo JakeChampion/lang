@@ -1,0 +1,188 @@
+// Tests of std/ai/safetensors: the header, the values of each dtype, and
+// each fault of a file.
+import "std/ai/safetensors";
+import "std/fuzz";
+import "std/test";
+
+// A file with the header `head` and the data `data`.
+function file(head: string, data: u8[]): u8[] {
+  let n = head.len();
+  let out: u8[] = [(n & 255) as u8, (n >> 8 & 255) as u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  return out.concat(head.as_bytes()).concat(data);
+}
+
+function entry(name: string, dtype: string, shape: string, from: i32, to: i32): string {
+  return "\"" + name + "\":{\"dtype\":\"" + dtype + "\",\"shape\":" + shape + ",\"data_offsets\":[" + from.to_string() + "," + to.to_string() + "]}";
+}
+
+function zeros(n: i32): u8[] {
+  let out: u8[] = [];
+  for _ in 0..n {
+    out = out.append(0u8);
+  }
+  return out;
+}
+
+// The message of the error of `parse`, or "ok".
+function fault(bytes: u8[]): string {
+  match (safetensors.parse(bytes)) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_header(): test.TestOutcome {
+  let head = "{\"__metadata__\":{\"format\":\"pt\"}," + entry("b", "F32", "[2,3]", 4, 28) + "," + entry("a", "BF16", "[2]", 0, 4) + "," + entry("s", "F32", "[]", 28, 32) + "}";
+  let Ok(h) = safetensors.parse(file(head, zeros(32))) else {
+    return test.fail("the file does not parse");
+  };
+  let Some(b) = h.find("b") else {
+    return test.fail("no tensor b");
+  };
+  let Some(s) = h.find("s") else {
+    return test.fail("no tensor s");
+  };
+  let got = h.len().to_string() + " " + h.entries[0].name + h.entries[1].name + h.entries[2].name + " " + b.shape.len().to_string() + " " + b.count.to_string() + " " + b.size().to_string() + " " + (b.start - 8 - head.len()).to_string() + " " + s.count.to_string() + " " + h.find("__metadata__").is_some().to_string() + " " + h.find("c").is_some().to_string();
+  return test.assert_eq(got, "3 abs 2 6 24 4 1 false false");
+}
+
+function test_f32_values(): test.TestOutcome {
+  // 1.0, -2.0 and 0.5.
+  let data: u8[] = [0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8, 0u8, 0u8, 0u8, 63u8];
+  let bytes = file("{" + entry("w", "F32", "[3]", 0, 12) + "}", data);
+  let Ok(h) = safetensors.parse(bytes) else {
+    return test.fail("the file does not parse");
+  };
+  let Some(w) = h.find("w") else {
+    return test.fail("no tensor w");
+  };
+  let Ok(v) = safetensors.read(bytes, w) else {
+    return test.fail("the tensor does not read");
+  };
+  return test.assert_eq(v.len().to_string() + " " + v[0].to_string() + " " + v[1].to_string() + " " + v[2].to_string(), "3 1 -2 0.5");
+}
+
+// The values come from torch: tensor([1.0, -2.0, 0.1, 3.1415927], dtype=bfloat16).
+function test_bf16_values(): test.TestOutcome {
+  let data: u8[] = [128u8, 63u8, 0u8, 192u8, 205u8, 61u8, 73u8, 64u8];
+  let bytes = file("{" + entry("w", "BF16", "[2,2]", 0, 8) + "}", data);
+  let Ok(h) = safetensors.parse(bytes) else {
+    return test.fail("the file does not parse");
+  };
+  let Some(w) = h.find("w") else {
+    return test.fail("no tensor w");
+  };
+  let Ok(v) = safetensors.read(bytes, w) else {
+    return test.fail("the tensor does not read");
+  };
+  return test.assert_eq(v.len().to_string() + " " + v[0].to_string() + " " + v[1].to_string() + " " + v[2].to_string() + " " + v[3].to_string(), "4 1 -2 0.100097656 3.140625");
+}
+
+function test_read_of_short_bytes(): test.TestOutcome {
+  let bytes = file("{" + entry("w", "F32", "[2]", 0, 8) + "}", zeros(8));
+  let Ok(h) = safetensors.parse(bytes) else {
+    return test.fail("the file does not parse");
+  };
+  let Some(w) = h.find("w") else {
+    return test.fail("no tensor w");
+  };
+  let short: u8[] = [];
+  for i in 0..bytes.len() - 1 {
+    short = short.append(bytes[i]);
+  }
+  match (safetensors.read(short, w)) {
+    Ok(_) => {
+      return test.fail("a read of short bytes gives values");
+    },
+    Err(e) => {
+      return test.assert_eq(e.message(), "safetensors: the bytes do not have the data of the tensor w");
+    }
+  }
+}
+
+function test_short_file(): test.TestOutcome {
+  return test.assert_eq(fault([1u8, 0u8, 0u8]), "safetensors: the file has fewer than 8 bytes");
+}
+
+function test_header_length(): test.TestOutcome {
+  let past: u8[] = [9u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 123u8, 125u8];
+  let huge: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 128u8, 123u8, 125u8];
+  return test.assert_eq(fault(past) + " | " + fault(huge), "safetensors: the header is longer than the file | safetensors: the header is longer than the file");
+}
+
+function test_header_not_json(): test.TestOutcome {
+  let bad: u8[] = [2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 255u8, 254u8];
+  let want = "safetensors: the header is not a JSON object";
+  return test.assert_eq(fault(file("{\"w\":", [])) + " | " + fault(file("[1,2]", [])) + " | " + fault(bad), want + " | " + want + " | " + want);
+}
+
+function test_fields(): test.TestOutcome {
+  let got = fault(file("{\"w\":7}", [])) + " | " + fault(file("{\"w\":{\"shape\":[1],\"data_offsets\":[0,4]}}", zeros(4))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"data_offsets\":[0,4]}}", zeros(4))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"shape\":[1.5],\"data_offsets\":[0,4]}}", zeros(4))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"shape\":[1]}}", zeros(4))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0]}}", zeros(4))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,\"4\"]}}", zeros(4)));
+  let no = "safetensors: the tensor w has no correct ";
+  return test.assert_eq(got, no + "entry | " + no + "dtype | " + no + "shape | " + no + "shape | " + no + "data_offsets | " + no + "data_offsets | " + no + "data_offsets");
+}
+
+function test_unknown_dtype(): test.TestOutcome {
+  return test.assert_eq(fault(file("{" + entry("w", "I64", "[1]", 0, 8) + "}", zeros(8))), "safetensors: the tensor w has the dtype I64, which is not supported");
+}
+
+function test_range_outside(): test.TestOutcome {
+  let want = "safetensors: the data of the tensor w is not inside the file";
+  let got = fault(file("{" + entry("w", "F32", "[2]", 0, 8) + "}", zeros(7))) + " | " + fault(file("{" + entry("w", "F32", "[1]", -4, 0) + "}", zeros(8))) + " | " + fault(file("{" + entry("w", "F32", "[1]", 8, 4) + "}", zeros(8))) + " | " + fault(file("{\"w\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,4294967300]}}", zeros(8)));
+  return test.assert_eq(got, want + " | " + want + " | " + want + " | " + want);
+}
+
+function test_range_size(): test.TestOutcome {
+  let want = "safetensors: the data of the tensor w does not have the size of its shape";
+  return test.assert_eq(fault(file("{" + entry("w", "F32", "[3]", 0, 8) + "}", zeros(12))) + " | " + fault(file("{" + entry("w", "BF16", "[2]", 0, 8) + "}", zeros(8))), want + " | " + want);
+}
+
+function test_overlap(): test.TestOutcome {
+  let got = fault(file("{" + entry("a", "F32", "[2]", 0, 8) + "," + entry("b", "F32", "[2]", 4, 12) + "}", zeros(12))) + " | " + fault(file("{" + entry("b", "F32", "[1]", 0, 4) + "," + entry("a", "F32", "[1]", 0, 4) + "}", zeros(4))) + " | " + fault(file("{" + entry("a", "F32", "[1]", 0, 4) + "," + entry("e", "F32", "[0]", 2, 2) + "," + entry("b", "F32", "[1]", 4, 8) + "}", zeros(8)));
+  return test.assert_eq(got, "safetensors: the data of the tensors a and b overlap | safetensors: the data of the tensors b and a overlap | ok");
+}
+
+function test_shape(): test.TestOutcome {
+  let want = "safetensors: the tensor w has a shape that is not correct";
+  return test.assert_eq(fault(file("{" + entry("w", "F32", "[-1]", 0, 4) + "}", zeros(4))) + " | " + fault(file("{" + entry("w", "F32", "[65536,65536]", 0, 4) + "}", zeros(4))) + " | " + fault(file("{" + entry("w", "F32", "[536870912]", 0, 4) + "}", zeros(4))), want + " | " + want + " | " + want);
+}
+
+// A parse of any bytes returns, and each tensor of a good header reads.
+function check_parse(input: u8[]): test.TestOutcome {
+  let Ok(h) = safetensors.parse(input) else {
+    return test.pass();
+  };
+  for e in h.entries {
+    let Ok(values) = safetensors.read(input, e) else {
+      return test.fail("the tensor " + e.name + " of a good header does not read");
+    };
+    if (values.len() != e.count) {
+      return test.fail("the tensor " + e.name + " has a wrong number of values");
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/safetensors");
+  r = r.it("the header gives each tensor in the order of its data", test_header);
+  r = r.it("an F32 tensor gives its values", test_f32_values);
+  r = r.it("a BF16 tensor gives the values of the reference", test_bf16_values);
+  r = r.it("a read of short bytes is an error", test_read_of_short_bytes);
+  r = r.it("a file of fewer than 8 bytes", test_short_file);
+  r = r.it("a header length past the end of the file", test_header_length);
+  r = r.it("a header that is not a JSON object", test_header_not_json);
+  r = r.it("an entry with a missing or wrong field", test_fields);
+  r = r.it("a dtype that is not supported", test_unknown_dtype);
+  r = r.it("a byte range outside the file", test_range_outside);
+  r = r.it("a byte range that is not the size of the shape", test_range_size);
+  r = r.it("two byte ranges that overlap", test_overlap);
+  r = r.it("a shape that is negative or too large", test_shape);
+  let good = file("{" + entry("a", "BF16", "[2]", 0, 4) + "," + entry("b", "F32", "[1,2]", 4, 12) + "}", zeros(12));
+  r = r.fuzz("parse returns for any bytes", [good, file("{}", []), [8u8, 0u8, 0u8, 0u8]], fuzz.DEFAULT_ITERATIONS, check_parse);
+  return r.finish();
+}
