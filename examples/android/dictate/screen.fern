@@ -83,16 +83,17 @@ pub function paint(f: draw.Frame, m: board.Model, below: i32): void {
 }
 
 // The lines of the page of the activity.
-pub function page_lines(allowed: boolean): string[] {
+pub function page_lines(allowed: boolean, model: string): string[] {
   let last = if (allowed) { "THE MICROPHONE IS ALLOWED" } else { "TAP TO ALLOW THE MICROPHONE" };
-  return ["FERN DICTATE", "", "1. OPEN ANDROID SETTINGS", "2. FIND ON-SCREEN KEYBOARD", "3. TURN ON FERN DICTATE", "4. SELECT IT IN A TEXT FIELD", "", last];
+  return ["FERN DICTATE", "", "1. OPEN ANDROID SETTINGS", "2. FIND ON-SCREEN KEYBOARD", "3. TURN ON FERN DICTATE", "4. SELECT IT IN A TEXT FIELD", "", last, model];
 }
 
-// The page of the activity: how to turn the keyboard on, and the state of
-// the permission for the microphone.
-pub function page(f: draw.Frame, allowed: boolean): void {
+// The page of the activity: how to turn the keyboard on, the state of
+// the permission for the microphone, and the line `model` about the
+// speech model.
+pub function page(f: draw.Frame, allowed: boolean, model: string): void {
   f.fill(0, 0, f.width, f.height, look.bg());
-  let lines = page_lines(allowed);
+  let lines = page_lines(allowed, model);
   let widest = lines[0];
   for line in lines {
     if (line.len() > widest.len()) {

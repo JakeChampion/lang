@@ -98,7 +98,7 @@ function test_meter(): test.TestOutcome {
 
 // The font has each character of the words that the app draws.
 function test_words(): test.TestOutcome {
-  let words = screen.page_lines(true).concat(screen.page_lines(false)).append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
+  let words = screen.page_lines(true, board.NO_MODEL).concat(screen.page_lines(false, board.MODEL_READY)).append(board.MODEL_COPYING).append("WRONG FILE model.safetensors").append(board.NO_SPEECH).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
   for b in keys.typing(1080, 660) {
     words = words.append(b.label);
   }
@@ -113,9 +113,9 @@ function test_words(): test.TestOutcome {
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true);
+  screen.page(f, true, board.MODEL_READY);
   let granted = count(f, all, look.red());
-  screen.page(f, false);
+  screen.page(f, false, board.NO_MODEL);
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
   }
