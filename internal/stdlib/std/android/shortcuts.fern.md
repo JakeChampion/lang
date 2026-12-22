@@ -8,15 +8,13 @@ A long press on the icon of an app shows its shortcuts. A shortcut has an id, a 
 
 `set` gives the launcher the shortcuts of the app. They stay until the next `set`, also while the app does not run.
 
-`action` gives the action of the intent that started the activity. An activity that the icon of the app started has the action `android.intent.action.MAIN`. `action` takes the action, so the next call gives "" until a new intent comes. Thus an app can call it at each Resume event, and do the action of each intent one time.
+`take_action` of `std/android/intents` gives the action of the intent that started the activity, one time. An activity that the icon of the app started has the action `android.intent.action.MAIN`. An app calls `take_action` when it starts and at each Resume event, and it does the action of each intent one time.
 
-`fern -apk` gives the activity the launch mode `singleTask`. If the activity already runs, Android sends the new intent to its `onNewIntent` method. `NativeActivity` does not keep that intent. An app that wants it declares a subclass of `NativeActivity` with `onNewIntent`, and calls `keep_intent` there. Android calls `onNewIntent` before the Resume event.
-
-`set` and `action` need API level 25. `pin` needs API level 26. The launcher can ask the user to confirm the pin.
+`set` needs API level 25. `pin` needs API level 26. The launcher can ask the user to confirm the pin.
 
 ## Contracts
 
-Call `keep_intent` on the UI thread. Call each other function on the loop thread, while the activity is valid. `action` gives "" while the loop has no activity. An action has the name of the package of the app before it, such as `dev.fern.tune.SHUFFLE`. A launcher shows at most four shortcuts of an app.
+Call each function on the loop thread, while the activity is valid. An action has the name of the package of the app before it, such as `dev.fern.tune.SHUFFLE`. A launcher shows at most four shortcuts of an app.
 
 ## Module assembly
 
@@ -123,49 +121,5 @@ pub function pin(ctx: usize, item: Shortcut): boolean {
     return false;
   };
   return c.shortcut_manager.request_pin_shortcut(e, bindings.ShortcutManager { ref: service.ref }, info, jni.Object { ref: 0 as usize }).unwrap_or(false);
-}
-
-// Takes the action of the intent, so the next call gives "".
-pub function action(ctx: usize): string {
-  if (android.detached(ctx)) {
-    return "";
-  }
-  let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
-    return "";
-  }
-  defer jni.pop_local_frame(e, 0 as usize);
-  let Ok(activity) = bindings.activity_class(e) else {
-    return "";
-  };
-  defer activity.release(e);
-  let Ok(intent) = activity.get_intent(e, bindings.Activity { ref: android.activity_object(ctx) }) else {
-    return "";
-  };
-  if (intent.is_null()) {
-    return "";
-  }
-  let Ok(c) = bindings.intent_class(e) else {
-    return "";
-  };
-  defer c.release(e);
-  let Ok(name) = c.get_action(e, intent) else {
-    return "";
-  };
-  let cleared = c.set_action(e, intent, None);
-  return name;
-}
-
-// Keeps the intent from onNewIntent for the next Resume.
-pub function keep_intent(env: usize, activity: usize, intent: usize): void {
-  if (!jni.push_local_frame(env, 32)) {
-    return;
-  }
-  defer jni.pop_local_frame(env, 0 as usize);
-  let Ok(c) = bindings.activity_class(env) else {
-    return;
-  };
-  defer c.release(env);
-  let kept = c.set_intent(env, bindings.Activity { ref: activity }, bindings.Intent { ref: intent });
 }
 ```

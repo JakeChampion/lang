@@ -14,6 +14,7 @@
 // dev.fern.fluid.Settings, which fern.toml declares, shows each setting, and
 // sheet.fern holds its screen. The loop of this file serves them also.
 import "std/android";
+import "std/android/intents";
 import "std/android/launch";
 import "std/android/access";
 import "std/android/draw";
@@ -194,7 +195,7 @@ function now_ms(): i64 {
 function settings(ctx: usize, base: config.Config): config.Config {
   let cfg = base;
   for key in config.keys() {
-    let raw = android.intent_extra(ctx, key);
+    let raw = intents.current_extra(ctx, key);
     if (raw.len() > 0) {
       match (config.set(cfg, key, raw)) {
         Ok(next) => {

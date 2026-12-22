@@ -8,7 +8,9 @@ An intent is the message with which Android, or another app, starts an activity.
 
 The intent filters of the app tell Android which intents the app takes. The `[[android.intent_filter]]` tables of `fern.toml` give them to the first activity. The `actions`, `categories` and `data` keys of an `[[android.activity]]` table give one filter to another activity. `docs/PACKAGES.md` has the keys.
 
-`current` gives the intent of the activity in front of the loop. That is the intent that started the activity. An app reads it when its loop starts, and at each `Posted(android.FRONT, _)` event.
+`current` gives the intent of the activity in front of the loop. That is the intent that started the activity. An app reads it for values that it can read more than one time, such as an extra that configures the app.
+
+`take` gives the same intent, but only one time. An app does the action of an intent after `take`, such as the action of a shortcut or a file that another app shares. It calls `take` when its loop starts, at each `Resume` event, and at each `Posted(android.FRONT, _)` event. An activity that comes back in front gives the intent that it already gave, so `take` gives `None` for it.
 
 The first activity has the launch mode `singleTask`. If it already runs, Android does not start it again: it calls the `onNewIntent` method of the activity. `NativeActivity` has no native callback for that method. So the app declares a @jni class that extends `android.app.NativeActivity`, and its `onNewIntent` calls `arrived`:
 
@@ -19,15 +21,21 @@ pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
 }
 ```
 
-`arrived` makes the intent the intent of the activity, so `current` gives it from then on. It also sends the intent to the loop, and `event` gives it in an event of the loop. An `[[android.activity]]` table can name such a class. Then that activity gets its new intents in the same way.
+`arrived` makes the intent the intent of the activity, so `current` and `take` give it from then on. It also tells the loop, and `event` is true for that event of the loop. Android calls `onNewIntent` before the `Resume` of the activity, so an app that calls `take` at each `Resume` does not need the event. An `[[android.activity]]` table can name such a class. Then that activity gets its new intents in the same way.
+
+An activity has one intent. When a second intent arrives before the app takes the first one, `take` gives only the second one.
 
 `action`, `data`, `mime`, `extra`, `extra_int` and `extra_uri` read an intent. The extras of an intent are not a list that the app can trust: the app asks for each extra by its name.
+
+Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
 
 ## Contracts
 
 Call `arrived` on the UI thread, in the `onNewIntent` of the activity. Call each other function on the loop thread.
 
-Each `Intent` holds a global reference until `release`. Call `release` one time for each `Intent` that `current` or `event` gave, and do not use the `Intent` after that. When no loop takes the intent of `arrived`, the module deletes the reference.
+Each `Intent` holds a global reference until `release`. Call `release` one time for each `Intent` that `current` or `take` gave, and do not use the `Intent` after that.
+
+`take` puts the boolean extra `dev.fern.intents.taken` into the intent that it gives. A sender that puts this extra into its intent hides that intent from `take`.
 
 The sender of an intent can be any app. Treat each value of an intent as input that is not trusted.
 
@@ -85,7 +93,7 @@ function end(e: usize): void {
 }
 
 // The onNewIntent of the activity `activity`: the Java Intent `intent` is
-// now the intent of the activity, and the loop gets it in an event.
+// now the intent of the activity, and the loop gets an event about it.
 pub function arrived(e: usize, activity: usize, intent: usize): void {
   if (intent == 0 as usize || !begin(e)) {
     return;
@@ -95,10 +103,7 @@ pub function arrived(e: usize, activity: usize, intent: usize): void {
     let kept = c.set_intent(e, bindings.Activity { ref: activity }, bindings.Intent { ref: intent });
     c.release(e);
   }
-  let held = jni.new_global_ref(e, intent);
-  if (held != 0 as usize && !android.tell(e, ARRIVED, held)) {
-    let dropped: usize = jni.delete_global_ref(e, held);
-  }
+  let told = android.tell(e, ARRIVED, 0 as usize);
 }
 ```
 
@@ -108,15 +113,13 @@ pub function arrived(e: usize, activity: usize, intent: usize): void {
 
 ```fern
 <<the loop>>=
-// The intent that `arrived` sent, when the event `e` of the loop has one.
-pub function event(e: android.Event): Option[Intent] {
-  let android.Posted(kind, arg) = e else {
-    return None;
+// The event `e` of the loop tells that `arrived` gave an activity a new
+// intent.
+pub function event(e: android.Event): boolean {
+  return match (e) {
+    android.Posted(kind, _) => kind == ARRIVED,
+    _ => false,
   };
-  if (kind != ARRIVED) {
-    return None;
-  }
-  return Some(Intent { held: arg });
 }
 
 // The intent of the activity in front of the loop: the intent that started
@@ -146,6 +149,61 @@ pub function current(ctx: usize): Option[Intent] {
     return None;
   }
   return Some(Intent { held: held });
+}
+
+// The extra with which `take` marks an intent that it gave.
+const TAKEN: string = "dev.fern.intents.taken";
+
+// Marks the intent `i`. It is false when `i` already has the mark, or when
+// Java refuses the mark.
+function mark(ctx: usize, i: Intent): boolean {
+  let e = android.env(ctx);
+  if (!begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.intent_class(e) else {
+    return false;
+  };
+  defer c.release(e);
+  let x = bindings.Intent { ref: i.held };
+  if (c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true)) {
+    return false;
+  }
+  return c.put_extra(e, x, TAKEN, true).is_ok();
+}
+
+// The intent of the activity in front of the loop, one time: the next call
+// gives None until the activity in front has another intent.
+pub function take(ctx: usize): Option[Intent] {
+  let i = current(ctx)?;
+  if (mark(ctx, i)) {
+    return Some(i);
+  }
+  release(ctx, i);
+  return None;
+}
+
+// Takes the intent of the activity in front, and gives its action. It is
+// "" when `take` gives no intent, or when the intent has no action.
+pub function take_action(ctx: usize): string {
+  let Some(i) = take(ctx) else {
+    return "";
+  };
+  let name = action(ctx, i);
+  release(ctx, i);
+  return name;
+}
+
+// The string extra `name` of the intent of the activity in front, or ""
+// when it has none.
+pub function current_extra(ctx: usize, name: string): string {
+  let Some(i) = current(ctx) else {
+    return "";
+  };
+  let value = extra(ctx, i, name);
+  release(ctx, i);
+  return value;
 }
 
 // The string that `read` gets from the intent `i`, or "" when the intent

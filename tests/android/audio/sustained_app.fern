@@ -3,6 +3,7 @@
 // while it plays, for the seconds of the intent extra `seconds`, or 600. It
 // logs one line for each ten seconds, a total, and finishes.
 import "std/android";
+import "std/android/intents";
 import "std/android/launch";
 import "std/android/audio";
 import "std/clock";
@@ -50,7 +51,7 @@ function reading(value: Option[i32]): string {
 }
 
 function started(own s: App, now: i64): App {
-  let seconds = i32.parse_i32(android.intent_extra(s.ctx, "seconds")).unwrap_or(600).max(10);
+  let seconds = i32.parse_i32(intents.current_extra(s.ctx, "seconds")).unwrap_or(600).max(10);
   android.keep_screen_on(s.ctx, true);
   let Some(p) = sustained.start() else {
     log.warn("audio-device: no stream");

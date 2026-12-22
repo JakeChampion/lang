@@ -168,14 +168,13 @@ pub function (x: Activity) as_context(): Context {
 }
 
 // The class android.app.Activity and the IDs of its members.
-pub struct ActivityClass { class: usize, id_add_content_view: usize, id_get_intent: usize, id_get_on_back_invoked_dispatcher: usize, id_get_window: usize, id_get_window_manager: usize, id_is_in_picture_in_picture_mode: usize, id_move_task_to_back: usize, id_request_permissions: usize, id_set_picture_in_picture_params: usize, id_set_requested_orientation: usize, id_set_volume_control_stream: usize }
+pub struct ActivityClass { class: usize, id_add_content_view: usize, id_get_on_back_invoked_dispatcher: usize, id_get_window: usize, id_get_window_manager: usize, id_is_in_picture_in_picture_mode: usize, id_move_task_to_back: usize, id_request_permissions: usize, id_set_picture_in_picture_params: usize, id_set_requested_orientation: usize, id_set_volume_control_stream: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
   let id_add_content_view = jni.checked_id(e, class, jni.get_method_id(e, class, "addContentView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"))?;
-  let id_get_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntent", "()Landroid/content/Intent;"))?;
   let id_get_on_back_invoked_dispatcher = jni.optional_id(e, jni.get_method_id(e, class, "getOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;"));
   let id_get_window = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindow", "()Landroid/view/Window;"))?;
   let id_get_window_manager = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindowManager", "()Landroid/view/WindowManager;"))?;
@@ -185,7 +184,7 @@ pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let id_set_picture_in_picture_params = jni.optional_id(e, jni.get_method_id(e, class, "setPictureInPictureParams", "(Landroid/app/PictureInPictureParams;)V"));
   let id_set_requested_orientation = jni.checked_id(e, class, jni.get_method_id(e, class, "setRequestedOrientation", "(I)V"))?;
   let id_set_volume_control_stream = jni.checked_id(e, class, jni.get_method_id(e, class, "setVolumeControlStream", "(I)V"))?;
-  return Ok(ActivityClass { class: class, id_add_content_view: id_add_content_view, id_get_intent: id_get_intent, id_get_on_back_invoked_dispatcher: id_get_on_back_invoked_dispatcher, id_get_window: id_get_window, id_get_window_manager: id_get_window_manager, id_is_in_picture_in_picture_mode: id_is_in_picture_in_picture_mode, id_move_task_to_back: id_move_task_to_back, id_request_permissions: id_request_permissions, id_set_picture_in_picture_params: id_set_picture_in_picture_params, id_set_requested_orientation: id_set_requested_orientation, id_set_volume_control_stream: id_set_volume_control_stream });
+  return Ok(ActivityClass { class: class, id_add_content_view: id_add_content_view, id_get_on_back_invoked_dispatcher: id_get_on_back_invoked_dispatcher, id_get_window: id_get_window, id_get_window_manager: id_get_window_manager, id_is_in_picture_in_picture_mode: id_is_in_picture_in_picture_mode, id_move_task_to_back: id_move_task_to_back, id_request_permissions: id_request_permissions, id_set_picture_in_picture_params: id_set_picture_in_picture_params, id_set_requested_orientation: id_set_requested_orientation, id_set_volume_control_stream: id_set_volume_control_stream });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -202,15 +201,6 @@ pub function (c: ActivityClass) add_content_view(e: usize, self: Activity, a0: V
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
-}
-
-// android.app.Activity.getIntent()Landroid/content/Intent;
-pub function (c: ActivityClass) get_intent(e: usize, self: Activity): Result[Intent, jni.JavaError] {
-  let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_intent, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  return Ok(Intent { ref: got });
 }
 
 // False when the device does not have the member of `get_on_back_invoked_dispatcher`.
@@ -374,15 +364,14 @@ pub function (x: Intent) object(): jni.Object {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_get_action: usize, id_get_string_extra: usize }
+pub struct IntentClass { class: usize, id_get_action: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
   let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
-  let id_get_string_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;"))?;
-  return Ok(IntentClass { class: class, id_get_action: id_get_action, id_get_string_extra: id_get_string_extra });
+  return Ok(IntentClass { class: class, id_get_action: id_get_action });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -394,20 +383,6 @@ pub function (c: IntentClass) release(e: usize): void {
 pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
-  jni.free_buffer(args);
-  jni.check(e)?;
-  let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
-  return Ok(text);
-}
-
-// android.content.Intent.getStringExtra(Ljava/lang/String;)Ljava/lang/String;
-pub function (c: IntentClass) get_string_extra(e: usize, self: Intent, a0: string): Result[string, jni.JavaError] {
-  let s0 = jni.checked_string(e, a0)?;
-  defer jni.delete_local_ref(e, s0);
-  let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_string_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
