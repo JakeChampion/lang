@@ -1,0 +1,128 @@
+// A match arm `m.NAME` matches the value of the constant NAME of the imported
+// module m, in each place that takes a constant of the same file.
+import "./k";
+import "./mid";
+
+const LOCAL: i32 = 7;
+
+function mixed(n: i32): string {
+  return match (n) {
+    k.ONE => "one",
+    k.TWO => "two",
+    LOCAL => "local",
+    _ => "other",
+  };
+}
+
+function word(s: string): i32 {
+  match (s) {
+    k.NAME => {
+      return 1;
+    },
+    _ => {
+      return 0;
+    }
+  }
+}
+
+function pair(p: (i32, i32)): string {
+  return match (p) {
+    (k.ONE, k.TWO) => "one-two",
+    (k.ONE, _) => "one-any",
+    _ => "none",
+  };
+}
+
+function payload(o: Option[i32]): string {
+  return match (o) {
+    Some(k.ONE) => "some-one",
+    Some(n) => "some",
+    None => "none",
+  };
+}
+
+function alternatives(n: i32): string {
+  return match (n) {
+    k.ONE | k.TWO => "small",
+    _ => "big",
+  };
+}
+
+function guarded(n: i32, on: boolean): string {
+  return match (n) {
+    k.ONE when on => "one-on",
+    k.ONE => "one-off",
+    x => "x",
+  };
+}
+
+function bound(n: i32): string {
+  return match (n) {
+    one @ k.ONE => "at-" + one.to_string(),
+    _ => "none",
+  };
+}
+
+function ranges(n: i32): string {
+  return match (n) {
+    0..k.ONE => "zero",
+    k.ONE..=k.TWO => "in",
+    _ => "out",
+  };
+}
+
+function field(p: k.P): string {
+  return match (p) {
+    k.P { x: k.ONE, y } => "x-one",
+    k.P { x, y: k.TWO } => "y-two",
+    _ => "other",
+  };
+}
+
+// A variant of the module keeps its meaning.
+function colour(c: k.Colour): string {
+  return match (c) {
+    k.Red => "red",
+    k.Green => "green",
+  };
+}
+
+function if_let(n: i32): string {
+  if let k.TWO = n {
+    return "two";
+  }
+  return "not-two";
+}
+
+function let_else(n: i32): string {
+  let k.ONE = n else {
+    return "not-one";
+  };
+  return "one";
+}
+
+// A constant that a module exports again has the same value.
+function exported_again(n: i32): string {
+  return match (n) {
+    mid.TWO => "two",
+    _ => "other",
+  };
+}
+
+function main(): i32 {
+  print(mixed(1) + " " + mixed(2) + " " + mixed(7) + " " + mixed(9));
+  print(word("fern").to_string() + word("x").to_string());
+  print(pair((1, 2)) + " " + pair((1, 5)) + " " + pair((3, 2)));
+  print(payload(Some(1)) + " " + payload(Some(4)) + " " + payload(None));
+  print(alternatives(1) + " " + alternatives(2) + " " + alternatives(3));
+  print(guarded(1, true) + " " + guarded(1, false) + " " + guarded(5, true));
+  print(bound(1) + " " + bound(2));
+  print(ranges(0) + " " + ranges(1) + " " + ranges(2) + " " + ranges(3));
+  print(field(k.P { x: 1, y: 0 }) + " " + field(k.P { x: 0, y: 2 }) + " " + field(k.P { x: 0, y: 0 }));
+  print(colour(k.Red) + " " + colour(k.Green));
+  print(if_let(2) + " " + if_let(3));
+  print(let_else(1) + " " + let_else(2));
+  print(exported_again(2) + " " + exported_again(1));
+  print(mid.inner(1) + " " + mid.inner(2));
+  return 0;
+}

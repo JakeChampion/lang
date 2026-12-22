@@ -319,13 +319,15 @@ TuplePattern
             = '(' Pattern { ',' Pattern } [ ',' ] ')' ;
 VariantPattern
             = QualName '(' [ Pattern { ',' Pattern } [ ',' ] ] ')' ;
-# A top-level const name is a literal of the value of the const. A lone name
-# derives as a BindingPattern, and the parser then reads it as that literal.
+# A top-level const name is a literal of the value of the const, and `m.NAME`
+# is one for a const of the imported module m. A name with no range after it
+# derives as a BindingPattern, and a later step reads it as that literal.
 LiteralPattern
             = LiteralValue [ ( '..=' | '..' ) RangeBound ]
-            | IDENT ( '..=' | '..' ) RangeBound
+            | ConstName ( '..=' | '..' ) RangeBound
             ;
-RangeBound  = LiteralValue | IDENT ;
+RangeBound  = LiteralValue | ConstName ;
+ConstName   = IDENT { '.' IDENT } ;
 LiteralValue
             = [ '-' ] ( NUMBER | FLOAT ) | STRING | CHAR | BYTE | 'true' | 'false' ;
 BindingPattern

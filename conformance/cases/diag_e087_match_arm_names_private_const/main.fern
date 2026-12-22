@@ -1,0 +1,14 @@
+// A match arm cannot read a constant that its module does not export.
+import "./k";
+
+function name(n: i32): string {
+  return match (n) {
+    k.HIDDEN => "hidden",
+    _ => "other",
+  };
+}
+
+function main(): i32 {
+  print(name(9));
+  return 0;
+}

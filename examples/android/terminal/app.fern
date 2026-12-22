@@ -1,0 +1,96 @@
+// The Fern Terminal app: a NativeActivity with no Java code. control.fern
+// holds its behaviour. This file gives it the device of the phone: the
+// window, the shell of the device on a pseudo-terminal, the loop, the keys
+// and the soft keyboard.
+import "std/android";
+import "std/android/draw";
+import "std/android/keyboard";
+import "std/android/launch";
+import "std/android/text";
+import "std/log";
+import "./control";
+import "./paint";
+import "./session";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+const SHELL: string = "/system/bin/sh";
+
+// The family of the font of the cells.
+const FAMILY: string = "monospace";
+
+// The size of the text, in scale-independent pixels.
+const TEXT_SP: i32 = 13;
+
+// The number of lines of the scrollback.
+const SCROLLBACK: i32 = 10000;
+
+function window_size(window: usize): (i32, i32) {
+  let w = android.Window { ptr: window };
+  return (w.width(), w.height());
+}
+
+function lock(window: usize): draw.Frame {
+  let w = android.Window { ptr: window };
+  return w.lock();
+}
+
+// Starts the shell in the directory of the data of the app. The shell
+// gets the name of the terminal that the sequences of grid.fern agree
+// with.
+function open(ctx: usize, rows: i32, cols: i32): Result[session.Session, IoError] {
+  let home = android.data_dir(ctx);
+  let env = ["TERM=xterm-256color", "COLORTERM=truecolor", "HOME=" + home, "TMPDIR=" + android.cache_dir(ctx)];
+  let opened = session.open_in(SHELL, [], env, home, rows, cols, SCROLLBACK);
+  if let Ok(_) = opened {
+    log.info(f"terminal: the shell runs on {rows} rows and {cols} columns");
+  } else {
+    log.warn("terminal: the shell did not start");
+  }
+  return opened;
+}
+
+function watch(fd: i32): void {
+  if (!android.watch(fd, control.IDENT)) {
+    log.warn("terminal: the loop does not watch the session");
+  }
+}
+
+function device(ctx: usize): control.Device {
+  return control.Device {
+    size: (window: usize): (i32, i32) => window_size(window),
+    lock: (window: usize): draw.Frame => lock(window),
+    post: (f: draw.Frame): void => android.post(f),
+    open: (rows: i32, cols: i32): Result[session.Session, IoError] => open(ctx, rows, cols),
+    watch: (fd: i32): void => watch(fd),
+    unwatch: (fd: i32): void => android.unwatch(fd),
+    request_frame: (): void => android.request_frame(ctx),
+    key_meta: (): i32 => android.key_meta(ctx),
+    key_character: (meta: i32): i32 => android.key_character(ctx, meta),
+    show_keyboard: (field: string): void => keyboard.show(ctx, field, android.INPUT_PLAIN, android.ACTION_GO),
+    set_field: (field: string): void => keyboard.set_text(ctx, field),
+    to_background: (): void => android.to_background(ctx),
+    finish: (): void => android.finish(ctx),
+  };
+}
+
+// The painter with the fixed-width font of the device, at the text size
+// of the settings of the person.
+function painter(ctx: usize): paint.Painter {
+  let px = (TEXT_SP as f64 * (android.density(ctx) as f64) / 160.0 * android.font_scale(ctx)) as i32;
+  let fs = text.system(ctx, FAMILY, [400, 700]);
+  return paint.new(fs, if (px < 8) { 8 } else { px }, text.system_fallbacks(ctx, FAMILY));
+}
+
+function app_main(ctx: usize): usize {
+  let first = control.new(device(ctx), painter(ctx));
+  let last = android.run(ctx, first, (own a: control.App, e: android.Event): control.App => control.step(a, e), (a: control.App): i32 => control.timeout(a));
+  let status = control.close(last);
+  log.info(f"terminal: destroyed, status {status}");
+  return 0 as usize;
+}

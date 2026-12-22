@@ -1,0 +1,608 @@
+// Checks the behaviour of the terminal app on its events, on the host. A
+// device with a frame in memory starts a shell of the host, and writes the
+// name of each call in a log. With TERMINAL_CONTROL_PNG set to a
+// directory, a test also writes its frame there as a PNG file.
+import "std/android";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/clock";
+import "std/test";
+import "./control";
+import "./keys";
+import "./paint";
+import "./session";
+
+const W: i32 = 1080;
+
+const H: i32 = 600;
+
+const PX: i32 = 28;
+
+// The longest time that a test waits for the program, in milliseconds.
+const WAIT_MS: i64 = 20000;
+
+function same(label: string, got: i32, want: i32): test.TestOutcome {
+  if (got == want) {
+    return test.pass();
+  }
+  return test.fail(f"{label}: got {got}, expected {want}");
+}
+
+function yes(label: string, cond: boolean): test.TestOutcome {
+  if (cond) {
+    return test.pass();
+  }
+  return test.fail(label);
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function painter(): paint.Painter {
+  let ws = [400, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  let fs = text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  return paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => []);
+}
+
+function note(log: Cell[string[]], call: string): void {
+  log.set(log.get().append(call));
+}
+
+function count(log: Cell[string[]], call: string): i32 {
+  let n = 0;
+  for c in log.get() {
+    if (c == call) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The key of the next `Key` event: its META_ bits, and the character that
+// it types.
+struct Pressed { meta: i32, typed: i32 }
+
+struct Size { w: i32, h: i32 }
+
+// A device that draws on `f`, and whose session runs `script` in the shell
+// of the host. As on Android, a key with Ctrl or Alt types no character.
+function fake(log: Cell[string[]], f: draw.Frame, script: string, pressed: Cell[Pressed], window: Cell[Size]): control.Device {
+  return control.Device {
+    size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
+    lock: (ptr: usize): draw.Frame => f,
+    post: (g: draw.Frame): void => note(log, "post"),
+    open: (rows: i32, cols: i32): Result[session.Session, IoError] => session.open("sh", ["-c", script], rows, cols, 100),
+    watch: (fd: i32): void => note(log, "watch"),
+    unwatch: (fd: i32): void => note(log, "unwatch"),
+    request_frame: (): void => note(log, "frame"),
+    key_meta: (): i32 => pressed.get().meta,
+    key_character: (bits: i32): i32 => if ((bits & (keys.META_CTRL | keys.META_ALT)) != 0) { 0 } else { pressed.get().typed },
+    show_keyboard: (field: string): void => note(log, "keyboard"),
+    set_field: (field: string): void => note(log, "field"),
+    to_background: (): void => note(log, "background"),
+    finish: (): void => note(log, "finish"),
+  };
+}
+
+// One test: the app, its log, the frame of its window, and the key and the
+// size of the window of the device.
+struct Run { app: control.App, log: Cell[string[]], frame: draw.Frame, pressed: Cell[Pressed], window: Cell[Size] }
+
+// An app whose window shows, with a session that runs `script`.
+function started(script: string): Run {
+  let log: Cell[string[]] = cell_new([]);
+  let f = draw.offscreen(W, H);
+  let pressed = cell_new(Pressed { meta: 0, typed: 0 });
+  let window = cell_new(Size { w: W, h: H });
+  let app = control.new(fake(log, f, script, pressed, window), painter());
+  return Run { app: control.step(app, android.WindowCreated(android.Window { ptr: 1 as usize })), log: log, frame: f, pressed: pressed, window: window };
+}
+
+function after(own r: Run, e: android.Event): Run {
+  return Run { ...r, app: control.step(r.app, e) };
+}
+
+// The run after a key with the META_ bits `meta` that types `typed` goes
+// down.
+function key(own r: Run, code: i32, meta: i32, typed: i32): Run {
+  r.pressed.set(Pressed { meta: meta, typed: typed });
+  return after(r, android.Key(code, 0));
+}
+
+function row(a: control.App, y: i32): string {
+  if let Some(s) = a.session {
+    return s.term.screen.row_text(y);
+  }
+  return "";
+}
+
+function has_row(a: control.App, text: string): boolean {
+  if let Some(s) = a.session {
+    for y in 0..s.term.screen.rows {
+      if (s.term.screen.row_text(y) == text) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function fd_of(a: control.App): i32 {
+  if let Some(s) = a.session {
+    return s.fd();
+  }
+  return -1;
+}
+
+function ended(a: control.App): boolean {
+  if let Some(s) = a.session {
+    return s.ended;
+  }
+  return true;
+}
+
+function stopped(a: control.App): boolean {
+  if let Some(_) = control.status(a) {
+    return true;
+  }
+  return false;
+}
+
+// Gives the app the events of the loop until `done`, for 20 seconds at
+// most: `Ready` when the program wrote, and `Tick` after the timeout of
+// the app.
+function pumped(own r: Run, done: (control.App) => boolean): Run {
+  let start = clock.unix_millis();
+  while (!done(r.app) && clock.unix_millis() - start < WAIT_MS) {
+    let wait = control.timeout(r.app);
+    if (ended(r.app)) {
+      if (wait < 0) {
+        return r;
+      }
+      clock.sleep_millis(wait as i64);
+      r = after(r, android.Tick);
+    } else if (poll([fd_of(r.app)], if (wait < 0) { 1000 } else { wait }) == 0) {
+      r = after(r, android.Ready(control.IDENT));
+    } else if (wait >= 0) {
+      r = after(r, android.Tick);
+    }
+  }
+  return r;
+}
+
+function until_row(own r: Run, text: string): Run {
+  return pumped(r, (a: control.App): boolean => has_row(a, text));
+}
+
+function until_stopped(own r: Run): Run {
+  return pumped(r, stopped);
+}
+
+// The number of pixels of the frame, in the rectangle, that do not have
+// the colour of the background.
+function ink(r: Run, x: i32, y: i32, w: i32, h: i32): i32 {
+  let bg = paint.pixel(r.app.theme.bg);
+  let n = 0;
+  for py in y..y + h {
+    for px in x..x + w {
+      if (r.frame.pixel(px, py) != bg) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// Ends the run. The result is the exit status of the program.
+function closed(own r: Run, name: string): i32 {
+  if let Some(dir) = env("TERMINAL_CONTROL_PNG") {
+    let _ = testkit.save_png(r.frame, dir + "/" + name + ".png");
+  }
+  draw.release(r.frame);
+  return control.close(r.app);
+}
+
+function test_a_window_starts_the_session(): test.TestOutcome {
+  let r = started("echo 12345; read x");
+  let (rows, cols) = r.app.painter.size(W, H);
+  let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
+  let watched = count(r.log, "watch");
+  r = until_row(r, "12345");
+  let asked = count(r.log, "frame");
+  let posted = count(r.log, "post");
+  r = after(r, android.Vsync(0i64));
+  let ch = r.app.painter.m.ch;
+  let first = ink(r, 0, 0, W, ch);
+  let rest = ink(r, 0, 2 * ch, W, H - 2 * ch);
+  let shown = count(r.log, "post");
+  let wait = control.timeout(r.app);
+  r = after(r, android.Vsync(0i64));
+  let again = 0;
+  for changed in r.app.view.changed {
+    if (changed) {
+      again += 1;
+    }
+  }
+  let status = closed(r, "window");
+  return all_of([
+    same("the rows of the session", size.0, rows),
+    same("the columns of the session", size.1, cols),
+    same("the loop watches the session", watched, 1),
+    same("one request for a frame", asked, 1),
+    same("the window shows one more frame", shown, posted + 1),
+    yes("the first row has the text", first > 0),
+    same("the rows below the cursor are empty", rest, 0),
+    same("no timeout while the program runs", wait, -1),
+    same("the next frame has no row to draw", again, 0),
+    same("the shell gets SIGHUP", status, 129),
+  ]);
+}
+
+// The app asks for one frame for the output of two reads. Each `Vsync`
+// permits one more request.
+function test_one_request_for_each_frame(): test.TestOutcome {
+  let r = started("echo one; read x; echo two; read y; echo three; read z");
+  r = until_row(r, "one");
+  let first = count(r.log, "frame");
+  r = key(r, keys.ENTER, 0, 0);
+  r = until_row(r, "two");
+  let second = count(r.log, "frame");
+  r = after(r, android.Vsync(0i64));
+  let idle = count(r.log, "frame");
+  r = key(r, keys.ENTER, 0, 0);
+  r = until_row(r, "three");
+  let third = count(r.log, "frame");
+  let status = closed(r, "frames");
+  return all_of([
+    same("the first output", first, 1),
+    same("more output before the frame", second, 1),
+    same("a frame makes no request", idle, 1),
+    same("output after the frame", third, 2),
+    same("the status", status, 129),
+  ]);
+}
+
+function test_a_key_goes_to_the_program(): test.TestOutcome {
+  let r = started("read x; echo \"got $x\"; read y");
+  r = key(r, 29, 0, 97);
+  r = after(r, android.Key(29, 1));
+  r = key(r, 30, keys.META_SHIFT, 66);
+  r = key(r, keys.ENTER, 0, 0);
+  r = until_row(r, "got aB");
+  let got = has_row(r.app, "got aB");
+  let status = closed(r, "key");
+  return all_of([yes("the program read each key one time", got), same("the status", status, 129)]);
+}
+
+// The keyboard of the system gives the text of its field. The app sends
+// the difference from the text that it gave, and gives that text again.
+function test_the_keyboard_of_the_system(): test.TestOutcome {
+  let r = started("read x; echo \"got $x\"; read y");
+  r = after(r, android.Text(control.FIELD + "hix"));
+  let reset = count(r.log, "field");
+  r = after(r, android.Text(""));
+  r = after(r, android.Text(control.FIELD));
+  let again = count(r.log, "field");
+  r = after(r, android.TextAction(0));
+  r = until_row(r, "got hi");
+  let got = has_row(r.app, "got hi");
+  let status = closed(r, "keyboard");
+  return all_of([
+    yes("the program read the text", got),
+    same("the field gets its text after the typed text", reset, 1),
+    same("the field gets its text after the deleted character", again, 2),
+    same("the status", status, 129),
+  ]);
+}
+
+function test_a_tap_shows_the_keyboard(): test.TestOutcome {
+  let r = started("read x");
+  r = after(r, android.Touch(1, 100.0f32, 100.0f32));
+  let early = count(r.log, "keyboard");
+  r = after(r, android.Touch(0, 100.0f32, 100.0f32));
+  r = after(r, android.Touch(1, 100.0f32, 100.0f32));
+  let shown = count(r.log, "keyboard");
+  let status = closed(r, "tap");
+  return all_of([
+    same("a finger that did not go down shows no keyboard", early, 0),
+    same("the keyboard shows", shown, 1),
+    same("the status", status, 129),
+  ]);
+}
+
+// A finger that moves down by three rows shows three lines of the
+// scrollback. It does not show the keyboard. A key then shows the screen
+// again.
+function test_a_drag_moves_the_scrollback(): test.TestOutcome {
+  let r = started("seq 1 60; read x");
+  r = until_row(r, "60");
+  r = after(r, android.Vsync(0i64));
+  let ch = r.app.painter.m.ch as f32;
+  r = after(r, android.Touch(0, 100.0f32, 100.0f32));
+  let frames = count(r.log, "frame");
+  r = after(r, android.Touch(2, 100.0f32, 100.0f32 + 3.0f32 * ch));
+  let back = r.app.back;
+  let asked = count(r.log, "frame");
+  r = after(r, android.Vsync(0i64));
+  let top = r.app.view.back;
+  r = after(r, android.Touch(2, 100.0f32, 100.0f32 + 1000.0f32 * ch));
+  let limit = r.app.back;
+  let kept = if let Some(s) = r.app.session { s.term.screen.history.count } else { -1 };
+  r = after(r, android.Touch(1, 100.0f32, 100.0f32 + 1000.0f32 * ch));
+  let shown = count(r.log, "keyboard");
+  r = key(r, 29, 0, 97);
+  let home = r.app.back;
+  let status = closed(r, "drag");
+  return all_of([
+    same("three lines back", back, 3),
+    same("the drag asks for a frame", asked, frames + 1),
+    same("the view has the offset", top, 3),
+    same("the scrollback has an end", limit, kept),
+    same("a drag does not show the keyboard", shown, 0),
+    same("a key shows the screen", home, 0),
+    same("the status", status, 129),
+  ]);
+}
+
+function test_the_back_key(): test.TestOutcome {
+  let r = started("read x");
+  r = key(r, keys.BACK, 0, 0);
+  let background = count(r.log, "background");
+  let finished = count(r.log, "finish");
+  let log = r.log;
+  let status = closed(r, "back");
+  return all_of([
+    same("the app goes to the background", background, 1),
+    same("the activity stays", finished, 0),
+    same("the close stops the watch", count(log, "unwatch"), 1),
+    same("the status", status, 129),
+  ]);
+}
+
+// The keyboard covers the bottom of the window, and the terminal gets
+// fewer rows.
+function test_the_insets_change_the_size(): test.TestOutcome {
+  let r = started("read x; stty size; read y");
+  let (rows, cols) = r.app.painter.size(W - 40, H - 300);
+  r = after(r, android.Insets(40, 0, 0, 300));
+  let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
+  r = key(r, keys.ENTER, 0, 0);
+  r = until_row(r, f"{rows} {cols}");
+  let told = has_row(r.app, f"{rows} {cols}");
+  r = after(r, android.Vsync(0i64));
+  let margin = ink(r, 0, 0, 40, H);
+  let status = closed(r, "insets");
+  return all_of([
+    same("the rows", size.0, rows),
+    same("the columns", size.1, cols),
+    yes("the program has the new size", told),
+    same("the left edge is empty", margin, 0),
+    same("the status", status, 129),
+  ]);
+}
+
+function rows_with(a: control.App, text: string): i32 {
+  let n = 0;
+  if let Some(s) = a.session {
+    for y in 0..s.term.screen.rows {
+      if (s.term.screen.row_text(y) == text) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// The program exits. The loop stops the watch, the screen tells the
+// status one time, and the Enter key ends the activity.
+function test_the_end_of_the_program(): test.TestOutcome {
+  let r = started("echo done; exit 3");
+  r = until_stopped(r);
+  r = after(after(r, android.Tick), android.Vsync(0i64));
+  let unwatched = count(r.log, "unwatch");
+  let message = rows_with(r.app, "[The program ended with the status 3. Press Enter.]");
+  let ch = r.app.painter.m.ch;
+  let drawn = ink(r, 0, 2 * ch, W, ch);
+  let wait = control.timeout(r.app);
+  r = key(r, 29, 0, 97);
+  r = after(r, android.Text(control.FIELD + "x"));
+  let early = count(r.log, "finish");
+  let field = count(r.log, "field");
+  r = key(r, keys.ENTER, 0, 0);
+  let finished = count(r.log, "finish");
+  r = after(r, android.TextAction(0));
+  let action = count(r.log, "finish");
+  r = key(r, keys.BACK, 0, 0);
+  let back = count(r.log, "finish");
+  r = key(r, keys.NUMPAD_ENTER, 0, 0);
+  let keypad = count(r.log, "finish");
+  let log = r.log;
+  let status = closed(r, "end");
+  return all_of([
+    same("the loop stops the watch", unwatched, 1),
+    same("the screen tells the status one time", message, 1),
+    yes("the frame has the message", drawn > 0),
+    same("no more timeout", wait, -1),
+    same("a letter does not end the activity", early, 0),
+    same("the field of the keyboard stays", field, 0),
+    same("the Enter key ends the activity", finished, 1),
+    same("the action key ends the activity", action, 2),
+    same("the back key ends the activity", back, 3),
+    same("the Enter key of the keypad ends the activity", keypad, 4),
+    same("the app does not go to the background", count(log, "background"), 0),
+    same("the close does not stop the watch again", count(log, "unwatch"), 1),
+    same("the status", status, 3),
+  ]);
+}
+
+// The program ends while the person reads the scrollback. The app shows
+// the screen, which has the message.
+function test_the_end_shows_the_screen(): test.TestOutcome {
+  let r = started("seq 1 60; read x");
+  r = until_row(r, "60");
+  let ch = r.app.painter.m.ch as f32;
+  r = after(r, android.Touch(0, 100.0f32, 100.0f32));
+  r = after(r, android.Touch(2, 100.0f32, 100.0f32 + 3.0f32 * ch));
+  let back = r.app.back;
+  if let Some(s) = r.app.session {
+    let _ = s.write("\n".as_bytes());
+  }
+  r = until_stopped(r);
+  let home = r.app.back;
+  let status = closed(r, "end-back");
+  return all_of([same("three lines back", back, 3), same("the end shows the screen", home, 0), same("the status", status, 0)]);
+}
+
+// A `Ready` event with a different identifier is not for the session.
+function test_an_event_of_another_descriptor(): test.TestOutcome {
+  let r = started("echo 12345; read x");
+  let ready = poll([fd_of(r.app)], 20000);
+  r = after(r, android.Ready(control.IDENT + 1));
+  let early = has_row(r.app, "12345");
+  r = until_row(r, "12345");
+  let read = has_row(r.app, "12345");
+  let status = closed(r, "ident");
+  return all_of([
+    same("the program wrote", ready, 0),
+    yes("the app did not read", !early),
+    yes("the app read after its event", read),
+    same("the status", status, 129),
+  ]);
+}
+
+// Ctrl and C stop the program: the character of the key is the one that
+// the key types with no Ctrl.
+function test_a_key_with_ctrl(): test.TestOutcome {
+  let r = started("sleep 100");
+  r = key(r, 31, keys.META_CTRL, 99);
+  r = until_stopped(r);
+  let status = closed(r, "ctrl");
+  return same("the status", status, 130);
+}
+
+// A window of a new size gets a picture of that size, and the terminal
+// gets its rows and columns.
+function test_a_window_of_a_new_size(): test.TestOutcome {
+  let r = started("read x");
+  r.window.set(Size { w: W / 2, h: H / 2 });
+  r = after(r, android.WindowResized(android.Window { ptr: 1 as usize }));
+  let (rows, cols) = r.app.painter.size(W / 2, H / 2);
+  let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
+  let picture = if let Some(f) = r.app.picture { (f.width, f.height) } else { (0, 0) };
+  let status = closed(r, "size");
+  return all_of([
+    same("the rows", size.0, rows),
+    same("the columns", size.1, cols),
+    same("the width of the picture", picture.0, W / 2),
+    same("the height of the picture", picture.1, H / 2),
+    same("the status", status, 129),
+  ]);
+}
+
+// The system asks for the window again, and the app shows its picture.
+function test_a_redraw(): test.TestOutcome {
+  let r = started("read x");
+  let before = count(r.log, "post");
+  r = after(r, android.WindowRedraw(android.Window { ptr: 1 as usize }));
+  let shown = count(r.log, "post");
+  let status = closed(r, "redraw");
+  return all_of([same("one more frame", shown, before + 1), same("the status", status, 129)]);
+}
+
+// A window that is gone gets no frame. The next window shows the output
+// that the program wrote in that time.
+function test_a_window_that_is_gone(): test.TestOutcome {
+  let r = started("read x; echo 12345; read y");
+  r = after(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let before = count(r.log, "post");
+  r = key(r, keys.ENTER, 0, 0);
+  r = until_row(r, "12345");
+  r = after(r, android.Vsync(0i64));
+  let gone = count(r.log, "post");
+  r = after(r, android.WindowCreated(android.Window { ptr: 2 as usize }));
+  let again = count(r.log, "post");
+  let ch = r.app.painter.m.ch;
+  let text = ink(r, 0, ch, W, ch);
+  let status = closed(r, "gone");
+  return all_of([
+    same("no frame with no window", gone, before),
+    same("the new window gets a frame", again, before + 1),
+    yes("the frame has the output", text > 0),
+    same("the status", status, 129),
+  ]);
+}
+
+// A program that closes its terminal and still runs. The app asks for its
+// status on each timeout, and does not wait.
+function test_a_program_that_closes_its_terminal(): test.TestOutcome {
+  let r = started("exec >&- 2>&- <&-; sleep 0.4; exit 4");
+  r = pumped(r, ended);
+  let running = !stopped(r.app);
+  let wait = control.timeout(r.app);
+  r = after(r, android.Tick);
+  let still = !stopped(r.app);
+  r = until_stopped(r);
+  let status = closed(r, "closed");
+  return all_of([
+    yes("the program still runs", running && still),
+    yes("the app asks again after a timeout", wait > 0),
+    same("the status", status, 4),
+  ]);
+}
+
+function test_a_program_that_does_not_start(): test.TestOutcome {
+  let log: Cell[string[]] = cell_new([]);
+  let f = draw.offscreen(W, H);
+  let pressed = cell_new(Pressed { meta: 0, typed: 0 });
+  let window = cell_new(Size { w: W, h: H });
+  let dev = control.Device {
+    ...fake(log, f, "", pressed, window),
+    open: (rows: i32, cols: i32): Result[session.Session, IoError] => session.open("/no/such/program", [], rows, cols, 100),
+  };
+  let app = control.step(control.new(dev, painter()), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = Run { app: app, log: log, frame: f, pressed: pressed, window: window };
+  let finished = count(r.log, "finish");
+  let status = closed(r, "none");
+  return all_of([same("the activity ends", finished, 1), same("no status", status, -1)]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/terminal control");
+  r = r.it("a window starts the session", test_a_window_starts_the_session);
+  r = r.it("one request for each frame", test_one_request_for_each_frame);
+  r = r.it("a key goes to the program", test_a_key_goes_to_the_program);
+  r = r.it("the keyboard of the system", test_the_keyboard_of_the_system);
+  r = r.it("a tap shows the keyboard", test_a_tap_shows_the_keyboard);
+  r = r.it("a drag moves the scrollback", test_a_drag_moves_the_scrollback);
+  r = r.it("the back key", test_the_back_key);
+  r = r.it("the insets change the size", test_the_insets_change_the_size);
+  r = r.it("the end of the program", test_the_end_of_the_program);
+  r = r.it("the end shows the screen", test_the_end_shows_the_screen);
+  r = r.it("an event of another descriptor", test_an_event_of_another_descriptor);
+  r = r.it("a key with Ctrl", test_a_key_with_ctrl);
+  r = r.it("a window of a new size", test_a_window_of_a_new_size);
+  r = r.it("a redraw", test_a_redraw);
+  r = r.it("a window that is gone", test_a_window_that_is_gone);
+  r = r.it("a program that closes its terminal", test_a_program_that_closes_its_terminal);
+  r = r.it("a program that does not start", test_a_program_that_does_not_start);
+  return r.finish();
+}

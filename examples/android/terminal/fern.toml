@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for the terminal.
+[package]
+name = "terminal"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.terminal"
+label = "Fern Terminal"
+icon = "icon.png"
+min_sdk = 28

@@ -1,4 +1,5 @@
 import "std/test";
+import "std/clock";
 import "std/pty";
 import "std/string";
 
@@ -108,6 +109,26 @@ function test_finish_hangs_up(): test.TestOutcome {
   return test.assert_eq_array([status, signal], [129, 1]);
 }
 
+// `try_wait` gives no status while the child runs. After the child stops,
+// it gives the status, and a signal is 128 and its number.
+function test_try_wait(): test.TestOutcome {
+  let Ok(c) = pty.spawn("sleep", ["30"], 24, 80) else {
+    return test.fail("spawn sleep");
+  };
+  let running = pty.try_wait(c).is_none();
+  let _ = c.input.write_bytes([3 as u8]);
+  let status = -1;
+  for i in 0..5000 {
+    if let Some(got) = pty.try_wait(c) {
+      status = got;
+      break;
+    }
+    clock.sleep_millis(1i64);
+  }
+  pty.close(c);
+  return test.assert_eq_array([if (running) { 1 } else { 0 }, status], [1, 130]);
+}
+
 // The interrupt key gives SIGINT to the foreground process group. Only a
 // controlling terminal does that.
 function test_interrupt_key(): test.TestOutcome {
@@ -202,6 +223,46 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
   return test.assert_eq_array([reply, status.to_string()], ["kept\r\nkept\r\n", "0"]);
 }
 
+// The child gets the entries of `env`, the other entries of the caller,
+// and the directory.
+function test_spawn_in(): test.TestOutcome {
+  let home = env("HOME").unwrap_or("");
+  let script = "echo \"$FERN_PTY_ONE-$TERM-$HOME-${PATH:+path}\"; pwd";
+  let Ok(c) = pty.spawn_in("sh", ["-c", script], ["FERN_PTY_ONE=1", "TERM=fern-test"], "/", 24, 80) else {
+    return test.fail("no start");
+  };
+  let out = text(read_all(c));
+  let (status, _) = pty.wait(c);
+  pty.close(c);
+  return test.assert_eq_array([out, status.to_string()], [f"1-fern-test-{home}-path\r\n/\r\n", "0"]);
+}
+
+// An empty directory is the directory of the caller. A directory that the
+// child cannot enter gives the step `chdir`.
+function test_spawn_in_directory(): test.TestOutcome {
+  let Ok(c) = pty.spawn_in("sh", ["-c", "pwd"], [], "", 24, 80) else {
+    return test.fail("no start");
+  };
+  let here = text(read_all(c));
+  let (status, _) = pty.wait(c);
+  pty.close(c);
+  let Ok(d) = pty.spawn("sh", ["-c", "pwd"], 24, 80) else {
+    return test.fail("no start");
+  };
+  let same = text(read_all(d));
+  let _ = pty.wait(d);
+  pty.close(d);
+  let step = match (pty.spawn_in("sh", [], [], "/no/such/directory/of/the/test", 24, 80)) {
+    Ok(e) => {
+      let _ = pty.finish(e);
+      "started"
+    },
+    Err(Other(what, _, _)) => what,
+    Err(_) => "another error",
+  };
+  return test.assert_eq_array([here, status.to_string(), step], [same, "0", "chdir"]);
+}
+
 function main(): i32 {
   let r = test.new("pty");
   r = r.it("the child sees a terminal", test_child_sees_terminal);
@@ -209,9 +270,12 @@ function main(): i32 {
   r = r.it("window size", test_window_size);
   r = r.it("a resize signals the child", test_resize_signals_child);
   r = r.it("finish hangs up a child that still runs", test_finish_hangs_up);
+  r = r.it("try_wait does not wait", test_try_wait);
   r = r.it("the interrupt key", test_interrupt_key);
   r = r.it("exit status and terminating signal", test_status_and_signal);
   r = r.it("large output", test_large_output);
+  r = r.it("spawn_in gives an environment and a directory", test_spawn_in);
+  r = r.it("spawn_in with no directory, and with a bad one", test_spawn_in_directory);
   r = r.it("open and start", test_open_and_start);
   r = r.it("errors and descriptors", test_errors_and_descriptors);
   r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);

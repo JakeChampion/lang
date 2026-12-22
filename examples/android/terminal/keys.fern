@@ -1,0 +1,159 @@
+// The keys of Android as the bytes that the terminal sends. It has the
+// key codes and the META_ bits of android.view.KeyEvent, and it makes no
+// Android call, so the host tests it.
+import "./input";
+
+pub const META_SHIFT: i32 = 1;
+
+pub const META_ALT: i32 = 2;
+
+pub const META_CTRL: i32 = 4096;
+
+pub const META_NUM_LOCK: i32 = 0x200000;
+
+// The back key.
+pub const BACK: i32 = 4;
+
+pub const ENTER: i32 = 66;
+
+pub const NUMPAD_ENTER: i32 = 160;
+
+const NUMPAD_0: i32 = 144;
+
+const NUMPAD_EQUALS: i32 = 161;
+
+// The modifiers of input.fern for the META_ bits `meta`.
+pub function mods(meta: i32): i32 {
+  let m = 0;
+  if ((meta & META_SHIFT) != 0) {
+    m |= input.SHIFT;
+  }
+  if ((meta & META_ALT) != 0) {
+    m |= input.ALT;
+  }
+  if ((meta & META_CTRL) != 0) {
+    m |= input.CTRL;
+  }
+  return m;
+}
+
+// The key codes that type no character, and the key of input.fern for
+// each. The function keys are not in this table.
+const NAMED: i32[] = [19, 20, 21, 22, 61, 66, 67, 92, 93, 111, 112, 122, 123, 124];
+
+function named_keys(): input.Key[] {
+  return [
+    input.Up,
+    input.Down,
+    input.Left,
+    input.Right,
+    input.Tab,
+    input.Enter,
+    input.Backspace,
+    input.PageUp,
+    input.PageDown,
+    input.Escape,
+    input.Delete,
+    input.Home,
+    input.End,
+    input.Insert,
+  ];
+}
+
+// The key of input.fern for a key code that types no character.
+function named(code: i32): Option[input.Key] {
+  if (code >= 131 && code <= 142) {
+    return Some(input.F(code - 130));
+  }
+  for i in 0..NAMED.len() {
+    if (NAMED[i] == code) {
+      return Some(named_keys()[i]);
+    }
+  }
+  return None;
+}
+
+// The character of each key of the numeric keypad, from the key 0 to the
+// key of the equals sign. The Enter key has the code 13.
+const KEYPAD: i32[] = [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2f, 0x2a, 0x2d, 0x2b, 0x2e, 0x2c, 0x0d, 0x3d];
+
+// The key that each key of the numeric keypad is when Num Lock is off,
+// from the key 0 to the key of the point. The key 5 and the keys of the
+// operators are no other key.
+function keypad_keys(): Option[input.Key][] {
+  return [
+    Some(input.Insert),
+    Some(input.End),
+    Some(input.Down),
+    Some(input.PageDown),
+    Some(input.Left),
+    None,
+    Some(input.Right),
+    Some(input.Home),
+    Some(input.Up),
+    Some(input.PageUp),
+    None,
+    None,
+    None,
+    None,
+    Some(input.Delete),
+  ];
+}
+
+// The key code of the point of the numeric keypad.
+const NUMPAD_DOT: i32 = 158;
+
+// The bytes of a key of the numeric keypad that goes down. With Num Lock
+// off, a key of a digit or of the point is a key such as Home, and the
+// key 5 gives no byte.
+function keypad(code: i32, meta: i32, modes: i32): u8[] {
+  if ((meta & META_NUM_LOCK) == 0 && code <= NUMPAD_DOT) {
+    if let Some(k) = keypad_keys()[code - NUMPAD_0] {
+      return input.key(k, mods(meta), modes);
+    }
+    if (code <= NUMPAD_0 + 9) {
+      return [];
+    }
+  }
+  return input.keypad(KEYPAD[code - NUMPAD_0], mods(meta), modes);
+}
+
+// The bytes that the terminal sends for the key `code` that goes down
+// with the META_ bits `meta`. `typed` is the character that the key types
+// with its Shift state and no other modifier, or 0 for none. `modes` has
+// the modes of the screen. A key that the terminal does not know gives no
+// byte.
+pub function down(code: i32, meta: i32, typed: i32, modes: i32): u8[] {
+  if let Some(k) = named(code) {
+    return input.key(k, mods(meta), modes);
+  }
+  if (code >= NUMPAD_0 && code <= NUMPAD_EQUALS) {
+    return keypad(code, meta, modes);
+  }
+  if (typed <= 0) {
+    return [];
+  }
+  return input.character(typed, mods(meta));
+}
+
+// The bytes that the terminal sends when the text field of the keyboard
+// of the system changes from `before` to `after`. It sends the Backspace
+// key for each character that left the end of the field, and then the
+// characters that came. The end of a line is the Enter key.
+pub function edit(before: string, after: string, modes: i32): u8[] {
+  let old = before.chars();
+  let new = after.chars();
+  let keep = 0;
+  while (keep < old.len() && keep < new.len() && old[keep] == new[keep]) {
+    keep += 1;
+  }
+  let out: u8[] = [];
+  for i in keep..old.len() {
+    out = out.concat(input.key(input.Backspace, 0, modes));
+  }
+  for i in keep..new.len() {
+    let typed = if (new[i] == '\n') { input.key(input.Enter, 0, modes) } else { input.character(new[i] as i32, 0) };
+    out = out.concat(typed);
+  }
+  return out;
+}

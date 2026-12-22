@@ -3950,6 +3950,13 @@ func (p *parser) parseLiteralPattern() (ast.Expr, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, named := lit.(*ast.Ident); named {
+		for p.match(lexer.Punct, ".") && p.peekAt(1).Kind == lexer.Ident {
+			p.advance()
+			field := p.advance()
+			lit = &ast.FieldAccess{P: lit.Pos(), Target: lit, Field: field.Text, FieldPos: field.Pos}
+		}
+	}
 	if !neg {
 		return lit, nil
 	}
@@ -4429,17 +4436,8 @@ func (p *parser) parseMatchPattern() (matchPattern, error) {
 			return pat, err
 		}
 		pat.Literal = lit
-		if p.match(lexer.Punct, "..") || p.match(lexer.Punct, "..=") {
-			_, inclusive := p.accept(lexer.Punct, "..=")
-			if !inclusive {
-				p.advance()
-			}
-			hi, err := p.parseLiteralPattern()
-			if err != nil {
-				return pat, err
-			}
-			pat.RangeHi = hi
-			pat.RangeInclusive = inclusive
+		if err := p.parsePatternRange(&pat); err != nil {
+			return pat, err
 		}
 	} else if t.Kind == lexer.Ident {
 		p.advance()
@@ -4457,6 +4455,15 @@ func (p *parser) parseMatchPattern() (matchPattern, error) {
 			}
 			pat.VariantModule += pat.VariantName
 			pat.VariantName = nameTok.Text
+		}
+		// A variant has no order, so a dotted name at the start of a range is a value.
+		if pat.VariantModule != "" && (p.match(lexer.Punct, "..") || p.match(lexer.Punct, "..=")) {
+			pat.Literal = pathExpr(t.Pos, pat.VariantModule+"."+pat.VariantName)
+			pat.VariantModule, pat.VariantName = "", ""
+			if err := p.parsePatternRange(&pat); err != nil {
+				return pat, err
+			}
+			return pat, nil
 		}
 		if _, ok := p.accept(lexer.Punct, "("); ok {
 			pat.bareName = false
@@ -4504,6 +4511,35 @@ func (p *parser) parseMatchPattern() (matchPattern, error) {
 		return pat, p.errorfCode(t.Pos, "P001", "expected a match arm pattern (a variant, a literal, or `_`), got %s", tokenDesc(t))
 	}
 	return pat, nil
+}
+
+// parsePatternRange reads the high bound of a range pattern, when the low
+// bound in pat.Literal is the start of a range.
+func (p *parser) parsePatternRange(pat *matchPattern) error {
+	if !p.match(lexer.Punct, "..") && !p.match(lexer.Punct, "..=") {
+		return nil
+	}
+	_, inclusive := p.accept(lexer.Punct, "..=")
+	if !inclusive {
+		p.advance()
+	}
+	hi, err := p.parseLiteralPattern()
+	if err != nil {
+		return err
+	}
+	pat.RangeHi = hi
+	pat.RangeInclusive = inclusive
+	return nil
+}
+
+// pathExpr is the expression for the dotted name `a.b.c`.
+func pathExpr(pos ast.Position, path string) ast.Expr {
+	names := strings.Split(path, ".")
+	var e ast.Expr = &ast.Ident{P: pos, Name: names[0]}
+	for _, field := range names[1:] {
+		e = &ast.FieldAccess{P: pos, Target: e, Field: field, FieldPos: pos}
+	}
+	return e
 }
 
 func (p *parser) parseArmPatterns() ([]matchPattern, ast.Expr, error) {

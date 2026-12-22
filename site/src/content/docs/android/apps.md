@@ -21,6 +21,7 @@ phones and on x86-64 emulators.
 | Tune | A music player | [`fern-tune.apk`][tune] | [`tune`][tune-src] |
 | Story Deck | An app for Yoto players | [`fern-story-deck.apk`][story-deck] | [`yoto`][story-deck-src] |
 | Press | An image converter | [`fern-press.apk`][press] | [`press`][press-src] |
+| Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
@@ -65,6 +66,7 @@ APKs.
 [tune]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-tune.apk
 [story-deck]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-story-deck.apk
 [press]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-press.apk
+[terminal]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-terminal.apk
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
@@ -77,6 +79,7 @@ APKs.
 [tune-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/tune
 [story-deck-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/yoto
 [press-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/press
+[terminal-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/terminal
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo
