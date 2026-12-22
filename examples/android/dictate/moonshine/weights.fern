@@ -1,0 +1,115 @@
+// The tensors of a safetensors file. The file has the length of its JSON
+// header in 8 bytes, the header, and then the data of each tensor.
+
+import "std/binary";
+import "std/i32";
+import "std/json";
+import "std/option";
+import "std/utf8";
+
+// One tensor of 32-bit floats, in row-major order.
+pub struct Tensor { shape: i32[], data: f32[] }
+
+pub struct Weights { names: string[], tensors: Tensor[] }
+
+function whole(v: json.JsonValue): Option[i32] {
+  match (v) {
+    json.JNumber(text) => {
+      let Ok(n) = i32.parse_i32(text) else {
+        return None;
+      };
+      return Some(n);
+    },
+    _ => {
+      return None;
+    }
+  }
+}
+
+function wholes(v: json.JsonValue): Option[i32[]] {
+  let json.JArray(items) = v else {
+    return None;
+  };
+  let out: i32[] = [];
+  for item in items {
+    out = out.append(whole(item)?);
+  }
+  return Some(out);
+}
+
+function floats(bytes: [u8], first: i32, count: i32): f32[] {
+  let out: f32[] = [];
+  for i in 0..count {
+    let at = first + 4 * i;
+    let bits = bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+    out = out.append(f32_from_bits(bits));
+  }
+  return out;
+}
+
+function tensor(bytes: [u8], data: i32, entry: json.JsonObject): Result[Tensor, string] {
+  let Some(json.JString(kind)) = entry.get("dtype") else {
+    return Err("a tensor with no dtype");
+  };
+  if (kind != "F32") {
+    return Err("a tensor of " + kind + ", not of F32");
+  }
+  let Some(shape) = entry.get("shape").and_then(wholes) else {
+    return Err("a tensor with no shape");
+  };
+  let Some(span) = entry.get("data_offsets").and_then(wholes) else {
+    return Err("a tensor with no data_offsets");
+  };
+  let count = 1;
+  for n in shape {
+    count *= n;
+  }
+  if (span.len() != 2 || span[1] - span[0] != 4 * count || span[0] < 0 || data + span[1] > bytes.len()) {
+    return Err("a tensor whose data is not in the file");
+  }
+  return Ok(Tensor { shape: shape, data: floats(bytes, data + span[0], count) });
+}
+
+// The tensors of the file `bytes`.
+pub function parse(bytes: [u8]): Result[Weights, string] {
+  let Ok(size) = binary.read_u64_le(bytes, 0) else {
+    return Err("the file is too short");
+  };
+  let data = 8 + size as i32;
+  if (size > 100000000u64 || data > bytes.len()) {
+    return Err("the header is longer than the file");
+  }
+  let head: u8[] = [];
+  for i in 8..data {
+    head = head.append(bytes[i]);
+  }
+  let Ok(text) = utf8.from_bytes(head) else {
+    return Err("the header is not text");
+  };
+  let Ok(json.JObject(header)) = json.parse(text) else {
+    return Err("the header is not a JSON object");
+  };
+  let names: string[] = [];
+  let tensors: Tensor[] = [];
+  for (name, value) in header.entries() {
+    if (name == "__metadata__") {
+      continue;
+    }
+    let json.JObject(entry) = value else {
+      return Err("the entry of " + name + " is not an object");
+    };
+    names = names.append(name);
+    tensors = tensors.append(tensor(bytes, data, entry)?);
+  }
+  return Ok(Weights { names: names, tensors: tensors });
+}
+
+// The tensor with the name `name`.
+pub function (w: Weights) get(name: string): Result[Tensor, string] {
+  for i in 0..w.names.len() {
+    if (w.names[i] == name) {
+      return Ok(w.tensors[i]);
+    }
+  }
+  return Err("no tensor " + name);
+}
