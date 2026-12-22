@@ -410,7 +410,11 @@ the referring module can name — `ModuleImports` (the import closure, `pub use`
 targets included) is the test, applied by `visibleVariants` in
 `internal/check/checker/checker.go`. Two such enums make the reference ambiguous
 (E036) and it must be qualified; an enum in a module outside that closure is
-not a candidate at all. Built-in enums carry no `SourceModule` and count
+not a candidate at all. A destination type that names one of the enums selects
+it. With no destination type, an enum that the referring module declares comes
+before the enums of the modules that it reaches (`nearestVariants`), so a new
+import in a library cannot make a bare variant of a program ambiguous. Two enums
+of the referring module stay ambiguous. Built-in enums carry no `SourceModule` and count
 everywhere. Without this a `Kind { Text }` anywhere in the program made every
 module's bare `Text` ambiguous, including stdlib source the author cannot edit
 (#6951).

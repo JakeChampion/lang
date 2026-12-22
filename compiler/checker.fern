@@ -4416,12 +4416,13 @@ function (s: Scope) variant_hidden(v: StructSig): boolean {
   return false;
 }
 
-function (s: Scope) variant_ambiguous(name: string): boolean {
+// The number of visible enums that declare the variant `name`, and the
+// number of them that the module of the reference declares. A built-in
+// enum counts in the two numbers.
+function (s: Scope) variant_owners(name: string): (i32, i32) {
   let bare = util.unqualified(name, s.fn_module);
-  let n = 0;
-  if (parser.builtin_enum_of(bare).len() > 0) {
-    n = 1;
-  }
+  let n = if (parser.builtin_enum_of(bare).len() > 0) { 1 } else { 0 };
+  let own = n;
   let last: i32 = -1;
   let e = s.unions.bhead[util.hash_bucket(bare, 4093)];
   while (e >= 0) {
@@ -4429,11 +4430,27 @@ function (s: Scope) variant_ambiguous(name: string): boolean {
     let u = s.unions.unions[o];
     if (s.unions.bnames[e] == bare && o != last && enum_visible_from(u, s.fn_module)) {
       n += 1;
+      own += if (u.module == s.fn_module) { 1 } else { 0 };
       last = o;
     }
     e = s.unions.bnext[e];
   }
-  return n >= 2;
+  return (n, own);
+}
+
+// Whether two visible enums declare the variant `name`. A destination type
+// can then tell which one a bare reference is.
+function (s: Scope) variant_shared(name: string): boolean {
+  return s.variant_owners(name).0 >= 2;
+}
+
+// Whether a bare reference to the variant `name` with no destination type
+// is ambiguous. An enum of the module of the reference comes before the
+// enums that the module reaches through its imports.
+function (s: Scope) variant_ambiguous(name: string): boolean {
+  let (n, own) = s.variant_owners(name);
+  let builtin = if (parser.builtin_enum_of(util.unqualified(name, s.fn_module)).len() > 0) { 1 } else { 0 };
+  return if (own > builtin) { own >= 2 } else { n >= 2 };
 }
 
 function (s: Scope) lookup_owned_struct(name: string, owner: string): Option[StructSig] {
@@ -51043,7 +51060,7 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   let typeinfo.TypeUnion(du) = want else {
     return "";
   };
-  if (s.known(name) || s.has_sig(name) || !s.variant_ambiguous(name)) {
+  if (s.known(name) || s.has_sig(name) || !s.variant_shared(name)) {
     return "";
   }
   if (parser.builtin_enum_of(name) == du.name) {
