@@ -18,15 +18,17 @@ second activity does not have. The check requires one loop and no crash.
 OUT_DIR gets logcat.
 """
 
-import re
+from pathlib import Path
 import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.intentstest"
 VIEW = "android.intent.action.VIEW"
 SEND = "android.intent.action.SEND"
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|VerifyError|AbstractMethodError|fern: ")
 
 
 def adb(*args):
@@ -104,7 +106,7 @@ def main(apk, out):
     lines = lines_of(log)
     if lines != want:
         failures.append(f"the lines of the app are {lines}, want {want}")
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

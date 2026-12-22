@@ -8,10 +8,14 @@ focus, client B takes it, A loses it, and A gains it again when B gives it
 back. It fails on a crash. OUT_DIR gets logcat.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.focustest"
 LINES = (
@@ -20,7 +24,6 @@ LINES = (
     re.compile(r"focustest: a lost the focus"),
     re.compile(r"focustest: a gained the focus again"),
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
 def adb(*args):
@@ -43,7 +46,7 @@ def main(apk, out):
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "focustest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, emulator.EXCEPTION)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

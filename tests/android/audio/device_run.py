@@ -30,6 +30,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.audiodevice"
 PROPERTIES = {"model": "ro.product.model", "soc": "ro.soc.model", "fingerprint": "ro.build.fingerprint",
               "android_release": "ro.build.version.release", "security_patch": "ro.build.version.security_patch",
@@ -39,7 +42,6 @@ START = re.compile(r"audio-device: start (.*)$", re.MULTILINE)
 WINDOW = re.compile(r"audio-device: window (.*)$", re.MULTILINE)
 TOTAL = re.compile(r"audio-device: total (.*)$", re.MULTILINE)
 DONE = re.compile(r"audio-device: done$", re.MULTILINE)
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
 def adb(*args, timeout=40):
@@ -179,7 +181,7 @@ def play(seconds, interval, sleep):
     log = ""
     while time.monotonic() - started < seconds + 60:
         log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
-        if DONE.search(log) or CRASH.search(log):
+        if DONE.search(log) or emulator.crashes(log, emulator.EXCEPTION):
             break
         if time.monotonic() - started >= next_sample:
             samples.append(sample(started))
@@ -198,9 +200,9 @@ def run(apk, out, seconds, compiler, allow_emulator, sleep=time.sleep):
               "commit": git("rev-parse", "HEAD"), "dirty": git("status", "--porcelain") != "", "seconds": seconds}
     for key, prop in PROPERTIES.items():
         record[key] = adb("shell", "getprop", prop).strip()
-    emulator = adb("shell", "getprop", "ro.kernel.qemu").strip() == "1" or adb("shell", "getprop", "ro.boot.qemu").strip() == "1"
-    record["hardware"] = not emulator
-    if emulator and not allow_emulator:
+    emulated = adb("shell", "getprop", "ro.kernel.qemu").strip() == "1" or adb("shell", "getprop", "ro.boot.qemu").strip() == "1"
+    record["hardware"] = not emulated
+    if emulated and not allow_emulator:
         print("FAIL the device is an emulator: it has no battery and no audio hardware", flush=True)
         return 1
     adb("install", "-r", apk, timeout=120)
@@ -227,7 +229,7 @@ def run(apk, out, seconds, compiler, allow_emulator, sleep=time.sleep):
             record["estimated_mah"] = None
         (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print("\n".join(line for line in log.splitlines() if "audio-device" in line), flush=True)
-    found = failures(record, seconds) + ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    found = failures(record, seconds) + ["logcat: " + line for line in emulator.crashes(log, emulator.EXCEPTION)]
     found += record.get("cleanup_errors", [])
     for f in found:
         print("FAIL " + f, flush=True)

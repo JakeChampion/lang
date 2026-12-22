@@ -14,10 +14,15 @@ import time
 import xml.etree.ElementTree as ET
 
 # The log lines that show a crash, a refused library, or a Fern abort.
-CRASH = re.compile(r"Fatal signal|SIGSYS|UnsatisfiedLinkError|FATAL EXCEPTION|ClassNotFoundException|VerifyError|fern: |Unable to load native library")
+CRASH = re.compile(r"Fatal signal|SIGSYS|UnsatisfiedLinkError|FATAL EXCEPTION|ClassNotFoundException|VerifyError|AbstractMethodError|fern: |Unable to load native library")
+
+# The name of an exception of the Java runtime. A check of an app that
+# must log no exception gives this pattern to crashes().
+EXCEPTION = re.compile(r"java\.lang\.\w+Exception")
 
 # The first line of a fatal exception of the Java runtime, and the line
 # after it, which names the process. The group 1 is the tag of the process.
+# A line can have a time before its tag (`logcat -v time`).
 FATAL = re.compile(r"(E/AndroidRuntime\(\s*\d+\): )FATAL EXCEPTION")
 PROCESS = re.compile(r"(E/AndroidRuntime\(\s*\d+\): )Process: ([\w.:]+)")
 
@@ -111,24 +116,25 @@ def ended_after(log, first, second):
     return bool(at) and re.search(second, log[at[-1]:]) is not None
 
 
-def crashes(log):
-    """The lines of `log` that show a crash. An app of the system image can
-    crash during a check, so the fatal exception of a process that is not
-    an app of Fern is no crash."""
+def crashes(log, also=None):
+    """The lines of `log` that show a crash, and the lines that match the
+    pattern `also`. An app of the system image can crash during a check, so
+    the lines of the fatal exception of a process that is not an app of
+    Fern are not in the result."""
     found = []
     other = None
     lines = log.splitlines()
     for at, line in enumerate(lines):
-        if other and line.startswith(other):
+        if other and other in line:
             continue
         other = None
-        thrown = FATAL.match(line)
+        thrown = FATAL.search(line)
         if thrown:
-            process = PROCESS.match(lines[at + 1]) if at + 1 < len(lines) else None
+            process = PROCESS.search(lines[at + 1]) if at + 1 < len(lines) else None
             if process and process.group(1) == thrown.group(1) and not process.group(2).startswith(OURS):
                 other = thrown.group(1)
                 continue
-        if CRASH.search(line):
+        if CRASH.search(line) or also and also.search(line):
             found.append(line)
     return found
 

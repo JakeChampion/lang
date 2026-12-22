@@ -13,10 +13,14 @@ tags of its tables. The emoji draws in color, with the yellow of its face.
 It fails on a crash. OUT_DIR gets logcat.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.i18ntest"
 LINES = (
@@ -30,7 +34,6 @@ LINES = (
     re.compile(r"i18ntest: font of U\+1F600 /\S+ \w"),
     re.compile(r"i18ntest: emoji yellow true"),
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
 def adb(*args):
@@ -53,7 +56,7 @@ def main(apk, out):
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "i18ntest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, emulator.EXCEPTION)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

@@ -8,10 +8,14 @@ computed, a public name that the other worker resolved through netd, and
 the end of the test. It fails on a crash. OUT_DIR gets logcat.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.workertest"
 LINES = (
@@ -20,7 +24,8 @@ LINES = (
     re.compile(r"workertest: dns\.google has [1-9]\d* addresses"),
     re.compile(r"workertest: done"),
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: |worker: ")
+# The lines that this check also takes as a crash.
+ALSO = re.compile(r"java\.lang\.\w+Exception|worker: ")
 
 
 def adb(*args):
@@ -43,7 +48,7 @@ def main(apk, out):
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "workertest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, ALSO)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

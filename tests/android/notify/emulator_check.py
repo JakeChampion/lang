@@ -10,10 +10,14 @@ progress, at most 3 seconds after the app logs the progress. When the app cancel
 a crash. OUT_DIR gets logcat and the notification list.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.notifytest"
 POSTED = (
@@ -22,7 +26,6 @@ POSTED = (
     re.compile(r"notifytest: progress true"),
 )
 CANCELLED = re.compile(r"notifytest: cancelled")
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
 def adb(*args):
@@ -103,7 +106,7 @@ def main(apk, out):
     with open(f"{out}/notifications.txt", "w") as f:
         f.write(shown)
     print("\n".join(line for line in log.splitlines() if "notifytest" in line), flush=True)
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, emulator.EXCEPTION)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

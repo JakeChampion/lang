@@ -34,6 +34,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
+
 PACKAGE = "dev.fern.audiotest"
 TIMESTAMP = re.compile(r"audiotest: timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
 MUSIC_TIMESTAMP = re.compile(r"audiotest: music timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
@@ -98,7 +101,6 @@ LINES = (
     BUFFERED,
     DECODED,
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
 
 def adb(*args, timeout=40):
@@ -243,7 +245,7 @@ def main(apk, out):
                 except OSError as exc:
                     record["logcat_error"] = {"exit_code": None, "error": str(exc)}
                     raise
-                if CRASH.search(log) or all(p.search(log) for p in LINES):
+                if emulator.crashes(log, emulator.EXCEPTION) or all(p.search(log) for p in LINES):
                     break
                 time.sleep(0.5)
         finally:
@@ -254,7 +256,7 @@ def main(apk, out):
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
     failures += metric_failures(record["playback"])
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, emulator.EXCEPTION)]
     for f in failures:
         print("FAIL " + f, flush=True)
     if failures:

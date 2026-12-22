@@ -9,10 +9,14 @@ of tests/android/jnibind/app.fern, with the values that the Java methods
 give. It fails on a crash. OUT_DIR gets logcat.
 """
 
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.jnibindtest"
 LINES = (
@@ -27,7 +31,8 @@ LINES = (
     re.compile(r"jnibind: signing chain [2-9] level \w+ same true again false wrong false good true forged false gone true"),
     re.compile(r"jnibind: done 8"),
 )
-CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|AndroidRuntime|fern: ")
+# The lines that this check also takes as a crash.
+ALSO = re.compile(r"AndroidRuntime")
 
 
 def adb(*args):
@@ -50,7 +55,7 @@ def main(apk, out):
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "jnibind" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
-    failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
+    failures += ["logcat: " + line for line in emulator.crashes(log, ALSO)]
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)
