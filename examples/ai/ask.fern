@@ -140,16 +140,6 @@ function told[T, E: error.Error](r: Result[T, E]): Result[T, string] {
   }
 }
 
-struct Loaded { model: decoder.Model, words: tokenizer.Tokenizer, stops: i32[] }
-
-function loaded(dir: string): Result[Loaded, string] {
-  let config = told(decoder.config(text_of(dir + "/config.json")?))?;
-  let words = told(tokenizer.parse(text_of(dir + "/tokenizer.json")?))?;
-  let stops = told(chat.stops(text_of(dir + "/generation_config.json")?))?;
-  let model = told(decoder.model(config, told(files.load(dir + "/model.safetensors"))?))?;
-  return Ok(Loaded { model: model, words: words, stops: stops });
-}
-
 function prompt_of(a: cli.CliArgs, question: string): string {
   if (a.is_set("raw")) {
     return question;
@@ -165,7 +155,7 @@ function prompt_of(a: cli.CliArgs, question: string): string {
 struct Answer { numbers: string[], stop: string, first: i64 }
 
 // Prints the text of each token of the run `r` when the model writes it.
-function written(l: Loaded, own r: generate.Run): Result[Answer, string] {
+function written(l: files.Checkpoint, own r: generate.Run): Result[Answer, string] {
   let first = clock.monotonic_nanos();
   let s = tokenizer.stream(true);
   let numbers: string[] = [];
@@ -229,7 +219,7 @@ function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, 
 function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
   verified(dir, sums_of(a)?)?;
   let t0 = clock.monotonic_nanos();
-  let l = loaded(dir)?;
+  let l = told(files.open(dir))?;
   let t1 = clock.monotonic_nanos();
   let ids = l.words.encode(prompt_of(a, question));
   let room = room_of(a, ids.len() + limit)?.min(l.model.config.context);

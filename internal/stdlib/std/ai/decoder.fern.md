@@ -529,7 +529,7 @@ function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
 
 // The score of each token of the vocabulary, for each of the `rows` rows
 // `x` after the last block.
-function (m: Model) scores(x: [f32], rows: i32): Result[f32[], Error] {
+pub function (m: Model) scores(x: [f32], rows: i32): Result[f32[], Error] {
   let c = m.config;
   let none: f32[] = [];
   let last = checked(tensor.rms_norm(x, c.hidden, m.norm, c.eps))?;
@@ -625,8 +625,11 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], own c: Cache): Re
   return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));
 }
 
-// The cache after the token `token`, and the row after the last block.
-function (m: Model) advance(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
+// Gives the token `token` to the model and computes no scores. The result
+// has the cache with the token, and the row after the last block.
+// `scores` with one row gives the scores from it. A caller that gives a
+// prompt one token at a time uses this function, to stop between tokens.
+pub function (m: Model) advance(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
   if (c.used >= c.limit) {
     return Err(ContextFull);
   }

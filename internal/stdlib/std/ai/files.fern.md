@@ -1,16 +1,20 @@
 # The files of a model
 
-This module loads the tensors of a safetensors file at a path.
+This module loads the files of a model: the tensors of a safetensors file, and the checkpoint of a language model in a directory.
 
 ## Model
 
 `load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together.
+
+`open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files.
 
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
 ## Contracts
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
+
+`open` returns `CannotOpen` for a file that is not there, and `Config`, `Words` or `Stops` with the error of the module that reads the file.
 
 A file that becomes shorter during the read gives `Truncated` with the name of the tensor. `load` does not read bytes that a file gets after its last tensor.
 
@@ -45,13 +49,16 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<parts>>
 
 <<load>>
+
+<<checkpoint>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module loads the tensors of a safetensors file at a path.
+// This module loads the files of a model: the tensors of a safetensors
+// file, and the checkpoint of a language model in a directory.
 ```
 
 ### `dependencies`
@@ -60,8 +67,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<dependencies>>=
 import "core/cmp";
 import "core/error";
+import "std/ai/chat";
+import "std/ai/decoder";
 import "std/ai/safetensors";
 import "std/ai/tensor";
+import "std/ai/tokenizer";
 ```
 
 ### `errors`
@@ -73,6 +83,12 @@ pub enum Error {
   CannotOpen(string),
   // The file is not a correct safetensors file.
   Format(safetensors.Error),
+  // The configuration or the weights are not a model that `decoder` supports.
+  Config(decoder.Error),
+  // The tokenizer is not one that `tokenizer` supports.
+  Words(tokenizer.Error),
+  // The generation configuration does not give the stop tokens.
+  Stops(chat.Error),
 }
 
 pub function (e: Error) message(): string {
@@ -81,6 +97,15 @@ pub function (e: Error) message(): string {
       return "files: the program cannot open " + path;
     },
     Format(inner) => {
+      return "files: " + inner.message();
+    },
+    Config(inner) => {
+      return "files: " + inner.message();
+    },
+    Words(inner) => {
+      return "files: " + inner.message();
+    },
+    Stops(inner) => {
       return "files: " + inner.message();
     }
   }
@@ -203,5 +228,71 @@ pub function load(path: string): Result[safetensors.Tensors, Error] {
   let out = tensors_from(r);
   r.close();
   return out;
+}
+```
+
+### `checkpoint`
+
+A checkpoint is what a program needs to give text to a language model and to read its answer: the model, the tokenizer, and the tokens that end an answer.
+
+```fern
+<<checkpoint>>=
+// A language model with its tokenizer and its stop tokens.
+pub struct Checkpoint { model: decoder.Model, words: tokenizer.Tokenizer, stops: i32[] }
+
+function text_of(path: string): Result[string, Error] {
+  let Ok(text) = read_file(path) else {
+    return Err(CannotOpen(path));
+  };
+  return Ok(text);
+}
+
+function config_of(dir: string): Result[decoder.Config, Error] {
+  match (decoder.config(text_of(dir + "/config.json")?)) {
+    Ok(c) => {
+      return Ok(c);
+    },
+    Err(e) => {
+      return Err(Config(e));
+    }
+  }
+}
+
+function words_of(dir: string): Result[tokenizer.Tokenizer, Error] {
+  match (tokenizer.parse(text_of(dir + "/tokenizer.json")?)) {
+    Ok(t) => {
+      return Ok(t);
+    },
+    Err(e) => {
+      return Err(Words(e));
+    }
+  }
+}
+
+function stops_of(dir: string): Result[i32[], Error] {
+  match (chat.stops(text_of(dir + "/generation_config.json")?)) {
+    Ok(ids) => {
+      return Ok(ids);
+    },
+    Err(e) => {
+      return Err(Stops(e));
+    }
+  }
+}
+
+// The checkpoint in the directory `dir`. The function reads the small
+// files first, so a fault in one of them costs no read of the weights.
+pub function open(dir: string): Result[Checkpoint, Error] {
+  let config = config_of(dir)?;
+  let words = words_of(dir)?;
+  let stops = stops_of(dir)?;
+  match (decoder.model(config, load(dir + "/model.safetensors")?)) {
+    Ok(model) => {
+      return Ok(Checkpoint { model: model, words: words, stops: stops });
+    },
+    Err(e) => {
+      return Err(Config(e));
+    }
+  }
 }
 ```

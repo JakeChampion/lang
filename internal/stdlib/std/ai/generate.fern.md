@@ -105,7 +105,13 @@ pub struct Run { cache: decoder.Cache, scores: f32[], waiting: i32, made: i32, l
 // tokens at most, and it ends before a token of `stops`.
 pub function start(m: decoder.Model, own c: decoder.Cache, prompt: [i32], stops: i32[], limit: i32): Result[Run, decoder.Error] {
   let (cache, scores) = m.prefill(c, prompt)?;
-  return Ok(Run { cache: cache, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None });
+  return Ok(after(cache, scores, stops, limit));
+}
+
+// A run for a cache that has the prompt. `scores` has the score of each
+// token that can come after the prompt.
+pub function after(own c: decoder.Cache, scores: f32[], stops: i32[], limit: i32): Run {
+  return Run { cache: c, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None };
 }
 
 // Why the answer ended. None while it can continue.
