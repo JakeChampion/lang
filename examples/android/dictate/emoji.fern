@@ -2,6 +2,7 @@
 // emoji with no selector after it, from Unicode 12 or before.
 
 import "std/string";
+import "std/utf8";
 
 // The number of emoji on one page, and the number of pages of a group.
 pub const PAGE: i32 = 24;
@@ -51,4 +52,36 @@ pub function used(recent: string[], e: string): string[] {
     }
   }
   return out;
+}
+
+// How the font file `bytes` holds its emoji: "COLR" for layers of
+// outlines, which the keyboard can draw, "CBDT" or "SBIX" for bitmaps,
+// "SVG" for drawings, "OUTLINES" for a font with none of these, and
+// "NOT A FONT".
+pub function font_kind(bytes: u8[]): string {
+  if (bytes.len() < 12) {
+    return "NOT A FONT";
+  }
+  let tables = bytes[4] as i32 * 256 + bytes[5] as i32;
+  let kind = "OUTLINES";
+  for k in 0..tables {
+    let at = 12 + 16 * k;
+    if (at + 4 > bytes.len()) {
+      return "NOT A FONT";
+    }
+    let tag = utf8.from_bytes_lossy(bytes.slice(at, at + 4));
+    if (tag == "COLR") {
+      return "COLR";
+    }
+    if (tag == "CBDT") {
+      kind = "CBDT";
+    }
+    if (tag == "sbix") {
+      kind = "SBIX";
+    }
+    if (tag == "SVG " && kind == "OUTLINES") {
+      kind = "SVG";
+    }
+  }
+  return kind;
 }

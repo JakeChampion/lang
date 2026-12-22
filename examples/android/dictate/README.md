@@ -202,12 +202,38 @@ in a backup keeps the emoji that the person used.
 The keyboard draws an emoji with the font of the system for emoji. It
 reads that font, which is large, when the keys for emoji show for the
 first time. `std/truetype` draws the glyphs of the `COLR` table. A font
-that has its emoji as bitmaps draws nothing, and the keys are then
-empty.
+that has its emoji as bitmaps does not draw, and each key then shows
+an empty box. The top of the page of the app tells the name of the file
+of the font, and how it holds its emoji: "COLR" for the kind that the
+keyboard draws, and "CBDT" or "SBIX" for bitmaps.
 
 The Delete key sends the editor the key event of a Delete key, with
 `ime.key`. The editor then removes a whole emoji. `ime.delete` counts
 UTF-16 code units, and it can cut an emoji in two.
+
+## Texts of the clipboard
+
+The keyboard keeps the last 6 texts that the clipboard held. When the
+keys show for an editor, the keyboard looks at the description of the
+clip. If the clip is new, the keyboard reads its text one time, and the
+strip offers that text until the next key. A touch on it puts the text
+in the editor.
+
+The key "clip" is on the keys for digits and marks. It shows the texts,
+each one on a key with the start of the text. A touch on a key puts the
+text in the editor. The key "clear" removes each text.
+
+The keyboard is careful with these texts:
+
+- It does not read a clip that has the mark of a secret, as a password
+  manager gives it.
+- It keeps the texts in memory only, and writes them to no file.
+- It forgets each text one hour after the last new clip.
+- It does not keep a text of more than 4000 bytes.
+
+Android can show a message when the keyboard reads a clip that came
+from a different app. The keyboard sees only a clip that is on the
+clipboard when the keys show for an editor.
 
 ## Capitals and the full stop
 

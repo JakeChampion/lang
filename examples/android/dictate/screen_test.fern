@@ -116,6 +116,20 @@ function test_emoji_keys(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "true false false true");
 }
 
+// A key for a text of the clipboard shows the start of the text on one
+// line, in the color of the text.
+function test_clip_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (copied, _) = board.update(board.start(), board.Copied("first line\nsecond line " + "long ".repeat(60)));
+  let (m, _) = board.update(copied, board.Pressed(keys.Clips));
+  paint(f, m, 0);
+  let key = m.buttons(1080, 660)[0].rect;
+  let beside = look.Rect { x: 540, y: key.y, w: 540, h: key.h };
+  let shown = screen.preview("a\nb\tc" + "x".repeat(100));
+  return test.assert_true(count(f, key, look.ink()) > 0 && count(f, beside, look.ink()) == 0 && shown.len() == 80 && shown.starts_with("a b cx"));
+}
+
 // The trail of a swipe is red on the keys.
 function test_trail(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
@@ -202,11 +216,11 @@ function test_words(): test.TestOutcome {
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true, board.MODEL_READY, 0);
+  screen.page(f, true, board.MODEL_READY, 0, "");
   let granted = count(f, all, look.red());
   let low = screen.forget_rect(1080, 2400);
   let plain = count(f, low, look.bg());
-  screen.page(f, false, board.NO_MODEL, 12);
+  screen.page(f, false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
   }
@@ -222,6 +236,7 @@ function main(): i32 {
   r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
   r = r.it("a line under the correction", test_fix_line);
   r = r.it("the keys for emoji", test_emoji_keys);
+  r = r.it("a key for a text of the clipboard", test_clip_keys);
   r = r.it("the trail of a swipe", test_trail);
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);

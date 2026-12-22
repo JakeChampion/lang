@@ -286,6 +286,28 @@ function test_emoji(): test.TestOutcome {
   return test.assert_true(pages == [1, 2, 1, 5, 5, 0, -1, 0, -1, 0] && labels.join("") == "😀🤪👍😀👍q" && typed == "type(😀) recent(😀) learn(,hi) type(👍) recent(👍😀) type(😀) recent(😀👍) erase" && e.word == "" && d.tab() == 3 && f.tab() == 0);
 }
 
+// A new text of the clipboard goes first in the texts, one time, and
+// the strip offers it until a key. The key for the clipboard shows the
+// texts, and a text goes into the editor and ends the word. The keyboard
+// keeps 6 texts, and it does not keep a text that is too long.
+function test_clips(): test.TestOutcome {
+  let (a, _) = run(board.start(), [board.Copied("one"), board.Copied("two"), board.Copied("one"), board.Copied("")]);
+  let (b, _) = run(a, letters("x"));
+  let (c, _) = run(b, [board.Pressed(keys.Marks), board.Pressed(keys.Clips)]);
+  let (d, typed) = run(c, [board.Pressed(keys.Clip(1)), board.Pressed(keys.Clip(9))]);
+  let (e, _) = run(c, [board.Pressed(keys.Forget)]);
+  let (f, _) = run(c, [board.Expired]);
+  let (g, _) = run(c, [board.Shown(false, true, 0, false)]);
+  let (h, _) = run(c, [board.Pressed(keys.Letters)]);
+  let many = board.start();
+  for t in ["1", "2", "3", "4", "5", "6", "7", "12345678".repeat(501)] {
+    many = board.update(many, board.Copied(t)).0;
+  }
+  let flags = [a.offer, b.offer, c.pasting, d.pasting, e.pasting, f.pasting, g.pasting, h.pasting, h.signs];
+  let got = [a.clips.join(","), c.buttons(1080, 660)[0].label, typed, d.word, e.clips.len().to_string() + f.clips.len().to_string() + g.clips.len().to_string(), many.clips.join("")];
+  return test.assert_true(flags == [true, false, true, false, false, false, false, false, false] && got.join("|") == "one,two|one|type(two) learn(,x)||002|765432");
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -345,6 +367,7 @@ function main(): i32 {
   r = r.it("capitals at the start of a sentence", test_capitals);
   r = r.it("a second space after a word is a full stop", test_full_stop);
   r = r.it("the keys for emoji", test_emoji);
+  r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

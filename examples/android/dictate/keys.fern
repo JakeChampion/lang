@@ -8,7 +8,9 @@ import "../look";
 // `Stop` and `Cancel` are the two keys of a dictation. `Faces` shows the
 // keys for emoji. `Emoji` has the emoji that the key types. `Tab` has the
 // index of a group of emoji, and 0 is the emoji that the person used.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32) }
+// `Clips` shows the texts that the clipboard held. `Clip` has the index
+// of one of them, and types it. `Forget` removes each of them.
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
@@ -100,7 +102,11 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
   } else {
     out = out.append(Button { key: Marks, rect: cell(w, h, 3, 0, 3, 20), label: "123" });
   }
-  out = out.append(Button { key: Faces, rect: cell(w, h, 3, 3, 5, 20), label: ":)" });
+  if (signs) {
+    out = out.append(Button { key: Clips, rect: cell(w, h, 3, 3, 5, 20), label: "clip" });
+  } else {
+    out = out.append(Button { key: Faces, rect: cell(w, h, 3, 3, 5, 20), label: ":)" });
+  }
   out = out.append(Button { key: Mic, rect: cell(w, h, 3, 5, 7, 20), label: "mic" });
   out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 7, 9, 20), label: "," });
   out = out.append(Button { key: Space, rect: cell(w, h, 3, 9, 14, 20), label: "" });
@@ -124,6 +130,25 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
   out = out.append(Button { key: Tab(0), rect: cell(w, h, 3, 3, 5, 20), label: emoji.RECENT });
   for g in 0..emoji.GROUPS {
     out = out.append(Button { key: Tab(g + 1), rect: cell(w, h, 3, 5 + 2 * g, 7 + 2 * g, 20), label: emoji.group(g)[0] });
+  }
+  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "<" });
+  return out;
+}
+
+// The most texts of the clipboard that the keys show.
+pub const CLIPS: i32 = 6;
+
+// The keys for the texts `texts` that the clipboard held, on a view of
+// `w` by `h` pixels: three rows of two texts, and a row with the key for
+// letters, the key that removes each text, and the Delete key.
+pub function clips(w: i32, h: i32, texts: string[]): Button[] {
+  let out: Button[] = [];
+  for k in 0..texts.len().min(CLIPS) {
+    out = out.append(Button { key: Clip(k), rect: cell(w, h, k / 2, k % 2, k % 2 + 1, 2), label: texts[k] });
+  }
+  out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+  if (texts.len() > 0) {
+    out = out.append(Button { key: Forget, rect: cell(w, h, 3, 3, 8, 20), label: "clear" });
   }
   out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "<" });
   return out;

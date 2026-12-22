@@ -32,11 +32,37 @@ function emoji_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
   return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, look.ink());
 }
 
+// The most characters of a text of the clipboard that a key shows.
+const CLIP_SHOWN: i32 = 80;
+
+// The start of `s` on one line: each new line is a space.
+pub function preview(s: string): string {
+  let cs = text.letters(s);
+  let out = "";
+  for k in 0..cs.len().min(CLIP_SHOWN) {
+    out += if (cs[k] == "\n" || cs[k] == "\r" || cs[k] == "\t") { " " } else { cs[k] };
+  }
+  return out;
+}
+
+// Draws the start of the text `s` of the clipboard in `r`, from the left.
+function clip_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, s: string): text.Cache {
+  let px = (r.h * 3 / 10).max(8);
+  let pad = r.h / 4;
+  let line = text.fit(fs, 0, px, preview(s), r.w - 2 * pad);
+  let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+  return text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, look.ink());
+}
+
 function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
   match (b.key) {
     keys.Emoji(e) => {
       return emoji_in(c, f, fs, r, e);
+    },
+    keys.Clip(_) => {
+      f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+      return clip_in(c, f, fs, r, b.label);
     },
     keys.Tab(tab) => {
       // The tab of the page that shows has the color of a key.
@@ -151,7 +177,8 @@ pub function page_lines(allowed: boolean, model: string): string[] {
 // the permission for the microphone, and the line `model` about the
 // speech model. With learned words, the bottom of the page has a line
 // that tells how to forget them.
-pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32): void {
+// `note` is a line for the top of the page, about the font for emoji.
+pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, note: string): void {
   f.fill(0, 0, f.width, f.height, look.bg());
   let lines = page_lines(allowed, model);
   let widest = lines[0];
@@ -169,6 +196,9 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32):
   }
   if (learned > 0) {
     look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned), pitch, look.muted());
+  }
+  if (note.len() > 0) {
+    look.dots_in(f, look.Rect { x: 0, y: 0, w: f.width, h: f.height / 6 }, note, matrix.fit_pitch(note, f.width * 9 / 10, 1).min(pitch), look.muted());
   }
 }
 
