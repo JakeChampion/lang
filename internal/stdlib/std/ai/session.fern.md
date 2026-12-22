@@ -8,7 +8,7 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 `ask` gives a prompt to the worker. The worker turns the prompt into tokens and runs the model. It sends each token and the text of the token when the model writes it. `poll` gives the next event and does not wait, so a loop calls it on its timeouts. `wait` gives the next event and waits for it.
 
-`cancel` asks the worker to stop the answer. The worker looks for a cancel before each token of the prompt and after each token of the answer. Thus it stops in one step of the model, and it is then ready for the next prompt.
+`cancel` asks the worker to stop the answer. The worker looks for a cancel before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step of the model, and it is then ready for the next prompt.
 
 A session has one answer at work at a time. Each answer has a new cache.
 
@@ -243,15 +243,26 @@ pub function load(dir: string): Loaded {
   }
 }
 
+// The number of tokens of a prompt that the model reads between two
+// looks for a cancel.
+const PART: i32 = 8;
+
 // The cache with the tokens `ids`, and the scores after the last one.
-// None when `emit` asked for a stop between two tokens.
+// The model reads PART tokens together. None when `go` asked for a stop
+// between two parts.
 function prompt_read(m: decoder.Model, own c: decoder.Cache, ids: [i32], go: () => boolean): Result[Option[(decoder.Cache, f32[])], decoder.Error] {
   let row: f32[] = [];
-  for id in ids {
+  let at = 0;
+  while (at < ids.len()) {
     if (!go()) {
       return Ok(None);
     }
-    let (next, x) = m.advance(c, id)?;
+    let part: i32[] = [];
+    while (part.len() < PART && at < ids.len()) {
+      part = part.append(ids[at]);
+      at += 1;
+    }
+    let (next, x) = m.advance(c, part)?;
     c = next;
     row = x;
   }

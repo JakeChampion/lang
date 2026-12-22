@@ -187,15 +187,18 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
   if (bias.len() != 0 && bias.len() != outs) {
     return Err(BadShape("linear: the bias does not have one value for each output"));
   }
-  let out: f32[] = [];
-  for row in 0..rows {
-    let from = row * ins;
-    for o in 0..outs {
-      let sum = dot(x, from, w.data, o * ins, ins);
+  if (rows as i64 * (outs as i64) > 2147483647i64) {
+    return Err(BadShape("linear: the result has too many values"));
+  }
+  // Each row of the matrix is read one time for all the rows of `x`.
+  let out = __alloc_f32(rows * outs);
+  for o in 0..outs {
+    for row in 0..rows {
+      let sum = dot(x, row * ins, w.data, o * ins, ins);
       if (bias.len() > 0) {
         sum += bias[o];
       }
-      out = out.append(sum);
+      out = out.with(row * outs + o, sum);
     }
   }
   return Ok(out);

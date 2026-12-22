@@ -88,10 +88,11 @@ function parts_of(limit: i32, tokens: i32, reads: i32): string {
 
 // A part of the kind 1 is a token, 2 is the end, and 3 is a failure. After
 // `emit` asks for a stop, the worker sends the end and no other token. The
-// prompt has 10 tokens, and a stop at its fourth read sends no token.
+// prompt has 10 tokens, which the worker reads in two parts. A stop at the
+// second read sends no token.
 function test_the_worker_stops_in_one_step(): test.TestOutcome {
-  let got = [parts_of(6, 100, 100), parts_of(6, 3, 100), parts_of(6, 1, 100), parts_of(6, 100, 4), parts_of(0, 100, 100)];
-  return test.assert_eq(got.join(" | "), "1111112 after 10 reads | 1112 after 10 reads | 12 after 10 reads | 2 after 4 reads | 3 after 0 reads");
+  let got = [parts_of(6, 100, 100), parts_of(6, 3, 100), parts_of(6, 1, 100), parts_of(6, 100, 2), parts_of(0, 100, 100)];
+  return test.assert_eq(got.join(" | "), "1111112 after 2 reads | 1112 after 2 reads | 12 after 2 reads | 2 after 2 reads | 3 after 0 reads");
 }
 
 // A cancel ends the answer, with the cancel as its cause or with the cause

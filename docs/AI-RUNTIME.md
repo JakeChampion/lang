@@ -184,7 +184,7 @@ serves request after request.
 | --- | --- |
 | The weights load one time | The state of the service is the checkpoint. `start` of the service loads it in the worker. |
 | Text shows while the model writes it | The worker sends one part for each token, with the text of the token. The loop of the app calls `poll`, which does not wait. |
-| A cancel | The app sends a cancel. The worker looks for it before each token of the prompt and after each token of the answer. Thus it stops in one step, and it is ready for the next prompt. |
+| A cancel | The app sends a cancel. The worker looks for it before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step, and it is ready for the next prompt. |
 | A worker that the system stops | The app reads `Gone` with the status of the process. It closes the session and starts a new one. |
 | A worker that does not answer | `stop` ends the process. |
 

@@ -16,7 +16,9 @@ Each block has an RMS norm and attention to the positions at and before its own.
 
 `forward` computes each position again for each call. It is the reference for the cache. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
 
-A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. The scores of `step` and `prefill` are within 1e-5 of the scores of `forward`.
+A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. `advance` gives many tokens and computes no scores.
+
+The tokens of one call go through each block together, so each matrix is read one time for the call. Thus one call with many tokens is faster than many calls, and the values are the same. The scores of `step` and `prefill` are within 1e-5 of the scores of `forward`.
 
 `cache` allocates all the memory of a cache: `4 * limit * (2 * layers * kv_heads * head_dim + 1)` bytes. A step does not allocate in proportion to the number of tokens in the cache. A step into a full cache returns `ContextFull`. The cache does not remove old tokens.
 
@@ -450,6 +452,20 @@ function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, 
   }
   return Ok((scores, out));
 }
+
+// The attention of the `rows` rows of queries `q`. The row `i` reads the
+// first `used + i + 1` keys from `base`. The result has `scores`, and one
+// row for each row of `q`.
+function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], base: i32, used: i32, own scores: f32[]): Result[(f32[], f32[]), Error] {
+  let wide = c.heads * c.head_dim;
+  let mixed = __alloc_f32(rows * wide);
+  for row in 0..rows {
+    let (work, sum) = c.attend(q, row * wide, k, v, base, used + row + 1, scores, mixed, row * wide)?;
+    scores = work;
+    mixed = sum;
+  }
+  return Ok((scores, mixed));
+}
 ```
 
 ### `blocks`
@@ -464,14 +480,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let q = c.turned(checked(tensor.linear(a, rows, l.q, none))?, rows, c.heads, 0);
   let k = c.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, c.kv_heads, 0);
   let v = checked(tensor.linear(a, rows, l.v, none))?;
-  let wide = c.heads * c.head_dim;
-  let scores = __alloc_f32(rows);
-  let mixed = __alloc_f32(rows * wide);
-  for row in 0..rows {
-    let (work, sum) = c.attend(q, row * wide, k, v, 0, row + 1, scores, mixed, row * wide)?;
-    scores = work;
-    mixed = sum;
-  }
+  let (_, mixed) = c.attend_rows(q, rows, k, v, 0, 0, __alloc_f32(rows))?;
   return checked(tensor.linear(mixed, rows, l.o, none));
 }
 
@@ -600,16 +609,16 @@ function placed(own to: f32[], at: i32, row: [f32]): f32[] {
   return to;
 }
 
-// One block for the one row `x` of the next token: the row after the
-// block, and the cache with the key and the value of the token for the
+// One block for the `rows` rows `x` of the next tokens: the rows after the
+// block, and the cache with the key and the value of each token for the
 // block `n`.
-function (m: Model) block_step(l: Layer, n: i32, own x: f32[], own c: Cache): Result[(f32[], Cache), Error] {
+function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c: Cache): Result[(f32[], Cache), Error] {
   let cfg = m.config;
   let none: f32[] = [];
   let a = checked(tensor.rms_norm(x, cfg.hidden, l.norm_in, cfg.eps))?;
-  let q = cfg.turned(checked(tensor.linear(a, 1, l.q, none))?, 1, cfg.heads, c.used);
-  let k = cfg.turned(checked(tensor.linear(a, 1, l.k, none))?, 1, cfg.kv_heads, c.used);
-  let v = checked(tensor.linear(a, 1, l.v, none))?;
+  let q = cfg.turned(checked(tensor.linear(a, rows, l.q, none))?, rows, cfg.heads, c.used);
+  let k = cfg.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, cfg.kv_heads, c.used);
+  let v = checked(tensor.linear(a, rows, l.v, none))?;
   let width = cfg.kv_heads * cfg.head_dim;
   let base = n * c.limit * width;
   let limit = c.limit;
@@ -619,53 +628,53 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], own c: Cache): Re
   let scores = c.scores;
   keys = placed(keys, base + used * width, k);
   values = placed(values, base + used * width, v);
-  let (work, mixed) = cfg.attend(q, 0, keys, values, base, used + 1, scores, __alloc_f32(cfg.heads * cfg.head_dim), 0)?;
-  x = checked(tensor.add(x, checked(tensor.linear(mixed, 1, l.o, none))?))?;
-  let more = m.mlp(l, x, 1)?;
+  let (work, mixed) = cfg.attend_rows(q, rows, keys, values, base, used, scores)?;
+  x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
+  let more = m.mlp(l, x, rows)?;
   return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));
 }
 
-// Gives the token `token` to the model and computes no scores. The result
-// has the cache with the token, and the row after the last block.
-// `scores` with one row gives the scores from it. A caller that gives a
-// prompt one token at a time uses this function, to stop between tokens.
-pub function (m: Model) advance(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
-  if (c.used >= c.limit) {
+// Gives the tokens `tokens` to the model together, and computes no scores.
+// The result has the cache with the tokens, and the row after the last
+// block for the last token. `scores` with one row gives the scores from
+// it. Many tokens together are faster than the same tokens one at a time,
+// and the values are the same. A caller that must stop in the middle of a
+// prompt gives the prompt in parts.
+pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
+  let rows = tokens.len();
+  if (rows == 0) {
+    return Err(NoTokens);
+  }
+  if (rows > c.room()) {
     return Err(ContextFull);
   }
-  let x = m.embedded([token])?;
+  let x = m.embedded(tokens)?;
   for n in 0..m.layers.len() {
-    let (row, next) = m.block_step(m.layers[n], n, x, c)?;
-    x = row;
+    let (after, next) = m.block_step(m.layers[n], n, x, rows, c)?;
+    x = after;
     c = next;
   }
-  return Ok((Cache { limit: c.limit, used: c.used + 1, keys: c.keys, values: c.values, scores: c.scores }, x));
+  let hidden = m.config.hidden;
+  let last = __alloc_f32(hidden);
+  for i in 0..hidden {
+    last = last.with(i, x[(rows - 1) * hidden + i]);
+  }
+  return Ok((Cache { limit: c.limit, used: c.used + rows, keys: c.keys, values: c.values, scores: c.scores }, last));
 }
 
 // Gives the token `token` to the model. The result has the cache with the
 // token, and the score of each token that can come next. A full cache
 // gives `ContextFull`. After an error, the cache is not available.
 pub function (m: Model) step(own c: Cache, token: i32): Result[(Cache, f32[]), Error] {
-  let (next, x) = m.advance(c, token)?;
+  let (next, x) = m.advance(c, [token])?;
   return Ok((next, m.scores(x, 1)?));
 }
 
-// Gives the tokens `tokens` to the model, one after the other. The result
-// has the cache with the tokens, and the score of each token that can come
-// after the last one.
+// Gives the tokens `tokens` to the model. The result has the cache with
+// the tokens, and the score of each token that can come after the last
+// one.
 pub function (m: Model) prefill(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
-  if (tokens.len() == 0) {
-    return Err(NoTokens);
-  }
-  if (tokens.len() > c.room()) {
-    return Err(ContextFull);
-  }
-  let x: f32[] = [];
-  for token in tokens {
-    let (next, row) = m.advance(c, token)?;
-    c = next;
-    x = row;
-  }
-  return Ok((c, m.scores(x, 1)?));
+  let (next, x) = m.advance(c, tokens)?;
+  return Ok((next, m.scores(x, 1)?));
 }
 ```

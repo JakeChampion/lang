@@ -293,6 +293,62 @@ function test_cache(): test.TestOutcome {
   return test.pass();
 }
 
+// The scores after `tokens`, when the model reads them in parts of `part`
+// tokens.
+function in_parts(m: decoder.Model, tokens: i32[], part: i32): Result[f32[], string] {
+  let Ok(c) = m.cache(tokens.len()) else {
+    return Err("there is no cache");
+  };
+  let row: f32[] = [];
+  let at = 0;
+  while (at < tokens.len()) {
+    let some: i32[] = [];
+    while (some.len() < part && at < tokens.len()) {
+      some = some.append(tokens[at]);
+      at += 1;
+    }
+    let Ok((next, x)) = m.advance(c, some) else {
+      return Err("a part of " + part.to_string() + " tokens does not run");
+    };
+    c = next;
+    row = x;
+  }
+  let Ok(scores) = m.scores(row, 1) else {
+    return Err("the scores do not run");
+  };
+  return Ok(scores);
+}
+
+function test_parts(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for k in ai_decoder_vectors.cases() {
+    let whole = match (in_parts(m, k.tokens, k.tokens.len())) {
+      Ok(scores) => scores,
+      Err(text) => {
+        return test.fail(text);
+      },
+    };
+    for part in [1, 2, 3] {
+      let got = match (in_parts(m, k.tokens, part)) {
+        Ok(scores) => scores,
+        Err(text) => {
+          return test.fail(text);
+        },
+      };
+      let far = apart(got, whole);
+      if (far != 0.0f32) {
+        return test.fail("parts of " + part.to_string() + " tokens are " + far.to_string() + " from all the tokens together");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
   let c = match (m.cache(limit)) {
     Ok(c) => c,
@@ -415,6 +471,7 @@ function main(): i32 {
   r = r.it("a configuration that the module does not run is an error", test_bad_configs);
   r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
   r = r.it("the scores of a step and of a prefill are the scores of the forward pass", test_cache);
+  r = r.it("tokens in parts give the same scores as the tokens together", test_parts);
   r = r.it("a full cache, no tokens and a wrong limit are errors", test_cache_limits);
   r = r.it("the bytes of a cache are the documented formula", test_cache_bytes);
   r = r.it("a step does not allocate more with more tokens in the cache", test_step_allocations);
