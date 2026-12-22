@@ -3794,7 +3794,7 @@ func (p *parser) peekTypeArgs(opener string) bool {
 	next := p.tokens[p.i+1]
 	typeShaped := false
 	switch {
-	case next.Kind == lexer.Keyword && isTypeKeyword(next.Text):
+	case next.Kind == lexer.Keyword && (isTypeKeyword(next.Text) || next.Text == "dyn"):
 		typeShaped = true
 	case next.Kind == lexer.Ident || isConstArgTok(next):
 		typeShaped = opener == "{"

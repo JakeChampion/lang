@@ -1,0 +1,39 @@
+// The method takes its receiver, and only a body names the dyn type.
+trait Shape {
+  function (own s: Self) take(): string;
+}
+
+struct Sq { name: string }
+
+struct Rc { name: string, more: string }
+
+enum Fig { Square(Sq), Rect(Rc) }
+
+impl Shape for Fig {
+  function (own f: Self) take(): string {
+    return match (f) {
+      Square(s) => s.name,
+      Rect(r) => r.name + r.more,
+    };
+  }
+}
+
+impl Shape for Sq {
+  function (own s: Self) take(): string {
+    return s.name + "!";
+  }
+}
+
+@noinline
+function taken(n: string): string {
+  let a: dyn Shape = Rect(Rc { name: "r" + n, more: "m" + n });
+  let b: dyn Shape = Square(Sq { name: "s" + n });
+  let c: dyn Shape = Sq { name: "q" + n };
+  return a.take() + " " + b.take() + " " + c.take();
+}
+
+function main(): i32 {
+  print(taken("1"));
+  print(taken("2"));
+  return 0;
+}
