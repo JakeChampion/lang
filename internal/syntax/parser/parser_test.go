@@ -1307,6 +1307,8 @@ func TestStructLitTypeArgsParse(t *testing.T) {
 		{"no args", `Box { val: 1 }`, "Box", nil, false},
 		{"named arg", `Box[Loc] { val: l }`, "Box", []string{"Loc"}, false},
 		{"qualified named arg", `Box[m.Loc] { val: l }`, "Box", []string{"m.Loc"}, false},
+		{"dyn arg", `Box[dyn Shape] { val: l }`, "Box", []string{"dyn Shape"}, false},
+		{"dyn arg after a name", `Pair[Loc, dyn Shape + Named] { a: l, b: l }`, "Pair", []string{"Loc", "dyn Named + Shape"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1376,6 +1378,8 @@ func TestCallTypeArgsShapes(t *testing.T) {
 		{`f[((Box) => Loc) => Box](a)`, []string{"((Box) => Loc) => Box"}},
 		{`f[Pair[Box, Loc]](a)`, []string{"Pair[Box, Loc]"}},
 		{`f[Outer[Pair[Box, Loc]]](a)`, []string{"Outer[Pair[Box, Loc]]"}},
+		{`f[dyn Shape](a)`, []string{"dyn Shape"}},
+		{`f[dyn Shape[]](a)`, []string{"dyn Shape[]"}},
 		{`f[Box](a)`, nil},
 		{`fs[[m, k][0]](a)`, nil},
 		{`fs[(i)](a)`, nil},

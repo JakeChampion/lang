@@ -12411,6 +12411,11 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			c.checkBlock(arm.Body, s)
 			continue
 		}
+		if arm.Literal != nil {
+			c.errfCode(arm.P, "E035", "literal pattern requires a scalar scrutinee")
+			c.checkBlock(arm.Body, s)
+			continue
+		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)
 		varIdx := -1
 		var variant *ast.EnumVariant
@@ -12583,12 +12588,27 @@ func (c *checker) scalarPatternBinding(bare bool, name string, tagT ast.Type) bo
 	return scalarPatternType(tagT) && bare && len(c.visibleVariants(name)) == 0 && c.info.Structs[name] == nil && c.info.Enums[name] == nil
 }
 
-func literalMatchPatternError(tagT ast.Type) string {
+// literalMatchPatternError is the message for a pattern that is no literal
+// on a value that is no enum. A dotted name reads as the name of a constant.
+func literalMatchPatternError(tagT ast.Type, path string) string {
 	expected := "literal patterns or `_`"
 	if scalarPatternType(tagT) {
 		expected = "literal patterns, a binding name, or `_`"
 	}
-	return fmt.Sprintf("match on non-enum value `%s` only accepts %s", tagT, expected)
+	named := ""
+	if path != "" {
+		named = fmt.Sprintf("`%s` names no constant: ", demangle(path))
+	}
+	return fmt.Sprintf("%smatch on non-enum value `%s` only accepts %s", named, tagT, expected)
+}
+
+// patternPath is the name of a pattern that is a dotted name and no more,
+// or "" for a bare name and for a pattern with a payload or with fields.
+func patternPath(bare bool, name string, bindings []string, fields bool, payloads []*ast.TuplePatElem) string {
+	if bare || len(bindings) > 0 || fields || len(payloads) > 0 {
+		return ""
+	}
+	return name
 }
 
 func (c *checker) scalarPatternScope(s *scope, tag ast.Expr, name, atBinding string, tagT ast.Type) *scope {
@@ -12689,7 +12709,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 			continue
 		}
 		if arm.Literal == nil {
-			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT))
+			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT, patternPath(arm.BareName, arm.VariantName, arm.Bindings, arm.NamedFields, arm.Payloads)))
 			armScope := newScope(s)
 			poisonBindings(arm.Bindings, arm.Payloads, armScope)
 			c.checkBlock(arm.Body, armScope)
@@ -13082,7 +13102,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 			continue
 		}
 		if arm.Literal == nil {
-			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT))
+			c.errfCode(arm.P, "E035", "%s", literalMatchPatternError(tagT, patternPath(arm.BareName, arm.VariantName, arm.Bindings, arm.NamedFields, arm.Payloads)))
 			continue
 		}
 		if arm.Guard == nil && arm.RangeHi == nil && arm.AtBinding == "" {
@@ -13459,6 +13479,10 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		}
 		if arm.TupleElems != nil {
 			c.errfCode(arm.P, "E035", "tuple pattern requires a tuple scrutinee, got enum %s", ed.Name)
+			continue
+		}
+		if arm.Literal != nil {
+			c.errfCode(arm.P, "E035", "literal pattern requires a scalar scrutinee")
 			continue
 		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)

@@ -1,0 +1,3 @@
+const FIRST: i32 = 0;
+
+pub const LAST: i32 = 9;

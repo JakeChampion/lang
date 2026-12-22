@@ -768,9 +768,34 @@ function type_diags(cx: VisCtx): util.Diag[] {
   return out;
 }
 
+function declares_const(mod: parser.Module, name: string): boolean {
+  for f in mod.funcs {
+    if (f.is_const && f.receiver_type.len() == 0 && f.name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A pattern `m.NAME` reads the constant NAME of the module m.
+function pattern_const_diags(v: ast.PatVariant, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
+  let (q, base) = qual_type_parts(v.type_name);
+  if (q.len() == 0 || q.len() + 1 + base.len() != v.type_name.len() || !parser.is_name_pattern(v)) {
+    return acc;
+  }
+  let Some(mi) = loaded_index(cx, q) else {
+    return acc;
+  };
+  if (!declares_const(cx.loaded[mi].mod, base)) {
+    return acc;
+  }
+  return ref_diag(cx, astwalk.QualRef { qual: q, name: base, line: line, col: col, call: false, args: 0 }, acc);
+}
+
 function pattern_type_diags(p: ast.Pattern, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
   if let ast.PatVariant(v) = p {
     acc = check_member_name(v.type_name, cx, line, col, false, acc);
+    acc = pattern_const_diags(v, cx, line, col, acc);
     for child in v.nested {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }

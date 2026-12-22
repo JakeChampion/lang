@@ -106,6 +106,7 @@ type module struct {
 	allConsts        map[string]bool
 	allDecls         map[string]bool
 	reexports        map[string]string
+	reexportConsts   map[string]bool
 	reexportTypes    map[string]string
 	reexportOrigins  map[string]string
 	// The mangled re-exported enums that declare each variant.
@@ -237,6 +238,7 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		allConsts:        map[string]bool{},
 		allDecls:         map[string]bool{},
 		reexports:        map[string]string{},
+		reexportConsts:   map[string]bool{},
 		reexportVariants: map[string][]string{},
 		reexportTypes:    map[string]string{},
 		reexportOrigins:  map[string]string{},
@@ -1033,6 +1035,9 @@ func resolveReexports(loaded map[string]*module) error {
 			} else {
 				w.mod.reexports[w.name] = mangled
 				w.mod.publicFuncs[w.name] = true
+				if w.child.constMember(w.name) {
+					w.mod.reexportConsts[w.name] = true
+				}
 			}
 			progress = true
 		}
@@ -1618,6 +1623,8 @@ func (r *rewriter) rewriteStmt(s ast.Stmt) {
 	case *ast.Match:
 		r.rewriteExpr(&x.Tag)
 		for _, arm := range x.Arms {
+			plain := len(arm.Bindings) == 0 && !arm.NamedFields && len(arm.Payloads) == 0
+			r.constPattern(&arm.VariantModule, &arm.VariantName, &arm.Literal, plain, arm.P)
 			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, &arm.StructName, arm.NamedFields, arm.P)
 			r.rewritePatElems(arm.Payloads, arm.TupleElems, arm.P)
 			for _, pe := range arm.PatternExprs() {
@@ -1807,6 +1814,8 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 	case *ast.MatchExpr:
 		r.rewriteExpr(&x.Tag)
 		for _, arm := range x.Arms {
+			plain := len(arm.Bindings) == 0 && !arm.NamedFields && len(arm.Payloads) == 0
+			r.constPattern(&arm.VariantModule, &arm.VariantName, &arm.Literal, plain, arm.P)
 			r.rewriteVariantPattern(&arm.VariantModule, &arm.VariantName, &arm.StructName, arm.NamedFields, arm.P)
 			r.rewritePatElems(arm.Payloads, arm.TupleElems, arm.P)
 			for _, pe := range arm.PatternExprs() {
@@ -1849,6 +1858,27 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 			r.rewriteExpr(&x.Elems[i])
 		}
 	}
+}
+
+// constMember reports whether name is a constant that the module declares
+// or re-exports.
+func (m *module) constMember(name string) bool {
+	return m.allConsts[name] || m.reexportConsts[name]
+}
+
+// constPattern makes a literal pattern from `m.NAME` when NAME is a constant
+// of the imported module m. The parser cannot tell such a name from a
+// variant. A pattern with a payload or with fields is not plain.
+func (r *rewriter) constPattern(armModule, armName *string, lit *ast.Expr, plain bool, pos ast.Position) {
+	if !plain || *armModule == "" || r.localVars[*armModule] {
+		return
+	}
+	mod, _, ok := r.importedModule(*armModule)
+	if !ok || !mod.constMember(*armName) {
+		return
+	}
+	*lit = &ast.FieldAccess{P: pos, Target: &ast.Ident{P: pos, Name: *armModule}, Field: *armName}
+	*armModule, *armName = "", ""
 }
 
 // rewriteVariantPattern qualifies the name of a pattern. A pattern
@@ -1924,6 +1954,8 @@ func (r *rewriter) rewritePatElems(payloads []*ast.TuplePatElem, elems []ast.Tup
 }
 
 func (r *rewriter) rewritePatElem(el *ast.TuplePatElem, pos ast.Position) {
+	plain := len(el.VariantBindings) == 0 && el.VariantFieldNames == nil && len(el.VariantPayloads) == 0
+	r.constPattern(&el.VariantModule, &el.VariantName, &el.Literal, plain, pos)
 	if el.VariantName != "" {
 		r.rewriteVariantPattern(&el.VariantModule, &el.VariantName, &el.StructName, el.VariantFieldNames != nil, pos)
 	}

@@ -662,13 +662,18 @@ display_user_type_print                              0
 div_modulo                                           0
 divmod_inline                                        0
 dyn_bound_satisfied                                  0
+dyn_call_consumes_an_enum_of_structs                 0
 dyn_conditional_impl_bound_met                       0
 dyn_dispatch_tells_a_struct_from_its_namesake_variant 0
 dyn_downcast_of_a_scalar_is_none                     0
+dyn_local_holds_an_enum_of_structs                   0
+dyn_local_holds_an_enum_of_structs_used_earlier      0
 dyn_local_trait_shadows_imported                     0
 dyn_no_implementer                                   0
+dyn_parameter_holds_an_enum_of_structs               0
 dyn_trait_dispatch                                   0
 dyn_two_word_dispatch                                0
+dyn_type_argument_holds_an_enum_of_structs           0
 element_for_copy_allocates_as_indexed                0
 elementary_automaton                                 0
 empty_array                                          0
@@ -1040,6 +1045,7 @@ map_values_str                                       0
 map_wide_int_keys                                    0
 match_arm_names_a_const                              0
 match_arm_names_a_const_of_its_module                0
+match_arm_names_imported_const                       0
 match_arm_tuple                                      0
 match_expr_arm_width                                 0
 match_expr_array                                     0

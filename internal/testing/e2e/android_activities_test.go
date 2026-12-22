@@ -224,7 +224,7 @@ static uintptr_t fresh(void) {
 static const char *string_of(uintptr_t id) {
   const char *out = 0;
   pthread_mutex_lock(&lock);
-  for (int k = 0; k < nstrings; k++) if (strings[k].id == id) out = strings[k].text;
+  for (int k = 0; k < nstrings && k < 1024; k++) if (strings[k].id == id) out = strings[k].text;
   pthread_mutex_unlock(&lock);
   return out;
 }
