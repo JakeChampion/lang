@@ -98,4 +98,5 @@ def main():
     cases("composed", "The tokens with the NFC normalizer and the byte-level pre-tokenizer.", t)
 
 
-main()
+if __name__ == "__main__":
+    main()
