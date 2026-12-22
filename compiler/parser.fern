@@ -5367,6 +5367,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     }
     return (astbuild.p_variant("", ""), p.refused_type(no_pattern_message(p)));
   }
+  let name_start = p;
   p = p.advance();
   let bare_name = true;
   while (p.peek_punct() == ".") {
@@ -5381,6 +5382,11 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     }
     name = name + "." + seg;
     p = p.advance();
+  }
+  // A variant has no order, so a dotted name at the start of a range is a value.
+  if (!bare_name && (p.peek_punct() == ".." || p.peek_punct() == "..=")) {
+    let (lo, hi, has_range, inclusive, next) = parse_lit_or_range(name_start);
+    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: has_range, range_inclusive: inclusive, at_binding: at_binding }), next);
   }
   let binding = "";
   let extra_bindings: string[] = [];
@@ -14153,6 +14159,11 @@ pub function same_names(a: string[], b: string[]): boolean {
 
 pub function is_record_pattern(pv: ast.PatVariant): boolean {
   return pv.record_syntax;
+}
+
+// A pattern that is a name and no more: it has no payload and no fields.
+pub function is_name_pattern(pv: ast.PatVariant): boolean {
+  return pv.binding.len() == 0 && !pv.record_syntax && !pv.has_lit_cond && pv.tup_kinds.len() == 0;
 }
 
 pub function record_pattern_settles(decl_names: string[], pv: ast.PatVariant): boolean {

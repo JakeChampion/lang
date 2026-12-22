@@ -1,0 +1,16 @@
+// A bound of a range pattern cannot name a private constant of an imported
+// module.
+
+import "./k";
+
+function kind(n: i32): string {
+  return match (n) {
+    k.FIRST..=9 => "digit",
+    _ => "other",
+  };
+}
+
+function main(): i32 {
+  print(kind(3));
+  return 0;
+}
