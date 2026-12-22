@@ -194,6 +194,136 @@ function unique(picked: i32[], most: i32): i32[] {
   return out;
 }
 
+const ROWS: string[] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+
+// The row of the key of the small letter `c`, and two times its place
+// from the left edge of the keys, or (-1, 0) for no letter key.
+function place(c: u8): (i32, i32) {
+  for row in 0..ROWS.len() {
+    let letters = ROWS[row].as_bytes();
+    for k in 0..letters.len() {
+      if (letters[k] == c) {
+        // The second row starts half a key to the right, and the third
+        // row one key and a half.
+        let shift = if (row == 0) { 0 } else if (row == 1) { 1 } else { 3 };
+        return (row, 2 * k + shift);
+      }
+    }
+  }
+  return (-1, 0);
+}
+
+// True when the keys of the two small letters touch.
+function beside(a: u8, b: u8): boolean {
+  let (row_a, x_a) = place(a);
+  let (row_b, x_b) = place(b);
+  if (row_a < 0 || row_b < 0 || a == b) {
+    return false;
+  }
+  let rows = if (row_a > row_b) { row_a - row_b } else { row_b - row_a };
+  let across = if (x_a > x_b) { x_a - x_b } else { x_b - x_a };
+  return rows <= 1 && across <= 2;
+}
+
+// The best and the second best score of the corrections of a word, and
+// the index of the best word, or -1.
+struct Best { at: i32, score: i32, second: i32 }
+
+// `best` after the word `try` with the weight `weight`, when the lexicon
+// has that word. The score of a word is its count times the weight.
+function scored(l: Lexicon, best: Best, try: string, weight: i32): Best {
+  let at = find(l.keys, try);
+  if (at < 0) {
+    return best;
+  }
+  // A count is at most some millions, so the product stays in an i32.
+  let score = l.counts[at].min(50000000) * weight;
+  if (at == best.at) {
+    return Best { ...best, score: best.score.max(score) };
+  }
+  if (score > best.score) {
+    return Best { at: at, score: score, second: best.score };
+  }
+  return Best { ...best, second: best.second.max(score) };
+}
+
+// The weight of each change: two letters in the other order or a letter
+// two times, a letter that is not there, the letter of a key next to the
+// correct one or an other vowel, and a letter too many.
+const SWAPPED: i32 = 8;
+
+const MISSING: i32 = 4;
+
+const OTHER: i32 = 2;
+
+const EXTRA: i32 = 1;
+
+function vowel(c: u8): boolean {
+  return c == 97u8 || c == 101u8 || c == 105u8 || c == 111u8 || c == 117u8;
+}
+
+// The least score of a correction, and how many times the score of the
+// second best correction the best one must have.
+const SURE: i32 = 2000;
+
+const CLEAR: i32 = 4;
+
+// The word that the person meant by `word`, or "" when the keyboard is not
+// sure. A word of the lexicon is correct. A word with one apostrophe more
+// is the correction, such as "don't" for "dont". If not, the correction is
+// a word one change away: two letters in the other order, a letter two
+// times, a letter less or more, the letter of a key next to the key that
+// the person hit, or an other vowel. It must be frequent, and much more
+// frequent than each other word one change away.
+pub function (l: Lexicon) correction(word: string): string {
+  let key = word.to_ascii_lower();
+  let w = key.as_bytes();
+  let n = w.len();
+  if (n == 0 || key != word && key.to_ascii_capitalize() != word) {
+    return "";
+  }
+  if (key == "i") {
+    return "I";
+  }
+  if (find(l.keys, key) >= 0) {
+    return "";
+  }
+  let quoted = apostrophes(l, key, 1);
+  if (quoted.len() > 0) {
+    return cased(l.forms[quoted[0]], word);
+  }
+  if (n < 3) {
+    return "";
+  }
+  let best = Best { at: -1, score: 0, second: 0 };
+  let letters = LETTERS.as_bytes();
+  best = scored(l, best, joined(w, 0, 0, [w[1], w[0]], w, 2, n), SWAPPED);
+  // The first letter of a word is correct most times, so no other change
+  // is at the first letter.
+  for k in 1..n {
+    let twice = w[k] == w[k - 1];
+    best = scored(l, best, joined(w, 0, k, [], w, k + 1, n), if (twice) { SWAPPED } else { EXTRA });
+    if (k + 1 < n) {
+      best = scored(l, best, joined(w, 0, k, [w[k + 1], w[k]], w, k + 2, n), SWAPPED);
+    }
+    for c in letters {
+      if (beside(w[k], c) || vowel(w[k]) && vowel(c) && c != w[k]) {
+        best = scored(l, best, joined(w, 0, k, [c], w, k + 1, n), OTHER);
+      }
+    }
+  }
+  for k in 1..n + 1 {
+    for c in letters {
+      let twice = w[k - 1] == c || k < n && w[k] == c;
+      best = scored(l, best, joined(w, 0, k, [c], w, k, n), if (twice) { SWAPPED } else { MISSING });
+    }
+  }
+  if (best.at < 0 || best.score < SURE || best.score < CLEAR * best.second) {
+    return "";
+  }
+  return cased(l.forms[best.at], word);
+}
+
 // `form` with a capital first letter when `word` has one.
 pub function cased(form: string, word: string): string {
   if (word.len() > 0 && word[0] >= 65u8 && word[0] <= 90u8) {

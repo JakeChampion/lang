@@ -245,6 +245,29 @@ pub function (l: Learned) following(before: string, most: i32): string[] {
   return out;
 }
 
+// The correction of `word`, or "" when the keyboard is not sure or the
+// person typed that word before.
+pub function fix(words: lexicon.Lexicon, mine: Learned, word: string): string {
+  let key = word.to_ascii_lower();
+  let at = lower(mine.keys, key);
+  if (at < mine.keys.len() && mine.keys[at] == key) {
+    return "";
+  }
+  return words.correction(word);
+}
+
+// `hints` with the word `first` at the start, one time, and at most
+// `most` words.
+pub function leading(first: string, hints: string[], most: i32): string[] {
+  let out: string[] = [first];
+  for h in hints {
+    if (h.to_ascii_lower() != first.to_ascii_lower() && out.len() < most) {
+      out = out.append(h);
+    }
+  }
+  return out;
+}
+
 // At most `most` words for the letters `word` after the word `before`:
 // the words of the person first, and then the words of the lexicon. No
 // word is there twice.

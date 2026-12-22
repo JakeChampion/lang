@@ -85,6 +85,20 @@ function test_labels(): test.TestOutcome {
   return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
 }
 
+// The strip has a red line under the correction.
+function test_fix_line(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (m, _) = board.update(board.start(), board.Corrects("the"));
+  let strip = keys.strip(1080, 660);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], 0);
+  let none = count(f, strip, look.red());
+  let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], 0);
+  let left = count(f, keys.hint_rect(1080, 660, 2, 0), look.red());
+  let right = count(f, keys.hint_rect(1080, 660, 2, 1), look.red());
+  return test.assert_true(none == 0 && left > 0 && right == 0);
+}
+
 // The trail of a swipe is red on the keys.
 function test_trail(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
@@ -189,6 +203,7 @@ function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
   r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
+  r = r.it("a line under the correction", test_fix_line);
   r = r.it("the trail of a swipe", test_trail);
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);

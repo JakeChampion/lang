@@ -82,6 +82,20 @@ function test_learned_text(): test.TestOutcome {
   return test.assert_eq(text + "#" + (back.text() == text).to_string() + "#" + empty_text, "w\tone\t2\nw\ttwo\t1\np\t^ one\t2\np\tone two\t1\n#true#\n");
 }
 
+// The correction of a word: only when one frequent word is one change
+// away, and not for a word of the lexicon or a word of the person.
+function test_correction(): test.TestOutcome {
+  let l = lexicon.parse("w\tfrom\t900\nw\thelp\t800\nw\themp\t700\nw\tI'm\t900\nw\tthe\t9000\nw\ttheir\t4000\nw\tthen\t800\nw\tthere\t4000\nw\twork\t900\nw\tzzzy\t20\n");
+  let got: string[] = [];
+  for w in ["teh", "Teh", "tge", "wrok", "im", "i", "the", "form", "ther", "helo", "TEH", "zzzyy", "te", ""] {
+    got = got.append(l.correction(w));
+  }
+  let mine = typed(learned.empty(), "teh");
+  let known = learned.fix(l, mine, "teh") + "/" + learned.fix(l, learned.empty(), "teh");
+  let first = learned.leading("the", ["then", "The", "there", "their"], 3).join(" ");
+  return test.assert_eq(got.join(",") + "|" + known + "|" + first, "the,The,the,work,I'm,I,,from,,,,,,|/the|the then there");
+}
+
 // The middle of the key of each letter, on keys of 1080 by 660 pixels.
 function places(): swipe.Point[] {
   let out: swipe.Point[] = [];
@@ -163,6 +177,7 @@ function main(): i32 {
   r = r.it("a word that the person typed two times comes first", test_learned_words);
   r = r.it("the case of a learned word", test_learned_case);
   r = r.it("the text of the learned words", test_learned_text);
+  r = r.it("the correction of a word", test_correction);
   r = r.it("a swipe across the keys of a word gives the word", test_swipe);
   r = r.it("a swipe gives learned words, and the other words near the path", test_swipe_words);
   r = r.it("a tap is not a swipe", test_swipe_reach);

@@ -186,6 +186,33 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+## Correction of a word
+
+When the keyboard is sure that a word has an error, the strip shows the
+correction first, with a red line under it. A space, or a mark that ends
+the word, then puts the correction in the place of the word. The Delete
+key directly after that puts the word of the person back. The keyboard
+does not correct that word again while the person types it.
+
+The keyboard corrects a word only when all of these are true:
+
+- The word is not in the list, and the person did not type it before.
+- The word has no capital letter after its first letter.
+- The list has the same word with an apostrophe, or a frequent word that
+  is one change away.
+- No other word one change away is almost as probable.
+
+One change is one of these:
+
+- Two letters in the other order.
+- A letter two times, or a letter too many.
+- A letter that is not there.
+- The letter of a key next to the correct key, or an other vowel.
+
+The first letter of the word
+does not change. A lone "i" becomes "I". An editor for a password gets
+no correction.
+
 ## Swipe typing
 
 A finger that goes down on a letter key and moves across the keys types

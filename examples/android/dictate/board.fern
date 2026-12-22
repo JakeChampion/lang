@@ -22,19 +22,23 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // a sentence, or "" when the keyboard does not know it. `spaced` tells
 // that the last text was a suggestion, which ends with a space. After a
 // swipe, `alts` has the other words that the swipe can mean, and `swiped`
-// is the number of characters that the swipe typed.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32 }
+// is the number of characters that the swipe typed. `fix` is the
+// correction of `word`, or "". After a correction, `undo` is the word
+// that the person typed and `undo_len` the number of characters that took
+// its place. `keep` is a word that the person wants as it is.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
 // that the keys show for an editor: whether the editor is for a password,
 // whether it is a new editor, and the action of its Enter key. `Picked` is a suggestion that a
 // finger went down on. `Swiped` has the words that a swipe across the
-// letter keys can mean, the best first. `Hidden` tells that the keys show no more. `Speech`
+// letter keys can mean, the best first. `Corrects` gives the correction
+// of the word that the person types, or "". `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Picked(string), Swiped(string[]), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32), Picked(string), Swiped(string[]), Corrects(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -71,7 +75,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0 };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "" };
 }
 
 // The state after a dictation, for the same editor.
@@ -152,7 +156,15 @@ function marked(m: Model, c: string): (Model, Effect[]) {
   if (m.spaced && (ends || c == ",")) {
     return (after, [Swap(1, c)]);
   }
+  if (corrects(m)) {
+    return (Model { ...after, undo: m.word, undo_len: m.fix.len() + 1 }, [Swap(m.word.len(), m.fix + c)].concat(learnt(m, m.fix)));
+  }
   return (after, [Type(c)].concat(learnt(m, m.word)));
+}
+
+// True when the end of the word puts the correction in its place.
+function corrects(m: Model): boolean {
+  return m.fix.len() > 0 && m.word.len() > 0 && m.fix != m.word && m.word != m.keep && !m.secret;
 }
 
 function spaced(m: Model): (Model, Effect[]) {
@@ -160,7 +172,16 @@ function spaced(m: Model): (Model, Effect[]) {
   if (m.word.len() == 0) {
     return (next, effects);
   }
+  if (corrects(m)) {
+    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: m.fix.len() + 1 }, [Swap(m.word.len(), m.fix + " ")].concat(learnt(m, m.fix)));
+  }
   return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, effects.concat(learnt(m, m.word)));
+}
+
+// The Delete key after a correction puts the word of the person back,
+// and the keyboard does not correct that word again.
+function restored(m: Model): (Model, Effect[]) {
+  return (Model { ...m, word: m.undo, keep: m.undo, before: "", spaced: false, undo: "", undo_len: 0, fix: "" }, [Swap(m.undo_len, m.undo)]);
 }
 
 function erased(m: Model): (Model, Effect[]) {
@@ -221,8 +242,11 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
       _ => (m, []),
     };
   }
-  let plain = Model { ...m, alts: [], swiped: 0 };
-  return keyed(plain, key);
+  let plain = Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0 };
+  return match (key) {
+    keys.Delete => if (m.undo_len > 0) { restored(m) } else { keyed(plain, key) },
+    _ => keyed(plain, key),
+  };
 }
 
 function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
@@ -411,6 +435,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Shown(is_secret, fresh, action) => shown(m, is_secret, fresh, action),
     Picked(text) => picked(m, text),
     Swiped(words) => swiped(m, words),
+    Corrects(fix) => (Model { ...m, fix: fix }, []),
     Hidden => hidden(m),
   };
 }

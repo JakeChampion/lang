@@ -208,6 +208,22 @@ function test_swipe(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "type(Hello ) learn(^,Hello)|Help,Held/hello|swap(6,Help ) learn(hello,Help)|00|type(there ) learn(help,there)|type(x) type( ray ) learn(there,x) learn(x,ray)|rat|swap(1,.)0||type(Paris ) learn(,Paris)false");
 }
 
+// A space and a mark put the correction in the place of the word. The
+// Delete key then puts the word back, and the next space keeps it. An
+// editor for a password gets no correction.
+function test_correction(): test.TestOutcome {
+  let (typing, _) = run(board.start(), letters("teh").concat([board.Corrects("the")]));
+  let (fixed, space) = run(typing, [board.Pressed(keys.Space)]);
+  let (back, undo) = run(fixed, [board.Pressed(keys.Delete)]);
+  let (kept, again) = run(back, [board.Corrects("the"), board.Pressed(keys.Space)]);
+  let (_, stop) = run(typing, [board.Pressed(keys.Mark("."))]);
+  let (after, later) = run(fixed, letters("a").concat([board.Pressed(keys.Delete)]));
+  let (_, same) = run(board.start(), letters("the").concat([board.Corrects(""), board.Pressed(keys.Space)]));
+  let (_, secret) = run(board.start(), [board.Shown(true, true, 0)].concat(letters("teh")).concat([board.Corrects("the"), board.Pressed(keys.Space)]));
+  let got = [space, fixed.before + "/" + fixed.undo, undo, back.word + "/" + back.keep, again, stop, later, same, secret];
+  return test.assert_eq(got.join("|"), "swap(3,the ) learn(,the)|the/teh|swap(4,teh)|teh/teh|type( ) learn(,teh)|swap(3,the.) learn(,the)|type(a) erase|type(t) type(h) type(e) type( ) learn(,the)|type(t) type(e) type(h) type( )");
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -263,6 +279,7 @@ function main(): i32 {
   r = r.it("the end of a word teaches the word", test_learning);
   r = r.it("the keys for text look at the editor", test_look);
   r = r.it("a swipe types a word, and the strip has the other words", test_swipe);
+  r = r.it("a space puts the correction in, and the Delete key takes it out", test_correction);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

@@ -103,6 +103,10 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
         f.fill(part.x, part.h / 4, 1, part.h / 2, look.outline());
       }
       at = label_in(at, f, fs, part, hints[k], look.ink());
+      if (hints[k] == m.fix && m.fix.len() > 0) {
+        // A line under the word that a space puts in.
+        f.fill(part.x + part.w / 4, part.h - part.h / 6, part.w / 2, (part.h / 24).max(2), look.red());
+      }
     }
   }
   for b in m.buttons(f.width, h) {

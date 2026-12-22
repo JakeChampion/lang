@@ -742,8 +742,20 @@ function send(own s: App, msg: board.Msg): App {
   for e in effects {
     at = apply(at, e);
   }
-  let hints = if (at.model.dictating()) { [] } else if (at.model.alts.len() > 0) { at.model.alts } else { learned.suggest(at.words, at.mine, at.model.word, at.model.before, HINTS) };
-  return sync_mic(App { ...at, hints: hints });
+  if (at.model.dictating()) {
+    return sync_mic(App { ...at, hints: [] });
+  }
+  if (at.model.alts.len() > 0) {
+    let alts = at.model.alts;
+    return sync_mic(App { ...at, hints: alts });
+  }
+  let hints = learned.suggest(at.words, at.mine, at.model.word, at.model.before, HINTS);
+  let fix = if (at.model.secret || at.model.word == at.model.keep) { "" } else { learned.fix(at.words, at.mine, at.model.word) };
+  let (fixed, _) = board.update(at.model, board.Corrects(fix));
+  if (fix.len() > 0) {
+    return sync_mic(App { ...at, model: fixed, hints: learned.leading(fix, hints, HINTS) });
+  }
+  return sync_mic(App { ...at, model: fixed, hints: hints });
 }
 
 // The time between two pictures of the trail of a swipe.
