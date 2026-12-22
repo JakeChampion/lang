@@ -93,6 +93,28 @@ class EmulatorTest(unittest.TestCase):
         log = "I/fern ( 1): ok\nF/libc ( 1): Fatal signal 11 (SIGSEGV)\nE/AndroidRuntime ( 1): FATAL EXCEPTION: main\n"
         self.assertEqual(len(emulator.crashes(log)), 2)
 
+    def test_crashes_of_another_process(self):
+        # The fatal exception of an app of the system image, between the
+        # lines of an app of Fern. Its stack names an error that CRASH has.
+        system = [
+            "E/AndroidRuntime( 1092): FATAL EXCEPTION: main",
+            "E/AndroidRuntime( 1092): Process: com.android.permissioncontroller, PID: 1092",
+            "E/AndroidRuntime( 1092): java.lang.UnsatisfiedLinkError: no library",
+            "E/AndroidRuntime( 1092): \tat android.os.Looper.loop(Looper.java:338)",
+        ]
+        ours = [
+            "E/AndroidRuntime( 7774): FATAL EXCEPTION: main",
+            "E/AndroidRuntime( 7774): Process: dev.fern.fluid:paper, PID: 7774",
+            "E/AndroidRuntime( 7774): java.lang.UnsatisfiedLinkError: no library",
+        ]
+        after = "F/libc    ( 7774): Fatal signal 6 (SIGABRT)"
+        self.assertEqual(emulator.crashes("\n".join(["W/fern    ( 7774): [INFO] ok"] + system + [after])), [after])
+        self.assertEqual(emulator.crashes("\n".join(system + ours)), [ours[0], ours[2]])
+        # A fatal exception that names no process stays a crash, and so
+        # does one whose next line is of another process.
+        self.assertEqual(emulator.crashes(system[0]), [system[0]])
+        self.assertEqual(emulator.crashes("\n".join([system[0], ours[1]])), [system[0]])
+
     def test_screen_and_count(self):
         # A frame of 2 by 2 pixels after a header of 16 bytes: three paper
         # pixels and one black pixel.
