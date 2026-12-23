@@ -7,8 +7,9 @@ type nestedOptNoneCase struct {
 	src       string
 	want      int
 	wantFrees int
-	// The program makes only None values, and None has no allocation.
-	noAllocs bool
+	// The outer Option is its payload, and the None of an Option[i32] is
+	// no allocation, so the program allocates nothing.
+	boxless bool
 }
 
 const nestedOptNoneMain = "\nfunction main(): i32 { let t: i32 = 0; let i: i32 = 0; " +
@@ -27,7 +28,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     }
     return 0;
 }` + nestedOptNoneMain,
-			want: 19, noAllocs: true,
+			want: 19, boxless: true,
 		},
 		{
 			name: "nested_some",
@@ -64,7 +65,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     }
     return 0;
 }` + nestedOptNoneMain,
-			want: 19, noAllocs: true,
+			want: 19, boxless: true,
 		},
 		{
 			name: "unannotated_none",
@@ -73,7 +74,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     match (o) { Some(inner) => { return 7; }, None => { return 2; } }
     return 0;
 }` + nestedOptNoneMain,
-			want: 72, noAllocs: true,
+			want: 72, boxless: true,
 		},
 		{
 			name: "single_level",
@@ -82,7 +83,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     match (o) { Some(inner) => { return 7; }, None => { return 2; } }
     return 0;
 }` + nestedOptNoneMain,
-			want: 72, noAllocs: true,
+			want: 72, boxless: true,
 		},
 		{
 			name: "array_payload_escapes",
@@ -144,10 +145,10 @@ func TestSelfHostNestedOptNoneX86_64(t *testing.T) {
 			if _, err := fmtSscan(summary, &allocs, &frees, &live); err != nil {
 				t.Fatalf("%s: parse %q: %v", tc.name, summary, err)
 			}
-			if tc.noAllocs && allocs != 0 {
-				t.Errorf("%s: %s — a None value must not allocate", tc.name, summary)
+			if tc.boxless && allocs != 0 {
+				t.Fatalf("%s: %s — a Some(None) of an Option[Option[i32]] has no box", tc.name, summary)
 			}
-			if !tc.noAllocs && allocs == 0 {
+			if !tc.boxless && allocs == 0 {
 				t.Fatalf("%s allocated nothing — the probe is not exercising the path", tc.name)
 			}
 			if tc.wantFrees != 0 && frees != int64(tc.wantFrees) {

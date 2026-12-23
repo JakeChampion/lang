@@ -634,6 +634,17 @@ is the number of slots it leaves.
 | `fs_widen` | 606 | 1 | 1 |
 | `fs_from_bits` | 607 | 1 | 1 |
 | `fs_bits` | 608 | 1 | 1 |
+| `fs_eq` | 609 | 2 | 1 |
+| `fs_ne` | 610 | 2 | 1 |
+| `fs_lt` | 611 | 2 | 1 |
+| `fs_le` | 612 | 2 | 1 |
+| `fs_gt` | 613 | 2 | 1 |
+| `fs_ge` | 614 | 2 | 1 |
+| `fs_neg` | 615 | 1 | 1 |
+| `fs_abs` | 616 | 1 | 1 |
+| `fs_sqrt` | 617 | 1 | 1 |
+| `fs_from_int` | 618 | 1 | 1 |
+| `fs_fma` | 619 | 3 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

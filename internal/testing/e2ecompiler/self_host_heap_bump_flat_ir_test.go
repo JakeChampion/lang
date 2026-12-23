@@ -130,18 +130,32 @@ function probe(): i32 {
 	{name: "map-get", src: func(n string) string {
 		return `import "core/map";
 function probe(): i32 {
-    let index: Map[string, Option[string]] = map_new(64);
-    index = index.insert("alpha", Some("one"));
+    let index: Map[string, (i32, i32)] = map_new(64);
+    index = index.insert("alpha", (1, 2));
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < ` + n + `) {
-        match (index.get("alpha")) { Some(g) => { match (g) { Some(v) => { acc = acc + v.len(); }, None => {} } }, None => { acc = acc - 1; } }
-        match (index.get("absent")) { Some(g) => { match (g) { Some(v) => { acc = acc + v.len(); }, None => {} } }, None => { acc = acc + 2; } }
+        match (index.get("alpha")) { Some(g) => { acc = acc + g.0; }, None => { acc = acc - 1; } }
+        match (index.get("absent")) { Some(g) => { acc = acc + g.1; }, None => { acc = acc + 2; } }
         i = i + 1;
     }
     if (acc < 0) { return 0 - 1; }
     return (__heap_bump_bytes() as i32) - before;
+}`
+	}, retained: func(n string) string {
+		// The Option of a get has no box, so the probe allocates nothing.
+		return `import "core/map";
+function main(): i32 {
+    let index: Map[string, (i32, i32)] = map_new(64);
+    index = index.insert("alpha", (1, 2));
+    let before: i32 = (__heap_bump_bytes() as i32);
+    let keep: Option[(i32, i32)][] = [];
+    let i: i32 = 0;
+    while (i < ` + n + `) { keep = keep.append(index.get("alpha")); i = i + 1; }
+    if (keep.len() != ` + n + `) { return 200; }
+    if ((__heap_bump_bytes() as i32) > before) { return 1; }
+    return 0;
 }`
 	}},
 	{name: "nested-array", src: func(n string) string {
