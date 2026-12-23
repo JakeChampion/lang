@@ -8,6 +8,8 @@ A safetensors file has three parts: the length of its header in 8 bytes, the hea
 
 The module reads tensors of F32 and of BF16. A BF16 value is the high 16 bits of an F32 value.
 
+`tensors` keeps a matrix of BF16 in the type of the file: `tensor.Tensor.half` has its bytes, and `data` is empty. Such a tensor uses half the memory of its 32-bit floats. Each other tensor has its values in `data`. `Entry.keeps_half` tells the two apart.
+
 ## Contracts
 
 `parse` returns an error for a file that is not correct, and it does not stop the program. Each byte range must be inside the file, must have the size of its shape, and must not overlap a different range. The `__metadata__` entry is not a tensor.
@@ -77,6 +79,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "core/map";
+import "std/array";
 import "std/ai/tensor";
 import "std/binary";
 import "std/i32";
@@ -216,6 +219,13 @@ pub function (e: Entry) size(): i32 {
 }
 
 // The tensors of a file, in the order of their data.
+// Whether a loader keeps the values of the entry as BF16. A matrix of BF16
+// stays in the type of the file, which is half the memory of `f32`. Each
+// other tensor is small and becomes `f32`.
+pub function (e: Entry) keeps_half(): boolean {
+  return e.dtype.width() == 2 && e.shape.len() == 2 && e.count > 0;
+}
+
 pub struct Header { entries: Entry[], places: Map[string, i32] }
 
 // The number of tensors.
@@ -480,7 +490,15 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
   let h = parse(bytes)?;
   let all: tensor.Tensor[] = [];
   for e in h.entries {
-    all = all.append(tensor.Tensor { shape: e.shape, data: read(bytes, e)? });
+    if (e.keeps_half()) {
+      if (e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
+        return Err(Truncated(e.name));
+      }
+      let half: u8[] = [];
+      all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
+    } else {
+      all = all.append(tensor.of(e.shape, read(bytes, e)?));
+    }
   }
   return Ok(Tensors { places: h.places, tensors: all });
 }

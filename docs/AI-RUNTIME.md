@@ -73,11 +73,16 @@ needs a reason in its commit message.
 
 ## The tensor value
 
-A tensor is a shape and a flat array of 32-bit floats in row-major order:
+A tensor is a shape and its values in row-major order. The values are a
+flat array of 32-bit floats, or the bytes of BF16 values for a matrix that a
+file has as BF16:
 
 ```fern
-pub struct Tensor { shape: i32[], data: f32[] }
+pub struct Tensor { shape: i32[], data: f32[], half: u8[] }
 ```
+
+`tensor.of` and `tensor.of_half` make the two forms. `linear` reads the two
+forms, and `Tensor.at` gives one value.
 
 The kernels do not take a `Tensor`. A kernel takes a view `[f32]`, a start
 index and a count, as `kernel.dot` of Moonshine does. Thus one kernel reads a
@@ -146,11 +151,15 @@ as `docs/ARRAY-BOUNDS.md` says. A bad file and a bad argument are errors.
 
 | Place | Dtypes in the first milestone |
 | --- | --- |
-| In memory | F32 |
+| In memory | F32, and BF16 for a matrix |
 | In a safetensors file | F32 and BF16 |
 
-A BF16 value is the high 16 bits of an F32 value. The reader makes the F32
-value with one shift. F16 comes when a selected checkpoint needs it. An
+A BF16 value is the high 16 bits of an F32 value. A matrix of BF16 stays as
+the bytes of the file. Its kernel reads four bytes as a `u32`: a shift of 16
+bits makes the F32 bits of the first value, and the high half is the F32
+bits of the second (`__f32x4_from_bits`).
+
+The reader makes the F32 values of each other BF16 tensor with one shift. F16 comes when a selected checkpoint needs it. An
 unknown dtype is an error that names it.
 
 Offsets and sizes in a file are `i32` after a range check, because an array
@@ -306,17 +315,18 @@ No tensor is a bias.
 
 | Item | Bytes |
 | --- | --- |
-| The weights as F32 | 1.45 GB |
+| The weights in memory, as BF16 | 0.72 GB |
 | The file | 0.72 GB |
 | The cache for each token | 81,920 (32 layers, keys and values, 320 values, 4 bytes) |
 | The cache for 2,048 tokens | 168 MB |
 
 ### The load
 
-`files.load` reads the file in order, one part of 1 MiB at a time, and
-converts each part to F32. The process does not hold the bytes of the file
-and the values together. It makes the array of each tensor one time, with
-its full length (`__alloc_f32`, #21045).
+`files.load` reads the file in order. It reads a matrix of BF16 in one
+piece and keeps its bytes. It reads each other tensor one part of 1 MiB at a
+time and converts each part to F32. Thus the process does not hold the bytes
+and the values of such a tensor together. It makes the array of each tensor
+one time, with its full length (`__alloc_f32`, #21045).
 
 The table has the peak resident memory and the time of a load, as the
 median of three runs. The machine is an x86-64 container with 4 cores, and
@@ -327,7 +337,11 @@ the base is main at `53a81426`.
 | Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 186 MiB, 109 ms |
 | SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,484 MiB, 698 ms |
 
-The peak is 1.1 times the F32 values for the two models. An array that
+The table is from before #21053. With the matrices of SmolLM2 as BF16, its
+load has a peak of 769 MiB and takes 258 to 300 ms.
+
+For the loads of the table, the peak is 1.1 times the F32 values for the
+two models. An array that
 `append` makes has more capacity than values: with such arrays, the same
 load had a peak of 300 MiB for Moonshine and 1,912 MiB for SmolLM2.
 
