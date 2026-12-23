@@ -16,7 +16,9 @@ A session has one answer at work at a time. Each answer has a new cache.
 
 An answer is a list of `Token` events, and then one `Ended` or one `Failed` event. `Ended` has the cause and the text that the last tokens left: bytes that were not complete UTF-8.
 
-`Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt. A prompt with no tokens, and a limit below 1, give `Failed`.
+`check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
+
+`Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`.
 
 `Gone` tells that the process of the worker ended, with its status. The system can stop a process for memory. The program then closes the session and can start a new one.
 
@@ -114,6 +116,8 @@ pub enum Event {
   Ended(Cause, string),
   // The worker cannot give an answer. The string tells why.
   Failed(string),
+  // The checkpoint is in memory. This is the answer to `check`.
+  Loaded,
   // The session has no event at this time.
   Nothing,
   // The process of the worker ended. The value is its status.
@@ -123,7 +127,7 @@ pub enum Event {
 
 ### `messages`
 
-A request is the limit of the answer in 4 bytes, little-endian, and then the prompt. A part starts with one byte that tells its kind.
+A request is the limit of the answer in 4 bytes, little-endian, and then the prompt. A request with no bytes is a `check`. A part starts with one byte that tells its kind.
 
 ```fern
 <<messages>>=
@@ -132,6 +136,8 @@ const TOKEN: u8 = 1u8;
 const ENDED: u8 = 2u8;
 
 const FAILED: u8 = 3u8;
+
+const LOADED: u8 = 4u8;
 
 function number(n: i32): u8[] {
   return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
@@ -214,6 +220,9 @@ function event_of(part: [u8]): Event {
   }
   if (part.len() >= 1 && part[0] == FAILED) {
     return Failed(text_from(part, 1));
+  }
+  if (part.len() == 1 && part[0] == LOADED) {
+    return Event.Loaded;
   }
   return Failed("session: the worker sent a part of no known kind");
 }
@@ -312,6 +321,10 @@ pub function answer(l: Loaded, request: [u8], emit: (u8[]) => boolean, go: () =>
       let _ = emit(failed_part(why));
     },
     Ready(checkpoint) => {
+      if (request.len() == 0) {
+        let _ = emit([LOADED]);
+        return;
+      }
       if (request.len() < 4 || number_at(request, 0) < 1) {
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
         return;
@@ -352,7 +365,7 @@ pub function start(dir: string): Session {
   }) };
 }
 
-// True from `ask` to the `Ended` or `Failed` event of its answer.
+// True from `ask` or `check` to the last event of its answer.
 pub function (s: Session) busy(): boolean {
   return s.service.busy();
 }
@@ -361,6 +374,13 @@ pub function (s: Session) busy(): boolean {
 // must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32): Session {
   return Session { service: s.service.request(request_of(prompt, limit)) };
+}
+
+// Asks if the checkpoint is in memory. The answer is one `Loaded` event
+// when the load ends, or one `Failed` event with the cause. The session
+// must not be busy.
+pub function (own s: Session) check(): Session {
+  return Session { service: s.service.request([]) };
 }
 
 // Asks the worker to stop the answer. The answer then ends with

@@ -32,6 +32,9 @@ function shown(event: session.Event): string {
     session.Nothing => {
       return "nothing";
     },
+    session.Loaded => {
+      return "loaded";
+    },
     session.Gone(status) => {
       return "gone " + status.to_string();
     }
@@ -131,6 +134,19 @@ function test_a_session_tells_a_failure(): test.TestOutcome {
   return test.assert_eq([empty, none, again].join(" | "), "failed: decoder: there are no tokens | " + want + " | " + want);
 }
 
+// A check gives `Loaded` after the load, and the session then serves a
+// prompt. A check of a session with no checkpoint gives the cause.
+function test_a_check_tells_the_load(): test.TestOutcome {
+  let (s1, loaded) = session.start(dir()).check().wait();
+  let idle = s1.busy();
+  let (s2, text) = answer_of(s1, QUESTION, 2);
+  let ok = s2.close();
+  let (bad, why) = session.start(dir() + "/none").check().wait();
+  let closed = bad.close();
+  let got = [shown(loaded), idle.to_string(), text, shown(why).starts_with("failed: files: ").to_string()];
+  return test.assert_eq(got.join(" | "), "loaded | false | 344 403 ended at the token limit | true");
+}
+
 function main(): i32 {
   if (args().len() != 2) {
     eprint("usage: session_test DIR");
@@ -141,5 +157,6 @@ function main(): i32 {
   r = r.it("the worker stops in one step", test_the_worker_stops_in_one_step);
   r = r.it("a session takes a cancel", test_a_session_takes_a_cancel);
   r = r.it("a session tells a failure", test_a_session_tells_a_failure);
+  r = r.it("a check tells the load", test_a_check_tells_the_load);
   return r.finish();
 }
