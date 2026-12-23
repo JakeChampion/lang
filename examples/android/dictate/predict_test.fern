@@ -111,7 +111,7 @@ function places(): swipe.Point[] {
   for k in 0..26 {
     out = out.append(swipe.Point { x: 0.0f32, y: 0.0f32 });
   }
-  for b in keys.typing(1080, 660, keys.Small, 0) {
+  for b in keys.typing(1080, 660, keys.Small, 0, false) {
     match (b.key) {
       keys.Letter(c) => {
         out = out.with((c[0] - 97u8) as i32, swipe.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32 });

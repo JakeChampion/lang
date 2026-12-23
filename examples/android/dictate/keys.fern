@@ -41,11 +41,11 @@ const OTHERS_THREE: string = "% _ < > [ ] ™";
 pub const MORE: string = "=\\<";
 
 // A row of marks. `marks` has a space between two marks.
-function row_marks(w: i32, h: i32, row: i32, lead: i32, marks: string): Button[] {
+function row_marks(w: i32, h: i32, row: i32, rows: i32, lead: i32, marks: string): Button[] {
   let out: Button[] = [];
   let k = 0;
   for m in marks.split(" ") {
-    out = out.append(Button { key: Mark(m.to_owned()), rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: m.to_owned() });
+    out = out.append(Button { key: Mark(m.to_owned()), rect: slot(w, h, row, rows, lead + 2 * k, lead + 2 * k + 2, 20), label: m.to_owned() });
     k += 1;
   }
   return out;
@@ -74,7 +74,7 @@ function slot(w: i32, h: i32, row: i32, rows: i32, from: i32, to: i32, of: i32):
 
 // One button for each character of `chars`, in the row `row`, with `lead`
 // empty half columns before the first one. A row has 20 half columns.
-function row_of(w: i32, h: i32, row: i32, lead: i32, chars: string, layer: Layer): Button[] {
+function row_of(w: i32, h: i32, row: i32, rows: i32, lead: i32, chars: string, layer: Layer): Button[] {
   let out: Button[] = [];
   for k in 0..chars.len() {
     let c = chars.split_at(k).1.split_at(1).0.to_owned();
@@ -87,7 +87,7 @@ function row_of(w: i32, h: i32, row: i32, lead: i32, chars: string, layer: Layer
       Capital => c.to_ascii_capitalize(),
       _ => c,
     };
-    out = out.append(Button { key: key, rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: label });
+    out = out.append(Button { key: key, rect: slot(w, h, row, rows, lead + 2 * k, lead + 2 * k + 2, 20), label: label });
   }
   return out;
 }
@@ -106,8 +106,11 @@ pub function enter_label(action: i32): string {
 }
 
 // The keys for text of the layer `layer`, on a view of `w` by `h` pixels.
-// `action` is the action of the Enter key of the editor.
-pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
+// `action` is the action of the Enter key of the editor. With `digits`,
+// a row of digits is above the other rows.
+pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: boolean): Button[] {
+  let rows = if (digits) { 5 } else { 4 };
+  let top = rows - 4;
   let others = match (layer) {
     Others => true,
     _ => false,
@@ -116,28 +119,31 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
     Signs => true,
     _ => others,
   };
-  let out = if (others) { row_marks(w, h, 0, 0, OTHERS_ONE) } else { row_of(w, h, 0, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer) };
-  let second = if (others) { row_marks(w, h, 1, 1, OTHERS_TWO) } else { row_of(w, h, 1, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) };
-  let low_key = if (others) { Button { key: Marks, rect: cell(w, h, 2, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: cell(w, h, 2, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "^" } };
+  let out = if (others) { row_marks(w, h, top + 0, rows, 0, OTHERS_ONE) } else { row_of(w, h, top + 0, rows, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer) };
+  let second = if (others) { row_marks(w, h, top + 1, rows, 1, OTHERS_TWO) } else { row_of(w, h, top + 1, rows, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) };
+  let low_key = if (others) { Button { key: Marks, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "^" } };
+  if (digits) {
+    out = row_of(w, h, 0, rows, 0, SIGNS_ONE, Signs).concat(out);
+  }
   out = out.concat(second).append(low_key);
-  let third = if (others) { row_marks(w, h, 2, 3, OTHERS_THREE) } else { row_of(w, h, 2, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
+  let third = if (others) { row_marks(w, h, top + 2, rows, 3, OTHERS_THREE) } else { row_of(w, h, top + 2, rows, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
   out = out.concat(third);
-  out = out.append(Button { key: Delete, rect: cell(w, h, 2, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: slot(w, h, top + 2, rows, 17, 20, 20), label: "<" });
   if (signs) {
-    out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+    out = out.append(Button { key: Letters, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "abc" });
   } else {
-    out = out.append(Button { key: Marks, rect: cell(w, h, 3, 0, 3, 20), label: "123" });
+    out = out.append(Button { key: Marks, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "123" });
   }
   if (signs) {
-    out = out.append(Button { key: Clips, rect: cell(w, h, 3, 3, 5, 20), label: "clip" });
+    out = out.append(Button { key: Clips, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: "clip" });
   } else {
-    out = out.append(Button { key: Faces, rect: cell(w, h, 3, 3, 5, 20), label: ":)" });
+    out = out.append(Button { key: Faces, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: ":)" });
   }
-  out = out.append(Button { key: Mic, rect: cell(w, h, 3, 5, 7, 20), label: "mic" });
-  out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 7, 9, 20), label: "," });
-  out = out.append(Button { key: Space, rect: cell(w, h, 3, 9, 14, 20), label: "" });
-  out = out.append(Button { key: Mark("."), rect: cell(w, h, 3, 14, 16, 20), label: "." });
-  out = out.append(Button { key: Enter, rect: cell(w, h, 3, 16, 20, 20), label: enter_label(action) });
+  out = out.append(Button { key: Mic, rect: slot(w, h, top + 3, rows, 5, 7, 20), label: "mic" });
+  out = out.append(Button { key: Mark(","), rect: slot(w, h, top + 3, rows, 7, 9, 20), label: "," });
+  out = out.append(Button { key: Space, rect: slot(w, h, top + 3, rows, 9, 14, 20), label: "" });
+  out = out.append(Button { key: Mark("."), rect: slot(w, h, top + 3, rows, 14, 16, 20), label: "." });
+  out = out.append(Button { key: Enter, rect: slot(w, h, top + 3, rows, 16, 20, 20), label: enter_label(action) });
   return out;
 }
 

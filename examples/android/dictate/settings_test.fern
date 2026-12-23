@@ -14,10 +14,10 @@ function test_settings(): test.TestOutcome {
   }
   let back = settings.parse(all.text());
   let same = back.text() == all.text() && settings.parse(d.text()).text() == d.text();
-  let round = d.tapped(6).tapped(6).tapped(6).size == d.size && d.tapped(0).tapped(0).vibrate;
+  let round = d.tapped(7).tapped(7).tapped(7).size == d.size && d.tapped(0).tapped(0).vibrate;
   let bad = settings.parse("size=7\nvibrate=2\nswipe\nhold=0\n\nother=1\n");
-  let got = [values.join(","), same.to_string(), round.to_string(), bad.size.to_string() + bad.hold.to_string() + bad.vibrate.to_string(), d.height_dp().to_string(), all.height_dp().to_string(), d.hold_ms().to_string(), all.hold_ms().to_string(), settings.name(6)];
-  return test.assert_eq(got.join("|"), "off,off,off,off,off,off,high,long|true|true|10true|260|300|350|500|Height of the keys");
+  let got = [values.join(","), same.to_string(), round.to_string(), bad.size.to_string() + bad.hold.to_string() + bad.vibrate.to_string(), d.height_dp().to_string(), all.height_dp().to_string(), d.hold_ms().to_string(), all.hold_ms().to_string(), settings.name(7)];
+  return test.assert_eq(got.join("|"), "off,off,off,off,off,off,on,high,long|true|true|10true|260|360|350|500|Height of the keys");
 }
 
 function main(): i32 {

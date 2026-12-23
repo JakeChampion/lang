@@ -29,7 +29,7 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
 
 function test_buttons_fit(): test.TestOutcome {
   for size in [[1080, 660], [2400, 600], [320, 200]] {
-    for buttons in [keys.typing(size[0], size[1], keys.Small, 0), keys.typing(size[0], size[1], keys.Capital, 3), keys.typing(size[0], size[1], keys.Signs, 0), keys.typing(size[0], size[1], keys.Others, 0), keys.dictation(size[0], size[1])] {
+    for buttons in [keys.typing(size[0], size[1], keys.Small, 0, false), keys.typing(size[0], size[1], keys.Capital, 3, false), keys.typing(size[0], size[1], keys.Signs, 0, false), keys.typing(size[0], size[1], keys.Others, 0, false), keys.dictation(size[0], size[1])] {
       let bad = fits(buttons, size[0], size[1]);
       if (bad.len() > 0) {
         return test.fail(bad);
@@ -119,13 +119,13 @@ function test_clips(): test.TestOutcome {
 function test_hits(): test.TestOutcome {
   let names: string[] = [];
   for layer in [keys.Small, keys.Capital, keys.Signs] {
-    let buttons = keys.typing(1080, 660, layer, 0);
+    let buttons = keys.typing(1080, 660, layer, 0, false);
     for b in buttons {
       names = names.append(name_of(keys.hit(buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32)));
     }
     names = names.append(" ");
   }
-  let buttons = keys.typing(1080, 660, keys.Small, 0);
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
   names = names.append(name_of(keys.hit(buttons, 540.0 as f32, 20.0 as f32)));
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
@@ -145,8 +145,8 @@ function labels(p: keys.Popup): string {
 // accent, in a row above the key that stays in the view. The finger
 // selects a cell. A long touch of a mark offers other marks.
 function test_alternates(): test.TestOutcome {
-  let small = keys.typing(1080, 660, keys.Small, 0);
-  let capital = keys.typing(1080, 660, keys.Capital, 0);
+  let small = keys.typing(1080, 660, keys.Small, 0, false);
+  let capital = keys.typing(1080, 660, keys.Capital, 0, false);
   let at = (label: string, buttons: keys.Button[]): keys.Popup => {
     for b in buttons {
       if (b.label == label) {
@@ -170,7 +170,7 @@ function test_alternates(): test.TestOutcome {
     Some(keys.Mark(c)) => c,
     _ => "",
   };
-  let signs = keys.typing(1080, 660, keys.Signs, 0);
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
   let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(keys.Mark("$")), keys.hint(keys.Letter("Q")), keys.hint(keys.Letter("a")), keys.hint(keys.Shift)];
   let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("mic", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
   return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
@@ -178,12 +178,29 @@ function test_alternates(): test.TestOutcome {
 
 // A finger on a letter shows the letter in one cell above the key.
 function test_preview(): test.TestOutcome {
-  let buttons = keys.typing(1080, 660, keys.Small, 0);
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
   let g = buttons[14];
   let p = keys.preview(1080, buttons, (g.rect.x + 2) as f32, (g.rect.y + 2) as f32);
   let none = keys.preview(1080, buttons, 5.0f32, 5.0f32);
   let above = p.cells.len() == 1 && p.cells[0].rect.y + p.cells[0].rect.h <= g.rect.y + 1 && p.cells[0].rect.x == g.rect.x;
   return test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0");
+}
+
+// With the row of digits, each layer has ten more keys, all above the
+// other keys, and no key is off the view or on another key.
+function test_digits(): test.TestOutcome {
+  let out: string[] = [];
+  for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
+    let four = keys.typing(1080, 660, layer, 0, false);
+    let five = keys.typing(1080, 825, layer, 0, true);
+    let row = "";
+    for k in 0..10 {
+      row += name_of(Some(five[k].key));
+    }
+    let above = five[9].rect.y + five[9].rect.h <= five[10].rect.y;
+    out = out.append((five.len() - four.len()).to_string() + row + above.to_string() + fits(five, 1080, 825) + fits(keys.typing(320, 250, layer, 0, true), 320, 250));
+  }
+  return test.assert_eq(out.join("|"), ["101234567890true", "101234567890true", "101234567890true", "101234567890true"].join("|"));
 }
 
 function test_enter(): test.TestOutcome {
@@ -262,8 +279,8 @@ function test_emoji_search(): test.TestOutcome {
 // and the full stop, each one time. They have the key for digits at that
 // place. The other keys do not change.
 function test_others(): test.TestOutcome {
-  let signs = keys.typing(1080, 660, keys.Signs, 0);
-  let others = keys.typing(1080, 660, keys.Others, 0);
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
+  let others = keys.typing(1080, 660, keys.Others, 0, false);
   let marks: string[] = [];
   let twice = false;
   let low = "";
@@ -300,6 +317,7 @@ function main(): i32 {
   r = r.it("whether a font gives a picture", test_picture);
   r = r.it("the keys for the texts of the clipboard", test_clips);
   r = r.it("a touch hits the key under it", test_hits);
+  r = r.it("the row of digits is above the keys of each layer", test_digits);
   r = r.it("the label of the Enter key", test_enter);
   r = r.it("a touch on the strip hits a suggestion", test_hints);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);

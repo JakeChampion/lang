@@ -413,8 +413,7 @@ function draw_page(own s: App): App {
     return App { ...s, glyphs: drawn };
   }
   let note = if (s.emoji_note.len() > 0) { s.emoji_note.to_owned() } else { emoji_font_note(s.ctx) };
-  screen.page(f, android.has_permission(s.ctx, MIC), s.model_note, s.mine.known(), note);
-  let listed = screen.list(s.glyphs, f, s.fonts);
+  let listed = screen.page(s.glyphs, f, s.fonts, android.has_permission(s.ctx, MIC), s.model_note, s.mine.known(), note);
   let glyphs = if (s.asked) { screen.dialog(listed, f, s.fonts, s.mine.known()) } else { listed };
   android.post(f);
   return App { ...s, emoji_note: note, glyphs: glyphs };
@@ -1002,7 +1001,7 @@ function letter_places(s: App): (swipe.Point[], f32) {
   for k in 0..26 {
     places = places.append(swipe.Point { x: 0.0f32, y: 0.0f32 });
   }
-  for b in keys.typing(w.width(), w.height() - s.below, keys.Small, 0) {
+  for b in keys.typing(w.width(), w.height() - s.below, keys.Small, 0, s.prefs.digits) {
     match (b.key) {
       keys.Letter(c) => {
         places = places.with((c[0] - 97u8) as i32, swipe.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32 });

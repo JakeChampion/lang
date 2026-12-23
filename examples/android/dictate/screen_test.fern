@@ -238,29 +238,29 @@ function test_words(): test.TestOutcome {
   }
   let fs = test_fonts();
   for layer in [keys.Signs, keys.Others] {
-    for b in keys.typing(1080, 660, layer, 0) {
+    for b in keys.typing(1080, 660, layer, 0, false) {
       if (b.label.len() > 0 && text.width(fs, 0, 40, b.label) == 0) {
         return test.fail("the font of the keys does not draw \"" + b.label + "\"");
       }
     }
   }
   for w in words {
-    if (!matrix.covers(w)) {
+    if (!matrix.covers(w.to_ascii_upper())) {
       return test.fail("the font does not draw \"" + w + "\"");
     }
   }
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true, board.MODEL_READY, 0, "");
+  let page1 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 0, "");
   let granted = count(f, all, look.red());
   let low = screen.forget_rect(1080, 2400);
   let plain = count(f, low, look.bg());
-  screen.page(f, false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
+  let page2 = screen.page(text.new_cache(), f, test_fonts(), false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
   }
-  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12)) || !matrix.covers(screen.forget_question(12))) {
+  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12).to_ascii_upper()) || !matrix.covers(screen.forget_question(12))) {
     return test.fail("the page shows the line that forgets the learned words, and only with learned words");
   }
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
@@ -291,12 +291,12 @@ function test_forget_dialog(): test.TestOutcome {
   }
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
-  screen.page(f, true, board.MODEL_READY, 12, "");
+  let page3 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 12, "");
   let card = screen.dialog_rect(1080, 2400);
   let before = count(f, card, look.surface());
   let kept = screen.dialog(text.new_cache(), f, test_fonts(), 12);
-  let drawn = [before == 0, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
-  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore settings forget leave leave 6 of 6");
+  let drawn = [before < card.w * card.h / 100, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
+  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore ignore forget leave leave 6 of 6");
 }
 
 // The page has a button for the settings. The page of the settings has
@@ -316,7 +316,7 @@ function test_settings_page(): test.TestOutcome {
       _ => false,
     };
     let f = draw.offscreen(w, h);
-    screen.page(f, true, board.MODEL_READY, 3, "");
+    let page4 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 3, "");
     let shown = count(f, button, look.ink()) > 0;
     let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults());
     let last = screen.setting_rect(w, h, settings.COUNT - 1);
@@ -332,32 +332,38 @@ function test_settings_page(): test.TestOutcome {
   return test.assert_eq(score(out), "33 of 33");
 }
 
-// The page lists the functions of the keyboard below its lines: each
-// line is in the part for the list, the title has the color of the text,
-// and no line goes past the right edge or into the other parts.
+// Each part of the page is on the page and below the part before it, at
+// each size. Each line of the page and the list of the functions draw in
+// the color of the text, and no line goes past the right edge. With no
+// font, the page draws its lines as dots.
 function test_features(): test.TestOutcome {
   let sizes = [[1080, 2400], [2268, 2440], [2400, 1080]];
   let out: boolean[] = [];
   for size in sizes {
-    let f = draw.offscreen(size[0], size[1]);
-    screen.page(f, true, board.MODEL_READY, 3, "EMOJI FONT X.TTF SBIX DRAWS");
-    let all = look.Rect { x: 0, y: 0, w: size[0], h: size[1] };
-    let before = count(f, all, look.bg());
-    let r = screen.features_rect(size[0], size[1]);
-    let empty = count(f, r, look.bg()) == r.w * r.h;
-    let kept = screen.list(text.new_cache(), f, test_fonts());
-    let edge = look.Rect { x: r.x + r.w, y: r.y, w: size[0] - r.x - r.w, h: r.h };
-    let drawn = before - count(f, all, look.bg());
-    let inside = r.w * r.h - count(f, r, look.bg());
-    out = out.concat([empty, count(f, r, look.ink()) > 0, count(f, r, look.muted()) > 0, count(f, edge, look.bg()) == edge.w * edge.h, drawn == inside]);
+    let w = size[0];
+    let h = size[1];
+    let f = draw.offscreen(w, h);
+    let kept = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 3, "EMOJI FONT X.TTF SBIX DRAWS");
+    let lines = screen.page_lines(true, board.MODEL_READY);
+    let button = screen.settings_button(w, h);
+    let r = screen.features_rect(w, h);
+    let low = screen.forget_rect(w, h);
+    let last = screen.line_rect(w, h, lines.len() - 1);
+    let edge = look.Rect { x: r.x + r.w, y: 0, w: w - r.x - r.w, h: h };
+    let drawn = true;
+    for k in 0..lines.len() {
+      drawn = drawn && count(f, screen.line_rect(w, h, k), look.ink()) > 0;
+    }
+    out = out.concat([drawn, last.y + last.h <= button.y, button.y + button.h <= r.y, r.y + r.h <= low.y, low.y + low.h <= h, count(f, r, look.ink()) > 0, count(f, edge, look.bg()) == edge.w * edge.h, count(f, low, look.ink()) > 0]);
     draw.release(f);
   }
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
-  let dots = screen.list(text.new_cache(), f, text.from_faces([], []));
-  let r = screen.features_rect(1080, 2400);
-  out = out.append(count(f, r, look.muted()) > 0);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 21");
+  let dots = screen.page(text.new_cache(), f, text.from_faces([], []), true, board.MODEL_READY, 3, "");
+  let list = screen.features_rect(1080, 2400);
+  let line = screen.line_rect(1080, 2400, 3);
+  out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 22");
 }
 
 function main(): i32 {

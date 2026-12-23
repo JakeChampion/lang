@@ -145,13 +145,13 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
     return keys.clips(w, h, m.clips);
   }
   if (m.searching()) {
-    return keys.typing(w, h, keys.Small, m.action);
+    return keys.typing(w, h, keys.Small, m.action, m.prefs.digits);
   }
   if (m.faces >= 0) {
     return keys.faces(w, h, m.shown());
   }
   let layer = if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
-  return keys.typing(w, h, layer, m.action);
+  return keys.typing(w, h, layer, m.action, m.prefs.digits);
 }
 
 // The most emoji that the strip shows for a search.

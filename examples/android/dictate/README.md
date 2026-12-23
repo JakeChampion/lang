@@ -193,13 +193,14 @@ The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
 a password teaches no word. A dictation teaches no word.
 
-The page of the app shows the number of learned words. A tap on that
-line opens a dialog with the question and two buttons. The FORGET button
+The page of the app has a button with the number of learned words. A tap
+on that button opens a dialog with the question and two buttons. The FORGET button
 removes the file. The CANCEL button, the Back key and a tap at an other
 place close the dialog and leave the words.
 
 The page of the app also lists what the keyboard can do, one line for
-each function, below the steps that turn the keyboard on.
+each function, below the steps that turn the keyboard on. The page draws
+each line with the font of the system, in the color of the text.
 
 A finger that stays 700 ms on a suggestion removes that learned word
 and its pairs. The strip then shows `FORGOT` and the word until the next
@@ -217,8 +218,8 @@ dictation" turns the words off, for a person who dictates them as text.
 
 ## The settings
 
-The button SETTINGS on the page of the app shows the settings. A tap on a
-line changes its setting, and the button BACK or the Back key closes the
+The button Settings on the page of the app shows the settings. A tap on a
+line changes its setting, and the button Back or the Back key closes the
 page. `settings.fern` has the settings, and the file `settings.txt` in
 the directory of the app that is not in a backup keeps them. The
 keyboard reads the file each time its keys show.
@@ -229,6 +230,8 @@ keyboard reads the file each time its keys show.
 - Full stop at two spaces: on or off.
 - Swipe typing: on or off.
 - Marks from words in a dictation: on or off.
+- Row of digits: on or off. With the row, the view of the keys has the
+  height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
