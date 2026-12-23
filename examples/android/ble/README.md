@@ -1,11 +1,17 @@
 # Bluetooth LE logger
 
-This directory has the first part of a Bluetooth LE sensor logger for
-Android (#20875): the part that needs no phone. It is pure Fern with no
-Android call, and all its tests run on the host.
+This directory has a Bluetooth LE sensor logger for Android (#20875). The
+app finds heart rate, cycling, running and temperature sensors, and
+connects to them. It shows their values, and it records a session with one
+row for each second.
 
-It is not an app yet. [What it does not have](#what-it-does-not-have) lists
-the parts that come later.
+Most of the app is pure Fern with no Android call, and its tests run on the
+host. [What it does not have](#what-it-does-not-have) lists the parts that
+come later.
+
+```sh
+fern -apk fern-sensors.apk examples/android/ble/app.fern
+```
 
 ## What it has
 
@@ -18,7 +24,9 @@ the parts that come later.
 | `session.fern` | The log of a session, the columns of a chart, and the summary. |
 | `recorder.fern` | The rows of a session from the values of the sensors. |
 | `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
-| `radio.fern` | The events of `std/android/ble` as inputs of the hub. |
+| `logger.fern` | The screens of the app, their messages, and what the app asks of the phone. |
+| `radio.fern` | The radio of the app on `std/android/ble`: its events as inputs of the hub, the scan and the commands. |
+| `app.fern` | The entry of the app for `NativeActivity`. |
 | `csv_file.fern` | The log as a CSV file. |
 | `fit.fern` | The log as a FIT activity file. |
 
@@ -221,14 +229,39 @@ One recorder gets the values of all the sensors. The battery level of a
 sensor is not in the log, so the hub keeps it with the sensor. A sensor
 that the user removes stays in the list until its connection ends.
 
+## The radio
+
 `radio.input` gives the input of the hub for an event of `std/android/ble`.
-That module has JNI methods, so a program for the host cannot import it.
-`radio_check.fern` checks `radio.fern` in a shared library.
+`radio.scan` starts a scan for the services of the four profiles, and
+`radio.command` does a command of the queue for the link of a device.
+`std/android/ble` has JNI methods, so a program for the host cannot import
+it. `radio_check.fern` checks the events of `radio.fern` in a shared
+library. The emulator check of the app does the scan.
 
 A function of `std/android/ble` gives false when Android refuses a call,
 and then no callback comes. `command.refused()` gives the event for that
 command with the status `GATT_FAILURE`, so that the queue does not wait for
 the time limit.
+
+## The screens
+
+`logger.fern` is a program of `std/android/ui`. It has two screens:
+
+- The home screen shows the values that the sensors sent last, the session, and the sensors with their state and their battery level.
+- The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it.
+
+`update` gives each message to the hub, and keeps the effects of the hub in
+the model. `effects` does them through a `Device`: the clock, the
+permissions, the scan and the commands. When Android refuses an effect,
+`effects` gives the hub the event of the refusal.
+
+The app asks for the Bluetooth permissions when the person taps Allow. It
+keeps the address and the name of each sensor in the state file of the app.
+At the next start, it connects to them again.
+
+`emulator_check.py` drives the APK on an emulator. It opens the scan
+screen, and records a session of some seconds. It reads the rows of the
+session when the back key closes the app. The Android workflow runs it.
 
 ## The files
 
@@ -265,10 +298,10 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- The code that does the effects of the hub with `std/android/ble`. That module has the central role: the scan and `BluetoothGatt`.
+- A foreground service. Android can stop the app when it is not on the screen, and then the session ends.
+- A way to get the CSV file and the FIT file of a session out of the app. The encoders are there, and the screen does not use them yet.
+- The charts, the GATT explorer and the peripheral mode.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
-- The request for the permissions of Android 12, and the foreground service.
-- The app: the scan, the screens, the charts, the GATT explorer and the peripheral mode. There is no `app.fern` and no `fern.toml` yet.
 - The association of a device through `CompanionDeviceManager`.
 - A setting for the circumference of the wheel.
 - A read each minute of a temperature that the sensor does not notify.
@@ -298,3 +331,7 @@ Five tests use random input with a fixed seed:
 - `link_test.fern` moves a model of a sensor out of range and back at random times. After one minute in range, the link must be ready with its subscriptions, and the heart rate must come each second.
 - `session_test.fern` compares the columns of a chart of 14,400 rows with a slow search of all the rows.
 - `recorder_test.fern` gives the recorder 20,000 random values and ticks. The log must have one row for each second, and its distance must not go down.
+
+`logger_test.fern` runs the screens on the simulator of `std/android/ui`
+with a clock that the test moves and a radio that is not real. With
+`BLE_UI_PNG` set to a directory, it writes the screens there as PNG files.

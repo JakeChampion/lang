@@ -1,0 +1,313 @@
+// Runs the screens of the logger on the simulator of std/android/ui/sim, on
+// the host. The device of the tests has a clock that the test moves, and
+// it keeps each call of the radio in a cell. With BLE_UI_PNG set to a
+// directory, the tests write the screens there as PNG files.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/kv";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./hub";
+import "./logger";
+import "./queue";
+import "./session";
+import "./uuid";
+
+const STRAP: string = "AA:00:00:00:00:01";
+
+const RATE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+
+const LEVEL: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY, id: uuid.BATTERY_LEVEL };
+
+// 2027-01-01T10:00:00Z.
+const WALL: i64 = 1798797600000;
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The phone of the tests. `calls` has each call of the radio. The radio
+// refuses the scan when `no_scan` is true, and each command when `no_gatt`
+// is true.
+struct Fake { now: Cell[i64], allowed: Cell[boolean], asks: Cell[i32], calls: Cell[string[]], no_scan: Cell[boolean], no_gatt: Cell[boolean] }
+
+function fake(allowed: boolean): Fake {
+  let none: string[] = [];
+  return Fake { now: cell_new(1000i64), allowed: cell_new(allowed), asks: cell_new(0), calls: cell_new(none), no_scan: cell_new(false), no_gatt: cell_new(false) };
+}
+
+function device(f: Fake): logger.Device {
+  return logger.Device {
+    now: (): i64 => f.now.get(),
+    wall: (): i64 => WALL + f.now.get(),
+    allowed: (): boolean => f.allowed.get(),
+    ask: (): void => { f.asks.set(f.asks.get() + 1); },
+    scan: (on: boolean): boolean => {
+      f.calls.set(f.calls.get().append(if (on) { "scan" } else { "stop scan" }));
+      return !on || !f.no_scan.get();
+    },
+    gatt: (address: string, command: queue.Command): boolean => {
+      f.calls.set(f.calls.get().append(address + " " + command.to_string()));
+      return !f.no_gatt.get();
+    },
+  };
+}
+
+// The calls of the radio from the last call of this function.
+function calls(f: Fake): string {
+  let got = f.calls.get().join(", ");
+  let none: string[] = [];
+  f.calls.set(none);
+  return got;
+}
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
+function started(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  return sim.start(logger.start(f.now.get(), f.allowed.get()), logger.program(device(f)), test_fonts(), 1080, 2400, 2.75);
+}
+
+function saved(s: sim.Sim[logger.Model, logger.Msg], name: string): void {
+  if let Some(out) = env("BLE_UI_PNG") {
+    let fr = sim.picture(s);
+    let ok = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The simulator after `ms` milliseconds: one Tick message for each second.
+function later(own s: sim.Sim[logger.Model, logger.Msg], f: Fake, ms: i64): sim.Sim[logger.Model, logger.Msg] {
+  let t = s;
+  for _ in 0..ms / 1000 {
+    f.now.set(f.now.get() + 1000);
+    t = sim.send(t, logger.Tick);
+  }
+  return t;
+}
+
+function radio(own s: sim.Sim[logger.Model, logger.Msg], input: hub.Input): sim.Sim[logger.Model, logger.Msg] {
+  return sim.send(s, logger.Radio(input));
+}
+
+function gatt(own s: sim.Sim[logger.Model, logger.Msg], event: queue.Event): sim.Sim[logger.Model, logger.Msg] {
+  return radio(s, hub.Input.Gatt { address: STRAP, event: event });
+}
+
+function strap(): hub.Advert {
+  return hub.Advert { address: STRAP, name: "Strap", rssi: -61, services: [uuid.HEART_RATE] };
+}
+
+// The simulator after the person adds the strap from the scan.
+function with_strap(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  let s = radio(sim.tap(started(f), "Add a sensor"), hub.Found(strap()));
+  return sim.tap(s, "Add Strap");
+}
+
+// The simulator after the strap connects and gives its characteristics.
+// The link subscribes to the two, and reads the battery level.
+function with_link(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  let parts = [hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY }, hub.Part { ch: LEVEL, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY }];
+  let s = gatt(with_strap(f), queue.Connected);
+  s = gatt(s, queue.MtuChanged { mtu: 247, status: 0 });
+  s = radio(s, hub.Services { address: STRAP, status: 0, parts: parts });
+  s = gatt(s, queue.DescriptorWritten { ch: RATE, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 });
+  s = gatt(s, queue.DescriptorWritten { ch: LEVEL, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 });
+  return gatt(s, queue.CharacteristicRead { ch: LEVEL, status: 0, value: [87u8] });
+}
+
+function heart(own s: sim.Sim[logger.Model, logger.Msg], bpm: u8): sim.Sim[logger.Model, logger.Msg] {
+  return gatt(s, queue.CharacteristicChanged { ch: RATE, value: [0u8, bpm] });
+}
+
+function test_permission(): test.TestOutcome {
+  let f = fake(false);
+  let s = started(f);
+  let before = sim.shows(s, "Bluetooth permission");
+  s = sim.tap(s, "Allow");
+  let asked = f.asks.get();
+  f.allowed.set(true);
+  s = later(s, f, 1000);
+  saved(s, "home");
+  return all_of([
+    test.assert_eq(before, true),
+    test.assert_eq(asked, 1),
+    test.assert_eq(f.asks.get(), 1),
+    test.assert_eq(sim.shows(s, "Bluetooth permission"), false),
+    test.assert_eq(sim.shows(sim.frame(started(fake(true))), "Bluetooth permission"), false),
+  ]);
+}
+
+function test_scan_and_add(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.tap(started(f), "Add a sensor");
+  let scan = calls(f);
+  let empty = sim.shows(s, "Strap");
+  s = radio(s, hub.Found(strap()));
+  saved(s, "scan");
+  let row = sim.shows(s, "Strap") && sim.shows(s, "AA:00:00:00:00:01 · -61 dBm");
+  s = sim.tap(s, "Add Strap");
+  saved(s, "sensor");
+  return all_of([
+    test.assert_eq(scan, "scan"),
+    test.assert_eq(empty, false),
+    test.assert_eq(row, true),
+    test.assert_eq(calls(f), "AA:00:00:00:00:01 connect, stop scan"),
+    test.assert_eq(sim.shows(s, "Sensors") && sim.shows(s, "Strap") && sim.shows(s, "Connecting"), true),
+    // A sensor of the app is not in the list of the scan.
+    test.assert_eq(logger.choices(s.shell.app.hub).len(), 0),
+  ]);
+}
+
+function test_back_stops_the_scan(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.back(sim.tap(started(f), "Add a sensor"));
+  return all_of([test.assert_eq(calls(f), "scan, stop scan"), test.assert_eq(sim.shows(s, "Sensor logger"), true), test.assert_eq(sim.finished(s), false)]);
+}
+
+function test_scan_refused(): test.TestOutcome {
+  let f = fake(true);
+  f.no_scan.set(true);
+  let s = sim.tap(started(f), "Add a sensor");
+  // The note is in two lines on a screen of this width.
+  let told = sim.shows(s, "Android did not start the scan. Turn Bluetooth on,") && sim.shows(s, "and try again.");
+  s = sim.tap(s, "OK");
+  return all_of([test.assert_eq(told, true), test.assert_eq(s.shell.app.hub.scanning, false), test.assert_eq(s.shell.app.note, "")]);
+}
+
+function test_values(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_link(f);
+  let connected = sim.shows(s, "Connected · battery 87%");
+  s = heart(s, 72u8);
+  saved(s, "values");
+  let live = sim.says(s, "Heart rate 72 bpm") && sim.says(s, "Cadence – rpm");
+  // A value is on the screen for 4 seconds after the sensor sent it.
+  s = later(s, f, 5000);
+  return all_of([test.assert_eq(connected, true), test.assert_eq(live, true), test.assert_eq(sim.says(s, "Heart rate – bpm"), true)]);
+}
+
+function test_session(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.tap(with_link(f), "Start a session");
+  for k in 0..90 {
+    s = later(heart(s, (100 + k % 20) as u8), f, 1000);
+  }
+  saved(s, "session");
+  let running = sim.says(s, "Time 0:01:30 ") && sim.shows(s, "End the session");
+  s = sim.tap(s, "End the session");
+  s = later(s, f, 3000);
+  saved(s, "summary");
+  let log = s.shell.app.hub.recorder.log;
+  return all_of([
+    test.assert_eq(running, true),
+    test.assert_eq(log.len(), 91),
+    test.assert_eq(log.start, WALL + 1000),
+    test.assert_eq(sim.shows(s, "Last session") && sim.says(s, "Time 0:01:30 "), true),
+    test.assert_eq(sim.shows(s, "Heart rate: 109 bpm mean, 119 bpm most"), true),
+    test.assert_eq(sim.shows(s, "Start a new session"), true),
+  ]);
+}
+
+// Android refuses each command. The link waits for its next try, and the
+// app does not wait for an answer.
+function test_refused_commands(): test.TestOutcome {
+  let f = fake(true);
+  f.no_gatt.set(true);
+  let s = with_strap(f);
+  let first = calls(f);
+  s = later(s, f, 1000);
+  return all_of([
+    test.assert_eq(first.contains("AA:00:00:00:00:01 connect"), true),
+    test.assert_eq(sim.shows(s, "Not in range"), true),
+    test.assert_eq(s.shell.app.todo.len(), 0),
+  ]);
+}
+
+function test_remove(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_link(f);
+  let before = calls(f);
+  s = sim.tap(s, "Remove Strap");
+  let gone = sim.shows(s, "Strap");
+  s = gatt(s, queue.Disconnected(0));
+  return all_of([
+    test.assert_eq(gone, false),
+    test.assert_eq(calls(f), "AA:00:00:00:00:01 disconnect, AA:00:00:00:00:01 close"),
+    test.assert_eq(s.shell.app.hub.sensors.len(), 0),
+    test.assert_eq(sim.shows(s, "The app has no sensor yet."), true),
+  ]);
+}
+
+function test_saved_sensors(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_link(f);
+  let store = logger.saved(s.shell.app, kv.empty(""));
+  let g = fake(true);
+  let again = logger.restored(logger.start(g.now.get(), true), g.now.get(), store);
+  let ran = logger.effects(again, device(g));
+  return all_of([
+    test.assert_eq(store.text("sensors", "") + " " + store.text("sensor.0.address", "") + " " + store.text("sensor.0.name", ""), "1 AA:00:00:00:00:01 Strap"),
+    test.assert_eq(ran.hub.sensors.len(), 1),
+    test.assert_eq(calls(g), "AA:00:00:00:00:01 connect"),
+  ]);
+}
+
+function sample(): session.Sample {
+  return session.Sample { time: 0, heart_rate: Some(72u8), cadence: Some(85u8), speed: Some(8333u16), distance: Some(123456u32), temperature: Some(-355i16) };
+}
+
+function test_texts(): test.TestOutcome {
+  let s = sample();
+  let none = session.sample(0);
+  let got = [
+    logger.reading(session.HeartRate, s),
+    logger.reading(session.Cadence, s),
+    logger.reading(session.Speed, s),
+    logger.reading(session.Distance, s),
+    logger.reading(session.Temperature, s),
+    logger.reading(session.Speed, none),
+    logger.clock_text(0),
+    logger.clock_text(3725999),
+  ];
+  return test.assert_eq(got.join(" "), "72 85 30.0 1.23 -3.5 – 0:00:00 1:02:05");
+}
+
+function main(): i32 {
+  let r = test.new("ble logger");
+  r = r.it("the app asks for the permission one time", test_permission);
+  r = r.it("the person adds a sensor from the scan", test_scan_and_add);
+  r = r.it("the back key stops the scan", test_back_stops_the_scan);
+  r = r.it("a scan that Android refuses gives a note", test_scan_refused);
+  r = r.it("the screen shows the values and lets an old value go", test_values);
+  r = r.it("a session has a row for each second and a summary", test_session);
+  r = r.it("commands that Android refuses do not stop the app", test_refused_commands);
+  r = r.it("the person removes a sensor", test_remove);
+  r = r.it("the sensors come back from the store", test_saved_sensors);
+  r = r.it("each value has its unit", test_texts);
+  return r.finish();
+}

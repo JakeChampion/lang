@@ -1,5 +1,6 @@
-// The events of std/android/ble as inputs of the hub. std/android/ble gives
-// each UUID as text, and the hub uses `uuid.Uuid`.
+// The radio of the app on std/android/ble: its events as inputs of the hub,
+// and the scan and the commands that the hub asks for. std/android/ble
+// gives each UUID as text, and the hub uses `uuid.Uuid`.
 //
 // std/android/ble has JNI methods, so a program for the host cannot import
 // this module. radio_check.fern checks it in a shared library.
@@ -24,6 +25,12 @@ function gatt(address: string, event: queue.Event): Option[hub.Input] {
   return Some(hub.Input.Gatt { address: address, event: event });
 }
 
+// The input for the event that `make` gives for the characteristic of `t`.
+function on(t: ble.Target, make: (queue.Characteristic) => queue.Event): Option[hub.Input] {
+  let ch = characteristic(t.service, t.characteristic)?;
+  return gatt(t.address, make(ch));
+}
+
 function advert(d: ble.Device): hub.Advert {
   let services: uuid.Uuid[] = [];
   for text in d.services {
@@ -45,7 +52,9 @@ function parts(found: ble.Characteristic[]): hub.Part[] {
 }
 
 // The input of the hub for an event of the radio. An event with a UUID
-// that is not valid gives None. Android gives no such UUID.
+// that is not valid gives None. Android gives no such UUID. It has one arm
+// for each event.
+// fern-lint: allow cyclomatic-complexity
 pub function input(e: ble.Event): Option[hub.Input] {
   match (e) {
     ble.Found(d) => {
@@ -64,23 +73,114 @@ pub function input(e: ble.Event): Option[hub.Input] {
       return Some(hub.Services { address: address, status: status, parts: parts(found) });
     },
     ble.Read(t, status, value) => {
-      let ch = characteristic(t.service, t.characteristic)?;
-      return gatt(t.address, queue.CharacteristicRead { ch: ch, status: status, value: value });
+      return on(t, (ch: queue.Characteristic) => queue.CharacteristicRead { ch: ch, status: status, value: value });
     },
     ble.Written(t, status) => {
-      let ch = characteristic(t.service, t.characteristic)?;
-      return gatt(t.address, queue.CharacteristicWritten { ch: ch, status: status });
+      return on(t, (ch: queue.Characteristic) => queue.CharacteristicWritten { ch: ch, status: status });
     },
     ble.Changed(t, value) => {
-      let ch = characteristic(t.service, t.characteristic)?;
-      return gatt(t.address, queue.CharacteristicChanged { ch: ch, value: value });
+      return on(t, (ch: queue.Characteristic) => queue.CharacteristicChanged { ch: ch, value: value });
     },
     ble.Subscribed(t, status) => {
-      let ch = characteristic(t.service, t.characteristic)?;
-      return gatt(t.address, queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status });
+      return on(t, (ch: queue.Characteristic) => queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status });
     },
     ble.Mtu(address, mtu, status) => {
       return gatt(address, queue.MtuChanged { mtu: mtu, status: status });
     }
+  }
+}
+
+// The services of the sensors that the scan looks for.
+function wanted(): string[] {
+  return [uuid.HEART_RATE.to_string(), uuid.CYCLING_SPEED_AND_CADENCE.to_string(), uuid.RUNNING_SPEED_AND_CADENCE.to_string(), uuid.ENVIRONMENTAL_SENSING.to_string()];
+}
+
+// Starts or stops the scan. It is false when the phone has no radio, or
+// when Android does not start the scan.
+pub function scan(ctx: usize, r: Option[ble.Radio], on: boolean): boolean {
+  let Some(radio) = r else {
+    return false;
+  };
+  if (on) {
+    return ble.scan(ctx, radio, wanted(), ble.SCAN_LOW_LATENCY);
+  }
+  ble.stop_scan(ctx, radio);
+  return true;
+}
+
+function link_of(links: ble.Link[], address: string): Option[ble.Link] {
+  for l in links {
+    if (l.address == address) {
+      return Some(l);
+    }
+  }
+  return None;
+}
+
+function without(links: ble.Link[], address: string): ble.Link[] {
+  let out: ble.Link[] = [];
+  for l in links {
+    if (l.address != address) {
+      out = out.append(l);
+    }
+  }
+  return out;
+}
+
+function started(ctx: usize, l: ble.Link, op: queue.Operation): boolean {
+  return match (op) {
+    queue.Discover => ble.discover(ctx, l),
+    queue.Read(ch) => ble.read(ctx, l, ch.service.to_string(), ch.id.to_string()),
+    queue.Write { ch, value, response } => ble.write(ctx, l, ch.service.to_string(), ch.id.to_string(), value, response),
+    queue.Subscribe { ch, mode } => ble.subscribe(ctx, l, ch.service.to_string(), ch.id.to_string(), mode != queue.Off),
+    queue.RequestMtu(mtu) => ble.request_mtu(ctx, l, mtu),
+  };
+}
+
+// Does the command of the queue for the device with this address. `links`
+// has the link of each device from its `Connect` to its `Close`. It is
+// false when Android refuses the command, and when the device has no link.
+pub function command(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]], address: string, c: queue.Command): boolean {
+  let Some(radio) = r else {
+    return false;
+  };
+  let held = link_of(links.get(), address);
+  if let queue.Connect { auto } = c {
+    // The queue closes a link before it connects again.
+    if let Some(old) = held {
+      ble.close(ctx, old);
+    }
+    let rest = without(links.get(), address);
+    let made = ble.connect(ctx, radio, address, auto);
+    links.set(if let Some(l) = made { rest.append(l) } else { rest });
+    return made.is_some();
+  }
+  let Some(l) = held else {
+    return false;
+  };
+  match (c) {
+    queue.Start(op) => {
+      return started(ctx, l, op);
+    },
+    queue.Close => {
+      ble.close(ctx, l);
+      links.set(without(links.get(), address));
+    },
+    _ => {
+      ble.disconnect(ctx, l);
+    }
+  }
+  return true;
+}
+
+// Closes each link, and lets the radio go.
+pub function shut(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]]): void {
+  for l in links.get() {
+    ble.close(ctx, l);
+  }
+  let none: ble.Link[] = [];
+  links.set(none);
+  if let Some(radio) = r {
+    ble.shut(ctx, radio);
   }
 }

@@ -1,0 +1,391 @@
+// The screens of the Bluetooth LE logger, their messages, and what the app
+// asks of the phone. It has no Android call: a `Device` gives the clock,
+// the permissions and the radio, so logger_test.fern runs it on the host.
+import "std/android/ui";
+import "std/i32";
+import "std/i64";
+import "std/kv";
+import "std/option";
+import "std/string";
+import "./csv_file";
+import "./hub";
+import "./link";
+import "./queue";
+import "./session";
+
+// What the app does through Android. `now` is a clock in milliseconds that
+// does not go back, and `wall` is the time in milliseconds from
+// 1970-01-01T00:00:00Z. `allowed` is true when the app has the Bluetooth
+// permissions, and `ask` shows the dialog of Android for them. `scan`
+// starts or stops the scan, and `gatt` does a command for the device with
+// an address. Each of the two is false when Android refuses.
+pub struct Device {
+  now: () => i64,
+  wall: () => i64,
+  allowed: () => boolean,
+  ask: () => void,
+  scan: (boolean) => boolean,
+  gatt: (string, queue.Command) => boolean,
+}
+
+pub enum Page { Home, Scan }
+
+// `todo` has the effects of the hub that the phone did not do yet. `ask`
+// is true when the person wants the permission dialog. `now` is the time
+// of the last message.
+pub struct Model {
+  hub: hub.Hub,
+  page: Page,
+  allowed: boolean,
+  ask: boolean,
+  todo: hub.Effect[],
+  note: string,
+  now: i64,
+}
+
+pub enum Msg {
+  // An event of the radio.
+  Radio(hub.Input),
+  Tick,
+  // The person wants the permission dialog.
+  Allow,
+  Open(Page),
+  // The person adds the device of the scan with this address.
+  Add(string),
+  Remove(string),
+  Record,
+  Finish,
+  Dismiss,
+}
+
+// The code of a scan that Android did not start and gave no code for:
+// Bluetooth is off, or the app does not have the permission.
+pub const SCAN_REFUSED: i32 = 0;
+
+// `allowed` is true when the app has the Bluetooth permissions.
+pub function start(now: i64, allowed: boolean): Model {
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, todo: [], note: "", now: now };
+}
+
+function noted(note: string, notices: hub.Notice[]): string {
+  for n in notices {
+    if let hub.NoScan(_) = n {
+      return "Android did not start the scan. Turn Bluetooth on, and try again.";
+    }
+  }
+  return note;
+}
+
+// The model after the hub takes `input`.
+function fed(own m: Model, now: i64, input: hub.Input): Model {
+  let note = m.note;
+  let todo = m.todo;
+  let (h, effects, notices) = hub.step(m.hub, now, input);
+  return Model { ...m, hub: h, todo: todo.concat(effects), note: noted(note, notices), now: now };
+}
+
+function opened(own m: Model, now: i64, page: Page): Model {
+  let scan = if let Scan = page { true } else { false };
+  return fed(Model { ...m, page: page, note: "" }, now, hub.Scan(scan));
+}
+
+// The name that the scan saw for the device, or "".
+function seen_name(h: hub.Hub, address: string): string {
+  for s in h.seen {
+    if (s.advert.address == address) {
+      return s.advert.name;
+    }
+  }
+  return "";
+}
+
+function added(own m: Model, now: i64, address: string): Model {
+  let name = seen_name(m.hub, address);
+  return opened(fed(m, now, hub.Add { address: address, name: name }), now, Home);
+}
+
+// `wall` is the time in milliseconds from 1970-01-01T00:00:00Z.
+// fern-lint: allow cyclomatic-complexity
+pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
+  match (msg) {
+    Radio(input) => {
+      return fed(m, now, input);
+    },
+    Msg.Tick => {
+      return fed(m, now, hub.Tick);
+    },
+    Allow => {
+      return Model { ...m, ask: true };
+    },
+    Open(page) => {
+      return opened(m, now, page);
+    },
+    Msg.Add(address) => {
+      return added(m, now, address);
+    },
+    Msg.Remove(address) => {
+      return fed(m, now, hub.Remove(address));
+    },
+    Record => {
+      return fed(m, now, hub.Record { start: wall });
+    },
+    Msg.Finish => {
+      return fed(m, now, hub.Finish);
+    },
+    Dismiss => {
+      return Model { ...m, note: "" };
+    }
+  }
+}
+
+// The input that tells the hub that Android refused the effect, or None
+// when Android took it.
+function refusal(e: hub.Effect, d: Device): Option[hub.Input] {
+  match (e) {
+    hub.StartScan => {
+      return if (d.scan(true)) { None } else { Some(hub.ScanFailed(SCAN_REFUSED)) };
+    },
+    hub.StopScan => {
+      let stopped = d.scan(false);
+      return None;
+    },
+    hub.Effect.Gatt { address, command } => {
+      if (d.gatt(address, command)) {
+        return None;
+      }
+      return command.refused().map((event: queue.Event) => hub.Input.Gatt { address: address, event: event });
+    }
+  }
+}
+
+// The most rounds of effects that follow a refusal in one call.
+const ROUNDS: i32 = 8;
+
+// Does what the model asks of the phone, and gives the model after it. An
+// effect that Android refuses goes back to the hub as an event, so that
+// the hub does not wait for an answer that does not come.
+pub function effects(own m: Model, d: Device): Model {
+  let was = m.ask;
+  if (was) {
+    d.ask();
+  }
+  let allowed = m.allowed || d.allowed();
+  let m1 = Model { ...m, ask: false, allowed: allowed };
+  for _ in 0..ROUNDS {
+    if (m1.todo.len() == 0) {
+      break;
+    }
+    let todo = m1.todo;
+    m1 = Model { ...m1, todo: [] };
+    for e in todo {
+      if let Some(input) = refusal(e, d) {
+        m1 = fed(m1, d.now(), input);
+      }
+    }
+  }
+  return m1;
+}
+
+// The milliseconds to the next Tick message. While the screen shows a
+// value that changes with time, a Tick comes each second.
+pub function wait(m: Model): i32 {
+  let busy = !m.allowed || m.hub.scanning || m.hub.sensors.len() > 0;
+  let most = if (busy) { 1000i64 } else { -1i64 };
+  let Some(at) = m.hub.deadline() else {
+    return most as i32;
+  };
+  return (at - m.now).clamp(0, 1000) as i32;
+}
+
+pub function back(m: Model): Option[Msg] {
+  if let Scan = m.page {
+    return Some(Open(Home));
+  }
+  return None;
+}
+
+// The text of the value of the channel in the sample: the heart rate in
+// beats for each minute, the cadence in revolutions for each minute, the
+// speed in km/h, the distance in km, and the temperature in degrees
+// Celsius. A sample with no value there gives a dash.
+pub function reading(c: session.Channel, s: session.Sample): string {
+  let text = match (c) {
+    session.HeartRate => s.heart_rate.map((v: u8) => v.to_string()),
+    session.Cadence => s.cadence.map((v: u8) => v.to_string()),
+    session.Speed => s.speed.map((v: u16) => csv_file.decimal((v as i64 * 36 + 500) / 1000, 1)),
+    session.Distance => s.distance.map((v: u32) => csv_file.decimal((v as i64 + 500) / 1000, 2)),
+    session.Temperature => s.temperature.map((v: i16) => csv_file.decimal((v as i64 + 5).div_floor(10), 1)),
+  };
+  return text.unwrap_or("–");
+}
+
+// A duration in milliseconds as hours, minutes and seconds.
+pub function clock_text(ms: i64): string {
+  let s = ms / 1000;
+  return (s / 3600).to_string() + ":" + (s / 60 % 60).to_string().pad_start(2, '0') + ":" + (s % 60).to_string().pad_start(2, '0');
+}
+
+pub function state_text(s: link.State): string {
+  return match (s) {
+    link.Stopped => "Off",
+    link.Connecting => "Connecting",
+    link.Discovering | link.Restoring => "Starting",
+    link.Ready => "Connected",
+    link.Waiting { .. } => "Not in range",
+    link.Stopping => "Disconnecting",
+  };
+}
+
+function tile(name: string, value: string, unit: string): ui.El[Msg] {
+  let figure: ui.El[Msg] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.MUTED)]).spaced(4.0).aligned(ui.END);
+  return ui.column([ui.text(name).sized(13.0).colored(ui.MUTED), figure]).spaced(2.0).wide().described(name + " " + value + " " + unit);
+}
+
+// The values that the sensors sent last.
+function live(m: Model): ui.El[Msg] {
+  let s = m.hub.recorder.latest(m.now);
+  let first: ui.El[Msg] = ui.row([tile("Heart rate", reading(session.HeartRate, s), "bpm"), tile("Cadence", reading(session.Cadence, s), "rpm")]).spaced(12.0).wide();
+  let second: ui.El[Msg] = ui.row([tile("Speed", reading(session.Speed, s), "km/h"), tile("Temperature", reading(session.Temperature, s), "°C")]).spaced(12.0).wide();
+  return ui.card([first, second]).spaced(12.0).wide();
+}
+
+function range_line(name: string, r: Option[session.Range], unit: string): ui.El[Msg][] {
+  let Some(v) = r else {
+    return [];
+  };
+  return [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.MUTED)];
+}
+
+// The session: its time and its distance, and the button that starts or
+// ends it. A session that ended shows its summary.
+function session_card(m: Model): ui.El[Msg] {
+  let log = m.hub.recorder.log;
+  let sum = log.summary();
+  let distance = reading(session.Distance, session.Sample { ...session.sample(0), distance: sum.distance });
+  let head: ui.El[Msg] = ui.row([tile("Time", clock_text(sum.duration), ""), tile("Distance", distance, "km")]).spaced(12.0).wide();
+  if (m.hub.recording) {
+    return ui.card([ui.text("Session").weighted(500), head, ui.button("End the session", Msg.Finish)]).spaced(12.0).wide();
+  }
+  if (log.len() == 0) {
+    return ui.card([ui.text("Session").weighted(500), ui.text("A session keeps one row of values for each second.").colored(ui.MUTED).wrapped(), ui.button("Start a session", Record)]).spaced(12.0).wide();
+  }
+  let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
+  rows = rows.concat(range_line("Heart rate", sum.heart_rate, "bpm")).concat(range_line("Cadence", sum.cadence, "rpm"));
+  return ui.card(rows.append(ui.button("Start a new session", Record))).spaced(12.0).wide();
+}
+
+function sensor_name(s: hub.Sensor): string {
+  return if (s.name.len() > 0) { s.name } else { s.address };
+}
+
+function sensor_row(s: hub.Sensor): ui.El[Msg] {
+  let state = state_text(s.link.state);
+  let detail = s.battery.map((level: u8) => state + " · battery " + level.to_string() + "%").unwrap_or(state);
+  let name = sensor_name(s);
+  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
+  return ui.row([texts, ui.text_button("Remove", Msg.Remove(s.address)).described("Remove " + name)]).spaced(12.0).aligned(ui.CENTER).wide();
+}
+
+function sensors_card(m: Model): ui.El[Msg] {
+  let rows: ui.El[Msg][] = [ui.text("Sensors").weighted(500)];
+  if (m.hub.sensors.len() == 0) {
+    rows = rows.append(ui.text("The app has no sensor yet.").colored(ui.MUTED));
+  }
+  for s in m.hub.sensors {
+    if (!s.leaving) {
+      rows = rows.append(sensor_row(s));
+    }
+  }
+  return ui.card(rows.append(ui.outlined_button("Add a sensor", Open(Scan)))).spaced(12.0).wide();
+}
+
+function permission_card(): ui.El[Msg] {
+  return ui.card([
+    ui.text("Bluetooth permission").weighted(500),
+    ui.text("The app needs the permission to find the Bluetooth devices near you and to connect to them.").colored(ui.MUTED).wrapped(),
+    ui.button("Allow", Allow),
+  ]).spaced(12.0).wide();
+}
+
+function note_card(m: Model): ui.El[Msg][] {
+  if (m.note.len() == 0) {
+    return [];
+  }
+  return [ui.card([ui.text(m.note).wrapped(), ui.text_button("OK", Dismiss)]).spaced(4.0).wide()];
+}
+
+function home(m: Model): ui.El[Msg] {
+  let cards: ui.El[Msg][] = note_card(m);
+  if (!m.allowed) {
+    cards = cards.append(permission_card());
+  }
+  cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m));
+  let body: ui.El[Msg] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("home");
+  return ui.column([ui.app_bar("Sensor logger", None, []), body]).wide().tall();
+}
+
+// The devices of the scan that are not sensors of the app.
+pub function choices(h: hub.Hub): hub.Advert[] {
+  let out: hub.Advert[] = [];
+  for s in h.seen {
+    if (h.find(s.advert.address).is_none()) {
+      out = out.append(s.advert);
+    }
+  }
+  return out;
+}
+
+function choice_row(a: hub.Advert): ui.El[Msg] {
+  let name = if (a.name.len() > 0) { a.name } else { "No name" };
+  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(a.address + " · " + a.rssi.to_string() + " dBm").sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
+  return ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.CENTER).wide();
+}
+
+function scan_page(m: Model): ui.El[Msg] {
+  let found = choices(m.hub);
+  let rows: ui.El[Msg][] = note_card(m);
+  if (found.len() == 0) {
+    rows = rows.append(ui.text("The app looks for heart rate, cycling, running and temperature sensors. Wake the sensor up, and keep it near the phone.").colored(ui.MUTED).wrapped());
+  }
+  for a in found {
+    rows = rows.append(choice_row(a));
+  }
+  let body: ui.El[Msg] = ui.column(rows).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("scan");
+  return ui.column([ui.app_bar("Add a sensor", Some(Open(Home)), []), body]).wide().tall();
+}
+
+pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
+  return match (m.page) {
+    Home => home(m),
+    Scan => scan_page(m),
+  };
+}
+
+// The store with the address and the name of each sensor.
+pub function saved(m: Model, k: kv.Store): kv.Store {
+  let n = 0;
+  let out = k;
+  for s in m.hub.sensors {
+    if (!s.leaving) {
+      out = out.set(f"sensor.{n}.address", s.address).set(f"sensor.{n}.name", s.name);
+      n += 1;
+    }
+  }
+  return out.set("sensors", n.to_string());
+}
+
+// The model with the sensors of the store.
+pub function restored(own m: Model, now: i64, k: kv.Store): Model {
+  let n = k.int("sensors", 0);
+  let out = m;
+  for i in 0..n {
+    if let Some(address) = k.get(f"sensor.{i}.address") {
+      out = fed(out, now, hub.Add { address: address, name: k.text(f"sensor.{i}.name", "") });
+    }
+  }
+  return out;
+}
+
+pub function program(d: Device): ui.Program[Model, Msg] {
+  return ui.program(view, (own m: Model, msg: Msg): own Model => update(m, d.now(), d.wall(), msg)).with_tick(wait, Msg.Tick).with_effects((own m: Model): own Model => effects(m, d)).with_back(back).with_state(saved, (own m: Model, k: kv.Store): own Model => restored(m, d.now(), k));
+}
