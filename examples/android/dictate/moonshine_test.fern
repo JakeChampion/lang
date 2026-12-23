@@ -10,6 +10,7 @@ import "std/ai/tensor";
 import "std/option";
 import "std/test";
 import "./moonshine/engine";
+import "./moonshine/listener";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
 
@@ -300,7 +301,7 @@ function test_take_file(): test.TestOutcome {
 
 // The text of a recording, from the files of a directory. The small
 // model has no words, so its vocabulary gives each token a letter.
-function heard_text(): Result[string, string] {
+function model_dir(): Result[string, string] {
   let dir = temp("model");
   let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
     return Err("no file of weights");
@@ -312,6 +313,11 @@ function heard_text(): Result[string, string] {
   if (write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err()) {
     return Err("cannot write the model");
   }
+  return Ok(dir);
+}
+
+function heard_text(): Result[string, string] {
+  let dir = model_dir()?;
   let empty: f32[] = [];
   let missing = match (engine.transcribe(dir + "/none", small(), audio())) {
     Ok(text) => text,
@@ -322,6 +328,56 @@ function heard_text(): Result[string, string] {
 
 function test_transcribe(): test.TestOutcome {
   return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
+}
+
+// The 16-bit samples of the sound of `audio`.
+function recording(): i32[] {
+  let out: i32[] = [];
+  for v in audio() {
+    out = out.append((v * 32767.0f32) as i32);
+  }
+  return out;
+}
+
+function shown(d: listener.Done): string {
+  return d.ok.to_string() + " " + d.text;
+}
+
+// A listener loads the model one time. Each recording gets the text that
+// a new load gives, also a second one, a short one and an empty one.
+function test_listener(): test.TestOutcome {
+  let dir = match (model_dir()) {
+    Ok(dir) => dir,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let samples = recording();
+  let want = told(engine.transcribe(dir, small(), engine.sound(samples, engine.RATE)));
+  let half = samples.slice(0, samples.len() / 2);
+  let want_half = told(engine.transcribe(dir, small(), engine.sound(half, engine.RATE)));
+  let l = listener.start(dir, small());
+  let got: string[] = [];
+  let none: i32[] = [];
+  for piece in [samples, half, none, samples] {
+    let busy = l.busy();
+    let (after, d) = l.ask(piece, engine.RATE).wait();
+    l = after;
+    got = got.append(busy.to_string() + " " + shown(d));
+  }
+  l.stop();
+  return test.assert_eq(got.join("|"), ["false true " + want, "false true " + want_half, "false true ", "false true " + want].join("|"));
+}
+
+// A listener with no model gives the cause for each recording, and a
+// poll gives nothing when no recording waits.
+function test_listener_with_no_model(): test.TestOutcome {
+  let l = listener.start(temp("empty"), small());
+  let (idle, nothing) = l.poll();
+  let (first, a) = idle.ask(recording(), engine.RATE).wait();
+  let (second, b) = first.ask(recording(), engine.RATE).wait();
+  second.stop();
+  return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
 }
 
 function main(): i32 {
@@ -336,5 +392,7 @@ function main(): i32 {
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
   r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
+  r = r.it("a listener loads the model one time for many recordings", test_listener);
+  r = r.it("a listener with no model", test_listener_with_no_model);
   return r.finish();
 }
