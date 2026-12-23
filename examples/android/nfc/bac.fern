@@ -250,8 +250,7 @@ pub function authenticate(keys: Keys, chip_number: [u8], reader_number: [u8], re
     return Err(Size);
   }
   let attempt = Attempt { keys: keys, chip_number: part(chip_number, 0, 8), reader_number: part(reader_number, 0, 8), reader_key: part(reader_key, 0, 16) };
-  let secret = encrypted(keys.enc, attempt.reader_number.concat(attempt.chip_number).concat(attempt.reader_key))?;
-  let data = secret.concat(checksum(keys.mac, secret)?);
+  let data = proof_of(keys, attempt.reader_number.concat(attempt.chip_number).concat(attempt.reader_key))?;
   return Ok((attempt, apdu.Command { cla: 0x00, ins: 0x82, p1: 0x00, p2: 0x00, data: data, expects: Some(40) }));
 }
 
@@ -260,33 +259,63 @@ pub function authenticate(keys: Keys, chip_number: [u8], reader_number: [u8], re
 @derive(cmp.Eq)
 pub struct Session { keys: Keys, counter: u64 }
 
-// The session that the proof of the chip gives. `data` is the data of the
-// answer to the command of `authenticate`.
-pub function (a: Attempt) session(data: [u8]): Result[Session, Error] {
+// The plain text of the proof `data`, after its checksum is correct.
+function opened_proof(keys: Keys, data: [u8]): Result[u8[], Error] {
   if (data.len() != 40) {
     return Err(Size);
   }
   let secret = part(data, 0, 32);
-  if (!same(checksum(a.keys.mac, secret)?, part(data, 32, 40))) {
+  if (!same(checksum(keys.mac, secret)?, part(data, 32, 40))) {
     return Err(Checksum);
   }
-  let plain = decrypted(a.keys.enc, secret)?;
+  return decrypted(keys.enc, secret);
+}
+
+// The proof with the plain text `plain`.
+function proof_of(keys: Keys, plain: [u8]): Result[u8[], Error] {
+  let secret = encrypted(keys.enc, plain)?;
+  return Ok(secret.concat(checksum(keys.mac, secret)?));
+}
+
+// The session of the two keys and the two random numbers. The seed of the
+// session keys has the key of the reader and the key of the chip.
+function session_of(reader_key: [u8], chip_key: [u8], chip_number: [u8], reader_number: [u8]): Result[Session, Error] {
+  let seed: u8[] = [];
+  for k in 0..16 {
+    seed = seed.append(reader_key[k] ^ chip_key[k]);
+  }
+  return match (binary.read_u64_be(part(chip_number, 4, 8).concat(part(reader_number, 4, 8)), 0)) {
+    Ok(counter) => Ok(Session { keys: keys_of(seed), counter: counter }),
+    Err(_) => Err(Size),
+  };
+}
+
+// The session that the proof of the chip gives. `data` is the data of the
+// answer to the command of `authenticate`.
+pub function (a: Attempt) session(data: [u8]): Result[Session, Error] {
+  let plain = opened_proof(a.keys, data)?;
   if (!same(part(plain, 0, 8), a.chip_number) || !same(part(plain, 8, 16), a.reader_number)) {
     return Err(Challenge);
   }
-  // The seed of the session keys has the key of the reader and the key of
-  // the chip.
-  let seed: u8[] = [];
-  for k in 0..16 {
-    seed = seed.append(a.reader_key[k] ^ plain[16 + k]);
+  return session_of(a.reader_key, part(plain, 16, 32), a.chip_number, a.reader_number);
+}
+
+// The chip side of the two proofs, for a test and for a chip that a
+// program simulates. `data` is the data of the command of `authenticate`.
+// `chip_number` is the random number that the chip gave, and `chip_key` is
+// 16 random bytes. It gives the session of the chip and the data of its
+// answer.
+pub function chip_proof(keys: Keys, data: [u8], chip_number: [u8], chip_key: [u8]): Result[(Session, u8[]), Error] {
+  if (chip_number.len() != 8 || chip_key.len() != 16) {
+    return Err(Size);
   }
-  let counter = match (binary.read_u64_be(part(a.chip_number, 4, 8).concat(part(a.reader_number, 4, 8)), 0)) {
-    Ok(n) => n,
-    Err(_) => {
-      return Err(Size);
-    },
-  };
-  return Ok(Session { keys: keys_of(seed), counter: counter });
+  let plain = opened_proof(keys, data)?;
+  if (!same(part(plain, 8, 16), chip_number)) {
+    return Err(Challenge);
+  }
+  let reader_number = part(plain, 0, 8);
+  let answer = proof_of(keys, part(chip_number, 0, 8).concat(reader_number).concat(part(chip_key, 0, 16)))?;
+  return Ok((session_of(part(plain, 16, 32), chip_key, chip_number, reader_number)?, answer));
 }
 
 // The class bits of a protected command.
@@ -313,12 +342,7 @@ pub function (s: Session) protect(command: apdu.Command): Result[(Session, u8[])
     return Err(Long);
   }
   let header: u8[] = [command.cla | PROTECTED, command.ins, command.p1, command.p2];
-  let objects: tlv.Node[] = [];
-  if (command.data.len() > 0) {
-    // The byte 01 tells that the data has padding.
-    let secret: u8[] = [0x01];
-    objects = objects.append(tlv.primitive(TAG_SECRET, secret.concat(encrypted(s.keys.enc, padded(command.data))?)));
-  }
+  let objects = s.secret_object(command.data)?;
   if (command.expects.is_some()) {
     objects = objects.append(tlv.primitive(TAG_EXPECTS, [expects as u8]));
   }
@@ -334,43 +358,50 @@ pub function (s: Session) protect(command: apdu.Command): Result[(Session, u8[])
   return Ok((Session { ...s, counter: counter }, bytes));
 }
 
-// The parts of a protected answer: the bytes that the checksum covers, the
-// checksum, the status, and the encrypted data if the answer has data.
-struct Parts { covered: u8[], seal: u8[], status: i32, secret: Option[u8[]] }
+// The parts of the data objects of a protected message: the bytes that
+// the checksum covers, the checksum, and each object that the message has.
+struct Parts { covered: u8[], seal: u8[], status: Option[i32], secret: Option[u8[]], expects: Option[i32] }
 
-function parts_of(bytes: [u8]): Result[Parts, Error] {
-  let outer = match (apdu.parse_response(bytes)) {
-    Ok(outer) => outer,
-    Err(_) => {
-      return Err(Objects);
-    },
+// The value of the object with the tag `tag`, which must have `size`
+// bytes, or None when `objects` has no such object.
+function sized(objects: tlv.Node[], tag: u32, size: i32): Result[Option[u8[]], Error] {
+  let Some(node) = tlv.find(objects, tag) else {
+    return Ok(None);
   };
-  let objects = match (tlv.parse(outer.data)) {
+  if (node.value.len() != size) {
+    return Err(Objects);
+  }
+  return Ok(Some(node.value));
+}
+
+function parts_of(objects_bytes: [u8]): Result[Parts, Error] {
+  let objects = match (tlv.parse(objects_bytes)) {
     Ok(objects) => objects,
     Err(_) => {
       return Err(Objects);
     },
   };
-  let Some(seal) = tlv.find(objects, TAG_CHECKSUM) else {
-    return Err(Objects);
-  };
-  let Some(status) = tlv.find(objects, TAG_STATUS) else {
-    return Err(Objects);
-  };
   // The checksum is the last object, and it covers the objects before it.
-  if (seal.value.len() != 8 || status.value.len() != 2 || objects[objects.len() - 1].tag != TAG_CHECKSUM) {
+  let Some(seal) = sized(objects, TAG_CHECKSUM, 8)? else {
+    return Err(Objects);
+  };
+  if (objects[objects.len() - 1].tag != TAG_CHECKSUM) {
     return Err(Objects);
   }
   return Ok(Parts {
-    covered: part(outer.data, 0, outer.data.len() - 10),
-    seal: seal.value,
-    status: status.value[0] as i32 << 8 | status.value[1] as i32,
+    covered: part(objects_bytes, 0, objects_bytes.len() - 10),
+    seal: seal,
+    status: sized(objects, TAG_STATUS, 2)?.map((v: u8[]) => v[0] as i32 << 8 | v[1] as i32),
     secret: tlv.find(objects, TAG_SECRET).map((node: tlv.Node) => node.value),
+    expects: sized(objects, TAG_EXPECTS, 1)?.map((v: u8[]) => if (v[0] == 0) { 256 } else { v[0] as i32 }),
   });
 }
 
-// The data of an encrypted data object.
-function (s: Session) opened(secret: [u8]): Result[u8[], Error] {
+// The data of the encrypted data object of `parts`, or no data.
+function (s: Session) opened(parts: Parts): Result[u8[], Error] {
+  let Some(secret) = parts.secret else {
+    return Ok([]);
+  };
   if (secret.len() < 9 || secret[0] != 0x01) {
     return Err(Objects);
   }
@@ -380,17 +411,68 @@ function (s: Session) opened(secret: [u8]): Result[u8[], Error] {
   return Ok(plain);
 }
 
+// The encrypted data object of `data`, or no object for no data. The byte
+// 01 tells that the data has padding.
+function (s: Session) secret_object(data: [u8]): Result[tlv.Node[], Error] {
+  if (data.len() == 0) {
+    return Ok([]);
+  }
+  let secret: u8[] = [0x01];
+  return Ok([tlv.primitive(TAG_SECRET, secret.concat(encrypted(s.keys.enc, padded(data))?))]);
+}
+
 // The session after one answer, and the answer with no protection. An
 // answer with no data objects is an error: the chip ended the session.
 pub function (s: Session) unprotect(bytes: [u8]): Result[(Session, apdu.Response), Error] {
-  let parts = parts_of(bytes)?;
+  let outer = match (apdu.parse_response(bytes)) {
+    Ok(outer) => outer,
+    Err(_) => {
+      return Err(Objects);
+    },
+  };
+  let parts = parts_of(outer.data)?;
+  let Some(status) = parts.status else {
+    return Err(Objects);
+  };
   let counter = s.counter + 1;
   if (!same(s.sealed(counter, parts.covered)?, parts.seal)) {
     return Err(Checksum);
   }
-  let data: u8[] = [];
-  if let Some(secret) = parts.secret {
-    data = s.opened(secret)?;
+  return Ok((Session { ...s, counter: counter }, apdu.Response { data: s.opened(parts)?, status: status }));
+}
+
+// The chip side of `protect`: the session after one command, and the
+// command with no protection.
+pub function (s: Session) command(bytes: [u8]): Result[(Session, apdu.Command), Error] {
+  let outer = match (apdu.parse(bytes)) {
+    Ok(outer) => outer,
+    Err(_) => {
+      return Err(Objects);
+    },
+  };
+  if ((outer.cla & PROTECTED) != PROTECTED) {
+    return Err(Objects);
   }
-  return Ok((Session { ...s, counter: counter }, apdu.Response { data: data, status: parts.status }));
+  let parts = parts_of(outer.data)?;
+  let counter = s.counter + 1;
+  let header: u8[] = [outer.cla, outer.ins, outer.p1, outer.p2];
+  if (!same(s.sealed(counter, padded(header).concat(parts.covered))?, parts.seal)) {
+    return Err(Checksum);
+  }
+  let plain = apdu.Command { cla: outer.cla & ~PROTECTED, ins: outer.ins, p1: outer.p1, p2: outer.p2, data: s.opened(parts)?, expects: parts.expects };
+  return Ok((Session { ...s, counter: counter }, plain));
+}
+
+// The chip side of `unprotect`: the session after one answer, and the
+// bytes of the protected answer.
+pub function (s: Session) answer(response: apdu.Response): Result[(Session, u8[]), Error] {
+  if (response.data.len() > 231) {
+    return Err(Long);
+  }
+  let objects = s.secret_object(response.data)?.append(tlv.primitive(TAG_STATUS, [(response.status >> 8) as u8, response.status as u8]));
+  let body = tlv.encode(objects);
+  let counter = s.counter + 1;
+  let seal = s.sealed(counter, body)?;
+  let bytes = body.concat(tlv.encode([tlv.primitive(TAG_CHECKSUM, seal)])).concat(apdu.status(response.status));
+  return Ok((Session { ...s, counter: counter }, bytes));
 }

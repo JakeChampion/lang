@@ -16,6 +16,7 @@ the parts that come later.
 | `apdu.fern` | The commands and the answers that a reader and a card exchange. |
 | `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
 | `bac.fern` | Basic Access Control of an e-passport chip: the keys, the two proofs, and the protected messages. |
+| `passport.fern` | The reader of an e-passport chip: the machine readable zone, the list of the data groups, and the sequence of the commands. |
 
 ## NDEF messages
 
@@ -130,6 +131,32 @@ not correct is an error, and the session keeps its counter.
 The module uses `std/crypto` for SHA-1 and `std/crypto/legacy/des` for
 triple DES and for the checksum.
 
+The module also has the chip side: `bac.chip_proof`, `session.command` and
+`session.answer`. A test uses it to simulate a chip.
+
+## The reader of an e-passport chip
+
+`passport.reader` takes the keys of a document and gives a
+`PassportReader` with its first command. `step` takes each answer of the
+chip and gives the next command. The reader does these steps:
+
+1. It selects the e-passport application.
+2. It does Basic Access Control.
+3. It gets the file EF.COM, which lists the data groups of the chip.
+4. It gets data group 1, which has the machine readable zone.
+
+The reader gets the first four bytes of a file to learn its size. Then it
+gets the other bytes, 224 bytes at most in one read. When the reader is
+done, `found` has a `Passport`: the `Com` of EF.COM and the `Mrz` of data
+group 1. `Mrz.checked` tells whether each check digit of the zone is
+correct.
+
+`passport.parse_mrz` reads a zone of each of the three sizes: three lines
+of 30 characters, two lines of 36, and two lines of 44.
+
+The reader stops at the first failure, and `stage` has the cause. It keeps
+no data of a document. At its end it has no session and no bytes of a file.
+
 ## What it does not have
 
 - `std/android/nfc`: the reader mode of `NfcAdapter`, the technologies of a tag, and `HostApduService`.
@@ -138,7 +165,9 @@ triple DES and for the checksum.
 - The app: the screens, and the write of a tag. There is no `app.fern` and no `fern.toml` yet.
 - The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
 - The public data of an EMV card.
-- The sequence of commands that reads the data groups of an e-passport chip, and the reader of the data groups.
+- The data groups of an e-passport chip other than data group 1, such as the picture of the face.
+- The check of the signature of an e-passport chip, which proves that its data is not changed.
+- A document number of more than nine characters in a machine readable zone of three lines.
 - PACE, which newer passports use in place of Basic Access Control.
 - A key on the card, so that only a known reader can add points.
 - The checklist for real phones and real tags.
@@ -162,5 +191,14 @@ Each suite has a test with random input and a fixed seed:
 
 `bac_test.fern` uses the worked example of ICAO Doc 9303 Part 11,
 Appendix D. It compares the keys, the two proofs, and three protected
-commands and answers with the bytes of the example. It also changes each bit
-of a protected answer, and no changed answer gives data.
+commands and answers with the bytes of the example. It does this for the
+reader side and for the chip side. It also changes each bit of a protected
+answer, and no changed answer gives data.
+
+`passport_test.fern` reads the specimen zones of ICAO Doc 9303 in each of
+the three sizes. It simulates a chip with the chip side of `bac.fern`. With
+the numbers of the worked example, the commands of the reader are the bytes
+of that example. The test also gives the reader each failure: a different
+document, a chip with no application or no file, and a file that is not
+correct. A chip that changes one bit of one protected answer gets no data
+from the reader.

@@ -34,3 +34,10 @@ func TestAndroidNfcCard(t *testing.T) {
 func TestAndroidNfcBac(t *testing.T) {
 	runAppSuite(t, nfcApp, "bac_test.fern")
 }
+
+// passport_test.fern checks the reader of an e-passport chip against a
+// chip that the test simulates: the machine readable zone, EF.COM, the
+// sequence of the commands, and each failure.
+func TestAndroidNfcPassport(t *testing.T) {
+	runAppSuite(t, nfcApp, "passport_test.fern")
+}

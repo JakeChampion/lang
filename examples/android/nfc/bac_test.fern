@@ -4,6 +4,7 @@
 import "std/array";
 import "std/hex";
 import "std/option";
+import "std/rand";
 import "std/test";
 import "./apdu";
 import "./bac";
@@ -218,6 +219,131 @@ function test_changed_answers(): test.TestOutcome {
   ]);
 }
 
+// The session of the chip and the data of its proof, as text.
+function chip_text(data: string, chip_number: string): string {
+  return match (bac.chip_proof(example_keys(), bytes(data), bytes(chip_number), bytes(CHIP_KEY))) {
+    Ok(pair) => f"{hex.encode(pair.0.keys.enc)} {hex.encode(pair.0.keys.mac)} {pair.0.counter == example_session().counter} {hex.encode(pair.1)}",
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+const CHIP_KEY: string = "0b4f80323eb3191cb04970cb4052790b";
+
+const READER_PROOF: string = "72c29c2371cc9bdb65b779b8e8d37b29" + "ecc154aa56a8799fae2f498f76ed92f2" + "5f1448eea8ad90a7";
+
+// The command with no protection that the chip reads, as text.
+function received(s: bac.Session, command: string): (bac.Session, string) {
+  return match (s.command(bytes(command))) {
+    Ok(pair) => {
+      let c = pair.1;
+      let expects = match (c.expects) {
+        Some(n) => f"{n}",
+        None => "none",
+      };
+      (pair.0, f"{hex.encode([c.cla, c.ins, c.p1, c.p2])} {hex.encode(c.data)} {expects}")
+    },
+    Err(e) => (s, "error: " + e.to_string()),
+  };
+}
+
+// The protected answer of the chip, as hexadecimal digits.
+function answered(s: bac.Session, data: string, status: i32): (bac.Session, string) {
+  return match (s.answer(apdu.Response { data: bytes(data), status: status })) {
+    Ok(pair) => (pair.0, hex.encode(pair.1)),
+    Err(e) => (s, "error: " + e.to_string()),
+  };
+}
+
+// The chip side gives the bytes of the example too.
+function test_chip_side(): test.TestOutcome {
+  let (s1, select) = received(example_session(), "0ca4020c15" + "8709016375432908c044f6" + "8e08bf8b92d635ff24f8" + "00");
+  let (s2, selected) = answered(s1, "", apdu.OK);
+  let (s3, first) = received(s2, "0cb000000d" + "970104" + "8e08ed6705417e96ba55" + "00");
+  let (s4, head) = answered(s3, "60145f01", apdu.OK);
+  let (s5, second) = received(s4, "0cb000040d" + "970112" + "8e082ea28a70f3c7b535" + "00");
+  let (s6, rest) = answered(s5, "04303130365f36063034303030305c026175", apdu.OK);
+  let large = "";
+  for _ in 0..232 {
+    large += "aa";
+  }
+  return all_of([
+    test.assert_eq(chip_text(READER_PROOF, CHIP_NUMBER), "979ec13b1cbfe9dcd01ab0fed307eae5 f1cb1f1fb5adf208806b89dc579dc1f8 true " + CHIP_PROOF),
+    // The reader did not have the number of this chip.
+    test.assert_eq(chip_text(READER_PROOF, "4608f91988702213"), "error: the chip did not give back the random numbers"),
+    test.assert_eq(chip_text("73" + slice_unchecked(READER_PROOF, 2, READER_PROOF.len()).to_owned(), CHIP_NUMBER), "error: the checksum of the chip is not correct"),
+    test.assert_eq(chip_text(READER_PROOF + "00", CHIP_NUMBER), "error: a value has the wrong number of bytes"),
+    test.assert_eq(chip_text(READER_PROOF, CHIP_NUMBER + "00"), "error: a value has the wrong number of bytes"),
+    test.assert_eq(select, "00a4020c 011e none"),
+    test.assert_eq(selected, SELECT_ANSWER),
+    test.assert_eq(first, "00b00000  4"),
+    test.assert_eq(head, FIRST_READ_ANSWER),
+    test.assert_eq(second, "00b00004  18"),
+    test.assert_eq(rest, SECOND_READ_ANSWER),
+    test.assert_true(s6.counter == example_session().counter + 6),
+    // A command of a different place in the session, a command with no
+    // protection, and a command with a changed header.
+    test.assert_eq(received(s2, "0ca4020c15" + "8709016375432908c044f6" + "8e08bf8b92d635ff24f8" + "00").1, "error: the checksum of the chip is not correct"),
+    test.assert_eq(received(example_session(), "00a4020c02011e").1, "error: the answer is not a protected answer"),
+    test.assert_eq(received(example_session(), "0ca4040c15" + "8709016375432908c044f6" + "8e08bf8b92d635ff24f8" + "00").1, "error: the checksum of the chip is not correct"),
+    // An answer holds 231 bytes of data.
+    test.assert_eq(answered(example_session(), slice_unchecked(large, 0, 2 * 231).to_owned(), apdu.OK).1.len(), 2 * (3 + 1 + 232 + 4 + 10 + 2)),
+    test.assert_eq(answered(example_session(), large, apdu.OK).1, "error: the command is too large for a protected command"),
+    // An answer with a status only.
+    test.assert_eq(opened(answered(example_session(), "", apdu.NOT_FOUND).0, "").1, "error: the answer is not a protected answer"),
+  ]);
+}
+
+// The two sessions after the reader sends `sent` and the chip answers
+// `response`, or what went wrong.
+function round_trip(reader: bac.Session, chip: bac.Session, sent: apdu.Command, response: apdu.Response): Result[(bac.Session, bac.Session), string] {
+  let Ok((next_reader, bytes)) = reader.protect(sent) else {
+    return Err("the reader did not protect the command");
+  };
+  let Ok((next_chip, got)) = chip.command(bytes) else {
+    return Err("the chip did not read the command");
+  };
+  if (got != sent) {
+    return Err("the chip read a different command");
+  }
+  let Ok((last_chip, answer_bytes)) = next_chip.answer(response) else {
+    return Err("the chip did not protect the answer");
+  };
+  let Ok((last_reader, answer)) = next_reader.unprotect(answer_bytes) else {
+    return Err("the reader did not read the answer");
+  };
+  if (answer != response) {
+    return Err("the reader read a different answer");
+  }
+  return Ok((last_reader, last_chip));
+}
+
+// What one side protects, the other side reads.
+function test_both_sides(): test.TestOutcome {
+  let reader = example_session();
+  let chip = example_session();
+  let g = rand.rng_seed(9303);
+  for round in 0..300 {
+    let (g1, size) = rand.rng_below(g, 232);
+    let (g2, data) = rand.rng_bytes(g1, size);
+    let (g3, answer_size) = rand.rng_below(g2, 232);
+    let (g4, answer_data) = rand.rng_bytes(g3, answer_size);
+    g = g4;
+    let expects: Option[i32] = if (round % 3 == 0 || size > 231 - 3) { None } else { Some(round % 256 + 1) };
+    let sent = apdu.Command { cla: 0x00, ins: 0xd6, p1: (round >> 8) as u8, p2: round as u8, data: data, expects: expects };
+    let response = apdu.Response { data: answer_data, status: if (round % 5 == 0) { apdu.NOT_FOUND } else { apdu.OK } };
+    match (round_trip(reader, chip, sent, response)) {
+      Ok(pair) => {
+        reader = pair.0;
+        chip = pair.1;
+      },
+      Err(what) => {
+        return test.fail(f"round {round}, {size} and {answer_size} bytes: {what}");
+      }
+    }
+  }
+  return test.assert_true(reader == chip && reader.counter == example_session().counter + 600);
+}
+
 function test_command_limits(): test.TestOutcome {
   let large = "";
   for _ in 0..240 {
@@ -250,5 +376,7 @@ function main(): i32 {
   r = r.it("a session protects its commands and its answers", test_session);
   r = r.it("no changed answer gives an answer", test_changed_answers);
   r = r.it("a protected command has the short form", test_command_limits);
+  r = r.it("the chip side gives the bytes of the example", test_chip_side);
+  r = r.it("what one side protects, the other side reads", test_both_sides);
   return r.finish();
 }
