@@ -994,6 +994,7 @@ literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0
 literal_local_typed_by_its_uses                      0
 literal_match_alternatives_share_one_body            0
+literal_part_of_a_pattern_on_a_literal_local         0
 literal_parts_of_a_composite_settle_at_their_first_use 0
 literal_payload_pattern                              0
 literal_tree_takes_its_destination_width             0

@@ -12343,9 +12343,9 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -13409,9 +13409,9 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
