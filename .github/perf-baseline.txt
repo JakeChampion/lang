@@ -384,3 +384,5 @@ x86_64/max_f32.text	1406
 x86_64/max_f32.ir	211851509
 x86_64/max_f32.dr	29433948
 aarch64/max_f32.text	1618
+aarch64/max_f32.ir	211103868
+aarch64/max_f32.dr	19605239
