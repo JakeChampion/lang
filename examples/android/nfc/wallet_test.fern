@@ -1,0 +1,174 @@
+// Runs the loyalty card on the simulator of std/android/ui/sim, on the
+// host. The reader of card.fern is the reader of the tests: its commands
+// go to the app as messages, and the responses of the app go back to it.
+import "std/android/fonts";
+import "std/android/hce";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/test";
+import "./card";
+import "./wallet";
+
+// The directory of the Roboto files of the Paper tests: the tests run from
+// the root of the repository or from the directory of this file.
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+const NUMBER: u8[] = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
+
+// What the phone of a test did: the responses, each with the reference of
+// its command, and the counts of points that it kept.
+struct Phone { sent: Cell[wallet.Answer[]], kept: Cell[i32[]] }
+
+function phone(): Phone {
+  let none: wallet.Answer[] = [];
+  let no_points: i32[] = [];
+  return Phone { sent: cell_new(none), kept: cell_new(no_points) };
+}
+
+function device(p: Phone): wallet.Device {
+  return wallet.Device {
+    respond: (to: hce.Card, bytes: u8[]): boolean => {
+      p.sent.set(p.sent.get().append(wallet.Answer { to: to, bytes: bytes }));
+      return true;
+    },
+    keep: (n: i32): void => { p.kept.set(p.kept.get().append(n)); },
+  };
+}
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with a card of
+// `points` points.
+function started(p: Phone, points: i32): sim.Sim[wallet.Model, wallet.Msg] {
+  return sim.start(wallet.start(NUMBER, points), wallet.program(device(p)), test_fonts(), 1080, 2400, 2.75);
+}
+
+// The app and the reader after the reader read the card and added its
+// points. Command `k` of the reader has the reference `k`.
+function exchanged(own s: sim.Sim[wallet.Model, wallet.Msg], p: Phone, add: i32): (sim.Sim[wallet.Model, wallet.Msg], card.CardReader) {
+  let (r, first) = card.reader(add);
+  let command = Some(first);
+  for k in 1..20 {
+    let Some(bytes) = command else {
+      break;
+    };
+    s = sim.send(s, wallet.Asked(hce.Card { held: k as usize }, bytes));
+    let sent = p.sent.get();
+    let (next, more) = r.step(sent[sent.len() - 1].bytes);
+    r = next;
+    command = more;
+  }
+  return (s, r);
+}
+
+function test_the_first_screen(): test.TestOutcome {
+  let s = started(phone(), 0);
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+}
+
+function test_a_reader_reads_the_card(): test.TestOutcome {
+  let p = phone();
+  let (s, r) = exchanged(started(p, 120), p, 0);
+  if (r.stage != card.Done || r.found != card.Reading { label: card.LABEL, number: NUMBER, points: 120 }) {
+    return test.fail("the reader did not read the card");
+  }
+  // Each command has one response, to the reference of that command.
+  let refs: string[] = [];
+  for a in p.sent.get() {
+    refs = refs.append((a.to.held as u64).to_string());
+  }
+  if (refs.join(",") != "1,2,3" || s.shell.app.outbox.len() != 0) {
+    return test.fail("the responses are " + refs.join(","));
+  }
+  if (p.kept.get().len() != 0) {
+    return test.fail("the phone kept points that did not change");
+  }
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Fern Loyalty|120|points|1234 5678 9ABC DEF0|A reader is near.|Set the points to zero");
+}
+
+function test_a_reader_adds_points(): test.TestOutcome {
+  let p = phone();
+  let (s, r) = exchanged(started(p, 120), p, 30);
+  if (r.stage != card.Done || s.shell.app.card.points != 150) {
+    return test.fail("the reader did not add the points");
+  }
+  // The phone keeps the new count one time.
+  if (p.kept.get() != [150]) {
+    return test.fail("the phone kept " + p.kept.get().len().to_string() + " counts");
+  }
+  s = sim.send(s, wallet.Left);
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Fern Loyalty|150|points|1234 5678 9ABC DEF0|The last reader sent 4 commands.|Set the points to zero");
+}
+
+function test_the_reader_goes_away(): test.TestOutcome {
+  let p = phone();
+  let (r, select) = card.reader(0);
+  let s = sim.send(started(p, 1), wallet.Asked(hce.Card { held: 1 as usize }, select));
+  if (!s.shell.app.card.selected || !sim.shows(s, "1") || !sim.shows(s, "point")) {
+    return test.fail("the reader did not select the application");
+  }
+  s = sim.send(s, wallet.Left);
+  if (s.shell.app.card.selected) {
+    return test.fail("the application is selected after the reader went away");
+  }
+  if (!sim.shows(s, "The last reader sent 1 command.")) {
+    return test.fail("the screen is " + sim.texts(s).join("|"));
+  }
+  // A second reader starts its own count of commands.
+  s = sim.send(s, wallet.Asked(hce.Card { held: 2 as usize }, select));
+  return test.assert_eq(s.shell.app.commands, 1);
+}
+
+function test_a_command_that_is_not_one(): test.TestOutcome {
+  let p = phone();
+  let s = sim.send(started(p, 5), wallet.Asked(hce.Card { held: 9 as usize }, [0x00u8]));
+  let sent = p.sent.get();
+  if (sent.len() != 1 || sent[0].bytes.len() != 2) {
+    return test.fail("a command that is not one has no status as its response");
+  }
+  return test.assert_eq(s.shell.app.card.points, 5);
+}
+
+function test_the_person_sets_the_points_to_zero(): test.TestOutcome {
+  let p = phone();
+  let s = sim.tap(started(p, 40), "Set the points to zero");
+  if (p.kept.get() != [0]) {
+    return test.fail("the phone did not keep the count of zero");
+  }
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+}
+
+function test_talkback_reads_the_card(): test.TestOutcome {
+  let spoken = sim.spoken(started(phone(), 40)).join("|");
+  return test.assert_eq(spoken, "Set the points to zero|Loyalty card|Fern Loyalty|40|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+}
+
+function test_the_number_in_groups(): test.TestOutcome {
+  let texts = [wallet.number_text([]), wallet.number_text([0x01u8]), wallet.number_text([0xabu8, 0xcdu8, 0xefu8])];
+  return test.assert_eq(texts.join("|"), "|01|ABCD EF");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/nfc wallet");
+  r = r.it("the first screen has the card", test_the_first_screen);
+  r = r.it("a reader reads the card", test_a_reader_reads_the_card);
+  r = r.it("a reader adds points, and the phone keeps them", test_a_reader_adds_points);
+  r = r.it("the card is not selected after the reader goes away", test_the_reader_goes_away);
+  r = r.it("a command that is not one gets a status", test_a_command_that_is_not_one);
+  r = r.it("the person sets the points to zero", test_the_person_sets_the_points_to_zero);
+  r = r.it("TalkBack reads the card", test_talkback_reads_the_card);
+  r = r.it("the number shows in groups of four digits", test_the_number_in_groups);
+  return r.finish();
+}

@@ -1,11 +1,37 @@
 # NFC tool
 
-This directory has the first part of an NFC tool for Android (#20876): the
-part that needs no phone. It is pure Fern with no Android call, and all its
-tests run on the host.
+This directory has the first parts of an NFC tool for Android (#20876).
 
-It is not an app yet. [What it does not have](#what-it-does-not-have) lists
-the parts that come later.
+The app is a loyalty card: the phone answers an NFC reader as a card. The
+other files are libraries for the parts that come later. They are pure Fern
+with no Android call. All the tests run on the host.
+
+[What it does not have](#what-it-does-not-have) lists the parts that come
+later.
+
+## The app
+
+```sh
+fern -apk fern-loyalty.apk examples/android/nfc/app.fern
+```
+
+`fern.toml` has the settings of the APK: the permission `NFC`, the feature
+`android.hardware.nfc.hce`, and the application identifier `F04645524E01`.
+`fern -apk` declares the service of the card from them.
+
+The screen shows the card: its label, its points and its number. The first
+start makes the number at random. The phone keeps the number and the points
+in the data directory of the app.
+
+A reader selects the application of the card and sends its commands.
+Android binds the service of the card for that. No activity of the app has
+to run. The card answers while the screen is on, also on a locked phone.
+`std/android/hce` gives each command to the loop of the app, and the
+loop gives the response of [the card](#the-card-and-its-reader). When a
+reader adds points, the phone keeps the new count at once.
+
+A second phone with an NFC tool that sends commands is a reader for a test.
+The commands are in the table of the card.
 
 ## What it has
 
@@ -14,6 +40,8 @@ the parts that come later.
 | `ndef.fern` | NDEF messages: the records of a tag, and the content of the known record types. |
 | `tlv.fern` | BER-TLV data objects, which a card uses for its data. |
 | `apdu.fern` | The commands and the answers that a reader and a card exchange. |
+| `app.fern`, `fern.toml` | The app: the service of the card, and the loop. |
+| `wallet.fern` | The program of the app: its state, its screen and its messages. |
 | `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
 | `bac.fern` | Basic Access Control of an e-passport chip: the keys, the two proofs, and the protected messages. |
 | `passport.fern` | The reader of an e-passport chip: the machine readable zone, the list of the data groups, and the sequence of the commands. |
@@ -159,10 +187,10 @@ no data of a document. At its end it has no session and no bytes of a file.
 
 ## What it does not have
 
-- `std/android/nfc`: the reader mode of `NfcAdapter`, the technologies of a tag, and `HostApduService`.
-- The manifest of Host Card Emulation: a `meta-data` element on a service, and the XML resource with the `aid-group`.
+- `std/android/nfc`: the reader mode of `NfcAdapter` and the technologies of a tag. So the app reads no tag and no card yet.
 - The intent filter with a `data` element that opens the app for a tag, and the intent of `onNewIntent`.
-- The app: the screens, and the write of a tag. There is no `app.fern` and no `fern.toml` yet.
+- The screens that read a tag, write a tag and read an e-passport chip.
+- A check of the app on an emulator. An emulator has no NFC, so no reader can select the card there.
 - The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
 - The public data of an EMV card.
 - The data groups of an e-passport chip other than data group 1, such as the picture of the face.
@@ -188,6 +216,10 @@ Each suite has a test with random input and a fixed seed:
 - `tlv_test.fern` does the same with 12,000 random trees of data objects.
 - `apdu_test.fern` does the same with 20,000 random commands and 20,000 random byte sequences.
 - `card_test.fern` gives the card 40,000 commands, of which one in four has a changed byte. Only an answer of no error after a selection changes the points.
+
+`wallet_test.fern` runs the app on the simulator of `std/android/ui/sim`.
+The reader of `card.fern` is the reader of the test. Its commands go to the
+app as messages, and the responses of the app go back to it.
 
 `bac_test.fern` uses the worked example of ICAO Doc 9303 Part 11,
 Appendix D. It compares the keys, the two proofs, and three protected
