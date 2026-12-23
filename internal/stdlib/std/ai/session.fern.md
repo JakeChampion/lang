@@ -20,7 +20,7 @@ An answer is a list of `Token` events, and then one `Ended` or one `Failed` even
 
 `check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
 
-`Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`.
+`Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`. A prompt with more tokens than the context of the model gives `Failed`, and `too_long` is true for its message.
 
 `Gone` tells that the process of the worker ended, with its status. The system can stop a process for memory. The program then closes the session and can start a new one.
 
@@ -428,6 +428,13 @@ pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () 
   let tokens = h.tokens;
   let (kept, had, read) = turn(model, cache, tokens, request, emit, go);
   return Held { model: model, cache: kept, tokens: had, read: read };
+}
+
+// True when `why` is the message of a `Failed` event for a prompt that has
+// more tokens than the context of the model. A shorter prompt can then
+// get an answer.
+pub function too_long(why: string): boolean {
+  return why == decoder.ContextFull.message();
 }
 
 // The request for an answer to `prompt` of `limit` tokens at most.

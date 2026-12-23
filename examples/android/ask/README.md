@@ -96,7 +96,10 @@ top. For each question, the model reads the earlier turns and then the
 question, in the chat template of SmolLM2. It reads the most recent turns
 that have 6000 characters at most together, so an old turn drops out of a
 long conversation. The worker keeps its cache between two turns, so the
-model reads only the new part of the conversation. The button "New conversation" takes the turns away.
+model reads only the new part of the conversation.
+
+A conversation can have more tokens than the context of the model. The
+page then drops the older half of the earlier turns and asks again. The button "New conversation" takes the turns away.
 
 The conversation is in memory only. The app does not keep it when it
 closes.
@@ -119,7 +122,8 @@ closes.
   the model, loads it and shows an answer. A stop ends an answer, and a
   second question works after it. Weights with one changed bit give the
   cause, and the download button gives the files to a system of the test.
-  A second question gives the model the first turn too.
+  A second question gives the model the first turn too, and a
+  conversation that is too long drops its earlier turns.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
   `INTERNET` permission, no other one, and no weights in the APK.
 

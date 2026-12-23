@@ -536,6 +536,20 @@ function take_setup(own p: Page): Page {
   return look(Page { ...at, phase: NO_MODEL });
 }
 
+// The page after a failure of the model with the message `why`. When the
+// conversation has more tokens than the context of the model, the page
+// asks again with the more recent half of the earlier turns.
+function not_answered(own p: Page, why: string): (Page, boolean) {
+  if (p.phase == LOADING) {
+    return (without_model(p, NO_MODEL, why.to_upper()), false);
+  }
+  if (p.phase == WRITING && p.past.len() > 0 && session.too_long(why)) {
+    let past = p.past.slice((p.past.len() + 1) / 2, p.past.len());
+    return (Page { ...p, past: past, model: asked(p.model, conversation(past, p.prompt)), since: clock.monotonic_nanos() }, true);
+  }
+  return (failed(p, why), false);
+}
+
 // The page after the event `e` of the model.
 function heard(own p: Page, e: session.Event): (Page, boolean) {
   match (e) {
@@ -552,10 +566,7 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
       return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) }, false);
     },
     session.Failed(why) => {
-      if (p.phase == LOADING) {
-        return (without_model(p, NO_MODEL, why.to_upper()), false);
-      }
-      return (failed(p, why), false);
+      return not_answered(p, why);
     },
     session.Gone(_) => {
       return (without_model(p, STOPPED, NOTE_GONE), false);

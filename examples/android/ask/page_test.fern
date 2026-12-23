@@ -175,6 +175,19 @@ function test_conversation(): test.TestOutcome {
   return test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want);
 }
 
+// A conversation with more tokens than the context of the model drops its
+// earlier turns, and the question gets an answer. The first answer of the
+// small model fills its context.
+function test_a_long_conversation(): test.TestOutcome {
+  let s = until(ask(ready(), "What is a fern?"), page.READY);
+  let first = s.shell.app.note;
+  s = until(ask(s, "Why?"), page.READY);
+  let p = s.shell.app;
+  let got = [first, p.past.len().to_string(), p.prompt, (p.tokens > 0).to_string(), p.note.starts_with("THE ANSWER ENDED AT ").to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|0|Why?|true|true");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -183,5 +196,6 @@ function main(): i32 {
   r = r.it("a wrong file gives the cause", test_a_wrong_file);
   r = r.it("the button downloads the model", test_download);
   r = r.it("a second question reads the first turn", test_conversation);
+  r = r.it("a conversation that is too long drops its earlier turns", test_a_long_conversation);
   return r.finish();
 }

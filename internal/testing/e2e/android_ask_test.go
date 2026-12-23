@@ -16,8 +16,8 @@ const askApp = "examples/android/ask"
 
 // page_test.fern runs the page of the app on the simulator, with the small
 // checkpoint as the model: no model, the copy and the load, an answer, a
-// stop with a second prompt, a wrong file, the download button, and a
-// conversation of two turns.
+// stop with a second prompt, a wrong file, the download button, a
+// conversation of two turns, and a conversation that is too long.
 func TestAndroidAskPage(t *testing.T) {
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -32,7 +32,7 @@ func TestAndroidAskPage(t *testing.T) {
 	run := exec.Command(bin, e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
 	run.Dir = e2eharness.RepoPath(askApp)
 	out, err := run.CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if err != nil || !bytes.Contains(out, []byte("# pass 7\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test: %v\n%s", err, out)
 	}
 }
