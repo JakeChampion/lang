@@ -486,7 +486,7 @@ function main(): i32 {
     function g(s: S): i32 { return 1; }
     return 0;
 }
-`, true},
+`, false},
 		{"self-only", `import "core/map";
 struct S { m: Map[i32, i32] }
 trait T { function (self: Self) get(): i32; }
@@ -495,7 +495,7 @@ struct U { n: i32 }
 impl T for U { function (self: Self) get(): i32 { return self.n; } }
 function f(o: dyn T): i32 { return o.get(); }
 function main(): i32 { return f(U { n: 0 }); }
-`, true},
+`, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -520,6 +520,62 @@ function main(): i32 { return f(U { n: 0 }); }
 			_ = run.Run()
 			if code := run.ProcessState.ExitCode(); code != 0 {
 				t.Errorf("program exited %d, want 0", code)
+			}
+		})
+	}
+}
+
+// The lowering selects the kernel of each map operation after the tree shake.
+// The image has the kernels that a call names and no other kernel.
+func TestSelfHostImageHasOnlyTheCalledMapKernels(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const source = `import "core/map";
+
+function main(): i32 {
+  let m: Map[i32, i32] = Map {};
+  for i in 0..100 {
+    m = m.insert(i, i * 2);
+  }
+  let total = 0;
+  for i in 0..100 {
+    total += m.get_or(i, 0);
+  }
+  if (total != 9900) {
+    return 1;
+  }
+  return 0;
+}
+`
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ target, open, shut string }{
+		{"x86-64-linux", "\n__fn_", ":\n"},
+		{"arm64-linux", "\n__fn_", ":\n"},
+		{"wasm32-wasi", "(func $", " "},
+	} {
+		t.Run(c.target, func(t *testing.T) {
+			listing, err := os.ReadFile(cli.emit(t, src, c.target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"map_new_impl", "__map_get_or_impl"} {
+				if !strings.Contains(string(listing), c.open+name+c.shut) {
+					t.Errorf("the image has no %s, which the program calls", name)
+				}
+			}
+			for _, name := range []string{
+				"__map_get_impl", "__map_get_ref_impl", "__map_has_impl", "__map_delete_impl", "__map_delete_keyed_impl",
+				"__map_put_keyed", "__map_get_or_keyed_impl", "__map_bool_column", "__map_box_column", "__map_string_column",
+				"__map_cell_f64_column", "__map_get_cell_f64_keyed_impl", "__map_drop_strcols_impl", "__map_drop_keyed_impl",
+			} {
+				if strings.Contains(string(listing), c.open+name+c.shut) {
+					t.Errorf("the image keeps %s, which no call names", name)
+				}
+			}
+			if out, code := cli.exitOfFile(t, src, c.target, nil); code != 0 {
+				t.Errorf("exit %d, want 0\n%s", code, out)
 			}
 		})
 	}
