@@ -60328,10 +60328,11 @@ function lit_float_marker(t: typeinfo.Type, st: LitInfer): boolean {
 }
 
 // struct_fields_of_literals is true when each field of sl is literal_only, a
-// read of a local of literals, or a struct literal of such fields.
+// read of a local of literals, arithmetic on such reads, or a struct literal
+// of such fields.
 function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
   for v in sl.field_values {
-    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s)) {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && !lit_local_arith(v, s)) {
       return false;
     }
   }
@@ -60343,11 +60344,23 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
 // fields stay literal parts.
 function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): boolean {
   for v in sl.field_values {
-    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v)) {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v) && !lit_local_arith(v, s)) {
       return false;
     }
   }
   return true;
+}
+
+// lit_local_arith is true for arithmetic on integer literals and reads of
+// literal locals, such as `x + 1`.
+function lit_local_arith(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_local_arith(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && lit_local_arith(b.left, s) && lit_local_arith(b.right, s);
+  }
+  return lit_arg_literal(e) || lit_local_read(e, s);
 }
 
 // lit_struct_of_typed_fields is true for a struct literal that
