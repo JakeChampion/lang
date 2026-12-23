@@ -35,6 +35,20 @@ func TestAndroidBleSession(t *testing.T) {
 	runAppSuite(t, bleApp, "session_test.fern")
 }
 
+// recorder_test.fern checks the rows that the recorder makes from the values
+// of the sensors: the speed and the distance of two counts, a value that is
+// old, and a new session.
+func TestAndroidBleRecorder(t *testing.T) {
+	runAppSuite(t, bleApp, "recorder_test.fern")
+}
+
+// hub_test.fern checks the hub with a radio that is not real: the list of the
+// scan, the subscriptions and the reads of a sensor, a session, and a sensor
+// that the user removes.
+func TestAndroidBleHub(t *testing.T) {
+	runAppSuite(t, bleApp, "hub_test.fern")
+}
+
 // csv_file_test.fern checks the CSV file of a session.
 func TestAndroidBleCsvFile(t *testing.T) {
 	runAppSuite(t, bleApp, "csv_file_test.fern")

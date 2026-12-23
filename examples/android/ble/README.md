@@ -16,6 +16,8 @@ the parts that come later.
 | `queue.fern` | The queue of GATT operations of one device, as a state machine. |
 | `link.fern` | The connection that the app keeps: a state machine on the queue that connects again and subscribes again. |
 | `session.fern` | The log of a session, the columns of a chart, and the summary. |
+| `recorder.fern` | The rows of a session from the values of the sensors. |
+| `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
 | `csv_file.fern` | The log as a CSV file. |
 | `fit.fern` | The log as a FIT activity file. |
 
@@ -170,6 +172,54 @@ values. A column with no value shows as a gap. `summary` gives the
 duration, the distance, and the least value, the largest value and the mean
 of each channel.
 
+## The recorder
+
+`recorder.value` takes each new value of a characteristic with the time
+that it came. `recorder.tick` adds one row to the log for each second that
+passed. A row has the value that each sensor sent last:
+
+- A row has a value until 4 seconds after the sensor sent it. After that, the row has no value there.
+- A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for a wheel of 2105 mm. The app has no setting for the wheel yet.
+- A sensor that sends the same count again saw no new revolution. After 4 seconds of that, the speed or the cadence is 0, which is not the same as no value.
+- A running sensor sends its speed and its cadence. The distance is the total distance of the sensor when it sends one. If not, the distance is the speed for the time between two measurements.
+- A value that its decoder refuses adds one to `faults` and changes no value.
+
+`restart` starts a new session: the log, the time and the distance start
+again, and the values of the sensors stay. `latest` gives the values for
+the screen, with or without a session.
+
+## The hub
+
+`hub.fern` holds the state of the app that is not the screen. As the queue
+and the link, it does no input and no output:
+
+```fern
+let (next, effects, notices) = hub.step(h, now, input);
+```
+
+| `hub.Input` | Source |
+|---|---|
+| `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish` | The user |
+| `Found(advert)`, `ScanFailed(code)` | `ScanCallback` |
+| `Services { address, status, parts }` | `onServicesDiscovered`, with each characteristic and its property bits |
+| `Gatt { address, event }` | Each other callback of `BluetoothGattCallback`, as a `queue.Event` |
+| `Tick` | A timer: `h.deadline()` gives the time of the next one |
+
+An effect is `StartScan`, `StopScan`, or a `queue.Command` for the device
+with an address.
+
+The hub keeps one entry in the list of the scan for each device, for 30
+seconds after its last advertisement. Each sensor that the user adds has a
+link. When the characteristics of a sensor come, the hub subscribes to each
+characteristic that it uses and that the sensor notifies or indicates: the
+measurements of the three profiles, the temperature and the battery level.
+On each new connection it reads the battery level and the temperature,
+because a sensor sends them only when they change.
+
+One recorder gets the values of all the sensors. The battery level of a
+sensor is not in the log, so the hub keeps it with the sensor. A sensor
+that the user removes stays in the list until its connection ends.
+
 ## The files
 
 `csv_file.encode` gives a header and one record for each row. A cell with no
@@ -205,11 +255,13 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- `std/android/ble`: the bindings for the scanner, `BluetoothGatt`, its callback, the GATT server and the advertiser. That module is the transport of the queue.
-- The permissions of Android 12, the permission flags in the manifest, and the foreground service.
+- The code that gives the hub the events of `std/android/ble` and does its effects. That module has the central role: the scan and `BluetoothGatt`.
+- The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
+- The request for the permissions of Android 12, and the foreground service.
 - The app: the scan, the screens, the charts, the GATT explorer and the peripheral mode. There is no `app.fern` and no `fern.toml` yet.
 - The association of a device through `CompanionDeviceManager`.
-- The code that makes a row of the log each second from the values of the sensors.
+- A setting for the circumference of the wheel.
+- A read each minute of a temperature that the sensor does not notify.
 - The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.
@@ -229,9 +281,10 @@ fern -o queue_test examples/android/ble/queue_test.fern
 Most tests of the queue and of the link give a list of events with their
 times. They compare the commands and the reports of each step with text.
 
-Four tests use random input with a fixed seed:
+Five tests use random input with a fixed seed:
 
 - `profile_test.fern` encodes 2,000 random values of each measurement and decodes them. It also gives 20,000 random byte sequences to each decoder.
 - `queue_test.fern` gives the queue 80,000 random events with a model of Android. The model finds an operation that starts before the answer of the last one. At the end, each operation has one report, in sequence.
 - `link_test.fern` moves a model of a sensor out of range and back at random times. After one minute in range, the link must be ready with its subscriptions, and the heart rate must come each second.
 - `session_test.fern` compares the columns of a chart of 14,400 rows with a slow search of all the rows.
+- `recorder_test.fern` gives the recorder 20,000 random values and ticks. The log must have one row for each second, and its distance must not go down.
