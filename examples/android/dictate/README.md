@@ -186,8 +186,9 @@ words in a row, and no other text. It keeps at most 4,000 words and
 
 The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
-a password teaches no word. A dictation teaches no word. The page of
-the app shows the number of learned words. Two taps on that line remove
+a password teaches no word. A dictation teaches no word.
+
+The page of the app shows the number of learned words. Two taps on that line remove
 the file. The first tap makes the line red, and the line then asks for
 the second tap. A tap at an other place leaves the words, and so do 6
 seconds with no tap.
