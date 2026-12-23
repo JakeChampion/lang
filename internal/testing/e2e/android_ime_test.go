@@ -72,6 +72,9 @@ pub function do_ask(ctx: usize, n: i32): i32 {
 pub function do_act(ctx: usize, action: i32): i32 {
   return flag(ime.act(ctx, KEYS, action));
 }
+pub function do_key(ctx: usize): i32 {
+  return flag(ime.key(ctx, KEYS, ime.KEY_DELETE));
+}
 pub function action_of(options: i32): i32 {
   return ime.Editor { input_type: 1, options: options, restarting: false }.action();
 }
@@ -135,7 +138,7 @@ struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, callbacks = 1, has_editor = 1, *windows_held;
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
 static const char *names[64];
@@ -237,6 +240,7 @@ static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args
   if (is(id, "addCallback")) { require(obj == HOLDER + (args[0] & 15) && is_view(args[0]), "the view is the callback of its holder"); added++; return; }
   if (is(id, "requestLayout")) { require(is_view(obj), "the layout of the view"); layouts++; return; }
   if (is(id, "setMeasuredDimension")) { require(is_view(obj), "the size of the view"); measured_width = (int32_t)args[0]; measured_height = (int32_t)args[1]; return; }
+  if (is(id, "sendDownUpKeyEvents")) { require(obj == SERVICE, "the service sends the key"); key_sent = (int32_t)args[0]; return; }
   require(is(id, "requestHideSelf") && obj == SERVICE && args[0] == 0, "requestHideSelf(0)");
   hides++;
 }
@@ -343,9 +347,10 @@ int main(int argc, char **argv) {
   int32_t (*no_asset)(uintptr_t) = dlsym(lib, "no_asset");
   int *assets_open = dlsym(android, "fern_assets_open");
   int32_t (*do_act)(uintptr_t, int32_t) = dlsym(lib, "do_act");
+  int32_t (*do_key)(uintptr_t) = dlsym(lib, "do_key");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && action_of && asset_sum && no_asset && assets_open, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -429,6 +434,7 @@ int main(int argc, char **argv) {
   require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
   require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
+  require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 67, "key sends the Delete key");
   called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);", "the calls of the InputConnection");
   require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
@@ -476,7 +482,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 9, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 10, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -498,5 +504,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,action_of,asset_sum,no_asset", check, android)
 }

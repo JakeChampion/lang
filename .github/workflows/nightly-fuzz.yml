@@ -457,6 +457,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: dns,    pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdDNS,        wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: protobuf, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdProtobuf,   wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: jpeg,   pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdJPEG,       wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: png,    pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPNG,        wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: elf,    pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdELF,        wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: cpio, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdCpio, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: classfile, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdClassFile, wasmtime: "false" }

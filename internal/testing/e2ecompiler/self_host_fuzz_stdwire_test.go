@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,8 +22,8 @@ import (
 
 // The targets here feed hostile bytes to three more readers of the standard
 // library through tests/fuzz/stdparse.fern: the DNS message reader of
-// std/dns, the protobuf reader of std/protobuf and the JPEG decoder of
-// std/jpeg. A resolver reads DNS replies from the network, and a program
+// std/dns, the protobuf reader of std/protobuf, the JPEG decoder of
+// std/jpeg and the PNG decoder of std/png. A resolver reads DNS replies from the network, and a program
 // decodes the images and the protobuf messages that a peer sends. The DNS
 // target encodes each message it decodes and decodes it again, and the two
 // decodes must agree. The JPEG target decodes each input with Go's
@@ -267,6 +269,116 @@ func jpegAgreesWithGo(r readerRun) string {
 		return fmt.Sprintf("%s decodes %d bytes as %s by %s, Go decodes them as %s\ninput: %x", reader, len(input), fields[2], fields[3], want, input)
 	}
 	return ""
+}
+
+// FuzzSelfHostStdPNG feeds hostile bytes to the PNG decoder. When Go's
+// image/png and the decoder both accept an input, they must agree on its
+// dimensions and its pixels.
+func FuzzSelfHostStdPNG(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// goPNGs returns PNG files that Go's encoder wrote: each color type that it
+// writes, at 8 and at 16 bits, and a palette of 2 bits.
+func goPNGs(f testing.TB) [][]byte {
+	f.Helper()
+	r := image.Rect(0, 0, 9, 7)
+	nrgba, nrgba64 := image.NewNRGBA(r), image.NewNRGBA64(r)
+	rgba, rgba64 := image.NewRGBA(r), image.NewRGBA64(r)
+	gray, gray16 := image.NewGray(r), image.NewGray16(r)
+	pal := image.NewPaletted(r, color.Palette{color.NRGBA{10, 20, 30, 255}, color.NRGBA{200, 0, 0, 128}, color.NRGBA{0, 0, 0, 0}})
+	for y := 0; y < r.Dy(); y++ {
+		for x := 0; x < r.Dx(); x++ {
+			v, a := uint8(x*29+y*7), uint8(255-x*y*4)
+			nrgba.SetNRGBA(x, y, color.NRGBA{v, uint8(y * 31), uint8(x * y), a})
+			nrgba64.SetNRGBA64(x, y, color.NRGBA64{uint16(v) * 257, uint16(x * 7000), uint16(y * 9000), uint16(a) * 201})
+			rgba.SetRGBA(x, y, color.RGBA{v, uint8(y * 31), uint8(x * y), 255})
+			rgba64.SetRGBA64(x, y, color.RGBA64{uint16(v) * 199, uint16(x * 7000), uint16(y * 9000), 0xffff})
+			gray.SetGray(x, y, color.Gray{v})
+			gray16.SetGray16(x, y, color.Gray16{uint16(v) * 211})
+			pal.SetColorIndex(x, y, uint8((x+y)%3))
+		}
+	}
+	var out [][]byte
+	for _, img := range []image.Image{nrgba, nrgba64, rgba, rgba64, gray, gray16, pal} {
+		var b bytes.Buffer
+		if err := png.Encode(&b, img); err != nil {
+			f.Fatal(err)
+		}
+		out = append(out, b.Bytes())
+	}
+	return out
+}
+
+func pngSeeds(f testing.TB) [][]byte {
+	seeds := goPNGs(f)
+	base := seeds[0]
+	seeds = append(seeds, damaged(base)...)
+	seeds = append(seeds, base[:8], base[:33], []byte{0, 1}, []byte{})
+	return seeds
+}
+
+// straight returns the pixels of img as RGBA bytes with straight alpha. A
+// sample of 16 bits gives its high byte.
+func straight(img image.Image) []byte {
+	r := img.Bounds()
+	out := make([]byte, 0, 4*r.Dx()*r.Dy())
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			switch c := img.At(x, y).(type) {
+			case color.NRGBA:
+				out = append(out, c.R, c.G, c.B, c.A)
+			case color.NRGBA64:
+				out = append(out, uint8(c.R>>8), uint8(c.G>>8), uint8(c.B>>8), uint8(c.A>>8))
+			case color.Gray:
+				out = append(out, c.Y, c.Y, c.Y, 255)
+			case color.Gray16:
+				out = append(out, uint8(c.Y>>8), uint8(c.Y>>8), uint8(c.Y>>8), 255)
+			case color.RGBA64:
+				// PNG has no premultiplied alpha, so this color is opaque.
+				out = append(out, uint8(c.R>>8), uint8(c.G>>8), uint8(c.B>>8), uint8(c.A>>8))
+			default:
+				n := color.NRGBAModel.Convert(c).(color.NRGBA)
+				out = append(out, n.R, n.G, n.B, n.A)
+			}
+		}
+	}
+	return out
+}
+
+// pngAgreesWithGo decodes the input with Go's image/png. When both decoders
+// accept the file, the dimensions and the pixels must agree.
+func pngAgreesWithGo(r readerRun) string {
+	fields := strings.Fields(r.summary)
+	if len(fields) < 7 || fields[1] != "ok" {
+		return ""
+	}
+	img, err := png.Decode(bytes.NewReader(r.input))
+	if err != nil {
+		return ""
+	}
+	pix := straight(img)
+	want := fmt.Sprintf("png ok %d %d %d crc %d", img.Bounds().Dx(), img.Bounds().Dy(), len(pix), crc32.ChecksumIEEE(pix))
+	if r.summary != want {
+		return fmt.Sprintf("%s decodes %d bytes as %q, Go decodes them as %q\ninput: %x", r.reader, len(r.input), r.summary, want, r.input)
+	}
+	return ""
+}
+
+// TestSelfHostStdPNGAgainstGo decodes the files that Go's encoder wrote, and
+// requires the dimensions and the pixels that Go reads.
+func TestSelfHostStdPNGAgainstGo(t *testing.T) {
+	bin := fuzzStdParse(t)
+	for i, in := range goPNGs(t) {
+		got := runStdReader(t, bin, "png", in)
+		if !strings.HasPrefix(got, "png ok ") {
+			t.Errorf("file %d: stdparse png gives %q, want a decode", i, got)
+			continue
+		}
+		if fault := pngAgreesWithGo(readerRun{reader: "png", input: in, summary: got}); fault != "" {
+			t.Errorf("file %d: %s", i, fault)
+		}
+	}
 }
 
 // TestSelfHostStdJPEGAgainstGo decodes the files that Go's encoder wrote and

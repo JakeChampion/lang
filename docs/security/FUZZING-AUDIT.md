@@ -48,11 +48,12 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdDNS` | the DNS message reader of `std/dns`, and an encode and a second decode of each message it reads | `tests/fuzz/stdparse.fern dns` | the same, and a second decode that gives the same message |
 | `FuzzSelfHostStdProtobuf` | the protobuf reader of `std/protobuf`, and the reader again on each length-delimited field | `tests/fuzz/stdparse.fern protobuf` | the same |
 | `FuzzSelfHostStdJPEG` | the JPEG decoder of `std/jpeg` under a limit of 1048576 pixels, compared with Go's `image/jpeg` | `tests/fuzz/stdparse.fern jpeg` | the same, and the dimensions that Go reads when both accept the file |
+| `FuzzSelfHostStdPNG` | the PNG decoder of `std/png` under a limit of 1048576 pixels, compared with Go's `image/png` | `tests/fuzz/stdparse.fern png` | the same, and the dimensions and the pixels that Go reads when both accept the file |
 | `FuzzSelfHostStdELF` | the ELF64 reader of `std/elf`: the header, the program headers and the bytes of each segment | `tests/fuzz/stdparse.fern elf` | the same, and the summary that a second reader of the format rules gives, written in Go |
 | `FuzzSelfHostStdCpio` | the cpio reader of `std/cpio`, and a read of each entry, a lookup by its name and a list of its children | `tests/fuzz/stdparse.fern cpio` | the same |
 | `FuzzSelfHostStdClassFile` | the class file reader of `std/classfile`, and the descriptor readers on each field and method | `tests/fuzz/stdparse.fern classfile` | the same |
 | `FuzzSelfHostStdFdt` | the device tree reader of `std/fdt`, and each read of each property of each node | `tests/fuzz/stdparse.fern fdt` | the same |
-| `FuzzSelfHostStdTrueType` | the font reader of `std/truetype`: the glyph of seven characters, the metrics, a bitmap of each glyph, and a variable axis | `tests/fuzz/stdparse.fern truetype` | the same |
+| `FuzzSelfHostStdTrueType` | the font reader of `std/truetype`: the glyph of seven characters, the metrics, a bitmap of each glyph, the color glyphs of COLR and of CBDT, and a variable axis | `tests/fuzz/stdparse.fern truetype` | the same |
 | `FuzzSelfHostStdTZif` | the TZif reader of `std/tz`, and the offset and the abbreviation of the zone at each transition and at times across the range of an `i64` | `tests/fuzz/stdparse.fern tzif` | the same |
 | `FuzzSelfHostStdCSV` | the CSV reader of `std/csv`, and the writer and a second read of each document that it accepts | `tests/fuzz/stdparse.fern csv` | the same, and the same rows from the second read |
 | `FuzzSelfHostStdBzip2` | the bzip2 decoder of `std/bzip2` under a limit of 1048576 bytes, compared with Go's `compress/bzip2` | `tests/fuzz/stdparse.fern bzip2` | the same, and for a stream that it accepts the bytes that Go reads |
@@ -151,6 +152,9 @@ The JPEG seeds are files that Go's encoder wrote at three qualities, the Pillow 
 Other seeds carry a frame of 65535 by 65535 pixels, a lossless frame and a file with no frame.
 `TestSelfHostStdJPEGAgainstGo` requires the dimensions that Go reads for each Go and Pillow file.
 
+The PNG seeds are files that Go's encoder wrote, and damaged copies. There is one file for each color type at 8 and at 16 bits, and one with a palette.
+`TestSelfHostStdPNGAgainstGo` requires the dimensions and the pixels that Go reads for each Go file.
+
 Every input runs in a child process under two budgets, 20 seconds of wall time and 512 MiB of resident memory.
 A hang, a signal or a budget breach fails the input whatever the exit status.
 An input that passes the wall time runs one more time, unless it reads a stdin stream.
@@ -219,6 +223,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdDNS` | 57088 | 2 | none |
 | `FuzzSelfHostStdProtobuf` | 53336 | 1 | none |
 | `FuzzSelfHostStdJPEG` | 10861 | 1 | three, fixed in this change |
+| `FuzzSelfHostStdPNG` | 19755 in 150 s (2026-12-22) | 0 | none |
 | `FuzzSelfHostStdELF` | 5382 in 180 s (2026-11-14) | 5 | none by the target. One by the review of the loader, fixed in the same change |
 | `FuzzSelfHostStdCpio` | 17466 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdClassFile` | 16916 in 120 s (2026-11-14) | 1 | none |

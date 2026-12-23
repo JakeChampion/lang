@@ -1,9 +1,11 @@
 package e2ecompiler
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -306,7 +308,29 @@ func truetypeSeeds(tb testing.TB) [][]byte {
 			seeds = append(seeds, moved)
 		}
 	}
-	return seeds
+	return append(seeds, bitmapFonts(tb)...)
+}
+
+// bitmapFonts returns the fonts of tests/stdlib/bitmap_vectors.fern, which
+// have color bitmaps and no outlines.
+func bitmapFonts(tb testing.TB) [][]byte {
+	tb.Helper()
+	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", "bitmap_vectors.fern"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var out [][]byte
+	for _, m := range regexp.MustCompile(`return "([A-Za-z0-9+/=]+)";`).FindAllSubmatch(src, -1) {
+		font, err := base64.StdEncoding.DecodeString(string(m[1]))
+		if err != nil {
+			tb.Fatal(err)
+		}
+		out = append(out, font)
+	}
+	if len(out) == 0 {
+		tb.Fatal("bitmap_vectors.fern has no fonts")
+	}
+	return out
 }
 
 func csvSeeds(testing.TB) [][]byte {

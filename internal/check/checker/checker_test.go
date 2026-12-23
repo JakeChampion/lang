@@ -4994,7 +4994,7 @@ func TestAmbiguousVariantHintIsSpellable(t *testing.T) {
 		err, _ := checkFiles(t, map[string]string{
 			"main.fern": "import \"./lib\";\n" +
 				"function main(): i32 { return lib.pick(); }\n",
-			"lib.fern": "import \"./other\";\n" + libEnum + "pub function pick(): i32 {\n" +
+			"lib.fern": "import \"./other\";\n" + libEnum + "enum Second { Text, Last }\n" + "pub function pick(): i32 {\n" +
 				"    let k = Text;\n    return 0;\n}\n",
 			"other.fern": otherEnum + "pub function n(): i32 { return 0; }\n",
 		}, "main.fern")
@@ -5008,10 +5008,13 @@ func TestAmbiguousVariantHintIsSpellable(t *testing.T) {
 		if !strings.Contains(msg, "e.g. `Kind.Text`") {
 			t.Errorf("hint should qualify with the referring module's own enum:\n%s", msg)
 		}
-		for _, want := range []string{"Kind", "other.Kind"} {
+		for _, want := range []string{"Kind", "Second"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("candidate list missing %q:\n%s", want, msg)
 			}
+		}
+		if strings.Contains(msg, "other.Kind") {
+			t.Errorf("an enum of the module comes before a reached one, so other.Kind is no candidate:\n%s", msg)
 		}
 	})
 
