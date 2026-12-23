@@ -22,7 +22,7 @@ An app can have more than one activity: each `[[android.activity]]` table of its
 
 Another activity comes in front in three cases: Android makes a new activity of the app, an activity that is not in front gets its Start or its Resume, or the activity in front gets its Destroy while the loop has another activity. In the last case the newest of the other activities comes in front, and `step` gets no Destroy event. Each time, the loop first gives `WindowDestroyed` for the window that the old activity has. It also lets the input queue of that activity go. Then `step` gets `Posted(FRONT, 0)`, and `activity_name` gives the Java class of the activity that is now in front. An activity can come back in front with the window that it had. Then `WindowCreated` for that window comes after the `FRONT` event. The first activity of a loop gives no `FRONT` event. An activity that takes over a loop with no activity gives one. A loop keeps 8 activities that are not in front, and it finishes an activity that comes after them.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, or the input method of `std/android/ime`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, the input method of `std/android/ime`, or the card of `std/android/hce`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -294,7 +294,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35, 59, 61 and 62 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. Kind 61, `CONFIGURATION`, tells that the configuration changed, and kind 62, `MEMORY`, tells that the system needs memory. The kinds from 63 to 72 belong to `std/android/ble`. The kinds from 73 to 81 belong to `std/android/ime`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35, 59, 61 and 62 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. Kind 61, `CONFIGURATION`, tells that the configuration changed, and kind 62, `MEMORY`, tells that the system needs memory. The kinds from 63 to 72 belong to `std/android/ble`. The kinds from 73 to 81 belong to `std/android/ime`. The kinds 82 and 83 belong to `std/android/hce`. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -1026,6 +1026,8 @@ pub(package) const HOLDER_TILE: i32 = 4;
 
 pub(package) const HOLDER_IME: i32 = 8;
 
+pub(package) const HOLDER_CARD: i32 = 16;
+
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds
 // while no activity runs. The loop holds the Application of the service. A
@@ -1107,6 +1109,64 @@ pub(package) function application_configured(env: usize): void {
     }
     let freed: i32 = c_mutex_unlock(lock);
   }
+}
+
+// The system property that lists the services that Android destroyed: a
+// weak global reference to each, as a number with a comma after it.
+const ENDED: string = "dev.fern.android.ended";
+
+// The weak references of the property ENDED.
+function ended_refs(e: usize): usize[] {
+  let Ok(systems) = bindings.system_class(e) else {
+    return [];
+  };
+  defer systems.release(e);
+  let Ok(text) = systems.get_property(e, ENDED) else {
+    return [];
+  };
+  let out: usize[] = [];
+  let v = 0 as usize;
+  for c in text.as_bytes() {
+    if (c == 44u8) {
+      out = out.append(v);
+      v = 0 as usize;
+    } else {
+      v = v * (10 as usize) + (c - 48u8) as usize;
+    }
+  }
+  return out;
+}
+
+// Records that Android destroyed the service `service`. It also drops the
+// record of each service that the collector took. Call it on the UI
+// thread, in the onDestroy of the service.
+pub(package) function end_service(e: usize, service: usize): void {
+  let text = "";
+  for ref in ended_refs(e) {
+    if (jni.is_same_object(e, ref, 0 as usize) != 0) {
+      let dropped: usize = jni.delete_weak_global_ref(e, ref);
+    } else {
+      text += (ref as u64).to_string() + ",";
+    }
+  }
+  let ref = jni.new_weak_global_ref(e, service);
+  if (jni.check(e).is_ok() && ref != 0 as usize) {
+    text += (ref as u64).to_string() + ",";
+  }
+  set_property(e, ENDED, text);
+}
+
+// Android destroyed the service `service`. Android can call a callback of
+// a service after its onDestroy, when the message of the callback came
+// first. No second onDestroy follows, so such a callback must not hold the
+// loop. Call it on the UI thread.
+pub(package) function service_ended(e: usize, service: usize): boolean {
+  for ref in ended_refs(e) {
+    if (jni.is_same_object(e, ref, service) != 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Lets the live loop go, or holds it again, for the kind of service with
