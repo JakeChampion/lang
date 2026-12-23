@@ -49,8 +49,9 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech. `Slid` has the number of characters that a
-// finger on the Space key moves the cursor to the right.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Slid(i32), Hidden }
+// finger on the Space key moves the cursor to the right. `Forgot` has a
+// learned word that the person removed.
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Slid(i32), Forgot(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -71,6 +72,10 @@ pub const NO_PERMISSION: string = "ALLOW THE MICROPHONE IN THE APP";
 pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
 
 pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
+
+// The start of the line of the strip after the person removed a learned
+// word.
+pub const FORGOT: string = "FORGOT ";
 
 pub const NO_SECRET: string = "NO DICTATION IN A PASSWORD";
 
@@ -613,6 +618,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Copied(text) => copied(m, text),
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
     Slid(n) => slid(m, n),
+    Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),
   };

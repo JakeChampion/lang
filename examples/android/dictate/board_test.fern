@@ -94,6 +94,14 @@ function test_accents(): test.TestOutcome {
   return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, board.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|un|café|4");
 }
 
+// After the person removes a learned word, the strip tells it until the
+// next key.
+function test_forgot(): test.TestOutcome {
+  let (m, out) = run(board.start(), [board.Forgot("zorp")]);
+  let (next, _) = run(m, [board.Pressed(keys.Letter("a"))]);
+  return test.assert_eq(m.status() + "|" + out + "|" + next.status(), "FORGOT ZORP||");
+}
+
 function test_dictation(): test.TestOutcome {
   let (m, out) = run(board.start(), [
     board.Pressed(keys.Mic),
@@ -397,6 +405,7 @@ function main(): i32 {
   r = r.it("the second Shift key locks the capitals", test_caps_lock);
   r = r.it("a finger on the Space key moves the cursor", test_slide);
   r = r.it("a letter with an accent is one character", test_accents);
+  r = r.it("the strip tells that a learned word went", test_forgot);
   r = r.it("a dictation asks for the text, listens, and commits one time", test_dictation);
   r = r.it("the strip shows the state of a dictation", test_status);
   r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);

@@ -190,6 +190,11 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+A finger that stays 700 ms on a suggestion removes that learned word
+and its pairs. The strip then shows `FORGOT` and the word until the next
+key. A word of the lexicon stays. A suggestion is typed when the finger
+goes up before that time.
+
 ## Emoji
 
 The key ":)" shows the keys for emoji: three rows of 8 emoji. The row
