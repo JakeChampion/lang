@@ -6671,6 +6671,8 @@ function parse_let_pattern(p: Par, start: Par, qualified_record: boolean, vline:
   return let_else_stmt(astbuild.s_match_origin_sugared(lsp_init, lsp_arms, lsp_sugar, vline, vcol, "let_else"), lsp_tail, vline, vcol);
 }
 
+const TUPLE_OF_NAMES_ELSE: string = "a tuple of names always binds, so it takes no `else`; a pattern that can miss goes in an element, e.g. `let (a, Some(b)) = …`";
+
 function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt, Par) {
   let type_name = "";
   let v_fn_ret = "";
@@ -6748,8 +6750,8 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     }
     p = td_eq;
     let (tdinit_expr, tdinit_p) = parse_expr(p);
-    if (tdinit_p.peek_keyword() == "else") {
-      return parse_let_tuple_else(pattern_start, vline, vcol);
+    if (tdinit_p.peek_keyword() == "else" && !tdinit_p.stopped_in(tdinit_expr) && !tdinit_p.reported_at(tdinit_p.peek_line(), tdinit_p.peek_col())) {
+      return (decl_sentinel(tdinit_p, TUPLE_OF_NAMES_ELSE), tdinit_p);
     }
     p = tdinit_p;
     p = p.end_of(tdinit_expr);

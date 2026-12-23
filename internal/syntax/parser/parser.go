@@ -4843,6 +4843,24 @@ const (
 	letRestLambdaVoidBranches
 )
 
+// tupleOfNames reports whether a tuple pattern has only names, `_` and tuples
+// of them. Such a pattern matches each value of its type.
+func tupleOfNames(elems []ast.TuplePatElem) bool {
+	for _, el := range elems {
+		switch {
+		case el.Literal != nil, el.VariantName != "", el.StructName != "", el.IsStruct, el.AtBinding != "":
+			return false
+		case el.Nested != nil:
+			if !tupleOfNames(el.Nested) {
+				return false
+			}
+		case !el.IsWildcard && el.Name == "":
+			return false
+		}
+	}
+	return len(elems) > 0
+}
+
 func (p *parser) parseLet(rest letRest) (ast.Stmt, error) {
 	kw := p.advance()
 	patternHead := p.atPatternHead()
@@ -4872,6 +4890,9 @@ func (p *parser) parseLet(rest letRest) (ast.Stmt, error) {
 	p.noStructLit = prevNS
 	if err != nil {
 		return nil, err
+	}
+	if len(pats) == 1 && tupleOfNames(pats[0].TupleElems) && p.match(lexer.Keyword, "else") {
+		return nil, p.errorf(p.peek().Pos, "a tuple of names always binds, so it takes no `else`; a pattern that can miss goes in an element, e.g. `let (a, Some(b)) = …`")
 	}
 	if patternHead && len(pats) == 1 && !p.match(lexer.Keyword, "else") {
 		d, err := p.irrefutableDestructure(kw.Pos, pats[0], destructureSite, "")
