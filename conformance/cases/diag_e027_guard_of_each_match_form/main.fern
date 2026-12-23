@@ -1,0 +1,50 @@
+// The guard of a match arm must be a boolean. Each form of match gives E027
+// at the guard: a nested pattern, a literal match, a tuple match, a struct
+// match, and the `_` arm of each of them.
+struct P { x: u8, s: string }
+
+function nested(o: Option[Option[i32]]): i32 {
+  return match (o) {
+    Some(Some(1)) when 5 => 1,
+    _ => 0,
+  };
+}
+
+function literal(x: i32): i32 {
+  return match (x) {
+    1 => 1,
+    _ when 7 => 3,
+    _ => 0,
+  };
+}
+
+function tuple(o: (i32, i32)): i32 {
+  return match (o) {
+    (1, a) when a => 1,
+    (2, _) when "s" => 2,
+    _ when 9 => 3,
+    _ => 0,
+  };
+}
+
+function record(p: P): i32 {
+  return match (p) {
+    P { x: 1, s } when s => 1,
+    P { x, s: _ } when x => 2,
+    _ when 2.5 => 3,
+    _ => 0,
+  };
+}
+
+function tuple_payload(o: Option[(i32, i32)]): i32 {
+  return match (o) {
+    Some((1, b)) when b => 1,
+    Some(_) when 4 => 2,
+    _ when 6 => 3,
+    _ => 0,
+  };
+}
+
+function main(): i32 {
+  return 0;
+}

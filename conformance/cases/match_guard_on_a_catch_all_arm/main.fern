@@ -1,0 +1,48 @@
+// A `_` arm can have a guard. When the guard is false, the match goes on to
+// the next arm.
+struct P { x: i32, s: string }
+
+function tuple(o: (i32, i32), big: boolean): string {
+  return match (o) {
+    (1, a) when a > 5 => "one-big",
+    (1, _) => "one",
+    _ when big => "big",
+    (2, _) => "two",
+    _ => "rest",
+  };
+}
+
+function record(p: P, flag: boolean): string {
+  return match (p) {
+    P { x: 1, s } when s == "k" => "one-k",
+    _ when flag => "flag",
+    P { x, s: _ } when x > 10 => "large",
+    _ => "rest",
+  };
+}
+
+function nested(o: Option[(i32, i32)], flag: boolean): string {
+  return match (o) {
+    Some((1, b)) when b > 0 => "one-positive",
+    Some(_) => "some",
+    _ when flag => "flag",
+    _ => "none",
+  };
+}
+
+function literal(x: i32, flag: boolean): string {
+  return match (x) {
+    1 => "one",
+    _ when flag => "flag",
+    2 => "two",
+    _ => "rest",
+  };
+}
+
+function main(): i32 {
+  print(tuple((1, 9), false) + " " + tuple((1, 2), true) + " " + tuple((2, 0), true) + " " + tuple((2, 0), false) + " " + tuple((3, 0), false));
+  print(record(P { x: 1, s: "k" }, true) + " " + record(P { x: 1, s: "z" }, true) + " " + record(P { x: 20, s: "" }, false) + " " + record(P { x: 2, s: "" }, false));
+  print(nested(Some((1, 4)), true) + " " + nested(Some((1, -4)), true) + " " + nested(Some((2, 0)), false) + " " + nested(None, false) + " " + nested(None, true));
+  print(literal(1, true) + " " + literal(2, true) + " " + literal(2, false) + " " + literal(3, false));
+  return 0;
+}

@@ -4,11 +4,15 @@ This module has the tensor value of `std/ai` and the kernels that the models are
 
 ## Model
 
-A tensor is a shape and a flat array of 32-bit floats in row-major order. A kernel reads views of floats. A row of a matrix, a head of an attention row and a row of a cache are ranges of one array. Thus a kernel reads them with no copy.
+A tensor is a shape and its values in row-major order. The values are a flat array of 32-bit floats. A matrix can have BF16 values as bytes in their place: a BF16 value is the high 16 bits of a 32-bit float, so the matrix uses half the memory. `linear` reads the two forms, and `at` gives one value of each form.
+
+A kernel reads views of floats. A row of a matrix, a head of an attention row and a row of a cache are ranges of one array. Thus a kernel reads them with no copy.
 
 ## Contracts
 
 `dot` is the inner kernel. It checks nothing but the bounds of the two arrays, and an index outside an array stops the program. Each other function checks its shapes and returns `Error` for a wrong one.
+
+`linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. It adds the products in a different order, with the same bound.
 
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
@@ -24,7 +28,7 @@ import "std/result";
 
 function main(): i32 {
   // Two rows of three values through a matrix with two outputs.
-  let w = tensor.Tensor { shape: [2, 3], data: [1.0f32, 0.0f32, -1.0f32, 0.5f32, 0.5f32, 0.5f32] };
+  let w = tensor.of([2, 3], [1.0f32, 0.0f32, -1.0f32, 0.5f32, 0.5f32, 0.5f32]);
   let x: f32[] = [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 6.0f32];
   let Ok(y) = tensor.linear(x, 2, w, [10.0f32, 20.0f32]) else { return 1; };
   if (y.len() != 4 || y[0] != 8.0f32 || y[1] != 23.0f32 || y[2] != 8.0f32 || y[3] != 27.5f32) { return 2; }
@@ -82,8 +86,40 @@ import "std/f64";
 
 ```fern
 <<tensor and error>>=
-// A shape and its values, in row-major order.
-pub struct Tensor { shape: i32[], data: f32[] }
+// A shape and its values, in row-major order. The values are in `data`, or
+// they are in `half` as BF16: two bytes for each value, which are the high
+// 16 bits of the `f32` value with the low byte first.
+pub struct Tensor { shape: i32[], data: f32[], half: u8[] }
+
+// The tensor with the shape `shape` and the values `data`.
+pub function of(shape: i32[], data: f32[]): Tensor {
+  return Tensor { shape: shape, data: data, half: [] };
+}
+
+// The tensor with the shape `shape` and the BF16 values `half`.
+pub function of_half(shape: i32[], half: u8[]): Tensor {
+  return Tensor { shape: shape, data: [], half: half };
+}
+
+// The value `i` of the BF16 values `half`.
+function half_at(half: [u8], i: i32): f32 {
+  return f32_from_bits(half[2 * i] as i32 << 16 | half[2 * i + 1] as i32 << 24);
+}
+
+// The value at the index `i` of the row-major order.
+pub function (t: Tensor) at(i: i32): f32 {
+  if (t.half.len() > 0) {
+    return half_at(t.half, i);
+  }
+  return t.data[i];
+}
+
+// Whether the tensor has one value in `data` or one in `half` for each
+// value of its shape.
+function (t: Tensor) is_full(): boolean {
+  let n = t.count();
+  return n >= 0 && (t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0);
+}
 
 // The number of values that the shape of the tensor needs. -1 for a
 // negative extent, and for more values than an i32 holds.
@@ -101,10 +137,11 @@ pub function (t: Tensor) count(): i32 {
 // Whether the tensor has two extents, `rows` and `cols`, and the values
 // for them.
 pub function (t: Tensor) is_matrix(rows: i32, cols: i32): boolean {
-  return t.shape.len() == 2 && t.shape[0] == rows && t.shape[1] == cols && t.data.len() == t.count();
+  return t.shape.len() == 2 && t.shape[0] == rows && t.shape[1] == cols && t.is_full();
 }
 
-// Whether the tensor has one extent, `count`, and the values for it.
+// Whether the tensor has one extent, `count`, and the values for it in
+// `data`.
 pub function (t: Tensor) is_vector(count: i32): boolean {
   return t.shape.len() == 1 && t.shape[0] == count && t.data.len() == count;
 }
@@ -161,6 +198,92 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
   }
   return sum;
 }
+
+// Each of the `rows` rows of `width` values of `x` as the values at its
+// even indexes, then the values at its odd indexes. An odd `width` leaves
+// the last value of each row out.
+function split(x: [f32], rows: i32, width: i32): f32[] {
+  let pairs = width / 2;
+  let out = __alloc_f32(rows * 2 * pairs);
+  for row in 0..rows {
+    for k in 0..pairs {
+      out = out.with(row * 2 * pairs + k, x[row * width + 2 * k]);
+      out = out.with(row * 2 * pairs + pairs + k, x[row * width + 2 * k + 1]);
+    }
+  }
+  return out;
+}
+
+// The sum of the products of the row of `x` that `split` made at `at_x`
+// and the BF16 values of `b` from the value `at_b`, for `pairs` pairs of
+// values. Four bytes of
+// `b` are two values. As a `u32`, a shift of 16 bits makes the `f32` bits
+// of the first value, and the high half is the `f32` bits of the second.
+function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
+  let high = __u32x4_splat(0xffff0000u32);
+  let s0 = __f32x4_splat(0.0f32);
+  let s1 = s0;
+  let s2 = s0;
+  let s3 = s0;
+  let k = 0;
+  while (k + 8 <= pairs) {
+    let w0 = __u32x4_load_view(b, at_b * 2 + k * 4);
+    let w1 = __u32x4_load_view(b, at_b * 2 + k * 4 + 16);
+    s0 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k), __f32x4_from_bits(__u32x4_shl(w0, 16)), s0);
+    s1 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k), __f32x4_from_bits(__u32x4_and(w0, high)), s1);
+    s2 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k + 4), __f32x4_from_bits(__u32x4_shl(w1, 16)), s2);
+    s3 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k + 4), __f32x4_from_bits(__u32x4_and(w1, high)), s3);
+    k += 8;
+  }
+  let s = s0 + s1 + (s2 + s3);
+  let sum = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
+  while (k < pairs) {
+    sum += x[at_x + k] * half_at(b, at_b + 2 * k) + x[at_x + pairs + k] * half_at(b, at_b + 2 * k + 1);
+    k += 1;
+  }
+  return sum;
+}
+
+// `rows` rows of `x` through the f32 values of the matrix `w`.
+function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
+  let outs = w.shape[0];
+  let ins = w.shape[1];
+  let out = __alloc_f32(rows * outs);
+  // Each row of the matrix is read one time for all the rows of `x`.
+  for o in 0..outs {
+    for row in 0..rows {
+      let sum = dot(x, row * ins, w.data, o * ins, ins);
+      if (bias.len() > 0) {
+        sum += bias[o];
+      }
+      out = out.with(row * outs + o, sum);
+    }
+  }
+  return out;
+}
+
+// `rows` rows of `x` through the BF16 values of the matrix `w`.
+function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
+  let outs = w.shape[0];
+  let ins = w.shape[1];
+  let pairs = ins / 2;
+  let both = split(x, rows, ins);
+  let out = __alloc_f32(rows * outs);
+  // Each row of the matrix is read one time for all the rows of `x`.
+  for o in 0..outs {
+    for row in 0..rows {
+      let sum = dot_pairs(both, row * 2 * pairs, w.half, o * ins, pairs);
+      if (ins % 2 == 1) {
+        sum += x[row * ins + ins - 1] * half_at(w.half, o * ins + ins - 1);
+      }
+      if (bias.len() > 0) {
+        sum += bias[o];
+      }
+      out = out.with(row * outs + o, sum);
+    }
+  }
+  return out;
+}
 ```
 
 ### `linear`
@@ -190,18 +313,7 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
   if (rows as i64 * (outs as i64) > 2147483647i64) {
     return Err(BadShape("linear: the result has too many values"));
   }
-  // Each row of the matrix is read one time for all the rows of `x`.
-  let out = __alloc_f32(rows * outs);
-  for o in 0..outs {
-    for row in 0..rows {
-      let sum = dot(x, row * ins, w.data, o * ins, ins);
-      if (bias.len() > 0) {
-        sum += bias[o];
-      }
-      out = out.with(row * outs + o, sum);
-    }
-  }
-  return Ok(out);
+  return Ok(if (w.half.len() > 0) { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) });
 }
 ```
 

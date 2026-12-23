@@ -115,6 +115,9 @@ pub enum Expr {
 
 pub const ORIGIN_NESTED_FN: string = "nested_fn";
 
+// The origin of an `if` that the parser makes for the guard of a match arm.
+pub const ORIGIN_GUARD: string = "guard";
+
 // A literal class is a set of these bits. Each bit is a shape of literal tree.
 
 // Integers with no suffix below the integer operators.

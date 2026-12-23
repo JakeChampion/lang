@@ -474,6 +474,7 @@ assignment_in_a_condition_block                      0
 associated_factory_result_is_owned                   0
 associated_functions                                 0
 associated_type_operators_check_per_instance         0
+at_binding_of_each_alternative                       0
 audit_core_builtins                                  0
 audit_env_time_random                                0
 audit_generics_traits_closures                       0
@@ -830,6 +831,7 @@ generic_struct_method_map_arg                        0
 generic_structural_type_inference                    0
 generic_view_methods                                 0
 grow_past_capacity                                   0
+guarded_catch_all_after_a_tuple_payload_arm          0
 handle_close_unchecked_through_a_borrow              0
 handle_closes_on_loop_exit                           0
 handle_consumed_before_a_call_that_never_returns     0
@@ -998,6 +1000,7 @@ literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0
 literal_local_typed_by_its_uses                      0
 literal_match_alternatives_share_one_body            0
+literal_part_of_a_pattern_on_a_literal_local         0
 literal_parts_of_a_composite_settle_at_their_first_use 0
 literal_payload_pattern                              0
 literal_tree_takes_its_destination_width             0
@@ -1057,6 +1060,7 @@ match_expr_binder_body                               0
 match_expr_every_arm_returns                         0
 match_expr_lambda_arm                                0
 match_expr_u32_payload_capturing_arm                 0
+match_guard_on_a_catch_all_arm                       0
 match_multi_arm                                      0
 match_none                                           0
 match_on_a_builtin_handle                            0
@@ -1301,6 +1305,7 @@ range_for                                            0
 range_for_nested                                     0
 range_ignores_names_in_the_users_scope               0
 range_index_takes_the_common_type_of_its_bounds      0
+range_pattern_in_a_struct_field                      0
 range_value                                          0
 raw_array_keeps_its_capacity                         0
 raw_storage_paths_keep_literals_fresh                0
@@ -1769,6 +1774,7 @@ struct_field_wide_array_append                       0
 struct_literal_parts_move_into_own                   0
 struct_nested                                        0
 struct_nested_field_identity_rebind                  0
+struct_pattern_discards                              0
 struct_producer_returns_local                        0
 struct_shares_a_variant_name                         0
 struct_state_handback                                0
@@ -1897,6 +1903,7 @@ value_if_arm_fn_call_arg                             0
 value_match_arms_widen_in_each_order                 0
 value_record_holds_each_scalar_type                  0
 var_inference                                        0
+variant_arm_after_a_tuple_payload_arm                0
 variant_literal_settles_a_shared_name                0
 variant_named_field_literal                          0
 variant_named_like_an_ioerror_variant                0

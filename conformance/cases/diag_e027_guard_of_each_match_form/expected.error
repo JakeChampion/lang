@@ -1,0 +1,11 @@
+main.fern:8:24: error[E027]: match guard must be boolean, got i32
+main.fern:16:12: error[E027]: match guard must be boolean, got i32
+main.fern:23:17: error[E027]: match guard must be boolean, got i32
+main.fern:24:17: error[E027]: match guard must be boolean, got string
+main.fern:25:12: error[E027]: match guard must be boolean, got i32
+main.fern:32:24: error[E027]: match guard must be boolean, got string
+main.fern:33:24: error[E027]: match guard must be boolean, got u8
+main.fern:34:12: error[E027]: match guard must be boolean, got f64
+main.fern:41:23: error[E027]: match guard must be boolean, got i32
+main.fern:42:18: error[E027]: match guard must be boolean, got i32
+main.fern:43:12: error[E027]: match guard must be boolean, got i32

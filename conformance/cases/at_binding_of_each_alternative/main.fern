@@ -1,0 +1,108 @@
+// Each alternative of a pattern has its own `@` name. When each alternative
+// gives the same name, the body of the arm can use it.
+function tuple_expr(o: (i32, i32)): i32 {
+  return match (o) {
+    u @ (3, _) | u @ (4, _) => u.0 * 10 + u.1,
+    v @ (5, w) | v @ (w, 5) => v.0 + v.1 + w * 100,
+    _ => 0,
+  };
+}
+
+function tuple_stmt(o: (i32, i32)): string {
+  match (o) {
+    u @ (1, _) | u @ (_, 1) when u.0 + u.1 > 5 => {
+      return "big one " + (u.0 + u.1).to_string();
+    },
+    u @ (1, _) | u @ (_, 1) => {
+      return "one " + (u.0 + u.1).to_string();
+    },
+    _ => {
+      return "none";
+    }
+  }
+}
+
+function literal_expr(n: i32): i32 {
+  return match (n) {
+    u @ 1 | u @ 2 => u * 10,
+    u @ 5..=7 | u @ 9 => u * 100,
+    _ => 0,
+  };
+}
+
+function literal_stmt(n: i32): string {
+  match (n) {
+    u @ 1 | u @ 2 when u > 1 => {
+      return "two";
+    },
+    u @ 1 | u @ 2 => {
+      return "one:" + u.to_string();
+    },
+    _ => {
+      return "other";
+    }
+  }
+}
+
+function text(s: string): string {
+  return match (s) {
+    t @ "a" | t @ "b" => t + t,
+    _ => "-",
+  };
+}
+
+function if_let_tuple(o: (i32, i32)): i32 {
+  if let u @ (3, _) | u @ (_, 3) = o {
+    return u.0 + u.1;
+  }
+  return -1;
+}
+
+function if_let_literal(n: i32): i32 {
+  if let u @ 1 | u @ 2 = n {
+    return u + 40;
+  }
+  return -1;
+}
+
+function let_else_tuple(o: (i32, i32)): i32 {
+  let u @ (3, _) | u @ (_, 3) = o else {
+    return -1;
+  };
+  return u.0 * u.1;
+}
+
+function let_else_literal(n: i32): i32 {
+  let u @ 1 | u @ 2 = n else {
+    return -1;
+  };
+  return u + 70;
+}
+
+// An alternative that has no name, or a different name, binds nothing that
+// the body uses.
+function names_not_shared(n: i32, o: (i32, i32)): i32 {
+  let a = match (n) {
+    u @ 1 | v @ 2 => 5,
+    _ => 0,
+  };
+  let b = match (o) {
+    u @ (3, _) | (4, _) => 7,
+    _ => 0,
+  };
+  return a * 10 + b;
+}
+
+function main(): i32 {
+  print(tuple_expr((3, 2)).to_string() + " " + tuple_expr((4, 9)).to_string() + " " + tuple_expr((5, 6)).to_string() + " " + tuple_expr((8, 5)).to_string() + " " + tuple_expr((8, 8)).to_string());
+  print(tuple_stmt((1, 9)) + "|" + tuple_stmt((2, 1)) + "|" + tuple_stmt((2, 2)));
+  print(literal_expr(1).to_string() + " " + literal_expr(2).to_string() + " " + literal_expr(6).to_string() + " " + literal_expr(9).to_string() + " " + literal_expr(8).to_string());
+  print(literal_stmt(1) + "|" + literal_stmt(2) + "|" + literal_stmt(3));
+  print(text("a") + text("b") + text("c"));
+  print(if_let_tuple((3, 4)).to_string() + " " + if_let_tuple((5, 3)).to_string() + " " + if_let_tuple((5, 5)).to_string());
+  print(if_let_literal(1).to_string() + " " + if_let_literal(2).to_string() + " " + if_let_literal(3).to_string());
+  print(let_else_tuple((3, 4)).to_string() + " " + let_else_tuple((5, 3)).to_string() + " " + let_else_tuple((5, 5)).to_string());
+  print(let_else_literal(1).to_string() + " " + let_else_literal(2).to_string() + " " + let_else_literal(3).to_string());
+  print(names_not_shared(1, (3, 0)).to_string() + " " + names_not_shared(2, (4, 0)).to_string() + " " + names_not_shared(3, (5, 0)).to_string());
+  return 0;
+}
