@@ -80,7 +80,7 @@ assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 
 `fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets`, `programs` and `dex` are relative to the directory of `fern.toml`.
 
-These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb` and `config_changes` are arrays of strings. Any other key is a manifest error.
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
@@ -186,6 +186,23 @@ With `tv`, the manifest also has the leanback feature and the touch screen featu
 N is a decimal number, or a hex number after `0x`. For example, `class=1:subclass=3` is each class-compliant MIDI device.
 
 With `usb`, the activity gets an intent filter for `android.hardware.usb.action.USB_DEVICE_ATTACHED` and a `meta-data` element. The APK gets the resource `res/xml/device_filter.xml`, with one `usb-device` element for each item. `usb` does not add the feature `android.hardware.usb.host`. Give it in `features`.
+
+### A card that the phone is for a reader
+
+```toml
+[android]
+permissions = ["NFC"]
+features = ["android.hardware.nfc.hce"]
+aids = ["F04645524E01"]
+```
+
+With Host Card Emulation, the phone answers an NFC reader as a card. The service of the card is a `@jni` class that extends `android.nfc.cardemulation.HostApduService`. `fern -apk` declares the service with the permission `android.permission.BIND_NFC_SERVICE` and the intent filter `android.nfc.cardemulation.action.HOST_APDU_SERVICE`.
+
+`aids` gives the application identifiers (AIDs) for which the service answers. Each item has 5 to 16 bytes, as hex digits. The flag `-apk-aid` takes the same items, with commas between them. A reader selects the card with one of the identifiers, and Android then gives each command of the reader to the service.
+
+`aids` does not add the permission `NFC` or the feature `android.hardware.nfc.hce`. Give them in `permissions` and `features`. A service with no identifier is an error, and an identifier with no service is an error.
+
+The APK gets the resource `res/xml/apduservice.xml`. It has one `aid-group` element of the category `other`, with one `aid-filter` element for each item. The descriptions that Android shows in the NFC settings are the label of the app. An identifier of a payment card needs the category `payment`, which `fern -apk` does not write.
 
 ### Changes of the configuration
 

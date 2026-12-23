@@ -297,8 +297,8 @@ func TestApkManifestDetailBundle(t *testing.T) {
 	}
 }
 
-// fern -apk refuses a permission, a feature, a category or a USB device
-// that is not valid, and writes no APK.
+// fern -apk refuses a permission, a feature, a category, a USB device or
+// an application identifier that is not valid, and writes no APK.
 func TestApkManifestDetailRefusals(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct{ flag, value, want string }{
@@ -320,6 +320,13 @@ func TestApkManifestDetailRefusals(t *testing.T) {
 		{"-apk-usb", "class=256", `-apk-usb: class takes a whole number from 0 to 255 (got "256")`},
 		{"-apk-usb", "vendor=0x10000", `-apk-usb: vendor takes a whole number from 0 to 65535 (got "0x10000")`},
 		{"-apk-usb", "product=-1", `-apk-usb: product takes a whole number from 0 to 65535 (got "-1")`},
+		{"-apk-aid", "F0464552", `-apk-aid takes application identifiers of 5 to 16 bytes as hex digits, such as F0010203040506, and "F0464552" is not one`},
+		{"-apk-aid", "F04645524E0", `and "F04645524E0" is not one`},
+		{"-apk-aid", "F04645524E01F04645524E01F04645524E", `and "F04645524E01F04645524E01F04645524E" is not one`},
+		{"-apk-aid", "F04645524G01", `and "F04645524G01" is not one`},
+		{"-apk-aid", "F04645524E01,", `and "" is not one`},
+		{"-apk-aid", "F04645524E01,f04645524e01", "the application identifier F04645524E01 is there two times"},
+		{"-apk-aid", "F04645524E01", "-apk-aid needs a @jni class that extends android.nfc.cardemulation.HostApduService, and the app has none"},
 	} {
 		out := filepath.Join(dir, "x.apk")
 		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out, tc.flag, tc.value, e2eharness.RepoPath(nativeApp, "app.fern"), e2eharness.SelfHostStdlibRoot(t))
