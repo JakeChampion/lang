@@ -987,6 +987,45 @@ Parameter p arrives in the float class's location p: `%xmm3` up on x86-64,
 pass a lane value on the stack stops the compile (`ssa_lane_refuse`). The
 checkers keep lane values out of function values (E085).
 
+### Single-precision chains
+
+The lift gives an f32 value as the f64 of the same value. Each f32 result is
+an f64 operation and an `f32_round`, and an element of an f32 array is an
+`f32_from_bits` of its word. A sum of products of f32 values thus had two
+conversions after each operation.
+
+`ssasingle.singles` runs in `ssaprepare.with_selects`, after the certifier.
+It keeps a chain of f32 values in single precision:
+
+- A value is an f32 value when it is an `f32_round`, an `f32_from_bits`, an
+  `int_to_f32`, an `ffma32`, a constant that an f32 holds exactly, or a phi
+  of such values.
+- An add, sub, mul or div of two f32 values becomes `fs_add`, `fs_sub`,
+  `fs_mul` or `fs_div`. Its only reader must be an `f32_round` or an
+  `f32_bits`.
+- A float register holds the result and each operand as an f32. A phi of
+  such values is also an f32.
+
+The f32 operation gives the same bits as the f64 operation and the round.
+An f64 has more than two times the digits of an f32, so the second rounding
+changes nothing. An operation with an operand that is not an f32 value stays
+an f64 operation.
+
+- An instruction that reads an f64 gets an `fs_widen` of the value in front
+  of it, in its own block. A phi input gets it at the end of its predecessor.
+- A constant operand is an `fs_from_bits` of its f32 bits. An `int_to_f32`
+  or an `ffma32` operand gets an `fs_narrow`.
+
+x86-64 emits `addss`, `subss`, `mulss` and `divss`, and arm64 emits the `s`
+forms of `fadd`, `fsub`, `fmul` and `fdiv`. The wasm backend does not run on
+SSA and has no such pass. A compare of two f32 values still reads f64
+values, and an `int_to_f32` in a chain still goes through an f64.
+
+`TestSelfHostF32SingleChain` pins the instructions, and the conformance case
+`f32_single_arith` compares the bits of each result with the Go interpreter.
+`bench/dot_f32.fern` measures the loop: 180.7 million instructions before the
+pass and 82.3 million after it on x86-64.
+
 ### The allocation check
 
 The allocator is a search, and the emitters do not trust its result.
