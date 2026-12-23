@@ -11981,6 +11981,44 @@ func (c *checker) errPayloadlessVariantBinder(pos ast.Position, name, enum, wher
 		name, enum, where, name)
 }
 
+// missizedArmScope declares each name of a tuple pattern that has another
+// number of elements than the value. A name gets no type, so the body of the
+// arm has no E001 for it.
+func missizedArmScope(at string, elems []ast.TuplePatElem, s *scope) *scope {
+	out := newScope(s)
+	if at != "" {
+		out.set(at, nil)
+	}
+	declareUntypedPatNames(elems, out)
+	return out
+}
+
+func declareUntypedPatNames(elems []ast.TuplePatElem, s *scope) {
+	for i := range elems {
+		el := &elems[i]
+		if el.AtBinding != "" {
+			s.set(el.AtBinding, nil)
+		}
+		switch {
+		case el.Nested != nil:
+			declareUntypedPatNames(el.Nested, s)
+		case el.VariantName != "":
+			for _, b := range el.VariantBindings {
+				if b != "" && b != "_" {
+					s.set(b, nil)
+				}
+			}
+			for _, sub := range el.VariantPayloads {
+				if sub != nil {
+					declareUntypedPatNames([]ast.TuplePatElem{*sub}, s)
+				}
+			}
+		case el.Literal == nil && !el.IsWildcard && el.Name != "":
+			s.set(el.Name, nil)
+		}
+	}
+}
+
 func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, bindingTypes []ast.Type, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) bool {
 	el := &elems[k]
 	bindingTypes[k] = elT
@@ -12050,10 +12088,12 @@ func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem
 	tup, isTuple := elT.(ast.TupleType)
 	if !isTuple {
 		c.errfCode(pos, "E035", "nested tuple pattern on tuple element %d, but the element has type %s", k, elT)
+		declareUntypedPatNames(el.Nested, armScope)
 		return true
 	}
 	if len(el.Nested) != len(tup.Elems) {
 		c.errfCode(pos, "E035", "nested tuple pattern on element %d has %d elements, but that element is a tuple of %d", k, len(el.Nested), len(tup.Elems))
+		declareUntypedPatNames(el.Nested, armScope)
 		return true
 	}
 	el.NestedTypes = make([]ast.Type, len(el.Nested))
@@ -12894,7 +12934,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 		}
 		if len(arm.TupleElems) != len(tup.Elems) {
 			c.errfCode(arm.P, "E035", "tuple pattern has %d elements, but scrutinee tuple has %d", len(arm.TupleElems), len(tup.Elems))
-			c.checkBlock(arm.Body, s)
+			c.checkBlock(arm.Body, missizedArmScope(arm.AtBinding, arm.TupleElems, s))
 			continue
 		}
 		armScope := newScope(s)
@@ -13242,6 +13282,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 		}
 		if len(arm.TupleElems) != len(tup.Elems) {
 			c.errfCode(arm.P, "E035", "tuple pattern has %d elements, but scrutinee tuple has %d", len(arm.TupleElems), len(tup.Elems))
+			c.checkArmAt(&arm.Body, missizedArmScope(arm.AtBinding, arm.TupleElems, s), want)
 			continue
 		}
 		armScope := newScope(s)

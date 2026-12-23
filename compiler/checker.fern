@@ -25575,6 +25575,15 @@ function value_diags(e: ast.Expr, s: Scope): util.Diag[] {
   return [dg_at("E072", "a void expression is not a value here; call it as a statement, and write `()` if you meant the unit value", expr_line(e), expr_col(e))];
 }
 
+// A nested tuple pattern destructures one element of the subject. The shape
+// rules of the pattern report a fault of that destructure.
+function destructures_tuple_elem(v: ast.StmtVar): boolean {
+  if let ast.ExprIdent(id) = v.init {
+    return parser.is_tuple_elem_local(id.name);
+  }
+  return false;
+}
+
 // The unresolved map and the pattern both refer to the initializer in the
 // scope before this declaration.
 function assign_pattern_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope, tuple_pattern: boolean, own out: util.Diag[]): util.Diag[] {
@@ -25617,7 +25626,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
         }
         if (v.type_name.len() == 0 || ast.destructures(v) || ast.record_destr(v.destr)) {
           let whole = destructure_whole(v, cur, check_expr(v.init, cur));
-          out = assign_pattern_diags(v, whole, cur, tuple_pattern, out);
+          out = assign_pattern_diags(v, whole, cur, tuple_pattern || destructures_tuple_elem(v), out);
           out = util.append_diags(out, assign_stmt_own_lambdas(st, cur, unions));
           if (ast.destructures(v)) {
             cur = bind_destructure_names(cur, v, whole);
