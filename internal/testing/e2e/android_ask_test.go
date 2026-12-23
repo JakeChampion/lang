@@ -16,7 +16,7 @@ const askApp = "examples/android/ask"
 
 // page_test.fern runs the page of the app on the simulator, with the small
 // checkpoint as the model: no model, the copy and the load, an answer, a
-// stop with a second prompt, and a wrong file.
+// stop with a second prompt, a wrong file, and the download button.
 func TestAndroidAskPage(t *testing.T) {
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -31,13 +31,13 @@ func TestAndroidAskPage(t *testing.T) {
 	run := exec.Command(bin, e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
 	run.Dir = e2eharness.RepoPath(askApp)
 	out, err := run.CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 4\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if err != nil || !bytes.Contains(out, []byte("# pass 5\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test: %v\n%s", err, out)
 	}
 }
 
-// fern -apk builds the app from its fern.toml. The manifest asks for no
-// permission, so the app cannot reach the network.
+// fern -apk builds the app from its fern.toml. The network is its only
+// permission, for the download of the model, and the APK has no weights.
 func TestAndroidAskApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ask.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -67,8 +67,11 @@ func TestAndroidAskApk(t *testing.T) {
 		t.Error("the APK has the weights of a model")
 	}
 	manifest := readZipEntry(t, zr, "AndroidManifest.xml")
-	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 0 {
-		t.Errorf("the manifest names %d permissions, want none", n)
+	if !bytes.Contains(manifest, utf16le("android.permission.INTERNET")) {
+		t.Error("the manifest does not ask for the network, which the download of the model needs")
+	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 1 {
+		t.Errorf("the manifest names %d permissions, want the network only", n)
 	}
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")

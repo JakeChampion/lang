@@ -35,7 +35,11 @@ function test_fonts(): text.Fonts {
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
 function started(dirs: page.Dirs): sim.Sim[page.Page, page.Msg] {
-  return sim.start(page.start(dirs), page.program(), test_fonts(), 1080, 2400, 2.75);
+  return started_with(dirs, page.no_fetch());
+}
+
+function started_with(dirs: page.Dirs, f: page.Fetch): sim.Sim[page.Page, page.Msg] {
+  return sim.start(page.start(dirs), page.program(f), test_fonts(), 1080, 2400, 2.75);
 }
 
 function new_dir(name: string): string {
@@ -84,16 +88,10 @@ function test_copy_load_and_answer(): test.TestOutcome {
   return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true");
 }
 
-// A stop ends the answer before the limit, and the page then takes a
-// second prompt.
+// A stop immediately after the prompt ends the answer before its last
+// token, and the page then takes a second prompt.
 function test_stop_and_ask_again(): test.TestOutcome {
   let s = ask(ready(), "What is a fern?");
-  let steps = 0;
-  while (s.shell.app.tokens < 3 && steps < 2000) {
-    clock.sleep_millis(10i64);
-    s = sim.after(s, 30i64);
-    steps += 1;
-  }
   let button = sim.shows(s, "Stop");
   s = until(sim.tap(s, "Stop"), page.READY);
   let first = s.shell.app;
@@ -126,11 +124,47 @@ function test_a_wrong_file(): test.TestOutcome {
   return test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " INSTALL: MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL true");
 }
 
+// A system that downloads: `start` puts the file of the small checkpoint
+// in `shared`, and each download ends after the first look at the four.
+function downloads(shared: string, looks: Cell[i32]): page.Fetch {
+  return page.Fetch {
+    start: (address: string, name: string): i64 => {
+      if (!address.starts_with("https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/")) {
+        return -1i64;
+      }
+      let wrote = write_file_bytes(shared + "/" + name, read_file_bytes(fixture_dir() + "/" + name).unwrap_or([]));
+      return 7i64;
+    },
+    state: (id: i64): (i32, i64) => {
+      looks.set(looks.get() + 1);
+      return (if (looks.get() > 4) { page.FETCH_DONE } else { page.FETCH_RUNNING }, 1000000i64);
+    },
+  };
+}
+
+// The button of a page with no model downloads the files. The page then
+// copies them with a check, and loads the model. A page that cannot
+// download tells that.
+function test_download(): test.TestOutcome {
+  let none = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared") }), 30i64);
+  none = sim.after(sim.tap(none, page.DOWNLOAD_LABEL), 30i64);
+  let shared = new_dir("shared");
+  let s = sim.after(started_with(page.Dirs { model: new_dir("private"), shared: shared }, downloads(shared, cell_new(0))), 30i64);
+  s = sim.tap(s, page.DOWNLOAD_LABEL);
+  let first = s.shell.app.phase;
+  let note = s.shell.app.note;
+  s = until(s, page.READY);
+  let got = [none.shell.app.note, first.to_string(), note, s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|DOWNLOADING THE MODEL: 4 MB|" + page.NOTE_READY + "|false");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
   r = r.it("the page copies the model, loads it and shows an answer", test_copy_load_and_answer);
   r = r.it("a stop ends the answer, and a second prompt works", test_stop_and_ask_again);
   r = r.it("a wrong file gives the cause", test_a_wrong_file);
+  r = r.it("the button downloads the model", test_download);
   return r.finish();
 }

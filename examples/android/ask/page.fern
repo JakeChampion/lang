@@ -32,6 +32,9 @@ pub const WRITING: i32 = 4;
 // The files are there, and no worker has them in memory.
 pub const STOPPED: i32 = 5;
 
+// The system downloads the files of the model.
+pub const DOWNLOADING: i32 = 6;
+
 pub const NOTE_NO_MODEL: string = "NO MODEL";
 
 pub const NOTE_COPYING: string = "COPYING THE MODEL";
@@ -46,11 +49,36 @@ pub const NOTE_GONE: string = "THE SYSTEM STOPPED THE MODEL";
 
 pub const NOTE_NOT_READ: string = "CANNOT READ THE FILE";
 
+pub const NOTE_NO_DOWNLOAD: string = "THE DOWNLOAD DID NOT START";
+
+pub const NOTE_DOWNLOAD_FAILED: string = "THE DOWNLOAD FAILED";
+
+// A download that the system has not ended.
+pub const FETCH_RUNNING: i32 = 0;
+
+pub const FETCH_DONE: i32 = 1;
+
+pub const FETCH_FAILED: i32 = 2;
+
+// How the page downloads a file. `start` gives the address and the name of
+// a file to the system, which puts the file in the shared directory. It
+// returns the number of the download, or -1. `state` gives the state of a
+// download and the bytes that came.
+pub struct Fetch { start: (string, string) => i64, state: (i64) => (i32, i64) }
+
+// A page that cannot download.
+pub function no_fetch(): Fetch {
+  return Fetch { start: (address: string, name: string): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64) };
+}
+
 // The most tokens of one answer.
 pub const LIMIT: i32 = 256;
 
 // The time between two looks at a worker, in milliseconds.
 const POLL_MS: i32 = 30;
+
+// The time between two looks at the downloads, in milliseconds.
+const FETCH_MS: i32 = 500;
 
 const NOTHING: i32 = 0;
 
@@ -60,19 +88,23 @@ const ASK: i32 = 2;
 
 const CANCEL: i32 = 3;
 
-// `want` is what `update` asks of `effects`. `given` is the descriptor of
+const DOWNLOAD: i32 = 4;
+
+// `want` is what `update` asks of `effects`. `fetching` has the numbers of
+// the downloads. `given` is the descriptor of
 // a file that another app gave, or -1. `prompt` is the prompt of the
 // answer on the page. The times are on the monotonic clock in ns: `since`
 // is the start of the load or of the answer, and `first` and `last` are
 // the times of the first token and of the last one.
-pub struct Page { dirs: Dirs, phase: i32, note: string, draft: string, prompt: string, answer: string, tokens: i32, want: i32, given: i32, model: Option[session.Session], setup: Option[worker.Worker[string]], since: i64, first: i64, last: i64, figures: string }
+pub struct Page { dirs: Dirs, phase: i32, note: string, draft: string, prompt: string, answer: string, tokens: i32, want: i32, given: i32, model: Option[session.Session], setup: Option[worker.Worker[string]], fetching: i64[], since: i64, first: i64, last: i64, figures: string }
 
 // What a person or the system can do. `Given` has the descriptor of a file
-// from another app. `Look` looks for the model again.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32) }
+// from another app. `Look` looks for the model again. `Download` asks the
+// system for the files of the model.
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download }
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, since: 0i64, first: 0i64, last: 0i64, figures: "" };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "" };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -176,11 +208,17 @@ function at_work(p: Page): boolean {
 }
 
 function wait_ms(p: Page): i32 {
+  if (p.phase == DOWNLOADING && p.want == NOTHING) {
+    return FETCH_MS;
+  }
   if (at_work(p) || p.want != NOTHING) {
     return POLL_MS;
   }
   return -1;
 }
+
+// The label of the button that downloads the model.
+pub const DOWNLOAD_LABEL: string = "Download the model (726 MB)";
 
 function action(p: Page): ui.El[Msg] {
   if (p.phase == WRITING) {
@@ -197,6 +235,9 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if (p.prompt != "") {
     said = [ui.text(p.prompt).colored(ui.MUTED).wrapped(), ui.text(p.answer).sized(18.0).wrapped()];
   }
+  if (p.phase == NO_MODEL) {
+    said = [ui.outlined_button(DOWNLOAD_LABEL, Download)];
+  }
   if (p.figures != "") {
     said = said.append(ui.text(p.figures).sized(12.0).colored(ui.MUTED).wrapped());
   }
@@ -210,28 +251,33 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   ).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
 }
 
+// The page that asks `effects` for `want`, when the page can do it.
+function asking(can: boolean, own p: Page, want: i32): Page {
+  if (!can) {
+    return p;
+  }
+  return Page { ...p, want: want };
+}
+
 pub function update(own p: Page, msg: Msg): own Page {
   match (msg) {
     Draft(text) => {
       return Page { ...p, draft: text };
     },
     Ask => {
-      if (p.phase != READY || p.draft.trim().len() == 0) {
-        return p;
-      }
-      return Page { ...p, want: ASK };
+      return asking(p.phase == READY && p.draft.trim().len() > 0, p, ASK);
     },
     Stop => {
-      if (p.phase != WRITING) {
-        return p;
-      }
-      return Page { ...p, want: CANCEL };
+      return asking(p.phase == WRITING, p, CANCEL);
     },
     Look => {
       return Page { ...p, want: LOOK };
     },
     Given(fd) => {
       return Page { ...p, given: fd, want: LOOK };
+    },
+    Download => {
+      return asking(p.phase == NO_MODEL, p, DOWNLOAD);
     },
     Tick => {
       return p;
@@ -283,7 +329,7 @@ function find(own p: Page): Page {
 // Looks for the model, when no worker has it and no worker copies it. A
 // file from another app goes first.
 function look(own p: Page): Page {
-  if (p.setup.is_some() || p.phase == WRITING) {
+  if (p.setup.is_some() || p.phase == WRITING || p.phase == DOWNLOADING) {
     return p;
   }
   if (p.given >= 0) {
@@ -350,10 +396,60 @@ function cancel(own p: Page): Page {
   return Page { ...p, model: cancelled(p.model) };
 }
 
+// The megabytes of `bytes`.
+function megabytes(bytes: i64): string {
+  return (bytes / 1000000i64).to_string();
+}
+
+// Gives the files of SmolLM2 to the system for a download into the shared
+// directory. A file with the same name there goes first.
+function download(own p: Page, f: Fetch): Page {
+  let m = smollm2();
+  let ids: i64[] = [];
+  for file in m.files {
+    let gone = remove_file(p.dirs.shared + "/" + file.name);
+    let start = f.start;
+    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name);
+    if (id < 0i64) {
+      return Page { ...p, phase: NO_MODEL, note: NOTE_NO_DOWNLOAD };
+    }
+    ids = ids.append(id);
+  }
+  return Page { ...p, phase: DOWNLOADING, note: "DOWNLOADING THE MODEL", fetching: ids };
+}
+
+// Looks at the downloads. When each one ended, the page looks for the
+// model, and the copy checks each file.
+function take_fetch(own p: Page, f: Fetch): Page {
+  if (p.phase != DOWNLOADING) {
+    return p;
+  }
+  let came = 0i64;
+  let left = 0;
+  for id in p.fetching {
+    let state = f.state;
+    let (status, bytes) = state(id);
+    if (status == FETCH_FAILED) {
+      return Page { ...p, phase: NO_MODEL, note: NOTE_DOWNLOAD_FAILED, fetching: [] };
+    }
+    if (status != FETCH_DONE) {
+      left += 1;
+    }
+    came += bytes;
+  }
+  if (left > 0) {
+    return Page { ...p, note: "DOWNLOADING THE MODEL: " + megabytes(came) + " MB" };
+  }
+  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [] });
+}
+
 // Does what `update` asked for.
-function wanted(own p: Page): Page {
+function wanted(own p: Page, f: Fetch): Page {
   let want = p.want;
   let at = Page { ...p, want: NOTHING };
+  if (want == DOWNLOAD && at.phase == NO_MODEL) {
+    return download(at, f);
+  }
   if (want == LOOK) {
     return look(at);
   }
@@ -422,10 +518,10 @@ function take_events(own p: Page): Page {
   return p;
 }
 
-// Does the work of the page on the workers. The shell calls it after each
-// message.
-pub function effects(own p: Page): own Page {
-  return take_events(take_setup(wanted(p)));
+// Does the work of the page on the workers and on the downloads of `f`.
+// The shell calls it after each message.
+pub function effects(own p: Page, f: Fetch): own Page {
+  return take_events(take_setup(take_fetch(wanted(p, f), f)));
 }
 
 // Ends the workers when the app closes.
@@ -433,6 +529,6 @@ pub function closed(own p: Page): own Page {
   return without_model(p, STOPPED, NOTE_GONE);
 }
 
-pub function program(): ui.Program[Page, Msg] {
-  return ui.program(view, update).with_effects(effects).with_close(closed).with_tick(wait_ms, Tick);
+pub function program(f: Fetch): ui.Program[Page, Msg] {
+  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, f)).with_close(closed).with_tick(wait_ms, Tick);
 }

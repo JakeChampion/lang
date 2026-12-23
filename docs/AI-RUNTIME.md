@@ -201,7 +201,8 @@ serves request after request.
 | A worker that does not answer | `stop` ends the process. |
 
 `examples/android/ask` is an Android app on this worker: one text field,
-the answer while the model writes it, and a Stop button. Its README has the
+the answer while the model writes it, and a Stop button. It can
+download the files of the model. Its README has the
 states of its page and the ways to give it the files of the model.
 
 A request is the limit of the answer and the text of the prompt. The worker
