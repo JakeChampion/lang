@@ -30,6 +30,28 @@ function peek(p: usize): i32 {
   }
 }
 
+// A float in raw memory: the bit casts and the float primitives touch no
+// heap. The sample 0.75 with a gain of 4.0 and an offset of 1.0 gives 4.0,
+// whose square root is 2.0.
+@norc
+function shaped(p: usize, gain: f32): i32 {
+  unsafe {
+    let x: f32 = f32_from_bits(__load_i32(p));
+    let y: f32 = __fma_f32(x, gain, 1.0f32);
+    __store_i32(p, f32_bits(y));
+    let root: f64 = __sqrt_f64(__abs_f64(0.0 - (y as f64)));
+    let whole: f64 = __floor_f64(root + 0.5) + __ceil_f64(root - 0.5) + __round_f64(root) + __trunc_f64(root + 0.5);
+    return (__fma_f64(whole, 0.5, f64_from_bits(f64_bits(root))) as i32) + (f32_from_bits(__load_i32(p)) as i32);
+  }
+}
+
+// An if that gives a value makes no closure.
+@norc
+function clipped(x: i32): i32 {
+  let top = if (x > 9) { 9 } else { x };
+  return if (top < -9) { -9 } else if (top == 0) { 1 } else { top };
+}
+
 struct Mixer { base: i32 }
 
 // A method named like a @norc function is not under the rule: the attribute
@@ -44,6 +66,13 @@ function main(): i32 {
     let p: usize = __alloc(8);
     __store_i32(p, 2);
     let r = mix(20, peek(p)) + peek(p);
+    __store_i32(p, f32_bits(0.75f32));
+    if (shaped(p, 4.0f32) != 10) {
+      return 1;
+    }
+    if (clipped(40) + clipped(-40) * 10 + clipped(0) * 100 + clipped(5) * 1000 != 5019) {
+      return 2;
+    }
     __free(p, 8);
     let m = Mixer { base: 21 };
     return r + m.mix(2) - 42;
@@ -64,6 +93,11 @@ function f(s: string, n: i32): i32 {
     u += i;
   }
   return u + xs.len();
+}
+
+@norc
+function g(n: i32): i32 {
+  return if (n > 0) { helper(n) } else { 2 };
 }
 
 function main(): i32 {
@@ -112,6 +146,7 @@ func TestSelfHostNoRCRefusesEachBreach(t *testing.T) {
 		"bad.fern:9:17: error[E102]: `@norc` function \"f\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
 		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop, which iterates a value; use `while`",
 		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may not call a method or a function value",
+		"bad.fern:18:29: error[E102]: `@norc` function \"g\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)

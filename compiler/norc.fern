@@ -225,6 +225,7 @@ pub function intrinsics(): string[] {
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64", "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64", "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64",
     "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64",
+    "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits", "__abs_f64", "__sqrt_f64", "__floor_f64", "__ceil_f64", "__round_f64", "__trunc_f64", "__fma_f64", "__fma_f32",
   ];
 }
 
@@ -398,7 +399,23 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: util.Diag[]): util.Diag[] {
   }
 }
 
+// The body of an `if` that gives a value. The parser makes such an `if` a
+// call of a function with no parameters, and the lowering puts its body in
+// the place of the call, so it makes no closure.
+function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
+  if let ast.ExprLambda(lm) = c.callee {
+    let value = lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_IF_DEAD_THEN || lm.origin == parser.ORIGIN_IF_DEAD_ELSE || lm.origin == parser.ORIGIN_IF_DEAD_BOTH;
+    if (value && c.args.len() == 0 && lm.params.len() == 0) {
+      return Some(lm.body);
+    }
+  }
+  return None;
+}
+
 function check_call(c: ast.ExprCall, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  if let Some(body) = value_if(c) {
+    return check_block(body, cx, out);
+  }
   match (c.callee) {
     ast.ExprIdent(id) => {
       if (!util.has_str(cx.callable, id.name)) {

@@ -331,7 +331,7 @@ as E102. The rule is simple, so a reader can apply it too:
 - A call names another `@norc` function, a C import of at most six integers, or a
   raw memory intrinsic: the
   `__load_*` and `__store_*` floor, the `__mmio_*` accesses, `__fence`, the
-  privileged ops and the bit counts.
+  privileged ops, the bit counts, the float bit casts and the float primitives.
 - A string, an array, a struct, a closure, a method, a field access, an index,
   `for` and `match` are refused.
 

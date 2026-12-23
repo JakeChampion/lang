@@ -24,6 +24,9 @@ var noRCIntrinsics = map[string]bool{
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__clz32": true, "__clz64": true, "__ctz32": true, "__ctz64": true,
 	"__popcount32": true, "__popcount64": true,
+	"f32_bits": true, "f32_from_bits": true, "f64_bits": true, "f64_from_bits": true,
+	"__abs_f64": true, "__sqrt_f64": true, "__floor_f64": true, "__ceil_f64": true, "__round_f64": true, "__trunc_f64": true,
+	"__fma_f64": true, "__fma_f32": true,
 }
 
 // noRCScalars are the scalar types. compiler/norc.fern's scalar() holds the

@@ -36,6 +36,22 @@ function run_user(frame: usize): i64 {
   }
 }
 @norc
+function gain(p: usize, k: f32): f32 {
+  unsafe {
+    let x: f32 = f32_from_bits(__load_i32(p));
+    let y: f32 = __fma_f32(x, k, 0.5f32);
+    __store_i32(p, f32_bits(y));
+    let wide: f64 = f64_from_bits(f64_bits(y as f64));
+    let root: f64 = __sqrt_f64(__abs_f64(wide));
+    return (__floor_f64(root) + __ceil_f64(root) + __round_f64(root) + __trunc_f64(root) + __fma_f64(root, 2.0, 1.0)) as f32;
+  }
+}
+@norc
+function clipped(x: f32): f32 {
+  let top = if (x > 1.0f32) { 1.0f32 } else { x };
+  return if (top < -1.0f32) { -1.0f32 } else if (top != top) { 0.0f32 } else { top };
+}
+@norc
 function after_shadow(): i32 {
   if (true) { let sum = 1; }
   return sum(2);
