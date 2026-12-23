@@ -17,6 +17,8 @@ The app declares a @jni class that extends `android.service.quicksettings.TileSe
 
 Android binds the service while no activity of the app runs. So `added`, `removed` and `listening` start the loop of the app with no activity, or hold the live loop. `destroyed` lets the loop go, and then it calls the `onDestroy` of `TileService`.
 
+Android can call `onTileAdded`, `onTileRemoved` or `onStartListening` after the `onDestroy` of the same service, when the message of the callback came first. No second `onDestroy` follows. So a callback of a destroyed service starts no loop and holds no loop. `added` and `removed` still send their event to a live loop. `listening` sends none, because no `Stopped` event can follow it.
+
 `event` gives the event of this module in an event of the loop. Android shows the tile from `Listening` to `Stopped`. `Listening` carries the `Tile`, and `show` gives it a `Look`: a state, a label and a subtitle. The loop can call `show` again at each `Clicked` event, or when the state of the app changes. At `Stopped`, the loop calls `release`.
 
 A tile that is `Active` has the colour of a control that is on. A tile that is `Unavailable` takes no clicks. A label of "" shows the label of the app. The subtitle shows from Android 10, and "" shows none.
@@ -158,21 +160,26 @@ function end(e: usize): void {
 }
 
 // Starts the loop of the app with no activity, or holds the live loop,
-// until `destroyed`.
-function hold(e: usize, service: usize, thread_main: usize): void {
+// until `destroyed`. It is false for a service after its onDestroy, which
+// holds no loop.
+function hold(e: usize, service: usize, thread_main: usize): boolean {
+  if (android.service_ended(e, service)) {
+    return false;
+  }
   android.start_alone(e, service, thread_main, android.HOLDER_TILE);
+  return true;
 }
 
 // The onTileAdded of the service. `thread_main` is the entry of the loop
 // of the app, as `launch.start` takes it.
 pub function added(e: usize, service: usize, thread_main: usize): void {
-  hold(e, service, thread_main);
+  let held = hold(e, service, thread_main);
   let sent = android.tell(e, ADDED, 0 as usize);
 }
 
 // The onTileRemoved of the service.
 pub function removed(e: usize, service: usize, thread_main: usize): void {
-  hold(e, service, thread_main);
+  let held = hold(e, service, thread_main);
   let sent = android.tell(e, REMOVED, 0 as usize);
 }
 
@@ -197,7 +204,9 @@ function tile_of(e: usize, service: usize): usize {
 
 // The onStartListening of the service: Android shows the tile.
 pub function listening(e: usize, service: usize, thread_main: usize): void {
-  hold(e, service, thread_main);
+  if (!hold(e, service, thread_main)) {
+    return;
+  }
   let held = tile_of(e, service);
   if (held == 0 as usize) {
     log.warn("tile: the service has no tile");
@@ -221,6 +230,7 @@ pub function clicked(e: usize): void {
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of TileService.
 pub function destroyed(e: usize, service: usize): void {
+  android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_TILE, false);
   let class = jni.find_class(e, "android/service/quicksettings/TileService");
   if (jni.check(e).is_err()) {

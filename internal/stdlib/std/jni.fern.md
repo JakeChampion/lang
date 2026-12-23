@@ -361,6 +361,16 @@ pub function new_local_ref(env: usize, ref: usize): usize {
   return call1(env, 25, ref);
 }
 
+// A weak global reference does not keep its object. IsSameObject with the
+// Java null is true for one after the collector took the object.
+pub function new_weak_global_ref(env: usize, obj: usize): usize {
+  return call1(env, 226, obj);
+}
+
+pub function delete_weak_global_ref(env: usize, wref: usize): usize {
+  return call1(env, 227, wref);
+}
+
 // Starts a frame with room for `capacity` local references. It is false,
 // with the exception cleared, when the VM has no memory for the frame.
 pub function push_local_frame(env: usize, capacity: i32): boolean {
