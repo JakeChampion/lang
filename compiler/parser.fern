@@ -14152,8 +14152,10 @@ function variant_field_names_of(structs: ast.StructDecl[], name: string): string
 // The variant a literal builds: `E.V { … }` names its enum, and a bare `V { … }`
 // is the one variant of that name. A struct wins only the name as written, so
 // `E.V { … }` is the variant when a struct V is declared. The checker settles
-// a bare name that two enums declare.
-function literal_variant_index(structs: ast.StructDecl[], sl: ast.ExprStructLit): Option[i32] {
+// a bare name that two enums declare, because it knows which enums the
+// function can see.
+function literal_variant_index(decls: VariantDecls, sl: ast.ExprStructLit): Option[i32] {
+  let structs = decls.structs;
   for sd in structs {
     if (sd.name == sl.type_name && sd.enum_owner.len() == 0) {
       return None;
@@ -14161,7 +14163,7 @@ function literal_variant_index(structs: ast.StructDecl[], sl: ast.ExprStructLit)
   }
   let bare = variants_named(structs, sl.type_name, "");
   if (bare.len() > 0) {
-    if (bare.len() > 1) {
+    if (bare.len() > 1 || decls.imports_unknown || other_module_declares(structs, structs[bare[0]])) {
       return None;
     }
     return Some(bare[0]);
@@ -14184,6 +14186,23 @@ function literal_variant_index(structs: ast.StructDecl[], sl: ast.ExprStructLit)
 }
 
 // The variants named name, of the enum owner or of any enum.
+// The variant declarations that a literal or a pattern can name.
+// `imports_unknown` is true for a module that is parsed alone and has imports:
+// their enums can declare the variant of a literal that names no enum.
+struct VariantDecls { structs: ast.StructDecl[], imports_unknown: boolean }
+
+// True when an enum of a different module declares a variant with the name
+// that `v` has in its module.
+function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): boolean {
+  let bare = util.unqualified(v.name, v.module);
+  for sd in structs {
+    if (sd.enum_owner.len() > 0 && sd.module != v.module && util.unqualified(sd.name, sd.module) == bare) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function variants_named(structs: ast.StructDecl[], name: string, owner: string): i32[] {
   let out: i32[] = [];
   for i in 0..structs.len() {
@@ -14196,14 +14215,14 @@ function variants_named(structs: ast.StructDecl[], name: string, owner: string):
 
 // A literal of a named-field variant writes the declared names of its
 // payloads. It takes the payload names, and the variant names its enum.
-function variant_literal(structs: ast.StructDecl[], sl: ast.ExprStructLit): ast.ExprStructLit {
+function variant_literal(decls: VariantDecls, sl: ast.ExprStructLit): ast.ExprStructLit {
   if (sl.enum_owner.len() > 0) {
     return sl;
   }
-  let Some(vi) = literal_variant_index(structs, sl) else {
+  let Some(vi) = literal_variant_index(decls, sl) else {
     return sl;
   };
-  let v = structs[vi];
+  let v = decls.structs[vi];
   return ast.ExprStructLit { ...sl, type_name: v.name, enum_owner: v.enum_owner, field_names: payload_field_names(v, sl.field_names) };
 }
 
@@ -14292,11 +14311,11 @@ pub function resolve_record_pattern(pv: ast.PatVariant, decl_names: string[]): a
   return rebind_record_positional(pv, decl_names);
 }
 
-function rvf_pattern(pat: ast.Pattern, structs: ast.StructDecl[]): ast.Pattern {
+function rvf_pattern(pat: ast.Pattern, decls: VariantDecls): ast.Pattern {
   match (pat) {
     ast.PatVariant(pv) => {
-      let np = resolve_record_pattern(pv, variant_field_names_of(structs, pv.type_name));
-      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, structs), tup_pats: rvf_patterns(np.tup_pats, structs) });
+      let np = resolve_record_pattern(pv, variant_field_names_of(decls.structs, pv.type_name));
+      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, decls), tup_pats: rvf_patterns(np.tup_pats, decls) });
     },
     _ => {
       return pat;
@@ -14304,77 +14323,77 @@ function rvf_pattern(pat: ast.Pattern, structs: ast.StructDecl[]): ast.Pattern {
   }
 }
 
-function rvf_patterns(pats: ast.Pattern[], structs: ast.StructDecl[]): ast.Pattern[] {
+function rvf_patterns(pats: ast.Pattern[], decls: VariantDecls): ast.Pattern[] {
   let out: ast.Pattern[] = [];
   for pat in pats {
-    out = out.append(rvf_pattern(pat, structs));
+    out = out.append(rvf_pattern(pat, decls));
   }
   return out;
 }
 
-function rvf_sugar(sg: ast.MatchSugar, structs: ast.StructDecl[]): ast.MatchSugar {
+function rvf_sugar(sg: ast.MatchSugar, decls: VariantDecls): ast.MatchSugar {
   let arms: ast.MatchArm[] = [];
   for a in sg.arms {
-    arms = arms.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, structs) });
+    arms = arms.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls) });
   }
   let tup: ast.TupArm[] = [];
   for t in sg.tup {
-    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, structs) });
+    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, decls) });
   }
   return ast.MatchSugar { ...sg, arms: arms, tup: tup };
 }
 
-function rvf_expr(e: ast.Expr, structs: ast.StructDecl[]): ast.Expr {
+function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
   match (e) {
     ast.ExprBinary(b) => {
-      return ast.binary(b.op, rvf_expr(b.left, structs), rvf_expr(b.right, structs), b.line, b.col, b.ty);
+      return ast.binary(b.op, rvf_expr(b.left, decls), rvf_expr(b.right, decls), b.line, b.col, b.ty);
     },
     ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, rvf_expr(u.operand, structs), u.line, u.col, u.ty));
+      return ast.ExprUnary(ast.rebuild_unary(u, rvf_expr(u.operand, decls), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
       for i in 0..c.args.len() {
-        args = args.append(rvf_expr(c.args[i], structs));
+        args = args.append(rvf_expr(c.args[i], decls));
       }
-      return ast.ExprCall(ast.ExprCall { callee: rvf_expr(c.callee, structs), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
+      return ast.ExprCall(ast.ExprCall { callee: rvf_expr(c.callee, decls), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     ast.ExprArray(a) => {
       let els: ast.Expr[] = [];
       for j in 0..a.elements.len() {
-        els = els.append(rvf_expr(a.elements[j], structs));
+        els = els.append(rvf_expr(a.elements[j], decls));
       }
       return ast.ExprArray(ast.ExprArray { ...a, elements: els });
     },
     ast.ExprTuple(t) => {
       let tels: ast.Expr[] = [];
       for k in 0..t.elements.len() {
-        tels = tels.append(rvf_expr(t.elements[k], structs));
+        tels = tels.append(rvf_expr(t.elements[k], decls));
       }
       return ast.ExprTuple(ast.ExprTuple { elements: tels, line: t.line, col: t.col });
     },
     ast.ExprIndex(x) => {
-      return ast.ExprIndex(ast.ExprIndex { array: rvf_expr(x.array, structs), index: rvf_expr(x.index, structs), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
+      return ast.ExprIndex(ast.ExprIndex { array: rvf_expr(x.array, decls), index: rvf_expr(x.index, decls), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice(ast.ExprSlice { ...sl, array: rvf_expr(sl.array, structs), start: rvf_expr(sl.start, structs), end: rvf_expr(sl.end, structs) });
+      return ast.ExprSlice(ast.ExprSlice { ...sl, array: rvf_expr(sl.array, decls), start: rvf_expr(sl.start, decls), end: rvf_expr(sl.end, decls) });
     },
     ast.ExprStructLit(st) => {
       let vals: ast.Expr[] = [];
       for v in 0..st.field_values.len() {
-        vals = vals.append(rvf_expr(st.field_values[v], structs));
+        vals = vals.append(rvf_expr(st.field_values[v], decls));
       }
       let nbase = st.base;
       if (st.has_base) {
-        nbase = rvf_expr(st.base, structs);
+        nbase = rvf_expr(st.base, decls);
       }
-      return ast.ExprStructLit(variant_literal(structs, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
+      return ast.ExprStructLit(variant_literal(decls, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: rvf_expr(fa.obj, structs) });
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: rvf_expr(fa.obj, decls) });
     },
     ast.ExprLambda(lm) => {
-      return ast.ExprLambda(ast.ExprLambda { ...lm, body: rvf_block(lm.body, structs) });
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: rvf_block(lm.body, decls) });
     },
     _ => {
       return e;
@@ -14382,38 +14401,38 @@ function rvf_expr(e: ast.Expr, structs: ast.StructDecl[]): ast.Expr {
   }
 }
 
-function rvf_stmt(st: ast.Stmt, structs: ast.StructDecl[]): ast.Stmt {
+function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, structs), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, structs), line: r.line, col: r.col });
+      return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, decls), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr(ast.StmtExpr { ...x, value: rvf_expr(x.value, structs) });
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: rvf_expr(x.value, decls) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, structs), then_body: rvf_block(f.then_body, structs), else_body: rvf_block(f.else_body, structs), sugar: rvf_sugar(f.sugar, structs) });
+      return ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, decls), then_body: rvf_block(f.then_body, decls), else_body: rvf_block(f.else_body, decls), sugar: rvf_sugar(f.sugar, decls) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile(ast.StmtWhile { cond: rvf_expr(w.cond, structs), body: rvf_block(w.body, structs), label: w.label, line: w.line, is_loop: w.is_loop });
+      return ast.StmtWhile(ast.StmtWhile { cond: rvf_expr(w.cond, decls), body: rvf_block(w.body, decls), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: rvf_expr(a.value, structs) });
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: rvf_expr(a.value, decls) });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, structs), body: rvf_block(fr.body, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, decls), body: rvf_block(fr.body, decls), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, structs), on_error: d.on_error, line: d.line });
+      return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, decls), on_error: d.on_error, line: d.line });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for a in 0..m.arms.len() {
-        arms = arms.append(ast.MatchArm { pattern: rvf_pattern(m.arms[a].pattern, structs), body: rvf_block(m.arms[a].body, structs), line: m.arms[a].line, col: m.arms[a].col, guard: rvf_expr(m.arms[a].guard, structs), has_guard: m.arms[a].has_guard, alt_cont: false });
+        arms = arms.append(ast.MatchArm { pattern: rvf_pattern(m.arms[a].pattern, decls), body: rvf_block(m.arms[a].body, decls), line: m.arms[a].line, col: m.arms[a].col, guard: rvf_expr(m.arms[a].guard, decls), has_guard: m.arms[a].has_guard, alt_cont: false });
       }
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, structs), arms: arms });
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: arms });
     },
     _ => {
       return st;
@@ -14421,10 +14440,10 @@ function rvf_stmt(st: ast.Stmt, structs: ast.StructDecl[]): ast.Stmt {
   }
 }
 
-function rvf_block(stmts: ast.Stmt[], structs: ast.StructDecl[]): ast.Stmt[] {
+function rvf_block(stmts: ast.Stmt[], decls: VariantDecls): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..stmts.len() {
-    out = out.append(rvf_stmt(stmts[i], structs));
+    out = out.append(rvf_stmt(stmts[i], decls));
   }
   return out;
 }
@@ -14441,11 +14460,12 @@ pub function resolve_variant_fields_module(mod: Module): Module {
   }
   let shared = shared_variant_names(mod);
   let foreign = structs_without(mod.structs, shared, "");
+  let imports_unknown = mod.sights.len() == 0 && mod.imports.len() > 0;
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let structs = if (shared.len() == 0) { mod.structs } else if (owns_one_of(fd.module, shared)) { structs_without(mod.structs, shared, fd.module) } else { foreign };
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, structs) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown }) });
   }
   return Module { ...mod, funcs: funcs };
 }

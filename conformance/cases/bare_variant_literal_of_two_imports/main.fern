@@ -1,0 +1,16 @@
+// Two imports declare the named-field variant Pair, and the module declares
+// none. A literal with no enum name builds the variant of the enum that its
+// position expects, in the entry module and in an imported module.
+import "./one";
+import "./two";
+import "./user";
+
+function main(): i32 {
+  print(user.run().to_string());
+  let p: one.A = Pair { l: 20, r: 22 };
+  let q: two.B = Pair { l: 20, r: 22 };
+  print((one.a(p) + two.b(q)).to_string());
+  print((one.a(Pair { l: 1, r: 1 }) + two.b(Pair { l: 3, r: 3 })).to_string());
+  print((one.a(one.Pair { l: 4, r: 4 }) + two.b(two.Pair { l: 4, r: 4 })).to_string());
+  return 0;
+}

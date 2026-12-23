@@ -1,0 +1,45 @@
+// The module and an import both declare the variants Key and Pair. With no
+// enum name, a literal or a constructor builds the variant of the enum that
+// its position expects. With no expected type it builds the variant of the
+// module. The module `two` cannot see the other enums, so its literals build
+// its own variant in each position.
+import "./one";
+import "./two";
+
+enum C { Same, Key(i32), Pair { l: i32, r: i32 } }
+
+function c(x: C): i32 {
+  return match (x) {
+    Same => 100,
+    Key(k) => k * 100,
+    Pair { l, r } => l - r,
+  };
+}
+
+function own(): C {
+  return Pair { l: 30, r: 5 };
+}
+
+function main(): i32 {
+  print(two.run().to_string());
+  print(c(own()).to_string());
+  let xs: C[] = [Pair { l: 3, r: 1 }, Same];
+  let ys: one.A[] = [Pair { l: 3, r: 1 }, Key(4)];
+  print((c(xs[0]) + one.a(ys[0])).to_string());
+  let f = (k: i32): one.A => Pair { l: k, r: k };
+  print(one.a(f(21)).to_string());
+  let q: C = Pair { l: 9, r: 2 };
+  let p: one.A = Pair { l: 9, r: 2 };
+  print((c(q) + one.a(p)).to_string());
+  print((c(Pair { l: 5, r: 1 }) + one.a(Pair { l: 5, r: 1 })).to_string());
+  print((c(C.Pair { l: 8, r: 1 }) + one.a(one.Pair { l: 8, r: 1 })).to_string());
+  print(one.a(one.mk()).to_string());
+  let bare = Pair { l: 50, r: 8 };
+  let key = Key(3);
+  print((c(bare) + c(key)).to_string());
+  let k: one.A = Key(4);
+  let ks: one.A[] = [Key(5), Same];
+  let t: (one.A, i32) = (Key(6), 2);
+  print((one.a(k) + one.a(ks[0]) + one.a(ks[1]) + one.a(t.0) + one.a(Key(7))).to_string());
+  return 0;
+}
