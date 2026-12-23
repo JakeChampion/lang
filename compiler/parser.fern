@@ -3339,7 +3339,7 @@ function literal_arm_chain(arms: ast.LitArm[], first: i32, last: i32, scrut: ast
   let a = arms[last];
   if (a.is_wild) {
     if (a.has_guard) {
-      return [astbuild.s_if(a.guard, a.body, else_body)];
+      return [astbuild.s_guard_if(a.guard, a.body, else_body)];
     }
     return a.body;
   }
@@ -3651,12 +3651,12 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
     first = false;
     let inner: ast.Stmt[] = [];
     if (a.is_wild) {
-      if (a.has_guard) {
-        cond = astbuild.e_binary("&&", cond, a.guard);
-      }
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for wb in 0..a.body.len() {
         inner = inner.append(a.body[wb]);
+      }
+      if (a.has_guard) {
+        inner = [astbuild.s_guard_if(a.guard, inner, [])];
       }
       outer = outer.append(astbuild.s_if(cond, inner, []));
       ai += 1;
@@ -3687,7 +3687,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
       for bi in 0..binds.len() {
         inner = inner.append(binds[bi]);
       }
-      inner = inner.append(astbuild.s_if(a.guard, guarded, []));
+      inner = inner.append(astbuild.s_guard_if(a.guard, guarded, []));
     } else {
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for bi2 in 0..binds.len() {
@@ -3836,12 +3836,12 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
     let cond = done_flag_cond(done, ai == 0);
     let inner: ast.Stmt[] = [];
     if (a.is_wild) {
-      if (a.has_guard) {
-        cond = astbuild.e_binary("&&", cond, a.guard);
-      }
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for wb in 0..a.body.len() {
         inner = inner.append(a.body[wb]);
+      }
+      if (a.has_guard) {
+        inner = [astbuild.s_guard_if(a.guard, inner, [])];
       }
       outer = outer.append(astbuild.s_if(cond, inner, []));
       ai += 1;
@@ -3858,7 +3858,7 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
       for bi in 0..binds.len() {
         inner = inner.append(binds[bi]);
       }
-      inner = inner.append(astbuild.s_if(a.guard, guarded, []));
+      inner = inner.append(astbuild.s_guard_if(a.guard, guarded, []));
     } else {
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for bi2 in 0..binds.len() {
@@ -5855,15 +5855,15 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
     let inner: ast.Stmt[] = [];
     match (a.pattern) {
       ast.PatWildcard => {
-        if (a.has_guard) {
-          cond = astbuild.e_binary("&&", cond, a.guard);
-        }
         inner = flagged;
+        if (a.has_guard) {
+          inner = [astbuild.s_guard_if(a.guard, flagged, [])];
+        }
       },
       ast.PatVariant(pv) => {
         let path = flagged;
         if (a.has_guard) {
-          path = [astbuild.s_if(a.guard, flagged, [])];
+          path = [astbuild.s_guard_if(a.guard, flagged, [])];
         }
         path = wrap_payload_pats(path, pv, a.line, a.col);
         let (fp, fg, fhg) = fold_lit_cond(clear_nested_pat(pv), astbuild.e_bool(true), false);

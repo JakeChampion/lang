@@ -25492,7 +25492,11 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
       ast.StmtIf(f) => {
         let ic = check_expr(f.cond, cur);
         if (!is_unknown(ic) && !type_eq(ic, typeinfo.t_bool())) {
-          out = out.append(dg_at("E008", "if condition must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          if (f.origin == ast.ORIGIN_GUARD) {
+            out = out.append(dg_at("E027", "match guard must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          } else {
+            out = out.append(dg_at("E008", "if condition must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          }
         }
         out = util.append_diags(out, stmts_assign_diags_mode(f.then_body, cur, unions, f.sugar.tup.len() > 0));
         out = util.append_diags(out, stmts_assign_diags(f.else_body, cur, unions));

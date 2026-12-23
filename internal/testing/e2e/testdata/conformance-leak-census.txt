@@ -1050,6 +1050,7 @@ match_expr_binder_body                               0
 match_expr_every_arm_returns                         0
 match_expr_lambda_arm                                0
 match_expr_u32_payload_capturing_arm                 0
+match_guard_on_a_catch_all_arm                       0
 match_multi_arm                                      0
 match_none                                           0
 match_on_a_builtin_handle                            0
