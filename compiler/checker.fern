@@ -9671,10 +9671,6 @@ function unjoined_part(t: typeinfo.Type): typeinfo.Type {
   return if (unknown_with_reason(t, EMPTY_ARRAY_ELEMENT)) { t_unknown(UNJOINED_EMPTY_ARRAY) } else { t };
 }
 
-function holds_unjoined(t: typeinfo.Type): boolean {
-  return unknown_with_reason(t, UNJOINED_EMPTY_ARRAY) || typeinfo.any_child(t, holds_unjoined);
-}
-
 function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   if (a.elements.len() == 0) {
     if (a.elem_ty.len() > 0) {
@@ -20779,12 +20775,6 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       "E038", "an interpolated value of type " + type_label(recv) + " does not implement `Display` — " + display_advice(recv),
       expr_line(mfa.obj), expr_col(mfa.obj),
     ));
-  }
-  // An array whose elements did not join has no element type for a method.
-  if let typeinfo.TypeArray(open) = recv {
-    if (!is_unknown(open.elem) && holds_unjoined(open.elem) && !s.method_missing(recv, mfa.field)) {
-      return out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
-    }
   }
   match (recv) {
     typeinfo.TypeTuple(tup) => {

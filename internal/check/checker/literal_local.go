@@ -3935,6 +3935,19 @@ func elemlessArray(t ast.Type) bool {
 	return ok && at.Elem == nil
 }
 
+// readsLocal is true when e is a local, or an element or a field of one.
+func readsLocal(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return true
+	case *ast.Index:
+		return readsLocal(e.Array)
+	case *ast.FieldAccess:
+		return readsLocal(e.Target)
+	}
+	return false
+}
+
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:

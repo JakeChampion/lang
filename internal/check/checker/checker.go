@@ -9714,6 +9714,11 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	}
 	// A method call that a first check lowered has its receiver as argument 0.
 	recvIsArg0 = recvIsArg0 || n.Method != nil
+	// The declaration of a local whose type holds an array with no element
+	// type has the diagnostic. A call on the local is not a second error.
+	if holdsOpenArray(expected) || i < len(n.Args) && holdsOpenArray(at) && readsLocal(n.Args[i]) {
+		return recvIsArg0 && i == 0 && n.Method != nil
+	}
 	if recvIsArg0 && i == 0 && n.Method != nil {
 		c.errfCode(n.Method.FieldPos, "E043", "no method %q on %s — %q is declared for %s",
 			n.Method.Field, at, n.Method.Field, expected)
@@ -15309,7 +15314,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if litArrayStepArg(n, fa) >= 0 {
 					return tt
 				}
-				c.errfCode(litStepRoot(fa.Target).Pos(), "E020", "empty array literal needs a type annotation")
+				if !readsLocal(litStepRoot(fa.Target)) {
+					c.errfCode(litStepRoot(fa.Target).Pos(), "E020", "empty array literal needs a type annotation")
+				}
 				return nil
 			}
 			vlanes, isVec := c.genericVec(tt)
