@@ -1073,6 +1073,31 @@ function same_bytes(name: string, got: u8[], want: u8[]): string[] {
   return [];
 }
 
+// A float lane value from integer lanes has the bits of each lane: a NaN
+// with a payload, each zero and each infinity also.
+function test_float_lanes_from_bits(): test.TestOutcome {
+  let words: u32[] = [0x3f800000u32, 0x80000000u32, 0x7fc01234u32, 0xff800000u32];
+  let v = simd.from_bits_f32x4(__u32x4_of(words[0], words[1], words[2], words[3]));
+  if (__f32x4_lane_bits(v, 0) != words[0] || __f32x4_lane_bits(v, 1) != words[1] || __f32x4_lane_bits(v, 2) != words[2] || __f32x4_lane_bits(v, 3) != words[3]) {
+    return test.fail("from_bits_f32x4 changed a lane");
+  }
+  if (__f32x4_lane(v, 0) != 1.0f32 || __f32x4_lane(v + v, 0) != 2.0f32 || !(__f32x4_lane(v, 2) as f64).is_nan()) {
+    return test.fail("from_bits_f32x4 gave a wrong float");
+  }
+  let longs: u64[] = [0x4008000000000000u64, 0xfff8000000000abcu64];
+  let d = simd.from_bits_f64x2(__u64x2_of(longs[0], longs[1]));
+  if (__f64x2_lane_bits(d, 0) != longs[0] || __f64x2_lane_bits(d, 1) != longs[1] || __f64x2_lane(d, 0) != 3.0) {
+    return test.fail("from_bits_f64x2 changed a lane");
+  }
+  // The high halves of 16-bit values, as a kernel of BF16 weights reads them.
+  let halves: u8[] = [0x80u8, 0x3fu8, 0x00u8, 0xc0u8, 0x40u8, 0x40u8, 0x80u8, 0x40u8, 0xa0u8, 0x40u8, 0xc0u8, 0x40u8, 0xe0u8, 0x40u8, 0x00u8, 0x41u8];
+  let h = simd.load_u16x8(halves, 0);
+  let lo = simd.from_bits_f32x4(__u32x4_shl(simd.widen_lo_u16x8(h), 16));
+  let hi = simd.from_bits_f32x4(__u32x4_shl(simd.widen_hi_u16x8(h), 16));
+  let sum = lo + hi;
+  return test.assert_eq(__f32x4_lane(sum, 0).to_string() + " " + __f32x4_lane(sum, 1).to_string() + " " + __f32x4_lane(sum, 2).to_string() + " " + __f32x4_lane(sum, 3).to_string(), "6 4 10 12");
+}
+
 // Each widen and each narrow agrees with its scalar form on each lane.
 function test_lane_shapes_against_the_scalar(): test.TestOutcome {
   let inputs = lane_inputs();
@@ -1478,5 +1503,6 @@ function main(): i32 {
   r = r.it("long lanes against the scalar", test_long_lanes_against_the_scalar);
   r = r.it("long lane constant shifts", test_long_lane_constant_shifts);
   r = r.it("long lane memory", test_long_lane_memory);
+  r = r.it("float lanes from bits", test_float_lanes_from_bits);
   return r.finish();
 }
