@@ -9,8 +9,11 @@ function name_of(e: board.Effect): string {
   return match (e) {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
+    board.Look => "look",
+    board.Learn(before, word) => "learn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
+    board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
     board.Edit(transcript.Clear) => "clear",
@@ -30,7 +33,10 @@ function run(m: board.Model, msgs: board.Msg[]): (board.Model, string) {
     let (next, effects) = board.update(at, msg);
     at = next;
     for e in effects {
-      names = names.append(name_of(e));
+      // Each key of the keys for text looks at the editor: test_look.
+      if (name_of(e) != "look") {
+        names = names.append(name_of(e));
+      }
     }
   }
   return (at, names.join(" "));
@@ -43,7 +49,7 @@ function listening(before: string): board.Model {
 
 function test_typing(): test.TestOutcome {
   let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("H")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
-  return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) type( ) erase type(\n) false");
+  return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) learn(,Hi) type( ) erase type(\n) false");
 }
 
 function test_dictation(): test.TestOutcome {
@@ -82,17 +88,17 @@ function test_failure(): test.TestOutcome {
 
 function test_hidden(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Heard(recognizer.Partial("for the old field")), board.Hidden, board.Heard(recognizer.Final("for the old field"))]);
-  let (_, typing) = run(board.start(), [board.Hidden, board.Shown(false, true, 0)]);
+  let (_, typing) = run(board.start(), [board.Hidden, board.Shown(false, true, 0, false)]);
   return test.assert_eq(out + "|" + typing + "|" + m.dictating().to_string(), "compose(For the old field) cancel||false");
 }
 
 // No dictation starts in an editor for a password, and a new editor ends
 // a dictation.
 function test_editor(): test.TestOutcome {
-  let (m, none) = run(board.start(), [board.Shown(true, true, 0), board.Pressed(keys.Mic)]);
-  let (_, again) = run(m, [board.Shown(false, true, 0), board.Pressed(keys.Mic)]);
-  let (same, kept) = run(listening(""), [board.Shown(false, false, 0)]);
-  let (other, ended) = run(listening(""), [board.Shown(true, true, 0)]);
+  let (m, none) = run(board.start(), [board.Shown(true, true, 0, false), board.Pressed(keys.Mic)]);
+  let (_, again) = run(m, [board.Shown(false, true, 0, false), board.Pressed(keys.Mic)]);
+  let (same, kept) = run(listening(""), [board.Shown(false, false, 0, false)]);
+  let (other, ended) = run(listening(""), [board.Shown(true, true, 0, false)]);
   let kinds = [board.secret(129), board.secret(145), board.secret(225), board.secret(18), board.secret(1), board.secret(33), board.secret(2)];
   let got = [none, m.status(), again, kept, same.dictating().to_string(), ended, other.dictating().to_string(), other.secret.to_string()];
   if (kinds != [true, true, true, true, false, false, false]) {
@@ -115,7 +121,7 @@ function test_layers(): test.TestOutcome {
   let (signs, _) = run(m, [board.Pressed(keys.Marks)]);
   let (still, typed) = run(signs, [board.Pressed(keys.Mark("7"))]);
   let (back, _) = run(still, [board.Pressed(keys.Letters)]);
-  let (search, acted) = run(m, [board.Shown(false, true, 3), board.Pressed(keys.Enter)]);
+  let (search, acted) = run(m, [board.Shown(false, true, 3, false), board.Pressed(keys.Enter)]);
   let last = search.buttons(1080, 660).len() - 1;
   let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, label_at(search, last), label_at(m, last)];
   return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter");
@@ -140,11 +146,166 @@ function test_words(): test.TestOutcome {
   let (next, _) = run(picked, letters("yo").concat([board.Pressed(keys.Space)]));
   let (quote, _) = run(board.start(), letters("don").concat([board.Pressed(keys.Mark("'")), board.Pressed(keys.Letter("t"))]));
   let (gone, _) = run(next, [board.Pressed(keys.Delete)]);
-  let (fresh, _) = run(typing, [board.Shown(false, true, 0)]);
-  let (same, _) = run(typing, [board.Shown(false, false, 0)]);
+  let (fresh, _) = run(typing, [board.Shown(false, true, 0, false)]);
+  let (same, _) = run(typing, [board.Shown(false, false, 0, false)]);
   let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
   let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
-  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello )|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,)");
+  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,) learn(,Helo)");
+}
+
+// The end of a word teaches the word and the word before it. A word in
+// an editor for a password teaches nothing.
+function test_learning(): test.TestOutcome {
+  let (a, space) = run(board.start(), letters("Hi").concat([board.Pressed(keys.Space)]));
+  let (b, stop) = run(a, letters("you").concat([board.Pressed(keys.Mark("."))]));
+  let (c, pick) = run(b, letters("Th").concat([board.Picked("The")]));
+  let (d, enter) = run(c, letters("end").concat([board.Pressed(keys.Enter)]));
+  let (_, alone) = run(board.start(), [board.Pressed(keys.Space), board.Pressed(keys.Mark("."))]);
+  let (_, hidden) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("pw")).concat([board.Pressed(keys.Space)]));
+  let got = [space, stop, pick, enter, alone, hidden];
+  return test.assert_eq(got.join("|"), "type(H) type(i) type( ) learn(,Hi)|type(y) type(o) type(u) type(.) learn(hi,you)|type(T) type(h) swap(2,The ) learn(^,The)|type(e) type(n) type(d) type(\n) learn(the,end)|type( ) type(.)|type(p) type(w) type( )");
+}
+
+function looks(m: board.Model, msg: board.Msg): string {
+  let (_, effects) = board.update(m, msg);
+  let n = 0;
+  for e in effects {
+    if (name_of(e) == "look") {
+      n += 1;
+    }
+  }
+  return n.to_string();
+}
+
+// The keys for text look at the editor after a key, a suggestion and a
+// new editor. The text before the cursor then gives the word and the
+// word before it. A dictation and an editor for a password get no look.
+function test_look(): test.TestOutcome {
+  let m = board.start();
+  let (secret, _) = board.update(m, board.Shown(true, true, 0, false));
+  let asked = [looks(m, board.Pressed(keys.Letter("a"))), looks(m, board.Picked("the")), looks(m, board.Shown(false, true, 0, false)), looks(m, board.Pressed(keys.Mic)), looks(listening(""), board.Pressed(keys.Stop)), looks(secret, board.Pressed(keys.Letter("a"))), looks(m, board.Level(3))];
+  let got: string[] = [];
+  for text in ["", "what featur", "Hello. ", "one, two", "see you  ", "end.\nNew", "a-b", "don't st", "café lat"] {
+    let (word, before) = board.context(text);
+    got = got.append(word + "/" + before);
+  }
+  let (lost, _) = run(m, letters("eatur"));
+  let (found, _) = board.update(lost, board.Before("what featur"));
+  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/ featur/what");
+}
+
+// A swipe types its best word with a space, and the strip gets the
+// other words. One of them takes the place of the word. A key ends that.
+function test_swipe(): test.TestOutcome {
+  let (a, first) = run(board.start(), [board.Shown(false, true, 0, true), board.Before(""), board.Swiped(["hello", "help", "held"])]);
+  let (b, other) = run(a, [board.Picked("Help")]);
+  let (c, second) = run(b, [board.Swiped(["there"])]);
+  let (d, after) = run(c, letters("x").concat([board.Swiped(["ray", "rat"])]));
+  let (e, key) = run(d, [board.Pressed(keys.Mark("."))]);
+  let (_, none) = run(listening(""), [board.Swiped(["no"])]);
+  let (_, empty) = run(board.start(), [board.Swiped([])]);
+  let (shifted, capital) = run(board.start(), [board.Pressed(keys.Shift), board.Swiped(["paris"])]);
+  let got = [first, a.alts.join(",") + "/" + a.before, other, b.alts.len().to_string() + b.swiped.to_string(), second, after, d.alts.join(","), key + e.alts.len().to_string(), none + empty, capital + shifted.shift.to_string()];
+  return test.assert_eq(got.join("|"), "type(Hello ) learn(^,Hello)|Help,Held/hello|swap(6,Help ) learn(hello,Help)|00|type(there ) learn(help,there)|type(x) type( ray ) learn(there,x) learn(x,ray)|rat|swap(1,.)0||type(Paris ) learn(,Paris)false");
+}
+
+// A space and a mark put the correction in the place of the word. The
+// Delete key then puts the word back, and the next space keeps it. An
+// editor for a password gets no correction.
+function test_correction(): test.TestOutcome {
+  let (typing, _) = run(board.start(), letters("teh").concat([board.Corrects("the")]));
+  let (fixed, space) = run(typing, [board.Pressed(keys.Space)]);
+  let (back, undo) = run(fixed, [board.Pressed(keys.Delete)]);
+  let (kept, again) = run(back, [board.Corrects("the"), board.Pressed(keys.Space)]);
+  let (_, stop) = run(typing, [board.Pressed(keys.Mark("."))]);
+  let (after, later) = run(fixed, letters("a").concat([board.Pressed(keys.Delete)]));
+  let (_, same) = run(board.start(), letters("the").concat([board.Corrects(""), board.Pressed(keys.Space)]));
+  let (_, secret) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("teh")).concat([board.Corrects("the"), board.Pressed(keys.Space)]));
+  let got = [space, fixed.before + "/" + fixed.undo, undo, back.word + "/" + back.keep, again, stop, later, same, secret];
+  return test.assert_eq(got.join("|"), "swap(3,the ) learn(,the)|the/teh|swap(4,teh)|teh/teh|type( ) learn(,teh)|swap(3,the.) learn(,the)|type(a) erase|type(t) type(h) type(e) type( ) learn(,the)|type(t) type(e) type(h) type( )");
+}
+
+function layer(m: board.Model): string {
+  return m.buttons(1080, 660)[0].label;
+}
+
+// In an editor that wants them, the keys are capitals at the start of the
+// text and after the end of a sentence, and the Shift key makes them
+// small. An editor that does not want them gets small letters.
+function test_capitals(): test.TestOutcome {
+  let (a, _) = run(board.start(), [board.Shown(false, true, 0, true), board.Before("")]);
+  let (b, _) = run(a, [board.Pressed(keys.Letter("H"))]);
+  let (c, _) = run(b, letters("i").concat([board.Pressed(keys.Mark("."))]));
+  let (d, _) = run(c, [board.Pressed(keys.Space)]);
+  let (e, _) = run(d, [board.Pressed(keys.Shift)]);
+  let (f, _) = run(e, [board.Pressed(keys.Shift)]);
+  let (g, _) = run(a, [board.Before("so, ")]);
+  let (h, _) = run(a, [board.Before("Done.\n")]);
+  let (plain, _) = run(board.start(), [board.Shown(false, true, 0, false), board.Before("")]);
+  let (secret, _) = run(board.start(), [board.Shown(true, true, 0, true), board.Before("")]);
+  let got = [layer(a), layer(b), layer(c), layer(d), layer(e), layer(f), layer(g), layer(h), layer(plain), layer(secret)];
+  let types = [board.sentences(16385), board.sentences(1), board.sentences(16386), board.sentences(0)];
+  return test.assert_true(got.join("") == "QqQQqQqQqq" && types == [true, false, false, false]);
+}
+
+// A second space after a word puts a full stop in the place of the first
+// space. A third space is a space. A space after a mark or a digit, and
+// a space in an editor for a password, are spaces.
+function test_full_stop(): test.TestOutcome {
+  let (a, first) = run(board.start(), letters("hi").concat([board.Pressed(keys.Space)]));
+  let (b, second) = run(a, [board.Pressed(keys.Space)]);
+  let (_, third) = run(b, [board.Pressed(keys.Space)]);
+  let (_, picked) = run(board.start(), [board.Picked("hello"), board.Pressed(keys.Space)]);
+  let (_, swiped) = run(board.start(), [board.Swiped(["hello"]), board.Pressed(keys.Space)]);
+  let (_, mark) = run(board.start(), [board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Space)]);
+  let (_, moved) = run(a, [board.Before("hi there"), board.Pressed(keys.Space)]);
+  let (_, kept) = run(a, [board.Before("hi "), board.Pressed(keys.Space)]);
+  let (_, erased) = run(a, [board.Pressed(keys.Delete), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Delete)]);
+  let (_, secret) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("a")).concat([board.Pressed(keys.Space), board.Pressed(keys.Space)]));
+  let got = [first, second + "/" + b.before, third, picked, swiped, mark, moved, kept, erased, secret];
+  return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
+}
+
+// The key for emoji shows the first group, or the emoji that the person
+// used when there are some. A tab shows its group, and the tab of the
+// group that shows gives its next page. An emoji ends the word and goes
+// first in the emoji that the person used. A new editor shows letters.
+function test_emoji(): test.TestOutcome {
+  let (a, _) = run(board.start(), letters("hi").concat([board.Pressed(keys.Faces)]));
+  let (b, _) = run(a, [board.Pressed(keys.Tab(1))]);
+  let (c, _) = run(b, [board.Pressed(keys.Tab(1))]);
+  let (d, _) = run(c, [board.Pressed(keys.Tab(3))]);
+  let (e, typed) = run(d, [board.Pressed(keys.Emoji("😀")), board.Pressed(keys.Emoji("👍")), board.Pressed(keys.Emoji("😀")), board.Pressed(keys.Delete)]);
+  let (f, _) = run(e, [board.Pressed(keys.Tab(0))]);
+  let (g, _) = run(f, [board.Pressed(keys.Letters)]);
+  let (h, _) = run(g, [board.Pressed(keys.Faces)]);
+  let (i, _) = run(h, [board.Shown(false, true, 0, false)]);
+  let (j, _) = run(board.start(), [board.Recents(["🍕"]), board.Pressed(keys.Faces)]);
+  let pages = [a.faces, b.faces, c.faces, d.faces, e.faces, f.faces, g.faces, h.faces, i.faces, j.faces];
+  let labels = [a.buttons(1080, 660)[0].label, b.buttons(1080, 660)[0].label, d.buttons(1080, 660)[0].label, f.buttons(1080, 660)[0].label, f.buttons(1080, 660)[1].label, g.buttons(1080, 660)[0].label];
+  return test.assert_true(pages == [1, 2, 1, 5, 5, 0, -1, 0, -1, 0] && labels.join("") == "😀🤪👍😀👍q" && typed == "type(😀) recent(😀) learn(,hi) type(👍) recent(👍😀) type(😀) recent(😀👍) erase" && e.word == "" && d.tab() == 3 && f.tab() == 0);
+}
+
+// A new text of the clipboard goes first in the texts, one time, and
+// the strip offers it until a key. The key for the clipboard shows the
+// texts, and a text goes into the editor and ends the word. The keyboard
+// keeps 6 texts, and it does not keep a text that is too long.
+function test_clips(): test.TestOutcome {
+  let (a, _) = run(board.start(), [board.Copied("one"), board.Copied("two"), board.Copied("one"), board.Copied("")]);
+  let (b, _) = run(a, letters("x"));
+  let (c, _) = run(b, [board.Pressed(keys.Marks), board.Pressed(keys.Clips)]);
+  let (d, typed) = run(c, [board.Pressed(keys.Clip(1)), board.Pressed(keys.Clip(9))]);
+  let (e, _) = run(c, [board.Pressed(keys.Forget)]);
+  let (f, _) = run(c, [board.Expired]);
+  let (g, _) = run(c, [board.Shown(false, true, 0, false)]);
+  let (h, _) = run(c, [board.Pressed(keys.Letters)]);
+  let many = board.start();
+  for t in ["1", "2", "3", "4", "5", "6", "7", "12345678".repeat(501)] {
+    many = board.update(many, board.Copied(t)).0;
+  }
+  let flags = [a.offer, b.offer, c.pasting, d.pasting, e.pasting, f.pasting, g.pasting, h.pasting, h.signs];
+  let got = [a.clips.join(","), c.buttons(1080, 660)[0].label, typed, d.word, e.clips.len().to_string() + f.clips.len().to_string() + g.clips.len().to_string(), many.clips.join("")];
+  return test.assert_true(flags == [true, false, true, false, false, false, false, false, false] && got.join("|") == "one,two|one|type(two) learn(,x)||002|765432");
 }
 
 // A dictation takes no suggestion.
@@ -156,7 +317,7 @@ function test_no_pick_in_dictation(): test.TestOutcome {
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
-  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "34 2");
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "35 2");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No
@@ -199,6 +360,14 @@ function main(): i32 {
   r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
   r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
   r = r.it("the word that the person types, and a suggestion", test_words);
+  r = r.it("the end of a word teaches the word", test_learning);
+  r = r.it("the keys for text look at the editor", test_look);
+  r = r.it("a swipe types a word, and the strip has the other words", test_swipe);
+  r = r.it("a space puts the correction in, and the Delete key takes it out", test_correction);
+  r = r.it("capitals at the start of a sentence", test_capitals);
+  r = r.it("a second space after a word is a full stop", test_full_stop);
+  r = r.it("the keys for emoji", test_emoji);
+  r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);

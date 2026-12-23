@@ -1,6 +1,6 @@
-# RGB and RGBA PNG output
+# PNG images
 
-This module encodes RGB and RGBA PNG images with eight bits per channel and no interlace.
+This module encodes RGB and RGBA PNG images with eight bits per channel and no interlace. It also decodes a PNG image to RGBA pixels.
 
 ## Model
 
@@ -9,6 +9,10 @@ The encoder accepts flat RGB or RGBA pixels with eight bits per channel. In RGBA
 ## Contracts
 
 Dimensions and pixel-buffer length must agree. Filter and compression choices are explicit options. Invalid dimensions or buffer length return a concrete error.
+
+`decode_rgba8` reads each color type of PNG: gray, RGB, a palette, gray with alpha, and RGBA. It reads each bit depth from 1 to 16. A sample of 16 bits gives its high byte, and a sample of less than 8 bits scales to the range from 0 to 255. The `tRNS` chunk gives the alpha of a palette, or the one color that is transparent. The alpha of the result is not premultiplied.
+
+`decode_rgba8` checks the checksum of each chunk and of the compressed rows. It gives an error for an interlaced image, and for an image with more pixels than the caller permits. It does not read the chunks for color spaces, so the samples stay as the file has them.
 
 ## Executable example
 
@@ -42,13 +46,16 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<6 pub function options(): Options>>
 
 <<7 function filter_id(filter: Filter): i32>>
+
+<<decode>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module encodes RGB PNG images with eight bits per channel and no interlace.
+// This module encodes RGB and RGBA PNG images with eight bits per channel
+// and no interlace, and decodes a PNG image to RGBA pixels.
 ```
 
 ### `dependencies 2`
@@ -365,5 +372,288 @@ function chunk(own output: u8[], kind: string, data: u8[]): u8[] {
   output = binary.append_bytes(output, kind.as_bytes());
   output = binary.append_bytes(output, data);
   return binary.append_u32_be(output, checksum);
+}
+```
+
+### `decode`
+
+A PNG file is a signature and a sequence of chunks. Each chunk has a length, a type of four letters, its data and a checksum of the type and the data. The `IDAT` chunks together hold one zlib stream with the rows. Each row has one byte for its filter before its samples. A filter takes the bytes of the pixel at the left and of the row above.
+
+```fern
+<<decode>>=
+pub enum DecodeError { NotPng, Truncated, BadChecksum, BadHeader, Interlaced, TooLarge, BadData }
+
+pub function (e: DecodeError) message(): string {
+  return match (e) {
+    NotPng => "the data does not start with the signature of a PNG file",
+    Truncated => "the PNG data stops in a chunk, or has no image data",
+    BadChecksum => "a chunk of the PNG has a checksum that fails",
+    BadHeader => "the PNG header has a size, a bit depth or a color type that is not valid",
+    Interlaced => "the PNG is interlaced, which this decoder does not read",
+    TooLarge => "the PNG has more pixels than the limit",
+    BadData => "the rows of the PNG are not valid",
+  };
+}
+
+pub function (e: DecodeError) to_string(): string {
+  return e.message();
+}
+
+impl error.Error for DecodeError {}
+
+impl cmp.Display for DecodeError {}
+
+// The pixels of an image: four bytes for each pixel, red, green, blue and
+// alpha, from the top row. The alpha is not premultiplied.
+pub struct Image { width: i32, height: i32, rgba: u8[] }
+
+const SIGNATURE: u8[] = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8];
+
+function be32(b: [u8], at: i32): i64 {
+  return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
+}
+
+function is_chunk(b: [u8], at: i32, name: string): boolean {
+  return b[at] == name[0] && b[at + 1] == name[1] && b[at + 2] == name[2] && b[at + 3] == name[3];
+}
+
+// The header of a PNG and the data of its chunks.
+struct Parts { width: i32, height: i32, depth: i32, color: i32, palette: u8[], alpha: u8[], rows: u8[] }
+
+// The number of samples of a pixel of each color type, or 0.
+const SAMPLES: i32[] = [1, 0, 3, 1, 2, 0, 4];
+
+// The number of samples of a pixel of the color type `color`, or 0 for a
+// color type with a bit depth `depth` that PNG does not have.
+function samples(color: i32, depth: i32): i32 {
+  if (color < 0 || color > 6) {
+    return 0;
+  }
+  let low = depth == 1 || depth == 2 || depth == 4;
+  let known = if (color == 0) { low || depth == 8 || depth == 16 } else if (color == 3) { low || depth == 8 } else { depth == 8 || depth == 16 };
+  return if (known) { SAMPLES[color] } else { 0 };
+}
+
+function has_signature(b: [u8]): boolean {
+  if (b.len() < 8) {
+    return false;
+  }
+  for i in 0..8 {
+    if (b[i] != SIGNATURE[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The length of the data of the chunk at `at`, when the chunk is in `b`
+// and its checksum is correct.
+function chunk_len(b: [u8], at: i32): Result[i32, DecodeError] {
+  let n = b.len();
+  if (at + 12 > n) {
+    return Err(Truncated);
+  }
+  let size = be32(b, at);
+  if (size > (n - at - 12) as i64) {
+    return Err(Truncated);
+  }
+  let end = at + 8 + size as i32;
+  if (crc32.new().update(b[at + 4:end]).finish() as i64 != be32(b, end)) {
+    return Err(BadChecksum);
+  }
+  return Ok(size as i32);
+}
+
+// `parts` with the fields of the IHDR chunk, whose data is at `data`.
+function with_header(parts: Parts, b: [u8], data: i32, len: i32, max_pixels: i32): Result[Parts, DecodeError] {
+  if (len != 13) {
+    return Err(BadHeader);
+  }
+  let (w, h) = (be32(b, data), be32(b, data + 4));
+  let (depth, color) = (b[data + 8] as i32, b[data + 9] as i32);
+  let sized = w > 0i64 && h > 0i64 && w <= 2147483647i64 && h <= 2147483647i64;
+  if (!sized || samples(color, depth) == 0 || b[data + 10] != 0u8 || b[data + 11] != 0u8 || b[data + 12] > 1u8) {
+    return Err(BadHeader);
+  }
+  if (b[data + 12] == 1u8) {
+    return Err(Interlaced);
+  }
+  if (w * h > max_pixels as i64) {
+    return Err(TooLarge);
+  }
+  return Ok(Parts { ...parts, width: w as i32, height: h as i32, depth: depth, color: color });
+}
+
+// `parts` with the data of the chunk at `at`, for a chunk after IHDR.
+function with_chunk(parts: Parts, b: [u8], at: i32, len: i32): Result[Parts, DecodeError] {
+  let data = at + 8;
+  if (is_chunk(b, at + 4, "PLTE")) {
+    if (len % 3 != 0 || len > 768) {
+      return Err(BadHeader);
+    }
+    return Ok(Parts { ...parts, palette: taken(b, data, len) });
+  }
+  if (is_chunk(b, at + 4, "tRNS")) {
+    return Ok(Parts { ...parts, alpha: taken(b, data, len.min(256)) });
+  }
+  if (is_chunk(b, at + 4, "IDAT")) {
+    let rows = parts.rows;
+    for i in 0..len {
+      rows = rows.append(b[data + i]);
+    }
+    return Ok(Parts { ...parts, rows: rows });
+  }
+  return Ok(parts);
+}
+
+function chunks(b: [u8], max_pixels: i32): Result[Parts, DecodeError] {
+  if (!has_signature(b)) {
+    return Err(NotPng);
+  }
+  let parts = Parts { width: 0, height: 0, depth: 0, color: 0, palette: [], alpha: [], rows: [] };
+  let at = 8;
+  while (true) {
+    let len = chunk_len(b, at)?;
+    let first = at == 8;
+    if (first != is_chunk(b, at + 4, "IHDR")) {
+      return Err(BadHeader);
+    }
+    if (first) {
+      parts = with_header(parts, b, at + 8, len, max_pixels)?;
+    } else if (is_chunk(b, at + 4, "IEND")) {
+      return Ok(parts);
+    } else {
+      parts = with_chunk(parts, b, at, len)?;
+    }
+    at += len + 12;
+  }
+}
+
+function taken(b: [u8], at: i32, len: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..len {
+    out = out.append(b[at + i]);
+  }
+  return out;
+}
+
+// `raw` with the filter of each row undone. Each row has `row` bytes after
+// the byte of its filter, and a pixel has `step` bytes.
+function unfiltered(own raw: u8[], height: i32, row: i32, step: i32): Result[u8[], DecodeError] {
+  let out = raw;
+  for y in 0..height {
+    let at = y * (row + 1) + 1;
+    let filter = out[at - 1] as i32;
+    if (filter > 4) {
+      return Err(BadData);
+    }
+    if (filter == 0) {
+      continue;
+    }
+    for i in 0..row {
+      let add = predictor(out[:], at, i, row + 1, filter, step);
+      out = out.with(at + i, (out[at + i] as i32 + add & 255) as u8);
+    }
+  }
+  return Ok(out);
+}
+
+// The sample `k` of a row at `at`, with `depth` bits for each sample.
+function sample(raw: [u8], at: i32, k: i32, depth: i32): i32 {
+  if (depth == 8) {
+    return raw[at + k] as i32;
+  }
+  if (depth == 16) {
+    return raw[at + 2 * k] as i32 << 8 | raw[at + 2 * k + 1] as i32;
+  }
+  let bit = k * depth;
+  return raw[at + bit / 8] as i32 >> 8 - depth - bit % 8 & (1 << depth) - 1;
+}
+
+// The sample `v` of `depth` bits as a byte.
+function byte_of(v: i32, depth: i32): u8 {
+  if (depth == 16) {
+    return (v >> 8) as u8;
+  }
+  if (depth == 8) {
+    return v as u8;
+  }
+  return (v * 255 / ((1 << depth) - 1)) as u8;
+}
+
+// The value of 16 bits at `at` of the `tRNS` chunk `t`, or -1.
+function clear_at(t: [u8], at: i32): i32 {
+  if (at + 2 > t.len()) {
+    return -1;
+  }
+  return t[at] as i32 << 8 | t[at + 1] as i32;
+}
+
+// `out` with the pixel of a gray image whose first sample is the sample
+// `k` of the row at `at`.
+function with_gray(own out: u8[], p: Parts, raw: [u8], at: i32, k: i32): u8[] {
+  let v = sample(raw, at, k, p.depth);
+  let g = byte_of(v, p.depth);
+  let a = if (p.color == 4) { byte_of(sample(raw, at, k + 1, p.depth), p.depth) } else if (v == clear_at(p.alpha[:], 0)) { 0u8 } else { 255u8 };
+  return out.append(g).append(g).append(g).append(a);
+}
+
+// `out` with the pixel of an RGB image whose first sample is the sample
+// `k` of the row at `at`.
+function with_rgb(own out: u8[], p: Parts, raw: [u8], at: i32, k: i32): u8[] {
+  let (r, g, b) = (sample(raw, at, k, p.depth), sample(raw, at, k + 1, p.depth), sample(raw, at, k + 2, p.depth));
+  let t = p.alpha[:];
+  let clear = r == clear_at(t, 0) && g == clear_at(t, 2) && b == clear_at(t, 4);
+  let a = if (p.color == 6) { byte_of(sample(raw, at, k + 3, p.depth), p.depth) } else if (clear) { 0u8 } else { 255u8 };
+  return out.append(byte_of(r, p.depth)).append(byte_of(g, p.depth)).append(byte_of(b, p.depth)).append(a);
+}
+
+// The RGBA pixels of the rows `raw`, which have no filter. Each row has
+// `row` bytes after the byte of its filter, and a pixel has `per` samples.
+function pixels_of(p: Parts, raw: [u8], row: i32, per: i32): Result[u8[], DecodeError] {
+  let out: u8[] = [];
+  for y in 0..p.height {
+    let at = y * (row + 1) + 1;
+    for x in 0..p.width {
+      if (p.color == 0 || p.color == 4) {
+        out = with_gray(out, p, raw, at, x * per);
+      } else if (p.color != 3) {
+        out = with_rgb(out, p, raw, at, x * per);
+      } else {
+        let v = sample(raw, at, x, p.depth);
+        if (3 * v + 2 >= p.palette.len()) {
+          return Err(BadData);
+        }
+        let a = if (v < p.alpha.len()) { p.alpha[v] } else { 255u8 };
+        out = out.append(p.palette[3 * v]).append(p.palette[3 * v + 1]).append(p.palette[3 * v + 2]).append(a);
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// The image in the PNG data `bytes`, as RGBA pixels of 8 bits for each
+// sample. It gives `TooLarge` for an image of more than `max_pixels`
+// pixels.
+pub function decode_rgba8(bytes: [u8], max_pixels: i32): Result[Image, DecodeError] {
+  let p = chunks(bytes, max_pixels)?;
+  let per = samples(p.color, p.depth);
+  let row = ((p.width as i64 * ((per * p.depth) as i64) + 7i64) / 8i64) as i32;
+  let size = (row as i64 + 1i64) * (p.height as i64);
+  if (p.rows.len() == 0) {
+    return Err(Truncated);
+  }
+  if (size > 2147483647i64) {
+    return Err(TooLarge);
+  }
+  let Ok(packed) = deflate.zlib_decode(p.rows[:], size as i32) else {
+    return Err(BadData);
+  };
+  if (packed.len() as i64 != size) {
+    return Err(BadData);
+  }
+  let raw = unfiltered(packed, p.height, row, (per * p.depth + 7) / 8)?;
+  let rgba = pixels_of(p, raw[:], row, per)?;
+  return Ok(Image { width: p.width, height: p.height, rgba: rgba });
 }
 ```

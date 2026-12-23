@@ -1,5 +1,8 @@
+import "std/base64";
 import "std/test";
 import "../look";
+import "../../../tests/stdlib/bitmap_vectors";
+import "./emoji";
 import "./keys";
 import "./recognizer";
 
@@ -49,8 +52,65 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Letters) => "letters",
     Some(keys.Stop) => "stop",
     Some(keys.Cancel) => "cancel",
+    Some(keys.Faces) => "faces",
+    Some(keys.Emoji(e)) => e,
+    Some(keys.Tab(tab)) => "tab" + tab.to_string(),
+    Some(keys.Clips) => "clips",
+    Some(keys.Clip(index)) => "clip" + index.to_string(),
+    Some(keys.Forget) => "forget",
     None => "none",
   };
+}
+
+// The keys for emoji have three rows of 8 emoji, the key for letters, 7
+// tabs and the Delete key. Each one is in the view.
+function test_faces(): test.TestOutcome {
+  let shown = emoji.group(0).slice(0, emoji.PAGE);
+  let buttons = keys.faces(1080, 660, shown);
+  let names: string[] = [];
+  for at in [0, 7, 8, 23, 24, 25, 26, 31, 32] {
+    let r = buttons[at].rect;
+    names = names.append(name_of(keys.hit(buttons, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
+  }
+  let few = keys.faces(1080, 660, ["🍕"]);
+  let bad = fits(buttons, 1080, 660) + fits(keys.faces(320, 200, shown), 320, 200);
+  return test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 🤣 😊 😜 letters tab0 tab1 tab6 delete|33|10🍕|");
+}
+
+// The kind of a font file comes from the names of its tables.
+function test_font_kind(): test.TestOutcome {
+  let head: u8[] = [0u8, 1u8, 0u8, 0u8, 0u8, 2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  let rest: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  let font = (a: string, b: string): u8[] => head.concat(a.as_bytes()).concat(rest).concat(b.as_bytes()).concat(rest);
+  let got = [emoji.font_kind(font("CBDT", "CBLC")), emoji.font_kind(font("glyf", "COLR")), emoji.font_kind(font("glyf", "sbix")), emoji.font_kind(font("glyf", "SVG ")), emoji.font_kind(font("glyf", "loca")), emoji.font_kind(head), emoji.font_kind([])];
+  return test.assert_eq(got.join(","), "CBDT,COLR,SBIX,SVG,OUTLINES,NOT A FONT,NOT A FONT");
+}
+
+// A font with bitmaps gives a picture for a letter that has an image.
+function test_picture(): test.TestOutcome {
+  let got: string[] = [];
+  for data in [bitmap_vectors.sbix(), bitmap_vectors.strikes()] {
+    let bytes = base64.decode(data).unwrap_or([]);
+    got = got.append(emoji.picture(bytes, 0, 65)).append(emoji.picture(bytes, 0, 68)).append(emoji.picture(bytes, 0, 0x1F600));
+  }
+  return test.assert_eq(got.join(",") + "," + emoji.picture([], 0, 65), "DRAWS,NO PICTURE,NO GLYPH,DRAWS,DRAWS,NO GLYPH,NOT READ");
+}
+
+// The keys for the texts of the clipboard have one key for each text, 6
+// at most, the key for letters, the key that removes them, and the
+// Delete key. With no text, no key removes them.
+function test_clips(): test.TestOutcome {
+  let buttons = keys.clips(1080, 660, ["a", "b", "c", "d", "e", "f", "g"]);
+  let names: string[] = [];
+  for b in buttons {
+    let r = b.rect;
+    names = names.append(name_of(keys.hit(buttons, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
+  }
+  let none: string[] = [];
+  for b in keys.clips(1080, 660, []) {
+    none = none.append(name_of(Some(b.key)));
+  }
+  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 letters forget delete|letters delete|");
 }
 
 // The middle of each button hits its key, and the strip hits none.
@@ -68,7 +128,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
 }
 
 function test_enter_and_repeat(): test.TestOutcome {
@@ -133,6 +193,10 @@ function test_system_failure(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
+  r = r.it("the keys for emoji", test_faces);
+  r = r.it("the kind of a font file", test_font_kind);
+  r = r.it("whether a font gives a picture", test_picture);
+  r = r.it("the keys for the texts of the clipboard", test_clips);
   r = r.it("a touch hits the key under it", test_hits);
   r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
   r = r.it("a touch on the strip hits a suggestion", test_hints);

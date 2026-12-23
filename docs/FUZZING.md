@@ -259,7 +259,7 @@ stdlib's HTTP/1 request framer, chunked-body decoder, HTTP/2 frame reader
 and server connection, HPACK and QPACK decoders, QUIC packet and frame
 readers, TLS record, handshake message, server and client handshake, PEM,
 X.509 and chain verifier readers, DEFLATE, gzip, zlib, zstd and Brotli
-decoders, DNS message, protobuf and JPEG readers, JSON parser, URL parser and UTF-8 validator. The DEFLATE, gzip and zlib targets
+decoders, DNS message, protobuf, JPEG and PNG readers, JSON parser, URL parser and UTF-8 validator. The DEFLATE, gzip and zlib targets
 must agree with Go's decoders on every input. Each input runs in a child process under a time and
 a memory budget. An input that passes the time budget runs one more time, and only two
 timeouts count as a hang, because a stalled host also causes one timeout. The targets run from

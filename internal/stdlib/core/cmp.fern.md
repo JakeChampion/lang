@@ -202,6 +202,18 @@ impl Display for u8 {
   }
 }
 
+impl Display for u16 {
+  function (self: u16) to_string(): string {
+    return (self as i32).to_string();
+  }
+}
+
+impl Display for i16 {
+  function (self: i16) to_string(): string {
+    return (self as i32).to_string();
+  }
+}
+
 impl Display for boolean {
   function (self: boolean) to_string(): string {
     if (self) {
@@ -251,6 +263,18 @@ impl Eq for usize {
 
 impl Eq for u8 {
   function (self: u8) eq(other: u8): boolean {
+    return self == other;
+  }
+}
+
+impl Eq for u16 {
+  function (self: u16) eq(other: u16): boolean {
+    return self == other;
+  }
+}
+
+impl Eq for i16 {
+  function (self: i16) eq(other: i16): boolean {
     return self == other;
   }
 }
@@ -643,6 +667,38 @@ impl Ord for u8 {
   }
 }
 
+impl Ord for u16 {
+  function (self: u16) cmp(other: u16): i32 {
+    if (self < other) {
+      return -1;
+    }
+    if (self > other) {
+      return 1;
+    }
+    return 0;
+  }
+
+  function (self: u16) cmp_prefix(offset: i32): u64 {
+    return self as u64;
+  }
+}
+
+impl Ord for i16 {
+  function (self: i16) cmp(other: i16): i32 {
+    if (self < other) {
+      return -1;
+    }
+    if (self > other) {
+      return 1;
+    }
+    return 0;
+  }
+
+  function (self: i16) cmp_prefix(offset: i32): u64 {
+    return (self as i64) as u64 ^ 1u64 << 63u64;
+  }
+}
+
 impl Ord for char {
   function (self: char) cmp(other: char): i32 {
     let a = self as i32;
@@ -770,6 +826,18 @@ impl Hash for u8 {
   }
 }
 
+impl Hash for u16 {
+  function (self: u16) hash(): i32 {
+    return __hash_mix_i32(self as i32);
+  }
+}
+
+impl Hash for i16 {
+  function (self: i16) hash(): i32 {
+    return __hash_mix_i32(self as i32);
+  }
+}
+
 impl Hash for u32 {
   function (self: u32) hash(): i32 {
     return __hash_mix_i32(self as i32);
@@ -884,6 +952,18 @@ impl Default for u8 {
   }
 }
 
+impl Default for u16 {
+  function default(): u16 {
+    return 0 as u16;
+  }
+}
+
+impl Default for i16 {
+  function default(): i16 {
+    return 0 as i16;
+  }
+}
+
 impl Default for string {
   function default(): string {
     return "";
@@ -938,6 +1018,18 @@ impl Debug for u64 {
 
 impl Debug for u8 {
   function (self: u8) to_debug(): string {
+    return (self as i32).to_string();
+  }
+}
+
+impl Debug for u16 {
+  function (self: u16) to_debug(): string {
+    return (self as i32).to_string();
+  }
+}
+
+impl Debug for i16 {
+  function (self: i16) to_debug(): string {
     return (self as i32).to_string();
   }
 }

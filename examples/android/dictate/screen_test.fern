@@ -40,7 +40,7 @@ function test_fonts(): text.Fonts {
 }
 
 function paint(f: draw.Frame, m: board.Model, below: i32): void {
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], below);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], below);
 }
 
 function button(m: board.Model, key_label: string): look.Rect {
@@ -80,9 +80,67 @@ function test_labels(): test.TestOutcome {
   let small = count(f, q, look.surface());
   paint(f, shifted, 0);
   let capital = count(f, q, look.surface());
-  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], 0);
+  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], [], 0);
   let dots = count(f, q, look.ink());
   return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
+}
+
+// The strip has a red line under the correction.
+function test_fix_line(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (m, _) = board.update(board.start(), board.Corrects("the"));
+  let strip = keys.strip(1080, 660);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], 0);
+  let none = count(f, strip, look.red());
+  let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], 0);
+  let left = count(f, keys.hint_rect(1080, 660, 2, 0), look.red());
+  let right = count(f, keys.hint_rect(1080, 660, 2, 1), look.red());
+  return test.assert_true(none == 0 && left > 0 && right == 0);
+}
+
+// The keys for emoji draw with a font that has no emoji, and the tab of
+// the page that shows has the color of a key.
+function test_emoji_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (m, _) = board.update(board.start(), board.Pressed(keys.Faces));
+  paint(f, m, 0);
+  let buttons = m.buttons(1080, 660);
+  // The edge of a glyph can have some pixels of the color of a key.
+  let got: string[] = [];
+  for at in [26, 27, 0, 24] {
+    let r = buttons[at].rect;
+    got = got.append((count(f, r, look.surface()) > r.w * r.h / 2).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true false false true");
+}
+
+// A key for a text of the clipboard shows the start of the text on one
+// line, in the color of the text.
+function test_clip_keys(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let (copied, _) = board.update(board.start(), board.Copied("first line\nsecond line " + "long ".repeat(60)));
+  let (m, _) = board.update(copied, board.Pressed(keys.Clips));
+  paint(f, m, 0);
+  let key = m.buttons(1080, 660)[0].rect;
+  let beside = look.Rect { x: 540, y: key.y, w: 540, h: key.h };
+  let shown = screen.preview("a\nb\tc" + "x".repeat(100));
+  return test.assert_true(count(f, key, look.ink()) > 0 && count(f, beside, look.ink()) == 0 && shown.len() == 80 && shown.starts_with("a b cx"));
+}
+
+// The trail of a swipe is red on the keys.
+function test_trail(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  let q = button(m, "q");
+  let p = button(m, "p");
+  paint(f, m, 0);
+  let before = count(f, q, look.red()) + count(f, p, look.red());
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], 0);
+  return test.assert_true(before == 0 && count(f, q, look.red()) > 0 && count(f, p, look.red()) > 0);
 }
 
 // The strip shows the suggestions, each in its part. It shows none in a
@@ -93,13 +151,13 @@ function test_hints(): test.TestOutcome {
   let m = board.start();
   let left = keys.hint_rect(1080, 660, 2, 0);
   let right = keys.hint_rect(1080, 660, 2, 1);
-  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], 0);
+  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], 0);
   let empty = count(f, keys.strip(1080, 660), look.ink());
-  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], 0);
+  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], 0);
   let shown = [count(f, left, look.ink()) > 0, count(f, right, look.ink()) > 0];
   let (asking, _) = board.update(m, board.Pressed(keys.Mic));
   let (heard, _) = board.update(asking, board.Before(""));
-  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], 0);
+  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], [], 0);
   let out = [empty == 0, shown[0], shown[1], count(f, left, look.ink()) == 0];
   return test.assert_eq(score(out), "4 of 4");
 }
@@ -158,11 +216,16 @@ function test_words(): test.TestOutcome {
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true, board.MODEL_READY);
+  screen.page(f, true, board.MODEL_READY, 0, "");
   let granted = count(f, all, look.red());
-  screen.page(f, false, board.NO_MODEL);
+  let low = screen.forget_rect(1080, 2400);
+  let plain = count(f, low, look.bg());
+  screen.page(f, false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
+  }
+  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12))) {
+    return test.fail("the page shows the line that forgets the learned words, and only with learned words");
   }
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
 }
@@ -171,6 +234,10 @@ function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
   r = r.it("a key shows its letter in its case, and dots with no font", test_labels);
+  r = r.it("a line under the correction", test_fix_line);
+  r = r.it("the keys for emoji", test_emoji_keys);
+  r = r.it("a key for a text of the clipboard", test_clip_keys);
+  r = r.it("the trail of a swipe", test_trail);
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
   r = r.it("the keys stay above the part that a system bar covers", test_inset);

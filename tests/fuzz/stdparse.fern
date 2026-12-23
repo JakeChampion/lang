@@ -11,6 +11,7 @@ import "std/hash/crc32";
 import "std/hex";
 import "std/http";
 import "std/jpeg";
+import "std/png";
 import "std/http/h2";
 import "std/http/h2/frame";
 import "std/http/hpack";
@@ -837,6 +838,19 @@ function jpeg_summary(raw: u8[]): string {
   }
 }
 
+const PNG_LIMIT: i32 = 1048576;
+
+function png_summary(raw: u8[]): string {
+  match (png.decode_rgba8(raw[0:raw.len()], PNG_LIMIT)) {
+    Ok(img) => {
+      return "png ok " + img.width.to_string() + " " + img.height.to_string() + " " + digest(img.rgba[0:img.rgba.len()]);
+    },
+    Err(e) => {
+      return "png refused " + e.message();
+    }
+  }
+}
+
 // The offset of the refusal, or the header fields and then, for each
 // program header, its kind with the length and a sum of the bytes of its
 // segment, or `cut` for a segment that the reader refuses. The offset of the
@@ -984,7 +998,7 @@ function truetype_summary(raw: u8[]): string {
   pixels += heavy.render(heavy.glyph(65), 12.0, 0.0).coverage.len();
   // The GSUB lookups of the font, for an Arabic word and a Latin one.
   let shaped = shape.shape(f, "السَّلام", "arab").glyphs.len() + shape.shape(f, "office", "latn").glyphs.len();
-  // The color glyphs of the font, from COLR and CPAL.
+  // The color glyphs of the font, from COLR and CPAL or from CBDT.
   for g in [f.glyph(0x1F600), f.glyph(65), f.glyphs - 1] {
     pixels += f.render_color(g, 12.0, 0.25, -1).rgba.len();
   }
@@ -1098,7 +1112,7 @@ function utf8_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|elf|cpio|classfile|fdt|truetype|tzif|csv|json|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|json|url|utf8 FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1209,6 +1223,10 @@ function main(): i32 {
   }
   if (av[1] == "jpeg") {
     print(jpeg_summary(raw));
+    return 0;
+  }
+  if (av[1] == "png") {
+    print(png_summary(raw));
     return 0;
   }
   if (av[1] == "elf") {

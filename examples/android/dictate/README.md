@@ -69,11 +69,11 @@ These parts are not there yet:
 
 The suggestions have these limits:
 
-- The keyboard knows only the words that its keys typed. After the
-  cursor moves or a new editor opens, the strip shows no words until the
-  person types a letter.
-- The keyboard does not change a word itself, and it does not learn the
-  words of the person.
+- After each key, the keyboard reads the 64 characters before the cursor
+  to find the word and the word before it. It does not read an editor
+  for a password. It does not know that the cursor moved until the next
+  key.
+- The keyboard does not change a word itself.
 
 Build the app and install it:
 
@@ -178,8 +178,153 @@ After a space, they are the words that often follow
 the last word. A touch on a word puts it in the editor with a space
 after it. A comma or a full stop then takes the place of that space.
 
-`predict/lexicon.fern` finds the words. It has no access to the network,
-and it keeps no text that the person types. The words come from the file
+The keyboard learns the words that the person types. A space, a mark,
+the Enter key or a touch on a suggestion ends a word. The strip then
+shows a word that the person typed two times before the words of the
+list. It also shows the words that the person typed after the last word.
+`predict/learned.fern` keeps a count for each word and for each two
+words in a row, and no other text. It keeps at most 4,000 words and
+12,000 pairs.
+
+The counts are in the file `learned.txt` in the directory of the app
+that Android does not back up. Other apps cannot read it. An editor for
+a password teaches no word. A dictation teaches no word. The page of
+the app shows the number of learned words, and a tap on that line
+removes the file.
+
+## Emoji
+
+The key ":)" shows the keys for emoji: three rows of 8 emoji. The row
+below them has the key for letters, 7 tabs and the Delete key. The first
+tab has the emoji that the person used, the last one first. Each other
+tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
+that shows gives the other page.
+
+`emoji.fern` has the 288 emoji. Each one is one code point from
+Unicode 12 or before, so the keyboard has no flags, no skin tones and no
+red heart. The file `emoji.txt` in the directory of the app that is not
+in a backup keeps the emoji that the person used.
+
+The keyboard draws an emoji with the font of the system for emoji. It
+reads that font, which is large, when the keys for emoji show for the
+first time. `std/truetype` draws the glyphs of the `COLR` table, and the
+PNG bitmaps of the `CBDT` table and of the `sbix` table. A font that has
+its emoji in some other form does not draw, and each key then shows an
+empty box.
+
+The top of the page of the app tells the name of the file of
+the font, and how it holds its emoji: "COLR", "CBDT" or "SBIX". Then it
+tells whether one emoji draws.
+
+The Delete key sends the editor the key event of a Delete key, with
+`ime.key`. The editor then removes a whole emoji. `ime.delete` counts
+UTF-16 code units, and it can cut an emoji in two.
+
+## Texts of the clipboard
+
+The keyboard keeps the last 6 texts that the clipboard held. When the
+keys show for an editor, the keyboard looks at the description of the
+clip. If the clip is new, the keyboard reads its text one time, and the
+strip offers that text until the next key. A touch on it puts the text
+in the editor.
+
+The key "clip" is on the keys for digits and marks. It shows the texts,
+each one on a key with the start of the text. A touch on a key puts the
+text in the editor. The key "clear" removes each text.
+
+The keyboard is careful with these texts:
+
+- It does not read a clip that has the mark of a secret, as a password
+  manager gives it.
+- It keeps the texts in memory only, and writes them to no file.
+- It forgets each text one hour after the last new clip.
+- It does not keep a text of more than 4000 bytes.
+
+Android can show a message when the keyboard reads a clip that came
+from a different app. The keyboard sees only a clip that is on the
+clipboard when the keys show for an editor.
+
+## Capitals and the full stop
+
+Some editors tell the keyboard that they want a capital at the start of
+each sentence. In such an editor, the keys show capitals at the start of
+the text and on a new line. They also show capitals after a full stop,
+a "!" or a "?". The
+Shift key there makes the next letter small. Other editors, such as one
+for an address of a website, get small letters.
+
+A second space directly after a word puts a full stop in the place of
+the first space. A third space is a space. An editor for a password
+gets none of this.
+
+The keyboard does not know when the person moves the cursor. If the
+cursor moves after a space, the next space can become a full stop.
+
+## Correction of a word
+
+When the keyboard is sure that a word has an error, the strip shows the
+correction first, with a red line under it. A space, or a mark that ends
+the word, then puts the correction in the place of the word. The Delete
+key directly after that puts the word of the person back. The keyboard
+does not correct that word again while the person types it.
+
+The keyboard corrects a word only when all of these are true:
+
+- The word is not in the list, and the person did not type it before.
+- The word has no capital letter after its first letter.
+- The list has the same word with an apostrophe, or a frequent word that
+  is one change away.
+- No other word one change away is almost as probable.
+
+One change is one of these:
+
+- Two letters in the other order.
+- A letter two times, or a letter too many.
+- A letter that is not there.
+- The letter of a key next to the correct key, or an other vowel.
+
+The first letter of the word
+does not change. A lone "i" becomes "I". An editor for a password gets
+no correction.
+
+## Swipe typing
+
+A finger that goes down on a letter key and moves across the keys types
+a word. The finger goes from the first letter of the word across each
+letter to the last one, and then it lifts. A red trail shows the path.
+The keyboard types the best word with a space after it. The strip shows
+the other words that the path can mean. A touch on one of them puts it
+in the place of the word.
+
+`predict/swipe.fern` finds the words. The path of a word goes through
+the middle of the key of each of its letters. The decoder takes the
+words of the list and each word that the person typed, also a word that
+the person typed one time. It keeps each word whose first and last
+letters are near the ends of the path of the finger. It gives each path
+24 points at equal distances and compares them.
+
+A point of one path can match a point of the other path a small
+distance before or after it. Thus a finger that cuts a corner still
+matches. A frequent word wins from a
+rare word with a path that is almost the same. A word that the person
+typed wins from the two.
+
+A letter key types its letter when the finger lifts, not when it goes
+down. The keyboard does not know before then that the touch is not a
+swipe. A second finger that goes down ends the touch of the
+first one, so two thumbs can type fast.
+
+Swipe typing has these limits:
+
+- It knows only the words of the list and the words that the person
+  typed.
+- Two words with the same path, such as "to" and "too", give the more
+  frequent word first.
+- No test runs a swipe of a real finger. The tests use paths that a
+  program draws.
+
+`predict/lexicon.fern` finds the words of the list. The app has no
+access to the network. The words come from the file
 `lexicon.txt`, which is not in the repository. `predict/make.py` makes it
 from the English sentences of Tatoeba, which have the licence CC BY 2.0
 FR:
@@ -189,8 +334,8 @@ curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.ts
 python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
 ```
 
-The file has 20,000 words and the 5 most frequent next words of each
-one, in 0.6 MB. Add it to the files of `-apk-asset`. The keyboard reads
+The file has 33,493 words and the 5 most frequent next words of each
+one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
 it from the APK when it starts, with or without the page of the app.
 With no such file, the strip shows no words.
 
@@ -220,8 +365,8 @@ dictation ends when the keys show for a different editor.
 
 No test runs this path on a phone or on the emulator.
 
-On one x86-64 computer, 10.4 seconds of speech took 2.3 seconds in the
-encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
+On one x86-64 computer, 10.4 seconds of speech took 2.2 seconds in the
+encoder and 1.2 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
 `scripts/ai-checkpoints check` compares the tokens of a recording with the
 tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.

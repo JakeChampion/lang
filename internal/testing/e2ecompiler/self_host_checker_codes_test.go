@@ -5275,16 +5275,18 @@ func TestSelfHostCheckerVariantScopeDifferentialX86_64(t *testing.T) {
 		name, main string
 		want       []string
 	}{
-		{"own-enum-and-imported-enum", "import \"./ev\";\nenum Mine { Connected, Closed }\nfunction main(): i32 { let m = Connected; return 0; }\n", e036},
+		{"own-enum-and-imported-enum", "import \"./ev\";\nenum Mine { Connected, Closed }\nfunction main(): i32 { let m = Connected; return 0; }\n", nil},
+		{"own-enum-and-imported-enum-at-the-type-of-the-import", "import \"./ev\";\nenum Mine { Connected, Closed }\nfunction main(): i32 { let e: ev.Ev = Connected; let m = Connected; return match (m) { Connected => 0, Closed => 1 }; }\n", nil},
+		{"two-own-enums-and-imported-enum", "import \"./ev\";\nenum Mine { Connected, Closed }\nenum More { Connected, Open }\nfunction main(): i32 { let m = Connected; return 0; }\n", e036},
 		{"two-imported-enums", "import \"./a\";\nimport \"./b\";\nfunction main(): i32 { let v = Hit; return 0; }\n", e036},
 		{"two-imported-enums-in-a-lambda", "import \"./a\";\nimport \"./b\";\nfunction main(): i32 { let f = (): i32 => { let v = Hit; return 0; }; return f(); }\n", e036},
-		{"imported-module-own-enum-and-its-import", "import \"./own_closure\";\nfunction main(): i32 { return own_closure.f(); }\n", e036},
+		{"imported-module-own-enum-and-its-import", "import \"./own_closure\";\nfunction main(): i32 { return own_closure.f(); }\n", nil},
 		{"imported-module-own-enum-and-builtin", "import \"./own_builtin\";\nfunction main(): i32 { return own_builtin.f(); }\n", e036},
-		{"imported-module-own-payload-variant-and-its-import", "import \"./own_call\";\nfunction main(): i32 { return own_call.h(); }\n", e036},
+		{"imported-module-own-payload-variant-and-its-import", "import \"./own_call\";\nfunction main(): i32 { return own_call.h(); }\n", nil},
 		{"entry-builtin-and-imported-enum", "import \"./builtin_twin\";\nfunction main(): i32 { let o = None; return 0; }\n", e036},
 		{"imported-module-sees-two-imports", "import \"./via_ab\";\nfunction main(): i32 { return via_ab.h(); }\n", e036},
-		{"own-enum-and-transitively-imported-enum", "import \"./reaches_a\";\nenum Mine { Hit, Q }\nfunction main(): i32 { let v = Hit; return reaches_a.h(); }\n", e036},
-		{"block-local-does-not-shadow-outside-its-block", "import \"./ev\";\nenum Mine { Connected, Closed }\nfunction main(): i32 { if (true) { let Connected: i32 = 4; let k: i32 = Connected; } let m = Connected; return 0; }\n", e036},
+		{"own-enum-and-transitively-imported-enum", "import \"./reaches_a\";\nenum Mine { Hit, Q }\nfunction main(): i32 { let v = Hit; return reaches_a.h(); }\n", nil},
+		{"block-local-does-not-shadow-outside-its-block", "import \"./a\";\nimport \"./b\";\nfunction main(): i32 { if (true) { let Hit: i32 = 4; let k: i32 = Hit; } let m = Hit; return 0; }\n", e036},
 		{"qualified-own-and-imported", "import \"./ev\";\nenum Mine { Connected, Closed }\nfunction main(): i32 { let m: Mine = Mine.Connected; let e: ev.Ev = ev.Connected; return 0; }\n", nil},
 		{"qualified-two-imported", "import \"./a\";\nimport \"./b\";\nfunction main(): i32 { let x: a.A = a.Hit; let y: b.B = b.Hit; return 0; }\n", nil},
 		{"const-shadows-imported-variants", "import \"./a\";\nimport \"./b\";\nconst Hit: i32 = 3;\nfunction main(): i32 { return Hit; }\n", nil},
