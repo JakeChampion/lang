@@ -15054,7 +15054,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			vr, vrOk, vrMulti := c.resolveVariant(id.Name, id.EnumName)
 			nameTaken := c.isUserFuncOrLocal(id.Name, s)
 			qualified := id.EnumName != ""
-			if vrMulti && id.EnumName == "" && !nameTaken {
+			// The destination type comes before the enum of the module.
+			if id.EnumName == "" && !nameTaken && (vrMulti || len(c.visibleVariants(id.Name)) > 1) {
 				if en := c.expectedEnumName(callExpected); en != "" {
 					if vr2, ok2, _ := c.resolveVariant(id.Name, en); ok2 {
 						vr, vrOk, vrMulti = vr2, true, false

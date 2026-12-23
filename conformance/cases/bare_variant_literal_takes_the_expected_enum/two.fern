@@ -1,0 +1,44 @@
+enum P { Pair { l: i32, r: i32 }, Solo { v: i32 } }
+
+struct Box { item: P, n: i32 }
+
+function p(x: P): i32 {
+  return match (x) {
+    Pair { l, r } => l * 10 + r,
+    Solo { v } => v,
+  };
+}
+
+function made(): P {
+  return Pair { l: 1, r: 2 };
+}
+
+function pick[T](first: boolean, x: T, y: T): T {
+  if (first) {
+    return x;
+  }
+  return y;
+}
+
+function (b: Box) sum(extra: P): i32 {
+  return p(b.item) + p(extra) + b.n;
+}
+
+pub function run(): i32 {
+  let a = Pair { l: 3, r: 4 };
+  let items = [Pair { l: 5, r: 6 }, Solo { v: 7 }];
+  let b = Box { item: Pair { l: 8, r: 9 }, n: 1 };
+  let f = (k: i32): P => Pair { l: k, r: k };
+  let m = match (p(a)) {
+    34 => Pair { l: 2, r: 2 },
+    _ => Solo { v: 0 },
+  };
+  let c = if (p(m) == 22) { Pair { l: 4, r: 4 } } else { Solo { v: 1 } };
+  let g = pick(true, Pair { l: 6, r: 1 }, Solo { v: 2 });
+  let t = (Pair { l: 7, r: 7 }, 1);
+  let total = p(a) + p(made()) + b.sum(Pair { l: 1, r: 1 }) + p(f(3)) + p(m) + p(c) + p(g) + p(t.0);
+  for it in items {
+    total += p(it);
+  }
+  return total;
+}

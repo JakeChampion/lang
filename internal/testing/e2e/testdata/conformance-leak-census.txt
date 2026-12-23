@@ -493,6 +493,8 @@ audit_strings_arrays_maps                            0
 audit_types_match                                    0
 bare_enum_map_payloads                               0
 bare_variant_beside_enum_instantiations              0
+bare_variant_literal_of_two_imports                  0
+bare_variant_literal_takes_the_expected_enum         0
 bare_variant_resolves_against_expected_type          0
 base64_roundtrip                                     0
 bigint_word_index_out_of_range                       0
