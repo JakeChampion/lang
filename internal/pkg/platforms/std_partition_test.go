@@ -28,6 +28,7 @@ var stdlibModuleReach = map[string]string{
 	"std/ai/decoder":                          "",
 	"std/ai/files":                            "fs",
 	"std/ai/generate":                         "",
+	"std/ai/install":                          "fs",
 	"std/ai/sample":                           "",
 	"std/ai/safetensors":                      "",
 	"std/ai/session":                          "arena,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",

@@ -47,7 +47,8 @@ the first change. Each module is a literate document, as
 | --- | --- | --- |
 | `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
+| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. | #21025 |
+| `std/ai/install` | The manifest of a model, and the install of its files with their sizes and their SHA-256 sums. | #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
@@ -55,7 +56,7 @@ the first change. Each module is a literate document, as
 | `std/ai/sample` | The choice of a token: temperature, top-k, top-p, a repetition penalty and a seed. | #21034 |
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 
-Only `std/ai/files` opens files, and only `std/ai/session` starts a process. The
+Only `std/ai/files` and `std/ai/install` open files, and only `std/ai/session` starts a process. The
 other modules reach no part of the host, so a program with no file system can
 use them. A test of the platform package
 checks this (`TestStdPartitionIsDerivedNotAsserted`).
