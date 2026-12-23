@@ -6227,6 +6227,10 @@ type checker struct {
 	unknownTypeNames map[string]bool
 	// joinFailedArrays holds each array literal whose elements do not join.
 	joinFailedArrays map[*ast.ArrayLit]bool
+	// faultedArms holds each arm of a value `if` or `match` that has no type
+	// because of an error. armFaults counts the checks of such arms.
+	faultedArms map[ast.Expr]bool
+	armFaults   int
 	// unknownReturnFuncs holds each function whose return type names an
 	// unknown type. Its return values are checked without a destination.
 	unknownReturnFuncs map[*ast.FuncDecl]bool
@@ -10835,7 +10839,24 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 
 // checkArmAt checks a branch of a value `if` or `match` where the enum want
 // is expected. A payload that the branch gives a dyn slot of want boxes to it.
+// checkArmAt is the type of the arm of a value `if` or `match` at the type
+// want. An arm that has no type because of an error counts in c.armFaults. A
+// later check of the arm gives its diagnostic no second time, so
+// c.faultedArms keeps the arm.
 func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type {
+	arm, before := *holder, len(c.errors)
+	t := c.armTypeAt(holder, s, want)
+	if t == nil && (len(c.errors) > before || c.faultedArms[arm]) {
+		if c.faultedArms == nil {
+			c.faultedArms = map[ast.Expr]bool{}
+		}
+		c.faultedArms[arm] = true
+		c.armFaults++
+	}
+	return t
+}
+
+func (c *checker) armTypeAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type {
 	if _, isEnum := want.(ast.EnumType); !isEnum {
 		return c.checkExprAt(*holder, s, want)
 	}
@@ -16677,8 +16698,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				want = nil
 			}
 		}
+		faults := c.armFaults
 		tt := c.checkArmAt(&n.Then, s, want)
 		et := c.checkArmAt(&n.Else, s, want)
+		// An arm with an error does not settle the join.
+		if c.armFaults > faults {
+			return nil
+		}
 		result := unifyIfArms(tt, et)
 		if result == nil {
 			result = scalarNumericJoin(tt, et)
@@ -16725,7 +16751,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				want = nil
 			}
 		}
+		faults := c.armFaults
 		result := c.checkMatchExpr(n, s, want)
+		// An arm with an error does not settle the join.
+		if c.armFaults > faults {
+			return nil
+		}
 		if !c.settleJoin(joined, bodies, result) {
 			return nil
 		}

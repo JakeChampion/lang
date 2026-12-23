@@ -11904,6 +11904,10 @@ function holds_empty_array(t: typeinfo.Type): boolean {
 }
 
 function fault_part(t: typeinfo.Type): boolean {
+  // A name that resolves to no type has the E064.
+  if let typeinfo.TypeVar(v) = t {
+    return !v.declared && !parser.looks_type_var(v.name);
+  }
   let typeinfo.TypeUnknown(_) = t else {
     return false;
   };
