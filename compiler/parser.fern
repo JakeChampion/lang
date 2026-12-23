@@ -3741,10 +3741,15 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
     if (p.peek_punct() == ":") {
       p = p.advance();
       if (p.peek_is_pat_literal()) {
-        let (le_expr, le_p) = parse_expr(p);
+        let (lo, hi, has_range, inclusive, le_p) = parse_lit_or_range(p);
         p = le_p;
-        fkind = 2;
-        flit = le_expr;
+        if (has_range) {
+          fkind = 3;
+          fpat = ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: true, range_inclusive: inclusive, at_binding: "" });
+        } else {
+          fkind = 2;
+          flit = lo;
+        }
         bind = "";
       } else if (p.peek_punct() == "(") {
         let (tk, tb, tl, tp, next) = parse_tuple_arm_pattern(p);
