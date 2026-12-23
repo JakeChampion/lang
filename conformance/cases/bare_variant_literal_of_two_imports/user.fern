@@ -1,0 +1,16 @@
+import "./one";
+import "./two";
+
+struct Both { first: one.A, second: two.B }
+
+function made(): two.B {
+  return Pair { l: 6, r: 7 };
+}
+
+pub function run(): i32 {
+  let x: one.A = Pair { l: 1, r: 2 };
+  let ys: two.B[] = [Pair { l: 3, r: 4 }, Same];
+  let both = Both { first: Pair { l: 5, r: 5 }, second: Pair { l: 2, r: 9 } };
+  let f = (k: i32): one.A => Pair { l: k, r: k };
+  return one.a(x) + two.b(ys[0]) + two.b(made()) + one.a(both.first) + two.b(both.second) + one.a(f(4)) + two.b(Pair { l: 8, r: 8 });
+}

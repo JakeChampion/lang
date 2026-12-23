@@ -375,6 +375,10 @@ function key(code: i32): string {
 }
 ```
 
+A range is also a pattern inside a larger pattern: the payload of a variant
+(`Some(1..=9)`), and a field of a struct pattern or of a record variant
+pattern (`Point { x: 0..=3, .. }`).
+
 ## Value blocks and expression forms
 
 `if`, `match` and a bare `{ … }` block can all produce a value. A block's

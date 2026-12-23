@@ -12135,7 +12135,7 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 		if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 			c.errPayloadlessVariantBinder(pos, b, en, "a struct field")
 		}
-		if b == "" {
+		if b == "" || b == "_" {
 			continue
 		}
 		if seen[b] {
@@ -12386,9 +12386,9 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -13039,6 +13039,9 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13393,6 +13396,9 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13446,9 +13452,9 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -15054,7 +15060,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			vr, vrOk, vrMulti := c.resolveVariant(id.Name, id.EnumName)
 			nameTaken := c.isUserFuncOrLocal(id.Name, s)
 			qualified := id.EnumName != ""
-			if vrMulti && id.EnumName == "" && !nameTaken {
+			// The destination type comes before the enum of the module.
+			if id.EnumName == "" && !nameTaken && (vrMulti || len(c.visibleVariants(id.Name)) > 1) {
 				if en := c.expectedEnumName(callExpected); en != "" {
 					if vr2, ok2, _ := c.resolveVariant(id.Name, en); ok2 {
 						vr, vrOk, vrMulti = vr2, true, false
@@ -20177,7 +20184,7 @@ func isFloat(t ast.Type) bool {
 	return ok
 }
 
-var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr"}
+var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr", "from_bits"}
 
 func (c *checker) registerLaneBuiltins() {
 	i32 := ast.NumberType{}
@@ -20205,6 +20212,7 @@ func (c *checker) registerLaneBuiltins() {
 			"with_bytes": {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
 			"load_ptr":   {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}}, Result: lt},
 			"store":      {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}, lt}, Result: ast.VoidType{}},
+			"from_bits":  {Params: []ast.Type{ast.LanesType{Width: lt.Width, Kind: ast.LaneUnsigned}}, Result: lt},
 		}
 		for _, v := range []string{"swap_halves", "reverse", "sqrt", "abs", "floor", "round"} {
 			sigs[v] = &ast.FuncType{Params: []ast.Type{lt}, Result: lt}

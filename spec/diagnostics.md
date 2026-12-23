@@ -60,7 +60,7 @@ source plus expected output and any implementation can be run against it
 `fern -check`). So a diagnostic rule with only Go-side coverage is a rule
 the compiler is never checked against.
 
-**96 of 117** codes are pinned by a conformance case. The table
+**97 of 117** codes are pinned by a conformance case. The table
 below is verified against reality by `TestDiagnosticsIndexIsAccurate`:
 a code with no explanation, an explanation with no row, a claimed case
 that does not exist or does not actually emit the code, and a `—` on a
@@ -106,7 +106,7 @@ language does not have. It is deleted.
 | `E023` | Unknown enum | — |
 | `E024` | Tuple or struct destructure error | `param_destructure_err_arity` |
 | `E026` | Wildcard `_` arm must be last | `diag_e026_after_a_tuple_sub_pattern` |
-| `E027` | Match guard must be boolean | — |
+| `E027` | Match guard must be boolean | `diag_e027_guard_of_each_match_form` |
 | `E028` | Match arm variant already covered | `diag_e014_imported_enum_names` |
 | `E029` | Variant pattern qualifier mismatch | `diag_e029` |
 | `E030` | `match` is not exhaustive | `err_nonexhaustive_match` |

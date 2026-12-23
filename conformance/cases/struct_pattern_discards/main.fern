@@ -1,0 +1,61 @@
+// `_` in a struct pattern matches a field and declares no name. Two discards
+// in one pattern, or in a pattern and a pattern that it contains, are legal.
+struct P { x: u8, s: string }
+
+struct Q { t: i32, p: P }
+
+enum W { V { a: i32, p: P }, N }
+
+function both(p: P): i32 {
+  return match (p) {
+    P { x: _, s: _ } => 2,
+  };
+}
+
+function nested(q: Q): string {
+  return match (q) {
+    Q { t: _, p: P { x: 2, s: _ } } => "two",
+    Q { t: 7, p: P { x: _, s: _ } } => "seven",
+    Q { t: _, p: P { x: _, s } } => s,
+  };
+}
+
+function in_variant(w: W): i32 {
+  return match (w) {
+    V { a: _, p: P { x: 9, s: _ } } => 9,
+    V { a, p: P { x: _, s: _ } } => a,
+    N => 0,
+  };
+}
+
+function if_let(q: Q): i32 {
+  if let Q { t: _, p: P { x: 2, s: _ } } = q {
+    return 1;
+  }
+  return 0;
+}
+
+function let_else(q: Q): i32 {
+  let Q { t, p: P { x: 3, s: _ } } = q else {
+    return -1;
+  };
+  return t;
+}
+
+function plain_let(q: Q): i32 {
+  let Q { t, p: _ } = q;
+  return t;
+}
+
+function main(): i32 {
+  let two = Q { t: 1, p: P { x: 2, s: "a" } };
+  let seven = Q { t: 7, p: P { x: 3, s: "b" } };
+  let other = Q { t: 5, p: P { x: 4, s: "c" } };
+  print(both(two.p).to_string());
+  print(nested(two) + " " + nested(seven) + " " + nested(other));
+  print(in_variant(V { a: 4, p: P { x: 9, s: "d" } }).to_string() + " " + in_variant(V { a: 4, p: P { x: 1, s: "e" } }).to_string() + " " + in_variant(N).to_string());
+  print(if_let(two).to_string() + " " + if_let(seven).to_string());
+  print(let_else(seven).to_string() + " " + let_else(two).to_string());
+  print(plain_let(other).to_string());
+  return 0;
+}

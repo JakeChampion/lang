@@ -120,4 +120,22 @@ func TestSelfHostRequiredPunctGrammar(t *testing.T) {
 	if out, err := check(h.cli, src, h.stdlib); err == nil || !strings.Contains(out, ":8:13: error[P001]: "+alwaysBinds) {
 		t.Errorf("self-host on a plain binding's else: got (%v)\n%s", err, out)
 	}
+	const tupleBinds = "a tuple of names always binds, so it takes no `else`; a pattern that can miss goes in an element, e.g. `let (a, Some(b)) = …`"
+	for name, stmt := range map[string]string{
+		"names":  "let (a, b) = (1, 2) else { return 1; };",
+		"nested": "let (a, (_, c)) = (1, (2, 3)) else { return 1; };",
+		"at":     "let w @ (a, b) = (1, 2) else { return 1; };",
+	} {
+		src := filepath.Join(dir, "tuple_else_"+name+".fern")
+		if err := os.WriteFile(src, []byte(prelude+"  "+stmt+postlude), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := fmt.Sprintf(":8:%d: ", strings.Index(stmt, " else ")+4)
+		if out, err := check(h.native, src); err == nil || !strings.Contains(out, at+"error: "+tupleBinds) {
+			t.Errorf("native on `%s`: got (%v)\n%s", stmt, err, out)
+		}
+		if out, err := check(h.cli, src, h.stdlib); err == nil || !strings.Contains(out, at+"error[P001]: "+tupleBinds) {
+			t.Errorf("self-host on `%s`: got (%v)\n%s", stmt, err, out)
+		}
+	}
 }

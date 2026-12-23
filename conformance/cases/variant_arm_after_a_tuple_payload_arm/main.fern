@@ -1,0 +1,54 @@
+// A match can have two arms for one variant with a different arm between
+// them. The first arm does not cover the variant when its payload pattern
+// can refuse a value.
+enum Sh { Pt(i32, i32), Ln((i32, i32)), Em }
+
+function tuple_payload(o: Option[(i32, i32)]): string {
+  return match (o) {
+    Some((1, _)) => "one",
+    None => "none",
+    Some(_) => "some",
+  };
+}
+
+function guarded_between(o: Option[(i32, i32)], flag: boolean): string {
+  match (o) {
+    Some((1, b)) => {
+      return "one " + b.to_string();
+    },
+    _ when flag => {
+      return "flag";
+    },
+    Some((a, _)) => {
+      return "some " + a.to_string();
+    },
+    None => {
+      return "none";
+    }
+  }
+}
+
+function user_enum(s: Sh): string {
+  return match (s) {
+    Ln((1, _)) => "ln one",
+    Pt(_, _) => "pt",
+    Ln((a, b)) => "ln " + (a + b).to_string(),
+    Em => "em",
+  };
+}
+
+function nested_variant(o: Option[Option[i32]]): string {
+  return match (o) {
+    Some(Some(1)) => "one",
+    None => "none",
+    Some(_) => "some",
+  };
+}
+
+function main(): i32 {
+  print(tuple_payload(Some((1, 5))) + " " + tuple_payload(Some((2, 0))) + " " + tuple_payload(None));
+  print(guarded_between(Some((1, 5)), true) + "|" + guarded_between(Some((2, 5)), true) + "|" + guarded_between(Some((2, 5)), false) + "|" + guarded_between(None, false));
+  print(user_enum(Ln((1, 9))) + "|" + user_enum(Ln((2, 9))) + "|" + user_enum(Pt(1, 2)) + "|" + user_enum(Em));
+  print(nested_variant(Some(Some(1))) + " " + nested_variant(Some(Some(2))) + " " + nested_variant(Some(None)) + " " + nested_variant(None));
+  return 0;
+}
