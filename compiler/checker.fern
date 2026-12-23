@@ -57106,10 +57106,18 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let marked = out.xkeys.len();
       // An argument with a float literal at an integer part of the binding takes no part of it.
       let floated: boolean[] = [];
+      let giver = gcall_binding_giver(c, sig, bn[i], s);
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
-        out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
-        floated = floated.append(out.xkeys.len() > before);
+        if (giver == GIVER_DEST) {
+          out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+        }
+        let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
+        if (failed) {
+          // The literals of an array whose elements do not join take the destination.
+          out = gcall_settle_arg(c, sig, k, bn[i], bt[i], s, out);
+        }
+        floated = floated.append(failed || out.xkeys.len() > before);
       }
       // A literal argument that cannot take w keeps its float parts. So does a
       // float literal that the check does not refuse at its argument.
@@ -57133,6 +57141,37 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     return out;
   }
   return st;
+}
+
+const GIVER_DEST: i32 = 0;
+
+const GIVER_TYPED: i32 = 1;
+
+const GIVER_LITERAL: i32 = 2;
+
+// gcall_binding_giver is what gives the binding of the type parameter tp of
+// the call c that has a destination. A typed argument gives it. A literal
+// argument next to an array argument whose elements do not join gives it.
+// Else the destination gives it.
+function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): i32 {
+  let failed = false;
+  let bound = false;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      if (join_failed_arg(sig, c, k, s)) {
+        failed = true;
+      } else if (!binds_nothing(c.args[k], s)) {
+        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(c.args[k], s) && !type_contains_unknown(check_expr(c.args[k], s))) {
+          return GIVER_TYPED;
+        }
+        bound = true;
+      }
+    }
+  }
+  if (failed && bound) {
+    return GIVER_LITERAL;
+  }
+  return GIVER_DEST;
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
