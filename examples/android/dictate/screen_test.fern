@@ -243,18 +243,56 @@ function test_words(): test.TestOutcome {
   let f = draw.offscreen(1080, 2400);
   defer draw.release(f);
   let all = look.Rect { x: 0, y: 0, w: 1080, h: 2400 };
-  screen.page(f, true, board.MODEL_READY, 0, "");
+  screen.page(f, true, board.MODEL_READY, 0, false, "");
   let granted = count(f, all, look.red());
   let low = screen.forget_rect(1080, 2400);
   let plain = count(f, low, look.bg());
-  screen.page(f, false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
+  screen.page(f, false, board.NO_MODEL, 12, false, "EMOJI FONT X.TTF CBDT");
   if (granted != 0 || count(f, all, look.red()) == 0) {
     return test.fail("the page shows a missing permission in red, and only then");
   }
-  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12))) {
+  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12, false)) || !matrix.covers(screen.forget_line(12, true))) {
     return test.fail("the page shows the line that forgets the learned words, and only with learned words");
   }
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
+}
+
+// The line that forgets the learned words needs two taps. The first tap
+// makes the line red. A tap at an other place, or no tap in time, leaves
+// the words. A second tap directly after the first one does nothing.
+function test_forget_taps(): test.TestOutcome {
+  let name = (t: screen.Tap): string => match (t) {
+    screen.Ignore => "ignore",
+    screen.Ask => "ask",
+    screen.Forget => "forget",
+    screen.Leave => "leave",
+  };
+  let taps = [screen.forget_tap(0i64, 1000i64, true), screen.forget_tap(1000i64, 1200i64, true), screen.forget_tap(1000i64, 2500i64, true), screen.forget_tap(1000i64, 2500i64, false), screen.forget_tap(1000i64, 9000i64, true), screen.forget_tap(0i64, 1000i64, false)];
+  let got: string[] = [];
+  for t in taps {
+    got = got.append(name(t));
+  }
+  let f = draw.offscreen(1080, 2400);
+  defer draw.release(f);
+  let low = screen.forget_rect(1080, 2400);
+  // The dots are small, so their pixels have a part of the color.
+  let reddish = (): i32 => {
+    let n = 0;
+    for y in low.y..low.y + low.h {
+      for x in low.x..low.x + low.w {
+        let p = f.pixel(x, y);
+        if ((p & 255) > 80 && (p & 255) > 2 * (p >> 8 & 255)) {
+          n += 1;
+        }
+      }
+    }
+    return n;
+  };
+  screen.page(f, true, board.MODEL_READY, 12, false, "");
+  let calm = reddish();
+  screen.page(f, true, board.MODEL_READY, 12, true, "");
+  let red = reddish();
+  return test.assert_eq(got.join(" ") + " " + (calm == 0 && red > 0).to_string() + " " + screen.forget_line(3, true), "ask ignore forget leave ask ignore true TAP AGAIN TO FORGET 3 LEARNED WORDS");
 }
 
 // The page lists the functions of the keyboard below its lines: each
@@ -265,7 +303,7 @@ function test_features(): test.TestOutcome {
   let out: boolean[] = [];
   for size in sizes {
     let f = draw.offscreen(size[0], size[1]);
-    screen.page(f, true, board.MODEL_READY, 3, "EMOJI FONT X.TTF SBIX DRAWS");
+    screen.page(f, true, board.MODEL_READY, 3, false, "EMOJI FONT X.TTF SBIX DRAWS");
     let all = look.Rect { x: 0, y: 0, w: size[0], h: size[1] };
     let before = count(f, all, look.bg());
     let r = screen.features_rect(size[0], size[1]);
@@ -299,6 +337,7 @@ function main(): i32 {
   r = r.it("the meter shows the level in red", test_meter);
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
   r = r.it("the page lists the functions of the keyboard", test_features);
+  r = r.it("the line that forgets the learned words needs two taps", test_forget_taps);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }
