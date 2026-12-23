@@ -1,0 +1,124 @@
+import "std/number_parse";
+import "std/option";
+import "std/test";
+import "std/u16";
+
+function opt(v: Option[u16]): string {
+  return match (v) {
+    Some(n) => n.to_string(),
+    None => "none",
+  };
+}
+
+function parsed(s: string, radix: i32): string {
+  return match (u16.parse_u16_radix(s, radix)) {
+    Ok(n) => n.to_string(),
+    Err(_) => "error",
+  };
+}
+
+function test_limits(): test.TestOutcome {
+  return test.assert_eq(f"{u16.MIN} {u16.MAX}", "0 65535");
+}
+
+function test_min_max_clamp(): test.TestOutcome {
+  let lo: u16 = 10;
+  let hi: u16 = 65535;
+  let got = f"{lo.min(hi)} {lo.max(hi)} {hi.clamp(lo, 300)} {(5 as u16).clamp(lo, 300)} {(77 as u16).clamp(lo, 300)}";
+  return test.assert_eq(got, "10 65535 300 10 77");
+}
+
+function test_abs_diff(): test.TestOutcome {
+  let got = f"{(0 as u16).abs_diff(u16.MAX)} {u16.MAX.abs_diff(0)} {(9 as u16).abs_diff(9)}";
+  return test.assert_eq(got, "65535 65535 0");
+}
+
+function test_checked(): test.TestOutcome {
+  let m = u16.MAX;
+  let got = [opt(m.checked_add(0)), opt(m.checked_add(1)), opt((65534 as u16).checked_add(1)), opt((0 as u16).checked_sub(1)), opt((1 as u16).checked_sub(1)), opt((255 as u16).checked_mul(257)), opt((256 as u16).checked_mul(256)), opt(m.checked_mul(m)), opt(m.checked_div(0)), opt(m.checked_div(2)), opt(m.checked_rem(0)), opt(m.checked_rem(10))];
+  return test.assert_eq(got.join(" "), "65535 none 65535 none 0 65535 none none none 32767 none 5");
+}
+
+function test_saturating(): test.TestOutcome {
+  let m = u16.MAX;
+  let got = f"{m.saturating_add(1)} {(1 as u16).saturating_add(2)} {(3 as u16).saturating_sub(10)} {(10 as u16).saturating_sub(3)} {m.saturating_mul(m)} {(200 as u16).saturating_mul(300)}";
+  return test.assert_eq(got, "65535 3 0 7 65535 60000");
+}
+
+function test_wrapping(): test.TestOutcome {
+  let m = u16.MAX;
+  let got = f"{m.wrapping_add(1)} {m.wrapping_add(m)} {(0 as u16).wrapping_sub(1)} {m.wrapping_mul(m)} {(256 as u16).wrapping_mul(256)} {(300 as u16).wrapping_mul(300)}";
+  return test.assert_eq(got, "0 65534 65535 1 0 24464");
+}
+
+function test_bit_counts(): test.TestOutcome {
+  let m = u16.MAX;
+  let z: u16 = 0;
+  let got = f"{z.count_ones()} {m.count_ones()} {z.count_zeros()} {m.count_zeros()} {(4660 as u16).count_ones()} {z.leading_zeros()} {m.leading_zeros()} {(1 as u16).leading_zeros()} {z.trailing_zeros()} {m.trailing_zeros()} {(32768 as u16).trailing_zeros()}";
+  return test.assert_eq(got, "0 16 16 0 5 16 0 15 16 0 15");
+}
+
+function test_bytes(): test.TestOutcome {
+  let w: u16 = 4660;
+  let got = f"{w.byte_swap()} {w.byte_swap().byte_swap()} {u16.MAX.byte_swap()} {w.high_byte()} {w.low_byte()} {u16.from_bytes(18, 52)} {u16.from_bytes(255, 255)} {u16.from_bytes(0, 0)}";
+  return test.assert_eq(got, "13330 4660 65535 18 52 4660 65535 0");
+}
+
+function test_rotate(): test.TestOutcome {
+  let w: u16 = 32769;
+  let got = f"{w.rotate_left(1)} {w.rotate_right(1)} {w.rotate_left(0)} {w.rotate_left(16)} {w.rotate_left(4).rotate_right(4)} {(4660 as u16).rotate_left(8)}";
+  return test.assert_eq(got, "3 49152 32769 32769 32769 13330");
+}
+
+function test_parse(): test.TestOutcome {
+  let got = [parsed("0", 10), parsed("65535", 10), parsed("+7", 10), parsed("65536", 10), parsed("-1", 10), parsed("", 10), parsed("12a", 10), parsed("ffff", 16), parsed("10000", 16), parsed("1111111111111111", 2), parsed("zz", 36), parsed("1", 1)];
+  return test.assert_eq(got.join(" "), "0 65535 7 error error error error 65535 error 65535 1295 error");
+}
+
+function test_parse_error(): test.TestOutcome {
+  return match (u16.parse_u16("65536")) {
+    Ok(n) => test.fail(f"65536 gave {n}"),
+    Err(e) => test.assert_true(e.message().len() > 0),
+  };
+}
+
+function test_text(): test.TestOutcome {
+  let m = u16.MAX;
+  let got = [m.to_hex(), m.to_binary(), m.to_oct(), (0 as u16).to_hex(), m.to_string_radix(36), m.to_string_radix(10), (42 as u16).to_string_padded(5), m.to_string_with_sep(","), (999 as u16).to_string_with_sep(",")];
+  return test.assert_eq(got.join(" "), "ffff 1111111111111111 177777 0 1ekf 65535 00042 65,535 999");
+}
+
+function test_round_trip(): test.TestOutcome {
+  let n = 0;
+  while (n <= 65535) {
+    let v = n as u16;
+    for radix in [2, 10, 16, 36] {
+      let Ok(back) = u16.parse_u16_radix(v.to_string_radix(radix), radix) else {
+        return test.fail(f"{n} in radix {radix} did not parse");
+      };
+      if (back != v) {
+        return test.fail(f"{n} in radix {radix} gave {back}");
+      }
+    }
+    n += 257;
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/u16");
+  r = r.it("limits", test_limits);
+  r = r.it("min, max and clamp", test_min_max_clamp);
+  r = r.it("abs_diff", test_abs_diff);
+  r = r.it("checked arithmetic", test_checked);
+  r = r.it("saturating arithmetic", test_saturating);
+  r = r.it("wrapping arithmetic", test_wrapping);
+  r = r.it("bit counts", test_bit_counts);
+  r = r.it("bytes", test_bytes);
+  r = r.it("rotate", test_rotate);
+  r = r.it("parse", test_parse);
+  r = r.it("parse error", test_parse_error);
+  r = r.it("text", test_text);
+  r = r.it("round trip", test_round_trip);
+  return r.finish();
+}
