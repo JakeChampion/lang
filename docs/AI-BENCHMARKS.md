@@ -140,6 +140,43 @@ One complete record for each model:
 {"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"870bf3b4","model":"moonshine-streaming-tiny","dtype":"F32","date":"2026-12-23"},"command":"./moonshine_tool model.safetensors tokenizer.json 1.f32","warm":1,"runs":5,"measures":{"load_ms":{"median":81,"least":71,"most":94},"audio_ms":{"median":10435,"least":10435,"most":10435},"encode_ms":{"median":1280,"least":1133,"most":1328},"decode_ms":{"median":558,"least":483,"most":593},"tokens":{"median":43,"least":43,"most":43},"real_time_factor":{"median":0.179,"least":0.154,"most":0.182},"peak_kb":{"median":227380,"least":227376,"most":227380}}}
 ```
 
+### The weights as BF16 in memory
+
+`std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
+(#21053). The table compares two builds of `ask` from one session on
+2026-12-23. Each cell has the least and the most of the medians of three
+records of five runs. A record of one build ran between two records of the
+other.
+
+| SmolLM2-360M-Instruct | Values as F32, main at `1e72b3de` | Matrices as BF16 |
+| --- | --- | --- |
+| Load | 791 to 887 ms | 258 to 300 ms |
+| Prompt of 36 tokens | 1.31 to 1.62 s | 1.57 to 1.60 s |
+| Answer of 32 tokens | 6.2 to 6.5 tokens for each second | 8.1 to 8.4 tokens for each second |
+| Peak resident memory | 1,510 MiB | 769 MiB |
+
+The computer had other work in this session: the F32 build was slower than
+in the baseline above, and so was the speech model, which this change does
+not touch (a real-time factor of 0.20 to 0.31). Compare the two columns with
+each other only. The memory and the instruction counts repeat.
+
+| Profile program of the language model | Values as F32 | Matrices as BF16 |
+| --- | --- | --- |
+| All the instructions | 10,227,448,113 | 5,341,411,549 |
+| The load | 5,065,645,782 | Below 1% |
+| The kernel of the matrix products | 4,493,493,342 | 4,909,506,684 |
+
+The BF16 kernel has 9% more instructions than `tensor.dot` and reads half
+the bytes. When the speed of memory is the limit, it is faster. When the
+values are in the cache, as for the 8 tokens of a part of a prompt, it is
+slower by the instructions.
+
+One complete record of the BF16 build:
+
+```
+{"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v5705","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473132 kB","commit":"the change of #21053","model":"SmolLM2-360M-Instruct","revision":"a10cc1512eabd3dde888204e902eca88bddb4951","dtype":"BF16","date":"2026-12-23"},"command":"./ask_h --limit 32 --stats smollm2 Explain what a fern is.","warm":1,"runs":5,"measures":{"load_ms":{"median":291,"least":220,"most":319},"prompt_tokens":{"median":36,"least":36,"most":36},"prompt_ms":{"median":1577,"least":1267,"most":1743},"prompt_per_s":{"median":22.8,"least":20.6,"most":28.4},"first_token_ms":{"median":1578,"least":1267,"most":1743},"answer_tokens":{"median":32,"least":32,"most":32},"answer_ms":{"median":3920,"least":3638,"most":4569},"answer_per_s":{"median":8.1,"least":7,"most":8.7},"cache_kb":{"median":5440,"least":5440,"most":5440},"peak_kb":{"median":787272,"least":787272,"most":787284}}}
+```
+
 ### The earlier baselines
 
 | Commit | Change | Prompt of 36 tokens | Answer | Real-time factor of the speech model |
