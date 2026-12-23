@@ -59,7 +59,7 @@ const STDLIB_GROUPS = [
     "result", "ordmap", "ordset", "pmap", "pset", "pvec"]],
   ["Video", ["video_avc", "video_avc_input", "video_hevc", "video_hevc_input", "video_hevc_pps", "video_vp9", "video_vp9_configuration", "video_av1", "video_av1_annex_b", "video_av1_annex_b_input", "video_av1_sequence", "video_av1_metadata", "video_av1_configuration", "video_frame", "video_playback_clock", "video_ivf", "video_ivf_input", "video_nal", "video_nal_input", "video_qtrle", "video_mp4", "video_mp4_file", "video_mp4_timing"]],
   ["Traits", ["cmp", "convert", "mem", "ops"]],
-  ["Numbers", ["bigint", "f32", "f64", "f64_text", "i16", "i32", "i64", "math", "num", "number_parse", "rand", "simd", "u16",
+  ["Numbers", ["bigint", "f32", "f64", "f64_text", "i16", "i32", "i64", "math", "num", "number_parse", "rand", "rand_pcg", "simd", "u16",
     "u32", "u64", "u8", "usize"]],
   ["Files, I/O & time", ["async", "cli", "dotenv", "envflag", "errno", "cpio", "dma", "elf", "filetime", "frames", "io", "io_traits", "io_buffered", "ip", "kv", "pagetable", "process", "pty", "raw", "tcp", "tcp_conn", "user_process", "virtio", "virtio_blk", "virtio_net", "virtio_rng",
     "log", "mitigations", "path", "signal", "stream", "time", "clock", "tz", "worker"]],
