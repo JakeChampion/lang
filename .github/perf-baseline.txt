@@ -378,3 +378,5 @@ x86_64/dot_f32.text	1455
 x86_64/dot_f32.ir	82344323
 x86_64/dot_f32.dr	16406463
 aarch64/dot_f32.text	1655
+aarch64/dot_f32.ir	90432630
+aarch64/dot_f32.dr	16414647
