@@ -1,0 +1,60 @@
+// A `let ... else` takes a tuple pattern that has only names. Such a pattern
+// cannot fail, so the statement binds the names and does not run the `else`
+// branch.
+struct Size { w: i32, h: i32 }
+
+function sum(o: (i32, i32)): i32 {
+  let (a, b) = o else {
+    return -1;
+  };
+  return a + b;
+}
+
+function first(o: (i32, string)): i32 {
+  let (a, _) = o else {
+    return -1;
+  };
+  return a;
+}
+
+function nested(o: (i32, (i32, i32))): i32 {
+  let (a, (b, c)) = o else {
+    return -1;
+  };
+  return a * 100 + b * 10 + c;
+}
+
+function whole(o: (i32, i32)): i32 {
+  let both @ (a, b) = o else {
+    return -1;
+  };
+  return both.0 * a + both.1 * b;
+}
+
+function text(o: (string, Size)): string {
+  let (name, size) = o else {
+    return "none";
+  };
+  return name + ":" + (size.w * size.h).to_string();
+}
+
+function in_a_loop(): i32 {
+  let total = 0;
+  for i in 0..4 {
+    let (x, y) = (i, i * 2) else {
+      continue;
+    };
+    total = total + x + y;
+  }
+  return total;
+}
+
+function main(): i32 {
+  print(sum((3, 4)).to_string());
+  print(first((9, "k")).to_string());
+  print(nested((1, (2, 3))).to_string());
+  print(whole((2, 5)).to_string());
+  print(text(("box", Size { w: 3, h: 4 })));
+  print(in_a_loop().to_string());
+  return 0;
+}

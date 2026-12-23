@@ -6697,6 +6697,9 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     }
     p = td_eq;
     let (tdinit_expr, tdinit_p) = parse_expr(p);
+    if (tdinit_p.peek_keyword() == "else") {
+      return parse_let_tuple_else(pattern_start, vline, vcol);
+    }
     p = tdinit_p;
     p = p.end_of(tdinit_expr);
     return (astbuild.s_destr_at(ast.Destr { ...tddestr, at: at_bind }, tdinit_expr, vline, vcol), p);
