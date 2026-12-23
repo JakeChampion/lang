@@ -9207,6 +9207,12 @@ function ssa_fmath_asm(ins: ssa.SInst, d: string): string {
   if (ins.ir_kind == ir.K_FNEG) {
     return "    movabsq $0x8000000000000000, %rcx\n    xorq %rcx, " + d + "\n";
   }
+  if (ins.ir_kind == ir.K_FS_ABS) {
+    return "    btrl $31, " + ssa_r32(d) + "\n";
+  }
+  if (ins.ir_kind == ir.K_FS_NEG) {
+    return "    btcl $31, " + ssa_r32(d) + "\n";
+  }
   return "";
 }
 
@@ -9227,7 +9233,10 @@ function ssa_fconv_asm(ins: ssa.SInst, lb: string, d: string): string {
     return ir_f2i_sat_rax(w, lb, d);
   }
   if (ssa.int_to_float(k) && ssa.op_width(ins) != 0) {
-    return ir_i2f_rax(ssa.op_width(ins), unsigned, k == ir.K_INT_TO_F32, lb, d);
+    return ir_i2f_rax(ssa.op_width(ins), unsigned, k == ir.K_INT_TO_F32, true, lb, d);
+  }
+  if (k == ir.K_FS_FROM_INT) {
+    return ir_i2f_rax(ssa.op_width(ins), unsigned, true, false, lb, d);
   }
   if (k == ir.K_F32_BITS) {
     return "    movq " + d + ", %xmm0\n    cvtsd2ss %xmm0, %xmm0\n    movd %xmm0, " + ssa_r32(d) + "\n    movsxd " + ssa_r32(d) + ", " + d + "\n";
@@ -9288,22 +9297,27 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let d = ssa_dst(reg_of, ins.result);
   let r8 = ssa_r8(d);
   let cc = "";
-  if (ins.ir_kind == ir.K_FLT || ins.ir_kind == ir.K_FLE) {
+  let kind = ssa.double_cmp(ins.ir_kind);
+  if (kind == ir.K_FLT || kind == ir.K_FLE) {
     let t = a;
     a = b;
     b = t;
   }
-  if (ins.ir_kind == ir.K_FGT || ins.ir_kind == ir.K_FLT) {
+  if (kind == ir.K_FGT || kind == ir.K_FLT) {
     cc = "    seta " + r8 + "\n";
-  } else if (ins.ir_kind == ir.K_FGE || ins.ir_kind == ir.K_FLE) {
+  } else if (kind == ir.K_FGE || kind == ir.K_FLE) {
     cc = "    setae " + r8 + "\n";
-  } else if (ins.ir_kind == ir.K_FEQ) {
+  } else if (kind == ir.K_FEQ) {
     cc = "    sete " + r8 + "\n    setnp %dl\n    andb %dl, " + r8 + "\n";
   } else {
     cc = "    setne " + r8 + "\n    setp %dl\n    orb %dl, " + r8 + "\n";
   }
-  s = s.write("    ucomisd " + b + ", " + a + "\n    movq $0, " + d + "\n" + cc + "    movzbq " + r8 + ", " + d + "\n");
+  s = s.write("    " + ssa_ucomis(ins.ir_kind) + " " + b + ", " + a + "\n    movq $0, " + d + "\n" + cc + "    movzbq " + r8 + ", " + d + "\n");
   return ssa_store(reg_of, ins.result, d, s);
+}
+
+function ssa_ucomis(kind: i32): string {
+  return if (ssa.single_cmp(kind)) { "ucomiss" } else { "ucomisd" };
 }
 
 function ssa_lane_disp(disp: i32, s: asmcore.EmitState): boolean {
@@ -10006,6 +10020,9 @@ function ssa_sse_arith(k: i32): string {
 function ssa_fmath_op(k: i32): string {
   if (k == ir.K_FSQRT) {
     return "sqrtsd";
+  }
+  if (k == ir.K_FS_SQRT) {
+    return "sqrtss";
   }
   if (k == ir.K_FFLOOR) {
     return "roundsd $1,";
@@ -12162,15 +12179,17 @@ function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
 // One condition code reads each of these after `ucomisd`. Equality also needs
 // the parity flag, so a select cannot take it.
 function ssa_ordered_float(tag: i32): boolean {
-  return tag == ir.K_FLT || tag == ir.K_FLE || tag == ir.K_FGT || tag == ir.K_FGE;
+  let kind = ssa.double_cmp(tag);
+  return kind == ir.K_FLT || kind == ir.K_FLE || kind == ir.K_FGT || kind == ir.K_FGE;
 }
 
 // The flags of a float compare. `a < b` is `b > a`, so that an unordered
 // compare gives false through the carry flag alone.
 function ssa_float_flags(cmp: ssa.SInst): SsaFuse {
   let tag = cmp.ir_kind;
-  if (tag == ir.K_FLT || tag == ir.K_FLE) {
-    let flipped = if (tag == ir.K_FLT) { ir.K_FGT } else { ir.K_FGE };
+  let kind = ssa.double_cmp(tag);
+  if (kind == ir.K_FLT || kind == ir.K_FLE) {
+    let flipped = ssa.cmp_like(if (kind == ir.K_FLT) { ir.K_FGT } else { ir.K_FGE }, tag);
     return SsaFuse { n: 1, tag: flipped, inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
   }
   return SsaFuse { n: 1, tag: tag, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
@@ -12191,7 +12210,7 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
     if (sc.first) {
       s = ssa_fused_test_emit(fr, reg_of, sc.fu, "", s);
     }
-    cc = ir_cmp_jcc(sc.fu.tag, true);
+    cc = ir_cmp_jcc(ssa.double_cmp(sc.fu.tag), true);
   } else if (sc.first) {
     s = ssa_read(reg_of, ins.args[0], "%r11", s);
     let c = ssa_src(reg_of, ins.args[0], "%r11");
@@ -12555,6 +12574,9 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   }
   if (k == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
     return ssa_fma32(ins, reg_of, s);
+  }
+  if (k == ssa.TERNARY && ins.ir_kind == ir.K_FS_FMA) {
+    return ssa_fma(ins, reg_of, "ss", s);
   }
   if (k == ssa.TERNARY) {
     return ssa_fma(ins, reg_of, "sd", s);
@@ -12925,10 +12947,11 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
 }
 
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: boolean, target: asmcore.Lab): asmcore.EmitState {
-  if (!ssa.float_cmp(fu.tag) || fu.tag == ir.K_FGT || fu.tag == ir.K_FGE) {
-    return ssa_branch(s, ir_cmp_jcc(fu.tag, when_true), target);
+  let tag = ssa.double_cmp(fu.tag);
+  if (!ssa.float_cmp(tag) || tag == ir.K_FGT || tag == ir.K_FGE) {
+    return ssa_branch(s, ir_cmp_jcc(tag, when_true), target);
   }
-  if (fu.tag == ir.K_FEQ == when_true) {
+  if (tag == ir.K_FEQ == when_true) {
     let fresh = asmcore.fresh_label(s);
     let skip = asmcore.lab_new(fresh.state, fresh.name);
     s = ssa_branch(skip.state, J_JP, skip.lab);
@@ -12971,7 +12994,7 @@ function ssa_fused_test_emit(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: str
   if (ssa.float_cmp(fu.tag)) {
     s = ssa_fread(reg_of, fu.a, "%xmm1", s);
     s = ssa_fread(reg_of, fu.b, "%xmm2", s);
-    return s.write("    ucomisd " + ssa_fsrc(reg_of, fu.b, "%xmm2") + ", " + ssa_fsrc(reg_of, fu.a, "%xmm1") + "\n");
+    return s.write("    " + ssa_ucomis(fu.tag) + " " + ssa_fsrc(reg_of, fu.b, "%xmm2") + ", " + ssa_fsrc(reg_of, fu.a, "%xmm1") + "\n");
   }
   let size = ssa_compare_bits(fu);
   let b_in_slot = !fr.imm.is_imm[fu.b] && reg_of[fu.b] < 0;
@@ -14532,13 +14555,17 @@ function emit_ir_op_dyn_box(o: ir.Op, own s: asmcore.EmitState): asmcore.EmitSta
 
 // `single` rounds the integer one time to f32 and widens that f32 to the f64
 // that holds it.
-function ir_i2f_rax(width: i32, unsigned: boolean, single: boolean, lb: string, d: string): string {
+// `single` rounds to an f32. `wide` gives the result as an f64, and an f32
+// result that is not wide stays an f32.
+function ir_i2f_rax(width: i32, unsigned: boolean, single: boolean, wide: boolean, lb: string, d: string): string {
   let cvt = "    cvtsi2sd ";
   let double = "    addsd %xmm0, %xmm0\n";
   let done = "    movq %xmm0, " + d + "\n";
   if (single) {
     cvt = "    cvtsi2ss ";
     double = "    addss %xmm0, %xmm0\n";
+  }
+  if (single && wide) {
     done = "    cvtss2sd %xmm0, %xmm0\n" + done;
   }
   if (width == 64 && unsigned) {
