@@ -8,7 +8,12 @@ import (
 	"testing"
 )
 
-const ptrWidthLiftSrc = `import "core/map";
+// The map of struct keys keeps __map_lookup_keyed in the image.
+const ptrWidthLiftSrc = `import "core/cmp";
+import "core/map";
+
+@derive(cmp.Eq, cmp.Hash)
+struct Key { code: i32 }
 
 function main(): i32 {
     let m: Map[i32, i32] = Map { };
@@ -23,6 +28,9 @@ function main(): i32 {
         if (m.get_or(j * 7 + 1, 0 - 1) != 0 - 1) { return 2; }
         j = j + 1;
     }
+    let keyed: Map[Key, i32] = Map { };
+    keyed = keyed.insert(Key { code: 3 }, 9);
+    if (keyed.get_or(Key { code: 3 }, 0) != 9) { return 3; }
     return 42;
 }
 `

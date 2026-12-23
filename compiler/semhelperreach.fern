@@ -3,7 +3,9 @@ import "./irtables";
 import "./physicalbody";
 import "./util";
 
-pub struct Kept { bodies: irtables.LowerResult[], indices: i32[] }
+// `declared` says which declarations are live. `indices` has the index in
+// the extra bodies of each body of `bodies`.
+pub struct Kept { declared: boolean[], bodies: irtables.LowerResult[], indices: i32[] }
 
 struct Marked { live: boolean[], queue: i32[] }
 
@@ -87,41 +89,70 @@ function references(body: irtables.LowerResult, names: util.NameIndex, labels: s
   return m;
 }
 
-// Only typed drop helpers are candidates. All other extra bodies remain roots.
-pub function select(declarations: irtables.LowerResult[], extra: irtables.LowerResult[], origins: physicalbody.Origin[]): Kept {
+// A typed drop helper is a candidate. A declaration is a candidate when
+// `late` has its name. Each other body is a root.
+pub function select(declarations: irtables.LowerResult[], late: string[], extra: irtables.LowerResult[], origins: physicalbody.Origin[]): Kept {
   let labels: string[] = [];
   let m = Marked { live: [], queue: [] };
+  for i in 0..declarations.len() {
+    labels = labels.append(if (i < late.len()) { late[i] } else { "" });
+    m = Marked { ...m, live: m.live.append(false) };
+  }
+  let first = labels.len();
   for body in extra {
     labels = labels.append(body.name);
     m = Marked { ...m, live: m.live.append(false) };
   }
   let names = util.name_index(labels);
   let heads = heads_of(labels);
-  let i = 0;
-  while (i < extra.len()) {
-    let typed = false;
-    if (i < origins.len()) {
-      typed = match (origins[i].helper) { Some(_) => true, None => false };
-    }
-    if (!typed || !extra[i].ok || extra[i].superseded || names.find(labels[i]) != i) {
+  for i in 0..labels.len() {
+    if (!candidate(labels, names, i, first, origins) || !usable(body_at(declarations, extra, i))) {
       m = mark(m, i);
     }
-    i += 1;
-  }
-  for body in declarations {
-    m = references(body, names, labels, heads, m);
   }
   let at = 0;
   while (at < m.queue.len()) {
-    let body = extra[m.queue[at]];
-    m = references(body, names, labels, heads, m);
+    m = references(body_at(declarations, extra, m.queue[at]), names, labels, heads, m);
     at += 1;
   }
-  let kept = Kept { bodies: [], indices: [] };
+  return kept_of(m.live, first, extra);
+}
+
+function kept_of(live: boolean[], first: i32, extra: irtables.LowerResult[]): Kept {
+  let kept = Kept { declared: [], bodies: [], indices: [] };
+  for i in 0..first {
+    kept = Kept { ...kept, declared: kept.declared.append(live[i]) };
+  }
   for i in 0..extra.len() {
-    if (m.live[i]) {
-      kept = Kept { bodies: kept.bodies.append(extra[i]), indices: kept.indices.append(i) };
+    if (live[first + i]) {
+      kept = Kept { ...kept, bodies: kept.bodies.append(extra[i]), indices: kept.indices.append(i) };
     }
   }
   return kept;
+}
+
+function body_at(declarations: irtables.LowerResult[], extra: irtables.LowerResult[], i: i32): irtables.LowerResult {
+  if (i < declarations.len()) {
+    return declarations[i];
+  }
+  return extra[i - declarations.len()];
+}
+
+function usable(body: irtables.LowerResult): boolean {
+  return body.ok && !body.superseded;
+}
+
+// `first` is the index of the first extra body. Of the bodies that have one
+// label, only the body that the index finds can be a candidate.
+function candidate(labels: string[], names: util.NameIndex, i: i32, first: i32, origins: physicalbody.Origin[]): boolean {
+  if (labels[i] == "" || names.find(labels[i]) != i) {
+    return false;
+  }
+  if (i < first) {
+    return true;
+  }
+  if (i - first >= origins.len()) {
+    return false;
+  }
+  return match (origins[i - first].helper) { Some(_) => true, None => false };
 }

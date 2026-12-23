@@ -227,6 +227,21 @@ func Census(objdump string, c Code, extra ...string) (Report, error) {
 	return r, err
 }
 
+// Boundary gives the offset in c of the first instruction that starts at
+// offset min or after it.
+func Boundary(objdump string, c Code, min int) (int, error) {
+	at := -1
+	err := disassemble(objdump, c, func(addr uint64, _, _ string) {
+		if off := int(addr - c.Addr); at < 0 && off >= min {
+			at = off
+		}
+	})
+	if err == nil && at < 0 {
+		err = fmt.Errorf("no instruction starts at offset %d or after it", min)
+	}
+	return at, err
+}
+
 func disassemble(objdump string, c Code, each func(addr uint64, mnem, ops string)) error {
 	dir, err := os.MkdirTemp("", "cpubaseline")
 	if err != nil {

@@ -124,7 +124,16 @@ func TestCPUBaselineRefusesAnInstructionAboveIt(t *testing.T) {
 			if at < 0 {
 				t.Fatal("the code is not one run of bytes in the image")
 			}
+			// The instruction can end in the middle of an x86-64 instruction of
+			// the image. One-byte NOPs fill the bytes up to the next one.
+			next, err := cpubaseline.Boundary(objdump, code, len(tc.insn))
+			if err != nil {
+				t.Fatal(err)
+			}
 			copy(image[at:], tc.insn)
+			for k := len(tc.insn); k < next; k++ {
+				image[at+k] = 0x90
+			}
 			if err := os.WriteFile(path, image, 0o755); err != nil {
 				t.Fatal(err)
 			}
