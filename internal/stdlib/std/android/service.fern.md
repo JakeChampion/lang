@@ -1,6 +1,6 @@
 # Android foreground services
 
-This module runs a foreground service for a NativeActivity app of `std/android`, and keeps the CPU and the Wi-Fi radio awake for it. It also holds the lock that lets the Wi-Fi radio receive multicast datagrams.
+This module runs a foreground service for a NativeActivity app of `std/android`, and keeps the CPU awake for it, with or without the Wi-Fi radio. It also holds the lock that lets the Wi-Fi radio receive multicast datagrams.
 
 ## Model
 
@@ -272,7 +272,8 @@ function commanded(e: usize, c: bindings.Classes, service: bindings.Service, int
   return c.service.start_foreground_int_notification(e, service, NOTICE_ID, notification);
 }
 
-// The global references of a partial wake lock and a Wi-Fi lock.
+// The global references of a partial wake lock and a Wi-Fi lock. A lock
+// that is not held is 0.
 pub struct Awake { wake: usize, wifi: usize }
 
 // A global reference to a partial wake lock that is held, or 0.
@@ -337,6 +338,19 @@ pub function stay_awake(ctx: usize, tag: string): Awake {
   let wake = match (wake_lock(e, c, activity, tag)) { Ok(lock) => lock, Err(_) => 0 as usize };
   let wifi = match (wifi_lock(e, c, activity, tag)) { Ok(lock) => lock, Err(_) => 0 as usize };
   return Awake { wake: wake, wifi: wifi };
+}
+
+// Keeps the CPU awake while the screen is off, and lets the Wi-Fi radio
+// sleep. It needs the WAKE_LOCK permission. Call it on the loop thread, and
+// release_awake when the work stops.
+pub function cpu_awake(ctx: usize, tag: string): Awake {
+  let e: usize = android.env(ctx);
+  let Some(c) = begin(e) else {
+    return Awake { wake: 0 as usize, wifi: 0 as usize };
+  };
+  defer end(e, c);
+  let wake = match (wake_lock(e, c, bindings.Context { ref: android.activity_object(ctx) }, tag)) { Ok(lock) => lock, Err(_) => 0 as usize };
+  return Awake { wake: wake, wifi: 0 as usize };
 }
 
 pub function release_awake(ctx: usize, a: Awake): void {

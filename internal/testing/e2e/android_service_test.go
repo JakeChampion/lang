@@ -26,6 +26,11 @@ pub function begin(ctx: usize): i32 {
     return 2;
   }
   service.release_awake(ctx, awake);
+  let cpu = service.cpu_awake(ctx, "keep");
+  if (cpu.wake == 0 as usize || cpu.wifi != 0 as usize) {
+    return 4;
+  }
+  service.release_awake(ctx, cpu);
   let multicast = service.receive_multicast(ctx, "mdns");
   if (multicast.lock == 0 as usize) {
     return 3;
@@ -69,7 +74,7 @@ enum { TOKEN=77, ACTIVITY=100, LOADER, LOADED, INTENT, COMPONENT, MANAGER, CHANN
 static struct { char name[48], sig[160]; } members[128];
 static char texts[64][64], last_action[64];
 static int member_count, text_count, frames, globals, pending, old, refuse_send, wifi_absent;
-static int foregrounds, extras, sends, stop_services, channels, notifies, unlocked, plain, acquires, lock_releases, stops, fg2, fg3, styles;
+static int foregrounds, extras, sends, stop_services, channels, notifies, unlocked, plain, acquires, lock_releases, wifi_locks, stops, fg2, fg3, styles;
 
 static uintptr_t find(uintptr_t e, const char *name) {
   assert(frames == 1 || !strncmp(name, "android/os/PowerManager$", 24) || !strncmp(name, "android/net/wifi/WifiManager$", 29));
@@ -150,7 +155,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   if (is(id, "setMediaSession")) { assert(obj == STYLE && args[0] == TOKEN); return STYLE; }
   if (is(id, "setShowActionsInCompactView")) { assert(obj == STYLE && args[0] == POSITIONS); return STYLE; }
   if (is(id, "newWakeLock")) { assert(obj == POWER && (int)args[0] == 1 && !strcmp(text(args[1]), "keep")); return WAKE; }
-  if (is(id, "createWifiLock")) { assert(obj == WIFI && (int)args[0] == 3 && !strcmp(text(args[1]), "keep")); return WIFI_LOCK; }
+  if (is(id, "createWifiLock")) { assert(obj == WIFI && (int)args[0] == 3 && !strcmp(text(args[1]), "keep")); wifi_locks++; return WIFI_LOCK; }
   if (is(id, "createMulticastLock")) { assert(obj == WIFI && !strcmp(text(args[0]), "mdns")); return MULTICAST_LOCK; }
   if (is(id, "toString") || is(id, "getCause")) { assert(obj == EXCEPTION); return 0; }
   fprintf(stderr, "no object call: %s\n", members[id - 1].name); abort();
@@ -202,11 +207,11 @@ int main(int argc, char **argv) {
   // The activity starts the service, shows its notification, holds the locks and stops the service.
   assert(begin((uintptr_t)ctx) == 0); clean();
   assert(foregrounds == 1 && extras == 1 && channels == 1 && notifies == 1 && unlocked == 1 && plain == 2 && styles == 1);
-  assert(acquires == 3 && lock_releases == 3 && sends == 1 && stop_services == 0);
+  assert(acquires == 4 && lock_releases == 4 && wifi_locks == 1 && sends == 1 && stop_services == 0);
   // A device with no Wi-Fi manager gives no multicast lock.
   wifi_absent=1;
   assert(no_wifi((uintptr_t)ctx) == 0); clean();
-  assert(acquires == 3 && lock_releases == 3);
+  assert(acquires == 4 && lock_releases == 4);
   wifi_absent=0;
   // Android refuses the finish command, so stop calls stopService.
   refuse_send=1;

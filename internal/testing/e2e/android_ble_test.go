@@ -97,8 +97,9 @@ func TestAndroidBleLogger(t *testing.T) {
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the two callback
-// classes of std/android/ble, and its manifest has the Bluetooth permissions
-// with the flag that tells Android that the scan is not for the location.
+// classes of std/android/ble and the service class of the app. Its manifest
+// has the Bluetooth permissions, with the flag that tells Android that the
+// scan is not for the location, and the foreground service with its type.
 func TestAndroidBleApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ble.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -122,13 +123,13 @@ func TestAndroidBleApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt"} {
+	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt", "dev/fern/ble/Keep"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion"} {
+	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE", "android.permission.WAKE_LOCK", "dev.fern.ble.Keep", "foregroundServiceType"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}

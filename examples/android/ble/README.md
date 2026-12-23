@@ -255,12 +255,19 @@ the model. `effects` does them through a `Device`: the clock, the
 permissions, the scan and the commands. When Android refuses an effect,
 `effects` gives the hub the event of the refusal.
 
+A foreground service runs from the start of a session to its end, with a
+lock that keeps the CPU awake. The session thus goes on when the app is not
+on the screen, and the back key then moves the app behind the other apps.
+The notification of the service has an action that ends the session. When
+Android does not start the service, the session records while the app is
+on the screen, and the app tells the person.
+
 The app asks for the Bluetooth permissions when the person taps Allow. It
 keeps the address and the name of each sensor in the state file of the app.
 At the next start, it connects to them again.
 
 `emulator_check.py` drives the APK on an emulator. It opens the scan
-screen, and records a session of some seconds. It reads the rows of the
+screen, and records a session of some seconds with its foreground service. It reads the rows of the
 session when the back key closes the app. The Android workflow runs it.
 
 ## The files
@@ -298,7 +305,6 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- A foreground service. Android can stop the app when it is not on the screen, and then the session ends.
 - A way to get the CSV file and the FIT file of a session out of the app. The encoders are there, and the screen does not use them yet.
 - The charts, the GATT explorer and the peripheral mode.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.

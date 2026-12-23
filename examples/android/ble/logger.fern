@@ -18,7 +18,10 @@ import "./session";
 // 1970-01-01T00:00:00Z. `allowed` is true when the app has the Bluetooth
 // permissions, and `ask` shows the dialog of Android for them. `scan`
 // starts or stops the scan, and `gatt` does a command for the device with
-// an address. Each of the two is false when Android refuses.
+// an address. Each of the two is false when Android refuses. `keep` starts
+// or stops the foreground service, which lets the app run when it is not
+// on the screen. It is false when Android does not start the service.
+// `hide` moves the app behind the other apps.
 pub struct Device {
   now: () => i64,
   wall: () => i64,
@@ -26,18 +29,27 @@ pub struct Device {
   ask: () => void,
   scan: (boolean) => boolean,
   gatt: (string, queue.Command) => boolean,
+  keep: (boolean) => boolean,
+  hide: () => void,
 }
+
+// The foreground service: it does not run, it runs, or Android did not
+// start it for this session.
+pub enum Keep { Idle, Kept, Refused }
 
 pub enum Page { Home, Scan }
 
 // `todo` has the effects of the hub that the phone did not do yet. `ask`
-// is true when the person wants the permission dialog. `now` is the time
-// of the last message.
+// is true when the person wants the permission dialog, and `hide` is true
+// when the app must go behind the other apps. `now` is the time of the last
+// message.
 pub struct Model {
   hub: hub.Hub,
   page: Page,
   allowed: boolean,
   ask: boolean,
+  hide: boolean,
+  keep: Keep,
   todo: hub.Effect[],
   note: string,
   now: i64,
@@ -55,6 +67,8 @@ pub enum Msg {
   Remove(string),
   Record,
   Finish,
+  // The back key during a session: the app goes behind the other apps.
+  Hide,
   Dismiss,
 }
 
@@ -64,7 +78,7 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: boolean): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, todo: [], note: "", now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], note: "", now: now };
 }
 
 function noted(note: string, notices: hub.Notice[]): string {
@@ -132,10 +146,32 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     Msg.Finish => {
       return fed(m, now, hub.Finish);
     },
+    Hide => {
+      return Model { ...m, hide: true };
+    },
     Dismiss => {
       return Model { ...m, note: "" };
     }
   }
+}
+
+// The model after the foreground service starts for a session and stops
+// after it. A session with no service still records while the app is on
+// the screen.
+function kept(own m: Model, d: Device): Model {
+  if (!m.hub.recording) {
+    if let Kept = m.keep {
+      let stopped = d.keep(false);
+    }
+    return Model { ...m, keep: Idle };
+  }
+  if let Idle = m.keep {
+    if (d.keep(true)) {
+      return Model { ...m, keep: Kept };
+    }
+    return Model { ...m, keep: Refused, note: "Android did not start the service of the session. Keep the app on the screen until the session ends." };
+  }
+  return m;
 }
 
 // The input that tells the hub that Android refused the effect, or None
@@ -169,8 +205,11 @@ pub function effects(own m: Model, d: Device): Model {
   if (was) {
     d.ask();
   }
+  if (m.hide) {
+    d.hide();
+  }
   let allowed = m.allowed || d.allowed();
-  let m1 = Model { ...m, ask: false, allowed: allowed };
+  let m1 = kept(Model { ...m, ask: false, hide: false, allowed: allowed }, d);
   for _ in 0..ROUNDS {
     if (m1.todo.len() == 0) {
       break;
@@ -197,9 +236,14 @@ pub function wait(m: Model): i32 {
   return (at - m.now).clamp(0, 1000) as i32;
 }
 
+// The back key closes the scan screen. During a session it moves the app
+// behind the other apps, and the session goes on.
 pub function back(m: Model): Option[Msg] {
   if let Scan = m.page {
     return Some(Open(Home));
+  }
+  if (m.hub.recording) {
+    return Some(Hide);
   }
   return None;
 }

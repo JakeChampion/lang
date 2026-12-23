@@ -1,10 +1,11 @@
 // The Bluetooth LE logger with no Java code of its own. NativeActivity
 // loads this library and calls ANativeActivity_onCreate, and
 // std/android/ui/app runs the program of logger.fern with the radio of
-// radio.fern.
+// radio.fern. A foreground service runs for the time of a session.
 import "std/android";
 import "std/android/ble";
 import "std/android/launch";
+import "std/android/service";
 import "std/android/ui/app";
 import "std/clock";
 import "std/log";
@@ -21,6 +22,52 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
+// The Java name of the foreground service of a session.
+const SERVICE: string = "dev.fern.ble.Keep";
+
+// The permission to show a notification, which is a runtime permission
+// from API level 33.
+const NOTIFY: string = "android.permission.POST_NOTIFICATIONS";
+
+@jni("dev.fern.ble.Keep extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
+pub function keep_bind(env: usize, thiz: usize, intent: usize): usize {
+  return 0 as usize;
+}
+
+@jni("dev.fern.ble.Keep", "int onStartCommand(android.content.Intent, int, int)")
+pub function keep_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+  let n = service.Notice { channel: "session", channel_name: "Session", title: "Fern Sensors", text: "A session is in progress.", action: "", stop: "End the session", unlock: false };
+  return service.command(env, thiz, intent, n);
+}
+
+// The permissions that the app asks the person for: the Bluetooth
+// permissions, and the permission for the notification of a session.
+function wanted(ctx: usize): string[] {
+  let sdk = android.sdk_version(ctx);
+  let names = ble.permissions(sdk);
+  return if (sdk >= 33) { names.append(NOTIFY) } else { names };
+}
+
+// Starts or stops the foreground service. While it runs, a lock keeps the
+// CPU awake with the screen off, so that each row gets its second.
+function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: boolean): boolean {
+  if (on && !service.start(ctx, SERVICE)) {
+    return false;
+  }
+  if (on && awake.get().is_none()) {
+    awake.set(Some(service.cpu_awake(ctx, "fern:sensors")));
+  }
+  if (!on) {
+    service.stop(ctx, SERVICE);
+    if let Some(a) = awake.get() {
+      service.release_awake(ctx, a);
+    }
+    awake.set(None);
+  }
+  log.info("ble: service " + on.to_string());
+  return true;
+}
+
 // True when the app has each Bluetooth permission of this Android version.
 function allowed(ctx: usize): boolean {
   for name in ble.permissions(android.sdk_version(ctx)) {
@@ -35,25 +82,35 @@ function app_main(ctx: usize): usize {
   let r = ble.open(ctx);
   let none: ble.Link[] = [];
   let links = cell_new(none);
+  let no_lock: Option[service.Awake] = None;
+  let awake = cell_new(no_lock);
   let d = logger.Device {
     now: (): i64 => clock.monotonic_nanos() / 1000000,
     wall: (): i64 => clock.unix_millis(),
     allowed: (): boolean => allowed(ctx),
-    ask: (): void => { android.request_permissions(ctx, ble.permissions(android.sdk_version(ctx))); },
+    ask: (): void => { android.request_permissions(ctx, wanted(ctx)); },
     scan: (on: boolean): boolean => {
       let done = radio.scan(ctx, r, on);
       log.info("ble: scan " + on.to_string() + " " + done.to_string());
       return done;
     },
     gatt: (address: string, c: queue.Command): boolean => radio.command(ctx, r, links, address, c),
+    keep: (on: boolean): boolean => keep(ctx, awake, on),
+    hide: (): void => android.to_background(ctx),
   };
   let base = logger.program(d);
   let p = base.with_system((event: android.Event): Option[logger.Msg] => {
     if let Some(e) = ble.event(event) {
       return radio.input(e).map((input: hub.Input) => logger.Radio(input));
     }
+    // The stop action of the notification ends the session.
+    if let Some(service.Stopped) = service.event(event) {
+      return Some(logger.Finish);
+    }
     return base.system(event);
   }).with_close((own m: logger.Model): own logger.Model => {
+    // The activity is not valid after Destroy, so the service stops first.
+    let stopped = keep(ctx, awake, false);
     radio.shut(ctx, r, links);
     return m;
   });

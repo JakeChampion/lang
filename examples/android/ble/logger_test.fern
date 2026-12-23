@@ -53,13 +53,13 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 // The phone of the tests. `calls` has each call of the radio. The radio
-// refuses the scan when `no_scan` is true, and each command when `no_gatt`
-// is true.
-struct Fake { now: Cell[i64], allowed: Cell[boolean], asks: Cell[i32], calls: Cell[string[]], no_scan: Cell[boolean], no_gatt: Cell[boolean] }
+// refuses the scan when `no_scan` is true, each command when `no_gatt` is
+// true, and the foreground service when `no_keep` is true.
+struct Fake { now: Cell[i64], allowed: Cell[boolean], asks: Cell[i32], calls: Cell[string[]], no_scan: Cell[boolean], no_gatt: Cell[boolean], no_keep: Cell[boolean] }
 
 function fake(allowed: boolean): Fake {
   let none: string[] = [];
-  return Fake { now: cell_new(1000i64), allowed: cell_new(allowed), asks: cell_new(0), calls: cell_new(none), no_scan: cell_new(false), no_gatt: cell_new(false) };
+  return Fake { now: cell_new(1000i64), allowed: cell_new(allowed), asks: cell_new(0), calls: cell_new(none), no_scan: cell_new(false), no_gatt: cell_new(false), no_keep: cell_new(false) };
 }
 
 function device(f: Fake): logger.Device {
@@ -76,6 +76,11 @@ function device(f: Fake): logger.Device {
       f.calls.set(f.calls.get().append(address + " " + command.to_string()));
       return !f.no_gatt.get();
     },
+    keep: (on: boolean): boolean => {
+      f.calls.set(f.calls.get().append(if (on) { "keep" } else { "let go" }));
+      return !on || !f.no_keep.get();
+    },
+    hide: (): void => { f.calls.set(f.calls.get().append("hide")); },
   };
 }
 
@@ -277,6 +282,41 @@ function test_saved_sensors(): test.TestOutcome {
   ]);
 }
 
+// The foreground service runs from the start of a session to its end. The
+// back key then moves the app behind the other apps, and does not close it.
+function test_service_of_a_session(): test.TestOutcome {
+  let f = fake(true);
+  let s = started(f);
+  let idle = calls(f);
+  s = later(sim.tap(s, "Start a session"), f, 2000);
+  let on = calls(f);
+  s = sim.back(s);
+  let hidden = calls(f);
+  let open = sim.finished(s);
+  s = later(sim.tap(s, "End the session"), f, 1000);
+  let off = calls(f);
+  return all_of([
+    test.assert_eq(idle, ""),
+    test.assert_eq(on, "keep"),
+    test.assert_eq(hidden, "hide"),
+    test.assert_eq(open, false),
+    test.assert_eq(off, "let go"),
+    test.assert_eq(sim.finished(sim.back(s)), true),
+  ]);
+}
+
+// Android refuses the service. The session records, the app tells the
+// person one time, and it does not ask Android again in this session.
+function test_service_refused(): test.TestOutcome {
+  let f = fake(true);
+  f.no_keep.set(true);
+  let s = later(sim.tap(started(f), "Start a session"), f, 3000);
+  let on = calls(f);
+  let told = s.shell.app.note.starts_with("Android did not start the service of the session.") && sim.shows(s, "OK");
+  s = later(sim.tap(s, "End the session"), f, 1000);
+  return all_of([test.assert_eq(on, "keep"), test.assert_eq(told, true), test.assert_eq(s.shell.app.hub.recorder.log.len(), 4), test.assert_eq(calls(f), "")]);
+}
+
 function sample(): session.Sample {
   return session.Sample { time: 0, heart_rate: Some(72u8), cadence: Some(85u8), speed: Some(8333u16), distance: Some(123456u32), temperature: Some(-355i16) };
 }
@@ -306,6 +346,8 @@ function main(): i32 {
   r = r.it("the screen shows the values and lets an old value go", test_values);
   r = r.it("a session has a row for each second and a summary", test_session);
   r = r.it("commands that Android refuses do not stop the app", test_refused_commands);
+  r = r.it("the foreground service runs for the time of a session", test_service_of_a_session);
+  r = r.it("a session records with no foreground service", test_service_refused);
   r = r.it("the person removes a sensor", test_remove);
   r = r.it("the sensors come back from the store", test_saved_sensors);
   r = r.it("each value has its unit", test_texts);

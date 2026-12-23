@@ -8,9 +8,10 @@ its NativeActivity. It requires the line of the app in logcat that tells
 that the radio opened and that the app has the permissions. It opens the
 scan screen and requires a scan call, then goes back and requires the call
 that stops the scan. An emulator can have Bluetooth off, so a scan that
-Android refuses is not a failure. It starts a session, ends it after some
-seconds, and requires the summary. Then it presses the back key, and
-requires the line of the app with the rows of the session. It fails on a
+Android refuses is not a failure. It starts a session, and requires the
+foreground service of the session. It ends the session after some seconds,
+and requires the summary and the end of the service. Then it presses the
+back key, and requires the line of the app with the rows of the session. It fails on a
 crash in logcat. OUT_DIR gets the frames, the trees and logcat.
 """
 
@@ -67,9 +68,13 @@ def main(apk, out):
 
     rows = 0
     if tap(out, "session", "Start a session"):
+        if not wait_for(r"ble: service true"):
+            fail("the session did not start its foreground service")
         time.sleep(4)
         screen(out, "recording")
         if tap(out, "recording", "End the session"):
+            if not wait_for(r"ble: service false"):
+                fail("the end of the session did not stop its foreground service")
             if not point_of(out, "summary", "Last session"):
                 fail("the summary of the session does not show")
             screen(out, "summary")
