@@ -1,0 +1,89 @@
+// Tests of the PNG decoder of std/png. The files come from
+// scripts/gen-png-vectors.py.
+import "std/array";
+import "std/base64";
+import "std/png";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./png_vectors";
+
+// The size and the pixels of the PNG `data` in base64, as "WxH:" and
+// numbers with commas. For a file that is not valid, the name of the error.
+function decoded(data: string, max: i32): string {
+  let Ok(bytes) = base64.decode(data) else {
+    return "not base64";
+  };
+  return match (png.decode_rgba8(bytes[:], max)) {
+    Ok(img) => img.width.to_string() + "x" + img.height.to_string() + ":" + img.rgba.map((v: u8): string => v.to_string()).join(","),
+    Err(e) => error_name(e),
+  };
+}
+
+function error_name(e: png.DecodeError): string {
+  return match (e) {
+    png.NotPng => "NotPng",
+    png.Truncated => "Truncated",
+    png.BadChecksum => "BadChecksum",
+    png.BadHeader => "BadHeader",
+    png.Interlaced => "Interlaced",
+    png.TooLarge => "TooLarge",
+    png.BadData => "BadData",
+  };
+}
+
+// Each color type and bit depth gives the pixels of its file.
+function test_images(): test.TestOutcome {
+  let wrong = "";
+  let n = 0;
+  for (name, data, want) in png_vectors.images() {
+    n += 1;
+    if (decoded(data, 1000) != want) {
+      wrong = wrong + name + " ";
+    }
+  }
+  return test.assert_eq(n.to_string() + " " + wrong, "7 ");
+}
+
+function test_errors(): test.TestOutcome {
+  let wrong = "";
+  for (want, data) in png_vectors.errors() {
+    let got = decoded(data, 1000);
+    if (got != want) {
+      wrong = wrong + want + " gave " + got.split(":")[0] + ", ";
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+function test_limit(): test.TestOutcome {
+  return test.assert_eq(decoded(png_vectors.small(), 3) + " " + decoded(png_vectors.small(), 4).split(":")[0], "TooLarge 2x2");
+}
+
+// The encoder of this module and the decoder agree.
+function test_round_trip(): test.TestOutcome {
+  let px: u8[] = [];
+  for k in 0..5 * 4 * 4 {
+    px = px.append((k * 37 % 256) as u8);
+  }
+  let got: string[] = [];
+  for filter in [png.Unfiltered, png.Sub, png.Up, png.Average, png.Paeth, png.Adaptive] {
+    let Ok(file) = png.encode_rgba8_with_options(5, 4, px[:], png.Options { filter: filter, compression: png.Balanced }) else {
+      return test.fail("no file");
+    };
+    let Ok(img) = png.decode_rgba8(file[:], 20) else {
+      return test.fail("no image");
+    };
+    got = got.append((img.width == 5 && img.height == 4 && img.rgba == px).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true true true true true true");
+}
+
+function main(): i32 {
+  let r = test.new("std/png decode");
+  r = r.it("each color type and bit depth", test_images);
+  r = r.it("a file that is not valid", test_errors);
+  r = r.it("the limit on the pixels", test_limit);
+  r = r.it("the encoder and the decoder agree", test_round_trip);
+  return r.finish();
+}

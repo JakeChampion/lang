@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# ai-checkpoints — check the real checkpoints of std/ai against the
+# reference library.
+#
+# Usage: ai-checkpoints fetch|check [DIR]
+#
+#   fetch  download the files of examples/ai/checkpoints/manifest.tsv into
+#          DIR and check the SHA-256 of each one
+#   check  fetch, then build the tools and compare the models in Fern with
+#          the reference values in the repository
+#
+# DIR defaults to $FERN_AI_CHECKPOINTS, then to ~/.cache/fern-ai. A file
+# that is in DIR with the correct sum is not downloaded again. $FERN is the
+# compiler, and it defaults to bin/fern.
+#
+# The downloads need no login. docs/AI-RUNTIME.md tells what the check
+# proves, and where the reference values come from.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+manifest="$root/examples/ai/checkpoints/manifest.tsv"
+mode="${1:-}"
+dir="${2:-${FERN_AI_CHECKPOINTS:-$HOME/.cache/fern-ai}}"
+fern="${FERN:-$root/bin/fern}"
+
+case "$mode" in
+  fetch | check) ;;
+  *)
+    echo "usage: ai-checkpoints fetch|check [DIR]" >&2
+    exit 2
+    ;;
+esac
+
+sum_of() {
+  sha256sum "$1" | cut -d' ' -f1
+}
+
+fetch() {
+  local name kind repo revision licence file sum prefix path
+  while IFS=$'\t' read -r name kind repo revision licence file sum; do
+    case "$name" in '' | '#'*) continue ;; esac
+    path="$dir/$name/$file"
+    if [ -f "$path" ] && [ "$(sum_of "$path")" = "$sum" ]; then
+      continue
+    fi
+    prefix=""
+    if [ "$kind" = dataset ]; then
+      prefix="datasets/"
+    fi
+    mkdir -p "$dir/$name"
+    echo "download $name/$file ($licence)"
+    curl -fsSL --retry 3 -o "$path.part" "https://huggingface.co/$prefix$repo/resolve/$revision/$file"
+    if [ "$(sum_of "$path.part")" != "$sum" ]; then
+      echo "ai-checkpoints: $name/$file does not have the SHA-256 of the manifest" >&2
+      rm -f "$path.part"
+      exit 1
+    fi
+    mv "$path.part" "$path"
+  done < "$manifest"
+}
+
+failed=0
+bin=""
+
+# expect LABEL WANT COMMAND...: the output of the command has the line WANT.
+expect() {
+  local label="$1" want="$2" out
+  shift 2
+  if ! out="$("$@" 2>&1)"; then
+    echo "FAIL $label: the command failed"
+    echo "$out"
+    failed=1
+  elif ! grep -qxF -- "$want" <<< "$out"; then
+    echo "FAIL $label: want the line: $want"
+    echo "$out"
+    failed=1
+  else
+    echo "PASS $label"
+  fi
+}
+
+check() {
+  bin="$(mktemp -d)"
+  trap 'rm -rf "$bin"' EXIT
+  "$fern" -stdlib "$root/internal/stdlib" -o "$bin/ask" "$root/examples/ai/ask.fern"
+  "$fern" -stdlib "$root/internal/stdlib" -o "$bin/logits" "$root/examples/ai/logits.fern"
+  (cd "$root/examples/android/dictate" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/moonshine_tool" moonshine_tool.fern)
+
+  # The tokens of greedy generation of transformers 4.46.3.
+  expect "SmolLM2 answers a question with the tokens of the reference" \
+    "tokens: 504 3575 282 4649 314 7042 30" \
+    "$bin/ask" --tokens "$dir/smollm2" "What is the capital of France?"
+  expect "SmolLM2 continues a text with the tokens of the reference" \
+    "tokens: 7042 30 198 198 38634 314 260 3575" \
+    "$bin/ask" --raw --limit 8 --tokens "$dir/smollm2" "The capital of France is"
+
+  # scripts/gen-ai-logits.py made the reference file.
+  if "$bin/logits" "$dir/smollm2" "$root/examples/ai/checkpoints/smollm2.logits.tsv"; then
+    echo "PASS the scores of SmolLM2 are within 0.001 of the reference"
+  else
+    echo "FAIL the scores of SmolLM2 are not within 0.001 of the reference"
+    failed=1
+  fi
+
+  # The tokens of greedy generation of transformers 5.27.1.
+  expect "Moonshine gives the tokens of the reference for the recording" \
+    "tokens: 940 24936 727 723 367 1886 29893 363 17803 29892 2507 4512 322 1559 307 1372 322 19702 3368 3104 20452 322 9950 286 1851 12785 304 367 11979 839 714 297 12003 1236 2496 287 28149 285 8606 287 12507 346 29889" \
+    "$bin/moonshine_tool" --tokens "$dir/moonshine/model.safetensors" "$dir/moonshine/tokenizer.json" "$dir/speech/1.flac"
+}
+
+fetch
+if [ "$mode" = check ]; then
+  check
+fi
+exit "$failed"

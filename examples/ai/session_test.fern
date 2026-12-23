@@ -1,0 +1,145 @@
+// Tests of std/ai/session with the checkpoint of testdata/tiny.
+//
+//   session_test DIR
+//
+// DIR is the directory of the checkpoint. The reference tokens are in
+// testdata/expected.txt.
+
+import "std/ai/session";
+import "std/test";
+
+const QUESTION: string = "What is a fern?";
+
+// The first tokens of the answer of the reference to QUESTION with no chat
+// template.
+const RAW: string = "344 403 403 130 354 139 139 284 205 86 86 284";
+
+function dir(): string {
+  return args()[1];
+}
+
+function shown(event: session.Event): string {
+  match (event) {
+    session.Token(id, _) => {
+      return id.to_string();
+    },
+    session.Ended(cause, _) => {
+      return "ended at " + cause.name();
+    },
+    session.Failed(why) => {
+      return "failed: " + why;
+    },
+    session.Nothing => {
+      return "nothing";
+    },
+    session.Gone(status) => {
+      return "gone " + status.to_string();
+    }
+  }
+}
+
+// The events of one answer, read with `wait`.
+function answer_of(own s: session.Session, prompt: string, limit: i32): (session.Session, string) {
+  s = s.ask(prompt, limit);
+  let seen: string[] = [];
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    seen = seen.append(shown(event));
+    match (event) {
+      session.Token(_, _) => {},
+      _ => {
+        return (s, seen.join(" "));
+      }
+    }
+  }
+}
+
+// One worker serves prompt after prompt, and each answer has the tokens of
+// the reference.
+function test_a_session_serves_two_prompts(): test.TestOutcome {
+  let s = session.start(dir());
+  let (s1, first) = answer_of(s, QUESTION, 12);
+  let idle = s1.busy();
+  let (s2, second) = answer_of(s1, QUESTION, 4);
+  let (s3, quiet) = s2.poll();
+  let status = s3.close();
+  let got = [first, second, idle.to_string(), shown(quiet), status.to_string()];
+  return test.assert_eq(got.join(" | "), RAW + " ended at the token limit | 344 403 403 130 ended at the token limit | false | nothing | 0");
+}
+
+// The parts that `answer` gives when `emit` asks for a stop after `tokens`
+// parts, and `go` asks for a stop at its call number `reads`.
+function parts_of(limit: i32, tokens: i32, reads: i32): string {
+  let l = session.load(dir());
+  let seen = cell_new("");
+  let parts = cell_new(0);
+  let calls = cell_new(0);
+  session.answer(l, session.request_of(QUESTION, limit), (part: u8[]): boolean => {
+    seen.set(seen.get() + part[0].to_string());
+    parts.set(parts.get() + 1);
+    return parts.get() < tokens;
+  }, (): boolean => {
+    calls.set(calls.get() + 1);
+    return calls.get() != reads;
+  });
+  return seen.get() + " after " + calls.get().to_string() + " reads";
+}
+
+// A part of the kind 1 is a token, 2 is the end, and 3 is a failure. After
+// `emit` asks for a stop, the worker sends the end and no other token. The
+// prompt has 10 tokens, which the worker reads in two parts. A stop at the
+// second read sends no token.
+function test_the_worker_stops_in_one_step(): test.TestOutcome {
+  let got = [parts_of(6, 100, 100), parts_of(6, 3, 100), parts_of(6, 1, 100), parts_of(6, 100, 2), parts_of(0, 100, 100)];
+  return test.assert_eq(got.join(" | "), "1111112 after 2 reads | 1112 after 2 reads | 12 after 2 reads | 2 after 2 reads | 3 after 0 reads");
+}
+
+// A cancel ends the answer, with the cancel as its cause or with the cause
+// of an answer that ended first. The same worker then serves a prompt.
+function test_a_session_takes_a_cancel(): test.TestOutcome {
+  let s = session.start(dir()).ask(QUESTION, 200).cancel();
+  let last = "";
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    last = shown(event);
+    match (event) {
+      session.Token(_, _) => {},
+      _ => {
+        break;
+      }
+    }
+  }
+  let (s1, next) = answer_of(s, QUESTION, 4);
+  let _ = s1.close();
+  if (last != "ended at a cancel" && last != "ended at a full cache") {
+    return test.fail("the answer ended with: " + last);
+  }
+  return test.assert_eq(next, "344 403 403 130 ended at the token limit");
+}
+
+// A prompt with no tokens and a directory with no checkpoint give a
+// message. The program does not stop.
+function test_a_session_tells_a_failure(): test.TestOutcome {
+  let (s1, empty) = answer_of(session.start(dir()), "", 4);
+  let _ = s1.close();
+  let (s2, none) = answer_of(session.start(dir() + "/none"), QUESTION, 4);
+  let (s3, again) = answer_of(s2, QUESTION, 4);
+  let _ = s3.close();
+  let want = "failed: files: the program cannot open " + dir() + "/none/config.json";
+  return test.assert_eq([empty, none, again].join(" | "), "failed: decoder: there are no tokens | " + want + " | " + want);
+}
+
+function main(): i32 {
+  if (args().len() != 2) {
+    eprint("usage: session_test DIR");
+    return 2;
+  }
+  let r = test.new("std/ai/session");
+  r = r.it("a session serves two prompts", test_a_session_serves_two_prompts);
+  r = r.it("the worker stops in one step", test_the_worker_stops_in_one_step);
+  r = r.it("a session takes a cancel", test_a_session_takes_a_cancel);
+  r = r.it("a session tells a failure", test_a_session_tells_a_failure);
+  return r.finish();
+}

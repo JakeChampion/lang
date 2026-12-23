@@ -1,0 +1,127 @@
+// Tests of the color bitmaps of std/truetype. The fonts come from
+// scripts/gen-bitmap-font-vectors.py: no outlines, the letters "A" to "G",
+// a strike of 8 pixels to the em and a strike of 16 pixels to the em, in
+// the CBLC and CBDT tables or in the sbix table.
+import "std/array";
+import "std/base64";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/truetype";
+import "./bitmap_vectors";
+
+function font_of(data: string): Option[truetype.Font] {
+  if let Ok(b) = base64.decode(data) {
+    return truetype.parse(b);
+  }
+  return None;
+}
+
+function drawn(f: truetype.Font, c: string, px: f64): truetype.ColorBitmap {
+  return f.render_color(f.glyph(c[0] as i32), px, 0.0, 0);
+}
+
+// The box of `bm` and the color of its pixel (x, y): "w,h,left,top r,g,b,a".
+function shown(bm: truetype.ColorBitmap, x: i32, y: i32): string {
+  let box = bm.width.to_string() + "," + bm.height.to_string() + "," + bm.left.to_string() + "," + bm.top.to_string();
+  let k = 4 * (y * bm.width + x);
+  if (x < 0 || y < 0 || x >= bm.width || y >= bm.height || k + 3 >= bm.rgba.len()) {
+    return box + " outside";
+  }
+  return box + " " + bm.rgba[k].to_string() + "," + bm.rgba[k + 1].to_string() + "," + bm.rgba[k + 2].to_string() + "," + bm.rgba[k + 3].to_string();
+}
+
+// A font with color bitmaps and no outlines parses. Each letter with a PNG
+// image has colors, and its outline is empty.
+function test_parses(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.strikes()) else {
+    return test.fail("no font");
+  };
+  let got = "";
+  for c in ["A", "B", "C", "D", "E", "F", "G", "H"] {
+    got = got + (if (f.has_colors(f.glyph(c[0] as i32))) { c } else { "-" });
+  }
+  let outline = f.render(f.glyph(65), 8.0, 0.0);
+  return test.assert_eq(got + " " + f.has_colors(0).to_string() + " " + outline.width.to_string() + " " + f.advance(f.glyph(65)).to_string(), "ABCDEF-- false 0 1000");
+}
+
+// At the size of a strike, the image draws as it is, at the place that
+// its metrics give. Each index format and each image format gives its
+// image.
+function test_each_format(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.strikes()) else {
+    return test.fail("no font");
+  };
+  let got: string[] = [];
+  for c in ["A", "B", "C", "D", "E", "F"] {
+    got = got.append(shown(drawn(f, c, 8.0), 1, 0));
+  }
+  got = got.append(shown(drawn(f, "C", 8.0), 2, 3)).append(shown(drawn(f, "E", 8.0), 0, 2));
+  return test.assert_eq(got.join(" | "), "4,4,1,-6 255,0,0,255 | 4,4,1,-6 0,0,255,255 | 4,4,1,-6 0,0,255,255 | 4,4,1,-6 0,128,0,128 | 4,4,1,-6 255,255,255,255 | 4,4,1,-6 0,255,0,255 | 4,4,1,-6 255,0,0,255 | 4,4,1,-6 0,0,0,0");
+}
+
+// The strike is the smallest with the glyph that is not smaller than the
+// size, or else the largest with the glyph.
+function test_strike(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.strikes()) else {
+    return test.fail("no font");
+  };
+  let got = [shown(drawn(f, "A", 6.0), 0, 0), shown(drawn(f, "A", 9.0), 4, 4), shown(drawn(f, "A", 16.0), 7, 7), shown(drawn(f, "A", 32.0), 15, 15), shown(drawn(f, "B", 16.0), 7, 7)];
+  return test.assert_eq(got.join(" | "), "3,3,0,-5 255,0,0,255 | 5,5,1,-7 64,64,64,64 | 8,8,2,-12 255,255,255,255 | 16,16,4,-24 255,255,255,255 | 8,8,2,-12 0,0,255,255");
+}
+
+// A smaller size gives the mean of the pixels of the image, with the
+// color multiplied by the alpha.
+function test_scales(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.strikes()) else {
+    return test.fail("no font");
+  };
+  let got = [shown(drawn(f, "C", 4.0), 1, 1), shown(drawn(f, "D", 4.0), 0, 0), shown(drawn(f, "E", 2.0), 0, 0), shown(drawn(f, "C", 16.0), 1, 0), shown(drawn(f, "C", 16.0), 2, 0)];
+  return test.assert_eq(got.join(" | "), "2,2,0,-3 128,0,128,255 | 2,2,0,-3 0,128,0,128 | 1,1,0,-2 128,128,128,128 | 8,8,2,-12 255,0,0,255 | 8,8,2,-12 0,0,255,255");
+}
+
+// A PNG file that is not valid gives an empty bitmap, and so does a font
+// that stops in its bitmap tables.
+function test_broken(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.broken()) else {
+    return test.fail("no font");
+  };
+  let Ok(bytes) = base64.decode(bitmap_vectors.strikes()) else {
+    return test.fail("no bytes");
+  };
+  let widths: i32[] = [];
+  for cut in [700, 500, 400, 300] {
+    if let Some(short) = truetype.parse(bytes.slice(0, cut)) {
+      for c in ["A", "C", "D", "F"] {
+        widths = widths.append(drawn(short, c, 8.0).width);
+      }
+    }
+  }
+  return test.assert_eq(drawn(f, "A", 8.0).width.to_string() + " " + drawn(f, "B", 8.0).width.to_string() + " " + drawn(f, "A", 16.0).width.to_string() + " " + widths.all((w: i32): boolean => w == 0 || w == 4).to_string(), "0 4 8 true");
+}
+
+// The sbix table gives the images of the type "png ", and the image of
+// the glyph that a "dupe" names. The place of an image is that of its
+// bottom left corner.
+function test_sbix(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.sbix()) else {
+    return test.fail("no font");
+  };
+  let has = "";
+  for c in ["A", "B", "C", "D", "E", "F"] {
+    has = has + (if (f.has_colors(f.glyph(c[0] as i32))) { c } else { "-" });
+  }
+  let got = [has, shown(drawn(f, "A", 8.0), 1, 0), shown(drawn(f, "C", 8.0), 3, 3), shown(drawn(f, "A", 16.0), 7, 7), shown(drawn(f, "B", 16.0), 7, 7), shown(drawn(f, "D", 8.0), 0, 0)];
+  return test.assert_eq(got.join(" | "), "ABC--- | 4,4,1,-6 255,0,0,255 | 4,4,1,-6 255,0,0,255 | 8,8,2,-12 255,255,255,255 | 8,8,2,-12 0,0,255,255 | 0,0,0,0 outside");
+}
+
+function main(): i32 {
+  let r = test.new("std/truetype color bitmaps");
+  r = r.it("a font with no outlines parses", test_parses);
+  r = r.it("each index format and image format", test_each_format);
+  r = r.it("the strike for a size", test_strike);
+  r = r.it("the mean of the pixels at a smaller size", test_scales);
+  r = r.it("a broken image or font", test_broken);
+  r = r.it("the sbix table", test_sbix);
+  return r.finish();
+}

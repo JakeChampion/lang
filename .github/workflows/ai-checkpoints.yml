@@ -1,0 +1,39 @@
+name: AI checkpoints
+
+# Checks the real checkpoints of std/ai against the reference library
+# (scripts/ai-checkpoints): the tokens and the scores of SmolLM2-360M, and
+# the tokens of Moonshine for one recording. The files are 900 MB, so this
+# does not run on a pull request. It downloads them from Hugging Face with
+# no login, and it keeps them in a cache whose key is the manifest.
+
+on:
+  schedule:
+    - cron: "17 2 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-checkpoints-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-fern
+
+      - name: Build fern
+        run: make build
+
+      - name: Cache the checkpoints
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/fern-ai
+          key: ai-checkpoints-${{ hashFiles('examples/ai/checkpoints/manifest.tsv') }}
+
+      - name: Check the checkpoints
+        run: scripts/ai-checkpoints check "${{ runner.temp }}/fern-ai"

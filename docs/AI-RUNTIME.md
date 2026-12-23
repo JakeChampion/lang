@@ -1,0 +1,368 @@
+# Model inference in Fern
+
+Status: [plan] — accepted 2026-12-22. Tracking issue: [#21021](https://github.com/JakeChampion/lang/issues/21021).
+
+This document gives the design of the inference code of the standard
+library: its layers, its modules, its tensor value, its errors and its first
+language model. The Moonshine speech model of
+`examples/android/dictate/moonshine/` is the code that this design starts
+from.
+
+## Scope
+
+The first milestone is one small language model. A Fern program loads a
+pinned local checkpoint and generates a short answer on the desktop. The
+logits agree with the reference implementation. Then one Android device runs
+the same code, and the run is measured.
+
+These items are not in the first milestone:
+
+- Quantized weights.
+- A GPU backend.
+- Embedding models and vision models.
+- A complete assistant app.
+
+## Layers
+
+Each layer imports only the layers below it.
+
+| Layer | Contents |
+| --- | --- |
+| Apps | The Android UI, the services, the permissions, and the flow of an app. |
+| Model modules | One module for each model family: its configuration, its blocks and its forward pass. |
+| Generation | The token loop, the samplers, the stop conditions, and the model worker. |
+| Text | The tokenizer and the chat template. |
+| Tensors and weights | The tensor value, the kernels, the safetensors reader, and the install of model files. |
+
+No module below the app layer imports a module of `std/android`. Each module
+below the app layer runs on each target of the compiler.
+
+## Modules
+
+The owner decided on 2026-12-22 that the shared code goes under `std/ai` from
+the first change. Each module is a literate document, as
+`docs/LITERATE-STDLIB.md` describes.
+
+| Module | Contents | Issue |
+| --- | --- | --- |
+| `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
+| `std/ai/tensor` | The tensor value and the kernels. | #21026 |
+| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
+| `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
+| `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
+| `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
+| `std/ai/generate` | Greedy generation and the samplers. | #21033, #21034 |
+| `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
+
+Only `std/ai/files` opens files, and only `std/ai/session` starts a process. The
+other modules reach no part of the host, so a program with no file system can
+use them. A test of the platform package
+checks this (`TestStdPartitionIsDerivedNotAsserted`).
+
+`examples/ai/ask.fern` is a tool that uses these modules: it gives a
+question to a model on the computer and prints the answer (#21036).
+
+The Moonshine model stays in `examples/android/dictate/moonshine/` until
+[#21013](https://github.com/JakeChampion/lang/pull/21013) merges, because
+that change edits the same files. It uses `std/ai/safetensors` and
+`std/ai/tensor`. It moves to `std/ai/moonshine` in a change of its own.
+
+A module is public from its first change. Thus each public function has a
+doctest or a unit test before it merges. A change to a public signature
+needs a reason in its commit message.
+
+## The tensor value
+
+A tensor is a shape and a flat array of 32-bit floats in row-major order:
+
+```fern
+pub struct Tensor { shape: i32[], data: f32[] }
+```
+
+The kernels do not take a `Tensor`. A kernel takes a view `[f32]`, a start
+index and a count, as `kernel.dot` of Moonshine does. Thus one kernel reads a
+row of a matrix, a head of an attention row, or a row of a cache, with no
+copy. The model code owns the arithmetic of the indexes.
+
+`std/ndarray` is not the tensor of the hot path. Its operations take a closure
+for each element, and its value has strides and an offset that the models do
+not need. It stays the correct module for general array algebra.
+
+### The measurement
+
+The program multiplies one row of 960 values by a matrix of 960 by 960, 300
+times. That is the shape of `o_proj` of the first language model. The machine
+is an x86-64 container with 4 cores (Intel Xeon, 2.30 GHz). The compiler is
+main at `53a81426`. Each figure is the median of 3 runs.
+
+| Form | Time |
+| --- | --- |
+| Flat `f32[]`, `kernel.dot` on `f32x4` | 84 ms |
+| Flat `f32[]`, a scalar loop | 1218 ms |
+| `std/ndarray` `inner` with closures | 1299 ms |
+
+The vector kernel is 14 times faster than the two other forms. The scalar loop
+and `inner` have almost the same time, so the cost is the loop without
+vectors, not the closures.
+
+The scalar loop needs 4.4 ns for each product. That is slow for a loop of two
+loads, a multiply and an add. It is a question for the compiler, and the
+profile of #21038 examines it.
+
+## Ownership and mutation
+
+- A function that makes a new buffer returns it. The caller owns it.
+- A function that changes a buffer takes it with `own` and returns it. It
+  writes with `with`, so the write is in place when the caller has the only
+  reference.
+- A kernel borrows its inputs as views and allocates nothing.
+- The weights are never changed after the load.
+- The cache of the decoder allocates one time, at its largest length.
+
+A function that returns a new buffer builds it one time. A step of the
+decoder does not allocate in proportion to the number of earlier tokens. A
+test counts the allocations of one step (#21030).
+
+## Errors
+
+No public function of `std/ai` returns a `string` as its error, and none
+traps on bad input. Each module has one error enum. The enum of a higher
+layer has a case that holds the enum of the layer below it.
+
+| Module | Cases |
+| --- | --- |
+| `std/ai/safetensors` | The file is too short. The header is too long. The header is not JSON. An entry has a missing field. A dtype is not supported. A byte range is outside the file. A byte range is not the size of the shape. Two byte ranges overlap. A shape is too large. |
+| `std/ai/tensor` | A shape is not the shape that the function needs. |
+| `std/ai/decoder` | A tensor is missing. A tensor has a wrong shape. A token is outside the vocabulary. The context is full. An error of `std/ai/safetensors`. |
+| `std/ai/tokenizer` | The file is not JSON. A part of the file is missing. A part of the file has a type that the module does not support. |
+
+Each case that names a tensor or a part of a file holds that name. Each enum
+has a `message` method for the text that a person reads.
+
+An index outside an array is a bug of the module, and it stops the program,
+as `docs/ARRAY-BOUNDS.md` says. A bad file and a bad argument are errors.
+
+## Dtypes
+
+| Place | Dtypes in the first milestone |
+| --- | --- |
+| In memory | F32 |
+| In a safetensors file | F32 and BF16 |
+
+A BF16 value is the high 16 bits of an F32 value. The reader makes the F32
+value with one shift. F16 comes when a selected checkpoint needs it. An
+unknown dtype is an error that names it.
+
+Offsets and sizes in a file are `i32` after a range check, because an array
+has an `i32` length. A file of 2 GiB or more is an error in the first
+milestone.
+
+## Kernels
+
+- A kernel is Fern code on the vector types of the language (`f32x4` and the
+  others). The compiler selects the instructions of each target.
+- There is one implementation of each kernel. There is no runtime dispatch
+  and no library that Fern did not compile.
+- When a kernel is slow because of the code that the compiler emits, the fix
+  is in the compiler.
+- The lanes of a vector sum change the order of the additions. Thus each
+  kernel documents its tolerance against a sum in order, and its test uses
+  that tolerance.
+- A change for speed cites a measurement in the format of #21038.
+
+## Workers
+
+A worker of `std/worker` is a process, and a value crosses its boundary by
+copy (`docs/WORKERS.md`). Thus the process that loads the model is the
+process that runs it. The app process does not hold the weights.
+
+`std/ai/session` is the model worker (#21035). It uses a service of
+`std/worker` (#21048): one process that makes its state one time and then
+serves request after request.
+
+| Need | How the session meets it |
+| --- | --- |
+| The weights load one time | The state of the service is the checkpoint. `start` of the service loads it in the worker. |
+| Text shows while the model writes it | The worker sends one part for each token, with the text of the token. The loop of the app calls `poll`, which does not wait. |
+| A cancel | The app sends a cancel. The worker looks for it before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step, and it is ready for the next prompt. |
+| A worker that the system stops | The app reads `Gone` with the status of the process. It closes the session and starts a new one. |
+| A worker that does not answer | `stop` ends the process. |
+
+A request is the limit of the answer and the text of the prompt. The worker
+has the tokenizer, so the app process holds no vocabulary. An answer is a
+list of `Token` events and then one `Ended` event with its cause, or one
+`Failed` event with a message.
+
+Two limits stay. Each answer has a new cache, so a conversation gives its
+full text again for each answer. A session has one answer at work at a
+time.
+
+## The check of the real checkpoints
+
+The pull request lanes use small checkpoints with random weights. They
+prove the arithmetic. They do not prove that the names, the shapes and the
+tokenizer of a real checkpoint load, or that real weights stay in the
+tolerance. `scripts/ai-checkpoints` proves that (#21037).
+
+```
+scripts/ai-checkpoints check
+```
+
+The script downloads the files of `examples/ai/checkpoints/manifest.tsv`
+from Hugging Face, with no login, into `~/.cache/fern-ai`. The manifest has
+the repository, the revision, the licence and the SHA-256 of each file. A
+file with a different sum stops the script. The repository does not have
+the files: they are 900 MB, and the project does not distribute them.
+
+The script then builds the tools and makes four comparisons:
+
+| Comparison | Reference |
+| --- | --- |
+| The tokens of the answer of SmolLM2-360M to a chat question | Greedy generation of `transformers` 4.46.3 |
+| The tokens after a text, with no chat template | The same |
+| The eight largest scores after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/smollm2.logits.tsv` |
+| The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
+
+The largest difference of a score was 1.6e-5 on 2026-12-22. The workflow
+`ai-checkpoints.yml` runs the script one time each week and on demand. It
+keeps the files in a cache whose key is the manifest.
+
+## The first language model
+
+The owner selected the checkpoint on 2026-12-22.
+
+| Field | Value |
+| --- | --- |
+| Repository | `HuggingFaceTB/SmolLM2-360M-Instruct` on Hugging Face |
+| Commit | `a10cc1512eabd3dde888204e902eca88bddb4951` |
+| Licence | Apache-2.0, from the metadata of the model card. The repository has no licence file. |
+| Reference class | `LlamaForCausalLM` of the `transformers` library |
+| Parameters | 361,821,120, all BF16 |
+| Layers | 32 |
+| Hidden size | 960 |
+| Query heads | 15, each of 64 values |
+| Key and value heads | 5 |
+| Width of the MLP | 2560, with a SiLU gate |
+| Epsilon of the RMS norm | 1e-5 |
+| Base of the rotary positions | 100,000 |
+| Vocabulary | 49,152 |
+| Longest context | 8,192 tokens |
+| First token, last token | 1, 2 |
+
+The output matrix is the embedding matrix. The file has no separate tensor
+for it.
+
+### Files
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `model.safetensors` | 723,674,912 | `e6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e` |
+| `tokenizer.json` | 2,104,556 | `9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c` |
+| `tokenizer_config.json` | 3,764 | `4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df` |
+| `config.json` | 846 | `224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee` |
+| `generation_config.json` | 132 | `87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013` |
+
+The repository does not get these files. A script downloads them and checks
+each checksum (#21037).
+
+### Tensors
+
+The file has 290 tensors, with no space between them. `N` is the number of a
+layer, from 0 to 31.
+
+| Name | Shape |
+| --- | --- |
+| `model.embed_tokens.weight` | 49152, 960 |
+| `model.layers.N.input_layernorm.weight` | 960 |
+| `model.layers.N.self_attn.q_proj.weight` | 960, 960 |
+| `model.layers.N.self_attn.k_proj.weight` | 320, 960 |
+| `model.layers.N.self_attn.v_proj.weight` | 320, 960 |
+| `model.layers.N.self_attn.o_proj.weight` | 960, 960 |
+| `model.layers.N.post_attention_layernorm.weight` | 960 |
+| `model.layers.N.mlp.gate_proj.weight` | 2560, 960 |
+| `model.layers.N.mlp.up_proj.weight` | 2560, 960 |
+| `model.layers.N.mlp.down_proj.weight` | 960, 2560 |
+| `model.norm.weight` | 960 |
+
+No tensor is a bias.
+
+### Tokenizer
+
+- The model is BPE with 49,152 pieces and 48,900 merges. 17 tokens are added
+  tokens.
+- There is no normalizer.
+- The pre-tokenizer first puts each digit apart. Then the byte-level step
+  splits the text with the regex of GPT-2, and it does not add a space at the
+  start.
+- The regex has a negative look-ahead, which `std/regex` does not support.
+  #21031 owns that.
+- The chat template uses the marks `<|im_start|>` and `<|im_end|>`. When
+  the conversation has no system message, the template adds one: "You are a
+  helpful AI assistant named SmolLM, trained by Hugging Face".
+- `generation_config.json` sets no sampling. The reference generation is
+  greedy.
+
+### Memory
+
+| Item | Bytes |
+| --- | --- |
+| The weights as F32 | 1.45 GB |
+| The file | 0.72 GB |
+| The cache for each token | 81,920 (32 layers, keys and values, 320 values, 4 bytes) |
+| The cache for 2,048 tokens | 168 MB |
+
+### The load
+
+`files.load` reads the file in order, one part of 1 MiB at a time, and
+converts each part to F32. The process does not hold the bytes of the file
+and the values together. It makes the array of each tensor one time, with
+its full length (`__alloc_f32`, #21045).
+
+The table has the peak resident memory and the time of a load, as the
+median of three runs. The machine is an x86-64 container with 4 cores, and
+the base is main at `53a81426`.
+
+| Load | File | Values as F32 | Read all the file, then convert | `files.load` |
+| --- | --- | --- | --- | --- |
+| Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 186 MiB, 109 ms |
+| SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,484 MiB, 698 ms |
+
+The peak is 1.1 times the F32 values for the two models. An array that
+`append` makes has more capacity than values: with such arrays, the same
+load had a peak of 300 MiB for Moonshine and 1,912 MiB for SmolLM2.
+
+The load does not map the file. A mapped file counts in the resident memory
+while its pages are in use. The kernels read `f32[]`, so a map puts the F32
+file of Moonshine in memory two times. A map is correct only with kernels
+that read the bytes of the file (#21038 measures them).
+
+A file that becomes shorter during the load gives `Truncated`. The load does
+not read bytes that a file gets after its last tensor.
+
+## The second language model
+
+`Qwen/Qwen3-0.6B` at the commit `c1899de289a04d12100db370d81485cdf75e47ca`
+is the candidate. Its licence is Apache-2.0, and the repository has the
+licence file. It needs these parts that the first model does not have:
+
+- An RMS norm of the queries and of the keys of each head (`q_norm.weight`
+  and `k_norm.weight`, each of 128 values).
+- A query width of 2048 (16 heads of 128 values) with a hidden size of 1024.
+- The file has `lm_head.weight` and `model.embed_tokens.weight`, each of
+  151936 by 1024. The configuration says that they are the same matrix. A
+  loader must not keep two copies.
+- NFC of the input text.
+- A chat template with a thinking mode.
+- `model.safetensors` is 1,503,300,328 bytes, with the SHA-256
+  `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`.
+
+## Tests
+
+- A fixture is small and has random weights. A script in the repository
+  makes it with the reference implementation, and the script records the
+  versions of its libraries. `moonshine/testdata/make.py` is the pattern.
+- A parity test compares the hidden state after each layer and the logits,
+  not only the text.
+- The pull request lanes need no download. The check of a real checkpoint is
+  an optional lane (#21037).
+- No change puts model weights in the repository.

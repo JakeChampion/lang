@@ -96,18 +96,53 @@ func TestBareVariantResolvesWithinTheReferringModule(t *testing.T) {
 		}
 	})
 
-	t.Run("a module that sees both must qualify", func(t *testing.T) {
+	t.Run("an enum of the module comes before a reached one", func(t *testing.T) {
 		err, _ := checkFiles(t, map[string]string{
 			"other.fern": "pub enum Kind { Text, Blob }\n",
 			"lib.fern": "import \"./other\";\nenum Kind { Text, Binary }\n" +
-				"pub function pick(): i32 { let k = Text; return 0; }\n",
-			"main.fern": "import \"./lib\";\nfunction main(): i32 { return lib.pick(); }\n",
+				"pub function pick(): i32 { let k = Text; return match (k) { Text => 1, Binary => 2 }; }\n",
+			"main.fern": "import \"./lib\";\nimport \"./other\";\nenum Mine { Text, Mode }\n" +
+				"function main(): i32 { let m = Text; return match (m) { Text => lib.pick(), Mode => 0 }; }\n",
+		}, "main.fern")
+		if err != nil {
+			t.Errorf("lib and main each declare an enum with Text, so their bare Text is their own:\n%v", err)
+		}
+	})
+
+	t.Run("a destination type names the reached enum", func(t *testing.T) {
+		err, _ := checkFiles(t, map[string]string{
+			"other.fern": "pub enum Kind { Text, Blob }\n",
+			"main.fern": "import \"./other\";\nenum Mine { Text, Mode }\n" +
+				"function main(): i32 { let k: other.Kind = Text; return match (k) { Text => 0, Blob => 1 }; }\n",
+		}, "main.fern")
+		if err != nil {
+			t.Errorf("the destination names other.Kind, so bare Text is its variant:\n%v", err)
+		}
+	})
+
+	t.Run("two reached enums must be qualified", func(t *testing.T) {
+		err, _ := checkFiles(t, map[string]string{
+			"other.fern": "pub enum Kind { Text, Blob }\n",
+			"third.fern": "pub enum Shape { Text, Round }\n",
+			"main.fern": "import \"./other\";\nimport \"./third\";\n" +
+				"function main(): i32 { let k = Text; return 0; }\n",
 		}, "main.fern")
 		if err == nil {
-			t.Fatal("lib imports other, so its bare Text is genuinely ambiguous")
+			t.Fatal("main declares no enum with Text and reaches two, so its bare Text is ambiguous")
 		}
 		if !strings.Contains(err.Error(), "declared in multiple enums") {
 			t.Errorf("want the ambiguity diagnostic, got:\n%v", err)
+		}
+	})
+
+	t.Run("two enums of the module must be qualified", func(t *testing.T) {
+		err, _ := checkFiles(t, map[string]string{
+			"other.fern": "pub enum Kind { Text, Blob }\n",
+			"main.fern": "import \"./other\";\nenum A { Text, X }\nenum B { Text, Y }\n" +
+				"function main(): i32 { let k = Text; return 0; }\n",
+		}, "main.fern")
+		if err == nil || !strings.Contains(err.Error(), "(A and B)") {
+			t.Errorf("want the ambiguity diagnostic with the two enums of the module, got:\n%v", err)
 		}
 	})
 

@@ -1,0 +1,49 @@
+// A parameter names the dyn type.
+trait Shape {
+  function (s: Self) label(): string;
+}
+
+struct Sq { name: string }
+
+struct Rc { name: string, more: string }
+
+enum Fig { Square(Sq), Rect(Rc) }
+
+impl Shape for Fig {
+  function (f: Self) label(): string {
+    return match (f) {
+      Square(s) => "square " + s.name,
+      Rect(r) => "rect " + r.name + r.more,
+    };
+  }
+}
+
+impl Shape for Sq {
+  function (s: Self) label(): string {
+    return "plain " + s.name;
+  }
+}
+
+function make(n: string, k: i32): Fig {
+  if (k == 0) {
+    return Square(Sq { name: "s" + n });
+  }
+  return Rect(Rc { name: "r" + n, more: "m" + n });
+}
+
+@noinline
+function all(shapes: dyn Shape[]): string {
+  let out = "";
+  for s in shapes {
+    out = out + s.label() + ";";
+  }
+  return out;
+}
+
+function main(): i32 {
+  let a: dyn Shape = make("1", 0);
+  let b: dyn Shape = make("2", 1);
+  let c: dyn Shape = Sq { name: "p" };
+  print(all([a, b, c]));
+  return 0;
+}

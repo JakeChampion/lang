@@ -236,8 +236,9 @@ The order puts first what stops a release, then what most apps need.
    random strings in Noto Sans CJK KR.
 
    Color emoji are done: `std/truetype` draws the glyphs of COLR
-   versions 0 and 1, and `std/android/text` and the painter of
-   `std/android/ui` draw them in their colors.
+   versions 0 and 1, and the PNG bitmaps of CBDT and of sbix.
+   `std/android/text` and the painter of `std/android/ui` draw them in
+   their colors.
 
    Arabic shaping is done: `std/shape` gives each letter its joining
    form, and applies the GSUB and GPOS lookups of the font in the stages
