@@ -1,0 +1,140 @@
+// A block expression can be a condition, an operand of `&&` or `||`, or the
+// guard of a match arm. An assignment that the block makes to a local stays
+// after the condition, on the path that ran the block and on no other path.
+function in_if(o: i32): string {
+  let n = 0;
+  let r = "no";
+  if ({ n = n + 1; o > 5 }) {
+    r = "yes";
+    n = n + 10;
+  }
+  return r + ":" + n.to_string();
+}
+
+function in_else_if(o: i32): string {
+  let n = 0;
+  let r = if ({ n = n + 1; o > 5 }) { "first" } else if ({ n = n + 2; o > 1 }) { "second" } else { "third" };
+  return r + ":" + n.to_string();
+}
+
+function in_while(limit: i32): i32 {
+  let n = 0;
+  let k = 0;
+  while ({ n = n + 1; k < limit }) {
+    k = k + 1;
+  }
+  return n;
+}
+
+function in_while_with_break(limit: i32): i32 {
+  let n = 0;
+  let k = 0;
+  while ({ n = n + 1; k < limit } && { n = n + 10; true }) {
+    k = k + 1;
+    if (k == 2) {
+      break;
+    }
+  }
+  return n;
+}
+
+function short_circuit(o: i32): string {
+  let n = 0;
+  let a = if (o > 5 && { n = n + 1; true }) { "a" } else { "-" };
+  let b = if (o > 5 || { n = n + 10; false }) { "b" } else { "-" };
+  let c = if (!{ n = n + 100; o > 5 }) { "c" } else { "-" };
+  return a + b + c + ":" + n.to_string();
+}
+
+function logical_value(o: i32): string {
+  let n = 0;
+  let x = o > 5 && { n = n + 1; true };
+  let y = o > 5 || { n = n + 10; false };
+  return x.to_string() + "," + y.to_string() + ":" + n.to_string();
+}
+
+function variant_guard(k: Option[i32]): string {
+  let n = 0;
+  let r = match (k) {
+    Some(v) when { n = n + 1; v > 5 } => "big",
+    Some(v) when { n = n + 10; v > 1 } => "some",
+    Some(_) => "small",
+    None => "none",
+  };
+  return r + ":" + n.to_string();
+}
+
+function catch_all_guard(k: Option[i32], some: boolean): string {
+  let n = 0;
+  let r = "start";
+  match (k) {
+    Some(9) => {
+      r = "nine";
+    },
+    _ when { n = n + 1; some } => {
+      r = "some";
+    },
+    _ => {
+      r = "none";
+    }
+  }
+  return r + ":" + n.to_string();
+}
+
+function literal_guard(o: i32): string {
+  let n = 0;
+  let r = match (o) {
+    9 when { n = n + 1; false } => "first",
+    2 when { n = n + 5; true } => "two",
+    _ => "other",
+  };
+  return r + ":" + n.to_string();
+}
+
+function tuple_guard(o: i32): string {
+  let n = 0;
+  let t = (o, 1);
+  let r = match (t) {
+    (9, _) when { n = n + 1; false } => "a",
+    (_, 1) when { n = n + 2; o > 5 } => "b",
+    _ => "c",
+  };
+  return r + ":" + n.to_string();
+}
+
+function text_and_array(o: i32): string {
+  let log: string[] = [];
+  let text = "";
+  if ({ log = log.append("if"); text = text + "i"; o > 5 }) {
+    log = log.append("then");
+  }
+  let k = 0;
+  while ({ log = log.append("w" + k.to_string()); text = text + "w"; k < 2 }) {
+    k = k + 1;
+  }
+  let r = match (o) {
+    9 when { log = log.append("g1"); text = text + "g"; false } => "first",
+    _ when { log = log.append("g2"); o > 5 } => "second",
+    _ => "third",
+  };
+  let joined = "";
+  for part in log {
+    joined = joined + part + ",";
+  }
+  return r + ":" + text + ":" + joined;
+}
+
+function main(): i32 {
+  print(in_if(9) + " " + in_if(2));
+  print(in_else_if(9) + " " + in_else_if(2) + " " + in_else_if(0));
+  print(in_while(0).to_string() + " " + in_while(3).to_string() + " " + in_while_with_break(5).to_string());
+  print(short_circuit(9) + " " + short_circuit(2));
+  print(logical_value(9) + " " + logical_value(2));
+  print(variant_guard(Some(9)) + " " + variant_guard(Some(3)) + " " + variant_guard(Some(0)) + " " + variant_guard(None));
+  print(catch_all_guard(Some(9), true) + " " + catch_all_guard(Some(1), true) + " " + catch_all_guard(None, false));
+  print(literal_guard(9) + " " + literal_guard(2) + " " + literal_guard(0));
+  print(tuple_guard(9) + " " + tuple_guard(2));
+  print(text_and_array(9));
+  print(text_and_array(2));
+  return 0;
+}

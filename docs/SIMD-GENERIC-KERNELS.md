@@ -624,6 +624,12 @@ builtin of its own.
 `std/simd` has a function for each builtin, such as `simd.widen_lo_u8x16`,
 `simd.narrow_u_i16x8` and `simd.swizzle_u8x16`.
 
+`__f32x4_from_bits(a)` takes a `u32x4`, and `__f64x2_from_bits(a)` takes a
+`u64x2`. The result is the float lane value with the same 128 bits. It has
+no IR op: the lowering gives the operand as the result. With a widen and a
+shift, a kernel reads 16-bit floats (BF16) as `f32x4`. `std/simd` has
+`simd.from_bits_f32x4` and `simd.from_bits_f64x2`.
+
 The gates are `TestSelfHostLaneIR` for the ops on each backend, the GNU as
 differentials for the new instructions, the conformance case
 `lanes_integer_shapes`, and two cases of the stdlib test that compare each

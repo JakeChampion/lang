@@ -240,6 +240,16 @@ func (i *Interp) registerLaneBuiltins() {
 			}
 			return l.lane(int(n)), nil
 		}}
+		i.Builtins[p+"from_bits"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("%sfrom_bits: expected one argument", p)
+			}
+			l, ok := args[0].(Lanes)
+			if !ok || !l.Int || l.Width != width {
+				return nil, fmt.Errorf("%sfrom_bits: expected integer lanes of %d bits", p, width)
+			}
+			return Lanes{Width: width, Bits: l.Bits}, nil
+		}}
 		i.Builtins[p+"lane_bits"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("%slane_bits: expected two arguments", p)
