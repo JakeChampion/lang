@@ -108,12 +108,12 @@ square root. It also could not use an `if` that gives a value.
 
 A typed view of raw memory is the largest gain that remains: a struct of
 scalars at an address, and an array of such structs. It makes the first two
-rows of the table unnecessary.
+rows of the table unnecessary. Issue #21116 has the list.
 
 ## Speed
 
 One minute of 16 voices with four layers each is 128 oscillators and 16
-filters. An x86-64 server renders it in 2.6 seconds, which is 23 times the
+filters. An x86-64 server renders it in 1.75 seconds, which is 34 times the
 speed of the sound. The measurement for two phones comes with the app.
 
 ## What it does not have
