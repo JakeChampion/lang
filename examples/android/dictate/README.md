@@ -365,8 +365,8 @@ dictation ends when the keys show for a different editor.
 
 No test runs this path on a phone or on the emulator.
 
-On one x86-64 computer, 10.4 seconds of speech took 2.3 seconds in the
-encoder and 1.4 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
+On one x86-64 computer, 10.4 seconds of speech took 2.2 seconds in the
+encoder and 1.2 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
 `scripts/ai-checkpoints check` compares the tokens of a recording with the
 tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.
