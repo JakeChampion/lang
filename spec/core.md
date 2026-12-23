@@ -626,6 +626,14 @@ is the number of slots it leaves.
 | `udp_bind_shared` | 598 | 2 | 1 |
 | `pty_open` | 599 | 0 | 1 |
 | `proc_new_session` | 600 | 1 | 1 |
+| `fs_add` | 601 | 2 | 1 |
+| `fs_sub` | 602 | 2 | 1 |
+| `fs_mul` | 603 | 2 | 1 |
+| `fs_div` | 604 | 2 | 1 |
+| `fs_narrow` | 605 | 1 | 1 |
+| `fs_widen` | 606 | 1 | 1 |
+| `fs_from_bits` | 607 | 1 | 1 |
+| `fs_bits` | 608 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.
