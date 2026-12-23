@@ -1,0 +1,18 @@
+import "./lib";
+
+function pick(n: i32): lib.B {
+  if (n > 0) {
+    return lib.Same;
+  }
+  return lib.OnlyB;
+}
+
+function main(): i32 {
+  let x: lib.A = lib.Same;
+  let seen = match (pick(1)) {
+    lib.Same => 1000,
+    lib.OnlyB => 2000,
+  };
+  print((lib.a(x) + lib.b(lib.Same) + lib.b(pick(0)) + lib.c(lib.Same) + seen).to_string());
+  return 0;
+}

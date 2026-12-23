@@ -1,0 +1,13 @@
+import "./lib";
+
+function main(): i32 {
+  let OnlyA = 40;
+  let Same = 2;
+  let Key = 5;
+  let x: lib.A = lib.OnlyA;
+  let y: lib.B = lib.Same;
+  let z = lib.Key(Key);
+  let f = (): i32 => lib.a(lib.OnlyA) + lib.b(lib.Same) + Same;
+  print((lib.a(x) + lib.b(y) + lib.a(z) + OnlyA + f()).to_string());
+  return 0;
+}

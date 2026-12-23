@@ -712,6 +712,9 @@ f64_fma                                              0
 f64_if_expr                                          0
 f64_sqrt                                             0
 f64_tryop_widen                                      0
+facade_variant_beside_its_own_enum                   0
+facade_variant_in_each_position                      0
+facade_variant_takes_the_expected_enum               0
 factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
@@ -767,6 +770,7 @@ generic_assoc_through_type_param                     0
 generic_associated_fn                                0
 generic_box                                          0
 generic_call_binds_through_closure_array_param       0
+generic_call_gives_a_shared_variant_its_enum         0
 generic_call_gives_its_expected_type_to_an_array_argument 0
 generic_call_in_a_value_block_takes_its_destination  0
 generic_call_in_struct_field                         0
@@ -996,6 +1000,7 @@ literal_payload_pattern                              0
 literal_tree_takes_its_destination_width             0
 literal_trees_take_the_type_of_their_use             0
 local_array_views_keep_their_storage                 0
+local_does_not_hide_a_module_variant                 0
 local_from_handle_free_call_is_fresh                 0
 local_read_from_borrowed_struct_moves_at_last_use    0
 log_leveled                                          0
@@ -1069,6 +1074,7 @@ methods_follow_pub_and_package_scope                 0
 minimum_i32_crc_seed                                 0
 mock_platform_log                                    0
 module_scoped_variant                                0
+module_variant_takes_the_expected_enum               0
 multi_file                                           0
 multi_hop_alias                                      0
 multiline_stdin                                      0
@@ -1243,6 +1249,7 @@ owned_spread_reads_replaced_field                    0
 owned_state_restored_on_each_loop_jump               0
 owner_moved_into_an_argument_lends_through_its_holder 0
 package_scoped_stdlib_helpers                        0
+package_variant_takes_the_expected_enum              0
 pad_multibyte_fill                                   0
 pair_string_from_many_call_sites                     0
 param_destructure                                    0
@@ -1629,6 +1636,7 @@ read_line                                            0
 receiver_writes_its_bounds                           0
 record_holder_assigned_on_a_returning_branch         0
 recursive_tree                                       0
+reexported_variant_takes_the_expected_enum           0
 regex_basic                                          0
 regex_captures                                       0
 regex_captures_all                                   0

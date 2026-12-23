@@ -1,0 +1,40 @@
+pub enum Input {
+  Key(i32),
+  Subscribe { ch: i32, mode: i32 },
+  Stop,
+}
+
+pub enum Purpose {
+  Idle,
+  Subscribe { ch: i32, mode: i32 },
+  Key(i32),
+  Stop,
+}
+
+pub enum Wrap[T] {
+  Key(T),
+  Empty,
+}
+
+pub struct Pair { a: Input, b: Purpose }
+
+pub function value(x: Input): i32 {
+  return match (x) {
+    Key(k) => k,
+    Subscribe { ch, mode } => ch + mode,
+    Stop => 5,
+  };
+}
+
+pub function flag(p: Purpose): i32 {
+  return match (p) {
+    Idle => 0,
+    Subscribe { ch, mode } => ch * mode,
+    Key(k) => k * 100,
+    Stop => 50,
+  };
+}
+
+pub function (x: Input) plus(p: Purpose): i32 {
+  return value(x) + flag(p);
+}

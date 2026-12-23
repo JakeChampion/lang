@@ -1,0 +1,13 @@
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum A { Same, OnlyA, Key(i32), Pair { l: i32, r: i32 } }
+
+pub function a(x: A): i32 {
+  return match (x) {
+    Same => 1,
+    OnlyA => 2,
+    Key(k) => k,
+    Pair { l, r } => l + r,
+  };
+}
