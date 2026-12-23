@@ -131,6 +131,57 @@ function test_hits(): test.TestOutcome {
   return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
 }
 
+function labels(p: keys.Popup): string {
+  let out: string[] = [];
+  for c in p.cells {
+    out = out.append(c.label);
+  }
+  return out.join(" ");
+}
+
+// A long touch of a letter offers its digit and its letters with an
+// accent, in a row above the key that stays in the view. The finger
+// selects a cell.
+function test_alternates(): test.TestOutcome {
+  let small = keys.typing(1080, 660, keys.Small, 0);
+  let capital = keys.typing(1080, 660, keys.Capital, 0);
+  let at = (label: string, buttons: keys.Button[]): keys.Popup => {
+    for b in buttons {
+      if (b.label == label) {
+        return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32);
+      }
+    }
+    return keys.no_popup();
+  };
+  let o = at("o", small);
+  let inside = true;
+  for c in o.cells {
+    inside = inside && c.rect.x >= 0 && c.rect.x + c.rect.w <= 1080 && c.rect.y >= 0;
+  }
+  let last = o.at(2000.0f32);
+  let first = o.at(-5.0f32);
+  let picked = match (last.key()) {
+    Some(keys.Letter(c)) => c,
+    _ => "",
+  };
+  let digit = match (first.key()) {
+    Some(keys.Mark(c)) => c,
+    _ => "",
+  };
+  let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("mic", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
+  return test.assert_eq(got.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true");
+}
+
+// A finger on a letter shows the letter in one cell above the key.
+function test_preview(): test.TestOutcome {
+  let buttons = keys.typing(1080, 660, keys.Small, 0);
+  let g = buttons[14];
+  let p = keys.preview(1080, buttons, (g.rect.x + 2) as f32, (g.rect.y + 2) as f32);
+  let none = keys.preview(1080, buttons, 5.0f32, 5.0f32);
+  let above = p.cells.len() == 1 && p.cells[0].rect.y + p.cells[0].rect.h <= g.rect.y + 1 && p.cells[0].rect.x == g.rect.x;
+  return test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0");
+}
+
 function test_enter_and_repeat(): test.TestOutcome {
   let labels: string[] = [];
   for action in 0..9 {
@@ -201,6 +252,8 @@ function main(): i32 {
   r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
   r = r.it("a touch on the strip hits a suggestion", test_hints);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
+  r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
+  r = r.it("a finger on a letter shows the letter above the key", test_preview);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
   return r.finish();
 }

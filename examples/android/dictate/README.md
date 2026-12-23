@@ -63,9 +63,7 @@ These parts are not there yet:
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
 - The keys have one page of digits and marks. There are no keys for
-  other marks, and none for letters with accents.
-- The shift key is for one letter. It has no lock, and the keyboard does
-  not start a sentence with a capital letter itself.
+  other marks.
 
 The suggestions have these limits:
 
@@ -243,6 +241,39 @@ The keyboard is careful with these texts:
 Android can show a message when the keyboard reads a clip that came
 from a different app. The keyboard sees only a clip that is on the
 clipboard when the keys show for an editor.
+
+## A long touch, the locked capitals and the cursor
+
+A finger on a letter shows the letter in a cell above the key. An editor
+for a password shows no such cell.
+
+After 350 ms on a letter, the key offers its alternates in a row of
+cells. A key of the first row offers its digit first, and the key shows
+that digit in its corner. The letters a, c, e, i, n, o, s, u and y offer
+their forms with an accent. The finger moves to a cell to select it, and
+the cell is typed when the finger goes up. A swipe that starts before
+that time offers no alternates.
+
+A letter with an accent is one character of the word. The Delete key
+removes it whole. The correction does not change a word that has one.
+
+The first Shift key is for one letter. A second Shift key locks the
+capitals, and the Shift key then has a red line. A third one releases
+them.
+
+A finger that moves along the Space key moves the cursor. Each 0.6 of
+the width of a key moves it one character. The keyboard then reads the
+word at the new place. A touch of the Space key with no such move types
+a space when the finger goes up.
+
+These keys have limits:
+
+- The alternates are for the letters only. The marks have none.
+- The row of alternates has letters of West European languages only.
+- The cursor moves with the key events for the left and the right. An
+  editor that ignores those events does not move its cursor.
+- No test runs a long touch or a move of a real finger. The tests give
+  the functions of `keys.fern` and `board.fern` the places and the keys.
 
 ## Capitals and the full stop
 

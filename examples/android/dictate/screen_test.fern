@@ -40,7 +40,7 @@ function test_fonts(): text.Fonts {
 }
 
 function paint(f: draw.Frame, m: board.Model, below: i32): void {
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], below);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], keys.no_popup(), below);
 }
 
 function button(m: board.Model, key_label: string): look.Rect {
@@ -80,7 +80,7 @@ function test_labels(): test.TestOutcome {
   let small = count(f, q, look.surface());
   paint(f, shifted, 0);
   let capital = count(f, q, look.surface());
-  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], [], 0);
+  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], [], keys.no_popup(), 0);
   let dots = count(f, q, look.ink());
   return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
 }
@@ -91,9 +91,9 @@ function test_fix_line(): test.TestOutcome {
   defer draw.release(f);
   let (m, _) = board.update(board.start(), board.Corrects("the"));
   let strip = keys.strip(1080, 660);
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], keys.no_popup(), 0);
   let none = count(f, strip, look.red());
-  let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], 0);
+  let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], keys.no_popup(), 0);
   let left = count(f, keys.hint_rect(1080, 660, 2, 0), look.red());
   let right = count(f, keys.hint_rect(1080, 660, 2, 1), look.red());
   return test.assert_true(none == 0 && left > 0 && right == 0);
@@ -130,6 +130,33 @@ function test_clip_keys(): test.TestOutcome {
   return test.assert_true(count(f, key, look.ink()) > 0 && count(f, beside, look.ink()) == 0 && shown.len() == 80 && shown.starts_with("a b cx"));
 }
 
+// The cells above a key: the selected one has the color of the text. The
+// first row of letters shows a digit, and the locked Shift key has a red
+// line.
+function test_popup(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  let buttons = m.buttons(1080, 660);
+  let e = button(m, "e");
+  let found = keys.held(1080, buttons, (e.x + e.w / 2) as f32, (e.y + e.h / 2) as f32).at((e.x + e.w / 2) as f32);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], found, 0);
+  let picked = found.cells[found.pick].rect;
+  let other = found.cells[0].rect;
+  let corner = look.Rect { x: e.x + e.w / 2, y: e.y, w: e.w / 2, h: e.h / 2 };
+  let a = button(m, "a");
+  let a_corner = look.Rect { x: a.x + a.w / 2, y: a.y, w: a.w / 2, h: a.h / 2 };
+  let cells = [found.pick > 0, count(f, picked, look.ink()) > picked.w * picked.h / 2, count(f, other, look.outline()) > other.w * other.h / 2, count(f, corner, look.muted()) > 0, count(f, a_corner, look.muted()) == 0];
+  let (once, _) = board.update(m, board.Pressed(keys.Shift));
+  let (locked, _) = board.update(once, board.Pressed(keys.Shift));
+  let shift = button(m, "^");
+  paint(f, once, 0);
+  let free = count(f, shift, look.red());
+  paint(f, locked, 0);
+  let out = cells.concat([free == 0, count(f, shift, look.red()) > 0]);
+  return test.assert_eq(score(out), "7 of 7");
+}
+
 // The trail of a swipe is red on the keys.
 function test_trail(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
@@ -139,7 +166,7 @@ function test_trail(): test.TestOutcome {
   let p = button(m, "p");
   paint(f, m, 0);
   let before = count(f, q, look.red()) + count(f, p, look.red());
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], keys.no_popup(), 0);
   return test.assert_true(before == 0 && count(f, q, look.red()) > 0 && count(f, p, look.red()) > 0);
 }
 
@@ -151,13 +178,13 @@ function test_hints(): test.TestOutcome {
   let m = board.start();
   let left = keys.hint_rect(1080, 660, 2, 0);
   let right = keys.hint_rect(1080, 660, 2, 1);
-  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], 0);
+  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], keys.no_popup(), 0);
   let empty = count(f, keys.strip(1080, 660), look.ink());
-  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], 0);
+  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], keys.no_popup(), 0);
   let shown = [count(f, left, look.ink()) > 0, count(f, right, look.ink()) > 0];
   let (asking, _) = board.update(m, board.Pressed(keys.Mic));
   let (heard, _) = board.update(asking, board.Before(""));
-  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], [], 0);
+  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], [], keys.no_popup(), 0);
   let out = [empty == 0, shown[0], shown[1], count(f, left, look.ink()) == 0];
   return test.assert_eq(score(out), "4 of 4");
 }
@@ -242,6 +269,7 @@ function main(): i32 {
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
   r = r.it("the keys stay above the part that a system bar covers", test_inset);
   r = r.it("the meter shows the level in red", test_meter);
+  r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }

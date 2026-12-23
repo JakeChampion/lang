@@ -13,6 +13,7 @@ function name_of(e: board.Effect): string {
     board.Learn(before, word) => "learn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
+    board.Step(n) => "step(" + n.to_string() + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -50,6 +51,47 @@ function listening(before: string): board.Model {
 function test_typing(): test.TestOutcome {
   let (m, out) = run(board.start(), [board.Pressed(keys.Shift), board.Pressed(keys.Letter("H")), board.Pressed(keys.Letter("i")), board.Pressed(keys.Mark(",")), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Enter)]);
   return test.assert_eq(out + " " + m.shift.to_string(), "type(H) type(i) type(,) learn(,Hi) type( ) erase type(\n) false");
+}
+
+// The second Shift key locks the capitals, and the third one releases
+// them.
+function test_caps_lock(): test.TestOutcome {
+  let (once, _) = run(board.start(), [board.Pressed(keys.Shift)]);
+  let (locked, typed) = run(once, [board.Pressed(keys.Shift), board.Pressed(keys.Letter("A")), board.Pressed(keys.Letter("B"))]);
+  let (free, _) = run(locked, [board.Pressed(keys.Shift)]);
+  let got = [once.capital(), once.lock, locked.capital(), locked.lock, free.capital(), free.lock];
+  let shown: string[] = [];
+  for g in got {
+    shown = shown.append(g.to_string());
+  }
+  return test.assert_eq(typed + " " + shown.join(" "), "type(A) type(B) true false true true false false");
+}
+
+// A finger on the Space key moves the cursor, and the keyboard asks the
+// editor for the word at the new place. A dictation moves no cursor.
+function test_slide(): test.TestOutcome {
+  let (typed, _) = run(board.start(), [board.Pressed(keys.Letter("h")), board.Pressed(keys.Letter("i"))]);
+  let (m, effects) = board.update(typed, board.Slid(-2));
+  let names: string[] = [];
+  for e in effects {
+    names = names.append(name_of(e));
+  }
+  let (_, none) = run(typed, [board.Slid(0)]);
+  let (_, busy) = run(listening(""), [board.Slid(3)]);
+  return test.assert_eq(names.join(" ") + "|" + m.word + "|" + none + "|" + busy, "step(-2) look|||");
+}
+
+// A letter with an accent is one character of the word: the Delete key
+// removes it whole, a suggestion removes the correct number of
+// characters, and the correction leaves the word as it is.
+function test_accents(): test.TestOutcome {
+  let (m, _) = run(board.start(), [board.Pressed(keys.Letter("c")), board.Pressed(keys.Letter("a")), board.Pressed(keys.Letter("f")), board.Pressed(keys.Letter("é"))]);
+  let (fixed, _) = board.update(m, board.Corrects("cafe"));
+  let (_, picked) = run(m, [board.Picked("café")]);
+  let (less, _) = run(m, [board.Pressed(keys.Delete)]);
+  let (word, before) = board.context("Un café");
+  let (_, after) = board.context("café au");
+  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, board.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|un|café|4");
 }
 
 function test_dictation(): test.TestOutcome {
@@ -191,7 +233,7 @@ function test_look(): test.TestOutcome {
   }
   let (lost, _) = run(m, letters("eatur"));
   let (found, _) = board.update(lost, board.Before("what featur"));
-  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/ featur/what");
+  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/café featur/what");
 }
 
 // A swipe types its best word with a space, and the strip gets the
@@ -352,6 +394,9 @@ function test_level(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("dictate board");
   r = r.it("the keys type text, and shift is for one letter", test_typing);
+  r = r.it("the second Shift key locks the capitals", test_caps_lock);
+  r = r.it("a finger on the Space key moves the cursor", test_slide);
+  r = r.it("a letter with an accent is one character", test_accents);
   r = r.it("a dictation asks for the text, listens, and commits one time", test_dictation);
   r = r.it("the strip shows the state of a dictation", test_status);
   r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);

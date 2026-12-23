@@ -172,6 +172,140 @@ pub function hint_rect(w: i32, h: i32, count: i32, index: i32): look.Rect {
   return look.Rect { x: x0, y: 0, w: x1 - x0, h: top.h };
 }
 
+// The digit that a long touch of the letter `c` of the first row types,
+// or "".
+pub function digit(c: string): string {
+  let small = c.to_ascii_lower();
+  for k in 0..ROW_ONE.len() {
+    if (ROW_ONE.split_at(k).1.split_at(1).0 == small) {
+      return SIGNS_ONE.split_at(k).1.split_at(1).0.to_owned();
+    }
+  }
+  return "";
+}
+
+// The letters with an accent for the letter `c`, with a space between
+// them, or "".
+function accents(c: string): string {
+  return match (c) {
+    "a" => "à á â ä ã å æ",
+    "c" => "ç",
+    "e" => "é è ê ë",
+    "i" => "í ì î ï",
+    "n" => "ñ",
+    "o" => "ó ò ô ö õ ø œ",
+    "s" => "ß",
+    "u" => "ú ù û ü",
+    "y" => "ý ÿ",
+    "A" => "À Á Â Ä Ã Å Æ",
+    "C" => "Ç",
+    "E" => "É È Ê Ë",
+    "I" => "Í Ì Î Ï",
+    "N" => "Ñ",
+    "O" => "Ó Ò Ô Ö Õ Ø Œ",
+    "U" => "Ú Ù Û Ü",
+    "Y" => "Ý",
+    _ => "",
+  };
+}
+
+// The keys that a long touch of the letter `c` offers: its digit first,
+// then its letters with an accent.
+pub function alternates(c: string): Key[] {
+  let out: Key[] = [];
+  let d = digit(c);
+  if (d.len() > 0) {
+    out = out.append(Mark(d));
+  }
+  for a in accents(c).split(" ") {
+    if (a.len() > 0) {
+      out = out.append(Letter(a.to_owned()));
+    }
+  }
+  return out;
+}
+
+// Cells above a key that a finger is on. `pick` is the index of the cell
+// that the finger selects.
+pub struct Popup { cells: Button[], pick: i32 }
+
+pub function no_popup(): Popup {
+  return Popup { cells: [], pick: 0 };
+}
+
+// The cell `k` of `count` cells in a row above the key at `r`, in a view
+// `w` pixels wide. The row has its middle above the key where it can.
+function above(w: i32, r: look.Rect, count: i32, k: i32): look.Rect {
+  let total = r.w * count;
+  let x0 = (r.x + r.w / 2 - total / 2).min(w - total).max(0);
+  return look.Rect { x: x0 + k * r.w, y: (r.y - r.h).max(0), w: r.w, h: r.h };
+}
+
+function label_of(key: Key): string {
+  return match (key) {
+    Letter(c) => c,
+    Mark(c) => c,
+    _ => "",
+  };
+}
+
+function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
+  let cells: Button[] = [];
+  for k in 0..found.len() {
+    cells = cells.append(Button { key: found[k], rect: above(w, r, found.len(), k), label: label_of(found[k]) });
+  }
+  return Popup { cells: cells, pick: 0 };
+}
+
+// The letter key of `buttons` at the place x and y, or None.
+function letter_at(buttons: Button[], x: f32, y: f32): Option[Button] {
+  for b in buttons {
+    if (look.contains(b.rect, x, y)) {
+      return match (b.key) {
+        Letter(_) => Some(b),
+        _ => None,
+      };
+    }
+  }
+  return None;
+}
+
+// One cell with the letter of the key at the place x and y, which shows
+// the letter above the finger. No cell for a key that is not a letter.
+pub function preview(w: i32, buttons: Button[], x: f32, y: f32): Popup {
+  let Some(b) = letter_at(buttons, x, y) else {
+    return no_popup();
+  };
+  return cells_for(w, b.rect, [b.key]);
+}
+
+// The cells that a long touch of the key at the place x and y offers. No
+// cell for a key with no alternate.
+pub function held(w: i32, buttons: Button[], x: f32, y: f32): Popup {
+  let Some(b) = letter_at(buttons, x, y) else {
+    return no_popup();
+  };
+  return cells_for(w, b.rect, alternates(b.label));
+}
+
+// The cells with the cell under the finger at `x` selected.
+pub function (p: Popup) at(x: f32): Popup {
+  if (p.cells.len() == 0) {
+    return p;
+  }
+  let first = p.cells[0].rect;
+  let k = (x as i32 - first.x) / first.w.max(1);
+  return Popup { ...p, pick: k.max(0).min(p.cells.len() - 1) };
+}
+
+// The key of the selected cell, or None with no cell.
+pub function (p: Popup) key(): Option[Key] {
+  if (p.pick < 0 || p.pick >= p.cells.len()) {
+    return None;
+  }
+  return Some(p.cells[p.pick].key);
+}
+
 // True for a key that types again while a finger stays on it.
 pub function repeats(key: Key): boolean {
   return match (key) {
