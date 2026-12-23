@@ -1,0 +1,10 @@
+# lane: bootstrap-x86-64-linux
+bootstrap/x86-64-linux/stage1.wall_s	77
+bootstrap/x86-64-linux/stage1.peak_rss_mb	3183
+bootstrap/x86-64-linux/stage1.size_bytes	25841008
+bootstrap/x86-64-linux/stage2.wall_s	76
+bootstrap/x86-64-linux/stage2.peak_rss_mb	3047
+bootstrap/x86-64-linux/stage2.size_bytes	24321248
+bootstrap/x86-64-linux/stage3.wall_s	74
+bootstrap/x86-64-linux/stage3.peak_rss_mb	2669
+bootstrap/x86-64-linux/stage3.size_bytes	24321248
