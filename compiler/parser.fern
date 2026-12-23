@@ -3632,6 +3632,32 @@ function done_flag_cond(done: string, first: boolean): ast.Expr {
   return astbuild.e_unary("!", astbuild.e_ident(done));
 }
 
+// The body of an arm whose pattern has another number of elements than the
+// value. Each name of the pattern gets no type, so the body has no E001 for it.
+function missized_arm_body(a: ast.TupArm): ast.Stmt[] {
+  let names: string[] = [a.at_binding];
+  for k in 0..a.elem_kinds.len() {
+    if (a.elem_kinds[k] == 0) {
+      names = names.append(a.binds[k]);
+    }
+  }
+  for pat in a.elem_pats {
+    names = astwalk.pattern_binders(pat, names);
+  }
+  let out: ast.Stmt[] = [];
+  let declared: string[] = [];
+  for name in names {
+    if (name.len() > 0 && name != "_" && !util.has_str(declared, name)) {
+      declared = declared.append(name);
+      out = out.append(as_header(astbuild.s_var_at(name, "", astbuild.e_unknown(REPORTED), a.line, a.col)));
+    }
+  }
+  for st in a.body {
+    out = out.append(st);
+  }
+  return out;
+}
+
 pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elems: i32, mkline: i32, mkcol: i32): ast.Stmt {
   if (n_elems < 2) {
     return s_unknown_at(parse_fault("tuple match with no tuple arm"), mkline, mkcol);
@@ -3659,7 +3685,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
   while (ai < arms.len()) {
     let a = arms[ai];
     if (!a.is_wild && a.elem_kinds.len() != n_elems) {
-      outer = outer.append(astbuild.s_if(astbuild.e_bool(false), a.body, []));
+      outer = outer.append(astbuild.s_if(astbuild.e_bool(false), missized_arm_body(a), []));
       ai += 1;
       continue;
     }
@@ -13885,6 +13911,11 @@ function dl_itoa(n: i32): string {
 // True for the local that holds the subject of a match on a struct pattern.
 pub function is_struct_match_subject(name: string): boolean {
   return name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v");
+}
+
+// True for the local that holds one element of the subject of a tuple match.
+pub function is_tuple_elem_local(name: string): boolean {
+  return name.starts_with("__tm") && name.contains("_e");
 }
 
 pub function is_value_local_name(name: string): boolean {
