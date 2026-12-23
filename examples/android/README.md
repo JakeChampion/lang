@@ -29,6 +29,10 @@ queue of GATT operations, the decoders of the GATT profiles, the session
 log, and the CSV and FIT files. It is not an app yet, and its tests run on
 the host.
 
+[`nfc/`](nfc/README.md) has the core of an NFC tool: NDEF messages, BER-TLV
+data objects, the commands of a card, and a loyalty card with its reader. It
+is not an app yet, and its tests run on the host.
+
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
 [Fern Terminal](terminal/README.md) is a terminal emulator. It runs the

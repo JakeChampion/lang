@@ -1,0 +1,136 @@
+# NFC tool
+
+This directory has the first part of an NFC tool for Android (#20876): the
+part that needs no phone. It is pure Fern with no Android call, and all its
+tests run on the host.
+
+It is not an app yet. [What it does not have](#what-it-does-not-have) lists
+the parts that come later.
+
+## What it has
+
+| File | Contents |
+|---|---|
+| `ndef.fern` | NDEF messages: the records of a tag, and the content of the known record types. |
+| `tlv.fern` | BER-TLV data objects, which a card uses for its data. |
+| `apdu.fern` | The commands and the answers that a reader and a card exchange. |
+| `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
+
+## NDEF messages
+
+`ndef.parse` gives the records of a message, and `ndef.encode` gives the
+bytes of a message. A `Record` has a type name format, a type, an ID and a
+payload.
+
+A tag can divide a record into chunks. `parse` joins the chunks, so a record
+has its full payload. `encode` writes each record as one chunk. It uses the
+short form of a record when the payload has fewer than 256 bytes.
+
+`parse` gives an error for a message that breaks a rule of the format:
+
+| Error | Rule |
+|---|---|
+| `Truncated` | The message ends in a record. |
+| `NoBegin`, `Begin` | Only the first record starts a message. |
+| `NoEnd` | The last record ends the message. |
+| `Excess` | No bytes come after the last record. |
+| `Chunk` | Each chunk after the first has the format number 6, no type and no ID. |
+| `Field` | An empty record has no field. A record of an unknown type has no type. |
+
+`record.content()` gives what a record holds:
+
+| Content | Record |
+|---|---|
+| `Text` | A text record (`T`), in UTF-8 or UTF-16, with its language code. |
+| `Uri` | A URI record (`U`) with one of the 36 prefix codes, or a record of an absolute URI. |
+| `Media` | A record with the data of a media type. |
+| `App` | An Android application record: the package of the app that opens the tag. |
+| `External` | A record of an external type. |
+| `Nothing` | An empty record. |
+| `Opaque` | A record of a type that the module does not read. |
+
+A record of a known type with a payload that is not correct gives a `Fault`.
+
+`ndef.text`, `ndef.uri`, `ndef.media`, `ndef.external`, `ndef.app` and
+`ndef.empty` make a record. `ndef.uri` uses the code of the longest prefix
+that the URI starts with.
+
+## BER-TLV data objects
+
+A data object has a tag, a size and a value. The value of a constructed
+object is data objects. `tlv.parse` gives the objects as a tree of `Node`,
+and `tlv.encode` gives their bytes with each size in its shortest form.
+
+- A tag has four bytes at most. `Node.tag` is the number that the bytes of
+  the tag make: `0x9f26` for the bytes `9F 26`.
+- A size has a fixed number of bytes. The form with no fixed size is an
+  error.
+- A zero byte between two objects has no meaning, as EMV permits.
+- The tree has 16 levels at most.
+
+`tlv.find` looks in one level. `tlv.find_deep` looks in all levels.
+`tlv.at_path` follows one tag for each level.
+
+## Commands and answers
+
+`apdu.parse` reads a command of ISO/IEC 7816-4 in the short form or the
+extended form, and `command.encode()` writes it. A `Command` has the four
+bytes of the header, the data, and the number of bytes that the reader
+expects. The writer uses the short form when the command fits in it.
+
+An answer is data and a status of two bytes. `apdu.status_text` gives the
+meaning of a status for a person.
+
+## The card and its reader
+
+With Host Card Emulation, the phone answers a reader as a card. The card of
+the app is a loyalty card with a number and a count of points. Its
+application has the name `F0 46 45 52 4E 01`.
+
+| Command | Bytes | Answer |
+|---|---|---|
+| Select the application | `00 A4 04 00`, the name | The name and the label `Fern Loyalty`, as data objects |
+| Get the number | `80 CA 00 C1` | The number of the card |
+| Get the points | `80 CA 00 C2` | The points, as four bytes |
+| Add points | `80 D0 00 00`, two bytes | The new points, as four bytes |
+
+`card.step` takes the bytes of one command and gives the card and the bytes
+of its answer. The card answers only after a selection. It holds 999,999
+points at most. It keeps its points when it gives a status of an error.
+
+`card.reader` is the other side. It selects the application, reads the
+number and the points, and can add points. `reader.step` takes the bytes of
+one answer and gives the next command. The reader stops at an answer that
+is not an answer of the application.
+
+The card has no secret, and each reader can add points. It is a
+demonstration of the exchange and not a design for a real card.
+
+## What it does not have
+
+- `std/android/nfc`: the reader mode of `NfcAdapter`, the technologies of a tag, and `HostApduService`.
+- The manifest of Host Card Emulation: a `meta-data` element on a service, and the XML resource with the `aid-group`.
+- The intent filter with a `data` element that opens the app for a tag, and the intent of `onNewIntent`.
+- The app: the screens, and the write of a tag. There is no `app.fern` and no `fern.toml` yet.
+- The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
+- The public data of an EMV card.
+- Basic Access Control and the data groups of an e-passport chip.
+- A key on the card, so that only a known reader can add points.
+- The checklist for real phones and real tags.
+
+## Tests
+
+`go test ./internal/testing/e2e/ -run TestAndroidNfc` builds each suite for
+the host and runs it. One suite also runs alone:
+
+```sh
+fern -o ndef_test examples/android/nfc/ndef_test.fern
+(cd examples/android/nfc && ../../../ndef_test)
+```
+
+Each suite has a test with random input and a fixed seed:
+
+- `ndef_test.fern` writes 3,000 random messages and reads them. It also changes one byte of 20,000 messages, or cuts their end. The records that the reader accepts must come back from their bytes.
+- `tlv_test.fern` does the same with 12,000 random trees of data objects.
+- `apdu_test.fern` does the same with 20,000 random commands and 20,000 random byte sequences.
+- `card_test.fern` gives the card 40,000 commands, of which one in four has a changed byte. Only an answer of no error after a selection changes the points.
