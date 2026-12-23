@@ -21199,7 +21199,9 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     let eq_widths: boolean = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
       || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt)
       && !int_beside_float_literal(b, blt, brt);
-    if (!is_unknown(blt) && !is_unknown(brt) && !eq_widths) {
+    if (pattern_part_test(b)) {
+      out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
+    } else if (!is_unknown(blt) && !is_unknown(brt) && !eq_widths) {
       out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + b.op + "\" must have the same type", b.line, b.col));
     } else if (!is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", blt)) {
       out = out.append(dg_at("E041", "cannot compare values of type " + util.demangle(type_label(blt)) + " with \"" + b.op + "\": type does not implement `Eq` — " + cmp_hint(blt, "cmp.Eq") + ", so `==` can use structural equality", b.line, b.col));
@@ -24347,7 +24349,7 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
 }
 
 function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
-  if (sg.origin != "" || sg.tup.len() + sg.strct.len() + sg.arms.len() == 0) {
+  if (sg.tup.len() + sg.strct.len() + sg.arms.len() == 0) {
     return [];
   }
   let out: util.Diag[] = [];
@@ -24365,7 +24367,8 @@ function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
     valid = ast.MatchSugar { ...sg, tup: arms };
   }
   out = util.append_diags(out, sugar_shape_diags(valid, t, s));
-  if (out.len() > 0) {
+  // An `if let` and a `let ... else` have the shape rules only.
+  if (out.len() > 0 || sg.origin != "") {
     return out;
   }
   out = util.append_diags(out, sugar_unreachable_diags(valid, t, s));
@@ -24852,14 +24855,38 @@ function ordinary_match_origin(origin: string): boolean {
 }
 
 function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope, subject: string, line: i32, col: i32): util.Diag[] {
-  let ty = check_expr(value, scope);
-  if (!is_unknown(ty) && !is_unknown(scrut) && !settles_to(value, scrut, scope) && !coercible(ty, scrut, scope)) {
-    return [dg_at("E035", subject + " of type " + type_label(ty) + " does not match scrutinee type " + type_label(scrut), line, col)];
+  let mismatch = literal_type_diags(value, check_expr(value, scope), scrut, scope, subject, line, col);
+  if (mismatch.len() > 0) {
+    return mismatch;
   }
   if (is_integer(scrut)) {
     return int_range_diags(value, type_to_irtag(scrut), false);
   }
   return [];
+}
+
+function literal_type_diags(value: ast.Expr, ty: typeinfo.Type, scrut: typeinfo.Type, scope: Scope, subject: string, line: i32, col: i32): util.Diag[] {
+  if (!is_unknown(ty) && !is_unknown(scrut) && !settles_to(value, scrut, scope) && !coercible(ty, scrut, scope)) {
+    return [dg_at("E035", subject + " of type " + type_label(ty) + " does not match scrutinee type " + type_label(scrut), line, col)];
+  }
+  return [];
+}
+
+// A test that the parser makes for a literal part of a pattern. The test has
+// the position of the pattern. Its left side is a name that the parser made,
+// or a field of one, and such a name has no position.
+function pattern_part_test(b: ast.ExprBinary): boolean {
+  if (b.op != "==" || b.line == 0) {
+    return false;
+  }
+  let subject = b.left;
+  if let ast.ExprFieldAccess(field) = subject {
+    subject = field.obj;
+  }
+  if let ast.ExprIdent(id) = subject {
+    return id.line == 0;
+  }
+  return false;
 }
 
 function scalar_literal_diags(pattern: ast.PatLiteral, scrut: typeinfo.Type, scope: Scope, line: i32, col: i32): util.Diag[] {
@@ -25608,7 +25635,11 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
       ast.StmtIf(f) => {
         let ic = check_expr(f.cond, cur);
         if (!is_unknown(ic) && !type_eq(ic, typeinfo.t_bool())) {
-          out = out.append(dg_at("E008", "if condition must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          if (f.origin == ast.ORIGIN_GUARD) {
+            out = out.append(dg_at("E027", "match guard must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          } else {
+            out = out.append(dg_at("E008", "if condition must be boolean, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
+          }
         }
         out = util.append_diags(out, stmts_assign_diags_mode(f.then_body, cur, unions, f.sugar.tup.len() > 0));
         out = util.append_diags(out, stmts_assign_diags(f.else_body, cur, unions));

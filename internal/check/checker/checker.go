@@ -12135,7 +12135,7 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 		if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 			c.errPayloadlessVariantBinder(pos, b, en, "a struct field")
 		}
-		if b == "" {
+		if b == "" || b == "_" {
 			continue
 		}
 		if seen[b] {
@@ -12386,9 +12386,9 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -13039,6 +13039,9 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13393,6 +13396,9 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13446,9 +13452,9 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)

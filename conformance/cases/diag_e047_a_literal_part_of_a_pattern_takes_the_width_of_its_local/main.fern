@@ -1,0 +1,56 @@
+// A literal in a part of a pattern takes the width of the value that it
+// matches. A literal local gets its width from a later use, and each
+// literal in a pattern on that local must fit that width.
+struct Box[T] { v: T, n: i32 }
+
+enum Tree[T] { Leaf(T), Pair(T, T), Nil }
+
+function take(o: Option[u8]): i32 {
+  return 1;
+}
+
+function main(): i32 {
+  let o = Some(3);
+  let r = match (o) {
+    Some(300) => 1,
+    _ => 0,
+  };
+  let e: Option[u8] = o;
+  let t = (3, (4, 5));
+  let s = match (t) {
+    (-1, (_, 400)) => 1,
+    _ => 0,
+  };
+  let d: (u8, (u8, u8)) = t;
+  let b = Box { v: 3, n: 1 };
+  let f = match (b) {
+    Box { v: 500, n: _ } => 1,
+    _ => 0,
+  };
+  let c: Box[u8] = b;
+  let tr = Pair(3, 4);
+  let g = match (tr) {
+    Pair(_, 600) => 1,
+    Leaf(1..=700) => 2,
+    _ => 0,
+  };
+  let h: Tree[u8] = tr;
+  let p = Some(3);
+  if let Some(800) = p {
+    print("never");
+  }
+  let q = take(p);
+  let a = 3;
+  let i = match ((a, 1)) {
+    (900, _) => 1,
+    _ => 0,
+  };
+  let j: u8 = a;
+  let os = [Some(3)];
+  let k = match (os[0]) {
+    Some(1000) => 1,
+    _ => 0,
+  };
+  let l: Option[u8][] = os;
+  return r + s + f + g + q + i + k;
+}
