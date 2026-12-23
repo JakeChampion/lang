@@ -378,6 +378,8 @@ x86_64/dot_f32.text	1451
 x86_64/dot_f32.ir	82323939
 x86_64/dot_f32.dr	16406463
 aarch64/dot_f32.text	1651
+aarch64/dot_f32.ir	90432630
+aarch64/dot_f32.dr	16414647
 x86_64/max_f32.text	1406
 x86_64/max_f32.ir	211851509
 x86_64/max_f32.dr	29433948
