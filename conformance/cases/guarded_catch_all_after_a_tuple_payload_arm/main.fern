@@ -1,0 +1,94 @@
+// An arm with a tuple pattern in the payload of a variant can refuse a
+// value. The match then tries each later arm in order: a `_` arm with a
+// guard, and a later arm of the same variant.
+enum Sh { Pt(i32, i32), Ln((i32, i32)), Em }
+
+function make(n: i32): Option[(i32, i32)] {
+  if (n < 0) {
+    return None;
+  }
+  return Some((n, 5));
+}
+
+function value_form(o: Option[(i32, i32)], flag: boolean): string {
+  return match (o) {
+    Some((1, _)) => "one",
+    _ when flag => "flag",
+    _ => "rest",
+  };
+}
+
+function statement_form(o: Option[(i32, i32)], flag: boolean): string {
+  match (o) {
+    Some((1, _)) => {
+      return "one";
+    },
+    _ when flag => {
+      return "flag";
+    },
+    _ => {
+      return "rest";
+    }
+  }
+}
+
+function guard_then_same_variant(n: i32, flag: boolean): string {
+  return match (make(n)) {
+    Some((1, _)) => "one",
+    _ when flag => "flag",
+    Some((a, b)) => "some " + (a + b).to_string(),
+    None => "none",
+  };
+}
+
+function user_enum(s: Sh, flag: boolean): string {
+  let r = "";
+  match (s) {
+    Ln((1, x)) => {
+      r = "a" + x.to_string();
+    },
+    Pt(1, _) => {
+      r = "p1";
+    },
+    _ when flag => {
+      r = "flag";
+    },
+    Ln((y, _)) => {
+      r = "ln" + y.to_string();
+    },
+    Pt(_, z) => {
+      r = "pt" + z.to_string();
+    },
+    Em => {
+      r = "em";
+    }
+  }
+  return r;
+}
+
+function guards_on_tuple_arms(o: Option[(i32, i32)], flag: boolean): string {
+  return match (o) {
+    Some((1, b)) when b > 7 => "big",
+    None => "none",
+    Some((1, b)) => "one" + b.to_string(),
+    Some((a, _)) when flag => "f" + a.to_string(),
+    Some(_) => "some",
+  };
+}
+
+function if_let(o: Option[(i32, i32)]): string {
+  if let Some((1, _)) | None | Some((_, 6)) = o {
+    return "hit";
+  }
+  return "miss";
+}
+
+function main(): i32 {
+  print(value_form(Some((1, 5)), true) + " " + value_form(Some((2, 5)), true) + " " + value_form(Some((2, 5)), false) + " " + value_form(None, true) + " " + value_form(None, false));
+  print(statement_form(Some((1, 5)), true) + " " + statement_form(Some((2, 5)), true) + " " + statement_form(Some((2, 5)), false) + " " + statement_form(None, true));
+  print(guard_then_same_variant(1, true) + "|" + guard_then_same_variant(2, true) + "|" + guard_then_same_variant(2, false) + "|" + guard_then_same_variant(-1, true) + "|" + guard_then_same_variant(-1, false));
+  print(user_enum(Ln((1, 9)), true) + " " + user_enum(Ln((2, 9)), true) + " " + user_enum(Ln((2, 9)), false) + " " + user_enum(Pt(1, 2), true) + " " + user_enum(Pt(3, 4), false) + " " + user_enum(Em, false));
+  print(guards_on_tuple_arms(Some((1, 9)), false) + " " + guards_on_tuple_arms(Some((1, 5)), true) + " " + guards_on_tuple_arms(Some((2, 5)), true) + " " + guards_on_tuple_arms(Some((2, 5)), false) + " " + guards_on_tuple_arms(None, true));
+  print(if_let(Some((1, 0))) + " " + if_let(Some((2, 6))) + " " + if_let(Some((2, 0))) + " " + if_let(None));
+  return 0;
+}

@@ -4694,13 +4694,13 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
   if (arms_have_written_form(ewritten)) {
     esugar = ewritten;
   }
-  if (arms_have_tuple_subpattern(arms)) {
-    let ntval = "__nt" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
-    return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, desugar_nested_arms(arms_value_bodies(arms, ntval), 0, ""), esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: ntval, scrut_bind: [] };
-  }
   if (arms_take_flag_chain(arms)) {
     let naval = "__na" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
     return IfChain { par: p, stmt: build_nested_arm_match(sr_expr, arms_value_bodies(arms, naval), ewritten, mkline, mkcol), rt: rt, needs_default_return: false, value_local: naval, scrut_bind: [] };
+  }
+  if (arms_have_tuple_subpattern(arms)) {
+    let ntval = "__nt" + dl_itoa(mkline) + "_" + dl_itoa(mkcol) + "_r";
+    return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, desugar_nested_arms(arms_value_bodies(arms, ntval), 0, ""), esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: ntval, scrut_bind: [] };
   }
   arms = desugar_nested_arms(arms, 0, "");
   return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, arms, esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
@@ -5628,11 +5628,12 @@ function arm_is_nested(arm: ast.MatchArm): boolean {
 
 function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
   let any_nested = false;
+  let any_tuple = false;
   for i in 0..arms.len() {
     match (arms[i].pattern) {
       ast.PatVariant(v) => {
         if (v.tup_kinds.len() > 0) {
-          return false;
+          any_tuple = true;
         }
         if (v.nested.len() > 0) {
           any_nested = true;
@@ -5644,7 +5645,55 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
       }
     }
   }
+  if (any_tuple) {
+    return merged_arms_skip_an_arm(arms);
+  }
   return any_nested;
+}
+
+// The arm has no guard, and its payload pattern has only names.
+function arm_takes_each_payload(arm: ast.MatchArm): boolean {
+  if (arm.has_guard) {
+    return false;
+  }
+  if let ast.PatVariant(v) = arm.pattern {
+    return v.nested.len() == 0 && !v.has_lit_cond && tuple_elems_irrefutable(v.tup_kinds, v.tup_pats);
+  }
+  return false;
+}
+
+// desugar_nested_arms sends a value that no arm of a group takes to the last
+// `_` arm. That is wrong when an arm between them can take the value: a later
+// arm of the same variant, or a `_` arm with a guard.
+function merged_arms_skip_an_arm(arms: ast.MatchArm[]): boolean {
+  for i in 0..arms.len() {
+    let vn = pv_name(arms[i].pattern);
+    let starts = vn != "" && (i == 0 || pv_name(arms[i - 1].pattern) != vn);
+    if (starts && group_loses_a_value(arms, i, vn)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The group of vn that starts at lo can refuse a value that a later arm takes.
+function group_loses_a_value(arms: ast.MatchArm[], lo: i32, vn: string): boolean {
+  let nested = false;
+  let covers = false;
+  let in_group = true;
+  for k in lo..arms.len() {
+    let same = pv_name(arms[k].pattern) == vn;
+    if (in_group && same) {
+      nested = nested || arm_is_nested(arms[k]);
+      covers = covers || arm_takes_each_payload(arms[k]);
+    } else {
+      in_group = false;
+      if (same || pattern_is_wildcard(arms[k].pattern) && arms[k].has_guard) {
+        return nested && !covers;
+      }
+    }
+  }
+  return false;
 }
 
 function clear_nested_pat(pv: ast.PatVariant): ast.Pattern {
@@ -5871,14 +5920,19 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
         }
       },
       ast.PatVariant(pv) => {
-        let path = flagged;
-        if (a.has_guard) {
-          path = [astbuild.s_guard_if(a.guard, flagged, [])];
-        }
-        path = wrap_payload_pats(path, pv, a.line, a.col);
-        let (fp, fg, fhg) = fold_lit_cond(clear_nested_pat(pv), astbuild.e_bool(true), false);
         let marms: ast.MatchArm[] = [];
-        marms = marms.append(ast.MatchArm { pattern: fp, body: path, line: a.line, col: a.col, guard: fg, has_guard: fhg, alt_cont: false });
+        if (pv.tup_kinds.len() > 0) {
+          let one: ast.MatchArm[] = [ast.MatchArm { ...a, body: flagged }];
+          marms = marms.append(build_merged_arm(pv.type_name, one, 0, 1, [], false, 0, ""));
+        } else {
+          let path = flagged;
+          if (a.has_guard) {
+            path = [astbuild.s_guard_if(a.guard, flagged, [])];
+          }
+          path = wrap_payload_pats(path, pv, a.line, a.col);
+          let (fp, fg, fhg) = fold_lit_cond(clear_nested_pat(pv), astbuild.e_bool(true), false);
+          marms = marms.append(ast.MatchArm { pattern: fp, body: path, line: a.line, col: a.col, guard: fg, has_guard: fhg, alt_cont: false });
+        }
         let skip: ast.Stmt[] = [];
         marms = marms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: skip, line: a.line, col: a.col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
         inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ORIGIN_PATTERN_PROBE)];
