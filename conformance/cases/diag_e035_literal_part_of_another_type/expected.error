@@ -1,0 +1,10 @@
+main.fern:11:5: error[E035]: literal pattern of type string does not match
+main.fern:18:5: error[E035]: literal pattern of type string does not match
+main.fern:19:5: error[E035]: literal pattern of type i32 does not match
+main.fern:26:16: error[E035]: literal pattern of type i32 does not match
+main.fern:33:5: error[E035]: literal pattern of type i32 does not match
+main.fern:40:5: error[E035]: literal pattern of type boolean does not match
+main.fern:47:5: error[E035]: literal pattern of type i32 does not match
+main.fern:53:19: error[E035]: literal pattern of type string does not match
+main.fern:56:10: error[E035]: literal pattern of type string does not match
+main.fern:63:16: error[E035]: literal pattern of type boolean does not match

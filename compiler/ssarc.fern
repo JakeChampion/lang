@@ -8706,6 +8706,10 @@ function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[]
     }
     return r;
   }
+  // The 128 bits of the operand are the result.
+  if (verb == "from_bits") {
+    return r;
+  }
   if (verb == "lane" || verb == "lane_bits") {
     r = emit(r, ir.op_drop());
     return emit(r, ir.op_lane_at(if (verb == "lane_bits") { "vextract_bits" } else { "vextract" }, w, defs[ins.args[1]].imm));

@@ -4,7 +4,7 @@ This module loads the files of a model: the tensors of a safetensors file, and t
 
 ## Model
 
-`load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together.
+`load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together. A matrix of BF16 stays as the bytes of the file, as `safetensors.tensors` keeps it, with no conversion.
 
 `open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files.
 
@@ -215,7 +215,11 @@ function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
       skip(r, e.start - at, e.name)?;
       at = e.start + e.size();
     }
-    all = all.append(tensor.Tensor { shape: e.shape, data: values_from(r, e)? });
+    if (e.keeps_half()) {
+      all = all.append(tensor.of_half(e.shape, part(r, e.size(), e.name)?));
+    } else {
+      all = all.append(tensor.of(e.shape, values_from(r, e)?));
+    }
   }
   return Ok(safetensors.Tensors { places: h.places, tensors: all });
 }

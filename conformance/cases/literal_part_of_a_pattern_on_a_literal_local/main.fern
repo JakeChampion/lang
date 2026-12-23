@@ -1,0 +1,52 @@
+// A literal in a part of a pattern takes the width that the literal local
+// of the scrutinee gets from a later use. 200 and 250 fit a u8, and
+// 5000000000 fits an i64.
+struct Box[T] { v: T, n: i32 }
+
+function byte_pair(t: (u8, u8)): string {
+  return f"{t.0}/{t.1}";
+}
+
+function main(): i32 {
+  let t = (200, 4);
+  let s = match (t) {
+    (200, _) => "two hundred",
+    _ => "rest",
+  };
+  print(s + " " + byte_pair(t));
+  let o = Some(250);
+  let r = match (o) {
+    Some(0..=100) => "low",
+    Some(128..=255) => "high",
+    _ => "rest",
+  };
+  let e: Option[u8] = o;
+  print(r);
+  let w = Some(5000000000);
+  let big = match (w) {
+    Some(5000000000) => "big",
+    _ => "rest",
+  };
+  let wide: Option[i64] = w;
+  print(big);
+  let p = (3, (200, 1));
+  if let (_, (200, k)) = p {
+    print(f"k {k}");
+  }
+  let q: (u8, (u8, u8)) = p;
+  let b = Box { v: 255, n: 1 };
+  let field = match (b) {
+    Box { v: 255, n: _ } => "max",
+    _ => "rest",
+  };
+  let c: Box[u8] = b;
+  print(field);
+  let a = 130;
+  let pair = match ((a, 1)) {
+    (130, _) => "match",
+    _ => "rest",
+  };
+  let j: u8 = a;
+  print(pair);
+  return 0;
+}

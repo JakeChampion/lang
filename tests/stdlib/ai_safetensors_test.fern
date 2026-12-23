@@ -195,6 +195,23 @@ function test_tensors(): test.TestOutcome {
   return test.assert_eq(listed(safetensors.tensors(mixed())), MIXED);
 }
 
+// A matrix of BF16 keeps its bytes. A BF16 tensor of one extent becomes f32.
+function test_half_matrix(): test.TestOutcome {
+  let data: u8[] = [7u8, 128u8, 63u8, 0u8, 192u8, 205u8, 61u8, 73u8, 64u8, 0u8, 63u8, 128u8, 191u8];
+  let head = "{" + entry("w", "BF16", "[2,2]", 1, 9) + "," + entry("v", "BF16", "[2]", 9, 13) + "}";
+  let Ok(all) = safetensors.tensors(file(head, data)) else {
+    return test.fail("the file does not load");
+  };
+  let Some(w) = all.find("w") else {
+    return test.fail("no tensor w");
+  };
+  let Some(v) = all.find("v") else {
+    return test.fail("no tensor v");
+  };
+  let got = w.data.len().to_string() + " " + w.half.len().to_string() + " " + w.is_matrix(2, 2).to_string() + " " + w.at(0).to_string() + " " + w.at(1).to_string() + " " + w.at(2).to_string() + " " + w.at(3).to_string() + ", " + v.data.len().to_string() + " " + v.half.len().to_string() + " " + v.at(0).to_string() + " " + v.at(1).to_string();
+  return test.assert_eq(got, "0 8 true 1 -2 0.100097656 3.140625, 2 0 0.5 -1");
+}
+
 function check_parse(input: u8[]): test.TestOutcome {
   let Ok(h) = safetensors.parse(input) else {
     return test.pass();
@@ -226,6 +243,7 @@ function main(): i32 {
   r = r.it("two byte ranges that overlap", test_overlap);
   r = r.it("a shape that is negative or too large", test_shape);
   r = r.it("all the tensors of a file in memory", test_tensors);
+  r = r.it("a matrix of BF16 keeps its bytes", test_half_matrix);
   let good = file("{" + entry("a", "BF16", "[2]", 0, 4) + "," + entry("b", "F32", "[1,2]", 4, 12) + "}", zeros(12));
   r = r.fuzz("parse returns for any bytes", [good, file("{}", []), [8u8, 0u8, 0u8, 0u8]], fuzz.DEFAULT_ITERATIONS, check_parse);
   return r.finish();

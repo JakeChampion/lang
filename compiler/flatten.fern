@@ -102,8 +102,13 @@ function reaches_two_variants(key: string, ctx: RewriteCtx): boolean {
 }
 
 // The name of a literal, which is a type name or a value `module.Variant`.
+// A name that the variants of two imports have stays a name of this module,
+// as a bare variant reference does, and the checker selects the enum.
 function rewrite_literal_name(tn: string, ctx: RewriteCtx): string {
   let dot = util.index_of_byte(tn, b'.', 0);
+  if (dot < 0 && parser.first_bracket(tn) < 0 && match_ivar(tn, ctx).ambiguous) {
+    return mangle_bare_value(tn, ctx);
+  }
   if (dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && parser.first_bracket(tn) < 0) {
     let qual = slice_unchecked(tn, 0, dot);
     if (is_in(qual, ctx.modnames)) {

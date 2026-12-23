@@ -1,0 +1,8 @@
+main.fern:5:28: error[E001]: cannot find "u" in this scope
+main.fern:12:18: error[E001]: cannot find "u" in this scope
+main.fern:19:22: error[E001]: cannot find "u" in this scope
+main.fern:19:26: error[E001]: cannot find "v" in this scope
+main.fern:26:12: error[E001]: cannot find "u" in this scope
+main.fern:33:12: error[E001]: cannot find "u" in this scope
+main.fern:42:10: error[E001]: cannot find "u" in this scope
+main.fern:49:10: error[E001]: cannot find "u" in this scope

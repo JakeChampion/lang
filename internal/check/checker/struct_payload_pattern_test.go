@@ -92,3 +92,34 @@ func TestStructPatternAtPayloadSlotNameMismatch(t *testing.T) {
 		t.Errorf("error should name the mismatched struct; got %v", err)
 	}
 }
+
+func TestStructPatternDiscardDeclaresNoName(t *testing.T) {
+	const decls = `struct P { x: u8, s: string }
+		struct Q { t: i32, p: P }
+		`
+	for name, body := range map[string]string{
+		"two discards":             `function f(p: P): i32 { return match (p) { P { x: _, s: _ } => 2 }; }`,
+		"discard and nested":       `function f(q: Q): i32 { return match (q) { Q { t: _, p: P { x: 2, s: _ } } => 2, _ => 0 }; }`,
+		"nested discards":          `function f(q: Q): i32 { return match (q) { Q { t: _, p: P { x: _, s: _ } } => 2 }; }`,
+		"if let":                   `function f(q: Q): i32 { if let Q { t: _, p: P { x: 2, s: _ } } = q { return 1; } return 0; }`,
+		"let else":                 `function f(q: Q): i32 { let Q { t: _, p: P { x: 3, s: _ } } = q else { return 0; }; return 1; }`,
+		"discard is not a binding": `function f(p: P): i32 { let u: i32 = 4; return match (p) { P { x: _, s: _ } => u }; }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := checkSource(t, decls+body+"\nfunction main(): i32 { return 0; }"); err != nil {
+				t.Fatalf("`_` in a struct pattern declares no name: %v", err)
+			}
+		})
+	}
+}
+
+func TestStructPatternNameOfTwoFieldsIsE013(t *testing.T) {
+	src := `struct P { x: u8, s: string }
+		struct Q { t: i32, p: P }
+		function f(q: Q): i32 { return match (q) { Q { t: a, p: P { x: a, s: _ } } => 2 }; }
+		function main(): i32 { return 0; }`
+	err := checkSource(t, src)
+	if err == nil || !strings.Contains(err.Error(), `variable "a" already declared`) {
+		t.Fatalf("want E013 for the name of two fields; got %v", err)
+	}
+}

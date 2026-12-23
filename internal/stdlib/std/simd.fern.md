@@ -1006,8 +1006,21 @@ The intrinsics `__f32x4_lane_bits` and `__f64x2_lane_bits` read one lane as an u
 Their lane index is an integer literal, as with `__f32x4_lane` and `__f64x2_lane`.
 They preserve the original bits and perform no float conversion.
 
+`from_bits` goes the other way for all the lanes: the 128 bits of an integer lane value are the float lane value.
+It converts no number, and no target has an instruction for it.
+
 ```fern
 <<lane permutations>>=
+// The lanes whose bits are the lanes of `bits`.
+pub function from_bits_f32x4(bits: u32x4): f32x4 {
+  return __f32x4_from_bits(bits);
+}
+
+// The lanes whose bits are the lanes of `bits`.
+pub function from_bits_f64x2(bits: u64x2): f64x2 {
+  return __f64x2_from_bits(bits);
+}
+
 pub function reverse_f32x4(value: f32x4): f32x4 {
   return __f32x4_reverse(value);
 }
