@@ -1762,6 +1762,7 @@ struct_field_wide_array_append                       0
 struct_literal_parts_move_into_own                   0
 struct_nested                                        0
 struct_nested_field_identity_rebind                  0
+struct_pattern_discards                              0
 struct_producer_returns_local                        0
 struct_shares_a_variant_name                         0
 struct_state_handback                                0

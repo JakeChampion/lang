@@ -12092,7 +12092,7 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 		if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 			c.errPayloadlessVariantBinder(pos, b, en, "a struct field")
 		}
-		if b == "" {
+		if b == "" || b == "_" {
 			continue
 		}
 		if seen[b] {
@@ -12996,6 +12996,9 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13349,6 +13352,9 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
+			}
+			if b == "_" {
+				continue
 			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)

@@ -3831,7 +3831,7 @@ function struct_match_bindings(a: ast.StructArm, tmp: string): ast.Stmt[] {
     binds = binds.append(as_header(astbuild.s_var_at(a.at_binding, "", astbuild.e_ident(tmp), a.line, a.col)));
   }
   if (a.fields.len() > 0) {
-    let pattern = record_pattern(a.type_name, record_binding_list(a.binds, a.line, a.col), a.fields, "", a.rest_written);
+    let pattern = record_pattern(a.type_name, record_binding_list(a.binds, tmp), a.fields, "", a.rest_written);
     binds = binds.append(as_header(astbuild.s_destr_at(ast.Destr { ...pattern, struct_match: true }, astbuild.e_ident(tmp), a.line, a.col)));
   }
   return binds;
@@ -5662,11 +5662,18 @@ pub function payload_binder(pv: ast.PatVariant, i: i32): string {
   return "";
 }
 
-function record_binding_list(names: string[], line: i32, col: i32): string[] {
+// The names that a struct pattern binds. A nested pattern has the position of
+// its arm, so the name of a discard comes from holder, the local that has the
+// value of this pattern.
+function record_binding_list(names: string[], holder: string): string[] {
   let out: string[] = [];
   let i = 0;
   for name in names {
-    out = out.append(discard_name(name, line, col, i));
+    if (name == "_") {
+      out = out.append("__discard_" + holder + "_" + util.i32_to_string(i));
+    } else {
+      out = out.append(name);
+    }
     i += 1;
   }
   return out;
