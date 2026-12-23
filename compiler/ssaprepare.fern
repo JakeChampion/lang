@@ -7,6 +7,7 @@ import "./ssa_lift";
 import "./ssatokenkeep";
 import "./ssawordpush";
 import "./ssasame";
+import "./ssasingle";
 import "./ssaholeaddr";
 import "./ssaholecell";
 
@@ -119,7 +120,7 @@ pub function with_selects(b: Body): Body {
       terms = terms.with(to[k], terms[from[k]]);
     }
   }
-  return Body { ...b, formed: ssa.Formed { ...b.formed, f: ssa.literal_eqs(ssa.fuse_byte_pushes(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_mask_selects(ssa.unsigned_range_selects(ssa.fuse_carries(ssawordpush.pairs(returned.f)))))))) }, source: SourceLines { ...b.source, terms: terms } };
+  return Body { ...b, formed: ssa.Formed { ...b.formed, f: ssasingle.singles(ssa.literal_eqs(ssa.fuse_byte_pushes(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_mask_selects(ssa.unsigned_range_selects(ssa.fuse_carries(ssawordpush.pairs(returned.f))))))))) }, source: SourceLines { ...b.source, terms: terms } };
 }
 
 pub struct SourceLines { values: sourcepos.SourcePos[], terms: sourcepos.SourcePos[] }

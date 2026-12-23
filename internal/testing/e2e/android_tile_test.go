@@ -9,7 +9,8 @@ import "testing"
 // it when the loop does not take the event. show sets the state, the label
 // and the subtitle, with a Java null for "", and no subtitle below API
 // level 29. release deletes the reference. onDestroy lets the loop go and
-// calls the onDestroy of TileService.
+// calls the onDestroy of TileService. A callback of the service after its
+// onDestroy holds no loop and starts none.
 func TestAndroidTile(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/tile";
@@ -51,10 +52,14 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { SERVICE = 0x100, SERVICE_CLASS = 0x400, TILE = 0x800 };
+enum { SERVICE = 0x100, SECOND_SERVICE = 0x200, SERVICE_CLASS = 0x400, TILE = 0x800, WEAK = 0x10000 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int frames, globals, next = 5000, nnames, nstrings, supers, has_tile = 1;
+static int frames, globals, weaks, loops, next = 5000, nnames, nstrings, supers, has_tile = 1;
+// The property of the services that Android destroyed.
+static char ended[96];
+// The service that the collector took, or 0.
+static uintptr_t collected;
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[256];
 static char seen[4096], calls[4096];
@@ -87,13 +92,24 @@ static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char
 static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], name); }
 static uintptr_t find_class(uintptr_t e, const char *name) { return strstr(name, "TileService") ? SERVICE_CLASS : fresh(); }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
-  if (is(id, "getQsTile")) { require(obj == SERVICE, "getQsTile of the service"); return has_tile ? TILE : 0; }
+  if (is(id, "getQsTile")) { require(obj == SERVICE || obj == SECOND_SERVICE, "getQsTile of the service"); return has_tile ? TILE : 0; }
   return fresh();
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  const char *key = string_of(args[0]);
+  require(key != 0, "a property has a key");
+  int of_ended = !strcmp(key, "dev.fern.android.ended");
+  if (is(id, "setProperty") || is(id, "clearProperty")) {
+    // The module changes only the property of the destroyed services.
+    if (!of_ended) { loops++; return 0; }
+    const char *value = is(id, "setProperty") ? string_of(args[1]) : "";
+    require(value != 0 && strlen(value) < sizeof ended, "the property of the destroyed services has a value");
+    strcpy(ended, value);
+    return 0;
+  }
   if (is(id, "getProperty")) {
     char number[32];
-    const char *key = string_of(args[0]);
+    if (of_ended) return text(ended);
     uintptr_t value = !strcmp(key, "dev.fern.android.lock") ? (uintptr_t)&lock : live ? (uintptr_t)ctx : 0;
     if (!value) return text("");
     snprintf(number, sizeof number, "%lu", (unsigned long)value);
@@ -113,7 +129,13 @@ static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
   strcat(calls, line);
   return 0;
 }
-static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of TileService"); supers++; return 0; }
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require((obj == SERVICE || obj == SECOND_SERVICE) && cls == SERVICE_CLASS && is(id, "onDestroy"), "the onDestroy of TileService"); supers++; return 0; }
+// A weak global reference is its object with the bit WEAK. It is the same
+// object as the Java null after the collector took the object.
+static uintptr_t new_weak(uintptr_t e, uintptr_t ref) { weaks++; return ref | WEAK; }
+static void delete_weak(uintptr_t e, uintptr_t ref) { require(weaks > 0 && (ref & WEAK), "a weak reference deleted twice"); weaks--; }
+static uintptr_t referent(uintptr_t ref) { return !(ref & WEAK) ? ref : (ref & ~(uintptr_t)WEAK) == collected ? 0 : ref & ~(uintptr_t)WEAK; }
+static uint8_t is_same(uintptr_t e, uintptr_t a, uintptr_t b) { return referent(a) == referent(b); }
 static uintptr_t new_global(uintptr_t e, uintptr_t ref) { globals++; return ref; }
 static void delete_global(uintptr_t e, uintptr_t ref) { require(globals > 0, "a global reference deleted twice"); globals--; }
 static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
@@ -176,6 +198,7 @@ int main(int argc, char **argv) {
   table[21] = (uintptr_t)new_global;
   table[22] = (uintptr_t)delete_global;
   table[23] = (uintptr_t)release;
+  table[24] = (uintptr_t)is_same;
   table[33] = (uintptr_t)member;
   table[36] = (uintptr_t)object;
   table[63] = (uintptr_t)vcall;
@@ -186,6 +209,8 @@ int main(int argc, char **argv) {
   table[168] = (uintptr_t)utf_length;
   table[169] = (uintptr_t)utf_chars;
   table[170] = (uintptr_t)utf_release;
+  table[226] = (uintptr_t)new_weak;
+  table[227] = (uintptr_t)delete_weak;
   env = (uintptr_t)table;
   uintptr_t e = (uintptr_t)&env;
   // The pipes, the JNIEnv and the hold of the Context.
@@ -229,24 +254,56 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   require(*held == 1 && supers == 1 && globals == 0, "onDestroy lets go the bit of the tile only, and calls the onDestroy of TileService");
   expect("0:0;", "onDestroy wakes the loop, so that it reads its holders again");
+  require(weaks == 1, "onDestroy keeps one weak reference to the service");
+
+  // Android can call a callback of the service after its onDestroy. No
+  // second onDestroy follows, so the callback holds no loop. Added and
+  // Removed go to the live loop. Listening does not: no Stopped follows.
+  on_removed(e, SERVICE);
+  require(*held == 1, "onTileRemoved after onDestroy holds no loop");
+  expect("55:0;", "onTileRemoved after onDestroy sends Removed");
+  on_added(e, SERVICE);
+  require(*held == 1, "onTileAdded after onDestroy holds no loop");
+  expect("54:0;", "onTileAdded after onDestroy sends Added");
+  on_listening(e, SERVICE);
+  require(*held == 1 && globals == 0 && frames == 0 && seen[0] == 0, "onStartListening after onDestroy holds no loop and sends no event");
+
+  // A second service of the same class holds the loop.
+  on_removed(e, SECOND_SERVICE);
+  require(*held == 5, "the onTileRemoved of a second service holds the loop");
+  expect("55:0;", "the onTileRemoved of a second service sends Removed");
 
   // A loop that does not take the event: the reference goes at once.
   int kept = fds[1];
   fds[1] = -1;
-  on_listening(e, SERVICE);
+  on_listening(e, SECOND_SERVICE);
   require(globals == 0 && frames == 0 && seen[0] == 0, "a Listening event that no loop takes leaves no reference");
   fds[1] = kept;
 
   // A service with no tile sends no event.
   has_tile = 0;
-  on_listening(e, SERVICE);
+  on_listening(e, SECOND_SERVICE);
   require(globals == 0 && frames == 0 && seen[0] == 0, "a service with no tile sends no Listening");
+  has_tile = 1;
 
-  // With no loop, a click and a stop do nothing.
+  // The onDestroy of the second service drops the record of the first
+  // one, which the collector took.
+  collected = SERVICE;
+  on_destroy(e, SECOND_SERVICE);
+  require(*held == 1 && supers == 2 && weaks == 1, "the onDestroy of the second service keeps one weak reference, and deletes the one of the first service");
+  expect("0:0;", "the onDestroy of the second service wakes the loop");
+  on_added(e, SECOND_SERVICE);
+  require(*held == 1, "onTileAdded after the onDestroy of the second service holds no loop");
+  expect("54:0;", "onTileAdded after the onDestroy of the second service sends Added");
+
+  // With no loop, a click and a stop do nothing, and a callback of a
+  // destroyed service starts no loop.
   live = 0;
   on_click(e);
   on_stopped(e);
-  require(globals == 0 && seen[0] == 0, "a click with no loop leaves nothing");
+  on_removed(e, SECOND_SERVICE);
+  on_listening(e, SECOND_SERVICE);
+  require(globals == 0 && seen[0] == 0 && loops == 0, "a callback with no loop leaves nothing");
   return 0;
 }
 `

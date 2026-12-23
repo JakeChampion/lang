@@ -35,7 +35,7 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return t % 83;
 }`,
-			want: 61, allocs: 52, frees: 52,
+			want: 61, allocs: 51, frees: 51,
 		},
 		{
 			name: "opttup_renamed",
@@ -54,7 +54,7 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return t % 83;
 }`,
-			want: 61, allocs: 52, frees: 52,
+			want: 61, allocs: 51, frees: 51,
 		},
 		{
 			name: "optstruct_collide",

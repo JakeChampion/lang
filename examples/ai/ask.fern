@@ -1,7 +1,9 @@
 // Gives a question to a language model on this computer and prints the
 // answer while the model writes it.
 //
-//   ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION
+//   ask [OPTION]... DIR QUESTION
+//
+// README.md has the options.
 //
 // DIR has the files of a checkpoint: config.json, generation_config.json,
 // tokenizer.json and model.safetensors. README.md tells where they come
@@ -12,12 +14,15 @@ import "std/ai/chat";
 import "std/ai/decoder";
 import "std/ai/files";
 import "std/ai/generate";
+import "std/ai/sample";
 import "std/ai/tokenizer";
 import "std/cli";
 import "std/clock";
 import "std/crypto";
+import "std/f32";
 import "std/hex";
 import "std/i32";
+import "std/i64";
 import "std/io";
 import "std/string";
 
@@ -35,6 +40,11 @@ function spec(): cli.CliSpec {
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of SmolLM2-360M-Instruct.");
   s = s.option("room", "", "The number of tokens that the cache has room for. The default is the prompt and the limit.");
   s = s.flag("stats", "", "Print the times and the memory after the answer.");
+  s = s.option("temperature", "", "Divide the scores by this number before a draw. The default, 0, takes the largest score.");
+  s = s.option("top-k", "", "Draw from this number of the largest scores. The default, 0, is all the tokens.");
+  s = s.option("top-p", "", "Draw from the most probable tokens that add to this probability. The default is 1.");
+  s = s.option("repeat", "", "The penalty for a token that the model read or wrote. The default, 1, is no penalty.");
+  s = s.option("seed", "", "The seed of the draws. The default is 0.");
   return s.flag("tokens", "", "Print the token numbers of the answer after it.");
 }
 
@@ -207,6 +217,24 @@ function room_of(a: cli.CliArgs, least: i32): Result[i32, string] {
   return Err("--room must not be less than " + least.to_string() + ", the tokens of the prompt and the limit");
 }
 
+function real(a: cli.CliArgs, name: string, default: string): Result[f32, string] {
+  let Ok(x) = f32.parse_f32(a.value_or(name, default)) else {
+    return Err("--" + name + " must be a number");
+  };
+  return Ok(x);
+}
+
+// The options of the draws.
+function options_of(a: cli.CliArgs): Result[sample.Options, string] {
+  let Ok(top_k) = i32.parse_i32(a.value_or("top-k", "0")) else {
+    return Err("--top-k must be a number");
+  };
+  let Ok(seed) = i64.parse_i64(a.value_or("seed", "0")) else {
+    return Err("--seed must be a number");
+  };
+  return Ok(sample.Options { temperature: real(a, "temperature", "0")?, top_k: top_k, top_p: real(a, "top-p", "1")?, repeat: real(a, "repeat", "1")?, seed: seed });
+}
+
 // The line of `--stats`. docs/AI-BENCHMARKS.md has the meaning of each key.
 function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, answer_ms: i64, cache_kb: i64): string {
   let out = "stats: load_ms=" + load.to_string();
@@ -217,6 +245,7 @@ function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, 
 }
 
 function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
+  let options = options_of(a)?;
   verified(dir, sums_of(a)?)?;
   let t0 = clock.monotonic_nanos();
   let l = told(files.open(dir))?;
@@ -225,7 +254,7 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   let room = room_of(a, ids.len() + limit)?.min(l.model.config.context);
   let cache = told(l.model.cache(room))?;
   let cache_kb = cache.bytes() / 1024i64;
-  let r = told(generate.start(l.model, cache, ids, l.stops, limit))?;
+  let r = told(generate.start(l.model, cache, ids, l.stops, limit))?.sampled(options, ids);
   let t2 = clock.monotonic_nanos();
   let answer = written(l, r)?;
   let t3 = clock.monotonic_nanos();
@@ -239,13 +268,15 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   return Ok(());
 }
 
+const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
+
 function main(): i32 {
   let s = spec();
   let a = match (s.parse(args())) {
     Ok(a) => a,
     Err(e) => {
       eprint(e.message());
-      eprint("usage: ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+      eprint(USAGE);
       return 2;
     },
   };
@@ -255,7 +286,7 @@ function main(): i32 {
     return 2;
   };
   if (operands.len() != 2 || limit < 0) {
-    eprint("usage: ask [--limit N] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION");
+    eprint(USAGE);
     return 2;
   }
   match (run(a, operands[0], operands[1], limit)) {

@@ -1,0 +1,202 @@
+// Tests of std/ai/install with small files in temporary directories.
+import "std/ai/install";
+import "std/crypto";
+import "std/hex";
+import "std/option";
+import "std/result";
+import "std/test";
+
+// A model of two files: "PQR" and "abc".
+function model(): install.Manifest {
+  let words = install.File { name: "tokenizer.json", size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let weights = install.File { name: "model.safetensors", size: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
+  return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
+}
+
+function temp(name: string): string {
+  return temp_dir("ai-install-" + name).unwrap_or("");
+}
+
+function outcome(r: Result[void, install.Error]): string {
+  return match (r) {
+    Ok(_) => "installed",
+    Err(e) => e.message(),
+  };
+}
+
+function there(path: string): string {
+  return stat(path).is_ok().to_string();
+}
+
+// A source directory with the two good files.
+function source(name: string): string {
+  let from = temp(name);
+  let _ = write_file(from + "/tokenizer.json", "PQR");
+  let _ = write_file(from + "/model.safetensors", "abc");
+  return from;
+}
+
+// A copy needs each file, and a file with a wrong sum does not stay.
+function test_copy(): test.TestOutcome {
+  let m = model();
+  let from = temp("from");
+  let to = temp("to") + "/model";
+  let none = outcome(m.copy(from, to));
+  let _ = write_file(from + "/tokenizer.json", "PQR");
+  let _ = write_file(from + "/model.safetensors", "abd");
+  let wrong = outcome(m.copy(from, to));
+  let half = m.installed(to).to_string() + " " + there(to + "/tokenizer.json") + " " + there(to + "/model.safetensors") + " " + there(to + "/model.safetensors.part");
+  let _ = write_file(from + "/model.safetensors", "abc");
+  let done = outcome(m.copy(from, to)) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to));
+  return test.assert_eq([none, wrong, half, done].join("|"), "install: there is no file tokenizer.json|install: model.safetensors is not the file of the model|false true false false|installed true installed");
+}
+
+// A file that is cut short, or too long, is not the file of the model.
+function test_short_file(): test.TestOutcome {
+  let m = model();
+  let from = source("short");
+  let to = temp("short-to");
+  let _ = write_file(from + "/model.safetensors", "ab");
+  let short = outcome(m.copy(from, to));
+  let _ = write_file(from + "/model.safetensors", "abcd");
+  let long = outcome(m.copy(from, to));
+  return test.assert_eq(short + "|" + long + "|" + there(to + "/model.safetensors") + " " + there(to + "/model.safetensors.part"), "install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|false false");
+}
+
+// `installed` reads the sizes. `verify` reads the bytes.
+function test_checks(): test.TestOutcome {
+  let m = model();
+  let to = temp("checks");
+  let first = outcome(m.copy(source("checks-from"), to));
+  let _ = write_file(to + "/model.safetensors", "abd");
+  let same_size = m.installed(to).to_string() + " " + outcome(m.verify(to));
+  let _ = write_file(to + "/model.safetensors", "ab");
+  let cut = m.installed(to).to_string() + " " + outcome(m.verify(to));
+  let _ = remove_file(to + "/tokenizer.json");
+  let gone = m.installed(to).to_string() + " " + outcome(m.verify(to));
+  let got = [first, same_size, cut, gone, m.installed("").to_string()];
+  return test.assert_eq(got.join("|"), "installed|true install: model.safetensors is not the file of the model|false install: model.safetensors is not the file of the model|false install: there is no file tokenizer.json|false");
+}
+
+// An install removes the `.part` files of an earlier install, and an
+// install over a good model keeps it good.
+function test_part_files_and_second_install(): test.TestOutcome {
+  let m = model();
+  let from = source("again");
+  let to = temp("again-to");
+  let _ = write_file(to + "/model.safetensors.part", "half of a file");
+  let _ = write_file(to + "/tokenizer.json.part", "h");
+  let _ = write_file(to + "/import.part", "h");
+  let first = outcome(m.copy(from, to));
+  let parts = there(to + "/model.safetensors.part") + " " + there(to + "/tokenizer.json.part") + " " + there(to + "/import.part");
+  let second = outcome(m.copy(from, to)) + " " + outcome(m.verify(to));
+  return test.assert_eq([first, parts, second].join("|"), "installed|false false false|installed installed");
+}
+
+// A directory at the name of the `.part` file makes the write fail. The
+// good file of an earlier install stays.
+function test_failed_write(): test.TestOutcome {
+  let m = model();
+  let from = source("blocked");
+  let to = temp("blocked-to");
+  let first = outcome(m.copy(from, to));
+  let _ = create_dir_all(to + "/model.safetensors.part/in");
+  let blocked = outcome(m.copy(from, to));
+  let kept = m.installed(to).to_string() + " " + outcome(m.verify(to));
+  return test.assert_eq([first, blocked, kept].join("|"), "installed|install: model.safetensors cannot be written|true installed");
+}
+
+function put(m: install.Manifest, to: string, name: string, from: string): string {
+  let Ok(r) = open_reader(from) else {
+    return "no reader";
+  };
+  let out = outcome(m.put(to, name, r));
+  let _ = r.close();
+  return out;
+}
+
+function taken(m: install.Manifest, to: string, from: string): string {
+  let Ok(r) = open_reader(from) else {
+    return "no reader";
+  };
+  let out = match (m.take(to, r)) {
+    Ok(name) => name,
+    Err(e) => e.message(),
+  };
+  let _ = r.close();
+  return out;
+}
+
+// One named file from a reader, and from bytes.
+function test_put(): test.TestOutcome {
+  let m = model();
+  let from = source("put");
+  let to = temp("put-to") + "/model";
+  let wrong = put(m, to, "tokenizer.json", from + "/model.safetensors");
+  let other = put(m, to, "notes.txt", from + "/model.safetensors");
+  let words = put(m, to, "tokenizer.json", from + "/tokenizer.json") + " " + m.installed(to).to_string();
+  let bad = outcome(m.put_bytes(to, "model.safetensors", "abd".as_bytes()));
+  let short = outcome(m.put_bytes(to, "model.safetensors", "ab".as_bytes()));
+  let weights = outcome(m.put_bytes(to, "model.safetensors", "abc".as_bytes())) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to));
+  let got = [wrong, other, words, bad, short, weights];
+  return test.assert_eq(got.join("|"), "install: tokenizer.json is not the file of the model|install: the bytes are no file of the model|installed false|install: model.safetensors is not the file of the model|install: model.safetensors is not the file of the model|installed true installed");
+}
+
+// Bytes with no name are kept under the name of the file with their sum.
+function test_take(): test.TestOutcome {
+  let m = model();
+  let from = source("take");
+  let to = temp("take-to") + "/model";
+  let _ = write_file(from + "/other", "other");
+  let other = taken(m, to, from + "/other") + " " + there(to + "/import.part");
+  let first = taken(m, to, from + "/model.safetensors") + " " + m.installed(to).to_string();
+  let second = taken(m, to, from + "/tokenizer.json") + " " + m.installed(to).to_string();
+  return test.assert_eq([other, first, second].join("|"), "install: the bytes are no file of the model false|model.safetensors false|tokenizer.json true");
+}
+
+// `remove` takes the files and the `.part` files, and it is not an error
+// when they are not there.
+function test_remove(): test.TestOutcome {
+  let m = model();
+  let to = temp("remove");
+  let first = outcome(m.copy(source("remove-from"), to));
+  let _ = write_file(to + "/import.part", "h");
+  let _ = write_file(to + "/notes.txt", "mine");
+  let gone = outcome(m.remove(to)) + " " + m.installed(to).to_string() + " " + there(to + "/model.safetensors") + " " + there(to + "/tokenizer.json") + " " + there(to + "/import.part") + " " + there(to + "/notes.txt");
+  let again = outcome(m.remove(to));
+  return test.assert_eq([first, gone, again].join("|"), "installed|installed false false false false true|installed");
+}
+
+// A file of more than two parts of 1 MiB, from a reader and from bytes.
+function test_many_parts(): test.TestOutcome {
+  let count = 2 * 1048576 + 4097;
+  let bytes: u8[] = [];
+  for i in 0..count {
+    bytes = bytes.append((i * 31 + i / 4096) as u8);
+  }
+  let big = install.File { name: "big.bin", size: count as i64, sha256: hex.encode(crypto.sha256(bytes)) };
+  let m = install.Manifest { model: "test", revision: "1", licence: "MIT", files: [big] };
+  let from = temp("big");
+  let to = temp("big-to");
+  let _ = write_file_bytes(from + "/big.bin", bytes);
+  let copied = outcome(m.copy(from, to)) + " " + outcome(m.verify(to));
+  let _ = m.remove(to);
+  let put = outcome(m.put_bytes(to, "big.bin", bytes)) + " " + outcome(m.verify(to));
+  let _ = m.remove(to);
+  let took = taken(m, to, from + "/big.bin") + " " + m.installed(to).to_string();
+  return test.assert_eq([copied, put, took].join("|"), "installed installed|installed installed|big.bin true");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/install");
+  r = r.it("a copy needs each file with its sum", test_copy);
+  r = r.it("a short file and a long file", test_short_file);
+  r = r.it("installed reads the sizes, and verify reads the bytes", test_checks);
+  r = r.it("the .part files of an earlier install, and a second install", test_part_files_and_second_install);
+  r = r.it("a failed write keeps the good file", test_failed_write);
+  r = r.it("one named file from a reader and from bytes", test_put);
+  r = r.it("bytes with no name", test_take);
+  r = r.it("the removal of a model", test_remove);
+  r = r.it("a file of more than two parts", test_many_parts);
+  return r.finish();
+}

@@ -27,11 +27,16 @@ function scalar_options(f: ssasem.Func): ScalarOption[] {
       continue;
     }
     let payload = some.fields[0].ty;
-    if (ssasem.is_scalar(payload)) {
+    if (one_word(f, payload)) {
       options = options.append(ScalarOption { value: v, payload: payload });
     }
   }
   return options;
+}
+
+// The payload is one word that has no count.
+function one_word(f: ssasem.Func, payload: typeinfo.Type): boolean {
+  return ssasem.is_scalar(payload) || ssasem.immediate_enum(f, payload);
 }
 
 function member(active: boolean[], v: i32): boolean {

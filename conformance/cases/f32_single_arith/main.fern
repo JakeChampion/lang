@@ -1,0 +1,116 @@
+// Each f32 result here is in a chain of f32 values: an operand is an array
+// element, a constant, a sum from the pass before of a loop, or an integer
+// that became an f32. A native backend does such a chain in single precision.
+// The lines give the bits of each result, so each backend must round as one
+// f32 operation rounds.
+
+function bits(x: f32): string {
+  if (x != x) {
+    return "nan";
+  }
+  return f32_bits(x).to_string();
+}
+
+function mix(h: i32, x: f32): i32 {
+  let b = if (x != x) { 2143289344 } else { f32_bits(x) };
+  return (h ^ b) * 16777619;
+}
+
+function edges(): f32[] {
+  let raw: i32[] = [
+    0, 0 - 2147483647 - 1, 1065353216, -1082130432, 1, 8388607, 8388608, 2139095039, 2139095040, -8388608,
+    2143289344, 1266679808, 1266679809, 1051372203, 1036831949, -1068953637, 864026624, 1593835520, 507307272,
+    1073741824, 1077936128, 4194304, -2147483647, 1325400064, 16777217,
+  ];
+  let out: f32[] = [];
+  for r in raw {
+    out = out.append(f32_from_bits(r));
+  }
+  return out;
+}
+
+// The four operations on each pair of the edge values.
+function pairs(xs: f32[]): void {
+  let h = -2128831035;
+  for i in 0..xs.len() {
+    for j in 0..xs.len() {
+      h = mix(mix(mix(mix(h, xs[i] + xs[j]), xs[i] - xs[j]), xs[i] * xs[j]), xs[i] / xs[j]);
+    }
+  }
+  print("pairs " + h.to_string());
+  print("tie " + bits(xs[11] + xs[2]) + " " + bits(xs[12] + xs[2]) + " " + bits(xs[4] * xs[13]) + " " + bits(xs[7] + xs[7]) + " " + bits(xs[6] / xs[19]));
+}
+
+// A sum that each pass of a loop reads and writes.
+function dot(xs: f32[], ys: f32[]): f32 {
+  let sum = 0.0f32;
+  for i in 0..xs.len() {
+    sum += xs[i] * ys[i];
+  }
+  return sum;
+}
+
+// The result of a chain becomes an f64, an array element and a condition.
+function uses(xs: f32[]): void {
+  let third = xs[13];
+  let tenth = xs[14];
+  let p = third * tenth;
+  let wide = p as f64 + 0.5;
+  let kept: f32[] = [p, p + third, p - tenth, p / third];
+  let more = if (p > tenth) { p * 3.0f32 } else { p + 0.1f32 };
+  print("uses " + bits(p) + " " + wide.to_string() + " " + bits(kept[1]) + " " + bits(kept[2]) + " " + bits(kept[3]) + " " + bits(more));
+}
+
+// An integer that became an f32, and a constant that an f32 does not hold
+// exactly, are operands.
+function scaled(xs: f32[]): void {
+  let h = -2128831035;
+  for i in 0..xs.len() {
+    let k = (i * 3 + 16777213) as f32;
+    h = mix(mix(mix(h, k * xs[i]), xs[i] * 0.1f32), (xs[i] as f64 * 0.1) as f32);
+  }
+  print("scaled " + h.to_string());
+}
+
+// One input of the sum is a parameter, which is not in a chain.
+function from(start: f32, xs: f32[], n: i32): f32 {
+  let acc = start;
+  for i in 0..n {
+    acc = acc * xs[1] + xs[i];
+  }
+  return acc;
+}
+
+// The four operations on pairs of random bits. The values go through a loop
+// variable, so each pair is in a chain.
+function random(n: i32): void {
+  let h = -2128831035;
+  let seed = 12345;
+  let carry = 1.5f32;
+  for _ in 0..n {
+    seed = seed * 1103515245 + 12345;
+    let a = f32_from_bits(seed);
+    seed = seed * 1103515245 + 12345;
+    let b = f32_from_bits(seed ^ (seed >> 11));
+    h = mix(mix(mix(mix(h, a + b), a - b), a * b), a / b);
+    let next = carry * a + b;
+    if (next == next && next - next == 0.0f32) {
+      carry = next;
+    }
+    h = mix(h, carry);
+  }
+  print("random " + h.to_string());
+}
+
+function main(): i32 {
+  let xs = edges();
+  pairs(xs);
+  random(20000);
+  let small: f32[] = [xs[2], xs[13], xs[14], xs[15], xs[19], xs[20], xs[11], xs[12]];
+  let other: f32[] = [xs[14], xs[13], xs[15], xs[2], xs[20], xs[19], xs[12], xs[14]];
+  print("dot " + bits(dot(small, other)) + " " + bits(dot(other, other)) + " " + bits(dot(xs, xs)));
+  uses(xs);
+  scaled(xs);
+  print("from " + bits(from(xs[14], small, 8)) + " " + bits(from(xs[11], small, 3)) + " " + bits(from(xs[9], small, 2)));
+  return 0;
+}
