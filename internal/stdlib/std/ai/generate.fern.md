@@ -6,7 +6,7 @@ This module makes the tokens that a language model writes after a prompt.
 
 A `Run` has a model in the middle of an answer: the cache with the tokens that the model read, and the scores of the next token. `start` gives the prompt to the model. `next` gives one token of the answer for each call, so the caller can show the text while the model writes it. `greedy` calls `next` until the answer ends, and it returns all the tokens.
 
-Each token is the token with the largest score. For equal scores, the token with the lowest number wins. The same model and the same prompt give the same tokens on each target.
+By default, each token is the token with the largest score. For equal scores, the token with the lowest number wins. `Run.sampled` gives a run the options of `std/ai/sample`: a temperature, top-k, top-p, a repetition penalty and a seed. The same model, prompt, options and seed give the same tokens on each target.
 
 ## Contracts
 
@@ -58,8 +58,10 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies>>=
 import "std/ai/decoder";
+import "std/ai/sample";
 import "std/ai/tensor";
 import "std/option";
+import "std/rand/pcg";
 ```
 
 ### `stop causes`
@@ -98,8 +100,10 @@ pub function (s: Stop) name(): string {
 // A model in the middle of an answer. `scores` has the score of each token
 // that can come next. `waiting` is the last token of the answer when the
 // model did not read it yet, and -1 if not. `made` is the number of tokens
-// of the answer, and `limit` is the largest number.
-pub struct Run { cache: decoder.Cache, scores: f32[], waiting: i32, made: i32, limit: i32, stops: i32[], ended: Option[Stop] }
+// of the answer, and `limit` is the largest number. `options` chooses each
+// token, `rng` is the state of its generator, and `seen` has the tokens
+// that its repetition penalty applies to.
+pub struct Run { cache: decoder.Cache, scores: f32[], waiting: i32, made: i32, limit: i32, stops: i32[], ended: Option[Stop], options: sample.Options, rng: i64, seen: i32[] }
 
 // Gives the tokens `prompt` to the model `m`. The answer has `limit`
 // tokens at most, and it ends before a token of `stops`.
@@ -111,7 +115,20 @@ pub function start(m: decoder.Model, own c: decoder.Cache, prompt: [i32], stops:
 // A run for a cache that has the prompt. `scores` has the score of each
 // token that can come after the prompt.
 pub function after(own c: decoder.Cache, scores: f32[], stops: i32[], limit: i32): Run {
-  return Run { cache: c, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None };
+  return Run { cache: c, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None, options: sample.greedy(), rng: 0, seen: [] };
+}
+
+// The run with the options `o` for each token of the answer. `prompt` has
+// the tokens that the model read: the repetition penalty applies to them
+// and to the tokens of the answer.
+pub function (own r: Run) sampled(o: sample.Options, prompt: [i32]): Run {
+  let seen: i32[] = [];
+  if (o.penalises()) {
+    for id in prompt {
+      seen = seen.append(id);
+    }
+  }
+  return Run { ...r, options: o, rng: pcg.rng_seed(o.seed), seen: seen };
 }
 
 // Why the answer ended. None while it can continue.
@@ -125,7 +142,7 @@ pub function (r: Run) count(): i32 {
 }
 
 function ended(own r: Run, why: Stop): Run {
-  return Run { cache: r.cache, scores: r.scores, waiting: r.waiting, made: r.made, limit: r.limit, stops: r.stops, ended: Some(why) };
+  return Run { ...r, ended: Some(why) };
 }
 
 function has(ids: i32[], id: i32): boolean {
@@ -143,11 +160,14 @@ function read(m: decoder.Model, own r: Run): Result[Run, decoder.Error] {
   let made = r.made;
   let limit = r.limit;
   let stops = r.stops;
+  let options = r.options;
+  let rng = r.rng;
+  let seen = r.seen;
   // The run must not keep the cache during the step. A second owner makes
   // the step copy the cache.
   let cache = r.cache;
   let (after, scores) = m.step(cache, waiting)?;
-  return Ok(Run { cache: after, scores: scores, waiting: -1, made: made, limit: limit, stops: stops, ended: None });
+  return Ok(Run { cache: after, scores: scores, waiting: -1, made: made, limit: limit, stops: stops, ended: None, options: options, rng: rng, seen: seen });
 }
 
 // The next token of the answer, and the run after it. None when the
@@ -166,11 +186,21 @@ pub function next(m: decoder.Model, own r: Run): Result[(Run, Option[i32]), deco
     r = read(m, r)?;
   }
   // A model has one token at least, so there is a largest score.
-  let token = tensor.argmax(r.scores).unwrap_or(0);
+  let token = 0;
+  if (r.options.is_greedy()) {
+    token = tensor.argmax(r.scores).unwrap_or(0);
+  } else {
+    let (rng, drawn) = sample.pick(r.scores, r.seen, r.options, r.rng);
+    r = Run { ...r, rng: rng };
+    token = drawn;
+  }
   if (has(r.stops, token)) {
     return Ok((ended(r, StopToken(token)), None));
   }
-  return Ok((Run { cache: r.cache, scores: r.scores, waiting: token, made: r.made + 1, limit: r.limit, stops: r.stops, ended: None }, Some(token)));
+  if (r.options.penalises()) {
+    r = Run { ...r, seen: r.seen.append(token) };
+  }
+  return Ok((Run { ...r, waiting: token, made: r.made + 1 }, Some(token)));
 }
 ```
 

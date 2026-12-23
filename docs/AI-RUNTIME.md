@@ -51,7 +51,8 @@ the first change. Each module is a literate document, as
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
-| `std/ai/generate` | Greedy generation and the samplers. | #21033, #21034 |
+| `std/ai/generate` | The token loop and the stop conditions. | #21033 |
+| `std/ai/sample` | The choice of a token: temperature, top-k, top-p, a repetition penalty and a seed. | #21034 |
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 
 Only `std/ai/files` opens files, and only `std/ai/session` starts a process. The
