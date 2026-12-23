@@ -35,9 +35,10 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // clipboard held, the last one first. `pasting` tells that the keys show
 // them. `offer` tells that the first one is new, and the strip shows it.
 // `lock` tells that each letter is a capital until the next Shift key.
-// `finding` tells that the keys for text type the words `query`, and the
+// `others` tells that the keys for digits and marks show the keys for
+// more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -95,7 +96,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "" };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false };
 }
 
 // The state after a dictation, for the same editor.
@@ -143,7 +144,7 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   if (m.faces >= 0) {
     return keys.faces(w, h, m.shown());
   }
-  let layer = if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
+  let layer = if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
   return keys.typing(w, h, layer, m.action);
 }
 
@@ -447,8 +448,9 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Mark(c) => marked(m, c),
     keys.Space => spaced(m),
     keys.Enter => entered(m),
-    keys.Marks => (Model { ...m, signs: true }, []),
-    keys.Letters => (Model { ...m, signs: false, faces: -1, pasting: false }, []),
+    keys.Marks => (Model { ...m, signs: true, others: false }, []),
+    keys.More => (Model { ...m, others: true }, []),
+    keys.Letters => (Model { ...m, signs: false, others: false, faces: -1, pasting: false }, []),
     keys.Clips => (Model { ...m, pasting: true, faces: -1 }, []),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),

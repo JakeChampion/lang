@@ -10,13 +10,13 @@ import "../look";
 // index of a group of emoji, and 0 is the emoji that the person used.
 // `Clips` shows the texts that the clipboard held. `Clip` has the index
 // of one of them, and types it. `Forget` removes each of them.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget }
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
-// The keys for small letters, for capital letters, and for digits and
-// marks.
-pub enum Layer { Small, Capital, Signs }
+// The keys for small letters, for capital letters, for digits and marks,
+// and for more marks.
+pub enum Layer { Small, Capital, Signs, Others }
 
 const ROW_ONE: string = "qwertyuiop";
 
@@ -29,6 +29,27 @@ const SIGNS_ONE: string = "1234567890";
 const SIGNS_TWO: string = "@#$&-+()/";
 
 const SIGNS_THREE: string = "*\"':;!?";
+
+// The rows of the keys for more marks, with a space between two marks.
+const OTHERS_ONE: string = "~ ` | • ÷ × ± ° § ¶";
+
+const OTHERS_TWO: string = "£ € ¥ ¢ ^ = { } \\";
+
+const OTHERS_THREE: string = "% _ < > [ ] ™";
+
+// The label of the key that shows the keys for more marks.
+pub const MORE: string = "=\\<";
+
+// A row of marks. `marks` has a space between two marks.
+function row_marks(w: i32, h: i32, row: i32, lead: i32, marks: string): Button[] {
+  let out: Button[] = [];
+  let k = 0;
+  for m in marks.split(" ") {
+    out = out.append(Button { key: Mark(m.to_owned()), rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: m.to_owned() });
+    k += 1;
+  }
+  return out;
+}
 
 // The height of the strip: one fifth of the view.
 pub function strip(w: i32, h: i32): look.Rect {
@@ -55,7 +76,7 @@ function row_of(w: i32, h: i32, row: i32, lead: i32, chars: string, layer: Layer
     let key = match (layer) {
       Small => Letter(c),
       Capital => Letter(c.to_ascii_capitalize()),
-      Signs => Mark(c),
+      _ => Mark(c),
     };
     let label = match (layer) {
       Capital => c.to_ascii_capitalize(),
@@ -82,20 +103,20 @@ pub function enter_label(action: i32): string {
 // The keys for text of the layer `layer`, on a view of `w` by `h` pixels.
 // `action` is the action of the Enter key of the editor.
 pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
-  let signs = match (layer) {
-    Signs => true,
+  let others = match (layer) {
+    Others => true,
     _ => false,
   };
-  let out = row_of(w, h, 0, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer);
-  for b in row_of(w, h, 1, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) {
-    out = out.append(b);
-  }
-  if (!signs) {
-    out = out.append(Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "^" });
-  }
-  for b in row_of(w, h, 2, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) {
-    out = out.append(b);
-  }
+  let signs = match (layer) {
+    Signs => true,
+    _ => others,
+  };
+  let out = if (others) { row_marks(w, h, 0, 0, OTHERS_ONE) } else { row_of(w, h, 0, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer) };
+  let second = if (others) { row_marks(w, h, 1, 1, OTHERS_TWO) } else { row_of(w, h, 1, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) };
+  let low_key = if (others) { Button { key: Marks, rect: cell(w, h, 2, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: cell(w, h, 2, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "^" } };
+  out = out.concat(second).append(low_key);
+  let third = if (others) { row_marks(w, h, 2, 3, OTHERS_THREE) } else { row_of(w, h, 2, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
+  out = out.concat(third);
   out = out.append(Button { key: Delete, rect: cell(w, h, 2, 17, 20, 20), label: "<" });
   if (signs) {
     out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });

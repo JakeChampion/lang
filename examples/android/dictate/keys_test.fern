@@ -29,7 +29,7 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
 
 function test_buttons_fit(): test.TestOutcome {
   for size in [[1080, 660], [2400, 600], [320, 200]] {
-    for buttons in [keys.typing(size[0], size[1], keys.Small, 0), keys.typing(size[0], size[1], keys.Capital, 3), keys.typing(size[0], size[1], keys.Signs, 0), keys.dictation(size[0], size[1])] {
+    for buttons in [keys.typing(size[0], size[1], keys.Small, 0), keys.typing(size[0], size[1], keys.Capital, 3), keys.typing(size[0], size[1], keys.Signs, 0), keys.typing(size[0], size[1], keys.Others, 0), keys.dictation(size[0], size[1])] {
       let bad = fits(buttons, size[0], size[1]);
       if (bad.len() > 0) {
         return test.fail(bad);
@@ -58,6 +58,7 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Clips) => "clips",
     Some(keys.Clip(index)) => "clip" + index.to_string(),
     Some(keys.Forget) => "forget",
+    Some(keys.More) => "more",
     None => "none",
   };
 }
@@ -128,7 +129,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/more*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
 }
 
 function labels(p: keys.Popup): string {
@@ -259,6 +260,41 @@ function test_emoji_search(): test.TestOutcome {
   return test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕,👎,😍🧡💛💚,🔥,0,0,6,🐱");
 }
 
+// The keys for digits and marks have a key for more marks at the place
+// of the Shift key. The keys for more marks have 26 marks, and the comma
+// and the full stop, each one time. They have the key for digits at that
+// place. The other keys do not change.
+function test_others(): test.TestOutcome {
+  let signs = keys.typing(1080, 660, keys.Signs, 0);
+  let others = keys.typing(1080, 660, keys.Others, 0);
+  let marks: string[] = [];
+  let twice = false;
+  let low = "";
+  for b in others {
+    match (b.key) {
+      keys.Mark(c) => {
+        twice = twice || marks.contains(c);
+        marks = marks.append(c);
+      },
+      keys.Marks => {
+        low = b.label;
+      },
+      _ => {}
+    }
+  }
+  let more = "";
+  for b in signs {
+    match (b.key) {
+      keys.More => {
+        more = b.label;
+      },
+      _ => {}
+    }
+  }
+  let got = [marks.len().to_string(), twice.to_string(), low, more, (others.len() == signs.len()).to_string(), marks[0], marks[18], marks[25]];
+  return test.assert_eq(got.join(" "), "28 false 123 " + keys.MORE + " true ~ \\ ™");
+}
+
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
@@ -273,6 +309,7 @@ function main(): i32 {
   r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
   r = r.it("a finger on a letter shows the letter above the key", test_preview);
   r = r.it("a search finds an emoji by its name", test_emoji_search);
+  r = r.it("the keys for more marks", test_others);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
   return r.finish();
 }

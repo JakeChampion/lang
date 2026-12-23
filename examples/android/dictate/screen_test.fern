@@ -235,6 +235,14 @@ function test_words(): test.TestOutcome {
   for b in keys.dictation(1080, 660) {
     words = words.append(b.label);
   }
+  let fs = test_fonts();
+  for layer in [keys.Signs, keys.Others] {
+    for b in keys.typing(1080, 660, layer, 0) {
+      if (b.label.len() > 0 && text.width(fs, 0, 40, b.label) == 0) {
+        return test.fail("the font of the keys does not draw \"" + b.label + "\"");
+      }
+    }
+  }
   for w in words {
     if (!matrix.covers(w)) {
       return test.fail("the font does not draw \"" + w + "\"");
@@ -313,7 +321,7 @@ function test_features(): test.TestOutcome {
   let dots = screen.list(text.new_cache(), f, text.from_faces([], []));
   let r = screen.features_rect(1080, 2400);
   out = out.append(count(f, r, look.muted()) > 0);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 15");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 16");
 }
 
 function main(): i32 {

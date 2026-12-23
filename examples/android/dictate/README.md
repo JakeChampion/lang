@@ -22,8 +22,12 @@ app, so the app cannot reach the network.
   keyboard: a key gives text, and the microphone key starts a dictation
   with two keys, CANCEL and STOP. `screen.fern` draws the keys.
 
-The keys have three sets: small letters, capital letters for one letter
-after the shift key, and digits and marks. The labels use the sans-serif
+The keys have four sets: small letters, capital letters for one letter
+after the shift key, digits and marks, and more marks. The key "=\<" of
+the digits shows the 26 other marks, and the key "123" shows the digits
+again.
+
+The labels use the sans-serif
 font of the phone, and a key shows the letter in the case that it types.
 The Delete key types again while a finger stays on it. The Enter key
 does the action of the editor, such as a search or a send. It makes a
@@ -62,8 +66,6 @@ These parts are not there yet:
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
-- The keys have one page of digits and marks. There are no keys for
-  other marks.
 
 The suggestions have these limits:
 

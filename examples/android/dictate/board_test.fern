@@ -163,7 +163,8 @@ function label_at(m: board.Model, at: i32): string {
 
 // Shift shows capital letters for one letter. The key for marks shows the
 // digits and the marks, until the key for letters. The Enter key does the
-// action of the editor when the editor has one.
+// action of the editor when the editor has one. The key for more marks
+// shows them until the key for digits or the key for letters.
 function test_layers(): test.TestOutcome {
   let m = board.start();
   let (shifted, _) = run(m, [board.Pressed(keys.Shift)]);
@@ -171,10 +172,14 @@ function test_layers(): test.TestOutcome {
   let (signs, _) = run(m, [board.Pressed(keys.Marks)]);
   let (still, typed) = run(signs, [board.Pressed(keys.Mark("7"))]);
   let (back, _) = run(still, [board.Pressed(keys.Letters)]);
+  let (more, _) = run(signs, [board.Pressed(keys.More)]);
+  let (kept, mark) = run(more, [board.Pressed(keys.Mark("{"))]);
+  let (digits, _) = run(kept, [board.Pressed(keys.Marks)]);
+  let (again, _) = run(kept, [board.Pressed(keys.Letters), board.Pressed(keys.Marks)]);
   let (search, acted) = run(m, [board.Shown(false, true, 3, false), board.Pressed(keys.Enter)]);
   let last = search.buttons(1080, 660).len() - 1;
-  let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, label_at(search, last), label_at(m, last)];
-  return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter");
+  let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, label_at(search, last), label_at(m, last), label_at(more, 0), mark, label_at(kept, 0), label_at(digits, 0), label_at(again, 0)];
+  return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter|~|type({)|~|1|1");
 }
 
 function letters(word: string): board.Msg[] {
