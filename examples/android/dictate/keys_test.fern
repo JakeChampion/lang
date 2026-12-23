@@ -141,7 +141,7 @@ function labels(p: keys.Popup): string {
 
 // A long touch of a letter offers its digit and its letters with an
 // accent, in a row above the key that stays in the view. The finger
-// selects a cell.
+// selects a cell. A long touch of a mark offers other marks.
 function test_alternates(): test.TestOutcome {
   let small = keys.typing(1080, 660, keys.Small, 0);
   let capital = keys.typing(1080, 660, keys.Capital, 0);
@@ -168,8 +168,10 @@ function test_alternates(): test.TestOutcome {
     Some(keys.Mark(c)) => c,
     _ => "",
   };
+  let signs = keys.typing(1080, 660, keys.Signs, 0);
+  let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(keys.Mark("$")), keys.hint(keys.Letter("Q")), keys.hint(keys.Letter("a")), keys.hint(keys.Shift)];
   let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("mic", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
-  return test.assert_eq(got.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true");
+  return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
 }
 
 // A finger on a letter shows the letter in one cell above the key.

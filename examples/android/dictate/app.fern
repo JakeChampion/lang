@@ -171,7 +171,7 @@ const LAST: i32 = 2;
 // The most pieces that can wait for their text.
 const MOST_WAITING: i32 = 8;
 
-struct App { popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: swipe.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: swipe.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], job: Option[worker.Worker[Done]], turn: i32, job_turn: i32, kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.txt";
 
@@ -289,7 +289,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.update(board.start(), board.Recents(read_recent(ctx))).0, stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], job: None, turn: 0, job_turn: 0, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.update(board.start(), board.Recents(read_recent(ctx))).0, stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -918,7 +918,7 @@ function swiping(s: App): boolean {
 // The points of the swipe for the picture, or none for a tap.
 function trail(s: App): i32[] {
   let out: i32[] = [];
-  if (!swiping(s) || s.stroke_key == " " || s.picking) {
+  if (!swiping(s) || s.stroke_key == " " || s.stroke_mark || s.picking) {
     return out;
   }
   for p in s.stroke {
@@ -929,7 +929,7 @@ function trail(s: App): i32[] {
 
 // The state with no finger on a key.
 function lifted(own s: App): App {
-  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false };
+  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false };
 }
 
 // The buttons that the keys show.
@@ -938,7 +938,8 @@ function buttons_now(s: App): keys.Button[] {
   return s.model.buttons(w.width(), w.height() - s.below);
 }
 
-// After a long touch of a letter, the key offers its alternates.
+// After a long touch of a letter or a mark, the key offers its
+// alternates.
 function hold_key(own s: App): App {
   if (s.down_ms == 0i64 || now_ms() < s.down_ms + HOLD_MS) {
     return s;
@@ -989,6 +990,7 @@ function end_stroke(own s: App): App {
   let far = swiping(s);
   let (places, key_w) = letter_places(s);
   let slides = s.slides;
+  let mark = s.stroke_mark;
   let picking = s.picking;
   let alt = s.popup.key();
   let at = lifted(s);
@@ -1003,6 +1005,9 @@ function end_stroke(own s: App): App {
       return draw_keys(at);
     };
     return draw_keys(send(at, board.Pressed(found)));
+  }
+  if (mark) {
+    return draw_keys(send(at, board.Pressed(keys.Mark(key))));
   }
   if (!far) {
     return draw_keys(send(at, board.Pressed(keys.Letter(key))));
@@ -1063,11 +1068,16 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
   let Some(key) = keys.hit(s.model.buttons(w.width(), w.height() - s.below), at.x, at.y) else {
     return s;
   };
+  let felt = ime.tap(s.ctx, KEYS);
   match (key) {
     keys.Letter(c) => {
       // An editor for a password shows no letter above the finger.
       let shown = if (s.model.secret) { keys.no_popup() } else { keys.preview(w.width(), buttons_now(s), at.x, at.y) };
       return draw_keys(App { ...s, stroke: [swipe.Point { x: at.x, y: at.y }], stroke_key: c, stroke_id: id, repeat_at: 0i64, popup: shown, down_ms: now_ms() });
+    },
+    keys.Mark(c) => {
+      let shown = if (s.model.secret) { keys.no_popup() } else { keys.preview(w.width(), buttons_now(s), at.x, at.y) };
+      return draw_keys(App { ...s, stroke: [swipe.Point { x: at.x, y: at.y }], stroke_key: c, stroke_id: id, stroke_mark: true, repeat_at: 0i64, popup: shown, down_ms: now_ms() });
     },
     keys.Space => {
       return App { ...s, stroke: [swipe.Point { x: at.x, y: at.y }], stroke_key: " ", stroke_id: id, repeat_at: 0i64 };

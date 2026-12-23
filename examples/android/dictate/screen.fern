@@ -108,18 +108,14 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
       }
       return at;
     },
-    keys.Letter(l) => {
-      // The digit of a long touch, in the top right corner.
-      let d = keys.digit(l);
-      if (d.len() == 0) {
-        return at;
-      }
-      return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, d, look.muted());
-    },
-    _ => {
-      return at;
-    }
+    _ => {}
   }
+  // The first alternate of a long touch, in the top right corner.
+  let first = keys.hint(b.key);
+  if (first.len() == 0) {
+    return at;
+  }
+  return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, look.muted());
 }
 
 // Draws the cells above the key that a finger is on. The selected cell

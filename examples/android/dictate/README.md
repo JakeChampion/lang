@@ -244,8 +244,10 @@ clipboard when the keys show for an editor.
 
 ## A long touch, the locked capitals and the cursor
 
-A finger on a letter shows the letter in a cell above the key. An editor
-for a password shows no such cell.
+A finger on a letter or a mark shows it in a cell above the key. An
+editor for a password shows no such cell. Each key gives the short
+vibration of a key when a finger goes down on it. The phone gives none
+when the person has the vibration of touches off.
 
 After 350 ms on a letter, the key offers its alternates in a row of
 cells. A key of the first row offers its digit first, and the key shows
@@ -253,6 +255,11 @@ that digit in its corner. The letters a, c, e, i, n, o, s, u and y offer
 their forms with an accent. The finger moves to a cell to select it, and
 the cell is typed when the finger goes up. A swipe that starts before
 that time offers no alternates.
+
+A mark offers other marks in the same way, and shows the first one in
+its corner. The full stop offers the marks of a sentence. The marks
+`- + / ( ) * $ " ' ? !` and the digit 5 offer marks that have no key,
+such as `_ = % [ ] { } < > \ |` and the signs of currencies.
 
 A letter with an accent is one character of the word. The Delete key
 removes it whole. The correction does not change a word that has one.
@@ -268,7 +275,6 @@ a space when the finger goes up.
 
 These keys have limits:
 
-- The alternates are for the letters only. The marks have none.
 - The row of alternates has letters of West European languages only.
 - The cursor moves with the key events for the left and the right. An
   editor that ignores those events does not move its cursor.

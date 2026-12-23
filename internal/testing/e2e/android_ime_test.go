@@ -75,6 +75,9 @@ pub function do_act(ctx: usize, action: i32): i32 {
 pub function do_key(ctx: usize): i32 {
   return flag(ime.key(ctx, KEYS, ime.KEY_DELETE));
 }
+pub function do_tap(ctx: usize): i32 {
+  return flag(ime.tap(ctx, KEYS));
+}
 pub function action_of(options: i32): i32 {
   return ime.Editor { input_type: 1, options: options, restarting: false }.action();
 }
@@ -138,7 +141,7 @@ struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, callbacks = 1, has_editor = 1, *windows_held;
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
 static const char *names[64];
@@ -247,6 +250,7 @@ static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args
 // A call of the InputConnection: its name and its arguments.
 static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   char line[160];
+  if (is(id, "performHapticFeedback")) { require(is_view(obj) && args[0] == 3, "the view gives the vibration of a keyboard"); taps++; return 1; }
   require(obj == CONNECTION, "a call of the InputConnection");
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
   else if (is(id, "performEditorAction")) snprintf(line, sizeof line, "performEditorAction(%d);", (int)(int32_t)args[0]);
@@ -348,9 +352,10 @@ int main(int argc, char **argv) {
   int *assets_open = dlsym(android, "fern_assets_open");
   int32_t (*do_act)(uintptr_t, int32_t) = dlsym(lib, "do_act");
   int32_t (*do_key)(uintptr_t) = dlsym(lib, "do_key");
+  int32_t (*do_tap)(uintptr_t) = dlsym(lib, "do_tap");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && action_of && asset_sum && no_asset && assets_open, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -435,6 +440,7 @@ int main(int argc, char **argv) {
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
   require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
   require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 67, "key sends the Delete key");
+  require(do_tap(c) == 1 && sent_what == 9 && on_message(e, SERVICE, MESSAGE) == 1 && taps == 1, "tap gives the vibration of a key");
   called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);", "the calls of the InputConnection");
   require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
@@ -482,7 +488,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 10, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 11, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -504,5 +510,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,action_of,asset_sum,no_asset", check, android)
 }

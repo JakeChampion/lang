@@ -209,10 +209,58 @@ function accents(c: string): string {
   };
 }
 
-// The keys that a long touch of the letter `c` offers: its digit first,
-// then its letters with an accent.
-pub function alternates(c: string): Key[] {
+// The marks that a long touch of the mark `c` offers, with a space
+// between them, or "".
+function more(c: string): string {
+  return match (c) {
+    "." => "? ! : ; … ' \" -",
+    "," => "; : ' \" ( )",
+    "-" => "_ – — ~",
+    "+" => "= ± × ÷",
+    "/" => "\\ |",
+    "(" => "[ { <",
+    ")" => "] } >",
+    "*" => "^ ° •",
+    "$" => "£ € ¥ ¢",
+    "\"" => "“ ” « »",
+    "'" => "` ‘ ’",
+    "?" => "¿",
+    "!" => "¡",
+    "5" => "%",
+    _ => "",
+  };
+}
+
+// The first alternate of the key `key`, which the key shows in its
+// corner: the digit of a letter, or a mark. "" with none.
+pub function hint(key: Key): string {
+  return match (key) {
+    Letter(c) => digit(c),
+    Mark(c) => more(c).split(" ")[0].to_owned(),
+    _ => "",
+  };
+}
+
+// The keys that a long touch of the key `key` offers. A letter offers its
+// digit first, then its letters with an accent. A mark offers other
+// marks.
+pub function alternates(key: Key): Key[] {
   let out: Key[] = [];
+  let c = label_of(key);
+  match (key) {
+    Mark(_) => {
+      for a in more(c).split(" ") {
+        if (a.len() > 0) {
+          out = out.append(Mark(a.to_owned()));
+        }
+      }
+      return out;
+    },
+    Letter(_) => {},
+    _ => {
+      return out;
+    }
+  }
   let d = digit(c);
   if (d.len() > 0) {
     out = out.append(Mark(d));
@@ -257,12 +305,14 @@ function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
   return Popup { cells: cells, pick: 0 };
 }
 
-// The letter key of `buttons` at the place x and y, or None.
-function letter_at(buttons: Button[], x: f32, y: f32): Option[Button] {
+// The key of `buttons` for a letter or a mark at the place x and y, or
+// None.
+function typed_at(buttons: Button[], x: f32, y: f32): Option[Button] {
   for b in buttons {
     if (look.contains(b.rect, x, y)) {
       return match (b.key) {
         Letter(_) => Some(b),
+        Mark(_) => Some(b),
         _ => None,
       };
     }
@@ -270,10 +320,10 @@ function letter_at(buttons: Button[], x: f32, y: f32): Option[Button] {
   return None;
 }
 
-// One cell with the letter of the key at the place x and y, which shows
-// the letter above the finger. No cell for a key that is not a letter.
+// One cell with the letter or the mark of the key at the place x and y,
+// which shows it above the finger. No cell for another key.
 pub function preview(w: i32, buttons: Button[], x: f32, y: f32): Popup {
-  let Some(b) = letter_at(buttons, x, y) else {
+  let Some(b) = typed_at(buttons, x, y) else {
     return no_popup();
   };
   return cells_for(w, b.rect, [b.key]);
@@ -282,10 +332,10 @@ pub function preview(w: i32, buttons: Button[], x: f32, y: f32): Popup {
 // The cells that a long touch of the key at the place x and y offers. No
 // cell for a key with no alternate.
 pub function held(w: i32, buttons: Button[], x: f32, y: f32): Popup {
-  let Some(b) = letter_at(buttons, x, y) else {
+  let Some(b) = typed_at(buttons, x, y) else {
     return no_popup();
   };
-  return cells_for(w, b.rect, alternates(b.label));
+  return cells_for(w, b.rect, alternates(b.key));
 }
 
 // The cells with the cell under the finger at `x` selected.
