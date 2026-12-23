@@ -1986,9 +1986,9 @@ function float_def(ins: SInst): boolean {
     return float_arith(ins.ir_kind) || single_arith(ins.ir_kind);
   }
   if (k == UNARY) {
-    return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT || ins.ir_kind == ir.K_FS_FROM_BITS;
+    return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT || ins.ir_kind == ir.K_FS_FROM_BITS || ins.ir_kind == ir.K_FS_FROM_INT;
   }
-  return k == TERNARY && (ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32);
+  return k == TERNARY && float_fma(ins.ir_kind);
 }
 
 function float_load(ins: SInst): boolean {
@@ -2015,15 +2015,36 @@ function float_use(ins: SInst): boolean {
   if (k == UNARY) {
     return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT || ins.ir_kind == ir.K_FS_BITS;
   }
-  return k == TERNARY && (ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32);
+  return k == TERNARY && float_fma(ins.ir_kind);
 }
 
 pub function float_arith(kind: i32): boolean {
   return kind >= ir.K_FADD && kind <= ir.K_FDIV;
 }
 
+// A compare of two floats, in either precision.
 pub function float_cmp(kind: i32): boolean {
-  return kind >= ir.K_FEQ && kind <= ir.K_FGE;
+  return kind >= ir.K_FEQ && kind <= ir.K_FGE || single_cmp(kind);
+}
+
+// A compare of two f32 values that float registers hold as f32.
+pub function single_cmp(kind: i32): boolean {
+  return kind >= ir.K_FS_EQ && kind <= ir.K_FS_GE;
+}
+
+// The f64 compare that has the condition of the float compare `kind`.
+pub function double_cmp(kind: i32): i32 {
+  return if (single_cmp(kind)) { kind - ir.K_FS_EQ + ir.K_FEQ } else { kind };
+}
+
+// The compare of the precision of `like` that has the condition of the f64
+// compare `kind`.
+pub function cmp_like(kind: i32, like: i32): i32 {
+  return if (single_cmp(like)) { kind - ir.K_FEQ + ir.K_FS_EQ } else { kind };
+}
+
+function float_fma(kind: i32): boolean {
+  return kind == ir.K_FFMA || kind == ir.K_FFMA32 || kind == ir.K_FS_FMA;
 }
 
 // int_extend or int_wrap, which resize an integer between 32 and 64 bits.
@@ -2032,7 +2053,12 @@ function int_resize(kind: i32): boolean {
 }
 
 function float_math(kind: i32): boolean {
-  return kind >= ir.K_FNEG && kind <= ir.K_FROUND || kind == ir.K_F32_ROUND || kind == ir.K_FS_NARROW || kind == ir.K_FS_WIDEN;
+  return kind >= ir.K_FNEG && kind <= ir.K_FROUND || kind == ir.K_F32_ROUND || kind == ir.K_FS_NARROW || kind == ir.K_FS_WIDEN || single_math(kind);
+}
+
+// Negate, absolute value or square root of an f32 held as an f32.
+pub function single_math(kind: i32): boolean {
+  return kind >= ir.K_FS_NEG && kind <= ir.K_FS_SQRT;
 }
 
 // Add, sub, mul or div of two f32 values that float registers hold as f32.

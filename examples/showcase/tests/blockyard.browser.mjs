@@ -51,20 +51,21 @@ try {
     ),
   );
   const cdp = await context.newCDPSession(a);
+  const touch = (type, touchPoints) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  // A touch with no hold goes to the browser as one batch. A wait for the
+  // reply to each event makes a tap a hold on a slow machine, and a held
+  // edit button repeats its edit.
   async function drag(x, y, dx, dy, hold = 0) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: x + dx, y: y + dy }],
-    });
-    if (hold) await a.waitForTimeout(hold);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
+    const steps = [
+      touch("touchStart", [{ x, y }]),
+      touch("touchMove", [{ x: x + dx, y: y + dy }]),
+    ];
+    if (hold) {
+      await Promise.all(steps);
+      await a.waitForTimeout(hold);
+    }
+    await Promise.all([...steps, touch("touchEnd", [])]);
   }
   await a.waitForTimeout(600);
   await a.waitForFunction(

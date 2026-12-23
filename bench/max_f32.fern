@@ -1,0 +1,43 @@
+import "std/f32";
+
+function vector(step: i32): f32[] {
+  let xs: f32[] = [];
+  for i in 0..4096 {
+    xs = xs.append((i * step % 31 - 15) as f32 * 0.25f32);
+  }
+  return xs;
+}
+
+// The index of the largest value: the loop reads each value for a compare and
+// does no arithmetic.
+function largest(xs: f32[], from: i32): i32 {
+  let best = xs[from];
+  let at = from;
+  for i in from + 1..xs.len() {
+    if (xs[i] > best) {
+      best = xs[i];
+      at = i;
+    }
+  }
+  return at;
+}
+
+// The sum of the positive values, each with its sign checked.
+function positive(xs: f32[]): f32 {
+  let sum = 0.0f32;
+  for x in xs {
+    sum += if (x > 0.0f32) { x } else { -x * 0.125f32 };
+  }
+  return sum;
+}
+
+function main(): i32 {
+  let xs = vector(7);
+  let acc = 0;
+  let total = 0.0f32;
+  for r in 0..2400 {
+    acc += largest(xs, r % 64);
+    total = total * 0.5f32 + positive(xs).sqrt();
+  }
+  return ((acc as i64 + total as i64) % 101i64) as i32;
+}
