@@ -7,6 +7,8 @@ type nestedOptNoneCase struct {
 	src       string
 	want      int
 	wantFrees int
+	// The program makes only None values, and None has no allocation.
+	noAllocs bool
 }
 
 const nestedOptNoneMain = "\nfunction main(): i32 { let t: i32 = 0; let i: i32 = 0; " +
@@ -25,7 +27,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     }
     return 0;
 }` + nestedOptNoneMain,
-			want: 19,
+			want: 19, noAllocs: true,
 		},
 		{
 			name: "nested_some",
@@ -62,7 +64,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     }
     return 0;
 }` + nestedOptNoneMain,
-			want: 19,
+			want: 19, noAllocs: true,
 		},
 		{
 			name: "unannotated_none",
@@ -71,7 +73,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     match (o) { Some(inner) => { return 7; }, None => { return 2; } }
     return 0;
 }` + nestedOptNoneMain,
-			want: 72,
+			want: 72, noAllocs: true,
 		},
 		{
 			name: "single_level",
@@ -80,7 +82,7 @@ func nestedOptNoneCases() []nestedOptNoneCase {
     match (o) { Some(inner) => { return 7; }, None => { return 2; } }
     return 0;
 }` + nestedOptNoneMain,
-			want: 72,
+			want: 72, noAllocs: true,
 		},
 		{
 			name: "array_payload_escapes",
@@ -142,7 +144,10 @@ func TestSelfHostNestedOptNoneX86_64(t *testing.T) {
 			if _, err := fmtSscan(summary, &allocs, &frees, &live); err != nil {
 				t.Fatalf("%s: parse %q: %v", tc.name, summary, err)
 			}
-			if allocs == 0 {
+			if tc.noAllocs && allocs != 0 {
+				t.Errorf("%s: %s — a None value must not allocate", tc.name, summary)
+			}
+			if !tc.noAllocs && allocs == 0 {
 				t.Fatalf("%s allocated nothing — the probe is not exercising the path", tc.name)
 			}
 			if tc.wantFrees != 0 && frees != int64(tc.wantFrees) {
