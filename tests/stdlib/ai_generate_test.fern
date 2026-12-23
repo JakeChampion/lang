@@ -3,6 +3,7 @@
 import "std/ai/decoder";
 import "std/ai/safetensors";
 import "std/ai/generate";
+import "std/ai/sample";
 import "std/hex";
 import "std/test";
 import "./ai_decoder_vectors";
@@ -141,6 +142,58 @@ function test_next(): test.TestOutcome {
   return test.assert_eq(first + "\n" + numbers(again.tokens), reference(12) + " | 12\n" + reference(12));
 }
 
+// The tokens of an answer of `limit` tokens with the options `o`.
+function sampled(o: sample.Options, limit: i32): string {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return text;
+    },
+  };
+  let Ok(c) = m.cache(64) else {
+    return "there is no cache";
+  };
+  let none: i32[] = [];
+  let prompt = ai_decoder_vectors.greedy().prompt;
+  let Ok(started) = generate.start(m, c, prompt, none, limit) else {
+    return "the run does not start";
+  };
+  let r = started.sampled(o, prompt);
+  let tokens: i32[] = [];
+  while (true) {
+    let Ok((after, token)) = generate.next(m, r) else {
+      return "a step does not run";
+    };
+    r = after;
+    match (token) {
+      Some(id) => {
+        tokens = tokens.append(id);
+      },
+      None => {
+        break;
+      }
+    }
+  }
+  return numbers(tokens);
+}
+
+// A temperature of 0 gives the greedy tokens for each seed. A seed gives
+// the same tokens each time, and they are not the greedy tokens.
+function test_sampled(): test.TestOutcome {
+  let cold = sample.Options { ...sample.greedy(), top_k: 5, top_p: 0.9f32, seed: 9 };
+  let warm = sample.Options { temperature: 1.0f32, top_k: 8, top_p: 0.95f32, repeat: 1.0f32, seed: 3 };
+  let first = sampled(warm, 12);
+  let got = sampled(cold, 12) + "\n" + (first == sampled(warm, 12)).to_string() + " " + (first == reference(12)).to_string() + "\n" + first;
+  return test.assert_eq(got, reference(12) + "\ntrue false\n15 19 16 14 25 43 4 36 38 14 44 59");
+}
+
+// A greedy answer with a repetition penalty has no token two times when
+// the penalty is large.
+function test_penalty(): test.TestOutcome {
+  let o = sample.Options { ...sample.greedy(), repeat: 1000.0f32 };
+  return test.assert_eq(sampled(o, 12), "26 16 10 14 61 0 19 4 63 12 54 39");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/generate");
   r = r.it("40 greedy tokens of the reference", test_reference);
@@ -148,5 +201,7 @@ function main(): i32 {
   r = r.it("an answer ends at the token limit", test_token_limit);
   r = r.it("an answer ends when the cache is full", test_context_full);
   r = r.it("one call for each token, and a second answer in the same memory", test_next);
+  r = r.it("an answer with a seed, and a temperature of 0", test_sampled);
+  r = r.it("a greedy answer with a repetition penalty", test_penalty);
   return r.finish();
 }

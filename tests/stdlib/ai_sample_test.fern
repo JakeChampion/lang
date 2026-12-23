@@ -1,0 +1,166 @@
+// Tests of std/ai/sample with the tokens and the probabilities of the
+// transformers library in ai_sample_vectors.fern.
+import "std/ai/sample";
+import "std/ai/tensor";
+import "std/f64";
+import "std/option";
+import "std/rand";
+import "std/test";
+import "./ai_sample_vectors";
+
+function numbers(ids: i32[]): string {
+  let parts: string[] = [];
+  for id in ids {
+    parts = parts.append(id.to_string());
+  }
+  return parts.join(" ");
+}
+
+// The probability that `c` gives the token `id`. -1 if `c` does not have
+// it.
+function weight_of(c: sample.Choices, id: i32): f64 {
+  for i in 0..c.ids.len() {
+    if (c.ids[i] == id) {
+      return c.weights[i];
+    }
+  }
+  return -1.0;
+}
+
+// The tokens of `c` in the order of their numbers.
+function set_of(c: sample.Choices): string {
+  let ids: i32[] = [];
+  for id in 0..ai_sample_vectors.scores().len() {
+    if (weight_of(c, id) >= 0.0) {
+      ids = ids.append(id);
+    }
+  }
+  return numbers(ids);
+}
+
+function options_of(v: ai_sample_vectors.Case): sample.Options {
+  return sample.Options { temperature: v.temperature, top_k: v.top_k, top_p: v.top_p, repeat: v.repeat, seed: 0 };
+}
+
+// For each case, the tokens that can come next are the tokens of the
+// reference, and each probability is within 1e-6 of the reference.
+function test_reference(): test.TestOutcome {
+  let bad: string[] = [];
+  let at = 0;
+  for v in ai_sample_vectors.cases() {
+    let c = sample.choices(ai_sample_vectors.scores(), ai_sample_vectors.seen(), options_of(v));
+    if (c.ids.len() != v.ids.len() || set_of(c) != numbers(v.ids)) {
+      bad = bad.append(at.to_string() + ": the tokens " + set_of(c));
+    } else {
+      for i in 0..v.ids.len() {
+        if ((weight_of(c, v.ids[i]) - v.weights[i]).abs() > 0.000001) {
+          bad = bad.append(at.to_string() + ": the probability of " + v.ids[i].to_string());
+        }
+      }
+    }
+    at += 1;
+  }
+  return test.assert_eq(bad.join(", "), "");
+}
+
+// With top-p, the most probable token is first, and equal scores are in
+// the order of the token numbers.
+function test_order(): test.TestOutcome {
+  let scores: f32[] = [0.0f32, 2.0f32, 1.0f32, 2.0f32, 1.0f32, -1.0f32];
+  let o = sample.Options { ...sample.greedy(), temperature: 1.0f32, top_p: 0.999f32 };
+  return test.assert_eq(numbers(sample.choices(scores, [], o).ids), "1 3 2 4 0 5");
+}
+
+// A temperature of 0 gives the token of argmax for each seed, with the
+// other controls on.
+function test_greedy(): test.TestOutcome {
+  let scores = ai_sample_vectors.scores();
+  let want = tensor.argmax(scores).unwrap_or(-1);
+  let o = sample.Options { ...sample.greedy(), top_k: 5, top_p: 0.5f32 };
+  let got: i32[] = [];
+  for seed in 0..8 {
+    let (_, token) = sample.pick(scores, [], o, rand.rng_seed(seed as i64));
+    if (token != want) {
+      got = got.append(token);
+    }
+  }
+  let ties: f32[] = [1.0f32, 4.0f32, 4.0f32];
+  return test.assert_eq(numbers(got) + "|" + sample.pick(ties, [], sample.greedy(), 0).1.to_string() + "|" + sample.greedy().is_greedy().to_string() + " " + o.is_greedy().to_string(), "|1|true true");
+}
+
+// A temperature of 0 with a penalty gives the largest score after the
+// penalty.
+function test_greedy_penalty(): test.TestOutcome {
+  let scores: f32[] = [1.0f32, 3.0f32, 2.5f32, -4.0f32];
+  let o = sample.Options { ...sample.greedy(), repeat: 2.0f32 };
+  let c = sample.choices(scores, [1, 1, 9, -1], o);
+  return test.assert_eq(numbers(c.ids) + " " + o.is_greedy().to_string(), "2 false");
+}
+
+// A control with a value out of its range is off.
+function test_out_of_range(): test.TestOutcome {
+  let scores: f32[] = [1.0f32, 3.0f32, 2.0f32];
+  let sizes: i32[] = [];
+  for o in [
+    sample.Options { temperature: 1.0f32, top_k: -3, top_p: 0.0f32, repeat: 0.0f32, seed: 0 },
+    sample.Options { temperature: 1.0f32, top_k: 99, top_p: 1.5f32, repeat: -2.0f32, seed: 0 },
+    sample.Options { temperature: 1.0f32, top_k: 3, top_p: -1.0f32, repeat: 1.0f32, seed: 0 },
+  ] {
+    sizes = sizes.append(sample.choices(scores, [1], o).ids.len());
+  }
+  let none: f32[] = [];
+  let empty = sample.choices(none, [], sample.greedy());
+  return test.assert_eq(numbers(sizes) + " " + empty.ids.len().to_string() + " " + sample.draw(empty, 5).1.to_string(), "3 3 3 0 -1");
+}
+
+// 10,000 draws with one seed: the share of each token is within 0.02 of
+// its probability, and no token is outside the choices.
+function test_distribution(): test.TestOutcome {
+  let scores = ai_sample_vectors.scores();
+  let o = sample.Options { ...sample.greedy(), temperature: 0.8f32, top_k: 12, top_p: 0.95f32 };
+  let c = sample.choices(scores, [], o);
+  let counts: i32[] = [];
+  for _ in 0..scores.len() {
+    counts = counts.append(0);
+  }
+  let state = rand.rng_seed(21034);
+  for _ in 0..10000 {
+    let (next, token) = sample.draw(c, state);
+    state = next;
+    counts = counts.with(token, counts[token] + 1);
+  }
+  let bad: string[] = [];
+  for id in 0..scores.len() {
+    let want = weight_of(c, id).max(0.0);
+    if ((counts[id] as f64 / 10000.0 - want).abs() > 0.02) {
+      bad = bad.append(id.to_string() + ": " + counts[id].to_string());
+    }
+  }
+  return test.assert_eq(bad.join(", ") + "|" + (c.ids.len() > 3).to_string(), "|true");
+}
+
+// The tokens of a seed are the same on each target.
+function test_seed(): test.TestOutcome {
+  let scores = ai_sample_vectors.scores();
+  let o = sample.Options { temperature: 0.9f32, top_k: 20, top_p: 0.95f32, repeat: 1.2f32, seed: 7 };
+  let state = rand.rng_seed(o.seed);
+  let seen: i32[] = [];
+  for _ in 0..16 {
+    let (next, token) = sample.pick(scores, seen, o, state);
+    state = next;
+    seen = seen.append(token);
+  }
+  return test.assert_eq(numbers(seen), "46 44 28 31 14 28 39 46 40 41 39 14 14 14 46 42");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/sample");
+  r = r.it("the tokens and the probabilities of the reference for each option", test_reference);
+  r = r.it("top-p puts the most probable token first", test_order);
+  r = r.it("a temperature of 0 is the greedy result", test_greedy);
+  r = r.it("a temperature of 0 with a penalty", test_greedy_penalty);
+  r = r.it("a control out of its range is off", test_out_of_range);
+  r = r.it("10,000 draws fit the probabilities within 0.02", test_distribution);
+  r = r.it("one seed gives the same tokens", test_seed);
+  return r.finish();
+}

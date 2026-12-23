@@ -56,6 +56,11 @@ The capital of France is Paris.
 | Option | Effect |
 | --- | --- |
 | `--limit N` | The answer has `N` tokens at most. The default is 256. |
+| `--temperature T` | Draw each token, with the scores divided by `T`. The default, 0, takes the token with the largest score. |
+| `--top-k K` | Draw from the `K` largest scores. The default, 0, is all the tokens. |
+| `--top-p P` | Draw from the most probable tokens with probabilities that add to `P`. The default is 1. |
+| `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
+| `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a different checkpoint. |
