@@ -8109,9 +8109,10 @@ function array_of_elemless(t: typeinfo.Type): boolean {
   return false;
 }
 
+// An array whose element is the marker of a literal local has an element.
 function elemless_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
-    return is_unknown(a.elem);
+    return is_unknown(a.elem) && lit_id(a.elem) < 0;
   }
   return false;
 }
@@ -9790,6 +9791,14 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first = scalar;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+      continue;
+    }
+    // An element before this one that reads an integer literal local at a
+    // float of this one gets the E043, and the array takes this type.
+    if (same_struct(first, et) && !type_eq(first, et) && mix_float_clash(a, i, et, first, s).1) {
+      first = et;
+      first_lit = 0;
+      first_expr = a.elements[i];
       continue;
     }
     // An element that joins no way leaves an empty array in the first element
@@ -49974,6 +49983,9 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
           return a;
         }
         let j = vb_join(mx_elem_store(a.e, aa.elem), mx_elem_store(b.e, ba.elem));
+        if (is_unknown(j.t)) {
+          return j;
+        }
         let t: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: j.t });
         if let ast.ExprUnknown(_) = j.e {
           return VbStore { t: t, e: none };
