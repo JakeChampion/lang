@@ -11032,6 +11032,18 @@ function with_reached(all: Produced[], usable: boolean[], r: semreach.Reached): 
   return out;
 }
 
+// The names of the declarations that are roots of the reach pass only because
+// the lowering selects its kernels after that pass. The place of each other
+// declaration has "".
+pub function late_roots(mod: parser.Module, names: string[], opts: BuildOpts): string[] {
+  let out: string[] = [];
+  for i in 0..names.len() {
+    let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && flatten.is_runtime_helper_name(names[i]) && !entry_decl(mod.funcs[i], mod);
+    out = out.append(if (late) { names[i] } else { "" });
+  }
+  return out;
+}
+
 function reach_roots(all: Produced[], names: string[], entries: boolean[], mod: parser.Module): boolean[] {
   let named = util.name_index(outside_names(all, mod));
   let roots: boolean[] = [];
