@@ -246,6 +246,7 @@ pub function features(): string[] {
   return [
     "What the keyboard does",
     "mic: speech to text on the phone, with no network",
+    "Say comma, full stop, question mark or new line for the mark",
     "The strip suggests words, and learns the words you type",
     "Tap a suggestion to type it. Hold it to forget the word",
     "Move a finger across the letters to type a word",
@@ -309,7 +310,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 
 // The line of the setting `k` on the page of the settings.
 pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
-  let row = h / 12;
+  let row = h / 13;
   return look.Rect { x: w / 12, y: h / 6 + k * row, w: w - w / 6, h: row - row / 6 };
 }
 

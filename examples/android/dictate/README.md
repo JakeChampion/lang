@@ -203,6 +203,15 @@ and its pairs. The strip then shows `FORGOT` and the word until the next
 key. A word of the lexicon stays. A suggestion is typed when the finger
 goes up before that time.
 
+## The words for marks
+
+In a dictation, a word for a mark gives the mark. `spoken.fern` has the
+words: comma, full stop, question mark, exclamation mark, colon,
+semicolon, new line and new paragraph. The mark goes after the word
+before it with no space. The word after the end of a sentence or after a
+new line starts with a capital. The setting "Marks from words in a
+dictation" turns the words off, for a person who dictates them as text.
+
 ## The settings
 
 The button SETTINGS on the page of the app shows the settings. A tap on a
@@ -216,6 +225,7 @@ keyboard reads the file each time its keys show.
 - Capital at the start of a sentence: on or off.
 - Full stop at two spaces: on or off.
 - Swipe typing: on or off.
+- Marks from words in a dictation: on or off.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.

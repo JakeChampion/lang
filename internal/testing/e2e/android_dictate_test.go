@@ -28,6 +28,11 @@ func TestAndroidDictateBoard(t *testing.T) {
 	runAppSuite(t, dictateApp, "board_test.fern")
 }
 
+// spoken_test.fern checks the words that a dictation writes as marks.
+func TestAndroidDictateSpoken(t *testing.T) {
+	runAppSuite(t, dictateApp, "spoken_test.fern")
+}
+
 // settings_test.fern checks the settings and the text of their file.
 func TestAndroidDictateSettings(t *testing.T) {
 	runAppSuite(t, dictateApp, "settings_test.fern")

@@ -708,7 +708,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
   return match (msg) {
     Pressed(key) => pressed(m, key),
     Before(text) => match (m.phase) {
-      Asking => (Model { ...m, phase: Listening, text: transcript.begin(text) }, [Listen]),
+      Asking => (Model { ...m, phase: Listening, text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
       Typing => looked(m, text),
       _ => (m, []),
     },

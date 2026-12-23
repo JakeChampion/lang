@@ -357,7 +357,7 @@ function test_features(): test.TestOutcome {
   let dots = screen.list(text.new_cache(), f, text.from_faces([], []));
   let r = screen.features_rect(1080, 2400);
   out = out.append(count(f, r, look.muted()) > 0);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 20");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 21");
 }
 
 function main(): i32 {
