@@ -15,6 +15,7 @@ the parts that come later.
 | `tlv.fern` | BER-TLV data objects, which a card uses for its data. |
 | `apdu.fern` | The commands and the answers that a reader and a card exchange. |
 | `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
+| `bac.fern` | Basic Access Control of an e-passport chip: the keys, the two proofs, and the protected messages. |
 
 ## NDEF messages
 
@@ -106,6 +107,29 @@ is not an answer of the application.
 The card has no secret, and each reader can add points. It is a
 demonstration of the exchange and not a design for a real card.
 
+## Basic Access Control
+
+An e-passport chip gives its data only to a reader that knows three fields
+of the machine readable zone: the document number, the date of birth and the
+date of expiry. ICAO Doc 9303 Part 11 defines the exchange.
+
+1. `bac.mrz_information` makes the text of the keys from the three fields
+   and their check digits. `bac.document_keys` gives the two keys.
+2. The reader sends `bac.get_challenge()`, and the chip gives a random
+   number.
+3. `bac.authenticate` gives the command with the proof of the reader. It
+   takes the random numbers of the reader from its caller.
+4. `attempt.session` examines the proof of the chip and gives the `Session`.
+5. `session.protect` encrypts the data of a command and adds a checksum.
+   `session.unprotect` examines the checksum of an answer and decrypts its
+   data. Each of the two adds one to the counter of the session.
+
+A protected command has the short form. An answer with a checksum that is
+not correct is an error, and the session keeps its counter.
+
+The module uses `std/crypto` for SHA-1 and `std/crypto/legacy/des` for
+triple DES and for the checksum.
+
 ## What it does not have
 
 - `std/android/nfc`: the reader mode of `NfcAdapter`, the technologies of a tag, and `HostApduService`.
@@ -114,7 +138,8 @@ demonstration of the exchange and not a design for a real card.
 - The app: the screens, and the write of a tag. There is no `app.fern` and no `fern.toml` yet.
 - The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
 - The public data of an EMV card.
-- Basic Access Control and the data groups of an e-passport chip.
+- The sequence of commands that reads the data groups of an e-passport chip, and the reader of the data groups.
+- PACE, which newer passports use in place of Basic Access Control.
 - A key on the card, so that only a known reader can add points.
 - The checklist for real phones and real tags.
 
@@ -134,3 +159,8 @@ Each suite has a test with random input and a fixed seed:
 - `tlv_test.fern` does the same with 12,000 random trees of data objects.
 - `apdu_test.fern` does the same with 20,000 random commands and 20,000 random byte sequences.
 - `card_test.fern` gives the card 40,000 commands, of which one in four has a changed byte. Only an answer of no error after a selection changes the points.
+
+`bac_test.fern` uses the worked example of ICAO Doc 9303 Part 11,
+Appendix D. It compares the keys, the two proofs, and three protected
+commands and answers with the bytes of the example. It also changes each bit
+of a protected answer, and no changed answer gives data.

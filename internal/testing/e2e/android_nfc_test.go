@@ -27,3 +27,10 @@ func TestAndroidNfcApdu(t *testing.T) {
 func TestAndroidNfcCard(t *testing.T) {
 	runAppSuite(t, nfcApp, "card_test.fern")
 }
+
+// bac_test.fern checks Basic Access Control of an e-passport chip with the
+// worked example of ICAO Doc 9303: the keys, the two proofs, and the
+// protected commands and answers of a session.
+func TestAndroidNfcBac(t *testing.T) {
+	runAppSuite(t, nfcApp, "bac_test.fern")
+}

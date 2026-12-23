@@ -1,0 +1,396 @@
+// Basic Access Control of an e-passport chip, as ICAO Doc 9303 Part 11
+// defines it. The reader makes two keys from three fields that are printed
+// in the passport. With these keys the reader and the chip prove to each
+// other that they know the fields, and they agree on the keys of a session.
+// Each command and each answer of the session is encrypted and has a
+// checksum.
+//
+// The module takes the random numbers from its caller, so each function
+// gives the same result for the same input.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/binary";
+import "std/crypto";
+import "std/crypto/legacy/des";
+import "std/option";
+import "./apdu";
+import "./tlv";
+
+@derive(cmp.Eq)
+pub enum Error {
+  // A field of the machine readable zone has a character that the zone
+  // does not permit, or it has the wrong number of characters.
+  Mrz,
+  // A random number or an answer has the wrong number of bytes.
+  Size,
+  // The checksum of the chip is not correct. The chip has other keys, or
+  // the answer changed on its way.
+  Checksum,
+  // The chip did not give back the random numbers of the reader.
+  Challenge,
+  // The answer does not have the data objects of a protected answer.
+  Objects,
+  // The command has data or an expected size that a protected command of
+  // the short form cannot hold.
+  Long,
+}
+
+pub function (e: Error) to_string(): string {
+  return match (e) {
+    Mrz => "a field of the machine readable zone is not correct",
+    Size => "a value has the wrong number of bytes",
+    Checksum => "the checksum of the chip is not correct",
+    Challenge => "the chip did not give back the random numbers",
+    Objects => "the answer is not a protected answer",
+    Long => "the command is too large for a protected command",
+  };
+}
+
+// The value of a character of the machine readable zone: a digit is its
+// number, a letter is 10 to 35, and the filler `<` is zero.
+function mrz_value(c: u8): Option[i32] {
+  if (c >= 0x30 && c <= 0x39) {
+    return Some((c - 0x30) as i32);
+  }
+  if (c >= 0x41 && c <= 0x5a) {
+    return Some((c - 0x41) as i32 + 10);
+  }
+  if (c == 0x3c) {
+    return Some(0);
+  }
+  return None;
+}
+
+// The check digit of a field of the machine readable zone, or `None` for a
+// field with a character that the zone does not permit.
+pub function check_digit(field: string): Option[i32] {
+  let weights = [7, 3, 1];
+  let sum = 0;
+  let b = field.as_bytes();
+  for k in 0..b.len() {
+    let Some(value) = mrz_value(b[k]) else {
+      return None;
+    };
+    sum += value * weights[k % 3];
+  }
+  return Some(sum % 10);
+}
+
+function is_date(field: string): boolean {
+  let b = field.as_bytes();
+  if (b.len() != 6) {
+    return false;
+  }
+  for c in b {
+    if (c < 0x30 || c > 0x39) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The text that makes the keys: the document number, the date of birth and
+// the date of expiry, each with its check digit. A date has the form
+// YYMMDD. A document number of fewer than nine characters gets fillers.
+pub function mrz_information(document: string, birth: string, expiry: string): Result[string, Error] {
+  if (document.len() == 0 || !is_date(birth) || !is_date(expiry)) {
+    return Err(Mrz);
+  }
+  let number = document;
+  while (number.len() < 9) {
+    number += "<";
+  }
+  let Some(number_digit) = check_digit(number) else {
+    return Err(Mrz);
+  };
+  let birth_digit = check_digit(birth).unwrap_or(0);
+  let expiry_digit = check_digit(expiry).unwrap_or(0);
+  return Ok(f"{number}{number_digit}{birth}{birth_digit}{expiry}{expiry_digit}");
+}
+
+// A key for the encryption and a key for the checksums. Each has 16 bytes:
+// two DES keys.
+@derive(cmp.Eq)
+pub struct Keys { enc: u8[], mac: u8[] }
+
+function part(b: [u8], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for k in from..to {
+    out = out.append(b[k]);
+  }
+  return out;
+}
+
+// The byte with its lowest bit set or cleared, so that the byte has an odd
+// number of one bits. DES ignores that bit.
+function odd_parity(b: u8): u8 {
+  let ones = 0;
+  for k in 1..8 {
+    ones += (b >> k & 1) as i32;
+  }
+  return b & 0xfe | (if (ones % 2 == 0) { 1u8 } else { 0u8 });
+}
+
+// The key that the seed gives for the counter `c`: 1 for encryption, and 2
+// for checksums.
+function derived(seed: [u8], c: u8): u8[] {
+  let input = part(seed, 0, seed.len()).concat([0u8, 0u8, 0u8, c]);
+  let hash = crypto.sha1(input);
+  let key: u8[] = [];
+  for k in 0..16 {
+    key = key.append(odd_parity(hash[k]));
+  }
+  return key;
+}
+
+function keys_of(seed: [u8]): Keys {
+  return Keys { enc: derived(seed, 1), mac: derived(seed, 2) };
+}
+
+// The keys of a document, from the text of `mrz_information`.
+pub function document_keys(information: string): Keys {
+  return keys_of(part(crypto.sha1(information.as_bytes()), 0, 16));
+}
+
+const ZERO_BLOCK: u8[] = [0, 0, 0, 0, 0, 0, 0, 0];
+
+// The data with the byte 80 and then zeros up to a full block of 8 bytes.
+function padded(data: [u8]): u8[] {
+  let out = part(data, 0, data.len()).append(0x80u8);
+  while (out.len() % 8 != 0) {
+    out = out.append(0u8);
+  }
+  return out;
+}
+
+// The data with no padding, or `None` when the padding is not correct.
+function unpadded(data: [u8]): Option[u8[]] {
+  let end = data.len();
+  while (end > 0 && data[end - 1] == 0) {
+    end -= 1;
+  }
+  if (end == 0 || data[end - 1] != 0x80) {
+    return None;
+  }
+  return Some(part(data, 0, end - 1));
+}
+
+// A key of 16 bytes as the three keys of triple DES: the first key is also
+// the third.
+function triple(key: [u8]): u8[] {
+  return part(key, 0, 16).concat(part(key, 0, 8));
+}
+
+function encrypted(key: [u8], data: [u8]): Result[u8[], Error] {
+  return match (des.cbc_encrypt(triple(key), ZERO_BLOCK, data)) {
+    Ok(out) => Ok(out),
+    Err(_) => Err(Size),
+  };
+}
+
+function decrypted(key: [u8], data: [u8]): Result[u8[], Error] {
+  return match (des.cbc_decrypt(triple(key), ZERO_BLOCK, data)) {
+    Ok(out) => Ok(out),
+    Err(_) => Err(Size),
+  };
+}
+
+// The checksum of 8 bytes of the data, which gets padding first. It is the
+// MAC algorithm 3 of ISO/IEC 9797-1: single DES in a chain with the first
+// key, then the second key and the first key on the last block.
+function checksum(key: [u8], data: [u8]): Result[u8[], Error] {
+  let chain = match (des.cbc_encrypt(part(key, 0, 8), ZERO_BLOCK, padded(data))) {
+    Ok(out) => out,
+    Err(_) => {
+      return Err(Size);
+    },
+  };
+  let last = part(chain, chain.len() - 8, chain.len());
+  let opened = match (des.cbc_decrypt(part(key, 8, 16), ZERO_BLOCK, last)) {
+    Ok(out) => out,
+    Err(_) => {
+      return Err(Size);
+    },
+  };
+  return match (des.cbc_encrypt(part(key, 0, 8), ZERO_BLOCK, opened)) {
+    Ok(out) => Ok(out),
+    Err(_) => Err(Size),
+  };
+}
+
+// True when the two sequences are the same. The time does not tell the
+// index of the first difference.
+function same(a: [u8], b: [u8]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  let difference = 0u8;
+  for k in 0..a.len() {
+    difference |= a[k] ^ b[k];
+  }
+  return difference == 0;
+}
+
+// The command that asks the chip for its random number of 8 bytes.
+pub function get_challenge(): apdu.Command {
+  return apdu.Command { cla: 0x00, ins: 0x84, p1: 0x00, p2: 0x00, data: [], expects: Some(8) };
+}
+
+// What the reader keeps from its proof to the proof of the chip.
+@derive(cmp.Eq)
+pub struct Attempt { keys: Keys, chip_number: u8[], reader_number: u8[], reader_key: u8[] }
+
+// The proof of the reader: the command EXTERNAL AUTHENTICATE. `chip_number`
+// is the answer to `get_challenge`. `reader_number` is 8 random bytes and
+// `reader_key` is 16 random bytes, and the reader makes them new each time.
+pub function authenticate(keys: Keys, chip_number: [u8], reader_number: [u8], reader_key: [u8]): Result[(Attempt, apdu.Command), Error] {
+  if (chip_number.len() != 8 || reader_number.len() != 8 || reader_key.len() != 16) {
+    return Err(Size);
+  }
+  let attempt = Attempt { keys: keys, chip_number: part(chip_number, 0, 8), reader_number: part(reader_number, 0, 8), reader_key: part(reader_key, 0, 16) };
+  let secret = encrypted(keys.enc, attempt.reader_number.concat(attempt.chip_number).concat(attempt.reader_key))?;
+  let data = secret.concat(checksum(keys.mac, secret)?);
+  return Ok((attempt, apdu.Command { cla: 0x00, ins: 0x82, p1: 0x00, p2: 0x00, data: data, expects: Some(40) }));
+}
+
+// The keys of a session and the counter of its messages. Each protected
+// command and each protected answer adds one to the counter.
+@derive(cmp.Eq)
+pub struct Session { keys: Keys, counter: u64 }
+
+// The session that the proof of the chip gives. `data` is the data of the
+// answer to the command of `authenticate`.
+pub function (a: Attempt) session(data: [u8]): Result[Session, Error] {
+  if (data.len() != 40) {
+    return Err(Size);
+  }
+  let secret = part(data, 0, 32);
+  if (!same(checksum(a.keys.mac, secret)?, part(data, 32, 40))) {
+    return Err(Checksum);
+  }
+  let plain = decrypted(a.keys.enc, secret)?;
+  if (!same(part(plain, 0, 8), a.chip_number) || !same(part(plain, 8, 16), a.reader_number)) {
+    return Err(Challenge);
+  }
+  // The seed of the session keys has the key of the reader and the key of
+  // the chip.
+  let seed: u8[] = [];
+  for k in 0..16 {
+    seed = seed.append(a.reader_key[k] ^ plain[16 + k]);
+  }
+  let counter = match (binary.read_u64_be(part(a.chip_number, 4, 8).concat(part(a.reader_number, 4, 8)), 0)) {
+    Ok(n) => n,
+    Err(_) => {
+      return Err(Size);
+    },
+  };
+  return Ok(Session { keys: keys_of(seed), counter: counter });
+}
+
+// The class bits of a protected command.
+const PROTECTED: u8 = 0x0c;
+
+const TAG_SECRET: u32 = 0x87;
+
+const TAG_EXPECTS: u32 = 0x97;
+
+const TAG_STATUS: u32 = 0x99;
+
+const TAG_CHECKSUM: u32 = 0x8e;
+
+// The checksum of a message of the session: the counter, then the data.
+function (s: Session) sealed(counter: u64, data: [u8]): Result[u8[], Error] {
+  return checksum(s.keys.mac, binary.append_u64_be([], counter).concat(data));
+}
+
+// The session after one command, and the bytes of the protected command.
+// The data of the command is encrypted, and the command has a checksum.
+pub function (s: Session) protect(command: apdu.Command): Result[(Session, u8[]), Error] {
+  let expects = command.expects.unwrap_or(0);
+  if (command.data.len() > 255 || expects > 256) {
+    return Err(Long);
+  }
+  let header: u8[] = [command.cla | PROTECTED, command.ins, command.p1, command.p2];
+  let objects: tlv.Node[] = [];
+  if (command.data.len() > 0) {
+    // The byte 01 tells that the data has padding.
+    let secret: u8[] = [0x01];
+    objects = objects.append(tlv.primitive(TAG_SECRET, secret.concat(encrypted(s.keys.enc, padded(command.data))?)));
+  }
+  if (command.expects.is_some()) {
+    objects = objects.append(tlv.primitive(TAG_EXPECTS, [expects as u8]));
+  }
+  let body = tlv.encode(objects);
+  // The size of the objects and of the checksum object is one byte.
+  if (body.len() + 10 > 255) {
+    return Err(Long);
+  }
+  let counter = s.counter + 1;
+  let seal = s.sealed(counter, padded(header).concat(body))?;
+  body = body.concat(tlv.encode([tlv.primitive(TAG_CHECKSUM, seal)]));
+  let bytes = header.append(body.len() as u8).concat(body).append(0u8);
+  return Ok((Session { ...s, counter: counter }, bytes));
+}
+
+// The parts of a protected answer: the bytes that the checksum covers, the
+// checksum, the status, and the encrypted data if the answer has data.
+struct Parts { covered: u8[], seal: u8[], status: i32, secret: Option[u8[]] }
+
+function parts_of(bytes: [u8]): Result[Parts, Error] {
+  let outer = match (apdu.parse_response(bytes)) {
+    Ok(outer) => outer,
+    Err(_) => {
+      return Err(Objects);
+    },
+  };
+  let objects = match (tlv.parse(outer.data)) {
+    Ok(objects) => objects,
+    Err(_) => {
+      return Err(Objects);
+    },
+  };
+  let Some(seal) = tlv.find(objects, TAG_CHECKSUM) else {
+    return Err(Objects);
+  };
+  let Some(status) = tlv.find(objects, TAG_STATUS) else {
+    return Err(Objects);
+  };
+  // The checksum is the last object, and it covers the objects before it.
+  if (seal.value.len() != 8 || status.value.len() != 2 || objects[objects.len() - 1].tag != TAG_CHECKSUM) {
+    return Err(Objects);
+  }
+  return Ok(Parts {
+    covered: part(outer.data, 0, outer.data.len() - 10),
+    seal: seal.value,
+    status: status.value[0] as i32 << 8 | status.value[1] as i32,
+    secret: tlv.find(objects, TAG_SECRET).map((node: tlv.Node) => node.value),
+  });
+}
+
+// The data of an encrypted data object.
+function (s: Session) opened(secret: [u8]): Result[u8[], Error] {
+  if (secret.len() < 9 || secret[0] != 0x01) {
+    return Err(Objects);
+  }
+  let Some(plain) = unpadded(decrypted(s.keys.enc, part(secret, 1, secret.len()))?) else {
+    return Err(Objects);
+  };
+  return Ok(plain);
+}
+
+// The session after one answer, and the answer with no protection. An
+// answer with no data objects is an error: the chip ended the session.
+pub function (s: Session) unprotect(bytes: [u8]): Result[(Session, apdu.Response), Error] {
+  let parts = parts_of(bytes)?;
+  let counter = s.counter + 1;
+  if (!same(s.sealed(counter, parts.covered)?, parts.seal)) {
+    return Err(Checksum);
+  }
+  let data: u8[] = [];
+  if let Some(secret) = parts.secret {
+    data = s.opened(secret)?;
+  }
+  return Ok((Session { ...s, counter: counter }, apdu.Response { data: data, status: parts.status }));
+}
