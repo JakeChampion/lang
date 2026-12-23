@@ -602,14 +602,14 @@ function take_text(own s: App): App {
 }
 
 function copy_model(from: string, to: string): string {
-  return match (engine.install(from, to, engine.tiny_sums())) {
+  return match (engine.install(from, to, engine.tiny())) {
     Ok(_) => board.MODEL_READY,
     Err(why) => why,
   };
 }
 
 function unpack_model(weights: u8[], tokenizer: u8[], to: string): string {
-  return match (engine.install_bytes(weights, tokenizer, to, engine.tiny_sums())) {
+  return match (engine.install_bytes(weights, tokenizer, to, engine.tiny())) {
     Ok(_) => board.MODEL_READY,
     Err(why) => why,
   };
@@ -635,10 +635,10 @@ function take_given(fd: i32, to: string): string {
   let Ok(r) = reader_from_fd(fd) else {
     return board.NOT_READ;
   };
-  let got = engine.take_file(r, to, engine.tiny_sums());
+  let got = engine.take_file(r, to, engine.tiny());
   let closed = r.close();
   return match (got) {
-    Ok(_) => if (engine.installed(to)) { board.MODEL_READY } else { board.MODEL_HALF },
+    Ok(_) => if (engine.installed(to, engine.tiny())) { board.MODEL_READY } else { board.MODEL_HALF },
     Err(why) => why,
   };
 }
@@ -690,7 +690,7 @@ function find_model(own t: App): App {
     return s;
   }
   let to = model_dir(s);
-  if (engine.installed(to)) {
+  if (engine.installed(to, engine.tiny())) {
     return App { ...s, model_note: board.MODEL_READY };
   }
   let from = download.dir(s.ctx);
@@ -724,7 +724,7 @@ function start_recognizer(own s: App): App {
   if (!android.has_permission(s.ctx, MIC)) {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
-  if (engine.installed(model_dir(s))) {
+  if (engine.installed(model_dir(s), engine.tiny())) {
     return App { ...s, by_model: true, heard: [], todo: [], kept: "", turn: s.turn + 1, passed: 0, spoken: 0 };
   }
   let at = s;
