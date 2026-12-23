@@ -1,0 +1,781 @@
+// The sound of the synthesizer. The audio thread of a phone calls `render`,
+// so each function that `render` reaches is `@norc`: it uses scalars and raw
+// memory only, and it takes no lock. All the state is in one block of raw
+// memory. The other threads tell the engine what to do through a ring of
+// events, with `send`.
+//
+// The engine gets coefficients, not seconds or hertz: patch.fern makes them,
+// because a `@norc` function cannot call the math of the standard library.
+
+// The voices that sound at the same time.
+pub const VOICES: i32 = 16;
+
+// The most layers of one voice. Each layer has the two oscillators.
+pub const LAYERS: i32 = 4;
+
+// The frames between two steps of the envelopes, the glide and the LFO.
+pub const CHUNK: i32 = 32;
+
+// The events that the ring holds.
+pub const RING: i64 = 256i64;
+
+// The block: a header, the parameters, the ring, the voices, and two
+// buffers of one chunk.
+const TUNE_AT: usize = 0;
+
+const CLOCK_AT: usize = 4;
+
+const LAST_PITCH_AT: usize = 8;
+
+const PEDAL_AT: usize = 12;
+
+const LFO_PHASE_AT: usize = 16;
+
+const LFO_AT: usize = 20;
+
+// The frames of the mix buffer that `render` did not write yet.
+const PENDING_AT: usize = 2208;
+
+const READ_AT: usize = 24;
+
+const WRITE_AT: usize = 32;
+
+const PARAMS_AT: usize = 40;
+
+const RING_AT: usize = 160;
+
+const VOICES_AT: usize = 2212;
+
+const VOICE_SIZE: usize = 80;
+
+const SCRATCH_AT: usize = 3492;
+
+const MIX_AT: usize = 3620;
+
+// The bytes of a block.
+pub const SIZE: usize = 3748;
+
+// A voice.
+const V_STATE: usize = 0;
+
+const V_NOTE: usize = 4;
+
+const V_AGE: usize = 8;
+
+const V_GAIN: usize = 12;
+
+const V_PITCH: usize = 16;
+
+const V_AMP_STAGE: usize = 20;
+
+const V_AMP: usize = 24;
+
+const V_AMP_OUT: usize = 28;
+
+const V_ENV_STAGE: usize = 32;
+
+const V_ENV: usize = 36;
+
+const V_IC1: usize = 40;
+
+const V_IC2: usize = 44;
+
+const V_PHASES: usize = 48;
+
+// The states of a voice: it makes no sound, its key is down, its key is up
+// while the pedal is down, or its key is up.
+pub const FREE: i32 = 0;
+
+pub const HELD: i32 = 1;
+
+pub const SUSTAINED: i32 = 2;
+
+pub const RELEASED: i32 = 3;
+
+// The stages of an envelope.
+const ATTACK: i32 = 0;
+
+const DECAY: i32 = 1;
+
+const RELEASE: i32 = 2;
+
+// The waves of an oscillator.
+pub const SAW: i32 = 0;
+
+pub const SQUARE: i32 = 1;
+
+pub const TRIANGLE: i32 = 2;
+
+pub const SINE: i32 = 3;
+
+// The parameters. A pitch is in semitones, and the pitch 69 is 440 Hz. An
+// attack is the part of the envelope that one chunk adds. A decay, a
+// release and the glide are the part of the distance that one chunk goes.
+pub const OSC1_WAVE: i32 = 0;
+
+pub const OSC2_WAVE: i32 = 1;
+
+// The pitch of oscillator 2 above oscillator 1.
+pub const OSC2_PITCH: i32 = 2;
+
+// The level of oscillator 2, from 0 to 1. Oscillator 1 has the rest.
+pub const OSC2_LEVEL: i32 = 3;
+
+pub const UNISON: i32 = 4;
+
+// The pitch from the center of a voice to its outer layers.
+pub const DETUNE: i32 = 5;
+
+pub const GLIDE: i32 = 6;
+
+pub const CUTOFF: i32 = 7;
+
+// From 0 to 1.
+pub const RESONANCE: i32 = 8;
+
+// The pitch that the filter envelope adds to the cutoff at its top.
+pub const ENV_AMOUNT: i32 = 9;
+
+// The part of the pitch of a key above the pitch 60 that goes to the cutoff.
+pub const KEY_TRACK: i32 = 10;
+
+pub const AMP_ATTACK: i32 = 11;
+
+pub const AMP_DECAY: i32 = 12;
+
+pub const AMP_SUSTAIN: i32 = 13;
+
+pub const AMP_RELEASE: i32 = 14;
+
+pub const ENV_ATTACK: i32 = 15;
+
+pub const ENV_DECAY: i32 = 16;
+
+pub const ENV_SUSTAIN: i32 = 17;
+
+pub const ENV_RELEASE: i32 = 18;
+
+// The part of a cycle of the LFO that one chunk goes.
+pub const LFO_RATE: i32 = 19;
+
+pub const LFO_PITCH: i32 = 20;
+
+pub const LFO_CUTOFF: i32 = 21;
+
+pub const GAIN: i32 = 22;
+
+// The pitch that the bend wheel adds now.
+pub const BEND: i32 = 23;
+
+pub const PARAMS: i32 = 24;
+
+// The kinds of an event.
+const EV_NOTE_ON: i64 = 1i64;
+
+const EV_NOTE_OFF: i64 = 2i64;
+
+const EV_PARAM: i64 = 3i64;
+
+const EV_PEDAL: i64 = 4i64;
+
+const EV_ALL_OFF: i64 = 5i64;
+
+@norc
+function f32_at(p: usize): f32 {
+  unsafe {
+    return f32_from_bits(__load_i32(p));
+  }
+}
+
+@norc
+function set_f32(p: usize, v: f32): void {
+  unsafe {
+    __store_i32(p, f32_bits(v));
+  }
+}
+
+@norc
+function i32_at(p: usize): i32 {
+  unsafe {
+    return __load_i32(p);
+  }
+}
+
+@norc
+function set_i32(p: usize, v: i32): void {
+  unsafe {
+    __store_i32(p, v);
+  }
+}
+
+@norc
+function param_at(block: usize, index: i32): usize {
+  return block + PARAMS_AT + index as usize * 4;
+}
+
+// A parameter of the block.
+@norc
+pub function param(block: usize, index: i32): f32 {
+  return f32_at(param_at(block, index));
+}
+
+@norc
+function voice_at(block: usize, n: i32): usize {
+  return block + VOICES_AT + n as usize * VOICE_SIZE;
+}
+
+// The state of voice `n`, and its note.
+@norc
+pub function voice_state(block: usize, n: i32): i32 {
+  return i32_at(voice_at(block, n) + V_STATE);
+}
+
+@norc
+pub function voice_note(block: usize, n: i32): i32 {
+  return i32_at(voice_at(block, n) + V_NOTE);
+}
+
+// The level of the amplitude envelope of voice `n`, and its pitch now.
+@norc
+pub function voice_level(block: usize, n: i32): f32 {
+  return f32_at(voice_at(block, n) + V_AMP);
+}
+
+@norc
+pub function voice_pitch(block: usize, n: i32): f32 {
+  return f32_at(voice_at(block, n) + V_PITCH);
+}
+
+// The voices that are not free.
+@norc
+pub function sounding(block: usize): i32 {
+  let count = 0;
+  let n = 0;
+  while (n < VOICES) {
+    if (voice_state(block, n) != FREE) {
+      count += 1;
+    }
+    n += 1;
+  }
+  return count;
+}
+
+// 2 to the power `x`, for `x` from -126 to 127. The error is less than one
+// part in 100,000.
+@norc
+pub function exp2(x: f32): f32 {
+  let whole = __floor_f64(x as f64 + 0.5) as i32;
+  let f = (x - whole as f32) * 0.6931472f32;
+  let series = 1.0f32 + f * (1.0f32 + f * (0.5f32 + f * (0.16666667f32 + f * (0.041666668f32 + f * 0.008333334f32))));
+  let top = if (whole > 127) { 127 } else { whole };
+  let scale = if (top < -126) { -126 } else { top };
+  return series * f32_from_bits(scale + 127 << 23);
+}
+
+// The tangent of `x`, for `x` from 0 to 1.45.
+@norc
+pub function tan(x: f32): f32 {
+  let x2 = x * x;
+  return x * (105.0f32 - 10.0f32 * x2) / (105.0f32 - 45.0f32 * x2 + x2 * x2);
+}
+
+// The sine of the part `t` of a cycle, for `t` from 0 to 1.
+@norc
+pub function sine(t: f32): f32 {
+  let z = if (t < 0.25f32) { 4.0f32 * t } else if (t < 0.75f32) { 2.0f32 - 4.0f32 * t } else { 4.0f32 * t - 4.0f32 };
+  let z2 = z * z;
+  return z * (1.5707964f32 + z2 * (-0.6459641f32 + z2 * (0.07969263f32 + z2 * (-0.0046817541f32 + z2 * 0.00016044118f32))));
+}
+
+// What makes a step of 2 at the start of a cycle have no frequency above
+// the half of the sample rate. `t` is the part of the cycle, and `dt` is
+// the part that one frame goes.
+@norc
+function blep(t: f32, dt: f32): f32 {
+  if (t < dt) {
+    let x = t / dt;
+    return x + x - x * x - 1.0f32;
+  }
+  if (t > 1.0f32 - dt) {
+    let x = (t - 1.0f32) / dt;
+    return x * x + x + x + 1.0f32;
+  }
+  return 0.0f32;
+}
+
+// The same for a corner at the start of a cycle.
+@norc
+function blamp(t: f32, dt: f32): f32 {
+  if (t < dt) {
+    let x = 1.0f32 - t / dt;
+    return x * x * x;
+  }
+  if (t > 1.0f32 - dt) {
+    let x = 1.0f32 + (t - 1.0f32) / dt;
+    return x * x * x;
+  }
+  return 0.0f32;
+}
+
+// The part of a cycle a half cycle after `t`.
+@norc
+function half_on(t: f32): f32 {
+  return if (t < 0.5f32) { t + 0.5f32 } else { t - 0.5f32 };
+}
+
+// One sample of a wave, from -1 to 1.
+@norc
+pub function wave(kind: i32, t: f32, dt: f32): f32 {
+  if (kind == SAW) {
+    return t + t - 1.0f32 - blep(t, dt);
+  }
+  if (kind == SQUARE) {
+    let level = if (t < 0.5f32) { 1.0f32 } else { -1.0f32 };
+    return level + blep(t, dt) - blep(half_on(t), dt);
+  }
+  if (kind == TRIANGLE) {
+    let side = if (t < 0.5f32) { 0.5f32 - t } else { t - 0.5f32 };
+    return 1.0f32 - 4.0f32 * side + 1.3333334f32 * dt * (blamp(t, dt) - blamp(half_on(t), dt));
+  }
+  return sine(t);
+}
+
+// Adds one chunk of a wave to the scratch buffer. The oscillator keeps its
+// place in the cycle at `phase_at`.
+@norc
+function oscillate(block: usize, phase_at: usize, kind: i32, dt: f32, level: f32): void {
+  let t = f32_at(phase_at);
+  let to = block + SCRATCH_AT;
+  let n = 0;
+  while (n < CHUNK) {
+    let at = to + n as usize * 4;
+    set_f32(at, f32_at(at) + level * wave(kind, t, dt));
+    t += dt;
+    if (t >= 1.0f32) {
+      t -= 1.0f32;
+    }
+    n += 1;
+  }
+  set_f32(phase_at, t);
+}
+
+// The part of a cycle that one frame goes, for a pitch. No oscillator goes
+// above 0.45 of the sample rate.
+@norc
+function step_of(block: usize, pitch: f32): f32 {
+  let dt = exp2((pitch - 69.0f32) / 12.0f32 + f32_at(block + TUNE_AT));
+  return if (dt > 0.45f32) { 0.45f32 } else { dt };
+}
+
+// One step of an envelope: its level after one chunk.
+@norc
+function envelope(stage_at: usize, level_at: usize, attack: f32, decay: f32, sustain: f32, release: f32): f32 {
+  let stage = i32_at(stage_at);
+  let level = f32_at(level_at);
+  if (stage == ATTACK) {
+    level += attack;
+    if (level >= 1.0f32) {
+      level = 1.0f32;
+      set_i32(stage_at, DECAY);
+    }
+  } else if (stage == DECAY) {
+    level += (sustain - level) * decay;
+  } else {
+    level -= level * release;
+  }
+  set_f32(level_at, level);
+  return level;
+}
+
+// Fills the scratch buffer with the oscillators of each layer of a voice.
+@norc
+function layers(block: usize, v: usize, pitch: f32): void {
+  let count = param(block, UNISON) as i32;
+  let spread = param(block, DETUNE);
+  let second = param(block, OSC2_LEVEL);
+  let level = 1.0f32 / (__sqrt_f64(count as f64) as f32);
+  let n = 0;
+  while (n < CHUNK) {
+    set_f32(block + SCRATCH_AT + n as usize * 4, 0.0f32);
+    n += 1;
+  }
+  let layer = 0;
+  while (layer < count) {
+    let off = if (count > 1) { spread * ((layer + layer) as f32 / ((count - 1) as f32) - 1.0f32) } else { 0.0f32 };
+    let phases = v + V_PHASES + layer as usize * 8;
+    oscillate(block, phases, param(block, OSC1_WAVE) as i32, step_of(block, pitch + off), level * (1.0f32 - second));
+    oscillate(block, phases + 4, param(block, OSC2_WAVE) as i32, step_of(block, pitch + off + param(block, OSC2_PITCH)), level * second);
+    layer += 1;
+  }
+}
+
+// Filters the scratch buffer of a voice and adds it to the mix. The level
+// goes from `from` to `to` in a line. `g` and `k` are the coefficients of
+// a state variable filter, of which the low-pass output sounds.
+@norc
+function filter(block: usize, v: usize, g: f32, k: f32, from: f32, to: f32): void {
+  let a1 = 1.0f32 / (1.0f32 + g * (g + k));
+  let a2 = g * a1;
+  let a3 = g * a2;
+  let ic1 = f32_at(v + V_IC1);
+  let ic2 = f32_at(v + V_IC2);
+  let level = from;
+  let rise = (to - from) / (CHUNK as f32);
+  let n = 0;
+  while (n < CHUNK) {
+    let at = n as usize * 4;
+    let v3 = f32_at(block + SCRATCH_AT + at) - ic2;
+    let v1 = a1 * ic1 + a2 * v3;
+    let v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = v1 + v1 - ic1;
+    ic2 = v2 + v2 - ic2;
+    level += rise;
+    set_f32(block + MIX_AT + at, f32_at(block + MIX_AT + at) + v2 * level);
+    n += 1;
+  }
+  set_f32(v + V_IC1, ic1);
+  set_f32(v + V_IC2, ic2);
+}
+
+// The coefficient `g` of the filter of a voice for this chunk.
+@norc
+function cutoff(block: usize, v: usize, pitch: f32): f32 {
+  let env = envelope(v + V_ENV_STAGE, v + V_ENV, param(block, ENV_ATTACK), param(block, ENV_DECAY), param(block, ENV_SUSTAIN), param(block, ENV_RELEASE));
+  let key = (pitch - 60.0f32) * param(block, KEY_TRACK);
+  let at = param(block, CUTOFF) + env * param(block, ENV_AMOUNT) + key + f32_at(block + LFO_AT) * param(block, LFO_CUTOFF);
+  return tan(3.1415927f32 * step_of(block, at));
+}
+
+// One chunk of a voice.
+@norc
+function voice(block: usize, v: usize): void {
+  let target = i32_at(v + V_NOTE) as f32;
+  let glided = f32_at(v + V_PITCH) + (target - f32_at(v + V_PITCH)) * param(block, GLIDE);
+  set_f32(v + V_PITCH, glided);
+  let pitch = glided + param(block, BEND) + f32_at(block + LFO_AT) * param(block, LFO_PITCH);
+  layers(block, v, pitch);
+  let amp = envelope(v + V_AMP_STAGE, v + V_AMP, param(block, AMP_ATTACK), param(block, AMP_DECAY), param(block, AMP_SUSTAIN), param(block, AMP_RELEASE)) * f32_at(v + V_GAIN);
+  let k = 2.0f32 - 1.96f32 * param(block, RESONANCE);
+  filter(block, v, cutoff(block, v, pitch), k, f32_at(v + V_AMP_OUT), amp);
+  set_f32(v + V_AMP_OUT, amp);
+  if (i32_at(v + V_AMP_STAGE) == RELEASE && f32_at(v + V_AMP) < 0.0001f32) {
+    set_i32(v + V_STATE, FREE);
+  }
+}
+
+// The voice that plays `note`, or -1.
+@norc
+function playing(block: usize, note: i32): i32 {
+  let n = 0;
+  while (n < VOICES) {
+    if (voice_state(block, n) != FREE && voice_note(block, n) == note) {
+      return n;
+    }
+    n += 1;
+  }
+  return -1;
+}
+
+// The first free voice, or -1.
+@norc
+function unused(block: usize): i32 {
+  let n = 0;
+  while (n < VOICES) {
+    if (voice_state(block, n) == FREE) {
+      return n;
+    }
+    n += 1;
+  }
+  return -1;
+}
+
+// The released voice with the lowest level, or -1.
+@norc
+function quietest(block: usize): i32 {
+  let found = -1;
+  let n = 0;
+  while (n < VOICES) {
+    if (voice_state(block, n) == RELEASED && (found < 0 || voice_level(block, n) < voice_level(block, found))) {
+      found = n;
+    }
+    n += 1;
+  }
+  return found;
+}
+
+// The voice that started first.
+@norc
+function oldest(block: usize): i32 {
+  let found = 0;
+  let n = 1;
+  while (n < VOICES) {
+    if (i32_at(voice_at(block, n) + V_AGE) < i32_at(voice_at(block, found) + V_AGE)) {
+      found = n;
+    }
+    n += 1;
+  }
+  return found;
+}
+
+// The voice for a new note: the voice that plays the note now, then a free
+// voice, then the released voice with the lowest level, then the oldest
+// voice.
+@norc
+function pick(block: usize, note: i32): i32 {
+  let same = playing(block, note);
+  if (same >= 0) {
+    return same;
+  }
+  let free = unused(block);
+  if (free >= 0) {
+    return free;
+  }
+  let quiet = quietest(block);
+  return if (quiet >= 0) { quiet } else { oldest(block) };
+}
+
+// Starts each oscillator of a voice at a different place in its cycle, so
+// the layers do not make one loud step.
+@norc
+function spread_phases(v: usize): void {
+  let n = 0;
+  while (n < LAYERS + LAYERS) {
+    let t = n as f32 * 0.381966f32;
+    set_f32(v + V_PHASES + n as usize * 4, t - __floor_f64(t as f64) as f32);
+    n += 1;
+  }
+}
+
+@norc
+function note_on(block: usize, note: i32, velocity: f32): void {
+  let v = voice_at(block, pick(block, note));
+  let again = i32_at(v + V_STATE) != FREE;
+  let clock = i32_at(block + CLOCK_AT) + 1;
+  set_i32(block + CLOCK_AT, clock);
+  set_i32(v + V_STATE, HELD);
+  set_i32(v + V_NOTE, note);
+  set_i32(v + V_AGE, clock);
+  set_f32(v + V_GAIN, 0.25f32 + 0.75f32 * velocity);
+  set_i32(v + V_AMP_STAGE, ATTACK);
+  set_i32(v + V_ENV_STAGE, ATTACK);
+  let last = f32_at(block + LAST_PITCH_AT);
+  set_f32(block + LAST_PITCH_AT, note as f32);
+  if (again) {
+    return;
+  }
+  // A voice that was free, or that played a different note, starts from
+  // silence. With a glide, it starts at the pitch of the note before.
+  set_f32(v + V_PITCH, if (last > 0.0f32 && param(block, GLIDE) < 1.0f32) { last } else { note as f32 });
+  set_f32(v + V_AMP, 0.0f32);
+  set_f32(v + V_AMP_OUT, 0.0f32);
+  set_f32(v + V_ENV, 0.0f32);
+  set_f32(v + V_IC1, 0.0f32);
+  set_f32(v + V_IC2, 0.0f32);
+  spread_phases(v);
+}
+
+@norc
+function release(v: usize): void {
+  set_i32(v + V_STATE, RELEASED);
+  set_i32(v + V_AMP_STAGE, RELEASE);
+  set_i32(v + V_ENV_STAGE, RELEASE);
+}
+
+@norc
+function note_off(block: usize, note: i32): void {
+  let n = 0;
+  while (n < VOICES) {
+    let v = voice_at(block, n);
+    if (i32_at(v + V_STATE) == HELD && i32_at(v + V_NOTE) == note) {
+      if (i32_at(block + PEDAL_AT) != 0) {
+        set_i32(v + V_STATE, SUSTAINED);
+      } else {
+        release(v);
+      }
+    }
+    n += 1;
+  }
+}
+
+// Releases each voice in `state`. With `all`, releases each held voice
+// also.
+@norc
+function release_each(block: usize, all: boolean): void {
+  let n = 0;
+  while (n < VOICES) {
+    let v = voice_at(block, n);
+    let state = i32_at(v + V_STATE);
+    if (state == SUSTAINED || all && state == HELD) {
+      release(v);
+    }
+    n += 1;
+  }
+}
+
+@norc
+function pedal(block: usize, down: boolean): void {
+  set_i32(block + PEDAL_AT, if (down) { 1 } else { 0 });
+  if (!down) {
+    release_each(block, false);
+  }
+}
+
+@norc
+function apply(block: usize, event: i64): void {
+  let kind = event & 255i64;
+  let a = (event >> 8i64 & 255i64) as i32;
+  let value = f32_from_bits((event >> 32i64) as i32);
+  if (kind == EV_NOTE_ON) {
+    note_on(block, a, value);
+  } else if (kind == EV_NOTE_OFF) {
+    note_off(block, a);
+  } else if (kind == EV_PARAM && a < PARAMS) {
+    set_f32(param_at(block, a), value);
+  } else if (kind == EV_PEDAL) {
+    pedal(block, a != 0);
+  } else if (kind == EV_ALL_OFF) {
+    set_i32(block + PEDAL_AT, 0);
+    release_each(block, true);
+  }
+}
+
+// Does each event that the ring holds.
+@norc
+function drain(block: usize): void {
+  unsafe {
+    let read = __atomic_load_acquire(block + READ_AT);
+    let write = __atomic_load_acquire(block + WRITE_AT);
+    while (read < write) {
+      apply(block, __load_i64(block + RING_AT + (read % RING) as usize * 8));
+      read += 1i64;
+    }
+    __atomic_store_release(block + READ_AT, read);
+  }
+}
+
+// Puts an event in the ring for the audio thread. One thread at a time can
+// send. The result is false when the ring is full.
+@norc
+pub function send(block: usize, event: i64): boolean {
+  unsafe {
+    let write = __atomic_load_acquire(block + WRITE_AT);
+    if (write - __atomic_load_acquire(block + READ_AT) >= RING) {
+      return false;
+    }
+    __store_i64(block + RING_AT + (write % RING) as usize * 8, event);
+    __atomic_store_release(block + WRITE_AT, write + 1i64);
+    return true;
+  }
+}
+
+@norc
+function event(kind: i64, a: i32, value: f32): i64 {
+  return kind | (a & 255) as i64 << 8i64 | f32_bits(value) as i64 << 32i64;
+}
+
+// The events. A velocity is from 0 to 1.
+@norc
+pub function note_on_event(note: i32, velocity: f32): i64 {
+  return event(EV_NOTE_ON, note, velocity);
+}
+
+@norc
+pub function note_off_event(note: i32): i64 {
+  return event(EV_NOTE_OFF, note, 0.0f32);
+}
+
+@norc
+pub function param_event(index: i32, value: f32): i64 {
+  return event(EV_PARAM, index, value);
+}
+
+@norc
+pub function pedal_event(down: boolean): i64 {
+  return event(EV_PEDAL, if (down) { 1 } else { 0 }, 0.0f32);
+}
+
+// Releases each voice.
+@norc
+pub function all_off_event(): i64 {
+  return event(EV_ALL_OFF, 0, 0.0f32);
+}
+
+// Makes a block of `SIZE` bytes a silent engine. `tune` is the base 2
+// logarithm of 440 divided by the sample rate. Each parameter is zero, and
+// thus a patch must come before a note.
+@norc
+pub function start(block: usize, tune: f32): void {
+  let at = 0 as usize;
+  while (at < SIZE) {
+    set_i32(block + at, 0);
+    at += 4;
+  }
+  set_f32(block + TUNE_AT, tune);
+}
+
+// One step of the LFO.
+@norc
+function lfo(block: usize): void {
+  let t = f32_at(block + LFO_PHASE_AT) + param(block, LFO_RATE);
+  let wrapped = t - __floor_f64(t as f64) as f32;
+  set_f32(block + LFO_PHASE_AT, wrapped);
+  set_f32(block + LFO_AT, sine(wrapped));
+}
+
+// Writes `frames` frames of the mix buffer, from the frame `from`, to the
+// two channels at `out`. A level above 1 does not go to the device: the
+// curve is flat at 1.
+@norc
+function output(block: usize, out: usize, from: i32, frames: i32): void {
+  let gain = param(block, GAIN);
+  let n = 0;
+  while (n < frames) {
+    let x = f32_at(block + MIX_AT + (from + n) as usize * 4) * gain;
+    let top = if (x > 1.5f32) { 1.5f32 } else { x };
+    let held = if (top < -1.5f32) { -1.5f32 } else { top };
+    let y = held - 0.14814815f32 * held * held * held;
+    set_f32(out + n as usize * 8, y);
+    set_f32(out + n as usize * 8 + 4, y);
+    n += 1;
+  }
+}
+
+// Fills the mix buffer with the next chunk.
+@norc
+function chunk(block: usize): void {
+  drain(block);
+  lfo(block);
+  let n = 0;
+  while (n < CHUNK) {
+    set_f32(block + MIX_AT + n as usize * 4, 0.0f32);
+    n += 1;
+  }
+  let which = 0;
+  while (which < VOICES) {
+    if (voice_state(block, which) != FREE) {
+      voice(block, voice_at(block, which));
+    }
+    which += 1;
+  }
+}
+
+// Writes `frames` frames of two f32 samples at `out`. The audio thread
+// calls this. The engine makes its sound one chunk at a time, so the
+// frames of one call do not change the sound.
+@norc
+pub function render(block: usize, out: usize, frames: i32): void {
+  let pending = i32_at(block + PENDING_AT);
+  let done = 0;
+  while (done < frames) {
+    if (pending == 0) {
+      chunk(block);
+      pending = CHUNK;
+    }
+    let left = frames - done;
+    let n = if (left > pending) { pending } else { left };
+    output(block, out + done as usize * 8, CHUNK - pending, n);
+    pending -= n;
+    done += n;
+  }
+  set_i32(block + PENDING_AT, pending);
+}

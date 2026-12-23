@@ -29,6 +29,11 @@ queue of GATT operations, the decoders of the GATT profiles, the session
 log, and the CSV and FIT files. It is not an app yet, and its tests run on
 the host.
 
+[`synth/`](synth/README.md) has the sound of a synthesizer: 16 voices with
+oscillators, a filter and envelopes, all in `@norc` code for the audio
+thread, and a reader of MIDI messages. It is not an app yet, and its tests
+run on the host.
+
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
 [Fern Terminal](terminal/README.md) is a terminal emulator. It runs the

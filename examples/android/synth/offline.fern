@@ -1,0 +1,87 @@
+// The engine with no audio device. The tests use it, and so does the
+// record of a sound to a file.
+import "std/audio/pcm";
+import "std/audio/wav";
+import "./engine";
+import "./patch";
+
+// The frames that one call asks of the engine, as a device does.
+const CALL: i32 = 256;
+
+pub struct Offline { block: usize, out: usize, rate: f64 }
+
+// A silent engine for a sample rate. `close` gives its memory back.
+pub function open(rate: f64): Offline {
+  unsafe {
+    let block: usize = __alloc(engine.SIZE as i32);
+    let out: usize = __alloc(CALL * 8);
+    engine.start(block, patch.tune(rate));
+    return Offline { block: block, out: out, rate: rate };
+  }
+}
+
+pub function (o: Offline) close(): void {
+  unsafe {
+    __free(o.block, engine.SIZE as i32);
+    __free(o.out, CALL * 8);
+  }
+}
+
+// Sends each event. The result is false when the ring took only a part.
+pub function (o: Offline) send(events: [i64]): boolean {
+  for e in events {
+    if (!engine.send(o.block, e)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+pub function (o: Offline) load(p: patch.Patch): boolean {
+  return o.send(patch.events(p, o.rate));
+}
+
+// The next `frames` frames, with calls of `call` frames to the engine, from
+// 1 to 256. The two channels have the same samples, and this is one of
+// them.
+pub function (o: Offline) play_by(frames: i32, call: i32): f32[] {
+  let out: f32[] = [];
+  let done = 0;
+  while (done < frames) {
+    let n = if (frames - done < call) { frames - done } else { call };
+    engine.render(o.block, o.out, n);
+    for k in 0..n {
+      unsafe {
+        out = out.append(f32_from_bits(__load_i32(o.out + k as usize * 8)));
+      }
+    }
+    done += n;
+  }
+  return out;
+}
+
+pub function (o: Offline) play(frames: i32): f32[] {
+  return o.play_by(frames, CALL);
+}
+
+// The frames of a number of seconds.
+pub function (o: Offline) frames(seconds: f64): i32 {
+  return (seconds * o.rate) as i32;
+}
+
+// The samples as integers of 16 bits.
+pub function quantized(samples: [f32]): i32[] {
+  let out: i32[] = [];
+  for x in samples {
+    let scaled = x as f64 * 32767.0;
+    let top = if (scaled > 32767.0) { 32767.0 } else { scaled };
+    out = out.append((if (top < -32768.0) { -32768.0 } else { top }).round() as i32);
+  }
+  return out;
+}
+
+// A WAV file of one channel with samples of 16 bits.
+pub function wav_file(samples: [f32], rate: f64): Result[u8[], pcm.AudioError] {
+  let format = pcm.Format { sample_rate: rate as i32, channels: 1, bits_per_sample: 16 };
+  return wav.encode(quantized(samples), format, pcm.Limits { max_input_bytes: 2147483647, max_samples: 2147483647 });
+}

@@ -1,0 +1,250 @@
+// Checks the patches of patch.fern on the host: the parameters that a
+// patch gives the engine, and what a MIDI stream tells the engine.
+import "std/f64";
+import "std/test";
+import "./engine";
+import "./midi";
+import "./offline";
+import "./patch";
+
+function check(ok: boolean, what: string): test.TestOutcome {
+  return if (ok) { test.pass() } else { test.fail(what) };
+}
+
+// The engine after it did the events of a patch.
+function loaded(p: patch.Patch, rate: f64): offline.Offline {
+  let o = offline.open(rate);
+  let ok = o.load(p);
+  let x = o.play(engine.CHUNK);
+  return o;
+}
+
+// The first parameter of the engine that does not have its value in
+// `want`, or an empty string.
+function wrong(o: offline.Offline, want: [(i32, f64)]): string {
+  for (index, value) in want {
+    let got = engine.param(o.block, index) as f64;
+    if ((got - value).abs() > 0.00001 + value.abs() * 0.00001) {
+      return "parameter " + index.to_string() + " is " + got.to_string() + ", not " + value.to_string();
+    }
+  }
+  return "";
+}
+
+// The part of the distance that one chunk of 32 frames goes at 48000 Hz,
+// for a time in seconds.
+function fall(seconds: f64): f64 {
+  return 1.0 - (-4.6051702 * CHUNK_SECONDS / seconds).exp();
+}
+
+const CHUNK_SECONDS: f64 = 32.0 / 48000.0;
+
+function test_the_pitch_of_a_frequency(): test.TestOutcome {
+  let pitches = [patch.pitch_of(440.0), patch.pitch_of(880.0), patch.pitch_of(261.6255653)];
+  if ((pitches[0] - 69.0).abs() > 0.000001 || (pitches[1] - 81.0).abs() > 0.000001 || (pitches[2] - 60.0).abs() > 0.000001) {
+    return test.fail("the pitches are wrong");
+  }
+  return test.assert_eq_f64_near(patch.tune(48000.0) as f64, -6.769387, 0.00001);
+}
+
+function test_a_patch_gives_each_parameter(): test.TestOutcome {
+  let p = patch.Patch {
+    name: "All",
+    osc1: engine.SQUARE,
+    osc2: engine.SINE,
+    osc2_pitch: -5.0,
+    osc2_level: 0.4,
+    unison: 3,
+    detune: 25.0,
+    glide: 0.5,
+    cutoff: 880.0,
+    resonance: 0.6,
+    env_amount: 18.0,
+    key_track: 0.75,
+    amp: patch.Envelope { attack: 0.01, decay: 0.2, sustain: 0.7, release: 0.4 },
+    env: patch.Envelope { attack: 0.02, decay: 0.1, sustain: 0.3, release: 0.8 },
+    lfo_rate: 3.0,
+    lfo_pitch: 0.5,
+    lfo_cutoff: 6.0,
+    gain: 0.35,
+  };
+  if (patch.events(p, 48000.0).len() != engine.PARAMS - 1) {
+    return test.fail("a patch does not give each parameter but the bend one time");
+  }
+  let o = loaded(p, 48000.0);
+  let found = wrong(o, [
+    (engine.OSC1_WAVE, 1.0),
+    (engine.OSC2_WAVE, 3.0),
+    (engine.OSC2_PITCH, -5.0),
+    (engine.OSC2_LEVEL, 0.4),
+    (engine.UNISON, 3.0),
+    (engine.DETUNE, 0.25),
+    (engine.GLIDE, fall(0.5)),
+    (engine.CUTOFF, 81.0),
+    (engine.RESONANCE, 0.6),
+    (engine.ENV_AMOUNT, 18.0),
+    (engine.KEY_TRACK, 0.75),
+    (engine.AMP_ATTACK, CHUNK_SECONDS / 0.01),
+    (engine.AMP_DECAY, fall(0.2)),
+    (engine.AMP_SUSTAIN, 0.7),
+    (engine.AMP_RELEASE, fall(0.4)),
+    (engine.ENV_ATTACK, CHUNK_SECONDS / 0.02),
+    (engine.ENV_DECAY, fall(0.1)),
+    (engine.ENV_SUSTAIN, 0.3),
+    (engine.ENV_RELEASE, fall(0.8)),
+    (engine.LFO_RATE, 3.0 * CHUNK_SECONDS),
+    (engine.LFO_PITCH, 0.5),
+    (engine.LFO_CUTOFF, 6.0),
+    (engine.GAIN, 0.35),
+  ]);
+  o.close();
+  return test.assert_eq(found, "");
+}
+
+function test_values_out_of_range(): test.TestOutcome {
+  let p = patch.Patch {
+    ...patch.plain(),
+    unison: 9,
+    osc2_level: 1.5,
+    resonance: -1.0,
+    cutoff: 5.0,
+    key_track: 3.0,
+    glide: -1.0,
+    amp: patch.Envelope { attack: 0.0, decay: 0.0, sustain: 2.0, release: -3.0 },
+  };
+  let o = loaded(p, 48000.0);
+  let found = wrong(o, [
+    (engine.UNISON, engine.LAYERS as f64),
+    (engine.OSC2_LEVEL, 1.0),
+    (engine.RESONANCE, 0.0),
+    (engine.CUTOFF, patch.pitch_of(20.0)),
+    (engine.KEY_TRACK, 1.0),
+    (engine.GLIDE, 1.0),
+    (engine.AMP_ATTACK, 1.0),
+    (engine.AMP_DECAY, 1.0),
+    (engine.AMP_SUSTAIN, 1.0),
+    (engine.AMP_RELEASE, 1.0),
+  ]);
+  o.close();
+  let low = loaded(patch.Patch { ...patch.plain(), unison: 0, cutoff: 99000.0 }, 48000.0);
+  let other = wrong(low, [(engine.UNISON, 1.0), (engine.CUTOFF, patch.pitch_of(20000.0))]);
+  low.close();
+  return test.assert_eq(found + other, "");
+}
+
+// The cycles of note 69 in one second, and the level of the envelope after
+// the half of an attack of 100 ms.
+function measured(rate: f64): (i32, f64) {
+  let p = patch.Patch { ...patch.plain(), amp: patch.Envelope { attack: 0.1, decay: 0.1, sustain: 1.0, release: 0.1 } };
+  let o = offline.open(rate);
+  let ok = o.load(p) && o.send([engine.note_on_event(69, 1.0f32)]);
+  let first = o.play(o.frames(0.05));
+  let level = engine.voice_level(o.block, 0) as f64;
+  let cycles = 0;
+  let before = 0.0f32;
+  for x in o.play(o.frames(1.0)) {
+    if (before < 0.0f32 && x >= 0.0f32) {
+      cycles += 1;
+    }
+    before = x;
+  }
+  o.close();
+  return (cycles, level);
+}
+
+function test_the_sample_rate_does_not_change_a_patch(): test.TestOutcome {
+  for rate in [44100.0, 48000.0, 96000.0] {
+    let (cycles, level) = measured(rate);
+    if (cycles != 440 || (level - 0.5).abs() > 0.02) {
+      return test.fail("at " + rate.to_string() + " Hz, the note has " + cycles.to_string() + " cycles and the level " + level.to_string());
+    }
+  }
+  return test.pass();
+}
+
+function test_the_presets(): test.TestOutcome {
+  let names: string[] = [];
+  for p in patch.presets() {
+    if (names.contains(p.name)) {
+      return test.fail("two presets have the name " + p.name);
+    }
+    names = names.append(p.name);
+  }
+  return test.assert_eq(names.join(", "), "Plain saw, Wide pad, Round bass, Glide lead, Soft keys");
+}
+
+// The engine after the events of a stream of MIDI bytes.
+function after(o: offline.Offline, bytes: [u8]): void {
+  let (s, messages) = midi.stream().feed(bytes);
+  for m in messages {
+    let ok = o.send(patch.from_midi(m));
+  }
+  let x = o.play(engine.CHUNK);
+}
+
+function test_a_midi_stream_plays_the_engine(): test.TestOutcome {
+  let o = loaded(patch.plain(), 48000.0);
+  let steps: string[] = [];
+  // A note on channel 3, then the pedal, then the key goes up.
+  after(o, [0x92, 69, 127, 0xb2, 64, 127, 0x82, 69, 0]);
+  steps = steps.append(engine.voice_note(o.block, 0).to_string() + ":" + engine.voice_state(o.block, 0).to_string());
+  // The pedal goes up. A value below 64 is up.
+  after(o, [0xb2, 64, 63]);
+  steps = steps.append(engine.voice_state(o.block, 0).to_string());
+  // Two notes with running status, then the controller that stops each note.
+  after(o, [0x90, 60, 100, 64, 1]);
+  steps = steps.append(engine.voice_state(o.block, 1).to_string() + engine.voice_state(o.block, 2).to_string());
+  after(o, [0xb0, 123, 0]);
+  steps = steps.append(engine.voice_state(o.block, 1).to_string() + engine.voice_state(o.block, 2).to_string());
+  // The bend at its top, then at its center.
+  after(o, [0xe0, 0x7f, 0x7f]);
+  let top = engine.param(o.block, engine.BEND) as f64;
+  after(o, [0xe0, 0x00, 0x40]);
+  let center = engine.param(o.block, engine.BEND) as f64;
+  o.close();
+  if ((top - 1.99976).abs() > 0.0001 || center != 0.0) {
+    return test.fail("the bend gives " + top.to_string() + " and " + center.to_string());
+  }
+  return test.assert_eq(steps.join(" "), "69:2 3 11 33");
+}
+
+function test_the_velocity_of_a_note(): test.TestOutcome {
+  let levels: f64[] = [];
+  for velocity in [127, 1] {
+    let o = loaded(patch.plain(), 48000.0);
+    after(o, [0x90, 69, velocity as u8]);
+    let x = o.play(4800);
+    let top = 0.0;
+    for s in o.play(4800) {
+      top = top.max((s as f64).abs());
+    }
+    levels = levels.append(top);
+    o.close();
+  }
+  // The lowest velocity has a quarter of the level.
+  let ratio = levels[0] / levels[1];
+  return check(ratio > 3.5 && ratio < 4.1, "the two velocities have the ratio " + ratio.to_string());
+}
+
+function test_messages_with_no_effect(): test.TestOutcome {
+  let none = [midi.Program(0, 5), midi.Control(0, 7, 100), midi.KeyPressure(0, 60, 9), midi.ChannelPressure(0, 9), midi.Clock, midi.Exclusive([1, 2])];
+  for m in none {
+    if (patch.from_midi(m).len() != 0) {
+      return test.fail("a message that the engine does not use gives an event");
+    }
+  }
+  return test.assert_eq(patch.from_midi(midi.Reset).len(), 1);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/synth patch");
+  r = r.it("a frequency has its pitch", test_the_pitch_of_a_frequency);
+  r = r.it("a patch gives each parameter of the engine", test_a_patch_gives_each_parameter);
+  r = r.it("a value out of its range does not go to the engine", test_values_out_of_range);
+  r = r.it("the sample rate does not change a patch", test_the_sample_rate_does_not_change_a_patch);
+  r = r.it("each preset has its name", test_the_presets);
+  r = r.it("a MIDI stream plays the engine", test_a_midi_stream_plays_the_engine);
+  r = r.it("the velocity of a note is its level", test_the_velocity_of_a_note);
+  r = r.it("the other messages have no effect", test_messages_with_no_effect);
+  return r.finish();
+}
