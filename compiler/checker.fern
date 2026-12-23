@@ -8803,6 +8803,9 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   // blocked holds each type parameter that a field other than a bare T of an
   // owned string settled. Only an unblocked one can join to str.
   let blocked: string[] = [];
+  // open holds each type parameter that a read of an integer literal local in
+  // a composite literal bound. A float field gives it a float.
+  let open: string[] = [];
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
@@ -8820,8 +8823,15 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
         let (bn2, bt2) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
+        let read = reads_local_part(sl.field_values[i], s);
         for k in 0..fresh_n.len() {
           let bi = util.index_of_str(bn, fresh_n[k]);
+          if (bi >= 0 && util.has_str(open, fresh_n[k]) && is_integer(bt[bi]) && is_float(fresh_t[k])) {
+            bt = bt.with(bi, fresh_t[k]);
+          }
+          if (read && is_integer(fresh_t[k]) && bi >= 0 && type_eq(bt[bi], fresh_t[k])) {
+            open = open.append(fresh_n[k]);
+          }
           // A settled integer replaces the open integer of a literal.
           if (bi >= 0 && is_poly_int(bt[bi]) && is_integer(fresh_t[k]) && !is_poly_int(fresh_t[k])) {
             bt = bt.with(bi, fresh_t[k]);
@@ -8846,6 +8856,14 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
     }
   }
   return args;
+}
+
+// reads_local_part is true when e reads a part of a composite literal, such
+// as `[x][0]`. Each part that it can yield is an integer literal or reads an
+// integer literal local, and one part or more reads such a local.
+function reads_local_part(e: ast.Expr, s: Scope): boolean {
+  let parts = lit_read_parts_of(e, true);
+  return parts.any((part: ast.Expr): boolean => reads_int_local(part, s)) && parts.all((part: ast.Expr): boolean => unsettled_tree(part, s.lit_locals));
 }
 
 function written_struct_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): typeinfo.Type[] {
