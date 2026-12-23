@@ -2,7 +2,8 @@
 
 This app asks a language model that runs on the phone. A person types a
 question and taps Ask, and the page shows the answer while the model
-writes it. The Stop button ends an answer.
+writes it. The Stop button ends an answer. The next question continues
+the conversation: the model reads the earlier turns again.
 
 The model runs on the phone, so the question and the answer stay there.
 The app reaches the network for one thing only: the download of the files
@@ -86,8 +87,18 @@ shows the time to the first token, the number of tokens, and the tokens
 for each second. `app.fern` writes each new line of the page to logcat
 with the tag `fern`.
 
-An answer has 256 tokens at most. Each question starts a new answer: the
-model does not read the earlier questions.
+An answer has 256 tokens at most.
+
+## The conversation
+
+The page keeps the turns of the conversation, with the newest one at the
+top. For each question, the model reads the earlier turns and then the
+question, in the chat template of SmolLM2. It reads the most recent turns
+that have 6000 characters at most together, so an old turn drops out of a
+long conversation. The button "New conversation" takes the turns away.
+
+The conversation is in memory only. The app does not keep it when it
+closes.
 
 ## Limits
 
@@ -95,7 +106,10 @@ model does not read the earlier questions.
   a computer.
 - The page does not show the peak memory of the worker.
   `adb shell dumpsys meminfo dev.fern.ask` gives it.
-- There is one model. The app has no settings and no history.
+- There is one model, and the app has no settings.
+- The model reads the full conversation again for each question. The
+  worker does not keep its cache between two turns (#21108).
+- The model has no tools. It cannot search the web.
 
 ## Tests
 
@@ -106,8 +120,9 @@ model does not read the earlier questions.
   the model, loads it and shows an answer. A stop ends an answer, and a
   second question works after it. Weights with one changed bit give the
   cause, and the download button gives the files to a system of the test.
+  A second question gives the model the first turn too.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
-  `INTERNET` permission and no other one. The APK has no weights.
+  `INTERNET` permission, no other one, and no weights in the APK.
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
 small checkpoint, types three questions, and requires the line of each

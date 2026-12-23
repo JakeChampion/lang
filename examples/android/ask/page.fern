@@ -74,6 +74,12 @@ pub function no_fetch(): Fetch {
 // The most tokens of one answer.
 pub const LIMIT: i32 = 256;
 
+// The most characters of the earlier turns that the model reads again.
+pub const HISTORY: i32 = 6000;
+
+// A question and its answer.
+pub struct Turn { question: string, answer: string }
+
 // The time between two looks at a worker, in milliseconds.
 const POLL_MS: i32 = 30;
 
@@ -92,19 +98,20 @@ const DOWNLOAD: i32 = 4;
 
 // `want` is what `update` asks of `effects`. `fetching` has the numbers of
 // the downloads. `given` is the descriptor of
-// a file that another app gave, or -1. `prompt` is the prompt of the
-// answer on the page. The times are on the monotonic clock in ns: `since`
+// a file that another app gave, or -1. `prompt` is the question of the
+// answer on the page, and `past` has the turns of the conversation before
+// it. The times are on the monotonic clock in ns: `since`
 // is the start of the load or of the answer, and `first` and `last` are
 // the times of the first token and of the last one.
-pub struct Page { dirs: Dirs, phase: i32, note: string, draft: string, prompt: string, answer: string, tokens: i32, want: i32, given: i32, model: Option[session.Session], setup: Option[worker.Worker[string]], fetching: i64[], since: i64, first: i64, last: i64, figures: string }
+pub struct Page { dirs: Dirs, phase: i32, note: string, draft: string, past: Turn[], prompt: string, answer: string, tokens: i32, want: i32, given: i32, model: Option[session.Session], setup: Option[worker.Worker[string]], fetching: i64[], since: i64, first: i64, last: i64, figures: string }
 
 // What a person or the system can do. `Given` has the descriptor of a file
 // from another app. `Look` looks for the model again. `Download` asks the
-// system for the files of the model.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download }
+// system for the files of the model. `Clear` starts a new conversation.
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear }
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "" };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "" };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -217,6 +224,9 @@ function wait_ms(p: Page): i32 {
   return -1;
 }
 
+// The label of the button that starts a new conversation.
+pub const CLEAR_LABEL: string = "New conversation";
+
 // The label of the button that downloads the model.
 pub const DOWNLOAD_LABEL: string = "Download the model (726 MB)";
 
@@ -232,14 +242,25 @@ function action(p: Page): ui.El[Msg] {
 
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   let said: ui.El[Msg][] = [];
-  if (p.prompt != "") {
-    said = [ui.text(p.prompt).colored(ui.MUTED).wrapped(), ui.text(p.answer).sized(18.0).wrapped()];
-  }
   if (p.phase == NO_MODEL) {
     said = [ui.outlined_button(DOWNLOAD_LABEL, Download)];
   }
+  if (p.prompt != "") {
+    said = said.append(ui.text(p.prompt).colored(ui.MUTED).wrapped());
+    said = said.append(ui.text(p.answer).sized(18.0).wrapped());
+  }
   if (p.figures != "") {
     said = said.append(ui.text(p.figures).sized(12.0).colored(ui.MUTED).wrapped());
+  }
+  if (p.prompt != "" && p.phase == READY) {
+    said = said.append(ui.text_button(CLEAR_LABEL, Clear));
+  }
+  // The newest turn is at the top, so a new answer shows with no scroll.
+  for back in 0..p.past.len() {
+    let turn = p.past[p.past.len() - 1 - back];
+    said = said.append(ui.divider());
+    said = said.append(ui.text(turn.question).colored(ui.MUTED).wrapped());
+    said = said.append(ui.text(turn.answer).wrapped());
   }
   return ui.column(
     [
@@ -249,6 +270,14 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
       ui.column(said).spaced(12.0).aligned(ui.STRETCH).scroll("answer").tall(),
     ],
   ).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
+}
+
+// The page with no conversation. An answer that the model writes stays.
+function cleared(own p: Page): Page {
+  if (p.phase == WRITING) {
+    return p;
+  }
+  return Page { ...p, past: [], prompt: "", answer: "", figures: "" };
 }
 
 // The page that asks `effects` for `want`, when the page can do it.
@@ -278,6 +307,9 @@ pub function update(own p: Page, msg: Msg): own Page {
     },
     Download => {
       return asking(p.phase == NO_MODEL, p, DOWNLOAD);
+    },
+    Clear => {
+      return cleared(p);
     },
     Tick => {
       return p;
@@ -343,7 +375,7 @@ function look(own p: Page): Page {
 
 function asked(own m: Option[session.Session], prompt: string): Option[session.Session] {
   return match (m) {
-    Some(s) => Some(s.ask(chat.smollm2().prompt([chat.user(prompt)], true), LIMIT)),
+    Some(s) => Some(s.ask(prompt, LIMIT)),
     None => None,
   };
 }
@@ -387,9 +419,37 @@ function ended(own j: Option[worker.Worker[string]]): (Option[worker.Worker[stri
   }
 }
 
+// The last turns of `turns` that have HISTORY characters at most together.
+function recent(turns: Turn[]): Turn[] {
+  let from = turns.len();
+  let size = 0;
+  while (from > 0 && size + turns[from - 1].question.len() + turns[from - 1].answer.len() <= HISTORY) {
+    size += turns[from - 1].question.len() + turns[from - 1].answer.len();
+    from -= 1;
+  }
+  return turns.slice(from, turns.len());
+}
+
+// The prompt of the model for the question `question` after the turns
+// `past`.
+pub function conversation(past: Turn[], question: string): string {
+  let messages: chat.Message[] = [];
+  for turn in past {
+    messages = messages.append(chat.user(turn.question));
+    messages = messages.append(chat.assistant(turn.answer));
+  }
+  return chat.smollm2().prompt(messages.append(chat.user(question)), true);
+}
+
+// Asks the question of the draft. The model reads the recent turns of the
+// conversation before it.
 function ask(own p: Page): Page {
   let prompt = p.draft.trim().to_owned();
-  return Page { ...p, model: asked(p.model, prompt), phase: WRITING, note: NOTE_WRITING, prompt: prompt, draft: "", answer: "", tokens: 0, figures: "", since: clock.monotonic_nanos() };
+  let past = p.past;
+  if (p.prompt != "") {
+    past = recent(past.append(Turn { question: p.prompt, answer: p.answer }));
+  }
+  return Page { ...p, past: past, model: asked(p.model, conversation(past, prompt)), phase: WRITING, note: NOTE_WRITING, prompt: prompt, draft: "", answer: "", tokens: 0, figures: "", since: clock.monotonic_nanos() };
 }
 
 function cancel(own p: Page): Page {

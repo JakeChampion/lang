@@ -97,9 +97,9 @@ function test_stop_and_ask_again(): test.TestOutcome {
   let first = s.shell.app;
   s = until(ask(s, "Why?"), page.READY);
   let second = s.shell.app;
-  let got = [button.to_string(), (first.tokens < 168).to_string(), first.note, second.prompt, second.tokens.to_string()];
+  let got = [button.to_string(), (first.tokens < 168).to_string(), first.note, second.prompt, (second.tokens > 0).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "true|true|THE ANSWER ENDED AT A CANCEL|Why?|174");
+  return test.assert_eq(got.join("|"), "true|true|THE ANSWER ENDED AT A CANCEL|Why?|true");
 }
 
 // Weights with one changed bit give the cause, and the page stays with no
@@ -159,6 +159,22 @@ function test_download(): test.TestOutcome {
   return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|DOWNLOADING THE MODEL: 4 MB|" + page.NOTE_READY + "|false");
 }
 
+// The second question of a conversation gives the model the first turn
+// too. The button for a new conversation takes the turns away.
+function test_conversation(): test.TestOutcome {
+  let s = until(sim.tap(ask(ready(), "What is a fern?"), "Stop"), page.READY);
+  let first = s.shell.app.answer;
+  s = until(sim.tap(ask(s, "Why?"), "Stop"), page.READY);
+  let p = s.shell.app;
+  let kept = p.past.len().to_string() + " " + p.past[0].question + " " + (p.past[0].answer == first).to_string() + " " + p.prompt + " " + sim.shows(s, "What is a fern?").to_string();
+  let prompt = page.conversation([page.Turn { question: "One?", answer: "Yes." }], "Two?");
+  s = sim.tap(s, page.CLEAR_LABEL);
+  let after = s.shell.app.past.len().to_string() + s.shell.app.prompt + sim.shows(s, "Why?").to_string();
+  s = sim.event(s, android.Destroy);
+  let want = "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nOne?<|im_end|>\n<|im_start|>assistant\nYes.<|im_end|>\n<|im_start|>user\nTwo?<|im_end|>\n<|im_start|>assistant\n";
+  return test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -166,5 +182,6 @@ function main(): i32 {
   r = r.it("a stop ends the answer, and a second prompt works", test_stop_and_ask_again);
   r = r.it("a wrong file gives the cause", test_a_wrong_file);
   r = r.it("the button downloads the model", test_download);
+  r = r.it("a second question reads the first turn", test_conversation);
   return r.finish();
 }
