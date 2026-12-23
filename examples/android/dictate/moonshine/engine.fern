@@ -151,9 +151,12 @@ pub function due(have: i32, passed: i32, rate: i32): boolean {
   return rate > 0 && have - passed >= rate;
 }
 
-// The text of the recording `heard`, with the model of the directory
-// `dir`. The model reads full frames, and at most MOST_SECONDS.
-pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
+// The model and its vocabulary in memory.
+pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
+
+// Reads the files of the model of the configuration `c` in the directory
+// `dir`.
+pub function load(dir: string, c: model.Config): Result[Loaded, string] {
   let all = match (files.load(dir + "/" + WEIGHTS)) {
     Ok(all) => all,
     Err(files.CannotOpen(_)) => {
@@ -166,18 +169,31 @@ pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[stri
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  let m = model.Model { config: c, weights: all };
-  let words = vocabulary.parse(tokenizer)?;
+  return Ok(Loaded { model: model.Model { config: c, weights: all }, words: vocabulary.parse(tokenizer)? });
+}
+
+// The text of the sound `heard`, which has values from -1 to 1 at the
+// rate of the model. The model reads full frames, and at most
+// MOST_SECONDS.
+pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
+  let c = l.model.config;
   let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
   if (frames == 0) {
     return Ok("");
   }
-  let whole: f32[] = [];
+  let whole = __alloc_f32(frames * c.frame);
   for i in 0..frames * c.frame {
-    whole = whole.append(heard[i]);
+    whole = whole.with(i, heard[i]);
   }
-  let (rows, count) = m.encode(whole)?;
+  let (rows, count) = l.model.encode(whole)?;
   // A person says fewer than 8 tokens in each second.
   let most = 16 + 8 * frames * c.frame / RATE;
-  return Ok(words.text(m.tokens(rows, count, most)?));
+  return Ok(l.words.text(l.model.tokens(rows, count, most)?));
+}
+
+// The text of the sound `heard`, with the files of the model in the
+// directory `dir`. A program that makes many texts loads the model one
+// time with `load`.
+pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
+  return load(dir, c)?.text(heard);
 }

@@ -57,8 +57,9 @@ tap, and not before.
 These parts are not there yet:
 
 - With the model in Fern, each text reads its part of the speech from
-  the start of the part. The model does not keep its work between two
-  texts.
+  the start of the part. The encoder does not keep its rows between two
+  texts of one part. Its layers read 12 frames after a frame at most, so
+  the encoder can keep the older rows (#21097).
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
@@ -106,6 +107,8 @@ keyboard uses it when the phone has the files of the model.
   time.
 - `std/ai/tensor` has the kernels that the layers are made of.
 - `vocabulary.fern` gives the text of the tokens.
+- `listener.fern` keeps the model in a worker for one dictation. The
+  worker reads the files one time and makes each text.
 - `engine.fern` copies the files of the model with a check of their
   checksums, and gives the text of a recording.
 
@@ -344,10 +347,11 @@ file to its private directory only when the checksum of the file is
 correct. Then the page shows THE SPEECH MODEL IS READY, and you can
 delete the two files from shared storage.
 
-With the model, the keyboard records the speech in memory. While the
-person speaks, a second process makes the text of the current part of
-the speech, and the keyboard shows it. The next text starts when that
-process ends and there is one more second of speech.
+With the model, the keyboard records the speech in memory. A second
+process starts with the dictation and reads the files of the model one
+time. While the person speaks, that process makes the text of the current
+part of the speech, and the keyboard shows it. The next text starts when
+the process has no text at work and there is one more second of speech.
 
 A part ends at a pause of 0.7 seconds, when the part is at least 4
 seconds long, and always at 25 seconds. The keyboard commits the text of
@@ -357,8 +361,10 @@ length. Quiet time at the end of a part does not go to the model. A part with
 less than 0.3 seconds of speech gets no text.
 
 The dictation ends at the STOP key or at a pause of 1.8 seconds. The
-process makes the text of the last part, and the keyboard commits it. The recording does not go
-to a file.
+process makes the text of the last part, and the keyboard commits it.
+Then the process ends, and the memory of the model goes back to the
+system. A cancel ends the process at once. The recording does not go to
+a file.
 
 The keyboard starts no dictation in an editor for a password. A
 dictation ends when the keys show for a different editor.
@@ -367,6 +373,20 @@ No test runs this path on a phone or on the emulator.
 
 On one x86-64 computer, 10.4 seconds of speech took 1.3 seconds in the
 encoder and 0.6 seconds in the decoder (`docs/AI-BENCHMARKS.md`).
+
+Before the commit `ebdc93cb`, each text started a process that read the
+files of the model. The same computer is a virtual machine with 4 cores
+of an Intel Xeon at 2.30 GHz. Five runs at that commit gave these times:
+
+| Step | Time |
+| --- | --- |
+| The read of the weights and the tokenizer, files in the page cache | 91 to 94 ms |
+| The same read, files not in the page cache | 4.8 s |
+| The text of 4 seconds of sound | 423 to 496 ms |
+
+The read was 18% of the time of a text of 4 seconds when the files were
+in the cache. A dictation now pays it one time. No phone made this
+measurement.
 `scripts/ai-checkpoints check` compares the tokens of a recording with the
 tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.
