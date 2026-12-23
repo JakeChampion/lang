@@ -35,7 +35,9 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // clipboard held, the last one first. `pasting` tells that the keys show
 // them. `offer` tells that the first one is new, and the strip shows it.
 // `lock` tells that each letter is a capital until the next Shift key.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean }
+// `finding` tells that the keys for text type the words `query`, and the
+// strip shows the emoji whose names have those words.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -93,7 +95,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "" };
 }
 
 // The state after a dictation, for the same editor.
@@ -135,11 +137,68 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   if (m.pasting) {
     return keys.clips(w, h, m.clips);
   }
+  if (m.searching()) {
+    return keys.typing(w, h, keys.Small, m.action);
+  }
   if (m.faces >= 0) {
     return keys.faces(w, h, m.shown());
   }
   let layer = if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
   return keys.typing(w, h, layer, m.action);
+}
+
+// The most emoji that the strip shows for a search.
+pub const FOUND: i32 = 6;
+
+// The line of the strip that starts a search for an emoji, and the line
+// of a search with no words.
+pub const FIND: string = "search emoji";
+
+pub const FIND_HOW: string = "type a name";
+
+// True while the keys for text type the words of a search for an emoji.
+pub function (m: Model) searching(): boolean {
+  return m.finding && m.faces >= 0 && !m.dictating();
+}
+
+// What the strip offers with the keys for emoji: the line that starts a
+// search, or the words of the search and then its emoji. Nothing with
+// other keys.
+pub function (m: Model) offers(): string[] {
+  if (m.faces < 0 || m.dictating() || m.pasting) {
+    return [];
+  }
+  if (!m.finding) {
+    return [FIND];
+  }
+  let words = if (m.query.len() == 0) { FIND_HOW } else { m.query };
+  return [words].concat(emoji.search(m.query, FOUND));
+}
+
+// A key of the keys for text during a search: a letter and a space go to
+// the words, and the Delete key removes the last character. The Enter
+// key, the key for emoji and a Delete key with no words end the search.
+function sought(m: Model, key: keys.Key): Model {
+  return match (key) {
+    keys.Letter(c) => Model { ...m, query: m.query + c.to_ascii_lower() },
+    keys.Space => Model { ...m, query: if (m.query.len() > 0 && !m.query.ends_with(" ")) { m.query + " " } else { m.query } },
+    keys.Delete => if (m.query.len() == 0) { Model { ...m, finding: false } } else { Model { ...m, query: m.query.split_at(m.query.len() - 1).0.to_owned() } },
+    keys.Enter => Model { ...m, finding: false, query: "" },
+    keys.Faces => Model { ...m, finding: false, query: "" },
+    _ => m,
+  };
+}
+
+// A touch of the strip with the keys for emoji: the line starts a
+// search, and an emoji of the search is typed.
+function offered(m: Model, text: string): (Model, Effect[]) {
+  if (!m.finding) {
+    return (Model { ...m, finding: true, query: "" }, []);
+  }
+  if (emoji.search(m.query, FOUND).contains(text)) {
+    return pictured(m, text);
+  }
+  return (m, []);
 }
 
 // The emoji of the page of the keys for emoji.
@@ -350,6 +409,9 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
       _ => (m, []),
     };
   }
+  if (m.searching()) {
+    return (sought(m, key), []);
+  }
   let plain = Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0, offer: false };
   return match (key) {
     keys.Delete => if (m.undo_len > 0) { restored(m) } else { keyed(plain, key) },
@@ -373,7 +435,7 @@ function shifted(m: Model): (Model, Effect[]) {
 // negative `n`. The word at the cursor is not known until the editor
 // gives the text before it.
 function slid(m: Model, n: i32): (Model, Effect[]) {
-  if (m.dictating() || n == 0) {
+  if (m.dictating() || m.searching() || n == 0) {
     return (m, []);
   }
   return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Step(n)]);
@@ -390,7 +452,7 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Clips => (Model { ...m, pasting: true, faces: -1 }, []),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
-    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 } }, []),
+    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 }, finding: false, query: "" }, []),
     keys.Tab(tab) => tabbed(m, tab),
     keys.Emoji(e) => pictured(m, e),
     keys.Shift => shifted(m),
@@ -611,8 +673,9 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
       let (next, effects) = shown(m, is_secret, fresh, action);
       return (Model { ...next, caps: caps }, effects);
     },
-    Picked(text) => picked(m, text),
-    Swiped(words) => swiped(m, words),
+    Picked(text) => if (m.faces >= 0 && !m.dictating()) { offered(m, text) } else { picked(m, text) },
+    // A swipe during a search gives its best word to the search.
+    Swiped(words) => if (!m.searching()) { swiped(m, words) } else if (words.len() == 0) { (m, []) } else { (Model { ...m, query: m.query + words[0].to_ascii_lower() }, []) },
     // A word with an accent stays as the person typed it.
     Corrects(fix) => (Model { ...m, fix: if (units(m.word) == m.word.len()) { fix } else { "" } }, []),
     Copied(text) => copied(m, text),

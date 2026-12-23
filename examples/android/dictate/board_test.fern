@@ -316,6 +316,34 @@ function test_full_stop(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
 }
 
+// The strip of the keys for emoji starts a search. The keys for text then
+// type the words of the search, and no text goes to the editor. The strip
+// shows the words and the emoji that they find. A found emoji is typed.
+// The Enter key shows the keys for emoji again.
+function test_emoji_search(): test.TestOutcome {
+  let (open, _) = run(board.start(), [board.Pressed(keys.Faces)]);
+  let offer = open.offers().join(",");
+  let (asked, e1) = run(open, [board.Picked(board.FIND)]);
+  let first = asked.offers().join(",");
+  let (typed, e2) = run(asked, [board.Pressed(keys.Letter("T")), board.Pressed(keys.Letter("h")), board.Pressed(keys.Letter("u")), board.Pressed(keys.Space), board.Pressed(keys.Letter("u"))]);
+  let found = typed.offers();
+  let letters = typed.buttons(1080, 800).len() == board.start().buttons(1080, 800).len();
+  let (less, _) = run(typed, [board.Pressed(keys.Delete), board.Pressed(keys.Delete)]);
+  let (sent, e3) = run(typed, [board.Picked("👍")]);
+  let (other, e4) = run(typed, [board.Picked("🍕"), board.Picked(typed.query)]);
+  let (swiped, e5) = run(asked, [board.Swiped(["Pizza", "pita"])]);
+  let (done, _) = run(sent, [board.Pressed(keys.Enter)]);
+  let (gone, _) = run(asked, [board.Pressed(keys.Delete)]);
+  let checks = [offer == board.FIND, first == board.FIND_HOW, e1.len() + e2.len() == 0, typed.query == "thu u", found.len() == 2 && found[0] == "thu u" && found[1] == "👍", letters && typed.searching(), less.query == "thu", e3.starts_with("type(👍)") && sent.searching() && sent.recent[0] == "👍", e4.len() == 0 && other.query == "thu u", e5.len() == 0 && swiped.offers().join(",") == "pizza,🍕", !done.searching() && done.faces >= 0 && done.query == "", !gone.searching() && gone.faces >= 0];
+  let bad = "";
+  for k in 0..checks.len() {
+    if (!checks[k]) {
+      bad += k.to_string() + " ";
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
 // The key for emoji shows the first group, or the emoji that the person
 // used when there are some. A tab shows its group, and the tab of the
 // group that shows gives its next page. An emoji ends the word and goes
@@ -421,6 +449,7 @@ function main(): i32 {
   r = r.it("capitals at the start of a sentence", test_capitals);
   r = r.it("a second space after a word is a full stop", test_full_stop);
   r = r.it("the keys for emoji", test_emoji);
+  r = r.it("a search for an emoji by its name", test_emoji_search);
   r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);

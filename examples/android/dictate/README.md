@@ -188,10 +188,10 @@ The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
 a password teaches no word. A dictation teaches no word.
 
-The page of the app shows the number of learned words. Two taps on that line remove
-the file. The first tap makes the line red, and the line then asks for
-the second tap. A tap at an other place leaves the words, and so do 6
-seconds with no tap.
+The page of the app shows the number of learned words. A tap on that
+line opens a dialog with the question and two buttons. The FORGET button
+removes the file. The CANCEL button, the Back key and a tap at an other
+place close the dialog and leave the words.
 
 The page of the app also lists what the keyboard can do, one line for
 each function, below the steps that turn the keyboard on.
@@ -209,7 +209,17 @@ tab has the emoji that the person used, the last one first. Each other
 tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
 that shows gives the other page.
 
-`emoji.fern` has the 288 emoji. Each one is one code point from
+With the keys for emoji, the strip shows the line "search emoji". A
+touch on that line shows the keys for letters. The letters then go to the
+words of the search, and no text goes to the editor. The strip shows the
+words, and then 6 emoji at most whose names have each word.
+
+A word can be the start of a word of a name: "thu u" finds the thumbs
+up. A touch on an
+emoji of the strip types it. The Enter key and the key ":)" show the keys
+for emoji again.
+
+`emoji.fern` has the 288 emoji and a name for each one. Each one is one code point from
 Unicode 12 or before, so the keyboard has no flags, no skin tones and no
 red heart. The file `emoji.txt` in the directory of the app that is not
 in a backup keeps the emoji that the person used.

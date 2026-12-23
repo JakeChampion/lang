@@ -206,11 +206,11 @@ pub function page_lines(allowed: boolean, model: string): string[] {
 // The page of the activity: how to turn the keyboard on, the state of
 // the permission for the microphone, and the line `model` about the
 // speech model. With learned words, the bottom of the page has a line
-// that tells how to forget them. `asking` tells that the person tapped
-// it one time: the line is then red, and asks for a second tap.
+// that tells how to forget them. `dialog` draws the question that a tap
+// on that line opens.
 // `note` is a line for the top of the page, about the font for emoji.
 // `list` draws the functions of the keyboard below the lines.
-pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, asking: boolean, note: string): void {
+pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, note: string): void {
   f.fill(0, 0, f.width, f.height, look.bg());
   let lines = page_lines(allowed, model);
   let widest = lines[0];
@@ -231,7 +231,7 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, 
     matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
   }
   if (learned > 0) {
-    look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned, asking), pitch, if (asking) { look.red() } else { look.muted() });
+    look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned), pitch, look.muted());
   }
   if (note.len() > 0) {
     look.dots_in(f, look.Rect { x: 0, y: 0, w: f.width, h: f.height / 6 }, note, matrix.fit_pitch(note, f.width * 9 / 10, 1).min(pitch), look.muted());
@@ -254,6 +254,7 @@ pub function features(): string[] {
     "Move a finger along the space bar to move the cursor",
     "Hold Delete to remove text fast",
     ":) shows emoji, with the last ones first",
+    "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
   ];
 }
@@ -289,41 +290,60 @@ pub function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache 
   return at;
 }
 
-// The line at the bottom of the page. `asking` tells that the person
-// tapped it one time, and a second tap forgets the words.
-pub function forget_line(learned: i32, asking: boolean): string {
-  let start = if (asking) { "TAP AGAIN TO FORGET " } else { "TAP HERE TO FORGET " };
-  return start + learned.to_string() + " LEARNED WORDS";
+pub function forget_line(learned: i32): string {
+  return "TAP HERE TO FORGET " + learned.to_string() + " LEARNED WORDS";
 }
 
-// What a tap on the page does to the learned words. `Ask` shows the
-// line that asks for a second tap, `Forget` removes the words, `Leave`
-// shows the first line again, and `Ignore` changes nothing.
+// The question of the dialog that forgets the learned words.
+pub function forget_question(learned: i32): string {
+  return "FORGET " + learned.to_string() + " LEARNED WORDS?";
+}
+
+// The card of the dialog, in the middle of the page.
+pub function dialog_rect(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 10, y: h * 2 / 5, w: w - w / 5, h: h / 5 };
+}
+
+// The two buttons of the dialog: the one that leaves the words, and the
+// one that forgets them.
+pub function dialog_buttons(w: i32, h: i32): (look.Rect, look.Rect) {
+  let card = dialog_rect(w, h);
+  let gap = card.w / 16;
+  let key_w = (card.w - 3 * gap) / 2;
+  let key_h = card.h / 3;
+  let y = card.y + card.h - key_h - gap;
+  return (look.Rect { x: card.x + gap, y: y, w: key_w, h: key_h }, look.Rect { x: card.x + 2 * gap + key_w, y: y, w: key_w, h: key_h });
+}
+
+// What a tap on the page does to the learned words. `Ask` opens the
+// dialog, `Forget` removes the words, `Leave` closes the dialog, and
+// `Ignore` changes nothing.
 pub enum Tap { Ignore, Ask, Forget, Leave }
 
-// The time after the first tap in which a second tap forgets the words.
-pub const CONFIRM_MS: i64 = 6000i64;
-
-// A second tap this soon after the first one is the same touch of a
-// finger, and it does not forget the words.
-const DOUBLE_MS: i64 = 500i64;
-
-// True while the page asks for the second tap. `asked` is the time of
-// the first tap, or 0.
-pub function asking(asked: i64, now: i64): boolean {
-  return asked > 0i64 && now - asked <= CONFIRM_MS;
+// What a tap at x and y does on a page of `w` by `h` pixels. `open` tells
+// that the dialog shows, and `known` that the keyboard has learned words.
+// With the dialog, only its second button forgets the words: a tap at
+// each other place closes it.
+pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y: f32): Tap {
+  if (open) {
+    return if (look.contains(dialog_buttons(w, h).1, x, y)) { Forget } else { Leave };
+  }
+  return if (known && look.contains(forget_rect(w, h), x, y)) { Ask } else { Ignore };
 }
 
-// What a tap at the time `now` does. `inside` tells that the tap is on
-// the line at the bottom of the page.
-pub function forget_tap(asked: i64, now: i64, inside: boolean): Tap {
-  if (!inside) {
-    return if (asked > 0i64) { Leave } else { Ignore };
-  }
-  if (!asking(asked, now)) {
-    return Ask;
-  }
-  return if (now - asked < DOUBLE_MS) { Ignore } else { Forget };
+// Draws the dialog that asks before the keyboard forgets `learned`
+// words: a card with the question and the two buttons.
+pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, learned: i32): text.Cache {
+  let card = dialog_rect(f.width, f.height);
+  let edge = (f.width / 240).max(2);
+  f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, look.outline());
+  f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, look.surface());
+  let (leave, forget) = dialog_buttons(f.width, f.height);
+  let top = look.Rect { x: card.x + card.w / 16, y: card.y, w: card.w - card.w / 8, h: leave.y - card.y };
+  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, forget_question(learned), look.ink());
+  look.outlined(f, leave, "CANCEL", look.muted());
+  look.pill(f, forget, "FORGET", look.red(), look.ink());
+  return at;
 }
 
 // The part of the page that forgets the learned words at a tap.
