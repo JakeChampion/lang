@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -275,8 +276,8 @@ func TestAIBench(t *testing.T) {
 }
 
 // session_test.fern checks std/ai/session with the small checkpoint: one
-// worker for two prompts, a stop in one step, a cancel, a failure, and a
-// check of the load.
+// worker for two prompts, a stop in one step, a cancel, a failure, a
+// check of the load, and the cache that stays between two prompts.
 func TestAISession(t *testing.T) {
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -289,8 +290,44 @@ func TestAISession(t *testing.T) {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
 	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny")).CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 5\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if err != nil || !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("session_test: %v\n%s", err, out)
+	}
+}
+
+// turns.fern measures each turn of a conversation with the cache of the
+// turn before it and with a new cache. The context of the small
+// checkpoint has room for two turns. Each one has the same text with the
+// two caches, and the model reads fewer tokens of the second prompt with
+// the kept cache. A third turn fails, and the program tells the cause.
+func TestAITurns(t *testing.T) {
+	host := e2eharness.HostSelfHostTarget()
+	if host == "" {
+		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	bin := filepath.Join(t.TempDir(), "turns")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(aiExamples, "turns.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern: %v\n%s", err, o)
+	}
+	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny"), "2").CombinedOutput()
+	if err != nil {
+		t.Fatalf("turns: %v\n%s", err, out)
+	}
+	lines := regexp.MustCompile(`(?m)^turn .* prompt_read new=(\d+) kept=(\d+) same_text=true `).FindAllStringSubmatch(string(out), -1)
+	if len(lines) != 2 {
+		t.Fatalf("turns: %d turns have the same text with the two caches, want 2\n%s", len(lines), out)
+	}
+	if o, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny"), "3").CombinedOutput(); err == nil || !bytes.Contains(o, []byte("turns: decoder: ")) {
+		t.Errorf("turns with a full context: %v\n%s", err, o)
+	}
+	for i, m := range lines[1:] {
+		fresh, _ := strconv.Atoi(m[1])
+		kept, _ := strconv.Atoi(m[2])
+		if kept >= fresh {
+			t.Errorf("turn %d: the model read %d tokens with the kept cache and %d with a new cache", i+2, kept, fresh)
+		}
 	}
 }
 

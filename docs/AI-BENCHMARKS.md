@@ -206,6 +206,23 @@ work. Make two records, and use them only if they agree.
 The memory numbers repeat to 8 KiB. The instruction counts of the profile
 below repeat exactly. For a change of the kernels, compare those counts.
 
+### The turns of a conversation
+
+`std/ai/session` keeps its cache between two answers (#21108). The table
+has the time to the first token of each turn of a conversation of four
+questions, with answers of 48 tokens at most. `examples/ai/turns.fern`
+makes it. The text of each answer is the same with the two caches. The
+code is the commit `52609381` with the change of #21108.
+
+| Turn | Tokens of the prompt | New cache | Kept cache | Tokens that the model read |
+| --- | --- | --- | --- | --- |
+| 1 | 35 | 1,265 ms | 1,263 ms | 35 |
+| 2 | 99 | 3,637 ms | 695 ms | 17 |
+| 3 | 159 | 5,993 ms | 772 ms | 18 |
+| 4 | 224 | 8,717 ms | 814 ms | 18 |
+
+This is one run, so the times are not medians.
+
 ### arm64
 
 No record. The only arm64 system on this computer is qemu, and a time under

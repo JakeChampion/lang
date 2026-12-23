@@ -210,9 +210,12 @@ has the tokenizer, so the app process holds no vocabulary. An answer is a
 list of `Token` events and then one `Ended` event with its cause, or one
 `Failed` event with a message.
 
-Two limits stay. Each answer has a new cache, so a conversation gives its
-full text again for each answer. A session has one answer at work at a
-time.
+The worker keeps its cache between two answers (#21108). A conversation
+gives its full text for each answer, and the model reads only the tokens
+after the tokens that the cache has. `docs/AI-BENCHMARKS.md` has the
+times.
+
+One limit stays. A session has one answer at work at a time.
 
 ## The check of the real checkpoints
 

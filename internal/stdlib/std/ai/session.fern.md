@@ -10,7 +10,9 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 `cancel` asks the worker to stop the answer. The worker looks for a cancel before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step of the model, and it is then ready for the next prompt.
 
-A session has one answer at work at a time. Each answer has a new cache.
+A session has one answer at work at a time.
+
+The worker keeps its cache after an answer, with the tokens that the cache has. For the next prompt, it finds the tokens that the prompt and the cache have in common from the start. The model reads only the tokens after them. Thus the next turn of a conversation does not read the earlier turns again, and its tokens are the tokens of a new cache. A new cache has a size in steps of 512 tokens. The worker does not keep a cache for more than `KEPT` tokens.
 
 ## Contracts
 
@@ -252,19 +254,64 @@ pub function load(dir: string): Loaded {
   }
 }
 
+// The model of a worker, with the cache that the last answer left.
+// `tokens` has the tokens of that cache. `read` is the number of tokens of
+// the last prompt that the model read.
+pub struct Held { model: Loaded, cache: Option[decoder.Cache], tokens: i32[], read: i32 }
+
+// Loads the checkpoint in the directory `dir`, with no cache.
+pub function held(dir: string): Held {
+  return Held { model: load(dir), cache: None, tokens: [], read: 0 };
+}
+
 // The number of tokens of a prompt that the model reads between two
 // looks for a cancel.
 const PART: i32 = 8;
 
-// The cache with the tokens `ids`, and the scores after the last one.
-// The model reads PART tokens together. None when `go` asked for a stop
-// between two parts.
-function prompt_read(m: decoder.Model, own c: decoder.Cache, ids: [i32], go: () => boolean): Result[Option[(decoder.Cache, f32[])], decoder.Error] {
+// A new cache has a size in steps of STEP tokens, so that the next turn of
+// a conversation can use it too.
+const STEP: i32 = 512;
+
+// The worker keeps a cache for KEPT tokens at most between two answers.
+pub const KEPT: i32 = 4096;
+
+// The number of tokens that `had` and `ids` have in common from the start.
+pub function shared(had: [i32], ids: [i32]): i32 {
+  let n = 0;
+  while (n < had.len() && n < ids.len() && had[n] == ids[n]) {
+    n += 1;
+  }
+  return n;
+}
+
+// A cache for `room` tokens with the first `same` tokens of `kept`.
+function room_for(m: decoder.Model, own kept: Option[decoder.Cache], room: i32, same: i32): Result[decoder.Cache, decoder.Error] {
+  match (kept) {
+    Some(c) => {
+      let has = c.len() + c.room();
+      return m.kept(c, if (has >= room) { has } else { ((room + STEP - 1) / STEP * STEP).min(m.config.context) }, same);
+    },
+    None => {
+      return m.cache(((room + STEP - 1) / STEP * STEP).min(m.config.context));
+    }
+  }
+}
+
+// What a request left: the cause of its end, the text that the stream
+// kept, the cache with its tokens, and the number of tokens of the prompt
+// that the model read.
+struct Left { cause: Cause, rest: string, cache: decoder.Cache, tokens: i32[], read: i32 }
+
+// The cache after the model read the tokens `ids`, and the scores after
+// the last one. The model reads PART tokens together. The scores are None
+// when `go` asked for a stop between two parts: the cache then has the
+// parts before the stop.
+function prompt_read(m: decoder.Model, own c: decoder.Cache, ids: [i32], go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
   let row: f32[] = [];
   let at = 0;
   while (at < ids.len()) {
     if (!go()) {
-      return Ok(None);
+      return Ok((c, None));
     }
     let part: i32[] = [];
     while (part.len() < PART && at < ids.len()) {
@@ -275,70 +322,112 @@ function prompt_read(m: decoder.Model, own c: decoder.Cache, ids: [i32], go: () 
     c = next;
     row = x;
   }
-  return Ok(Some((c, m.scores(row, 1)?)));
+  let scores = m.scores(row, 1)?;
+  return Ok((c, Some(scores)));
 }
 
-// Writes the answer of the run `r` to `emit`, and returns its cause.
-function written(l: files.Checkpoint, own r: generate.Run, emit: (u8[]) => boolean): Result[(Cause, string), decoder.Error] {
+function cause_of_end(stop: Option[generate.Stop], cancelled: boolean): Cause {
+  if (cancelled) {
+    return Cancelled;
+  }
+  return match (stop) {
+    Some(why) => Stopped(why),
+    None => Cancelled,
+  };
+}
+
+// Writes the answer of the run `r` to `emit`. `ids` has the tokens of the
+// prompt, and the model read `read` of them.
+function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32, emit: (u8[]) => boolean): Result[Left, decoder.Error] {
   let s = tokenizer.stream(true);
-  while (true) {
+  let all = ids.slice(0, ids.len());
+  let cancelled = false;
+  while (!cancelled) {
     let (after, token) = generate.next(l.model, r)?;
     r = after;
     let Some(id) = token else {
       break;
     };
+    all = all.append(id);
     let (rest, text) = l.words.next(s, id);
     s = rest;
-    if (!emit(token_part(id, text))) {
-      return Ok((Cancelled, s.rest()));
-    }
+    cancelled = !emit(token_part(id, text));
   }
-  let Some(why) = r.stop() else {
-    return Ok((Cancelled, s.rest()));
-  };
-  return Ok((Stopped(why), s.rest()));
+  let cause = cause_of_end(r.stop(), cancelled);
+  let cache = r.cache;
+  // The model did not read the last token of the answer.
+  let tokens = all.slice(0, cache.len());
+  return Ok(Left { cause: cause, rest: s.rest(), cache: cache, tokens: tokens, read: read });
 }
 
-function run(l: files.Checkpoint, prompt: string, limit: i32, emit: (u8[]) => boolean, go: () => boolean): Result[(Cause, string), decoder.Error] {
+// Answers `prompt`. `kept` is the cache that the last answer left, with
+// the tokens `had`. The model reads only the tokens of the prompt after
+// the tokens that the prompt and the cache have in common from the start.
+// It reads the last token of the prompt each time, for the scores after
+// it.
+function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
   let ids = l.words.encode(prompt);
   if (ids.len() == 0) {
     return Err(decoder.NoTokens);
   }
-  let room = (ids.len() + limit).min(l.model.config.context);
-  let cache = l.model.cache(room)?;
-  let Some((filled, scores)) = prompt_read(l.model, cache, ids, go)? else {
-    return Ok((Cancelled, ""));
+  let same = shared(had, ids).min(ids.len() - 1);
+  let cache = room_for(l.model, kept, (ids.len() + limit).min(l.model.config.context), same)?;
+  let (filled, scores) = prompt_read(l.model, cache, ids.slice(same, ids.len()), go)?;
+  let read = filled.len() - same;
+  let Some(first) = scores else {
+    let tokens = ids.slice(0, filled.len());
+    return Ok(Left { cause: Cancelled, rest: "", cache: filled, tokens: tokens, read: read });
   };
-  return written(l, generate.after(filled, scores, l.stops, limit), emit);
+  return written(l, generate.after(filled, first, l.stops, limit), ids, read, emit);
 }
 
-// Does the work of the request `request` with the model `l`. `emit` takes
-// each part and returns false to ask for a stop. `go` returns false to ask
-// for a stop while the model reads the prompt.
-pub function answer(l: Loaded, request: [u8], emit: (u8[]) => boolean, go: () => boolean): void {
+// The work of one request with the model `l`: the cache and its tokens
+// for the next request, and the number of tokens that the model read.
+function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], request: [u8], emit: (u8[]) => boolean, go: () => boolean): (Option[decoder.Cache], i32[], i32) {
   match (l) {
     NotReady(why) => {
       let _ = emit(failed_part(why));
+      return (None, [], 0);
     },
     Ready(checkpoint) => {
       if (request.len() == 0) {
         let _ = emit([LOADED]);
-        return;
+        return (cache, tokens, 0);
       }
       if (request.len() < 4 || number_at(request, 0) < 1) {
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
-        return;
+        return (cache, tokens, 0);
       }
-      match (run(checkpoint, text_from(request, 4), number_at(request, 0), emit, go)) {
-        Ok((cause, rest)) => {
-          let _ = emit(ended_part(cause, rest));
+      match (run(checkpoint, cache, tokens, text_from(request, 4), number_at(request, 0), emit, go)) {
+        Ok(left) => {
+          let _ = emit(ended_part(left.cause, left.rest));
+          let read = left.read;
+          let had = left.tokens;
+          let after = left.cache;
+          if (after.len() + after.room() > KEPT) {
+            return (None, [], read);
+          }
+          return (Some(after), had, read);
         },
         Err(e) => {
           let _ = emit(failed_part(e.message()));
+          return (None, [], 0);
         }
       }
     }
   }
+}
+
+// Does the work of the request `request` with the model and the cache of
+// `h`, and returns them for the next request. `emit` takes each part and
+// returns false to ask for a stop. `go` returns false to ask for a stop
+// while the model reads the prompt.
+pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
+  let model = h.model;
+  let cache = h.cache;
+  let tokens = h.tokens;
+  let (kept, had, read) = turn(model, cache, tokens, request, emit, go);
+  return Held { model: model, cache: kept, tokens: had, read: read };
 }
 
 // The request for an answer to `prompt` of `limit` tokens at most.
@@ -354,15 +443,12 @@ The service gives its own `End` after the handler returns. The handler returns i
 ```fern
 <<the session>>=
 // A model in a worker process.
-pub struct Session { service: worker.Service[Loaded] }
+pub struct Session { service: worker.Service[Held] }
 
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  return Session { service: worker.service((): Loaded => load(dir), (l: Loaded, request: u8[], out: worker.Outbox): Loaded => {
-    answer(l, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled());
-    return l;
-  }) };
+  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())) };
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -389,7 +475,7 @@ pub function (own s: Session) cancel(): Session {
   return Session { service: s.service.cancel() };
 }
 
-function turned(own service: worker.Service[Loaded], event: worker.Event): (Session, Event) {
+function turned(own service: worker.Service[Held], event: worker.Event): (Session, Event) {
   match (event) {
     worker.Part(part) => {
       let out = event_of(part);

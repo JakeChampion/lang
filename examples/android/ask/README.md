@@ -95,7 +95,8 @@ The page keeps the turns of the conversation, with the newest one at the
 top. For each question, the model reads the earlier turns and then the
 question, in the chat template of SmolLM2. It reads the most recent turns
 that have 6000 characters at most together, so an old turn drops out of a
-long conversation. The button "New conversation" takes the turns away.
+long conversation. The worker keeps its cache between two turns, so the
+model reads only the new part of the conversation. The button "New conversation" takes the turns away.
 
 The conversation is in memory only. The app does not keep it when it
 closes.
@@ -107,8 +108,6 @@ closes.
 - The page does not show the peak memory of the worker.
   `adb shell dumpsys meminfo dev.fern.ask` gives it.
 - There is one model, and the app has no settings.
-- The model reads the full conversation again for each question. The
-  worker does not keep its cache between two turns (#21108).
 - The model has no tools. It cannot search the web.
 
 ## Tests

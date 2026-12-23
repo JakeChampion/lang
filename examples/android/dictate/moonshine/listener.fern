@@ -78,14 +78,14 @@ function answer_of(ok: boolean, text: string): u8[] {
 // Makes the text of a request. A recording that starts with the recording
 // before it is more sound of the same part, and the encoder reads only the
 // new sound.
-function serve(h: Held, request: u8[], out: worker.Outbox): Held {
+function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
   match (h) {
     Broken(why) => {
       let _ = out.emit(answer_of(false, why));
       return Broken(why);
     },
     Ready(l, before) => {
-      match (l.text_after(engine.Hearing { ...before }, engine.sound(samples_of(request), rate_of(request)))) {
+      match (l.text_after(before, engine.sound(samples_of(request), rate_of(request)))) {
         Ok((after, text)) => {
           let _ = out.emit(answer_of(true, text));
           return Ready(l, after);
@@ -109,7 +109,7 @@ function done_of(part: [u8]): Done {
 // Starts a worker that loads the model of the configuration `c` from the
 // directory `dir`. The call does not wait for the load.
 pub function start(dir: string, c: model.Config): Listener {
-  return Listener { service: worker.service((): Held => held(dir, c), (h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
+  return Listener { service: worker.service((): Held => held(dir, c), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
 }
 
 // True from `ask` to the answer of `poll`.
