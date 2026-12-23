@@ -3443,8 +3443,10 @@ function shown_variant(s: Scope, name: string): string {
   if (variant_pattern_owner(name).len() > 0) {
     owner = s.lookup_union(variant_pattern_owner(name));
   }
-  let module: string = match (owner) { Some(u) => u.module, None => "" };
-  return util.unqualified(bare, module);
+  let Some(u) = owner else {
+    return variant_bare_name(bare);
+  };
+  return util.unqualified(bare, u.module);
 }
 
 function shown_variant_in(structs: StructTable, name: string): string {
@@ -4442,8 +4444,12 @@ function (s: Scope) variant_owners(name: string): (i32, i32) {
 }
 
 // Whether two visible enums declare the variant `name`. A destination type
-// can then tell which one a bare reference is.
+// can then tell which one a bare reference is. A name with the prefix of a
+// different module is a variant of the enums that the module gives.
 function (s: Scope) variant_shared(name: string): boolean {
+  if (names_other_module(name, util.unqualified(name, s.fn_module))) {
+    return s.reaches_two_enums(name);
+  }
   return s.variant_owners(name).0 >= 2;
 }
 
@@ -4451,9 +4457,110 @@ function (s: Scope) variant_shared(name: string): boolean {
 // is ambiguous. An enum of the module of the reference comes before the
 // enums that the module reaches through its imports.
 function (s: Scope) variant_ambiguous(name: string): boolean {
+  let bare = util.unqualified(name, s.fn_module);
+  if (names_other_module(name, bare)) {
+    return s.reaches_two_enums(name);
+  }
   let (n, own) = s.variant_owners(name);
-  let builtin = if (parser.builtin_enum_of(util.unqualified(name, s.fn_module)).len() > 0) { 1 } else { 0 };
+  let builtin = if (parser.builtin_enum_of(bare).len() > 0) { 1 } else { 0 };
   return if (own > builtin) { own >= 2 } else { n >= 2 };
+}
+
+// The variant `name` of the one visible enum that declares it, when a hidden
+// enum declares it also. None when a struct has the name.
+function (s: Scope) sole_visible_variant(name: string): Option[StructSig] {
+  let out: Option[StructSig] = None;
+  let hidden = false;
+  let i = s.structs.index.chain(name);
+  while (i >= 0) {
+    let sig = s.structs.structs[i];
+    if (sig.name == name && (sig.enum_owner.len() == 0 || out.is_some() && !s.variant_hidden(sig))) {
+      return None;
+    }
+    if (sig.name == name && s.variant_hidden(sig)) {
+      hidden = true;
+    } else if (sig.name == name) {
+      out = Some(sig);
+    }
+    i = s.structs.index.next[i];
+  }
+  return if (hidden) { out } else { None };
+}
+
+function names_other_module(name: string, bare: string): boolean {
+  return bare == name && util.index_of_sub(name, util.NAME_SEP) > 0;
+}
+
+// The variants that the name of a module reaches: the name itself, and each
+// variant that the module re-exports under the name.
+function (s: Scope) reached_variants(name: string): string[] {
+  let out: string[] = [name];
+  for i in s.imports.reexports.entries(name) {
+    if (!util.has_str(out, s.imports.reexport_targets[i])) {
+      out = out.append(s.imports.reexport_targets[i]);
+    }
+  }
+  return out;
+}
+
+// The visible enums that declare a variant that the name reaches. The scan
+// stops at the second enum.
+function (s: Scope) reached_enums(name: string): i32[] {
+  let out: i32[] = [];
+  for target in s.reached_variants(name) {
+    let e = s.unions.variant_chain_head(target);
+    while (e >= 0 && out.len() < 2) {
+      let o = s.unions.vowner[e];
+      if (s.unions.vnames[e] == target && !util.has_i32(out, o) && enum_visible_from(s.unions.unions[o], s.fn_module)) {
+        out = out.append(o);
+      }
+      e = s.unions.variant_chain_next(e);
+    }
+  }
+  return out;
+}
+
+function (s: Scope) reaches_two_enums(name: string): boolean {
+  if (!s.imports.reexports.has(name)) {
+    return s.two_enums_declare(name);
+  }
+  return s.reached_enums(name).len() >= 2;
+}
+
+// Two visible enums declare a variant with exactly this name.
+function (s: Scope) two_enums_declare(name: string): boolean {
+  let first: i32 = -1;
+  let e = s.unions.variant_chain_head(name);
+  while (e >= 0) {
+    let o = s.unions.vowner[e];
+    if (s.unions.vnames[e] == name && enum_visible_from(s.unions.unions[o], s.fn_module)) {
+      if (first >= 0 && o != first) {
+        return true;
+      }
+      first = o;
+    }
+    e = s.unions.variant_chain_next(e);
+  }
+  return false;
+}
+
+// The variant that a name of a re-exporting module stands for, when one
+// visible enum declares a variant that the name reaches. If not, the name.
+function (s: Scope) settled_variant(name: string): string {
+  if (!s.imports.reexports.has(name) || !names_other_module(name, util.unqualified(name, s.fn_module))) {
+    return name;
+  }
+  let reached = s.reached_variants(name);
+  let enums = s.reached_enums(name);
+  if (enums.len() != 1) {
+    return name;
+  }
+  for v in s.unions.unions[enums[0]].variants {
+    if (util.has_str(reached, v)) {
+      return v;
+    }
+  }
+  return name;
 }
 
 function (s: Scope) lookup_owned_struct(name: string, owner: string): Option[StructSig] {
@@ -4473,7 +4580,15 @@ function (s: Scope) literal_struct(sl: ast.ExprStructLit): Option[StructSig] {
   if (sl.enum_owner.len() > 0) {
     return s.lookup_owned_struct(sl.type_name, sl.enum_owner);
   }
-  return s.lookup_struct(sl.type_name);
+  let declared = s.lookup_struct(sl.type_name);
+  if (declared.is_some()) {
+    return declared;
+  }
+  let at = s.imports.reexports.find(sl.type_name);
+  if (at >= 0) {
+    return s.lookup_variant(s.imports.reexport_targets[at]);
+  }
+  return declared;
 }
 
 function variant_payload_struct(s: Scope, type_name: string): Option[StructSig] {
@@ -4984,7 +5099,13 @@ function scalar_integer_module(lb: string): string {
   if (lb == "i64") {
     return "std/i64";
   }
-  if (lb == "char" || lb == "u16" || lb == "i16") {
+  if (lb == "u16") {
+    return "std/u16";
+  }
+  if (lb == "i16") {
+    return "std/i16";
+  }
+  if (lb == "char") {
     return "";
   }
   return "std/i32";
@@ -16569,7 +16690,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   for field_value in sl.field_values {
     out = util.append_diags(out, slit_diags(field_value, s));
   }
-  if (lit_names_no_struct(sl.type_name, s.structs)) {
+  if (lit_names_no_struct(sl.type_name, s.structs) && !s.imports.reexports.has(sl.type_name)) {
     out = out.append(dg_at("E043", "cannot find struct \"" + util.demangle(sl.type_name) + "\" in this scope", sl.line, sl.col));
   }
   if (slit_forges_handle(sl, s.structs)) {
@@ -16594,7 +16715,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
         out = out.append(literal_field_fix(d, sl, fi, usig.field_names));
       }
     }
-  } else if (slit_names_no_struct(s.structs, sl.type_name)) {
+  } else if (slit_names_no_struct(s.structs, sl.type_name) && !s.imports.reexports.has(sl.type_name)) {
     let en = literal_enum_qualifier(sl.type_name, s);
     if (en.len() > 0) {
       out = out.append(no_variant_diag(s, en, slice_unchecked(sl.type_name, en.len() + 1, sl.type_name.len()).to_owned(), sl.line, sl.col));
@@ -25247,6 +25368,9 @@ function vref_expr(e: ast.Expr, s: Scope, ambig: string[]): util.Diag[] {
     match (n) {
       ast.ExprIdent(id) => {
         let bare = util.unqualified(id.name, s.fn_module);
+        if (bare == id.name) {
+          bare = variant_bare_name(id.name);
+        }
         if (util.has_str(ambig, bare) && !s.known(id.name) && !s.has_sig(id.name) && s.variant_ambiguous(id.name)) {
           return acc.append(dg_at("E036", "variant \"" + bare + "\" is declared in multiple enums — qualify the reference", id.line, id.col));
         }
@@ -47799,10 +47923,18 @@ function type_to_arrtag(t: typeinfo.Type): string {
   }
 }
 
-pub struct Imports { paths: string[], unloaded: string[], sights: parser.ModuleSight[] }
+// reexports indexes the names that the modules re-export. The target of the
+// name at a place is reexport_targets at that place.
+pub struct Imports { paths: string[], unloaded: string[], sights: parser.ModuleSight[], reexports: util.NameIndex, reexport_targets: string[] }
 
 function module_imports(mod: parser.Module): Imports {
-  return Imports { paths: parser.import_paths(mod), unloaded: unloaded_qualifiers(mod), sights: mod.sights };
+  let keys: string[] = [];
+  let targets: string[] = [];
+  if (mod.sights.len() > 0) {
+    keys = mod.sights[0].reexport_keys;
+    targets = mod.sights[0].reexport_targets;
+  }
+  return Imports { paths: parser.import_paths(mod), unloaded: unloaded_qualifiers(mod), sights: mod.sights, reexports: util.name_index(keys), reexport_targets: targets };
 }
 
 function unloaded_qualifiers(mod: parser.Module): string[] {
@@ -49431,7 +49563,10 @@ function annotate_func(fd: ast.FuncDecl, env: ModuleEnv): ast.FuncDecl {
   return ast.FuncDecl { ...fd, body: annotate_block(fd.body, s) };
 }
 
-pub function annotate_module(mod: parser.Module): parser.Module {
+// The destination of a variant argument reads the written type arguments of
+// its call, so each `f[T](x)` must be a call with type arguments first.
+pub function annotate_module(raw: parser.Module): parser.Module {
+  let mod = parser.retag_type_arg_indexes(raw);
   return annotate_module_in(mod, module_env(mod), whole_focus(mod));
 }
 
@@ -49535,12 +49670,13 @@ function any_focus(f: Focus): boolean {
   return false;
 }
 
-pub function ensure_annotated(mod: parser.Module): parser.Module {
-  let focus = unannotated_focus(mod);
+pub function ensure_annotated(raw: parser.Module): parser.Module {
+  let focus = unannotated_focus(raw);
   if (any_focus(focus)) {
+    let mod = parser.retag_type_arg_indexes(raw);
     return annotate_module_in(mod, module_env(mod), focus);
   }
-  return mod;
+  return raw;
 }
 
 pub function ensure_annotated_parts(mods: parser.Module[]): parser.Module[] {
@@ -51121,9 +51257,19 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   let Some(u) = s.lookup_union(du.name) else {
     return "";
   };
+  let own = !names_other_module(name, util.unqualified(name, s.fn_module));
   let bare = variant_bare_name(name);
   for v in u.variants {
-    if (v == name || variant_bare_name(v) == bare) {
+    if (v == name || own && variant_bare_name(v) == bare) {
+      return v;
+    }
+  }
+  if (own || !s.imports.reexports.has(name)) {
+    return "";
+  }
+  let reached = s.reached_variants(name);
+  for v in u.variants {
+    if (util.has_str(reached, v)) {
       return v;
     }
   }
@@ -51133,10 +51279,10 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
 function qualified_variant_ref(id: ast.ExprIdent, want: typeinfo.Type, s: Scope): ast.Expr {
   let member = dest_variant(id.name, want, s);
   let typeinfo.TypeUnion(du) = want else {
-    return ast.ExprIdent(ast.ExprIdent { ...id });
+    return ast.ExprIdent(ast.ExprIdent { ...id, name: s.settled_variant(id.name) });
   };
   if (member.len() == 0) {
-    return ast.ExprIdent(ast.ExprIdent { ...id });
+    return ast.ExprIdent(ast.ExprIdent { ...id, name: s.settled_variant(id.name) });
   }
   return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false });
 }
@@ -51159,7 +51305,9 @@ function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util
         callee = qualified_variant_ref(id, want, s);
         dests = member_payload_dests(member, want, c, s);
       } else if (s.ident_binding(id) < 0) {
-        dests = match (s.lookup_sig(id.name)) { Some(sig) => generic_arg_dests(sig, want, s), None => variant_payload_dests(c, want, s, []) };
+        let settled = s.settled_variant(id.name);
+        callee = ast.ExprIdent(ast.ExprIdent { ...id, name: settled });
+        dests = match (s.lookup_sig(settled)) { Some(sig) => generic_arg_dests(sig, c, want, s), None => variant_payload_dests(ast.ExprCall { ...c, callee: callee }, want, s, []) };
       }
     },
     ast.ExprFieldAccess(fa) => {
@@ -51184,13 +51332,18 @@ function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util
   return ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: args });
 }
 
-// generic_arg_dests is the parameter types of sig, with each type parameter
-// that the result type takes from want filled in.
-function generic_arg_dests(sig: FuncSig, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  if (sig.type_params.len() == 0 || is_unknown(want)) {
+// The type that each parameter of a generic function expects. The written
+// type arguments bind the type parameters first, then the expected result.
+function generic_arg_dests(sig: FuncSig, c: ast.ExprCall, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  if (sig.all_type_params.len() == 0) {
     return sig.param_types;
   }
-  let (bn, bt) = gc_bind_param(sig_ret_ref(sig), want, sig.type_params, s.type_names(), [], []);
+  let (bn, bt) = written_type_bindings(sig, c, s);
+  if (!is_unknown(want)) {
+    let (rn, rt) = gc_bind_param(sig_ret_ref(sig), want, sig_type_params(sig), s.type_names(), bn, bt);
+    bn = rn;
+    bt = rt;
+  }
   if (bn.len() == 0) {
     return sig.param_types;
   }
@@ -51282,20 +51435,14 @@ function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope
   return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: values, base: qualify_expr(sl.base, none, s, coll) });
 }
 
-// A bare variant literal that two enums declare builds the variant of the enum
-// its position expects.
+// A variant literal that two enums declare builds the variant of the enum its
+// position expects. When one of the enums is visible, it builds the variant
+// of that enum.
 function qualified_variant_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope): ast.ExprStructLit {
-  let typeinfo.TypeUnion(du) = want else {
-    return sl;
-  };
   if (sl.enum_owner.len() > 0 || sl.has_base) {
     return sl;
   }
-  let member = dest_variant(sl.type_name, want, s);
-  if (member.len() == 0) {
-    return sl;
-  }
-  let Some(sig) = s.lookup_owned_struct(member, du.name) else {
+  let Some(sig) = shared_literal_variant(sl.type_name, want, s) else {
     return sl;
   };
   let names = sl.field_names;
@@ -51306,7 +51453,24 @@ function qualified_variant_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Sc
       names = names.append(if (at >= 0) { sig.field_names[at] } else { name });
     }
   }
-  return ast.ExprStructLit { ...sl, type_name: member, enum_owner: du.name, field_names: names };
+  return ast.ExprStructLit { ...sl, type_name: sig.name, enum_owner: sig.enum_owner, field_names: names };
+}
+
+function shared_literal_variant(name: string, want: typeinfo.Type, s: Scope): Option[StructSig] {
+  if let typeinfo.TypeUnion(du) = want {
+    let member = dest_variant(name, want, s);
+    if (member.len() > 0) {
+      let Some(sig) = s.lookup_owned_struct(member, du.name) else {
+        return None;
+      };
+      return Some(StructSig { ...sig, name: member, enum_owner: du.name });
+    }
+  }
+  let settled = s.settled_variant(name);
+  if (settled != name) {
+    return s.lookup_variant(settled);
+  }
+  return s.sole_visible_variant(name);
 }
 
 // A parsed binding has a declaration ID within its source module. Generated

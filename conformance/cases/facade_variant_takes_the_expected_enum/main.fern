@@ -1,0 +1,28 @@
+import "./lib" as l;
+
+function pick(n: i32): l.B {
+  if (n == 0) {
+    return l.Same;
+  }
+  if (n == 1) {
+    return l.Key(n);
+  }
+  return l.Pair { l: n, r: n };
+}
+
+function main(): i32 {
+  let x: l.A = l.Same;
+  let xs: l.A[] = [l.Same, l.Key(2), l.Pair { l: 3, r: 4 }];
+  let total = l.a(x);
+  for v in xs {
+    total += l.a(v);
+  }
+  print((total + l.b(pick(0)) + l.b(pick(1)) + l.b(pick(2))).to_string());
+  let seen = match (pick(1)) {
+    l.Key(k) => k,
+    l.Same => 50,
+    _ => 0,
+  };
+  print(seen.to_string());
+  return 0;
+}

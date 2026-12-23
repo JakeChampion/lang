@@ -1,0 +1,19 @@
+pub use "./one".{A, a};
+
+enum Priv { Same, Key(i32), Pair { l: i32, r: i32 } }
+
+pub function p(): i32 {
+  let x = Priv.Same;
+  let k = Priv.Key(3);
+  let q = Priv.Pair { l: 1, r: 2 };
+  return match (x) {
+    Same => match (k) {
+      Key(n) => match (q) {
+        Pair { l, r } => n + l + r,
+        _ => 0,
+      },
+      _ => 0,
+    },
+    _ => 0,
+  };
+}

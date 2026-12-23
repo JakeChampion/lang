@@ -75,6 +75,7 @@ type Info struct {
 	// the inline-IR `Array.push`, and the built-in string
 	MethodSources     map[string]string
 	ModuleImports     map[string]map[string]bool
+	ModuleReexports   map[string]map[string]bool
 	DirectImports     map[string]map[string]bool
 	EnumConstructions map[ast.Expr]EnumConstruction
 	GenericFuncs      map[string]*ast.FuncDecl
@@ -598,6 +599,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			InherentMethods:     map[string][]InherentMethod{},
 			MethodSources:       map[string]string{},
 			ModuleImports:       prog.ModuleImports,
+			ModuleReexports:     prog.ModuleReexports,
 			DirectImports:       prog.DirectImports,
 			GenericFuncs:        map[string]*ast.FuncDecl{},
 			GenericStructs:      map[string]*ast.StructDecl{},
@@ -7226,6 +7228,39 @@ func (c *checker) variantEnumList(name string) string {
 	return b.String()
 }
 
+// moduleGivesEnum reports whether the module declares or re-exports the enum.
+func (c *checker) moduleGivesEnum(module string, ed *ast.EnumDecl) bool {
+	if ed.SourceModule == module {
+		return true
+	}
+	given := c.info.ModuleReexports[module]
+	return given[ed.Name] || ed.Generic != "" && given[ed.Generic]
+}
+
+// moduleVariantEnum is the enum of `mod.V` when the module gives two enums
+// that declare V: the one that the position expects.
+func (c *checker) moduleVariantEnum(pos ast.Position, name, module, suffix string, dest ast.Type) (string, bool) {
+	var enums, hints []string
+	for _, vr := range c.visibleVariants(name) {
+		ed := c.info.Enums[vr.enumName]
+		if c.moduleGivesEnum(module, ed) && (ed.SourceModule != module || ed.Public || ed.PackageScoped) {
+			shown := demangle(vr.enumName)
+			if i := strings.Index(vr.enumName, "__"); i > 0 && ed.SourceModule != module {
+				label := strings.TrimSuffix(moduleFileLabel(module), ".md")
+				shown = strings.TrimSuffix(label, ".fern") + "." + vr.enumName[i+2:]
+			}
+			enums = append(enums, shown)
+			hints = append(hints, "`"+shown+"."+name+suffix+"`")
+			if vr.enumName == c.expectedEnumName(dest) {
+				return vr.enumName, true
+			}
+		}
+	}
+	c.errfCode(pos, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
+		name, strings.Join(enums, ", "), strings.Join(hints, " or "))
+	return "", false
+}
+
 // checkVariantLit checks a literal of a named-field variant as its constructor
 // call, with the payloads in declared order. The literal still evaluates them
 // in written order. It reports false when the name is not a variant.
@@ -7236,6 +7271,14 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 		}
 	}
 	enumName := n.EnumName
+	if enumName == "" && n.VariantModule != "" {
+		en, ok := c.moduleVariantEnum(n.P, n.TypeName, n.VariantModule, " { ... }", c.expectedType)
+		if !ok {
+			c.checkLitValues(n, s)
+			return nil, true
+		}
+		enumName = en
+	}
 	if enumName == "" {
 		if en := c.expectedEnumName(c.expectedType); en != "" {
 			if _, ok, _ := c.resolveVariant(n.TypeName, en); ok {
@@ -14391,7 +14434,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return ast.FloatType{Polymorphic: true}
 	case *ast.Ident:
-		if t, ok := s.lookup(n.Name); ok && !n.Builtin {
+		// A name with an enum or a module is a variant, which no binding hides.
+		bindable := !n.Builtin && n.EnumName == "" && n.VariantModule == ""
+		if t, ok := s.lookup(n.Name); ok && bindable {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
 			if t == nil && s.isPoisoned(n.Name) {
@@ -14401,7 +14446,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.noteLitFuncValue(n, t)
 			return t
 		}
-		if len(c.captureChain) > 0 && !n.Builtin {
+		if len(c.captureChain) > 0 && bindable {
 			for i := len(c.captureChain) - 1; i >= 0; i-- {
 				ent := c.captureChain[i]
 				if ent.scope == nil {
@@ -14453,6 +14498,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
+		}
+		if n.EnumName == "" && n.VariantModule != "" {
+			en, ok := c.moduleVariantEnum(n.P, n.Name, n.VariantModule, "", c.expectedType)
+			if !ok {
+				return nil
+			}
+			n.EnumName = en
 		}
 		if n.EnumName == "" {
 			if en := c.expectedEnumName(c.expectedType); en != "" {
@@ -14995,6 +15047,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if id, ok := n.Callee.(*ast.Ident); ok {
+			if id.EnumName == "" && id.VariantModule != "" {
+				en, ok := c.moduleVariantEnum(id.P, id.Name, id.VariantModule, "(...)", callExpected)
+				if !ok {
+					for _, a := range n.Args {
+						c.checkExpr(a, s)
+					}
+					return nil
+				}
+				id.EnumName = en
+			}
 			vr, vrOk, vrMulti := c.resolveVariant(id.Name, id.EnumName)
 			nameTaken := c.isUserFuncOrLocal(id.Name, s)
 			qualified := id.EnumName != ""
@@ -20779,7 +20841,7 @@ func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *as
 		}
 		return false
 	}
-	if ed.SourceModule != "" && qualifier != ed.SourceModule {
+	if ed.SourceModule != "" && !c.moduleGivesEnum(qualifier, ed) {
 		c.errfCode(p, "E029", "variant pattern qualifier names module %q, but enum %s lives in module %q",
 			qualifier, c.enumHintName(ed.Name), ed.SourceModule)
 		return true
