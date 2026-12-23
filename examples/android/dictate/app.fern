@@ -1068,7 +1068,7 @@ function end_stroke(own s: App): App {
   if (!far) {
     return draw_keys(send(at, board.Pressed(keys.Letter(key))));
   }
-  let found = swipe.decode(at.words, at.mine, places, key_w, points, HINTS + 1);
+  let found = swipe.decode(at.words, at.mine, at.model.before, places, key_w, points, HINTS + 1);
   return draw_keys(send(at, board.Swiped(found)));
 }
 

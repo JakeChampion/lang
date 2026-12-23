@@ -382,12 +382,17 @@ down. The keyboard does not know before then that the touch is not a
 swipe. A second finger that goes down ends the touch of the
 first one, so two thumbs can type fast.
 
+The word before the cursor helps the decoder. A word that often follows
+it, in the list or in the text of the person, costs 0.2 key widths less
+at most. So a path between "is" and "us" gives "is" after "it".
+
 Swipe typing has these limits:
 
 - It knows only the words of the list and the words that the person
   typed.
-- Two words with the same path, such as "to" and "too", give the more
-  frequent word first.
+- Two words with the same path, such as "to" and "too", give the word
+  that often follows the word before the cursor. When the word before
+  does not tell, they give the more frequent word.
 - No test runs a swipe of a real finger. The tests use paths that a
   program draws.
 

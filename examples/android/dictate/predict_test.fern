@@ -152,7 +152,7 @@ function test_swipe(): test.TestOutcome {
   let got: string[] = [];
   for word in ["think", "the", "good", "here", "dog", "cat", "is"] {
     for off in [0.0f32, 40.0f32] {
-      got = got.append(swipe.decode(l, learned.empty(), c, KEY_W, drawn(c, word, off), 1).join(" "));
+      got = got.append(swipe.decode(l, learned.empty(), "", c, KEY_W, drawn(c, word, off), 1).join(" "));
     }
   }
   return test.assert_eq(got.join(" "), "think think the the good good here here dog dog cat cat is is");
@@ -165,8 +165,19 @@ function test_swipe_words(): test.TestOutcome {
   let l = lexicon.parse("w\tdon't\t50\nw\tdone\t40\nw\thello\t20\nw\thelp\t90\n");
   let c = places();
   let mine = typed(typed(learned.empty(), "Kirsten"), "see Kirsten swipe");
-  let got = [swipe.decode(l, mine, c, KEY_W, drawn(c, "swipe", 30.0f32), 1).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
+  let got = [swipe.decode(l, mine, "", c, KEY_W, drawn(c, "swipe", 30.0f32), 1).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), "", c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
   return test.assert_eq(got.join("|"), "swipe|Kirsten|don't|hello help|||");
+}
+
+// A path between the keys of two words gives the word that often follows
+// the word before it, from the lexicon or from the text of the person.
+function test_swipe_context(): test.TestOutcome {
+  let l = lexicon.parse("w\tis\t50\nw\tit\t50\nw\ttell\t50\nw\tus\t50\np\tit\tis\np\ttell\tus\n");
+  let c = places();
+  let path = drawn(c, "is", 0.0f32 - KEY_W / 2.0f32);
+  let mine = typed(typed(learned.empty(), "give us"), "give us");
+  let got = [swipe.decode(l, learned.empty(), "it", c, KEY_W, path, 1).join(" "), swipe.decode(l, learned.empty(), "tell", c, KEY_W, path, 1).join(" "), swipe.decode(l, mine, "give", c, KEY_W, path, 1).join(" "), swipe.decode(l, learned.empty(), "it", c, KEY_W, drawn(c, "us", 0.0f32), 1).join(" ")];
+  return test.assert_eq(got.join(" "), "is us us us");
 }
 
 // A tap moves the finger less than a swipe does.
@@ -190,6 +201,7 @@ function main(): i32 {
   r = r.it("a swipe across the keys of a word gives the word", test_swipe);
   r = r.it("a swipe gives learned words, and the other words near the path", test_swipe_words);
   r = r.it("the person removes one learned word", test_remove);
+  r = r.it("a swipe uses the word before it", test_swipe_context);
   r = r.it("a tap is not a swipe", test_swipe_reach);
   return r.finish();
 }
