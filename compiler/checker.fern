@@ -24331,7 +24331,7 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
 }
 
 function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
-  if (sg.origin != "" || sg.tup.len() + sg.strct.len() + sg.arms.len() == 0) {
+  if (sg.tup.len() + sg.strct.len() + sg.arms.len() == 0) {
     return [];
   }
   let out: util.Diag[] = [];
@@ -24349,7 +24349,8 @@ function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
     valid = ast.MatchSugar { ...sg, tup: arms };
   }
   out = util.append_diags(out, sugar_shape_diags(valid, t, s));
-  if (out.len() > 0) {
+  // An `if let` and a `let ... else` have the shape rules only.
+  if (out.len() > 0 || sg.origin != "") {
     return out;
   }
   out = util.append_diags(out, sugar_unreachable_diags(valid, t, s));
