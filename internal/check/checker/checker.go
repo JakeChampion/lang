@@ -15833,7 +15833,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							dropHintBindings(genericFn, hints, sub, openParams)
 						}
 					} else {
-						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
+						want, got := sub, at
+						if callExpected == nil {
+							want, got = c.floatJoinedLabels(n, genericFn, i, sub, at)
+						}
+						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, want), got) || recvRefused
 						for _, tp := range genericFn.TypeParams {
 							if typeMentionsParam(expected, tp) {
 								refusedParams[tp] = true
@@ -19700,6 +19704,83 @@ func (c *checker) literalPartsAt(fn *ast.FuncDecl, call *ast.Call, tp string, ha
 				}
 			})
 		}
+	}
+	return out
+}
+
+// floatJoinedLabels gives the labels of the refused argument i of call. An
+// integer part that only literals give, one of them a float literal, is a
+// float in the binding of its type parameter and in the type of the argument.
+func (c *checker) floatJoinedLabels(call *ast.Call, fn *ast.FuncDecl, i int, sub map[string]ast.Type, at ast.Type) (map[string]ast.Type, ast.Type) {
+	if len(fn.Params) != len(call.Args) {
+		return sub, at
+	}
+	want := maps.Clone(sub)
+	for _, tp := range fn.TypeParams {
+		parts, ok := typeParamArgParts(fn, call, tp)
+		if !ok || sub[tp] == nil {
+			continue
+		}
+		for _, path := range numberPaths(sub[tp], nil) {
+			literals, float := true, false
+			for _, a := range parts {
+				c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
+					isLit, litFloat := bareNumberLit(e)
+					isFloat := len(rest) == 0 && (litFloat || c.floatLitTree(e))
+					literals = literals && len(rest) == 0 && (isLit || isFloat || c.intLiteralTree(e))
+					float = float || isFloat
+				})
+			}
+			if !literals || !float {
+				continue
+			}
+			if isInteger(typeAt(want[tp], path)) {
+				want[tp] = withTypeAt(want[tp], path, ast.FloatType{Width: 64})
+			}
+			own, _ := paramPaths(fn.Params[i].Type, tp, nil)
+			for _, pp := range own {
+				if whole := append(slices.Clone(pp), path...); isInteger(typeAt(at, whole)) {
+					at = withTypeAt(at, whole, ast.FloatType{Width: 64})
+				}
+			}
+		}
+	}
+	return want, at
+}
+
+// bareNumberLit reports a number literal, with or without a sign, and
+// whether it is a float. A literal that a join made a float is a float.
+func bareNumberLit(e ast.Expr) (bool, bool) {
+	if u, ok := e.(*ast.Unary); ok && (u.Op == "-" || u.Op == "+") {
+		e = u.Operand
+	}
+	switch x := e.(type) {
+	case *ast.NumberLit:
+		return true, x.IsFloat || x.FloatWidth != 0
+	case *ast.FloatLit:
+		return true, true
+	}
+	return false, false
+}
+
+// numberPaths gives the path of each integer part and each float part of t.
+func numberPaths(t ast.Type, path []int) [][]int {
+	var parts []ast.Type
+	switch x := t.(type) {
+	case ast.NumberType, ast.FloatType:
+		return [][]int{slices.Clone(path)}
+	case ast.TupleType:
+		parts = x.Elems
+	case ast.ArrayType:
+		parts = []ast.Type{x.Elem}
+	case ast.EnumType:
+		parts = x.Args
+	case ast.StructType:
+		parts = x.Args
+	}
+	var out [][]int
+	for k, part := range parts {
+		out = append(out, numberPaths(part, append(slices.Clone(path), k))...)
 	}
 	return out
 }
