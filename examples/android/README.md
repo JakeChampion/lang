@@ -11,7 +11,8 @@ accessibility tree.
 
 [`counter/`](counter/README.md) is the smallest such app, and
 [`todo/`](todo/README.md) has a text field and a list that scrolls.
-`std/android/ui/sim` runs both in tests on the host. The
+[`ask/`](ask/README.md) asks a language model that runs on the phone.
+`std/android/ui/sim` runs the three in tests on the host. The
 [Android guide](https://fern-lang.netlify.app/android/) explains each part.
 
 `native/` is the smallest app that draws its own pixels. [`fluid/`](fluid/README.md)

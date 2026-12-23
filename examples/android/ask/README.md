@@ -1,0 +1,102 @@
+# A language model on the phone
+
+This app asks a language model that runs on the phone. A person types a
+question and taps Ask, and the page shows the answer while the model
+writes it. The Stop button ends an answer.
+
+The app has no permission. Thus it cannot reach the network, and the
+question and the answer stay on the phone.
+
+- `page.fern` is the program, with no Android code: the `Page`, the
+  `Msg`, the `view`, the `update` and the `effects`.
+- `app.fern` is the NativeActivity. `std/android/ui/app` runs the program
+  on the phone.
+- `page_test.fern` runs the program on the host with `std/android/ui/sim`.
+
+The model is in a worker process of `std/ai/session`. The worker reads
+the files one time, and the process of the page does not hold the
+weights. The page looks at the worker 30 times each second while it has
+work.
+
+Build and run it on a phone or an emulator:
+
+```sh
+fern -apk ask.apk -apk-run examples/android/ask/app.fern
+```
+
+## The model
+
+The model is SmolLM2-360M-Instruct, with the Apache-2.0 licence. The
+repository and the APK do not have its files. `page.fern` has the size and
+the SHA-256 checksum of each file at the revision that
+`examples/ai/checkpoints/manifest.tsv` pins. The four files are
+`config.json`, `generation_config.json`, `tokenizer.json` and
+`model.safetensors`. The weights are 724 MB.
+
+`scripts/ai-checkpoints fetch DIR` downloads the files on a computer. There
+are two ways to give them to the app.
+
+The first way needs `adb`. Start the app one time, so that it makes its
+directory on shared storage. Then put the files there and start the app
+again:
+
+```sh
+adb push DIR/smollm2/. /sdcard/Android/data/dev.fern.ask/files/
+```
+
+The second way needs only the phone. Download the four files with a
+browser. In the list of downloads or in a file manager, open each file
+with Fern Ask, or share it with Fern Ask. The app knows each file by its
+checksum, so the name of the file is not important.
+
+The app copies each file to its private directory only when the checksum
+is correct. A file with a different checksum does not go there, and the
+page tells the cause. After the copy, you can delete the files from
+shared storage.
+
+## The states of the page
+
+The line below the title tells the state:
+
+| Line | State |
+| --- | --- |
+| NO MODEL | The app has no files of a model. |
+| COPYING THE MODEL | A worker copies the files and makes their checksums. |
+| A cause, such as MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL | A file was wrong, or the copy failed. |
+| LOADING THE MODEL | The worker of the model reads the files. |
+| THE MODEL IS READY | The page takes a question. |
+| THE MODEL WRITES | The answer grows. The button is Stop. |
+| THE ANSWER ENDED AT THE STOP TOKEN 2, or at a different cause | The page takes the next question. |
+| THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
+
+After the load, the page shows the time of the load. After an answer, it
+shows the time to the first token, the number of tokens, and the tokens
+for each second. `app.fern` writes each new line of the page to logcat
+with the tag `fern`.
+
+An answer has 256 tokens at most. Each question starts a new answer: the
+model does not read the earlier questions.
+
+## Limits
+
+- No phone ran this app. The figures of `docs/AI-BENCHMARKS.md` are from
+  a computer.
+- The page does not show the peak memory of the worker.
+  `adb shell dumpsys meminfo dev.fern.ask` gives it.
+- There is one model. The app has no settings and no history.
+
+## Tests
+
+`internal/testing/e2e/android_ask_test.go` runs two checks:
+
+- `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
+  `examples/ai/testdata/tiny`, which has random weights. The page copies
+  the model, loads it and shows an answer. A stop ends an answer, and a
+  second question works after it. Weights with one changed bit give the
+  cause.
+- `TestAndroidAskApk` builds the APK and checks its manifest: no
+  permission.
+
+The Android CI lane runs `emulator_check.py`. It gives the app the same
+small checkpoint, types three questions, and requires the line of each
+answer in logcat.

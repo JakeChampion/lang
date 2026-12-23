@@ -1,0 +1,136 @@
+// Runs the page on the simulator of std/android/ui/sim, on the host, with
+// the checkpoint of examples/ai/testdata/tiny as the model.
+//
+//   page_test DIR
+//
+// DIR is the directory of that checkpoint.
+import "std/android";
+import "std/android/fonts";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/clock";
+import "std/result";
+import "std/test";
+import "./page";
+
+function fixture_dir(): string {
+  return args()[1];
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
+function started(dirs: page.Dirs): sim.Sim[page.Page, page.Msg] {
+  return sim.start(page.start(dirs), page.program(), test_fonts(), 1080, 2400, 2.75);
+}
+
+function new_dir(name: string): string {
+  let dir = temp_dir("ask").unwrap_or("/tmp") + "/" + name;
+  let made = create_dir_all(dir);
+  return dir;
+}
+
+// The simulator after the page is at `phase`, or after 20 seconds.
+function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while (s.shell.app.phase != phase && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// A page with the model in the shared directory, after the copy and the
+// load.
+function ready(): sim.Sim[page.Page, page.Msg] {
+  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir() };
+  return until(started(dirs), page.READY);
+}
+
+function ask(own s: sim.Sim[page.Page, page.Msg], prompt: string): sim.Sim[page.Page, page.Msg] {
+  return sim.tap(sim.type_in(s, "prompt", prompt), "Ask");
+}
+
+function test_no_model(): test.TestOutcome {
+  let s = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared") }), 30i64);
+  let asked = ask(s, "What is a fern?");
+  let got = asked.shell.app.phase.to_string() + " " + sim.shows(asked, page.NOTE_NO_MODEL).to_string() + " " + asked.shell.app.prompt;
+  return test.assert_eq(got, page.NO_MODEL.to_string() + " true ");
+}
+
+function test_copy_load_and_answer(): test.TestOutcome {
+  let s = ready();
+  let note = s.shell.app.note;
+  let kept = page.fixture().verify(s.shell.app.dirs.model).is_ok();
+  s = until(ask(s, "What is a fern?"), page.READY);
+  let p = s.shell.app;
+  let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true");
+}
+
+// A stop ends the answer before the limit, and the page then takes a
+// second prompt.
+function test_stop_and_ask_again(): test.TestOutcome {
+  let s = ask(ready(), "What is a fern?");
+  let steps = 0;
+  while (s.shell.app.tokens < 3 && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let button = sim.shows(s, "Stop");
+  s = until(sim.tap(s, "Stop"), page.READY);
+  let first = s.shell.app;
+  s = until(ask(s, "Why?"), page.READY);
+  let second = s.shell.app;
+  let got = [button.to_string(), (first.tokens < 168).to_string(), first.note, second.prompt, second.tokens.to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), "true|true|THE ANSWER ENDED AT A CANCEL|Why?|174");
+}
+
+// Weights with one changed bit give the cause, and the page stays with no
+// model.
+function test_a_wrong_file(): test.TestOutcome {
+  let shared = new_dir("shared");
+  for f in page.fixture().files {
+    let bytes = read_file_bytes(fixture_dir() + "/" + f.name).unwrap_or([]);
+    if (f.name == page.WEIGHTS) {
+      bytes = bytes.with(bytes.len() - 1, bytes[bytes.len() - 1] ^ 1 as u8);
+    }
+    let wrote = write_file_bytes(shared + "/" + f.name, bytes);
+  }
+  let s = started(page.Dirs { model: new_dir("private"), shared: shared });
+  let steps = 0;
+  while ((s.shell.app.phase != page.NO_MODEL || s.shell.app.note == page.NOTE_NO_MODEL) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  return test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " INSTALL: MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL true");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask");
+  r = r.it("a page with no model takes no prompt", test_no_model);
+  r = r.it("the page copies the model, loads it and shows an answer", test_copy_load_and_answer);
+  r = r.it("a stop ends the answer, and a second prompt works", test_stop_and_ask_again);
+  r = r.it("a wrong file gives the cause", test_a_wrong_file);
+  return r.finish();
+}

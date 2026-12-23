@@ -210,8 +210,17 @@ below repeat exactly. For a change of the kernels, compare those counts.
 
 No record. The only arm64 system on this computer is qemu, and a time under
 an emulator is not a measurement of arm64 hardware. The tool gives the
-tokens of the reference under qemu. A record from arm64 hardware and a
-record from a phone (#21039) are open work.
+tokens of the reference under qemu. A record from arm64 hardware is open
+work.
+
+### A phone
+
+No record. No phone ran the model. `examples/android/ask` is the app for
+the run. Its page shows the time of the load, the time to the first token
+and the tokens for each second. It writes each line to logcat.
+
+`adb shell dumpsys meminfo dev.fern.ask` gives the memory of its processes.
+A record needs the model of the device and the build of Android.
 
 ## Memory for each length of the context
 

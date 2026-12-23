@@ -1,0 +1,438 @@
+// A page that asks a language model on the device: its state, its screen
+// and its messages. It has no Android code, so page_test.fern runs it on
+// the host. The model is in a worker of std/ai/session.
+import "std/ai/chat";
+import "std/ai/install";
+import "std/ai/session";
+import "std/android/ui";
+import "std/clock";
+import "std/worker";
+
+// `model` is the private directory of the files of the model. `shared` is
+// the directory that a person can put the files in, or "".
+pub struct Dirs { model: string, shared: string }
+
+pub const WEIGHTS: string = "model.safetensors";
+
+// The page has no model.
+pub const NO_MODEL: i32 = 0;
+
+// A worker copies the files of the model.
+pub const COPYING: i32 = 1;
+
+// The worker of the model reads the files.
+pub const LOADING: i32 = 2;
+
+// The model can take a prompt.
+pub const READY: i32 = 3;
+
+// The model writes an answer.
+pub const WRITING: i32 = 4;
+
+// The files are there, and no worker has them in memory.
+pub const STOPPED: i32 = 5;
+
+pub const NOTE_NO_MODEL: string = "NO MODEL";
+
+pub const NOTE_COPYING: string = "COPYING THE MODEL";
+
+pub const NOTE_LOADING: string = "LOADING THE MODEL";
+
+pub const NOTE_READY: string = "THE MODEL IS READY";
+
+pub const NOTE_WRITING: string = "THE MODEL WRITES";
+
+pub const NOTE_GONE: string = "THE SYSTEM STOPPED THE MODEL";
+
+pub const NOTE_NOT_READ: string = "CANNOT READ THE FILE";
+
+// The most tokens of one answer.
+pub const LIMIT: i32 = 256;
+
+// The time between two looks at a worker, in milliseconds.
+const POLL_MS: i32 = 30;
+
+const NOTHING: i32 = 0;
+
+const LOOK: i32 = 1;
+
+const ASK: i32 = 2;
+
+const CANCEL: i32 = 3;
+
+// `want` is what `update` asks of `effects`. `given` is the descriptor of
+// a file that another app gave, or -1. `prompt` is the prompt of the
+// answer on the page. The times are on the monotonic clock in ns: `since`
+// is the start of the load or of the answer, and `first` and `last` are
+// the times of the first token and of the last one.
+pub struct Page { dirs: Dirs, phase: i32, note: string, draft: string, prompt: string, answer: string, tokens: i32, want: i32, given: i32, model: Option[session.Session], setup: Option[worker.Worker[string]], since: i64, first: i64, last: i64, figures: string }
+
+// What a person or the system can do. `Given` has the descriptor of a file
+// from another app. `Look` looks for the model again.
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32) }
+
+pub function start(dirs: Dirs): Page {
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, since: 0i64, first: 0i64, last: 0i64, figures: "" };
+}
+
+function file(name: string, size: i64, sha256: string): install.File {
+  return install.File { name: name, size: size, sha256: sha256 };
+}
+
+// SmolLM2-360M-Instruct, as examples/ai/checkpoints/manifest.tsv pins it.
+pub function smollm2(): install.Manifest {
+  return install.Manifest {
+    model: "HuggingFaceTB/SmolLM2-360M-Instruct",
+    revision: "a10cc1512eabd3dde888204e902eca88bddb4951",
+    licence: "Apache-2.0",
+    files: [
+      file("config.json", 846i64, "224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee"),
+      file("generation_config.json", 132i64, "87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013"),
+      file("tokenizer.json", 2104556i64, "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"),
+      file(WEIGHTS, 723674912i64, "e6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e"),
+    ],
+  };
+}
+
+// The checkpoint of examples/ai/testdata/tiny, which has random weights.
+// The tests and the emulator use it.
+pub function fixture(): install.Manifest {
+  return install.Manifest {
+    model: "examples/ai/testdata/tiny",
+    revision: "",
+    licence: "",
+    files: [
+      file("config.json", 458i64, "cc9fe27ab8889243cb693433c2b0b1c0de47f887b0899484f6d49f8e5c93b462"),
+      file("generation_config.json", 45i64, "5d1ec5cead41d3f706140730065a8a422954c11c51f70f69d038bb26ec660def"),
+      file("tokenizer.json", 20688i64, "0ec28b69021ec548fea7bf5a9c1b5a94deb495e81bdf2e58c9b451a621ff0e43"),
+      file(WEIGHTS, 84936i64, "b0445808d20f8593169e892a5d4893d17ca2a6d11a09fbd04cea8d9bbf3be578"),
+    ],
+  };
+}
+
+// The model whose weights have the size of the weights in `dir`. With no
+// such file, it is SmolLM2.
+function model_in(dir: string): install.Manifest {
+  if let Ok(st) = stat(dir + "/" + WEIGHTS) {
+    if (st.size == 84936i64) {
+      return fixture();
+    }
+  }
+  return smollm2();
+}
+
+function installed(dir: string): boolean {
+  return dir != "" && model_in(dir).installed(dir);
+}
+
+// The line of the page for the fault `e` of an install.
+function told(e: install.Error): string {
+  return e.message().to_upper();
+}
+
+// The line of the page after the copy of the model from `from` to `to`.
+function copied(from: string, to: string): string {
+  return match (model_in(from).copy(from, to)) {
+    Ok(_) => "",
+    Err(e) => told(e),
+  };
+}
+
+// The line of the page after the file of the descriptor `fd` went to the
+// directory `to`, or did not.
+function taken(fd: i32, to: string): string {
+  let Ok(r) = reader_from_fd(fd) else {
+    return NOTE_NOT_READ;
+  };
+  let got = smollm2().take(to, r);
+  let closed = r.close();
+  return match (got) {
+    Ok(name) => if (installed(to)) { "" } else { "THE APP HAS " + name.to_upper() + ". IT NEEDS THE OTHER FILES OF THE MODEL." },
+    Err(e) => told(e),
+  };
+}
+
+function seconds(ns: i64): string {
+  let tenths = (ns / 100000000i64) as i32;
+  return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " s";
+}
+
+// The figures of the answer: the time to the first token, and the tokens
+// for each second after it.
+function figures_of(p: Page): string {
+  if (p.tokens == 0) {
+    return "";
+  }
+  let line = "first token " + seconds(p.first - p.since) + ", " + p.tokens.to_string() + " tokens";
+  if (p.tokens < 2 || p.last <= p.first) {
+    return line;
+  }
+  let tenths = ((p.tokens - 1) as i64 * 10000000000i64 / (p.last - p.first)) as i32;
+  return line + ", " + (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second";
+}
+
+function at_work(p: Page): boolean {
+  return p.phase == COPYING || p.phase == LOADING || p.phase == WRITING;
+}
+
+function wait_ms(p: Page): i32 {
+  if (at_work(p) || p.want != NOTHING) {
+    return POLL_MS;
+  }
+  return -1;
+}
+
+function action(p: Page): ui.El[Msg] {
+  if (p.phase == WRITING) {
+    return ui.button("Stop", Stop);
+  }
+  if (p.phase == STOPPED) {
+    return ui.button("Load", Look);
+  }
+  return ui.button("Ask", Ask);
+}
+
+pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
+  let said: ui.El[Msg][] = [];
+  if (p.prompt != "") {
+    said = [ui.text(p.prompt).colored(ui.MUTED).wrapped(), ui.text(p.answer).sized(18.0).wrapped()];
+  }
+  if (p.figures != "") {
+    said = said.append(ui.text(p.figures).sized(12.0).colored(ui.MUTED).wrapped());
+  }
+  return ui.column(
+    [
+      ui.column([ui.text("Fern Ask").sized(28.0).weighted(700), ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(4.0),
+      ui.row([ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask), action(p)]).spaced(12.0).aligned(ui.CENTER),
+      ui.divider(),
+      ui.column(said).spaced(12.0).aligned(ui.STRETCH).scroll("answer").tall(),
+    ],
+  ).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
+}
+
+pub function update(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Draft(text) => {
+      return Page { ...p, draft: text };
+    },
+    Ask => {
+      if (p.phase != READY || p.draft.trim().len() == 0) {
+        return p;
+      }
+      return Page { ...p, want: ASK };
+    },
+    Stop => {
+      if (p.phase != WRITING) {
+        return p;
+      }
+      return Page { ...p, want: CANCEL };
+    },
+    Look => {
+      return Page { ...p, want: LOOK };
+    },
+    Given(fd) => {
+      return Page { ...p, given: fd, want: LOOK };
+    },
+    Tick => {
+      return p;
+    }
+  }
+}
+
+function failed(own p: Page, why: string): Page {
+  return Page { ...p, phase: READY, note: why.to_upper(), figures: figures_of(p) };
+}
+
+// The page with no worker of the model, and the line `note`.
+function without_model(own p: Page, phase: i32, note: string): Page {
+  if let Some(m) = p.model {
+    let _ = m.stop();
+  }
+  return Page { ...p, model: None, phase: phase, note: note };
+}
+
+// Starts a worker that copies the file that another app gave.
+function take_given(own p: Page): Page {
+  let fd = p.given;
+  let to = p.dirs.model;
+  let job = worker.spawn((): string => taken(fd, to));
+  // The worker process has its own copy of the descriptor.
+  if (worker.parallel()) {
+    if let Ok(mine) = reader_from_fd(fd) {
+      let closed = mine.close();
+    }
+  }
+  return Page { ...without_model(p, COPYING, NOTE_COPYING), given: -1, setup: Some(job) };
+}
+
+// A worker for the files of the model. Files in the private directory go
+// to a worker of the model. If not, files in the shared directory go to a
+// worker that copies them.
+function find(own p: Page): Page {
+  let to = p.dirs.model;
+  if (installed(to)) {
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(session.start(to).check()) };
+  }
+  let from = p.dirs.shared;
+  if (to == "" || from == "" || stat(from + "/" + WEIGHTS).is_err()) {
+    return Page { ...p, phase: NO_MODEL, note: if (p.note == NOTE_COPYING || p.note == NOTE_LOADING) { NOTE_NO_MODEL } else { p.note } };
+  }
+  return Page { ...p, phase: COPYING, note: NOTE_COPYING, setup: Some(worker.spawn((): string => copied(from, to))) };
+}
+
+// Looks for the model, when no worker has it and no worker copies it. A
+// file from another app goes first.
+function look(own p: Page): Page {
+  if (p.setup.is_some() || p.phase == WRITING) {
+    return p;
+  }
+  if (p.given >= 0) {
+    return take_given(p);
+  }
+  if (p.model.is_some()) {
+    return p;
+  }
+  return find(p);
+}
+
+function asked(own m: Option[session.Session], prompt: string): Option[session.Session] {
+  return match (m) {
+    Some(s) => Some(s.ask(chat.smollm2().prompt([chat.user(prompt)], true), LIMIT)),
+    None => None,
+  };
+}
+
+function cancelled(own m: Option[session.Session]): Option[session.Session] {
+  return match (m) {
+    Some(s) => Some(s.cancel()),
+    None => None,
+  };
+}
+
+// The model `m`, and its next event with no wait.
+function polled(own m: Option[session.Session]): (Option[session.Session], session.Event) {
+  match (m) {
+    Some(s) => {
+      let (after, e) = s.poll();
+      return (Some(after), e);
+    },
+    None => {
+      return (None, session.Nothing);
+    }
+  }
+}
+
+// The worker `j` if it runs, or its result if it ended.
+function ended(own j: Option[worker.Worker[string]]): (Option[worker.Worker[string]], Option[string]) {
+  match (j) {
+    Some(w) => {
+      match (w.poll()) {
+        worker.Finished(note) => {
+          return (None, Some(note));
+        },
+        worker.Running(again) => {
+          return (Some(again), None);
+        }
+      }
+    },
+    None => {
+      return (None, None);
+    }
+  }
+}
+
+function ask(own p: Page): Page {
+  let prompt = p.draft.trim().to_owned();
+  return Page { ...p, model: asked(p.model, prompt), phase: WRITING, note: NOTE_WRITING, prompt: prompt, draft: "", answer: "", tokens: 0, figures: "", since: clock.monotonic_nanos() };
+}
+
+function cancel(own p: Page): Page {
+  return Page { ...p, model: cancelled(p.model) };
+}
+
+// Does what `update` asked for.
+function wanted(own p: Page): Page {
+  let want = p.want;
+  let at = Page { ...p, want: NOTHING };
+  if (want == LOOK) {
+    return look(at);
+  }
+  if (want == ASK && at.phase == READY) {
+    return ask(at);
+  }
+  if (want == CANCEL && at.phase == WRITING) {
+    return cancel(at);
+  }
+  return at;
+}
+
+// Takes the result of the copy when its worker ends.
+function take_setup(own p: Page): Page {
+  let (setup, done) = ended(p.setup);
+  let at = Page { ...p, setup: setup };
+  let Some(note) = done else {
+    return at;
+  };
+  // A copy that failed does not start again without a new look.
+  if (note != "") {
+    return Page { ...at, phase: NO_MODEL, note: note };
+  }
+  return look(Page { ...at, phase: NO_MODEL });
+}
+
+// The page after the event `e` of the model.
+function heard(own p: Page, e: session.Event): (Page, boolean) {
+  match (e) {
+    session.Token(_, text) => {
+      let now = clock.monotonic_nanos();
+      let first = if (p.tokens == 0) { now } else { p.first };
+      return (Page { ...p, answer: p.answer + text, tokens: p.tokens + 1, first: first, last: now }, true);
+    },
+    session.Ended(cause, rest) => {
+      let at = Page { ...p, answer: p.answer + rest };
+      return (Page { ...at, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(at) }, false);
+    },
+    session.Loaded => {
+      return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) }, false);
+    },
+    session.Failed(why) => {
+      if (p.phase == LOADING) {
+        return (without_model(p, NO_MODEL, why.to_upper()), false);
+      }
+      return (failed(p, why), false);
+    },
+    session.Gone(_) => {
+      return (without_model(p, STOPPED, NOTE_GONE), false);
+    },
+    session.Nothing => {
+      return (p, false);
+    }
+  }
+}
+
+// Takes the events that the model has, with no wait.
+function take_events(own p: Page): Page {
+  let more = p.phase == LOADING || p.phase == WRITING;
+  while (more) {
+    let (after, e) = polled(p.model);
+    let (next, again) = heard(Page { ...p, model: after }, e);
+    p = next;
+    more = again;
+  }
+  return p;
+}
+
+// Does the work of the page on the workers. The shell calls it after each
+// message.
+pub function effects(own p: Page): own Page {
+  return take_events(take_setup(wanted(p)));
+}
+
+// Ends the workers when the app closes.
+pub function closed(own p: Page): own Page {
+  return without_model(p, STOPPED, NOTE_GONE);
+}
+
+pub function program(): ui.Program[Page, Msg] {
+  return ui.program(view, update).with_effects(effects).with_close(closed).with_tick(wait_ms, Tick);
+}
