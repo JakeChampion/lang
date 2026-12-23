@@ -1,0 +1,71 @@
+// A literal in a tuple element or in a field of a struct pattern has the type
+// of that part. A literal of another type is E035 at its pattern: at the arm,
+// at the alternative that holds it, or at the pattern of an `if let` or of a
+// `let ... else`.
+struct P { x: u8, s: string }
+
+struct Q { t: (i32, string), p: P }
+
+function tuple_element(o: (i32, i32)): i32 {
+  return match (o) {
+    (1, "x") => 1,
+    _ => 0,
+  };
+}
+
+function struct_field(o: P): i32 {
+  return match (o) {
+    P { x: "a", s: _ } => 2,
+    P { x: 1, s: 5 } => 3,
+    _ => 0,
+  };
+}
+
+function second_alternative(q: (i32, string)): i32 {
+  return match (q) {
+    (e, "z") | (e, 5) => e,
+    _ => 0,
+  };
+}
+
+function nested_tuple(o: ((i32, string), i32)): i32 {
+  return match (o) {
+    ((1, 2), 3) => 1,
+    _ => 0,
+  };
+}
+
+function struct_in_a_tuple(o: (P, i32)): i32 {
+  return match (o) {
+    (P { x: true, s: "k" }, 1) => 1,
+    _ => 0,
+  };
+}
+
+function tuple_in_a_struct(q: Q): i32 {
+  return match (q) {
+    Q { t: (1, 2), p: P { x: 1, s: "k" } } => 1,
+    _ => 0,
+  };
+}
+
+function if_let(o: (i32, i32), p: P): i32 {
+  if let (d, 1) | (d, "z") = o {
+    return d;
+  }
+  if let P { x: "a", s: "k" } = p {
+    return 2;
+  }
+  return 0;
+}
+
+function let_else(o: (i32, i32)): i32 {
+  let (c, 2) | (c, true) = o else {
+    return 7;
+  };
+  return c;
+}
+
+function main(): i32 {
+  return 0;
+}
