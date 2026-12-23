@@ -1109,6 +1109,64 @@ pub(package) function application_configured(env: usize): void {
   }
 }
 
+// The system property that lists the services that Android destroyed: a
+// weak global reference to each, as a number with a comma after it.
+const ENDED: string = "dev.fern.android.ended";
+
+// The weak references of the property ENDED.
+function ended_refs(e: usize): usize[] {
+  let Ok(systems) = bindings.system_class(e) else {
+    return [];
+  };
+  defer systems.release(e);
+  let Ok(text) = systems.get_property(e, ENDED) else {
+    return [];
+  };
+  let out: usize[] = [];
+  let v = 0 as usize;
+  for c in text.as_bytes() {
+    if (c == 44u8) {
+      out = out.append(v);
+      v = 0 as usize;
+    } else {
+      v = v * (10 as usize) + (c - 48u8) as usize;
+    }
+  }
+  return out;
+}
+
+// Records that Android destroyed the service `service`. It also drops the
+// record of each service that the collector took. Call it on the UI
+// thread, in the onDestroy of the service.
+pub(package) function end_service(e: usize, service: usize): void {
+  let text = "";
+  for ref in ended_refs(e) {
+    if (jni.is_same_object(e, ref, 0 as usize) != 0) {
+      let dropped: usize = jni.delete_weak_global_ref(e, ref);
+    } else {
+      text += (ref as u64).to_string() + ",";
+    }
+  }
+  let ref = jni.new_weak_global_ref(e, service);
+  if (jni.check(e).is_ok() && ref != 0 as usize) {
+    text += (ref as u64).to_string() + ",";
+  }
+  set_property(e, ENDED, text);
+}
+
+// Android destroyed the service `service`. Android can call a callback of
+// a service after its onDestroy, when the message of the callback came
+// first. No second onDestroy follows, so such a callback must not hold the
+// loop. Call it on the UI thread.
+pub(package) function service_ended(e: usize, service: usize): boolean {
+  for ref in ended_refs(e) {
+    if (jni.is_same_object(e, ref, service) != 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Lets the live loop go, or holds it again, for the kind of service with
 // the bit `holder`. A loop with no activity that nothing keeps then ends.
 // The loop can wait with no timeout, so a release wakes it to read its

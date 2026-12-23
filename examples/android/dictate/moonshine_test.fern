@@ -5,6 +5,7 @@
 import "std/clock";
 import "std/f32";
 import "std/json";
+import "std/ai/install";
 import "std/ai/tensor";
 import "std/option";
 import "std/test";
@@ -236,6 +237,13 @@ function bytes_of(text: string): u8[] {
   return out;
 }
 
+// A model of two files: "PQR" and "abc".
+function two_files(): install.Manifest {
+  let words = install.File { name: engine.TOKENIZER, size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let weights = install.File { name: engine.WEIGHTS, size: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
+  return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
+}
+
 function outcome(r: Result[void, string]): string {
   return match (r) {
     Ok(_) => "installed",
@@ -248,21 +256,21 @@ function outcome(r: Result[void, string]): string {
 function test_install(): test.TestOutcome {
   let from = temp("from");
   let to = temp("to") + "/model";
-  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let good = two_files();
   let none = outcome(engine.install(from, to, good));
   let wrote = write_file(from + "/" + engine.WEIGHTS, "abc").is_ok() && write_file(from + "/" + engine.TOKENIZER, "xyz").is_ok();
   let wrong = outcome(engine.install(from, to, good));
-  let before = engine.installed(to);
+  let before = engine.installed(to, good);
   let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
   let done = outcome(engine.install(from, to, good));
   let other = temp("bytes") + "/model";
   let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
-  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other).to_string();
-  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
+  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other, good).to_string();
+  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to, good).to_string(), engine.installed("", good).to_string(), wrote.to_string(), fixed.to_string()];
   return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
 }
 
-function taken(from: string, to: string, want: engine.Sums): string {
+function taken(from: string, to: string, want: install.Manifest): string {
   let Ok(r) = open_reader(from) else {
     return "no reader";
   };
@@ -279,14 +287,14 @@ function taken(from: string, to: string, want: engine.Sums): string {
 function test_take_file(): test.TestOutcome {
   let from = temp("given");
   let to = temp("taken") + "/model";
-  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let good = two_files();
   let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
   let other = taken(from + "/c", to, good);
   let left = stat(to + "/import.part").is_ok();
   let first = taken(from + "/a", to, good);
-  let half = engine.installed(to);
+  let half = engine.installed(to, good);
   let second = taken(from + "/b", to, good);
-  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to).to_string()];
+  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to, good).to_string()];
   return test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true");
 }
 
