@@ -100,6 +100,31 @@ function test_load_of_parts(): test.TestOutcome {
   return test.assert_eq(w.data.len().to_string() + " " + sum.to_string(), "375000 375000");
 }
 
+// A matrix of BF16 of more than one part keeps its bytes: 600000 rows of
+// two values of 1.0.
+function test_load_of_half_matrix(): test.TestOutcome {
+  let data: u8[] = [128u8, 63u8];
+  while (data.len() < 2400000) {
+    data = data.concat(data);
+  }
+  data = data.truncate(2400000);
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, file("{" + entry("w", "BF16", "[600000,2]", 0, 2400000) + "}", data)) else {
+    return test.fail("the test cannot write the file");
+  };
+  let found = files.load(made.path);
+  let _ = remove_file(made.path);
+  let Ok(all) = found else {
+    return test.fail("the file does not load");
+  };
+  let Some(w) = all.find("w") else {
+    return test.fail("the tensor is not there");
+  };
+  return test.assert_eq(w.data.len().to_string() + " " + w.half.len().to_string() + " " + w.is_matrix(600000, 2).to_string() + " " + w.at(0).to_string() + " " + w.at(1199999).to_string(), "0 2400000 true 1 1");
+}
+
 // A file that stops in the header, in a gap and in a tensor, and a path
 // with no file.
 function test_load_faults(): test.TestOutcome {
@@ -132,6 +157,7 @@ function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
   r = r.it("a tensor of more than one part", test_load_of_parts);
+  r = r.it("a matrix of BF16 of more than one part", test_load_of_half_matrix);
   r = r.it("a file at a path that is short, wrong or not there", test_load_faults);
   return r.finish();
 }

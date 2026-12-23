@@ -530,7 +530,7 @@ function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
       return Err(BadToken(token));
     }
     for i in 0..c.hidden {
-      x = x.append(m.embed.data[token * c.hidden + i]);
+      x = x.append(m.embed.at(token * c.hidden + i));
     }
   }
   return Ok(x);
