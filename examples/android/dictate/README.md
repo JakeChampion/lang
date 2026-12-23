@@ -399,13 +399,23 @@ Swipe typing has these limits:
 `predict/lexicon.fern` finds the words of the list. The app has no
 access to the network. The words come from the file
 `lexicon.txt`, which is not in the repository. `predict/make.py` makes it
-from the English sentences of Tatoeba, which have the licence CC BY 2.0
-FR:
+from two sources:
+
+- The English sentences of Tatoeba, with the licence CC BY 2.0 FR. They
+  give the words, their capitals and the pairs.
+- The counts of words in the subtitles of films, from FrequencyWords of
+  Hermit Dave, with the licence CC BY-SA 4.0. The sentences of Tatoeba
+  use some words much more than a person who types does. So the count of
+  a word is the geometric mean of its two counts.
 
 ```
 curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
-python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
+curl -LO https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_full.txt
+python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt 5 en_full.txt
 ```
+
+The file then has the licence CC BY-SA 4.0. A person who gives the APK
+to others must name the two sources and keep that licence for the file.
 
 The file has 33,493 words and the 5 most frequent next words of each
 one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
