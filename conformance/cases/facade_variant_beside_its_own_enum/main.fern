@@ -1,0 +1,45 @@
+import "./hidden";
+import "./lib";
+
+function mk(n: i32): lib.C {
+  if (n == 0) {
+    return lib.Same;
+  }
+  if (n == 1) {
+    return lib.Key(n);
+  }
+  return lib.Pair { l: 9, r: n };
+}
+
+function main(): i32 {
+  let x: lib.A = lib.Same;
+  let k: lib.A = lib.Key(4);
+  let q: lib.A = lib.Pair { l: 5, r: 6 };
+  print((lib.a(x) + lib.a(k) + lib.a(q)).to_string());
+  print((lib.c(mk(0)) + lib.c(mk(1)) + lib.c(mk(2))).to_string());
+  print(lib.own().to_string());
+  let seen = match (mk(2)) {
+    lib.Pair { l, r } => l * r,
+    lib.Key(n) => n,
+    lib.Same => 0,
+  };
+  let other = match (q) {
+    lib.Pair { l, r } => l * r,
+    lib.Key(n) => n,
+    lib.Same => 0,
+    _ => 1,
+  };
+  print((seen + other).to_string());
+  let xs: lib.C[] = [lib.Same, lib.Key(2), lib.Pair { l: 3, r: 1 }];
+  let total = 0;
+  for v in xs {
+    total += lib.c(v);
+  }
+  let f = (n: i32): lib.A => lib.Key(n);
+  print((total + lib.a(f(7))).to_string());
+  let h = hidden.Same;
+  let hk = hidden.Key(4);
+  let hq = hidden.Pair { l: 5, r: 6 };
+  print((hidden.a(h) + hidden.a(hk) + hidden.a(hq) + hidden.p()).to_string());
+  return 0;
+}

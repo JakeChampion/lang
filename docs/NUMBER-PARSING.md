@@ -10,6 +10,8 @@ The parsers do not trim whitespace or accept digit separators.
 |---|---|---|
 | `std/i32` | `parse_i32` | `parse_i32_radix` |
 | `std/u8` | `parse_u8` | `parse_u8_radix` |
+| `std/u16` | `parse_u16` | `parse_u16_radix` |
+| `std/i16` | `parse_i16` | `parse_i16_radix` |
 | `std/i64` | `parse_i64` | `parse_i64_radix` |
 | `std/u32` | `parse_u32` | `parse_u32_radix` |
 | `std/u64` | `parse_u64` | `parse_u64_radix` |

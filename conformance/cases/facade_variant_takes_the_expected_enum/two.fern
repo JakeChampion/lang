@@ -1,0 +1,10 @@
+pub enum B { Same, OnlyB, Key(i32), Pair { l: i32, r: i32 } }
+
+pub function b(x: B): i32 {
+  return match (x) {
+    Same => 10,
+    OnlyB => 20,
+    Key(k) => k * 10,
+    Pair { l, r } => l * r,
+  };
+}

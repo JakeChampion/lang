@@ -1,0 +1,19 @@
+import "./lib";
+
+function name(x: lib.B): i32 {
+  return match (x) {
+    lib.Same => 1,
+    lib.OnlyB => 2,
+    lib.Pair { l, r } => l - r,
+  };
+}
+
+function main(): i32 {
+  let x: lib.A = lib.Same;
+  let y: lib.B = lib.Same;
+  print((lib.a(x) + lib.b(y)).to_string());
+  print((lib.a(lib.Pair { l: 3, r: 4 }) + lib.b(lib.Pair { l: 3, r: 4 })).to_string());
+  print((name(lib.Same) + name(lib.OnlyB) + name(lib.Pair { l: 9, r: 4 })).to_string());
+  print((lib.a(lib.A.Same) + lib.b(lib.B.OnlyB)).to_string());
+  return 0;
+}

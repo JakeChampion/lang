@@ -36,10 +36,11 @@ struct Shape { ok: boolean, head: i32, entry: i32, latch: i32, exits: i32[], cou
 // A header phi that the latch steps by `step` from `init`. A test of the phi
 // against `bound` enters `inside` when it holds: `phi < bound` for a counter
 // that steps up, `phi > bound` for one that steps down, or `<=` and `>=` when
-// `inclusive`. Each pass to the latch goes through `inside`. `outside` holds
+// `inclusive`. The test can be of the phi plus the constant `lead`, which is
+// above 0 only for a counter that steps up. Each pass to the latch goes through `inside`. `outside` holds
 // the blocks of the loop that the header reaches without `inside`. An access
 // in any other block of the loop reads the phi after the test.
-struct Counter { phi: i32, init: i32, step: i32, bound: i32, inclusive: boolean, inside: i32, outside: i32[] }
+struct Counter { phi: i32, init: i32, step: i32, bound: i32, inclusive: boolean, lead: i32, inside: i32, outside: i32[] }
 
 // An access the test covers: the array whose length the test reads, and its
 // index, `scale` times the counter plus `delta` plus each of `terms` times its
@@ -307,7 +308,7 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
     if (ins.kind_tag == ssa.PHI && ins.args.len() == 2 && ssasem.is_i32(f.values[ins.result]) && !home_in(ix, ins.args[1 - back], s.blocks)) {
       let step = step_of(d, ins.result, ins.args[back]);
       if (step != 0) {
-        let c = bounded(f, ix, s, Counter { phi: ins.result, init: ins.args[1 - back], step: step, bound: -1, inclusive: false, inside: -1, outside: [] });
+        let c = bounded(f, ix, s, Counter { phi: ins.result, init: ins.args[1 - back], step: step, bound: -1, inclusive: false, lead: 0, inside: -1, outside: [] });
         if (c.inside >= 0) {
           out = out.append(c);
         }
@@ -370,11 +371,33 @@ function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): C
   for k in 0..2 {
     let other = cmp.args[1 - k];
     let up = k == below;
-    if (ssa.copy_root(d, cmp.args[k]) == c.phi && up == c.step > 0 && !home_in(ix, other, s.blocks)) {
-      return Counter { ...c, bound: other, inclusive: cmp.op == ast.OP_LE || cmp.op == ast.OP_GE };
+    let lead = lead_of(d, c, cmp.args[k]);
+    if (lead >= 0 && up == c.step > 0 && !home_in(ix, other, s.blocks)) {
+      return Counter { ...c, bound: other, inclusive: cmp.op == ast.OP_LE || cmp.op == ast.OP_GE, lead: lead };
     }
   }
   return c;
+}
+
+// 0 when `v` is the phi of `c`. `n` when `c` steps up and `v` is the phi plus
+// a constant `n` above 0. -1 for each other value.
+function lead_of(d: ssa.SInst[], c: Counter, v: i32): i32 {
+  let r = ssa.copy_root(d, v);
+  if (r == c.phi) {
+    return 0;
+  }
+  let a = d[r];
+  if (c.step < 0 || a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.OP_ADD) {
+    return -1;
+  }
+  for k in 0..2 {
+    let n = a.args[1 - k];
+    if (ssa.copy_root(d, a.args[k]) == c.phi && int_const(d, n)) {
+      let lead = d[ssa.copy_root(d, n)].imm;
+      return if (lead > 0 && lead <= MAX_CONST) { lead } else { -1 };
+    }
+  }
+  return -1;
 }
 
 // The value of a counter at an access is at least `low_base + low` and below
@@ -384,7 +407,7 @@ struct Range { low_base: i32, low: i32, end_base: i32, end: i32 }
 function range_of(c: Counter): Range {
   let open = if (c.inclusive) { 0 } else { 1 };
   if (c.step > 0) {
-    return Range { low_base: c.init, low: 0, end_base: c.bound, end: 1 - open };
+    return Range { low_base: c.init, low: 0, end_base: c.bound, end: 1 - open - c.lead };
   }
   return Range { low_base: c.bound, low: open, end_base: c.init, end: 1 };
 }
@@ -723,8 +746,12 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
       lows = lows.with(k, last(b));
       b = wide(b, r.end_base, d);
       ends = ends.with(k, last(b));
-      if (c.inclusive || c.step > 1 || c.step < -1) {
+      if (c.inclusive || c.step > 1 || c.step < -1 || c.lead > 0) {
         b = wrap_room(b, c, r, lows[k], ends[k]);
+        parts = parts.append(last(b));
+      }
+      if (c.lead > 0) {
+        b = lead_room(b, c, lows[k]);
         parts = parts.append(last(b));
       }
     }
@@ -761,7 +788,8 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
 // down its lowest value plus its step.
 function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Built {
   if (c.step > 0) {
-    let top = 2147483647i64 - (r.end - 1 + c.step) as i64;
+    // The test adds `lead` to the counter after its last step.
+    let top = 2147483647i64 - (r.end + c.lead - 1 + c.step) as i64;
     b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(top), typeinfo.t_i64());
     let k = last(b);
     return add_binary(b, [k, end], 0, ast.OP_SUB, typeinfo.t_i64());
@@ -770,6 +798,15 @@ function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Buil
   b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(floor), typeinfo.t_i64());
   let k = last(b);
   return add_binary(b, [low, k], 0, ast.OP_ADD, typeinfo.t_i64());
+}
+
+// What the range of an i32 leaves above the first value of the counter plus
+// its lead. When this is not negative, the first test does not wrap. Then
+// wrap_room keeps each later test in the range.
+function lead_room(own b: Built, c: Counter, low: i32): Built {
+  b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(2147483647i64 - c.lead as i64), typeinfo.t_i64());
+  let k = last(b);
+  return add_binary(b, [k, low], 0, ast.OP_SUB, typeinfo.t_i64());
 }
 
 // `v` plus each term of the index of `site`, or minus each when `negate`.

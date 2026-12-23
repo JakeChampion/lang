@@ -1,0 +1,11 @@
+import "./lib";
+
+pub struct Holder { first: lib.A, second: lib.B }
+
+pub function make(): Holder {
+  return Holder { first: lib.Key(3), second: lib.Pair { l: 2, r: 5 } };
+}
+
+pub function score(h: Holder): i32 {
+  return lib.a(h.first) + lib.b(h.second);
+}

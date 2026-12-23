@@ -1,0 +1,48 @@
+import "./lib";
+import "./user";
+
+function opt(n: i32): Option[lib.B] {
+  if (n > 0) {
+    return Some(lib.Key(n));
+  }
+  return None;
+}
+
+function res(n: i32): Result[lib.A, lib.B] {
+  if (n > 0) {
+    return Ok(lib.Same);
+  }
+  return Err(lib.Same);
+}
+
+function main(): i32 {
+  print(user.score(user.make()).to_string());
+  print((lib.a(lib.Same) + lib.b(lib.Same) + lib.b(lib.Key(2)) + lib.a(lib.Pair { l: 1, r: 2 })).to_string());
+  let h = user.Holder { first: lib.Same, second: lib.Same };
+  print(user.score(h).to_string());
+  let t: (lib.A, lib.B) = (lib.Key(1), lib.Key(1));
+  print((lib.a(t.0) + lib.b(t.1)).to_string());
+  let picked: lib.B = if (user.score(h) > 5) { lib.Same } else { lib.Key(9) };
+  let m: lib.A = match (picked) {
+    lib.Same => lib.Key(40),
+    _ => lib.Same,
+  };
+  print((lib.b(picked) + lib.a(m)).to_string());
+  let o = match (opt(4)) {
+    Some(v) => lib.b(v),
+    None => 0,
+  };
+  let r = match (res(0)) {
+    Ok(v) => lib.a(v),
+    Err(e) => lib.b(e),
+  };
+  print((o + r).to_string());
+  let x: lib.A = lib.Same;
+  if (x == lib.Same) {
+    print("eq");
+  }
+  let v: lib.B = lib.OnlyB;
+  v = lib.Same;
+  print(lib.b(v).to_string());
+  return 0;
+}

@@ -1,0 +1,55 @@
+// A generic call gives a variant that two enums declare its enum. The
+// written type argument binds the type parameter, or the expected result
+// does.
+enum A { Same, OnlyA, Key(i32), Pair { l: i32, r: i32 } }
+
+enum B { Same, OnlyB, Key(i32), Pair { l: i32, r: i32 } }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function pick[T](first: boolean, x: T, y: T): T {
+  if (first) {
+    return x;
+  }
+  return y;
+}
+
+function wrap[T](x: T): Option[T] {
+  return Some(x);
+}
+
+function a(x: A): i32 {
+  return match (x) {
+    Same => 1,
+    OnlyA => 2,
+    Key(k) => k,
+    Pair { l, r } => l + r,
+  };
+}
+
+function b(x: B): i32 {
+  return match (x) {
+    Same => 10,
+    OnlyB => 20,
+    Key(k) => k * 10,
+    Pair { l, r } => l * r,
+  };
+}
+
+function main(): i32 {
+  print(b(id[B](Same)).to_string());
+  print(a(id[A](Key(7))).to_string());
+  print(b(id[B](Pair { l: 3, r: 4 })).to_string());
+  let x: A = id(Same);
+  let y: B = id(Key(5));
+  let z: B = pick(false, Same, Pair { l: 6, r: 7 });
+  print((a(x) + b(y) + b(z)).to_string());
+  let w: Option[B] = wrap(Same);
+  if let Some(v) = w {
+    print(b(v).to_string());
+  }
+  print(a(pick[A](true, Key(9), Same)).to_string());
+  return 0;
+}
