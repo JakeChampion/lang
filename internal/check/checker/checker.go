@@ -20183,7 +20183,7 @@ func isFloat(t ast.Type) bool {
 	return ok
 }
 
-var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr"}
+var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr", "from_bits"}
 
 func (c *checker) registerLaneBuiltins() {
 	i32 := ast.NumberType{}
@@ -20211,6 +20211,7 @@ func (c *checker) registerLaneBuiltins() {
 			"with_bytes": {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
 			"load_ptr":   {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}}, Result: lt},
 			"store":      {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}, lt}, Result: ast.VoidType{}},
+			"from_bits":  {Params: []ast.Type{ast.LanesType{Width: lt.Width, Kind: ast.LaneUnsigned}}, Result: lt},
 		}
 		for _, v := range []string{"swap_halves", "reverse", "sqrt", "abs", "floor", "round"} {
 			sigs[v] = &ast.FuncType{Params: []ast.Type{lt}, Result: lt}

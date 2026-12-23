@@ -4009,6 +4009,13 @@ function call_lane_builtin(heap: interpheap.Heap, name: string, width: i32, args
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
     return call_integer_lane_builtin(heap, name, args);
   }
+  if (verb == "from_bits") {
+    let lanes = lane_args(args);
+    if (lanes.len() != 1 || lanes[0].width != width) {
+      return v_err("from_bits requires one lane value of the same width");
+    }
+    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: lanes[0].bits });
+  }
   if (verb == "lane_bits") {
     let lanes = lane_args([args[0]]);
     let at = vint_bits(args[1]);
