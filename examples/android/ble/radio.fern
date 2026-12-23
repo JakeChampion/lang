@@ -1,0 +1,86 @@
+// The events of std/android/ble as inputs of the hub. std/android/ble gives
+// each UUID as text, and the hub uses `uuid.Uuid`.
+//
+// std/android/ble has JNI methods, so a program for the host cannot import
+// this module. radio_check.fern checks it in a shared library.
+import "std/android/ble";
+import "std/result";
+import "./hub";
+import "./queue";
+import "./uuid";
+
+// The characteristic of the target, or None when a UUID is not valid.
+function characteristic(service: string, id: string): Option[queue.Characteristic] {
+  let Ok(s) = uuid.parse(service) else {
+    return None;
+  };
+  let Ok(c) = uuid.parse(id) else {
+    return None;
+  };
+  return Some(queue.Characteristic { service: s, id: c });
+}
+
+function gatt(address: string, event: queue.Event): Option[hub.Input] {
+  return Some(hub.Input.Gatt { address: address, event: event });
+}
+
+function advert(d: ble.Device): hub.Advert {
+  let services: uuid.Uuid[] = [];
+  for text in d.services {
+    if let Ok(u) = uuid.parse(text) {
+      services = services.append(u);
+    }
+  }
+  return hub.Advert { address: d.address, name: d.name, rssi: d.rssi, services: services };
+}
+
+function parts(found: ble.Characteristic[]): hub.Part[] {
+  let out: hub.Part[] = [];
+  for c in found {
+    if let Some(ch) = characteristic(c.service, c.uuid) {
+      out = out.append(hub.Part { ch: ch, properties: c.properties });
+    }
+  }
+  return out;
+}
+
+// The input of the hub for an event of the radio. An event with a UUID
+// that is not valid gives None. Android gives no such UUID.
+pub function input(e: ble.Event): Option[hub.Input] {
+  match (e) {
+    ble.Found(d) => {
+      return Some(hub.Found(advert(d)));
+    },
+    ble.ScanFailed(code) => {
+      return Some(hub.ScanFailed(code));
+    },
+    ble.Connected(address) => {
+      return gatt(address, queue.Connected);
+    },
+    ble.Disconnected(address, status) => {
+      return gatt(address, queue.Disconnected(status));
+    },
+    ble.Discovered(address, status, found) => {
+      return Some(hub.Services { address: address, status: status, parts: parts(found) });
+    },
+    ble.Read(t, status, value) => {
+      let ch = characteristic(t.service, t.characteristic)?;
+      return gatt(t.address, queue.CharacteristicRead { ch: ch, status: status, value: value });
+    },
+    ble.Written(t, status) => {
+      let ch = characteristic(t.service, t.characteristic)?;
+      return gatt(t.address, queue.CharacteristicWritten { ch: ch, status: status });
+    },
+    ble.Changed(t, value) => {
+      let ch = characteristic(t.service, t.characteristic)?;
+      return gatt(t.address, queue.CharacteristicChanged { ch: ch, value: value });
+    },
+    ble.Subscribed(t, status) => {
+      let ch = characteristic(t.service, t.characteristic)?;
+      return gatt(t.address, queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status });
+    },
+    ble.Mtu(address, mtu, status) => {
+      return gatt(address, queue.MtuChanged { mtu: mtu, status: status });
+    }
+  }
+}

@@ -18,6 +18,7 @@ the parts that come later.
 | `session.fern` | The log of a session, the columns of a chart, and the summary. |
 | `recorder.fern` | The rows of a session from the values of the sensors. |
 | `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
+| `radio.fern` | The events of `std/android/ble` as inputs of the hub. |
 | `csv_file.fern` | The log as a CSV file. |
 | `fit.fern` | The log as a FIT activity file. |
 
@@ -220,6 +221,15 @@ One recorder gets the values of all the sensors. The battery level of a
 sensor is not in the log, so the hub keeps it with the sensor. A sensor
 that the user removes stays in the list until its connection ends.
 
+`radio.input` gives the input of the hub for an event of `std/android/ble`.
+That module has JNI methods, so a program for the host cannot import it.
+`radio_check.fern` checks `radio.fern` in a shared library.
+
+A function of `std/android/ble` gives false when Android refuses a call,
+and then no callback comes. `command.refused()` gives the event for that
+command with the status `GATT_FAILURE`, so that the queue does not wait for
+the time limit.
+
 ## The files
 
 `csv_file.encode` gives a header and one record for each row. A cell with no
@@ -255,7 +265,7 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- The code that gives the hub the events of `std/android/ble` and does its effects. That module has the central role: the scan and `BluetoothGatt`.
+- The code that does the effects of the hub with `std/android/ble`. That module has the central role: the scan and `BluetoothGatt`.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The request for the permissions of Android 12, and the foreground service.
 - The app: the scan, the screens, the charts, the GATT explorer and the peripheral mode. There is no `app.fern` and no `fern.toml` yet.

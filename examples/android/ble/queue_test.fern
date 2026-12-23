@@ -405,6 +405,40 @@ function test_cccd_value(): test.TestOutcome {
   return test.assert_eq(hex.encode(queue.Off.encode()) + " " + hex.encode(queue.Notify.encode()) + " " + hex.encode(queue.Indicate.encode()), "0000 0100 0200");
 }
 
+// The reports of the queue when Android refuses the command of `op`: the
+// queue gives the command, and gets the event of `refused` 1 ms later.
+function refusal(op: queue.Operation): string {
+  let (q, commands, _) = queue.step(connected(), 100, queue.Submit { tag: 4, op: op });
+  if (commands.len() != 1) {
+    return f"{commands.len()} commands";
+  }
+  let Some(event) = commands[0].refused() else {
+    return "no event";
+  };
+  let (after, more, reports) = queue.step(q, 101, event);
+  return output_text(more, reports) + f" depth={after.depth()} deadline=" + deadline_text(after);
+}
+
+function test_refused_commands(): test.TestOutcome {
+  let (q, connect, _) = queue.step(fresh(), 0, queue.Open { auto: false });
+  let Some(no) = connect[0].refused() else {
+    return test.fail("a connection try has no event");
+  };
+  let (_, again, down) = queue.step(q, 1, no);
+  let none = queue.Disconnect.refused().is_none() && queue.Close.refused().is_none();
+  let got = [
+    refusal(queue.Discover),
+    refusal(queue.Read(RATE)),
+    refusal(queue.Write { ch: CONTROL, value: [1u8], response: true }),
+    refusal(queue.Subscribe { ch: RATE, mode: queue.Notify }),
+    refusal(queue.RequestMtu(247)),
+    output_text(again, down),
+    none.to_string(),
+  ];
+  let ended = "- | 4 failed 257 depth=0 deadline=none";
+  return test.assert_eq(got.join("\n"), [ended, ended, ended, ended, ended, "close | down refused 257", "true"].join("\n"));
+}
+
 // The event that answers the operation `op` with `status`.
 function answer(op: queue.Operation, status: i32): queue.Event {
   return match (op) {
@@ -567,6 +601,7 @@ function main(): i32 {
   r = r.it("an operation with no connection ends at once", test_submit_with_no_connection);
   r = r.it("the queue knows the MTU of the connection", test_mtu);
   r = r.it("the descriptor value of each mode", test_cccd_value);
+  r = r.it("a command that Android refuses ends its operation at once", test_refused_commands);
   r = r.it("random events keep the rules of the queue", test_random_events);
   return r.finish();
 }
