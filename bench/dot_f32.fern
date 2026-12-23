@@ -1,0 +1,25 @@
+function vector(step: i32): f32[] {
+  let xs: f32[] = [];
+  for i in 0..4096 {
+    xs = xs.append((i * step % 17) as f32 * 0.25f32 + 0.5f32);
+  }
+  return xs;
+}
+
+function dot(xs: f32[], ys: f32[]): f32 {
+  let sum = 0.0f32;
+  for i in 0..xs.len() {
+    sum += xs[i] * ys[i];
+  }
+  return sum;
+}
+
+function main(): i32 {
+  let xs = vector(3);
+  let ys = vector(5);
+  let acc = 0.0f32;
+  for r in 0..2000 {
+    acc = acc * 0.5f32 + dot(xs, ys) - (r % 3) as f32;
+  }
+  return (acc as i64 % 97i64) as i32;
+}
