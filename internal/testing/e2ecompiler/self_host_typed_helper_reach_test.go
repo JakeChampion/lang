@@ -32,13 +32,47 @@ function origins(extra: irtables.LowerResult[], typed: boolean[]): physicalbody.
 }
 
 function check(roots: irtables.LowerResult[], extra: irtables.LowerResult[], typed: boolean[], expected: string): boolean {
-  let kept = semhelperreach.select(roots, extra, origins(extra, typed));
+  let kept = semhelperreach.select(roots, [], extra, origins(extra, typed));
   let names = "";
   for i in 0..kept.bodies.len() {
     if (kept.bodies[i].name != extra[kept.indices[i]].name) { return false; }
     names = names + kept.bodies[i].name + ";";
   }
   return names == expected;
+}
+
+// The live declarations as a text of 1 and 0, then the names of the kept extra bodies.
+function reached(decls: irtables.LowerResult[], late: string[], extra: irtables.LowerResult[], typed: boolean[]): string {
+  let kept = semhelperreach.select(decls, late, extra, origins(extra, typed));
+  let out = "";
+  for live in kept.declared {
+    out = out + if (live) { "1" } else { "0" };
+  }
+  for b in kept.bodies {
+    out = out + ";" + b.name;
+  }
+  return out;
+}
+
+function late_declarations(): i32 {
+  let decls = [body("main", [ir.op_call_direct("__k_get", 2)]), body("__k_get", [ir.op_call_direct("__k_probe", 2)]), body("__k_probe", []), body("__k_put", [ir.op_call_direct("__k_probe", 2)])];
+  let late = ["", "__k_get", "__k_probe", "__k_put"];
+  if (reached(decls, late, [], []) != "1110") { return 20; }
+  if (reached(decls, [], [], []) != "1111") { return 21; }
+  if (reached(decls, ["", "", "", ""], [], []) != "1111") { return 22; }
+  let wrapper = [body("wrapper", [ir.op_call_direct("__k_put", 3)])];
+  if (reached(decls, late, wrapper, [false]) != "1111;wrapper") { return 23; }
+  if (reached(decls, late, wrapper, [true]) != "1110") { return 24; }
+  let helper = [body("__sem_drop_p", [])];
+  let users = decls.with(3, body("__k_put", [ir.op_call_direct("__sem_drop_p", 1)]));
+  if (reached(users, late, helper, [true]) != "1110") { return 25; }
+  if (reached(users.with(0, body("main", [ir.op_const_func(0, "__k_put")])), late, helper, [true]) != "1001;__sem_drop_p") { return 26; }
+  let failed = decls.with(3, irtables.LowerResult { ...decls[3], ok: false, why: "failure control" });
+  if (reached(failed, late, [], []) != "1111") { return 27; }
+  let cycle = decls.with(2, body("__k_probe", [ir.op_call_direct("__k_put", 3)]));
+  if (reached(cycle.with(0, body("main", [])), late, [], []) != "1000") { return 28; }
+  if (reached(cycle, late, [], []) != "1111") { return 29; }
+  return 0;
 }
 
 function main(): i32 {
@@ -70,7 +104,7 @@ function main(): i32 {
   let short = [body("q", []), body("__sem_drop_p", [])];
   if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:aqz}")])], short, [true, true], "q;")) { return 18; }
   if (!check([body("main", [ir.op_const_struct("&arr", 1, "{&fn:a}")])], nested, [true, true, true], "")) { return 19; }
-  return 0;
+  return late_declarations();
 }`
 	dir := writeSelfHostAsmProject(t)
 	entry := filepath.Join(dir, "helper_reach.fern")

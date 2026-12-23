@@ -470,9 +470,11 @@ arrpush                                              0
 assert_fails_with_module_exit                        0
 assert_fails_with_shadowing_exit                     0
 assert_todo_ignore_shadowing_names                   0
+assignment_in_a_condition_block                      0
 associated_factory_result_is_owned                   0
 associated_functions                                 0
 associated_type_operators_check_per_instance         0
+at_binding_of_each_alternative                       0
 audit_core_builtins                                  0
 audit_env_time_random                                0
 audit_generics_traits_closures                       0
@@ -492,6 +494,8 @@ audit_strings_arrays_maps                            0
 audit_types_match                                    0
 bare_enum_map_payloads                               0
 bare_variant_beside_enum_instantiations              0
+bare_variant_literal_of_two_imports                  0
+bare_variant_literal_takes_the_expected_enum         0
 bare_variant_resolves_against_expected_type          0
 base64_roundtrip                                     0
 bigint_word_index_out_of_range                       0
@@ -707,11 +711,15 @@ explicit_type_argument_names_union_or_option         0
 f32_array_element                                    0
 f32_array_param                                      0
 f32_fma                                              0
+f32_single_arith                                     0
 f64_elements                                         0
 f64_fma                                              0
 f64_if_expr                                          0
 f64_sqrt                                             0
 f64_tryop_widen                                      0
+facade_variant_beside_its_own_enum                   0
+facade_variant_in_each_position                      0
+facade_variant_takes_the_expected_enum               0
 factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
@@ -767,6 +775,7 @@ generic_assoc_through_type_param                     0
 generic_associated_fn                                0
 generic_box                                          0
 generic_call_binds_through_closure_array_param       0
+generic_call_gives_a_shared_variant_its_enum         0
 generic_call_gives_its_expected_type_to_an_array_argument 0
 generic_call_in_a_value_block_takes_its_destination  0
 generic_call_in_struct_field                         0
@@ -823,6 +832,7 @@ generic_struct_method_map_arg                        0
 generic_structural_type_inference                    0
 generic_view_methods                                 0
 grow_past_capacity                                   0
+guarded_catch_all_after_a_tuple_payload_arm          0
 handle_close_unchecked_through_a_borrow              0
 handle_closes_on_loop_exit                           0
 handle_consumed_before_a_call_that_never_returns     0
@@ -991,11 +1001,13 @@ literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0
 literal_local_typed_by_its_uses                      0
 literal_match_alternatives_share_one_body            0
+literal_part_of_a_pattern_on_a_literal_local         0
 literal_parts_of_a_composite_settle_at_their_first_use 0
 literal_payload_pattern                              0
 literal_tree_takes_its_destination_width             0
 literal_trees_take_the_type_of_their_use             0
 local_array_views_keep_their_storage                 0
+local_does_not_hide_a_module_variant                 0
 local_from_handle_free_call_is_fresh                 0
 local_read_from_borrowed_struct_moves_at_last_use    0
 log_leveled                                          0
@@ -1049,6 +1061,7 @@ match_expr_binder_body                               0
 match_expr_every_arm_returns                         0
 match_expr_lambda_arm                                0
 match_expr_u32_payload_capturing_arm                 0
+match_guard_on_a_catch_all_arm                       0
 match_multi_arm                                      0
 match_none                                           0
 match_on_a_builtin_handle                            0
@@ -1069,6 +1082,7 @@ methods_follow_pub_and_package_scope                 0
 minimum_i32_crc_seed                                 0
 mock_platform_log                                    0
 module_scoped_variant                                0
+module_variant_takes_the_expected_enum               0
 multi_file                                           0
 multi_hop_alias                                      0
 multiline_stdin                                      0
@@ -1243,6 +1257,7 @@ owned_spread_reads_replaced_field                    0
 owned_state_restored_on_each_loop_jump               0
 owner_moved_into_an_argument_lends_through_its_holder 0
 package_scoped_stdlib_helpers                        0
+package_variant_takes_the_expected_enum              0
 pad_multibyte_fill                                   0
 pair_string_from_many_call_sites                     0
 param_destructure                                    0
@@ -1291,6 +1306,7 @@ range_for                                            0
 range_for_nested                                     0
 range_ignores_names_in_the_users_scope               0
 range_index_takes_the_common_type_of_its_bounds      0
+range_pattern_in_a_struct_field                      0
 range_value                                          0
 raw_array_keeps_its_capacity                         0
 raw_storage_paths_keep_literals_fresh                0
@@ -1629,6 +1645,7 @@ read_line                                            0
 receiver_writes_its_bounds                           0
 record_holder_assigned_on_a_returning_branch         0
 recursive_tree                                       0
+reexported_variant_takes_the_expected_enum           0
 regex_basic                                          0
 regex_captures                                       0
 regex_captures_all                                   0
@@ -1758,6 +1775,7 @@ struct_field_wide_array_append                       0
 struct_literal_parts_move_into_own                   0
 struct_nested                                        0
 struct_nested_field_identity_rebind                  0
+struct_pattern_discards                              0
 struct_producer_returns_local                        0
 struct_shares_a_variant_name                         0
 struct_state_handback                                0
@@ -1841,6 +1859,8 @@ u16_and_i16_checked_and_saturating_ops               0
 u16_and_i16_narrow_with_as                           0
 u16_and_i16_widen_without_a_cast                     0
 u16_array_elements_take_two_bytes                    0
+u16_i16_eq_ord_hash_display                          0
+u16_i16_module_methods                               0
 u16_wraps_at_16_bits                                 0
 u32_large_to_f64_back                                0
 u32_literal_suffix_width                             0
@@ -1884,6 +1904,7 @@ value_if_arm_fn_call_arg                             0
 value_match_arms_widen_in_each_order                 0
 value_record_holds_each_scalar_type                  0
 var_inference                                        0
+variant_arm_after_a_tuple_payload_arm                0
 variant_literal_settles_a_shared_name                0
 variant_named_field_literal                          0
 variant_named_like_an_ioerror_variant                0

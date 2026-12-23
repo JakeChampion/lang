@@ -1033,18 +1033,29 @@ pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
 }
 
 function never_null(f: Func, t: typeinfo.Type): boolean {
-  if (is_text(t) || typeinfo.is_owned_array(t)) {
+  if (is_text(t) || typeinfo.is_owned_array(t) || typeinfo.is_tuple(t) || is_map(t)) {
     return true;
   }
   if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeUnion(_) = t {
-    let at = semrecords.find_enum(f.enums, t);
-    return at >= 0 && !immediate_enum(f, t)
-      && (f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member());
+    return boxed_enum(f, t);
   }
   return semrecords.find(f.records, t) >= 0;
+}
+
+// Each value of the enum is a box. An `Option` whose `None` is null is not
+// such an enum.
+function boxed_enum(f: Func, t: typeinfo.Type): boolean {
+  let at = semrecords.find_enum(f.enums, t);
+  if (at < 0 || immediate_enum(f, t)) {
+    return false;
+  }
+  if (f.enums[at].layout == semrecords.layout_option()) {
+    return !niche_option(f, t);
+  }
+  return f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member();
 }
 
 // A dyn value is a box that holds a tag. A value of an immediate enum has
@@ -2594,7 +2605,7 @@ function map_slot_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): str
     return "map slot read arity";
   }
   let m = f.values[ins.args[0]];
-  if (!is_supported_map(m) || !is_scalar(map_value(m))) {
+  if (!is_supported_map(m) || !is_scalar(map_value(m)) && !immediate_enum(f, map_value(m))) {
     return "map slot read type";
   }
   if (!is_usize(f.values[ins.args[1]])) {

@@ -160,6 +160,11 @@ pub function s_if(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[]):
   return s_if_chained(cond, then_body, else_body, false);
 }
 
+// The `if` that the parser makes for the guard of a match arm.
+pub function s_guard_if(guard: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[]): ast.Stmt {
+  return s_if_origin(guard, then_body, else_body, ast.ORIGIN_GUARD);
+}
+
 pub function s_if_origin(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], origin: string): ast.Stmt {
   return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, kw_line: 0, kw_col: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
 }

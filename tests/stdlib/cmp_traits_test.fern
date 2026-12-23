@@ -201,6 +201,33 @@ function test_json_error(): test.TestOutcome {
   return test.assert_true(a == b && a != c && a.to_string().len() > 0);
 }
 
+@derive(cmp.Eq, cmp.Display)
+struct Sample { ticks: u16, drift: i16 }
+
+function test_u16(): test.TestOutcome {
+  let a: u16 = 40000;
+  if (a.cmp(65535u16) != -1 || a.hash() != 40000u16.hash() || a.to_debug() != "40000" || a == 4464u16) {
+    return test.fail("u16 order, hash and debug text");
+  }
+  return test.assert_eq(a, 40000u16);
+}
+
+function test_i16(): test.TestOutcome {
+  let b: i16 = -32768;
+  if (b.cmp(32767i16) != -1 || b.hash() != (-32768i16).hash() || b.to_debug() != "-32768") {
+    return test.fail("i16 order, hash and debug text");
+  }
+  return test.assert_lt(b, -32767i16);
+}
+
+function test_16_bit_fields(): test.TestOutcome {
+  let a = Sample { ticks: 40000, drift: -32768 };
+  if (a == Sample { ticks: 40000, drift: 32767 }) {
+    return test.fail("a different drift compares equal");
+  }
+  return test.assert_eq(a, Sample { ticks: 40000, drift: -32768 });
+}
+
 function main(): i32 {
   let r = test.new("cmp traits on stdlib types");
   r = r.it("SemVer Eq, Ord and Hash", test_semver);
@@ -221,5 +248,8 @@ function main(): i32 {
   r = r.it("JsonValue Eq and Hash", test_json_value);
   r = r.it("JsonValue Display", test_json_display);
   r = r.it("JsonError Eq and Hash", test_json_error);
+  r = r.it("u16 Eq, Ord, Hash, Display and Debug", test_u16);
+  r = r.it("i16 Eq, Ord, Hash, Display and Debug", test_i16);
+  r = r.it("a struct with 16-bit fields derives Eq and Display", test_16_bit_fields);
   return r.finish();
 }

@@ -327,6 +327,11 @@ static void delete_global(uintptr_t e, uintptr_t ref) {
   pthread_mutex_unlock(&lock);
   require(had > 0, "a global reference deleted twice");
 }
+// A weak global reference is its object with the bit WEAK.
+enum { WEAK = 0x10000 };
+static uintptr_t new_weak(uintptr_t e, uintptr_t ref) { return ref | WEAK; }
+static void delete_weak(uintptr_t e, uintptr_t ref) {}
+static uint8_t is_same(uintptr_t e, uintptr_t a, uintptr_t b) { return (a & ~(uintptr_t)WEAK) == (b & ~(uintptr_t)WEAK); }
 static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
   char s[96];
   require(n < 96, "a short string");
@@ -402,6 +407,7 @@ int main(int argc, char **argv) {
   table[21] = (uintptr_t)new_global;
   table[22] = (uintptr_t)delete_global;
   table[23] = (uintptr_t)release;
+  table[24] = (uintptr_t)is_same;
   table[30] = (uintptr_t)new_object;
   table[31] = (uintptr_t)get_class;
   table[33] = (uintptr_t)member;
@@ -419,13 +425,15 @@ int main(int argc, char **argv) {
   table[169] = (uintptr_t)utf_chars;
   table[170] = (uintptr_t)utf_release;
   table[219] = (uintptr_t)java_vm;
+  table[226] = (uintptr_t)new_weak;
+  table[227] = (uintptr_t)delete_weak;
   table[228] = (uintptr_t)none;
   env = (uintptr_t)table;
   vm_table[4] = (uintptr_t)attach;
   vm_table[5] = (uintptr_t)detach;
   vm = (uintptr_t)vm_table;
-  enum { QA = 0x61, QB = 0x62, QC = 0x63, QD = 0x64, TILE_SERVICE = 0xD1 };
-  static struct activity a, b, c, d;
+  enum { QA = 0x61, QB = 0x62, QC = 0x63, QD = 0x64, QF = 0x65, TILE_SERVICE = 0xD1, SECOND_TILE_SERVICE = 0xD2 };
+  static struct activity a, b, c, d, f;
 
   // The first activity starts the loop.
   create(&a, NATIVE);
@@ -521,6 +529,32 @@ int main(int argc, char **argv) {
   expect("destroy();end;", "end;", "the loop ends after the onDestroy of the tile service that held it");
   require(supers == 1 && globals == 0 && frames == 0, "the tile calls the onDestroy of TileService, and no reference is left");
   require(property("dev.fern.android.loop") == 0, "no loop is live");
+
+  // Android can call a callback of a tile service after its onDestroy. No
+  // second onDestroy follows, so the callback starts no loop.
+  tile_added((uintptr_t)&env, TILE_SERVICE);
+  require(property("dev.fern.android.loop") == 0, "a callback of a destroyed tile service starts no loop");
+
+  // A second tile service starts a loop, and an activity takes it over. A
+  // callback after the onDestroy of the service sends its event, but it
+  // does not hold the loop. So the Destroy of the activity ends the loop.
+  tile_added((uintptr_t)&env, SECOND_TILE_SERVICE);
+  expect("loop();tile+();", "tile+", "a second tile service starts a loop");
+  create(&f, NATIVE);
+  call(&f, START);
+  call1(&f, INPUT_CREATED, QF);
+  call1(&f, WINDOW_CREATED, 0x56);
+  expect("front(NativeActivity);start(NativeActivity);window+(NativeActivity,56);", 0, "the activity takes over the loop of the second tile service");
+  tile_destroyed((uintptr_t)&env, SECOND_TILE_SERVICE);
+  tile_added((uintptr_t)&env, SECOND_TILE_SERVICE);
+  expect("tile+(NativeActivity);", "tile+", "a callback after the onDestroy of the service sends its event to the live loop");
+  call(&f, STOP);
+  call1(&f, WINDOW_DESTROYED, 0x56);
+  call1(&f, INPUT_DESTROYED, QF);
+  call(&f, DESTROY);
+  expect("stop(NativeActivity);window-(NativeActivity,56);destroy(NativeActivity);end;", "end;", "a callback after the onDestroy of the tile service does not hold the loop, which ends with its activity");
+  require(supers == 2 && globals == 0 && frames == 0 && f.instance == 0, "no reference is left after the second tile service");
+  require(property("dev.fern.android.loop") == 0, "no loop is live after the second tile service");
   return 0;
 }
 `

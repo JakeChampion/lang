@@ -1,0 +1,16 @@
+pub use "./one".{A, a};
+
+pub enum C { Same, Key(i32), Pair { l: i32, r: i32 } }
+
+pub function c(x: C): i32 {
+  return match (x) {
+    Same => 100,
+    Key(k) => k * 100,
+    Pair { l, r } => l - r,
+  };
+}
+
+pub function own(): i32 {
+  let q = C.Pair { l: 9, r: 2 };
+  return c(q) + c(Same) + c(Key(1));
+}

@@ -1,0 +1,23 @@
+pub enum Open {
+  Tick(i32),
+  Range { lo: i32, hi: i32 },
+}
+
+enum Closed {
+  Tick(i32),
+  Range { lo: i32, hi: i32 },
+}
+
+function closed(c: Closed): i32 {
+  return match (c) {
+    Tick(n) => n,
+    Range { lo, hi } => hi - lo,
+  };
+}
+
+pub function open(o: Open): i32 {
+  return match (o) {
+    Tick(n) => n + closed(Tick(1)),
+    Range { lo, hi } => lo + hi + closed(Range { lo: 1, hi: 3 }),
+  };
+}

@@ -1,0 +1,58 @@
+// A field of a struct pattern or of a record variant pattern takes a range,
+// in a match arm, in `if let` and in `let … else`.
+import "std/option";
+
+struct P { x: u8, s: string }
+
+enum A { N { n: i32, s: string }, Z }
+
+const LOW: u8 = 4;
+
+function g(o: P): i32 {
+  return match (o) {
+    P { x: 0..=3, s: _ } => 2,
+    P { x: LOW..10, s } => 3 + s.len(),
+    _ => 0,
+  };
+}
+
+function h(a: A): string {
+  return match (a) {
+    A.N { n: -9..=-1, s } => s,
+    A.N { n: 0..5, .. } => "low",
+    A.N { n, s: _ } => n.to_string(),
+    A.Z => "zero",
+  };
+}
+
+function nested(q: Option[P]): i32 {
+  return match (q) {
+    Some(P { x: 0..=3, .. }) => 1,
+    Some(P { x: LOW..=9, s }) => 2 + s.len(),
+    Some(_) => 3,
+    None => 4,
+  };
+}
+
+function main(): i32 {
+  print(g(P { x: 1, s: "a" }).to_string());
+  print(g(P { x: 9, s: "ab" }).to_string());
+  print(g(P { x: 10, s: "a" }).to_string());
+  print(h(A.N { n: -4, s: "neg" }));
+  print(h(A.N { n: 4, s: "" }));
+  print(h(A.N { n: 5, s: "" }));
+  print(h(A.Z));
+  print(nested(Some(P { x: 3, s: "" })).to_string());
+  print(nested(Some(P { x: 7, s: "xyz" })).to_string());
+  print(nested(Some(P { x: 200, s: "" })).to_string());
+  print(nested(None).to_string());
+  let o = P { x: 3, s: "k" };
+  if let P { x: 0..=3, s } = o {
+    print(s);
+  }
+  let P { x: 0..=9, s: got } = o else {
+    return 1;
+  };
+  print(got);
+  return 0;
+}

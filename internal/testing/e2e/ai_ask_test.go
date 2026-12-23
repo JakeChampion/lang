@@ -129,6 +129,38 @@ func TestAIAsk(t *testing.T) {
 		}
 	})
 
+	t.Run("sampling", func(t *testing.T) {
+		tokens := func(flags ...string) string {
+			t.Helper()
+			args := append([]string{"--sums", sums, "--limit", "12", "--raw", "--tokens"}, flags...)
+			out, err := exec.Command(bin, append(args, tiny, "What is a fern?")...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("ask %v: %v\n%s", flags, err, out)
+			}
+			at := bytes.LastIndex(out, []byte("tokens: "))
+			if at < 0 {
+				t.Fatalf("ask %v prints no tokens:\n%s", flags, out)
+			}
+			return strings.TrimSpace(string(out[at:]))
+		}
+		greedy := tokens()
+		if got := tokens("--top-k", "5", "--top-p", "0.9", "--seed", "4"); got != greedy {
+			t.Errorf("a temperature of 0 is not greedy: %s, want %s", got, greedy)
+		}
+		drawn := []string{"--temperature", "1.5", "--top-k", "20", "--top-p", "0.95", "--repeat", "1.2", "--seed", "4"}
+		first := tokens(drawn...)
+		if again := tokens(drawn...); again != first {
+			t.Errorf("one seed gives two answers: %s and %s", first, again)
+		}
+		if first == greedy {
+			t.Errorf("the draws give the greedy answer %s", first)
+		}
+		out, err := exec.Command(bin, "--sums", sums, "--top-p", "half", tiny, "What is a fern?").CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--top-p must be a number")) {
+			t.Errorf("ask with a top-p that is not a number: %v\n%s", err, out)
+		}
+	})
+
 	t.Run("changed file", func(t *testing.T) {
 		out, err := exec.Command(bin, "--sums", sums, stops, "What is a fern?").CombinedOutput()
 		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("generation_config.json is not the file of the checkpoint: its SHA-256 is ")) {

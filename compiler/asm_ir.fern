@@ -9235,6 +9235,12 @@ function ssa_fconv_asm(ins: ssa.SInst, lb: string, d: string): string {
   if (k == ir.K_F32_FROM_BITS) {
     return "    movd " + ssa_r32(d) + ", %xmm0\n    cvtss2sd %xmm0, %xmm0\n    movq %xmm0, " + d + "\n";
   }
+  if (k == ir.K_FS_BITS) {
+    return "    movsxd " + ssa_r32(d) + ", " + d + "\n";
+  }
+  if (k == ir.K_FS_FROM_BITS) {
+    return "    movl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n";
+  }
   return "";
 }
 
@@ -9265,7 +9271,7 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm0");
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
-  if (ssa.float_arith(ins.ir_kind)) {
+  if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind)) {
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
     if (d == b && d != a) {
       d = "%xmm0";
@@ -9982,7 +9988,19 @@ function ssa_sse_arith(k: i32): string {
   if (k == ir.K_FMUL) {
     return "mulsd";
   }
-  return "divsd";
+  if (k == ir.K_FDIV) {
+    return "divsd";
+  }
+  if (k == ir.K_FS_ADD) {
+    return "addss";
+  }
+  if (k == ir.K_FS_SUB) {
+    return "subss";
+  }
+  if (k == ir.K_FS_MUL) {
+    return "mulss";
+  }
+  return "divss";
 }
 
 function ssa_fmath_op(k: i32): string {
@@ -9998,10 +10016,29 @@ function ssa_fmath_op(k: i32): string {
   if (k == ir.K_FTRUNC) {
     return "roundsd $3,";
   }
-  if (k == ir.K_F32_ROUND) {
+  if (k == ir.K_F32_ROUND || k == ir.K_FS_NARROW) {
     return "cvtsd2ss";
   }
+  if (k == ir.K_FS_WIDEN) {
+    return "cvtss2sd";
+  }
   return "";
+}
+
+// The bits of an f32 move between a general register and a float register.
+function ssa_single_bits_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  if (ins.ir_kind == ir.K_FS_FROM_BITS) {
+    return ssa_in_x(reg_of, ins.args[0]) && ssa_fhome(reg_of, ins.result) != "";
+  }
+  return ins.ir_kind == ir.K_FS_BITS && ssa_fhome(reg_of, ins.args[0]) != "" && ssa_in_x(reg_of, ins.result);
+}
+
+function ssa_single_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  if (ins.ir_kind == ir.K_FS_FROM_BITS) {
+    return s.write("    movd " + ssa_r32(ssa_reg(reg_of[ins.args[0]])) + ", " + ssa_fhome(reg_of, ins.result) + "\n");
+  }
+  let d = ssa_reg(reg_of[ins.result]);
+  return s.write("    movd " + ssa_fhome(reg_of, ins.args[0]) + ", " + ssa_r32(d) + "\n    movsxd " + ssa_r32(d) + ", " + d + "\n");
 }
 
 function ssa_fmath(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -12507,11 +12544,14 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if ((k == ssa.CONST_INT || k == ssa.CONST_I64) && fr.imm.is_imm[ins.result]) {
     return s;
   }
-  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind))) {
+  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind))) {
     return ssa_fbin(ins, reg_of, s);
   }
   if (k == ssa.UNARY && ssa_fmath_op(ins.ir_kind) != "") {
     return ssa_fmath(ins, reg_of, s);
+  }
+  if (k == ssa.UNARY && ssa_single_bits_direct(ins, reg_of)) {
+    return ssa_single_bits(ins, reg_of, s);
   }
   if (k == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
     return ssa_fma32(ins, reg_of, s);

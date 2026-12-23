@@ -267,7 +267,7 @@ pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, stri
   }
   let placed: f32[] = [];
   for i in 0..frames * c.hidden {
-    placed = placed.append(heard[i] + places.data[i]);
+    placed = placed.append(heard[i] + places.at(i));
   }
   let none: f32[] = [];
   let empty: f32[][] = [];
@@ -312,7 +312,7 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
   }
   let x: f32[] = [];
   for i in 0..c.hidden {
-    x = x.append(words.data[token * c.hidden + i]);
+    x = x.append(words.at(token * c.hidden + i));
   }
   let place = d.tokens;
   for layer in 0..c.layers {

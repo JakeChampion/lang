@@ -32,19 +32,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<module introduction>>
 
+<<dependencies>>
+
 <<1 pub function next_i32(): i32>>
 
 <<2 pub function between(lo: i32, hi: i32): i32>>
 
 <<3 pub function shuffle[T](xs: T[]): T[]>>
 
-<<4 function __pcg_mult(): u64>>
-
-<<5 pub function rng_seed(seed: i64): i64>>
-
-<<6 function __rotr32(v: u32, r: u32): u32>>
-
-<<7 pub function rng_next(state: i64): (i64, u32)>>
+<<7 pub function shuffle_seeded[T](xs: T[], seed: i64): T[]>>
 
 <<8 function __rng_word(state: i64): (i64, u64)>>
 
@@ -56,6 +52,14 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<module introduction>>=
 // This module provides random integers, random array operations, and a seeded PCG32 generator.
+```
+
+### `dependencies`
+
+```fern
+<<dependencies>>=
+import "std/rand/pcg";
+pub use "std/rand/pcg".{rng_seed, rng_next, rng_below, rng_between};
 ```
 
 ### `1 pub function next_i32(): i32`
@@ -154,85 +158,10 @@ pub function sample[T](xs: T[], k: i32): T[] {
 }
 ```
 
-### `4 function __pcg_mult(): u64`
+### `7 pub function shuffle_seeded[T](xs: T[], seed: i64): T[]`
 
 ```fern
-<<4 function __pcg_mult(): u64>>=
-function __pcg_mult(): u64 {
-  return 6364136223846793005 as u64;
-}
-
-function __pcg_inc(): u64 {
-  return 1442695040888963407 as u64;
-}
-```
-
-### `5 pub function rng_seed(seed: i64): i64`
-
-```fern
-<<5 pub function rng_seed(seed: i64): i64>>=
-pub function rng_seed(seed: i64): i64 {
-  let s = 0 as u64;
-  s = s * __pcg_mult() + __pcg_inc();
-  s = s + seed as u64;
-  s = s * __pcg_mult() + __pcg_inc();
-  return s as i64;
-}
-```
-
-### `6 function __rotr32(v: u32, r: u32): u32`
-
-```fern
-<<6 function __rotr32(v: u32, r: u32): u32>>=
-function __rotr32(v: u32, r: u32): u32 {
-  let k = r & 31 as u32;
-  let back = 32 as u32 - k & 31 as u32;
-  return v >> k | v << back;
-}
-```
-
-### `7 pub function rng_next(state: i64): (i64, u32)`
-
-```fern
-<<7 pub function rng_next(state: i64): (i64, u32)>>=
-pub function rng_next(state: i64): (i64, u32) {
-  let old = state as u64;
-  let advanced = old * __pcg_mult() + __pcg_inc();
-  let xorshifted = ((old >> 18 as u64 ^ old) >> 27 as u64) as u32;
-  let rot = (old >> 59 as u64) as u32;
-  return (advanced as i64, __rotr32(xorshifted, rot));
-}
-
-pub function rng_below(state: i64, n: i32): (i64, i32) {
-  if (n <= 0) {
-    return (state, 0);
-  }
-  let wide = n as u64;
-  let mask = (1 as u64 << 32 as u64) - 1 as u64;
-  let step = rng_next(state);
-  let st = step.0;
-  let product = step.1 as u64 * wide;
-  let low = product & mask;
-  if (low < wide) {
-    let threshold = ((1 as u64 << 32 as u64) - wide) % wide;
-    while (low < threshold) {
-      let again = rng_next(st);
-      st = again.0;
-      product = again.1 as u64 * wide;
-      low = product & mask;
-    }
-  }
-  return (st, (product >> 32 as u64) as i32);
-}
-
-pub function rng_between(state: i64, lo: i32, hi: i32): (i64, i32) {
-  if (hi <= lo) {
-    return (state, lo);
-  }
-  let step = rng_below(state, hi - lo);
-  return (step.0, lo + step.1);
-}
-
+<<7 pub function shuffle_seeded[T](xs: T[], seed: i64): T[]>>=
 pub function shuffle_seeded[T](xs: T[], seed: i64): T[] {
   let out: T[] = [];
   let i = 0;
@@ -240,10 +169,10 @@ pub function shuffle_seeded[T](xs: T[], seed: i64): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  let st = rng_seed(seed);
+  let st = pcg.rng_seed(seed);
   let j = out.len() - 1;
   while (j > 0) {
-    let pick = rng_below(st, j + 1);
+    let pick = pcg.rng_below(st, j + 1);
     st = pick.0;
     let k = pick.1;
     let tmp = out[j];
@@ -258,13 +187,13 @@ pub function choice_seeded[T](xs: T[], seed: i64): Option[T] {
   if (xs.len() == 0) {
     return None;
   }
-  let pick = rng_below(rng_seed(seed), xs.len());
+  let pick = pcg.rng_below(pcg.rng_seed(seed), xs.len());
   return Some(xs[pick.1]);
 }
 
 pub function rng_fill(state: i64, h: usize, n: i32): i64 {
-  let mult = __pcg_mult();
-  let inc = __pcg_inc();
+  let mult = pcg.mult();
+  let inc = pcg.inc();
   let st = state as u64;
   let left = n;
   while (left >= 8) {
@@ -272,8 +201,8 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
     st = lo * mult + inc;
     let hi = st;
     st = hi * mult + inc;
-    let a = __rotr32(((lo >> 18 as u64 ^ lo) >> 27 as u64) as u32, (lo >> 59 as u64) as u32);
-    let b = __rotr32(((hi >> 18 as u64 ^ hi) >> 27 as u64) as u32, (hi >> 59 as u64) as u32);
+    let a = pcg.rotr32(((lo >> 18 as u64 ^ lo) >> 27 as u64) as u32, (lo >> 59 as u64) as u32);
+    let b = pcg.rotr32(((hi >> 18 as u64 ^ hi) >> 27 as u64) as u32, (hi >> 59 as u64) as u32);
     buf_push_u64(h, a as u64 | b as u64 << 32 as u64);
     left -= 8;
   }
@@ -297,8 +226,8 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
 ```fern
 <<8 function __rng_word(state: i64): (i64, u64)>>=
 function __rng_word(state: i64): (i64, u64) {
-  let lo = rng_next(state);
-  let hi = rng_next(lo.0);
+  let lo = pcg.rng_next(state);
+  let hi = pcg.rng_next(lo.0);
   return (hi.0, lo.1 as u64 | hi.1 as u64 << 32 as u64);
 }
 ```
@@ -326,7 +255,7 @@ pub function rng_seed_from_os(): i64 {
     seed = seed << 8 as u64 | bs[i] as u64;
     i += 1;
   }
-  return rng_seed(seed as i64);
+  return pcg.rng_seed(seed as i64);
 }
 
 pub function sample_seeded[T](xs: T[], k: i32, seed: i64): T[] {

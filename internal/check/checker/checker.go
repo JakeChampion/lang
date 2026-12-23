@@ -75,6 +75,7 @@ type Info struct {
 	// the inline-IR `Array.push`, and the built-in string
 	MethodSources     map[string]string
 	ModuleImports     map[string]map[string]bool
+	ModuleReexports   map[string]map[string]bool
 	DirectImports     map[string]map[string]bool
 	EnumConstructions map[ast.Expr]EnumConstruction
 	GenericFuncs      map[string]*ast.FuncDecl
@@ -598,6 +599,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			InherentMethods:     map[string][]InherentMethod{},
 			MethodSources:       map[string]string{},
 			ModuleImports:       prog.ModuleImports,
+			ModuleReexports:     prog.ModuleReexports,
 			DirectImports:       prog.DirectImports,
 			GenericFuncs:        map[string]*ast.FuncDecl{},
 			GenericStructs:      map[string]*ast.StructDecl{},
@@ -7226,6 +7228,39 @@ func (c *checker) variantEnumList(name string) string {
 	return b.String()
 }
 
+// moduleGivesEnum reports whether the module declares or re-exports the enum.
+func (c *checker) moduleGivesEnum(module string, ed *ast.EnumDecl) bool {
+	if ed.SourceModule == module {
+		return true
+	}
+	given := c.info.ModuleReexports[module]
+	return given[ed.Name] || ed.Generic != "" && given[ed.Generic]
+}
+
+// moduleVariantEnum is the enum of `mod.V` when the module gives two enums
+// that declare V: the one that the position expects.
+func (c *checker) moduleVariantEnum(pos ast.Position, name, module, suffix string, dest ast.Type) (string, bool) {
+	var enums, hints []string
+	for _, vr := range c.visibleVariants(name) {
+		ed := c.info.Enums[vr.enumName]
+		if c.moduleGivesEnum(module, ed) && (ed.SourceModule != module || ed.Public || ed.PackageScoped) {
+			shown := demangle(vr.enumName)
+			if i := strings.Index(vr.enumName, "__"); i > 0 && ed.SourceModule != module {
+				label := strings.TrimSuffix(moduleFileLabel(module), ".md")
+				shown = strings.TrimSuffix(label, ".fern") + "." + vr.enumName[i+2:]
+			}
+			enums = append(enums, shown)
+			hints = append(hints, "`"+shown+"."+name+suffix+"`")
+			if vr.enumName == c.expectedEnumName(dest) {
+				return vr.enumName, true
+			}
+		}
+	}
+	c.errfCode(pos, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
+		name, strings.Join(enums, ", "), strings.Join(hints, " or "))
+	return "", false
+}
+
 // checkVariantLit checks a literal of a named-field variant as its constructor
 // call, with the payloads in declared order. The literal still evaluates them
 // in written order. It reports false when the name is not a variant.
@@ -7236,6 +7271,14 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 		}
 	}
 	enumName := n.EnumName
+	if enumName == "" && n.VariantModule != "" {
+		en, ok := c.moduleVariantEnum(n.P, n.TypeName, n.VariantModule, " { ... }", c.expectedType)
+		if !ok {
+			c.checkLitValues(n, s)
+			return nil, true
+		}
+		enumName = en
+	}
 	if enumName == "" {
 		if en := c.expectedEnumName(c.expectedType); en != "" {
 			if _, ok, _ := c.resolveVariant(n.TypeName, en); ok {
@@ -11938,6 +11981,44 @@ func (c *checker) errPayloadlessVariantBinder(pos ast.Position, name, enum, wher
 		name, enum, where, name)
 }
 
+// missizedArmScope declares each name of a tuple pattern that has another
+// number of elements than the value. A name gets no type, so the body of the
+// arm has no E001 for it.
+func missizedArmScope(at string, elems []ast.TuplePatElem, s *scope) *scope {
+	out := newScope(s)
+	if at != "" {
+		out.set(at, nil)
+	}
+	declareUntypedPatNames(elems, out)
+	return out
+}
+
+func declareUntypedPatNames(elems []ast.TuplePatElem, s *scope) {
+	for i := range elems {
+		el := &elems[i]
+		if el.AtBinding != "" {
+			s.set(el.AtBinding, nil)
+		}
+		switch {
+		case el.Nested != nil:
+			declareUntypedPatNames(el.Nested, s)
+		case el.VariantName != "":
+			for _, b := range el.VariantBindings {
+				if b != "" && b != "_" {
+					s.set(b, nil)
+				}
+			}
+			for _, sub := range el.VariantPayloads {
+				if sub != nil {
+					declareUntypedPatNames([]ast.TuplePatElem{*sub}, s)
+				}
+			}
+		case el.Literal == nil && !el.IsWildcard && el.Name != "":
+			s.set(el.Name, nil)
+		}
+	}
+}
+
 func (c *checker) checkTuplePatElem(pos ast.Position, elems []ast.TuplePatElem, bindingTypes []ast.Type, k int, elT ast.Type, s, armScope *scope, seen map[string]bool) bool {
 	el := &elems[k]
 	bindingTypes[k] = elT
@@ -12007,10 +12088,12 @@ func (c *checker) checkTuplePatNestedElem(pos ast.Position, el *ast.TuplePatElem
 	tup, isTuple := elT.(ast.TupleType)
 	if !isTuple {
 		c.errfCode(pos, "E035", "nested tuple pattern on tuple element %d, but the element has type %s", k, elT)
+		declareUntypedPatNames(el.Nested, armScope)
 		return true
 	}
 	if len(el.Nested) != len(tup.Elems) {
 		c.errfCode(pos, "E035", "nested tuple pattern on element %d has %d elements, but that element is a tuple of %d", k, len(el.Nested), len(tup.Elems))
+		declareUntypedPatNames(el.Nested, armScope)
 		return true
 	}
 	el.NestedTypes = make([]ast.Type, len(el.Nested))
@@ -12092,7 +12175,7 @@ func (c *checker) checkTuplePatStructElem(pos ast.Position, el *ast.TuplePatElem
 		if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 			c.errPayloadlessVariantBinder(pos, b, en, "a struct field")
 		}
-		if b == "" {
+		if b == "" || b == "_" {
 			continue
 		}
 		if seen[b] {
@@ -12343,9 +12426,9 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -12851,7 +12934,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 		}
 		if len(arm.TupleElems) != len(tup.Elems) {
 			c.errfCode(arm.P, "E035", "tuple pattern has %d elements, but scrutinee tuple has %d", len(arm.TupleElems), len(tup.Elems))
-			c.checkBlock(arm.Body, s)
+			c.checkBlock(arm.Body, missizedArmScope(arm.AtBinding, arm.TupleElems, s))
 			continue
 		}
 		armScope := newScope(s)
@@ -12995,6 +13078,9 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
+			}
+			if b == "_" {
+				continue
 			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
@@ -13196,6 +13282,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 		}
 		if len(arm.TupleElems) != len(tup.Elems) {
 			c.errfCode(arm.P, "E035", "tuple pattern has %d elements, but scrutinee tuple has %d", len(arm.TupleElems), len(tup.Elems))
+			c.checkArmAt(&arm.Body, missizedArmScope(arm.AtBinding, arm.TupleElems, s), want)
 			continue
 		}
 		armScope := newScope(s)
@@ -13350,6 +13437,9 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
 				c.errPayloadlessVariantBinder(arm.P, b, en, "a struct field")
 			}
+			if b == "_" {
+				continue
+			}
 			if seen[b] {
 				c.errfCode(arm.P, "E013", "variable %q already declared in this scope", b)
 				continue
@@ -13403,9 +13493,9 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
-	c.followFloatScrutinee(n.Tag, tagT, s, func(t ast.Type) {
+	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
-			c.settleFloatPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
+			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
 		}
 	})
 	et, ok := tagT.(ast.EnumType)
@@ -14385,7 +14475,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return ast.FloatType{Polymorphic: true}
 	case *ast.Ident:
-		if t, ok := s.lookup(n.Name); ok && !n.Builtin {
+		// A name with an enum or a module is a variant, which no binding hides.
+		bindable := !n.Builtin && n.EnumName == "" && n.VariantModule == ""
+		if t, ok := s.lookup(n.Name); ok && bindable {
 			n.Local = true
 			n.ConstParam = s.binder(n.Name).consts[n.Name]
 			if t == nil && s.isPoisoned(n.Name) {
@@ -14395,7 +14487,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.noteLitFuncValue(n, t)
 			return t
 		}
-		if len(c.captureChain) > 0 && !n.Builtin {
+		if len(c.captureChain) > 0 && bindable {
 			for i := len(c.captureChain) - 1; i >= 0; i-- {
 				ent := c.captureChain[i]
 				if ent.scope == nil {
@@ -14447,6 +14539,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
+		}
+		if n.EnumName == "" && n.VariantModule != "" {
+			en, ok := c.moduleVariantEnum(n.P, n.Name, n.VariantModule, "", c.expectedType)
+			if !ok {
+				return nil
+			}
+			n.EnumName = en
 		}
 		if n.EnumName == "" {
 			if en := c.expectedEnumName(c.expectedType); en != "" {
@@ -14989,10 +15088,21 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if id, ok := n.Callee.(*ast.Ident); ok {
+			if id.EnumName == "" && id.VariantModule != "" {
+				en, ok := c.moduleVariantEnum(id.P, id.Name, id.VariantModule, "(...)", callExpected)
+				if !ok {
+					for _, a := range n.Args {
+						c.checkExpr(a, s)
+					}
+					return nil
+				}
+				id.EnumName = en
+			}
 			vr, vrOk, vrMulti := c.resolveVariant(id.Name, id.EnumName)
 			nameTaken := c.isUserFuncOrLocal(id.Name, s)
 			qualified := id.EnumName != ""
-			if vrMulti && id.EnumName == "" && !nameTaken {
+			// The destination type comes before the enum of the module.
+			if id.EnumName == "" && !nameTaken && (vrMulti || len(c.visibleVariants(id.Name)) > 1) {
 				if en := c.expectedEnumName(callExpected); en != "" {
 					if vr2, ok2, _ := c.resolveVariant(id.Name, en); ok2 {
 						vr, vrOk, vrMulti = vr2, true, false
@@ -20115,7 +20225,7 @@ func isFloat(t ast.Type) bool {
 	return ok
 }
 
-var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr"}
+var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr", "from_bits"}
 
 func (c *checker) registerLaneBuiltins() {
 	i32 := ast.NumberType{}
@@ -20143,6 +20253,7 @@ func (c *checker) registerLaneBuiltins() {
 			"with_bytes": {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
 			"load_ptr":   {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}}, Result: lt},
 			"store":      {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}, lt}, Result: ast.VoidType{}},
+			"from_bits":  {Params: []ast.Type{ast.LanesType{Width: lt.Width, Kind: ast.LaneUnsigned}}, Result: lt},
 		}
 		for _, v := range []string{"swap_halves", "reverse", "sqrt", "abs", "floor", "round"} {
 			sigs[v] = &ast.FuncType{Params: []ast.Type{lt}, Result: lt}
@@ -20773,7 +20884,7 @@ func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *as
 		}
 		return false
 	}
-	if ed.SourceModule != "" && qualifier != ed.SourceModule {
+	if ed.SourceModule != "" && !c.moduleGivesEnum(qualifier, ed) {
 		c.errfCode(p, "E029", "variant pattern qualifier names module %q, but enum %s lives in module %q",
 			qualifier, c.enumHintName(ed.Name), ed.SourceModule)
 		return true

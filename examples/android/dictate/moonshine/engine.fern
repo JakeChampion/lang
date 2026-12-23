@@ -2,8 +2,7 @@
 // directory, and the text of a recording.
 
 import "std/ai/files";
-import "std/crypto";
-import "std/hex";
+import "std/ai/install";
 import "./model";
 import "./vocabulary";
 
@@ -17,118 +16,61 @@ pub const RATE: i32 = 16000;
 // The longest recording that the model reads, in seconds.
 pub const MOST_SECONDS: i32 = 60;
 
-// The SHA-256 of each file of the model, in hexadecimal.
-pub struct Sums { weights: string, tokenizer: string }
-
 // The files of UsefulSensors/moonshine-streaming-tiny at the commit
-// f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a.
-pub function tiny_sums(): Sums {
-  return Sums { weights: "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040", tokenizer: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
+// f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a. The weights are last, so the
+// model is installed only after the two files are there.
+pub function tiny(): install.Manifest {
+  let words = install.File { name: TOKENIZER, size: 1676069, sha256: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
+  let weights = install.File { name: WEIGHTS, size: 176237308, sha256: "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040" };
+  return install.Manifest { model: "UsefulSensors/moonshine-streaming-tiny", revision: "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", licence: "MIT", files: [words, weights] };
 }
 
-// Whether the directory `dir` has the two files of the model.
-pub function installed(dir: string): boolean {
-  return dir != "" && stat(dir + "/" + WEIGHTS).is_ok() && stat(dir + "/" + TOKENIZER).is_ok();
-}
-
-function kept(bytes: u8[], to: string, name: string, want: string): Result[void, string] {
-  if (hex.encode(crypto.sha256(bytes)) != want) {
-    return Err("WRONG FILE " + name);
-  }
-  if (write_file_bytes(to + "/" + name + ".part", bytes).is_err() || rename(to + "/" + name + ".part", to + "/" + name).is_err()) {
-    return Err("CANNOT WRITE " + name);
-  }
-  return Ok(());
-}
-
-function copied(from: string, to: string, name: string, want: string): Result[void, string] {
-  let Ok(bytes) = read_file_bytes(from + "/" + name) else {
-    return Err("NO FILE " + name);
+// The line of the page for an install that stopped.
+function told(e: install.Error): string {
+  return match (e) {
+    install.NoDirectory(_) => "CANNOT MAKE THE DIRECTORY",
+    install.NoFile(name) => "NO FILE " + name,
+    install.WrongFile(name) => "WRONG FILE " + name,
+    install.Unknown => "NOT A FILE OF THE SPEECH MODEL",
+    install.CannotRead(name) => if (name == "") { "CANNOT COPY THE FILE" } else { "NO FILE " + name },
+    install.CannotWrite(name) => if (name == "") { "CANNOT WRITE THE FILE" } else { "CANNOT WRITE " + name },
   };
-  return kept(bytes, to, name, want);
+}
+
+function shown(r: Result[void, install.Error]): Result[void, string] {
+  return match (r) {
+    Ok(_) => Ok(()),
+    Err(e) => Err(told(e)),
+  };
+}
+
+// Whether the directory `dir` has the files of the model `m`, each with
+// its size.
+pub function installed(dir: string, m: install.Manifest): boolean {
+  return m.installed(dir);
 }
 
 // Writes the two files of the model to the directory `to`, with the same
 // checks as `install`.
-pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, want: Sums): Result[void, string] {
-  if (create_dir_all(to).is_err()) {
-    return Err("CANNOT MAKE THE DIRECTORY");
-  }
-  kept(tokenizer, to, TOKENIZER, want.tokenizer)?;
-  return kept(weights, to, WEIGHTS, want.weights);
-}
-
-// The name of the file of the model with the SHA-256 `sum`, or None.
-function named(sum: string, want: Sums): Option[string] {
-  if (sum == want.weights) {
-    return Some(WEIGHTS);
-  }
-  if (sum == want.tokenizer) {
-    return Some(TOKENIZER);
-  }
-  return None;
-}
-
-const CHUNK: i32 = 1048576;
-
-// Writes the bytes of `r` to the file `part`, and gives their SHA-256.
-function drained(r: Reader, part: string): Result[string, string] {
-  let Ok(w) = open_writer(part) else {
-    return Err("CANNOT WRITE THE FILE");
-  };
-  let sum = crypto.sha256_new();
-  let ok = true;
-  while (ok) {
-    let Ok(chunk) = r.read_chunk_bytes(CHUNK) else {
-      ok = false;
-      break;
-    };
-    if (chunk.len() == 0) {
-      break;
-    }
-    sum = sum.update(chunk);
-    ok = w.write_bytes(chunk).is_ok();
-  }
-  if (w.close().is_err() || !ok) {
-    return Err("CANNOT COPY THE FILE");
-  }
-  return Ok(hex.encode(sum.finish()));
+pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[void, string] {
+  shown(m.put_bytes(to, TOKENIZER, tokenizer))?;
+  return shown(m.put_bytes(to, WEIGHTS, weights));
 }
 
 // Copies the bytes of `r` to the directory `to` when they are a file of
 // the model, and gives the name of that file. The SHA-256 of the bytes
 // tells which file they are. Other bytes do not stay.
-pub function take_file(r: Reader, to: string, want: Sums): Result[string, string] {
-  if (create_dir_all(to).is_err()) {
-    return Err("CANNOT MAKE THE DIRECTORY");
-  }
-  let part = to + "/import.part";
-  let name = match (drained(r, part)) {
-    Ok(sum) => named(sum, want),
-    Err(why) => {
-      let gone = remove_file(part);
-      return Err(why);
-    },
+pub function take_file(r: Reader, to: string, m: install.Manifest): Result[string, string] {
+  return match (m.take(to, r)) {
+    Ok(name) => Ok(name),
+    Err(e) => Err(told(e)),
   };
-  let Some(file) = name else {
-    let gone = remove_file(part);
-    return Err("NOT A FILE OF THE SPEECH MODEL");
-  };
-  if (rename(part, to + "/" + file).is_err()) {
-    return Err("CANNOT WRITE " + file);
-  }
-  return Ok(file);
 }
 
-// Copies the two files of the model from the directory `from` to the
-// directory `to`. A file whose checksum is not in `want` is not copied.
-// The weights go last, so `installed` is true only after the two copies.
-pub function install(from: string, to: string, want: Sums): Result[void, string] {
-  if (create_dir_all(to).is_err()) {
-    return Err("CANNOT MAKE THE DIRECTORY");
-  }
-  copied(from, to, TOKENIZER, want.tokenizer)?;
-  return copied(from, to, WEIGHTS, want.weights);
+// Copies the files of the model from the directory `from` to the
+// directory `to`. A file that is not the file of `m` is not copied.
+pub function install(from: string, to: string, m: install.Manifest): Result[void, string] {
+  return shown(m.copy(from, to));
 }
 
 // The 16-bit samples `samples` at `rate` samples for each second, as the
@@ -209,9 +151,12 @@ pub function due(have: i32, passed: i32, rate: i32): boolean {
   return rate > 0 && have - passed >= rate;
 }
 
-// The text of the recording `heard`, with the model of the directory
-// `dir`. The model reads full frames, and at most MOST_SECONDS.
-pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
+// The model and its vocabulary in memory.
+pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
+
+// Reads the files of the model of the configuration `c` in the directory
+// `dir`.
+pub function load(dir: string, c: model.Config): Result[Loaded, string] {
   let all = match (files.load(dir + "/" + WEIGHTS)) {
     Ok(all) => all,
     Err(files.CannotOpen(_)) => {
@@ -224,18 +169,31 @@ pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[stri
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  let m = model.Model { config: c, weights: all };
-  let words = vocabulary.parse(tokenizer)?;
+  return Ok(Loaded { model: model.Model { config: c, weights: all }, words: vocabulary.parse(tokenizer)? });
+}
+
+// The text of the sound `heard`, which has values from -1 to 1 at the
+// rate of the model. The model reads full frames, and at most
+// MOST_SECONDS.
+pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
+  let c = l.model.config;
   let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
   if (frames == 0) {
     return Ok("");
   }
-  let whole: f32[] = [];
+  let whole = __alloc_f32(frames * c.frame);
   for i in 0..frames * c.frame {
-    whole = whole.append(heard[i]);
+    whole = whole.with(i, heard[i]);
   }
-  let (rows, count) = m.encode(whole)?;
+  let (rows, count) = l.model.encode(whole)?;
   // A person says fewer than 8 tokens in each second.
   let most = 16 + 8 * frames * c.frame / RATE;
-  return Ok(words.text(m.tokens(rows, count, most)?));
+  return Ok(l.words.text(l.model.tokens(rows, count, most)?));
+}
+
+// The text of the sound `heard`, with the files of the model in the
+// directory `dir`. A program that makes many texts loads the model one
+// time with `load`.
+pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
+  return load(dir, c)?.text(heard);
 }

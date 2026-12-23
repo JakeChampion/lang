@@ -61,7 +61,7 @@ function test_dot(): test.TestOutcome {
 }
 
 function test_linear(): test.TestOutcome {
-  let w = tensor.Tensor { shape: [5, 19], data: values(5 * 19, 23) };
+  let w = tensor.of([5, 19], values(5 * 19, 23));
   let x = values(3 * 19, 5);
   let none: f32[] = [];
   let Ok(plain) = tensor.linear(x, 3, w, none) else {
@@ -78,11 +78,11 @@ function test_linear(): test.TestOutcome {
 
 function test_linear_shapes(): test.TestOutcome {
   let none: f32[] = [];
-  let w = tensor.Tensor { shape: [2, 3], data: values(6, 1) };
+  let w = tensor.of([2, 3], values(6, 1));
   let got = [
-    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [6], data: values(6, 1) }, none)),
-    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [2, 3], data: values(5, 1) }, none)),
-    why(tensor.linear(values(6, 2), 2, tensor.Tensor { shape: [2, 0], data: none }, none)),
+    why(tensor.linear(values(6, 2), 2, tensor.of([6], values(6, 1)), none)),
+    why(tensor.linear(values(6, 2), 2, tensor.of([2, 3], values(5, 1)), none)),
+    why(tensor.linear(values(6, 2), 2, tensor.of([2, 0], none), none)),
     why(tensor.linear(values(5, 2), 2, w, none)),
     why(tensor.linear(values(6, 2), -1, w, none)),
     why(tensor.linear(values(6, 2), 2, w, values(3, 4))),
@@ -171,10 +171,72 @@ function test_activations(): test.TestOutcome {
   return test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near");
 }
 
+// The BF16 bytes of `x`, and the values that those bytes hold.
+function halved(x: f32[]): (u8[], f32[]) {
+  let bytes: u8[] = [];
+  let kept: f32[] = [];
+  for v in x {
+    let bits = f32_bits(v);
+    bytes = bytes.append((bits >> 16 & 255) as u8).append((bits >> 24 & 255) as u8);
+    kept = kept.append(f32_from_bits(bits & -65536));
+  }
+  return (bytes, kept);
+}
+
+// A matrix of BF16 values gives the rows of the f32 matrix with the same
+// values, for a width below, at and above each step of the kernel, and for
+// an odd width.
+function test_half_widths(): test.TestOutcome {
+  let bad: string[] = [];
+  for width in [1, 2, 3, 7, 15, 16, 17, 18, 31, 32, 33, 49] {
+    let (bytes, kept) = halved(values(3 * width, 11 + width));
+    let x = values(2 * width, 3);
+    let none: f32[] = [];
+    let Ok(want) = tensor.linear(x, 2, tensor.of([3, width], kept), none) else {
+      return test.fail("linear refuses the f32 matrix");
+    };
+    let Ok(got) = tensor.linear(x, 2, tensor.of_half([3, width], bytes), none) else {
+      return test.fail("linear refuses the BF16 matrix");
+    };
+    let how = gap(got, want, 0.000002f32 * ((1 + width) as f32));
+    if (how != "near") {
+      bad = bad.append(width.to_string() + ": " + how);
+    }
+  }
+  return test.assert_eq(bad.join(", "), "");
+}
+
+// A matrix of BF16 values gives the rows of the matrix of the same values
+// as f32, and each value by its index.
+function test_half_matrix(): test.TestOutcome {
+  let (bytes, kept) = halved(values(5 * 19, 23));
+  let x = values(3 * 19, 5);
+  let bias = values(5, 2);
+  let Ok(want) = tensor.linear(x, 3, tensor.of([5, 19], kept), bias) else {
+    return test.fail("linear refuses the f32 matrix");
+  };
+  let w = tensor.of_half([5, 19], bytes);
+  let Ok(got) = tensor.linear(x, 3, w, bias) else {
+    return test.fail("linear refuses the BF16 matrix");
+  };
+  let same = true;
+  for i in 0..kept.len() {
+    same = same && f32_bits(w.at(i)) == f32_bits(kept[i]);
+  }
+  let odd = tensor.of_half([5, 19], bytes.truncate(bytes.len() - 1));
+  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes };
+  let flags = [same, w.is_matrix(5, 19), w.is_matrix(19, 5), w.is_vector(95), odd.is_matrix(5, 19), both.is_matrix(5, 19)];
+  let text: string[] = [];
+  for flag in flags {
+    text = text.append(flag.to_string());
+  }
+  return test.assert_eq(gap(got, want, 0.00001f32) + " " + text.join(" ") + " " + why(tensor.linear(x, 3, odd, bias)), "near true true false false false false tensor: linear: the weights are not a matrix");
+}
+
 function test_tensor_shape(): test.TestOutcome {
-  let t = tensor.Tensor { shape: [2, 3], data: values(6, 1) };
-  let v = tensor.Tensor { shape: [4], data: values(4, 1) };
-  let huge = tensor.Tensor { shape: [65536, 65536], data: values(1, 1) };
+  let t = tensor.of([2, 3], values(6, 1));
+  let v = tensor.of([4], values(4, 1));
+  let huge = tensor.of([65536, 65536], values(1, 1));
   let got = [t.count() == 6, t.is_matrix(2, 3), t.is_matrix(3, 2), t.is_vector(6), v.is_vector(4), v.is_matrix(4, 1), huge.count() == -1, huge.is_matrix(65536, 65536)];
   let text: string[] = [];
   for flag in got {
@@ -195,5 +257,7 @@ function main(): i32 {
   r = r.it("argmax gives the lowest index of the largest value", test_argmax);
   r = r.it("silu and gelu give the values of NumPy", test_activations);
   r = r.it("a tensor knows its shape", test_tensor_shape);
+  r = r.it("a matrix of BF16 values of each width gives the rows of its f32 matrix", test_half_widths);
+  r = r.it("a matrix of BF16 values gives the rows of its f32 matrix", test_half_matrix);
   return r.finish();
 }

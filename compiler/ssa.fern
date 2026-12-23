@@ -1983,10 +1983,10 @@ function float_def(ins: SInst): boolean {
     return true;
   }
   if (k == BINARY) {
-    return float_arith(ins.ir_kind);
+    return float_arith(ins.ir_kind) || single_arith(ins.ir_kind);
   }
   if (k == UNARY) {
-    return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT;
+    return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT || ins.ir_kind == ir.K_FS_FROM_BITS;
   }
   return k == TERNARY && (ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32);
 }
@@ -2010,10 +2010,10 @@ pub function mark_bits(mark: string): i32 {
 function float_use(ins: SInst): boolean {
   let k = ins.kind_tag;
   if (k == BINARY) {
-    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind);
+    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind);
   }
   if (k == UNARY) {
-    return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT;
+    return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT || ins.ir_kind == ir.K_FS_BITS;
   }
   return k == TERNARY && (ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32);
 }
@@ -2032,7 +2032,12 @@ function int_resize(kind: i32): boolean {
 }
 
 function float_math(kind: i32): boolean {
-  return kind >= ir.K_FNEG && kind <= ir.K_FROUND || kind == ir.K_F32_ROUND;
+  return kind >= ir.K_FNEG && kind <= ir.K_FROUND || kind == ir.K_F32_ROUND || kind == ir.K_FS_NARROW || kind == ir.K_FS_WIDEN;
+}
+
+// Add, sub, mul or div of two f32 values that float registers hold as f32.
+pub function single_arith(kind: i32): boolean {
+  return kind >= ir.K_FS_ADD && kind <= ir.K_FS_DIV;
 }
 
 function class_order(order: i32[], fl: boolean[]): i32[] {

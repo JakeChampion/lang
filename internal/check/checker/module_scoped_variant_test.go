@@ -120,6 +120,18 @@ func TestBareVariantResolvesWithinTheReferringModule(t *testing.T) {
 		}
 	})
 
+	t.Run("a destination type names the reached enum of a constructor call", func(t *testing.T) {
+		err, _ := checkFiles(t, map[string]string{
+			"other.fern": "pub enum Kind { Text(i32), Blob { n: i32 } }\n",
+			"main.fern": "import \"./other\";\nenum Mine { Text(i32), Blob { n: i32 } }\n" +
+				"function main(): i32 { let k: other.Kind = Text(1); let ks: other.Kind[] = [Text(2), Blob { n: 3 }];\n" +
+				"let t: (other.Kind, i32) = (Text(4), 5); let m = Text(6); let own: Mine = m; return 0; }\n",
+		}, "main.fern")
+		if err != nil {
+			t.Errorf("the destination names other.Kind, so Text(…) there is its variant, and the bare one is of Mine:\n%v", err)
+		}
+	})
+
 	t.Run("two reached enums must be qualified", func(t *testing.T) {
 		err, _ := checkFiles(t, map[string]string{
 			"other.fern": "pub enum Kind { Text, Blob }\n",

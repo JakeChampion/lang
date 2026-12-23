@@ -966,15 +966,17 @@ pointer that flows through the program points past the header.
   shape of the other variant. The reuse pass reads this as the proof of the
   shape of a token (`ssatokenkeep.proves_shape`). wasm32 loads the shape.
 - A value of an **`Option[T]` whose `T` is a box** that is never null is the
-  box of its payload, and null is `None` (`ssasem.niche_option`: a record, an
-  owned array, a `string`, a `str` or an enum of boxes). `semoption.niche`
+  box of its payload, and null is `None` (`ssasem.niche_option`: a record, a
+  tuple, an owned array, a map, a `string`, a `str`, an enum of boxes or an
+  `Option` that is a box of two words). `semoption.niche`
   changes `Some(x)` and the read of its payload to identity ops before the
   unit plan, so the plan sees one unit. The release and the drop of the value
   are those of `T`, and they skip null. A map read of such a value gives the
   value or null (`__map_get_ref_impl`). Each other `Option` and each `Result`
   is a box of two words: the tag and the payload.
 - An **`Option` of a scalar that stays in one body** is two values, a flag
-  and a payload, and no box (`semoption.split`). Its origins are a
+  and a payload, and no box (`semoption.split`). An enum whose variants hold
+  no field is such a scalar. Its origins are a
   construction, a checked operation and a `get` of a map. The `get` is one
   lookup of the address of the value slot (`map_slot`, `__map_slot_impl`),
   and the address is null when the map has no entry. The payload is the read

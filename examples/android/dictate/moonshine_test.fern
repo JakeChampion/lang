@@ -5,10 +5,12 @@
 import "std/clock";
 import "std/f32";
 import "std/json";
+import "std/ai/install";
 import "std/ai/tensor";
 import "std/option";
 import "std/test";
 import "./moonshine/engine";
+import "./moonshine/listener";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
 
@@ -236,6 +238,13 @@ function bytes_of(text: string): u8[] {
   return out;
 }
 
+// A model of two files: "PQR" and "abc".
+function two_files(): install.Manifest {
+  let words = install.File { name: engine.TOKENIZER, size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let weights = install.File { name: engine.WEIGHTS, size: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
+  return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
+}
+
 function outcome(r: Result[void, string]): string {
   return match (r) {
     Ok(_) => "installed",
@@ -248,21 +257,21 @@ function outcome(r: Result[void, string]): string {
 function test_install(): test.TestOutcome {
   let from = temp("from");
   let to = temp("to") + "/model";
-  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let good = two_files();
   let none = outcome(engine.install(from, to, good));
   let wrote = write_file(from + "/" + engine.WEIGHTS, "abc").is_ok() && write_file(from + "/" + engine.TOKENIZER, "xyz").is_ok();
   let wrong = outcome(engine.install(from, to, good));
-  let before = engine.installed(to);
+  let before = engine.installed(to, good);
   let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
   let done = outcome(engine.install(from, to, good));
   let other = temp("bytes") + "/model";
   let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
-  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other).to_string();
-  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to).to_string(), engine.installed("").to_string(), wrote.to_string(), fixed.to_string()];
+  let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other, good).to_string();
+  let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to, good).to_string(), engine.installed("", good).to_string(), wrote.to_string(), fixed.to_string()];
   return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
 }
 
-function taken(from: string, to: string, want: engine.Sums): string {
+function taken(from: string, to: string, want: install.Manifest): string {
   let Ok(r) = open_reader(from) else {
     return "no reader";
   };
@@ -279,20 +288,20 @@ function taken(from: string, to: string, want: engine.Sums): string {
 function test_take_file(): test.TestOutcome {
   let from = temp("given");
   let to = temp("taken") + "/model";
-  let good = engine.Sums { weights: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokenizer: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let good = two_files();
   let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
   let other = taken(from + "/c", to, good);
   let left = stat(to + "/import.part").is_ok();
   let first = taken(from + "/a", to, good);
-  let half = engine.installed(to);
+  let half = engine.installed(to, good);
   let second = taken(from + "/b", to, good);
-  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to).to_string()];
+  let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to, good).to_string()];
   return test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true");
 }
 
 // The text of a recording, from the files of a directory. The small
 // model has no words, so its vocabulary gives each token a letter.
-function heard_text(): Result[string, string] {
+function model_dir(): Result[string, string] {
   let dir = temp("model");
   let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
     return Err("no file of weights");
@@ -304,6 +313,11 @@ function heard_text(): Result[string, string] {
   if (write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err()) {
     return Err("cannot write the model");
   }
+  return Ok(dir);
+}
+
+function heard_text(): Result[string, string] {
+  let dir = model_dir()?;
   let empty: f32[] = [];
   let missing = match (engine.transcribe(dir + "/none", small(), audio())) {
     Ok(text) => text,
@@ -314,6 +328,56 @@ function heard_text(): Result[string, string] {
 
 function test_transcribe(): test.TestOutcome {
   return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
+}
+
+// The 16-bit samples of the sound of `audio`.
+function recording(): i32[] {
+  let out: i32[] = [];
+  for v in audio() {
+    out = out.append((v * 32767.0f32) as i32);
+  }
+  return out;
+}
+
+function shown(d: listener.Done): string {
+  return d.ok.to_string() + " " + d.text;
+}
+
+// A listener loads the model one time. Each recording gets the text that
+// a new load gives, also a second one, a short one and an empty one.
+function test_listener(): test.TestOutcome {
+  let dir = match (model_dir()) {
+    Ok(dir) => dir,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let samples = recording();
+  let want = told(engine.transcribe(dir, small(), engine.sound(samples, engine.RATE)));
+  let half = samples.slice(0, samples.len() / 2);
+  let want_half = told(engine.transcribe(dir, small(), engine.sound(half, engine.RATE)));
+  let l = listener.start(dir, small());
+  let got: string[] = [];
+  let none: i32[] = [];
+  for piece in [samples, half, none, samples] {
+    let busy = l.busy();
+    let (after, d) = l.ask(piece, engine.RATE).wait();
+    l = after;
+    got = got.append(busy.to_string() + " " + shown(d));
+  }
+  l.stop();
+  return test.assert_eq(got.join("|"), ["false true " + want, "false true " + want_half, "false true ", "false true " + want].join("|"));
+}
+
+// A listener with no model gives the cause for each recording, and a
+// poll gives nothing when no recording waits.
+function test_listener_with_no_model(): test.TestOutcome {
+  let l = listener.start(temp("empty"), small());
+  let (idle, nothing) = l.poll();
+  let (first, a) = idle.ask(recording(), engine.RATE).wait();
+  let (second, b) = first.ask(recording(), engine.RATE).wait();
+  second.stop();
+  return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
 }
 
 function main(): i32 {
@@ -328,5 +392,7 @@ function main(): i32 {
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
   r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
+  r = r.it("a listener loads the model one time for many recordings", test_listener);
+  r = r.it("a listener with no model", test_listener_with_no_model);
   return r.finish();
 }

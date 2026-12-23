@@ -51,5 +51,5 @@
 # summary prints the corrected lines ready to paste. Keep the reason in the PR,
 # not here.
 
-x86_64/checker.allocs	74540549
-x86_64/checker.frees	74540549
+x86_64/checker.allocs	75361977
+x86_64/checker.frees	75361977

@@ -1271,6 +1271,9 @@ type Ident struct {
 	// Builtin names the builtin itself, so no binding in scope can capture it.
 	// The parser sets it on the calls a desugar writes (assert, todo).
 	Builtin bool
+	// VariantModule is the module of `mod.V` when mod gives two enums that
+	// declare V. The checker takes the enum that the position expects.
+	VariantModule string
 }
 type ArrayLit struct {
 	P        Position
@@ -1405,6 +1408,9 @@ type StructLit struct {
 	// EnumName is the enum of a variant that the literal builds, which the
 	// checker sets. It is empty for a struct literal.
 	EnumName string
+	// VariantModule is the module of `mod.V { … }` when mod gives two enums
+	// that declare V.
+	VariantModule string
 }
 
 type TupleLit struct {
@@ -2349,6 +2355,7 @@ type Program struct {
 	Imports           []*Import
 	PubUses           []*PubUse
 	ModuleImports     map[string]map[string]bool
+	ModuleReexports   map[string]map[string]bool // the mangled names of the types each module re-exports
 	EntryModule       string
 	DirectImports     map[string]map[string]bool
 	LoadedStdlibPaths map[string]bool

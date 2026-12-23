@@ -1,0 +1,11 @@
+// `_` is not a name that `@` can bind.
+function f(n: i32): i32 {
+  return match (n) {
+    _ @ 3 => 1,
+    _ => 0,
+  };
+}
+
+function main(): i32 {
+  return f(3);
+}

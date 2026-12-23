@@ -47,14 +47,16 @@ the first change. Each module is a literate document, as
 | --- | --- | --- |
 | `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. Later: the manifest of a model, and the install of its files with checksums. | #21025, #21027 |
+| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. | #21025 |
+| `std/ai/install` | The manifest of a model, and the install of its files with their sizes and their SHA-256 sums. | #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
 | `std/ai/chat` | The chat template of each supported checkpoint. | #21032 |
-| `std/ai/generate` | Greedy generation and the samplers. | #21033, #21034 |
+| `std/ai/generate` | The token loop and the stop conditions. | #21033 |
+| `std/ai/sample` | The choice of a token: temperature, top-k, top-p, a repetition penalty and a seed. | #21034 |
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 
-Only `std/ai/files` opens files, and only `std/ai/session` starts a process. The
+Only `std/ai/files` and `std/ai/install` open files, and only `std/ai/session` starts a process. The
 other modules reach no part of the host, so a program with no file system can
 use them. A test of the platform package
 checks this (`TestStdPartitionIsDerivedNotAsserted`).
@@ -73,11 +75,16 @@ needs a reason in its commit message.
 
 ## The tensor value
 
-A tensor is a shape and a flat array of 32-bit floats in row-major order:
+A tensor is a shape and its values in row-major order. The values are a
+flat array of 32-bit floats, or the bytes of BF16 values for a matrix that a
+file has as BF16:
 
 ```fern
-pub struct Tensor { shape: i32[], data: f32[] }
+pub struct Tensor { shape: i32[], data: f32[], half: u8[] }
 ```
+
+`tensor.of` and `tensor.of_half` make the two forms. `linear` reads the two
+forms, and `Tensor.at` gives one value.
 
 The kernels do not take a `Tensor`. A kernel takes a view `[f32]`, a start
 index and a count, as `kernel.dot` of Moonshine does. Thus one kernel reads a
@@ -146,11 +153,15 @@ as `docs/ARRAY-BOUNDS.md` says. A bad file and a bad argument are errors.
 
 | Place | Dtypes in the first milestone |
 | --- | --- |
-| In memory | F32 |
+| In memory | F32, and BF16 for a matrix |
 | In a safetensors file | F32 and BF16 |
 
-A BF16 value is the high 16 bits of an F32 value. The reader makes the F32
-value with one shift. F16 comes when a selected checkpoint needs it. An
+A BF16 value is the high 16 bits of an F32 value. A matrix of BF16 stays as
+the bytes of the file. Its kernel reads four bytes as a `u32`: a shift of 16
+bits makes the F32 bits of the first value, and the high half is the F32
+bits of the second (`__f32x4_from_bits`).
+
+The reader makes the F32 values of each other BF16 tensor with one shift. F16 comes when a selected checkpoint needs it. An
 unknown dtype is an error that names it.
 
 Offsets and sizes in a file are `i32` after a range check, because an array
@@ -306,17 +317,18 @@ No tensor is a bias.
 
 | Item | Bytes |
 | --- | --- |
-| The weights as F32 | 1.45 GB |
+| The weights in memory, as BF16 | 0.72 GB |
 | The file | 0.72 GB |
 | The cache for each token | 81,920 (32 layers, keys and values, 320 values, 4 bytes) |
 | The cache for 2,048 tokens | 168 MB |
 
 ### The load
 
-`files.load` reads the file in order, one part of 1 MiB at a time, and
-converts each part to F32. The process does not hold the bytes of the file
-and the values together. It makes the array of each tensor one time, with
-its full length (`__alloc_f32`, #21045).
+`files.load` reads the file in order. It reads a matrix of BF16 in one
+piece and keeps its bytes. It reads each other tensor one part of 1 MiB at a
+time and converts each part to F32. Thus the process does not hold the bytes
+and the values of such a tensor together. It makes the array of each tensor
+one time, with its full length (`__alloc_f32`, #21045).
 
 The table has the peak resident memory and the time of a load, as the
 median of three runs. The machine is an x86-64 container with 4 cores, and
@@ -327,7 +339,11 @@ the base is main at `53a81426`.
 | Moonshine tiny (F32) | 168 MiB | 168 MiB | 468 MiB, 181 ms | 186 MiB, 109 ms |
 | SmolLM2-360M (BF16) | 690 MiB | 1,380 MiB | 2,470 MiB, 1,106 ms | 1,484 MiB, 698 ms |
 
-The peak is 1.1 times the F32 values for the two models. An array that
+The table is from before #21053. With the matrices of SmolLM2 as BF16, its
+load has a peak of 769 MiB and takes 258 to 300 ms.
+
+For the loads of the table, the peak is 1.1 times the F32 values for the
+two models. An array that
 `append` makes has more capacity than values: with such arrays, the same
 load had a peak of 300 MiB for Moonshine and 1,912 MiB for SmolLM2.
 

@@ -69,10 +69,23 @@ function visible_names(mod: parser.Module, with_package: boolean): util.NameInde
 
 // Cache private declarations and constructors once for all reference checks.
 // Receiver methods use value dispatch and follow a separate visibility rule.
-function append_hidden_variants(out: string[], en: parser.EnumDecl, prefix: string, visible: util.NameIndex): string[] {
+function append_hidden_variants(out: string[], en: parser.EnumDecl, prefix: string, visible: util.NameIndex, reexported: string[]): string[] {
   for name in en.variant_names {
-    if (!visible.has(name)) {
+    if (!visible.has(name) && !util.has_str(reexported, name)) {
       out = out.append(prefix + "." + name);
+    }
+  }
+  return out;
+}
+
+// The variants of the enums that the module re-exports.
+function reexported_variant_names(loaded: flatten.LoadedModule[], lm: flatten.LoadedModule): string[] {
+  let out: string[] = [];
+  for im in lm.mod.imports {
+    if (im.is_reexport) {
+      for name in im.reexport_names {
+        out = util.append_all(out, reexported_variants(loaded, im.resolved, name, 0));
+      }
     }
   }
   return out;
@@ -99,10 +112,11 @@ function private_keys(loaded: flatten.LoadedModule[]): string[] {
         out = out.append(module_key(lm) + "." + sd.name);
       }
     }
+    let reexported = reexported_variant_names(loaded, lm);
     for en in lm.mod.enums {
       if (!en.is_pub && !en.is_package) {
         out = out.append(module_key(lm) + "." + en.name);
-        out = append_hidden_variants(out, en, module_key(lm), visible);
+        out = append_hidden_variants(out, en, module_key(lm), visible, reexported);
       }
     }
   }
@@ -194,10 +208,11 @@ function package_keys(loaded: flatten.LoadedModule[]): string[] {
         out = out.append(lm.ident + "." + sd.name);
       }
     }
+    let reexported = reexported_variant_names(loaded, lm);
     for en in lm.mod.enums {
       if (en.is_package) {
         out = out.append(lm.ident + "." + en.name);
-        out = append_hidden_variants(out, en, lm.ident, exported);
+        out = append_hidden_variants(out, en, lm.ident, exported, reexported);
       }
     }
   }
