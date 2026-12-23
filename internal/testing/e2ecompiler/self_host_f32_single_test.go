@@ -10,7 +10,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const f32SingleProgram = `@noinline function dot(xs: f32[], ys: f32[]): f32 {
+const f32SingleProgram = `import "std/f32";
+@noinline function dot(xs: f32[], ys: f32[]): f32 {
   let sum = 0.0f32;
   for i in 0..xs.len() { sum += xs[i] * ys[i]; }
   return sum;
@@ -25,6 +26,29 @@ const f32SingleProgram = `@noinline function dot(xs: f32[], ys: f32[]): f32 {
   for i in 0..xs.len() { out = out.append(xs[i] / 3.0f32 - xs[0]); }
   return out;
 }
+@noinline function largest(xs: f32[]): i32 {
+  let best = xs[0];
+  let at = 0;
+  for i in 1..xs.len() {
+    if (xs[i] > best) { best = xs[i]; at = i; }
+  }
+  return at;
+}
+@noinline function norm(xs: f32[]): f32 {
+  let sum = 0.0f32;
+  for i in 0..xs.len() { sum += xs[i] * xs[i]; }
+  return sum.sqrt();
+}
+@noinline function horner(xs: f32[], x: f32): f32 {
+  let r = xs[0];
+  for i in 1..xs.len() { r = r.mul_add(x, xs[i]); }
+  return r;
+}
+@noinline function ramp(xs: f32[]): f32[] {
+  let out: f32[] = [];
+  for i in 0..xs.len() { out = out.append(i as f32 * -xs[i].abs()); }
+  return out;
+}
 function main(): i32 {
   let xs: f32[] = [1.5f32, 0.1f32, 16777216.0f32, 3.0f32];
   let ys: f32[] = [0.3f32, 7.0f32, 1.0f32, 0.1f32];
@@ -32,6 +56,8 @@ function main(): i32 {
   print(f32_bits(dot(xs, ys)).to_string() + " " + mixed(xs, 3.0).to_string() + " " + f32_bits(wide(third as f64, 3.0)).to_string());
   let k = kept(xs);
   print(f32_bits(k[0]).to_string() + " " + f32_bits(k[1]).to_string() + " " + f32_bits(k[2]).to_string() + " " + f32_bits(k[3]).to_string());
+  let m = ramp(ys);
+  print(largest(ys).to_string() + " " + f32_bits(norm(ys)).to_string() + " " + f32_bits(horner(ys, third)).to_string() + " " + f32_bits(m[1]).to_string() + " " + f32_bits(m[3]).to_string());
   return 0;
 }
 `
@@ -39,6 +65,8 @@ function main(): i32 {
 // A chain of f32 values stays in single precision on a native target. An
 // f64 operation with a later conversion to f32 keeps its f64 instruction:
 // its operands are not f32 values, so one f32 operation rounds differently.
+// A compare, a square root, a product with a sum, a negate, an absolute value
+// and an integer conversion in such a chain are single also.
 func TestSelfHostF32SingleChain(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -87,6 +115,33 @@ func TestSelfHostF32SingleChain(t *testing.T) {
 				}
 				if has("wide", single["mul"]) || !has("wide", double["mul"]) {
 					t.Errorf("wide multiplies two f64 values, so its product is an f64 product:\n%s", tailCallBody(t, string(raw), "wide"))
+				}
+				// What each function must have, and how many conversions it can have.
+				// The parameter of horner becomes an f32 one time, and each of norm
+				// and horner gives its result as an f64.
+				forms := []struct {
+					fn, want, wide string
+					conversions    int
+				}{
+					{"largest", `(?m)^\s+ucomiss\s`, `(?m)^\s+ucomisd\s`, 0},
+					{"norm", `(?m)^\s+sqrtss\s`, `(?m)^\s+sqrtsd\s`, 1},
+					{"horner", `(?m)^\s+vfmadd2[13][13]ss\s`, `(?m)^\s+vfmadd2[13][13]sd\s`, 2},
+					{"ramp", `(?m)^\s+cvtsi2ss\s`, `(?m)^\s+cvtsi2sd\s`, 0},
+				}
+				if target == "arm64-linux" {
+					forms[0].want, forms[0].wide = `(?m)^\s+fcmp s`, `(?m)^\s+fcmp d`
+					forms[1].want, forms[1].wide = `(?m)^\s+fsqrt s`, `(?m)^\s+fsqrt d`
+					forms[2].want, forms[2].wide = `(?m)^\s+fmadd s`, `(?m)^\s+fmadd d`
+					forms[3].want, forms[3].wide = `(?m)^\s+scvtf s\d+, `, `(?m)^\s+scvtf d`
+				}
+				for _, f := range forms {
+					body := tailCallBody(t, string(raw), f.fn)
+					if !has(f.fn, f.want) || has(f.fn, f.wide) {
+						t.Errorf("%s does not have its single form %s:\n%s", f.fn, f.want, body)
+					}
+					if n := len(regexp.MustCompile(convert).FindAllString(body, -1)); n > f.conversions {
+						t.Errorf("%s has %d conversions, want %d at most:\n%s", f.fn, n, f.conversions, body)
+					}
 				}
 			}
 			var cmd *exec.Cmd

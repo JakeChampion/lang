@@ -1,0 +1,150 @@
+// Each f32 value here is in a chain of f32 values that a compare, a negate, an
+// absolute value, a square root, an integer conversion or a fused product
+// reads. A native backend does these in single precision. The lines give the
+// bits of each result, and the answer of each compare.
+import "std/f32";
+
+function mix(h: i32, x: f32): i32 {
+  let b = if (x != x) { 2143289344 } else { f32_bits(x) };
+  return (h ^ b) * 16777619;
+}
+
+function flag(h: i32, c: boolean): i32 {
+  return (h ^ (if (c) { 1 } else { 2 })) * 16777619;
+}
+
+function edges(): f32[] {
+  let raw: i32[] = [
+    0, 0 - 2147483647 - 1, 1065353216, -1082130432, 1, 8388607, 8388608, 2139095039, 2139095040, -8388608,
+    2143289344, 1266679808, 1266679809, 1051372203, 1036831949, -1068953637, 864026624, 1593835520, 507307272,
+    1073741824, 1077936128, 4194304, -2147483647, 1325400064, 16777217,
+  ];
+  let out: f32[] = [];
+  for r in raw {
+    out = out.append(f32_from_bits(r));
+  }
+  return out;
+}
+
+// The six compares on each pair of the edge values: a NaN, the two zeros and
+// the two infinities are among them.
+function compares(xs: f32[]): void {
+  let h = -2128831035;
+  let less = 0;
+  for i in 0..xs.len() {
+    for j in 0..xs.len() {
+      let a = xs[i];
+      let b = xs[j];
+      h = flag(flag(flag(flag(flag(flag(h, a == b), a != b), a < b), a <= b), a > b), a >= b);
+      if (a < b) {
+        less += 1;
+      }
+    }
+  }
+  print("compares " + h.to_string() + " " + less.to_string());
+}
+
+// The largest value and its index. The loop has no arithmetic.
+function largest(xs: f32[]): (f32, i32) {
+  let best = xs[0];
+  let at = 0;
+  for i in 1..xs.len() {
+    if (xs[i] > best) {
+      best = xs[i];
+      at = i;
+    }
+  }
+  return (best, at);
+}
+
+function relu(xs: f32[]): f32[] {
+  let out: f32[] = [];
+  for x in xs {
+    out = out.append(if (x > 0.0f32) { x } else { 0.0f32 });
+  }
+  return out;
+}
+
+// Negate, absolute value and square root in a chain.
+function signs(xs: f32[]): void {
+  let h = -2128831035;
+  for x in xs {
+    let n = -x;
+    let a = x.abs();
+    h = mix(mix(mix(mix(mix(h, n), a), a.sqrt()), n * a), (a + a).sqrt() - n);
+  }
+  print("signs " + h.to_string());
+  print("roots " + f32_bits(xs[19].sqrt()).to_string() + " " + f32_bits(xs[13].sqrt()).to_string() + " " + f32_bits((xs[13] * xs[14]).sqrt()).to_string() + " " + f32_bits((-xs[0]).abs()).to_string() + " " + f32_bits(-xs[0]).to_string());
+}
+
+// The length of a vector: a sum of squares and one square root.
+function norm(xs: f32[]): f32 {
+  let sum = 0.0f32;
+  for i in 11..16 {
+    sum += xs[i] * xs[i];
+  }
+  return sum.sqrt();
+}
+
+// Integers of each width and sign become f32 values. 16777217 and the values
+// near 2 to the power 63 need a rounding.
+function integers(xs: f32[]): void {
+  let h = -2128831035;
+  let small: i32[] = [0, 1, -1, 16777216, 16777217, 16777219, -16777217, 2147483647, 0 - 2147483647 - 1, 33554431];
+  let big: i64[] = [0i64, 16777217i64, 9007199254740993i64, 9223372036854775807i64, 0i64 - 9223372036854775807i64 - 1i64, 4611686293305294849i64, -4611686293305294849i64];
+  for k in small {
+    let f = k as f32;
+    h = mix(mix(mix(h, f), f * xs[13]), (k as u32) as f32);
+  }
+  for k in big {
+    let f = k as f32;
+    h = mix(mix(mix(h, f), f + xs[2]), (k as u64) as f32);
+  }
+  print("integers " + h.to_string());
+  print("round " + f32_bits(small[4] as f32).to_string() + " " + f32_bits(small[5] as f32).to_string() + " " + f32_bits(big[2] as f32).to_string() + " " + f32_bits((big[4] as u64) as f32).to_string());
+}
+
+// A product with a sum that has one rounding, with f32 operands of each kind.
+function fused(xs: f32[], scale: f32): void {
+  let h = -2128831035;
+  let acc = 0.0f32;
+  for i in 0..xs.len() {
+    for j in 0..xs.len() {
+      h = mix(h, xs[i].mul_add(xs[j], xs[13]));
+    }
+    let step = xs[i].mul_add(scale, 0.5f32);
+    if (step == step && step - step == 0.0f32) {
+      acc = step.mul_add(xs[14], acc);
+    }
+  }
+  print("fused " + h.to_string() + " " + f32_bits(acc).to_string() + " " + f32_bits(xs[12].mul_add(xs[12], -xs[11])).to_string());
+}
+
+// A polynomial by the rule of Horner: the result of each product with a sum
+// is a factor of the next one.
+function horner(xs: f32[], x: f32): f32 {
+  let r = xs[13];
+  for i in 11..17 {
+    r = r.mul_add(x, xs[i]);
+  }
+  return r;
+}
+
+function main(): i32 {
+  let xs = edges();
+  compares(xs);
+  let (best, at) = largest(xs);
+  print("largest " + f32_bits(best).to_string() + " " + at.to_string());
+  let r = relu(xs);
+  let h = -2128831035;
+  for x in r {
+    h = mix(h, x);
+  }
+  print("relu " + h.to_string() + " " + f32_bits(r[1]).to_string() + " " + f32_bits(r[4]).to_string());
+  signs(xs);
+  print("norm " + f32_bits(norm(xs)).to_string());
+  integers(xs);
+  fused(xs, 3.0f32);
+  print("horner " + f32_bits(horner(xs, 0.75f32)).to_string() + " " + f32_bits(horner(xs, xs[14])).to_string());
+  return 0;
+}
