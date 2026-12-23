@@ -995,36 +995,61 @@ an f64 operation and an `f32_round`, and an element of an f32 array is an
 conversions after each operation.
 
 `ssasingle.singles` runs in `ssaprepare.with_selects`, after the certifier.
-It keeps a chain of f32 values in single precision:
+It keeps a chain of f32 values in single precision. A float register then
+holds each value of the chain as an f32.
 
-- A value is an f32 value when it is an `f32_round`, an `f32_from_bits`, an
-  `int_to_f32`, an `ffma32`, a constant that an f32 holds exactly, or a phi
-  of such values.
-- An add, sub, mul or div of two f32 values becomes `fs_add`, `fs_sub`,
-  `fs_mul` or `fs_div`. Its only reader must be an `f32_round` or an
-  `f32_bits`.
-- A float register holds the result and each operand as an f32. A phi of
-  such values is also an f32.
+These are f32 values:
 
-The f32 operation gives the same bits as the f64 operation and the round.
+- An `f32_round`, an `f32_from_bits`, an `int_to_f32` and an `ffma32`.
+- A constant that an f32 holds exactly.
+- A phi, a select, a negate and an absolute value of f32 values.
+
+An `f32_round` of an f32 value changes nothing, so the pass drops it. The
+pass writes these instructions in their single form:
+
+| Instruction | Single form | Condition |
+| --- | --- | --- |
+| add, sub, mul, div of two f32 values | `fs_add`, `fs_sub`, `fs_mul`, `fs_div` | Its only reader is an `f32_round` or an `f32_bits`. |
+| square root of an f32 value | `fs_sqrt` | The same condition. |
+| compare of two f32 values | `fs_eq` to `fs_ge` | None. |
+| `ffma32` | `fs_fma` | None. |
+| `int_to_f32` | `fs_from_int` | A single instruction reads it. |
+| negate, absolute value, phi, select | `fs_neg`, `fs_abs`, the same phi or select | One of its inputs or readers is single. |
+
+The single operation gives the same bits as the f64 operation and the round.
 An f64 has more than two times the digits of an f32, so the second rounding
-changes nothing. An operation with an operand that is not an f32 value stays
-an f64 operation.
+changes nothing. This holds for add, sub, mul, div and the square root. An
+operation with an operand that is not an f32 value stays an f64 operation. A
+compare, a negate and an absolute value give the same answer in each
+precision. The bits of a NaN are not part of the contract
+(`docs/FLOAT-SEMANTICS.md`).
 
-- An instruction that reads an f64 gets an `fs_widen` of the value in front
-  of it, in its own block. A phi input gets it at the end of its predecessor.
-- A constant operand is an `fs_from_bits` of its f32 bits. An `int_to_f32`
-  or an `ffma32` operand gets an `fs_narrow`.
+An instruction that reads an f64 needs an `fs_widen` of a single value. The
+block that reads the f64 makes it, in front of the instruction, and a phi
+input gets it at the end of its predecessor. There are two exceptions, where
+one `fs_widen` follows the definition of the value:
 
-x86-64 emits `addss`, `subss`, `mulss` and `divss`, and arm64 emits the `s`
-forms of `fadd`, `fsub`, `fmul` and `fdiv`. The wasm backend does not run on
-SSA and has no such pass. A compare of two f32 values still reads f64
-values, and an `int_to_f32` in a chain still goes through an f64.
+- A block in a deeper loop reads the f64.
+- Two or more blocks read the f64, and none is in a shallower loop.
 
-`TestSelfHostF32SingleChain` pins the instructions, and the conformance case
-`f32_single_arith` compares the bits of each result with the Go interpreter.
-`bench/dot_f32.fern` measures the loop: 180.7 million instructions before the
-pass and 82.3 million after it on x86-64.
+A constant operand is an `fs_from_bits` of its f32 bits. An operand of
+`ffma32` that the pass cannot prove to be an f32 value, a parameter for
+example, gets one `fs_narrow` after its definition.
+
+x86-64 emits `addss`, `subss`, `mulss`, `divss`, `sqrtss`, `ucomiss`,
+`cvtsi2ss` and the `ss` forms of `vfmadd`. arm64 emits the `s` forms of
+`fadd`, `fsub`, `fmul`, `fdiv`, `fsqrt`, `fcmp`, `fneg`, `fabs`, `scvtf`,
+`ucvtf` and `fmadd`. The wasm backend does not run on SSA and has no such
+pass. A conversion of an f32 value to an integer still reads an f64.
+
+`TestSelfHostF32SingleChain` pins the instructions. The conformance cases
+`f32_single_arith` and `f32_single_forms` compare the bits of each result
+with the Go interpreter. Two benchmarks measure the loops on x86-64:
+
+| Benchmark | No pass | With the pass |
+| --- | --- | --- |
+| `bench/dot_f32.fern`, a sum of products | 180.7 million instructions | 82.3 million |
+| `bench/max_f32.fern`, compares and a square root | 325.2 million | 211.9 million |
 
 ### The allocation check
 

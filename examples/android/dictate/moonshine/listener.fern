@@ -1,0 +1,165 @@
+// One loaded model in a worker for the life of a dictation. The worker
+// reads the files of the model one time, and it makes the text of each
+// recording that the app gives it.
+
+import "std/utf8";
+import "std/worker";
+import "./engine";
+import "./model";
+
+// The line of the page when the worker ended before its text.
+pub const STOPPED: string = "THE SPEECH MODEL STOPPED";
+
+// What the worker keeps: the model, or why there is none.
+enum Held {
+  Ready(engine.Loaded),
+  Broken(string),
+}
+
+// A text, or why there is none.
+pub struct Done { ok: boolean, text: string }
+
+pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
+
+function held(dir: string, c: model.Config): Held {
+  return match (engine.load(dir, c)) {
+    Ok(l) => Ready(l),
+    Err(why) => Broken(why),
+  };
+}
+
+function word(v: i32): u8[] {
+  return [v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8];
+}
+
+// A request: the sample rate in 4 bytes, then each 16-bit sample in 2
+// bytes, low byte first.
+function request_of(samples: [i32], rate: i32): u8[] {
+  let out = __alloc_u8(4 + 2 * samples.len());
+  let head = word(rate);
+  for i in 0..4 {
+    out = out.with(i, head[i]);
+  }
+  for i in 0..samples.len() {
+    out = out.with(4 + 2 * i, samples[i] as u8);
+    out = out.with(5 + 2 * i, (samples[i] >> 8) as u8);
+  }
+  return out;
+}
+
+function rate_of(request: [u8]): i32 {
+  if (request.len() < 4) {
+    return 0;
+  }
+  return request[0] as i32 | request[1] as i32 << 8 | request[2] as i32 << 16 | request[3] as i32 << 24;
+}
+
+function samples_of(request: [u8]): i32[] {
+  let count = (request.len() - 4).max(0) / 2;
+  let out = __alloc_i32(count);
+  for i in 0..count {
+    let v = request[4 + 2 * i] as i32 | request[5 + 2 * i] as i32 << 8;
+    out = out.with(i, if (v >= 32768) { v - 65536 } else { v });
+  }
+  return out;
+}
+
+// An answer: 1 and the text, or 0 and the cause.
+function answer_of(h: Held, request: [u8]): u8[] {
+  let (ok, text) = match (h) {
+    Broken(why) => (0 as u8, why),
+    Ready(l) => match (l.text(engine.sound(samples_of(request), rate_of(request)))) {
+      Ok(text) => (1 as u8, text),
+      Err(why) => (0 as u8, why),
+    },
+  };
+  let out: u8[] = [ok];
+  for b in text.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
+}
+
+function serve(h: Held, request: u8[], out: worker.Outbox): Held {
+  let _ = out.emit(answer_of(h, request));
+  return h;
+}
+
+function done_of(part: [u8]): Done {
+  if (part.len() == 0) {
+    return Done { ok: false, text: STOPPED };
+  }
+  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1:]) };
+}
+
+// Starts a worker that loads the model of the configuration `c` from the
+// directory `dir`. The call does not wait for the load.
+pub function start(dir: string, c: model.Config): Listener {
+  return Listener { service: worker.service((): Held => held(dir, c), (h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
+}
+
+// True from `ask` to the answer of `poll`.
+pub function (l: Listener) busy(): boolean {
+  return l.service.busy();
+}
+
+// Asks for the text of the 16-bit samples `samples` at `rate` samples for
+// each second. The listener must not be busy.
+pub function (own l: Listener) ask(samples: [i32], rate: i32): Listener {
+  return Listener { service: l.service.request(request_of(samples, rate)), answer: None };
+}
+
+function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], boolean) {
+  match (e) {
+    worker.Part(part) => {
+      return (Listener { service: l.service, answer: Some(done_of(part)) }, None, true);
+    },
+    worker.End => {
+      let got = match (l.answer) {
+        Some(d) => d,
+        None => Done { ok: false, text: STOPPED },
+      };
+      return (Listener { service: l.service, answer: None }, Some(got), false);
+    },
+    worker.Gone(_) => {
+      return (l, Some(Done { ok: false, text: STOPPED }), false);
+    },
+    worker.Nothing => {
+      return (l, None, false);
+    }
+  }
+}
+
+// The answer when the worker has it, with no wait.
+pub function (own l: Listener) poll(): (Listener, Option[Done]) {
+  let more = true;
+  let got: Option[Done] = None;
+  while (more) {
+    let (service, e) = l.service.poll();
+    let (after, done, again) = settle(Listener { service: service, answer: l.answer }, e);
+    l = after;
+    got = done;
+    more = again;
+  }
+  return (l, got);
+}
+
+// The answer, after a wait for it.
+pub function (own l: Listener) wait(): (Listener, Done) {
+  while (true) {
+    let (service, e) = l.service.wait();
+    let (after, done, _) = settle(Listener { service: service, answer: l.answer }, e);
+    l = after;
+    match (done) {
+      Some(d) => {
+        return (l, d);
+      },
+      None => {}
+    }
+  }
+}
+
+// Ends the worker at once. Its memory goes back to the system.
+pub function (own l: Listener) stop(): void {
+  let _ = l.service.stop();
+}

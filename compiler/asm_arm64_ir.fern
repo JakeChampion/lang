@@ -2515,7 +2515,7 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let d = ssa_dst(reg_of, ins.result);
-  s = s.write("    fcmp " + a + ", " + b + "\n    cset " + ssa_wreg(d) + ", " + ssa_fcc(ins.ir_kind) + "\n");
+  s = s.write(ssa_fcmp(ins.ir_kind, a, b) + "    cset " + ssa_wreg(d) + ", " + ssa_fcc(ssa.double_cmp(ins.ir_kind)) + "\n");
   return ssa_store(reg_of, ins.result, d, s);
 }
 
@@ -3100,6 +3100,14 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
+// The compare of two float registers. A single compare reads each as an f32.
+function ssa_fcmp(kind: i32, a: string, b: string): string {
+  if (ssa.single_cmp(kind)) {
+    return "    fcmp " + ssa_sreg(a) + ", " + ssa_sreg(b) + "\n";
+  }
+  return "    fcmp " + a + ", " + b + "\n";
+}
+
 function ssa_fcc(k: i32): string {
   let kinds: i32[] = [ir.K_FLT, ir.K_FLE, ir.K_FGT, ir.K_FGE, ir.K_FEQ];
   let conds: string[] = ["mi", "ls", "gt", "ge", "eq"];
@@ -3108,8 +3116,8 @@ function ssa_fcc(k: i32): string {
 }
 
 function ssa_fmath_op(k: i32): string {
-  let kinds: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FROUND, ir.K_FNEG, ir.K_FABS];
-  let mnems: string[] = ["fsqrt", "frintm", "frintp", "frintz", "frinta", "fneg", "fabs"];
+  let kinds: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FROUND, ir.K_FNEG, ir.K_FABS, ir.K_FS_SQRT, ir.K_FS_NEG, ir.K_FS_ABS];
+  let mnems: string[] = ["fsqrt", "frintm", "frintp", "frintz", "frinta", "fneg", "fabs", "fsqrt", "fneg", "fabs"];
   let i = util.index_of_i32(kinds, k);
   return if (i < 0) { "" } else { mnems[i] };
 }
@@ -3128,6 +3136,10 @@ function ssa_ffma(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     s = s.write("    fmadd s1, s1, s2, s3\n    fcvt " + d + ", s1\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
+  if (ins.ir_kind == ir.K_FS_FMA) {
+    s = s.write("    fmadd " + ssa_sreg(d) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[0], "d1")) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[1], "d2")) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[2], "d3")) + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   s = s.write("    fmadd " + d + ", " + ssa_fsrc(reg_of, ins.args[0], "d1") + ", " + ssa_fsrc(reg_of, ins.args[1], "d2") + ", " + ssa_fsrc(reg_of, ins.args[2], "d3") + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -3136,6 +3148,12 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   let k = ins.ir_kind;
   let unsigned = ins.imm == 1;
   let v = ins.args[0];
+  if (ssa.single_math(k)) {
+    s = ssa_fread(reg_of, v, "d0", s);
+    let d = ssa_fdst(reg_of, ins.result);
+    s = s.write("    " + ssa_fmath_op(k) + " " + ssa_sreg(d) + ", " + ssa_sreg(ssa_fsrc(reg_of, v, "d0")) + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   if (ssa_fmath_op(k) != "") {
     s = ssa_fread(reg_of, v, "d0", s);
     let d = ssa_fdst(reg_of, ins.result);
@@ -3171,7 +3189,7 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     s = s.write("    fmov " + ssa_wreg(d) + ", " + ssa_sreg(ssa_fsrc(reg_of, v, "d0")) + "\n    sxtw " + d + ", " + ssa_wreg(d) + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if (ssa.int_to_float(k)) {
+  if (ssa.int_to_float(k) || k == ir.K_FS_FROM_INT) {
     s = ssa_read(reg_of, v, "x4", s);
     let src = ssa_src(reg_of, v, "x4");
     let op = "scvtf";
@@ -3184,6 +3202,8 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     let d = ssa_fdst(reg_of, ins.result);
     if (k == ir.K_INT_TO_F32) {
       s = s.write("    " + op + " s0, " + src + "\n    fcvt " + d + ", s0\n");
+    } else if (k == ir.K_FS_FROM_INT) {
+      s = s.write("    " + op + " " + ssa_sreg(d) + ", " + src + "\n");
     } else {
       s = s.write("    " + op + " " + d + ", " + src + "\n");
     }
@@ -3207,7 +3227,7 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 function ssa_funary_direct(ins: ssa.SInst): boolean {
   let k = ins.ir_kind;
   return ssa_fmath_op(k) != "" || k == ir.K_F32_ROUND || ssa.int_to_float(k) && ssa.op_width(ins) != 0 || k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64
-    || k >= ir.K_FS_NARROW && k <= ir.K_FS_BITS;
+    || k >= ir.K_FS_NARROW && k <= ir.K_FS_BITS || k == ir.K_FS_FROM_INT;
 }
 
 function ssa_load_abi_args(reg_of: i32[], args: i32[], count: i32, s: asmcore.EmitState): asmcore.EmitState {
@@ -5789,15 +5809,16 @@ function ssa_fuse_cc(fu: SsaFuse, when_true: boolean): i32 {
     return ir_cmp_cc(fu.tag, when_true);
   }
   let cc = CC_NE;
-  if (fu.tag == ir.K_FLT) {
+  let tag = ssa.double_cmp(fu.tag);
+  if (tag == ir.K_FLT) {
     cc = 4;
-  } else if (fu.tag == ir.K_FLE) {
+  } else if (tag == ir.K_FLE) {
     cc = CC_LS;
-  } else if (fu.tag == ir.K_FGT) {
+  } else if (tag == ir.K_FGT) {
     cc = CC_GT;
-  } else if (fu.tag == ir.K_FGE) {
+  } else if (tag == ir.K_FGE) {
     cc = CC_GE;
-  } else if (fu.tag == ir.K_FEQ) {
+  } else if (tag == ir.K_FEQ) {
     cc = CC_EQ;
   }
   if (when_true) {
@@ -5819,7 +5840,7 @@ function ssa_fused_test_emit(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: str
   if (ssa.float_cmp(fu.tag)) {
     s = ssa_fread(reg_of, fu.a, "d0", s);
     s = ssa_fread(reg_of, fu.b, "d1", s);
-    return s.write("    fcmp " + ssa_fsrc(reg_of, fu.a, "d0") + ", " + ssa_fsrc(reg_of, fu.b, "d1") + "\n");
+    return s.write(ssa_fcmp(fu.tag, ssa_fsrc(reg_of, fu.a, "d0"), ssa_fsrc(reg_of, fu.b, "d1")));
   }
   if (fu.shape != "") {
     return ssa_shape_compare(reg_of, fu.a, asmcore.shape_tag(s, fu.shape), ssa_read(reg_of, fu.a, "x4", s));
