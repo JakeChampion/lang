@@ -28,6 +28,12 @@ func TestAndroidDictateBoard(t *testing.T) {
 	runAppSuite(t, dictateApp, "board_test.fern")
 }
 
+// maths_test.fern checks the result of an expression that the person
+// types.
+func TestAndroidDictateMaths(t *testing.T) {
+	runAppSuite(t, dictateApp, "maths_test.fern")
+}
+
 // keys_test.fern checks where the keys are, and the stub recognizer.
 func TestAndroidDictateKeys(t *testing.T) {
 	runAppSuite(t, dictateApp, "keys_test.fern")

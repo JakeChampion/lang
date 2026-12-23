@@ -5,6 +5,7 @@ import "std/string";
 import "./emoji";
 import "./endpoint";
 import "./keys";
+import "./maths";
 import "./recognizer";
 import "./transcript";
 
@@ -35,10 +36,11 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // clipboard held, the last one first. `pasting` tells that the keys show
 // them. `offer` tells that the first one is new, and the strip shows it.
 // `lock` tells that each letter is a capital until the next Shift key.
-// `others` tells that the keys for digits and marks show the keys for
+// `sum` is the result of the expression before the cursor, when the text
+// there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -96,7 +98,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "" };
 }
 
 // The state after a dictation, for the same editor.
@@ -364,6 +366,10 @@ function erased(m: Model): (Model, Effect[]) {
 function picked(m: Model, text: string): (Model, Effect[]) {
   if (m.dictating() || text.len() == 0) {
     return (m, []);
+  }
+  if (m.sum.len() > 0 && text == m.sum) {
+    // The result of an expression goes after its "=", and teaches no word.
+    return (Model { ...m, sum: "" }, [Type(text)]);
   }
   let after = Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true, gap: false, alts: [], swiped: 0 };
   if (m.swiped > 0) {
@@ -634,7 +640,7 @@ function looked(m: Model, text: string): (Model, Effect[]) {
   let b = text.as_bytes();
   let n = b.len();
   let gap = n >= 2 && b[n - 1] == 32u8 && word_byte(b[n - 2]);
-  return (Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap }, []);
+  return (Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text) }, []);
 }
 
 // `Shown` has: the editor is for a password, the editor is new, the

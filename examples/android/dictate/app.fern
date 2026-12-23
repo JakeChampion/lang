@@ -896,6 +896,10 @@ function send(own s: App, msg: board.Msg): App {
     let alts = at.model.alts;
     return sync_mic(App { ...at, hints: alts });
   }
+  if (at.model.sum.len() > 0) {
+    let sum = [at.model.sum];
+    return sync_mic(App { ...at, hints: sum });
+  }
   let hints = learned.suggest(at.words, at.mine, at.model.word, at.model.before, HINTS);
   let fix = if (at.model.secret || at.model.word == at.model.keep) { "" } else { learned.fix(at.words, at.mine, at.model.word) };
   let (fixed, _) = board.update(at.model, board.Corrects(fix));

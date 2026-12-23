@@ -203,6 +203,14 @@ and its pairs. The strip then shows `FORGOT` and the word until the next
 key. A word of the lexicon stays. A suggestion is typed when the finger
 goes up before that time.
 
+## The result of an expression
+
+When the text before the cursor ends with an expression and "=", the
+strip shows the result. A touch on the result types it after the "=".
+`maths.fern` reads the numbers, the parentheses and the operations "+",
+"-", "*", "×", "/" and "÷", with the usual order. The result has 6
+digits after the point at most. A division by zero gives no result.
+
 ## Emoji
 
 The key ":)" shows the keys for emoji: three rows of 8 emoji. The row

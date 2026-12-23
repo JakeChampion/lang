@@ -321,6 +321,16 @@ function test_full_stop(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
 }
 
+// After an expression and "=", the keyboard has the result. A touch on
+// the result types it, and teaches no word. Other text gives no result.
+function test_sum(): test.TestOutcome {
+  let (m, _) = run(board.start(), [board.Before("total 12*4=")]);
+  let (typed, effects) = run(m, [board.Picked("48")]);
+  let (none, _) = run(m, [board.Before("total 12*4=48")]);
+  let (word, _) = run(board.start(), [board.Before("hello th")]);
+  return test.assert_eq(m.sum + "|" + effects + "|" + typed.sum + "|" + none.sum + "|" + word.sum, "48|type(48)|||");
+}
+
 // The strip of the keys for emoji starts a search. The keys for text then
 // type the words of the search, and no text goes to the editor. The strip
 // shows the words and the emoji that they find. A found emoji is typed.
@@ -455,6 +465,7 @@ function main(): i32 {
   r = r.it("a second space after a word is a full stop", test_full_stop);
   r = r.it("the keys for emoji", test_emoji);
   r = r.it("a search for an emoji by its name", test_emoji_search);
+  r = r.it("the result of an expression", test_sum);
   r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);

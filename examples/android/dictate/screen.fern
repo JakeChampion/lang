@@ -251,6 +251,7 @@ pub function features(): string[] {
     "Tap Shift two times to lock the capitals",
     "Hold a letter for its digit and its accents",
     "Hold a mark for more marks",
+    "Type a sum and =, and the strip shows the result",
     "123 shows digits and marks, and its key =\\< shows more marks",
     "Move a finger along the space bar to move the cursor",
     "Hold Delete to remove text fast",
