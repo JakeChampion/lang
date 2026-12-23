@@ -1,0 +1,2 @@
+pub use "./one".{A};
+pub use "./two".{B};

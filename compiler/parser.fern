@@ -14364,12 +14364,54 @@ pub function resolve_variant_fields_module(mod: Module): Module {
   if (!any) {
     return mod;
   }
+  let shared = shared_variant_names(mod);
+  let foreign = structs_without(mod.structs, shared, "");
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, mod.structs) });
+    let structs = if (shared.len() == 0) { mod.structs } else if (owns_one_of(fd.module, shared)) { structs_without(mod.structs, shared, fd.module) } else { foreign };
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, structs) });
   }
   return Module { ...mod, funcs: funcs };
+}
+
+// The variants that a module declares under a name that it re-exports also.
+// A different module names the two with one name, and the checker selects.
+function shared_variant_names(mod: Module): string[] {
+  let out: string[] = [];
+  if (mod.sights.len() == 0 || mod.sights[0].reexport_keys.len() == 0) {
+    return out;
+  }
+  let keys = util.name_index(mod.sights[0].reexport_keys);
+  for sd in mod.structs {
+    if (sd.enum_owner.len() > 0 && keys.has(sd.name)) {
+      out = out.append(sd.name);
+    }
+  }
+  return out;
+}
+
+function owns_one_of(module: string, names: string[]): boolean {
+  for name in names {
+    if (util.unqualified(name, module) != name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The declarations without the named variants that `module` does not own.
+function structs_without(structs: ast.StructDecl[], names: string[], module: string): ast.StructDecl[] {
+  if (names.len() == 0) {
+    return structs;
+  }
+  let out: ast.StructDecl[] = [];
+  for sd in structs {
+    if (sd.enum_owner.len() == 0 || !util.has_str(names, sd.name) || util.unqualified(sd.name, module) != sd.name) {
+      out = out.append(sd);
+    }
+  }
+  return out;
 }
 
 pub function is_named_marker(e: ast.Expr): boolean {

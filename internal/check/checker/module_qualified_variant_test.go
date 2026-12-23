@@ -100,14 +100,69 @@ func TestModuleQualifiedVariant(t *testing.T) {
 		}
 	})
 
-	t.Run("a variant two exported enums share is refused by name", func(t *testing.T) {
+	const shared = "pub enum A { Same, Key(i32), Pair { l: i32, r: i32 } }\n" +
+		"pub enum B { Same, Key(i32), Pair { l: i32, r: i32 } }\n" +
+		"pub function q(): i32 { return 0; }\n"
+
+	t.Run("a variant two exported enums share takes the expected enum", func(t *testing.T) {
 		err := loadCheckFiles(t, map[string]string{
-			"lib.fern": "pub enum A { Same }\npub enum B { Same }\npub function q(): i32 { return 0; }\n",
+			"lib.fern": shared,
 			"main.fern": "import \"./lib\";\n" +
-				"function main(): i32 { let a: lib.A = lib.Same; return 0; }\n",
+				"function pick(b: lib.B): lib.A { match (b) { lib.Same => { return lib.Same; }, lib.Key(n) => { return lib.Key(n); }, lib.Pair { l, r } => { return lib.Pair { l: r, r: l }; } } }\n" +
+				"function main(): i32 { let a: lib.A = pick(lib.Key(1)); let b: lib.B = lib.Pair { l: 1, r: 2 }; return 0; }\n",
 		}, "main.fern")
-		if err == nil || !strings.Contains(err.Error(), "variant of more than one exported enum") {
-			t.Errorf("want the shared-variant report, got:\n%v", err)
+		if err != nil {
+			t.Errorf("want each shared variant to take the enum of its position, got:\n%v", err)
+		}
+	})
+
+	t.Run("a shared variant with no expected enum names the enums of the module", func(t *testing.T) {
+		for form, want := range map[string]string{
+			"lib.Same":                `variant "Same" is declared in multiple enums (lib.A, lib.B) — qualify the reference, e.g. ` + "`lib.A.Same` or `lib.B.Same`",
+			"lib.Key(1)":              "`lib.A.Key(...)` or `lib.B.Key(...)`",
+			"lib.Pair { l: 1, r: 2 }": "`lib.A.Pair { ... }` or `lib.B.Pair { ... }`",
+		} {
+			err := loadCheckFiles(t, map[string]string{
+				"lib.fern": shared,
+				"main.fern": "import \"./lib\";\n" +
+					"enum Mine { Same, Key(i32), Pair { l: i32, r: i32 } }\n" +
+					"function main(): i32 { let x = " + form + "; let m: Mine = " + form + "; return 0; }\n",
+			}, "main.fern")
+			if err == nil || !strings.Contains(err.Error(), want) || strings.Count(err.Error(), "is declared in multiple enums") != 2 {
+				t.Errorf("%s: want two reports with %q, got:\n%v", form, want, err)
+			}
+		}
+	})
+
+	t.Run("a shared variant of re-exported enums takes the expected enum", func(t *testing.T) {
+		files := map[string]string{
+			"one.fern":   "pub enum A { Same, OnlyA }\n",
+			"two.fern":   "pub enum B { Same, OnlyB }\n",
+			"lib.fern":   "pub use \"./one\".{A};\npub use \"./two\".{B};\npub enum C { Same, OnlyC }\n",
+			"other.fern": "pub enum D { Same }\n",
+			"main.fern": "import \"./lib\";\n" +
+				"function f(b: lib.B): lib.A { match (b) { lib.Same => { return lib.Same; }, lib.OnlyB => { return lib.OnlyA; } } }\n" +
+				"function main(): i32 { let c: lib.C = lib.Same; let a = f(lib.Same); return 0; }\n",
+		}
+		if err := loadCheckFiles(t, files, "main.fern"); err != nil {
+			t.Errorf("want the facade's shared variant to take the enum of its position, got:\n%v", err)
+		}
+		files["main.fern"] = "import \"./lib\";\nimport \"./other\";\n" +
+			"function main(): i32 { let x = lib.Same; let d: other.D = other.Same; match (d) { lib.Same => { return 1; } } }\n"
+		err := loadCheckFiles(t, files, "main.fern")
+		if err == nil || !strings.Contains(err.Error(), "(lib.C, lib.A, lib.B)") || !strings.Contains(err.Error(), "variant pattern qualifier names module") {
+			t.Errorf("want the facade's enums in the E036 report and an E029 for the pattern, got:\n%v", err)
+		}
+	})
+
+	t.Run("a local does not hide a module-qualified variant", func(t *testing.T) {
+		err := loadCheckFiles(t, map[string]string{
+			"lib.fern": shared,
+			"main.fern": "import \"./lib\";\n" +
+				"function main(): i32 { let Same = 1; let Key = 2; let a: lib.A = lib.Same; let b: lib.B = lib.Key(Key); let f = (): lib.A => lib.Same; return Same; }\n",
+		}, "main.fern")
+		if err != nil {
+			t.Errorf("want the variants, got:\n%v", err)
 		}
 	})
 

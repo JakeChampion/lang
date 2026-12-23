@@ -99,6 +99,13 @@ the test holds at each access, and a step cannot move the counter out of the
 i32 range unseen. A loop can have more than one counter, and it can leave
 from any block.
 
+The test of a counter that steps up can be of the counter plus a constant
+above 0, such as `i + 4 <= n`. The test then holds the counter that much
+lower. The sum can wrap. Thus the test before the loop also computes the
+room that the i32 range leaves above two sums: the first value of the
+counter plus the constant, and the value after the last step plus the
+constant.
+
 The test of a `while` loop is in the header, so the header computes a bound
 such as `start + len` on each pass. Before the search for counters, pure
 integer work of the header moves to the end of the block that enters the loop.

@@ -87,6 +87,12 @@ builds the variant of the enum that its position expects, as a bare
 variant does. Where no position expects one of the enums, the literal is
 an E036 error. Name the enum to correct it.
 
+A module-qualified literal obeys the same rule when the module gives two
+enums that declare the variant. `shapes.Rect { w: 3.0, h: 4.0 }` builds the
+variant of the enum of `shapes` that its position expects. An enum of a
+different module is not a candidate. The module gives the enums that it
+exports and the enums that it re-exports.
+
 Errors:
 
 - E043: a field that the variant does not have.
@@ -96,8 +102,8 @@ Errors:
 - E043: a literal of a positional or a unit variant. Build `Circle(1.0)` and
   `Empty` without braces.
 - E043: a literal with a base (`Rect { ...r, w: 1.0 }`).
-- E036: a bare literal of a variant that two enums declare, where no
-  position expects one of them.
+- E036: a bare or module-qualified literal of a variant that two enums
+  declare, where no position expects one of them.
 - E036: an enum-qualified literal of a variant that the enum does not have.
 
 The positional form `Rect(3.0, 4.0)` is also accepted, with the arguments in

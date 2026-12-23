@@ -16,6 +16,7 @@ import (
 // access covers each element that it reads or writes, and the array can be
 // a view. A term of the index can be a value from before the loop times a
 // constant, and a group of accesses that one check covers is one access.
+// The test can be of the counter plus a constant.
 const versionedLoops = `import "std/array";
 struct J { a: i32, b: i32 }
 @noinline function slide(own a: i32[], n: i32): i32[] {
@@ -163,6 +164,32 @@ struct J { a: i32, b: i32 }
   for i in 0..n { b = b.with(n - 1 - i, a[i]); }
   return b;
 }
+@noinline function ahead(a: i32[], from: i32, n: i32): i32 {
+  let s = 0;
+  let i = from;
+  while (i + 2 <= n) { s += a[i] + a[i + 1]; i += 2; }
+  return s;
+}
+@noinline function ahead_back(a: i32[], from: i32, top: i32, k: i32): i32 {
+  let s = 0;
+  let i = from;
+  while (i + 2 < top) { s += a[i - k]; i += 2; }
+  return s;
+}
+@noinline function fseq32(n: i32): f32[] {
+  let a = __alloc_f32(n);
+  for i in 0..n { a = a.with(i, i as f32); }
+  return a;
+}
+@noinline function dot4(a: [f32], at: i32, b: [f32], count: i32): i32 {
+  let s = __f32x4_splat(0.0f32);
+  let i = 0;
+  while (i + 4 <= count) {
+    s = __f32x4_mul_add(__f32x4_load_view(a, at + i), __f32x4_load_view(b, i), s);
+    i += 4;
+  }
+  return (__f32x4_lane(s, 0) + __f32x4_lane(s, 3)) as i32;
+}
 enum Op { Set(Slot), Skip(i32) }
 struct Slot { name: string, at: i32 }
 @noinline function named(ops: Op[], from: i32, name: string): i32 {
@@ -208,6 +235,9 @@ const versionedMain = `function main(): i32 {
   if (bf[0] != 0 || bf[1] != 27 || bf[3] != 45 || bf[4] != -21 || bf[6] != -27 || bf[7] != 21) { return 19; }
   let tw = twice(seq(8), 2, 4);
   if (tw[1] != 3 || tw[2] != 14 || tw[5] != 32 || tw[6] != 18) { return 20; }
+  if (ahead(a, 0, 10) != 135 || ahead(a, 1, 10) != 108 || ahead(a, 4, 5) != 0) { return 21; }
+  if (ahead_back(a, 3, 10, 3) != 18) { return 22; }
+  if (dot4(fseq32(12), 4, fseq32(8), 8) != 130 || dot4(fseq32(12), 4, fseq32(8), 3) != 0) { return 23; }
   return 0;
 }`
 
@@ -232,6 +262,10 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 	laneLoads := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`movupd 8\(%r\w+,%r\w+(,8)?\), %xmm`),
 		"arm64-linux":  regexp.MustCompile(`ldr q\d+, \[x17, #8\]`),
+	}
+	floatLaneLoads := map[string]*regexp.Regexp{
+		"x86-64-linux": regexp.MustCompile(`movupd 8\(%r\w+,%r\w+,4\), %xmm`),
+		"arm64-linux":  regexp.MustCompile(`ldr q\d+, \[x\d+, #8\]`),
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {
@@ -269,6 +303,16 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 				// Both loops read start + len, so each lift leaves the next loop
 				// to the index that the lift updated.
 				"twice": "twice(seq(8), 5, 4).len()",
+				// The test reads i + 2, and the element i + 1 is past the end.
+				"ahead": "ahead(seq(9), 0, 10)",
+				// The first i + 2 is past the top of the i32 range, so the test
+				// holds for an index that is not in the array.
+				"ahead first wraps": "ahead(seq(10), 2147483646, 10)",
+				// The indices 0 to 8 fit. Then i + 2 wraps, the test holds, and
+				// the next index is 10.
+				"ahead wraps": "ahead_back(seq(10), 2147483640, 2147483647, 2147483640)",
+				// The four elements from 8 are in range in b, and not in a.
+				"dot4": "dot4(fseq32(11), 4, fseq32(8), 8)",
 			}
 			for name, call := range past {
 				out := versionedLoops + "function main(): i32 { return " + call + "; }"
@@ -294,7 +338,7 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 			for _, c := range []struct {
 				name          string
 				reads, checks int
-			}{{"snake", 4, 2}, {"back", 4, 2}, {"diagonals", 4, 4}, {"wraps", 2, 1}, {"scaled", 2, 1}, {"viewed", 2, 1}, {"reverse_into", 2, 2}, {"rowed", 2, 1}, {"pairs2", 4, 1}, {"butterfly", 4, 2}, {"twice", 4, 2}} {
+			}{{"snake", 4, 2}, {"back", 4, 2}, {"diagonals", 4, 4}, {"wraps", 2, 1}, {"scaled", 2, 1}, {"viewed", 2, 1}, {"reverse_into", 2, 2}, {"rowed", 2, 1}, {"pairs2", 4, 1}, {"butterfly", 4, 2}, {"twice", 4, 2}, {"ahead", 4, 1}, {"ahead_back", 2, 1}} {
 				body := asmFunction(string(asm), "__fn_"+c.name+":")
 				if got, checks := len(load.FindAllString(body, -1)), strings.Count(body, "oob_abort"); got != c.reads || checks != c.checks {
 					t.Errorf("%s has %d element reads and %d checks, want %d and %d: two versions of the loop\n%s", c.name, got, checks, c.reads, c.checks, body)
@@ -307,6 +351,12 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 				if got, checks := len(laneLoads[target].FindAllString(body, -1)), strings.Count(body, "oob_abort"); got != 2 || checks != 2 {
 					t.Errorf("%s has %d lane reads and %d checks, want 2 and 2: two versions of the loop\n%s", name, got, checks, body)
 				}
+			}
+			// Two lane reads in each version of the loop of dot4, and the two
+			// checks of each read in one version.
+			body = asmFunction(string(asm), "__fn_dot4:")
+			if got, checks := len(floatLaneLoads[target].FindAllString(body, -1)), strings.Count(body, "oob_abort"); got != 4 || checks != 4 {
+				t.Errorf("dot4 has %d lane reads and %d checks, want 4 and 4: two versions of the loop\n%s", got, checks, body)
 			}
 			// The block after the loop projects the element that the loop
 			// tested, through the phi that joins the two versions.

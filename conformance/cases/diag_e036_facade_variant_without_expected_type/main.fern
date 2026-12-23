@@ -1,0 +1,6 @@
+import "./lib";
+
+function main(): i32 {
+  let x = lib.Same;
+  return 0;
+}

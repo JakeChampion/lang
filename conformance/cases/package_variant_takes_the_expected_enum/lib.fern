@@ -1,0 +1,26 @@
+pub(package) enum A { Same, OnlyA }
+
+pub(package) enum B { Same, OnlyB }
+
+pub enum C { Same, OnlyC }
+
+pub function a(x: A): i32 {
+  return match (x) {
+    Same => 1,
+    OnlyA => 2,
+  };
+}
+
+pub function b(x: B): i32 {
+  return match (x) {
+    Same => 10,
+    OnlyB => 20,
+  };
+}
+
+pub function c(x: C): i32 {
+  return match (x) {
+    Same => 100,
+    OnlyC => 200,
+  };
+}
