@@ -748,3 +748,8 @@ tls/server/go.bulk_mbytes_per_s	217.9
 tls/server/curl.bulk_mbytes_per_s	271.9
 tls/server/handshakes_per_s	589.2
 tls/server/resumed_handshakes_per_s	577.5
+
+# lane: net-h2spec
+h2spec/passed	146
+h2spec/failed	0
+h2spec/skipped	0
