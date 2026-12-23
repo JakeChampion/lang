@@ -1,0 +1,146 @@
+import "std/i16";
+import "std/number_parse";
+import "std/option";
+import "std/test";
+import "std/u16";
+
+function opt(v: Option[i16]): string {
+  return match (v) {
+    Some(n) => n.to_string(),
+    None => "none",
+  };
+}
+
+function parsed(s: string, radix: i32): string {
+  return match (i16.parse_i16_radix(s, radix)) {
+    Ok(n) => n.to_string(),
+    Err(_) => "error",
+  };
+}
+
+function test_limits(): test.TestOutcome {
+  return test.assert_eq(f"{i16.MIN} {i16.MAX}", "-32768 32767");
+}
+
+function test_min_max_clamp(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = f"{lo.min(hi)} {lo.max(hi)} {hi.clamp(-5, 5)} {lo.clamp(-5, 5)} {(3 as i16).clamp(-5, 5)}";
+  return test.assert_eq(got, "-32768 32767 5 -5 3");
+}
+
+function test_sign(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let z: i16 = 0;
+  let got = f"{lo.signum()} {z.signum()} {hi.signum()} {lo.is_negative()} {z.is_negative()} {hi.is_positive()} {z.is_positive()}";
+  return test.assert_eq(got, "-1 0 1 true false true false");
+}
+
+function test_abs(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = [opt(lo.checked_abs()), opt((-(7 as i16)).checked_abs()), opt(hi.checked_abs()), lo.saturating_abs().to_string(), (-(7 as i16)).saturating_abs().to_string(), lo.unsigned_abs().to_string(), (-(7 as i16)).unsigned_abs().to_string(), hi.unsigned_abs().to_string(), lo.abs_diff(hi).to_string(), hi.abs_diff(lo).to_string(), (4 as i16).abs_diff(4).to_string()];
+  return test.assert_eq(got.join(" "), "none 7 32767 32767 7 32768 7 32767 65535 65535 0");
+}
+
+function test_neg(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = [opt(lo.checked_neg()), opt(hi.checked_neg()), opt((0 as i16).checked_neg()), lo.saturating_neg().to_string(), hi.saturating_neg().to_string()];
+  return test.assert_eq(got.join(" "), "none -32767 0 32767 -32767");
+}
+
+function test_checked(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = [opt(hi.checked_add(1)), opt(hi.checked_add(0)), opt(lo.checked_add(-1)), opt(lo.checked_add(hi)), opt(lo.checked_sub(1)), opt(hi.checked_sub(-1)), opt(hi.checked_sub(hi)), opt((181 as i16).checked_mul(181)), opt((182 as i16).checked_mul(181)), opt(lo.checked_mul(-1)), opt((-(128 as i16)).checked_mul(256)), opt(lo.checked_div(-1)), opt(lo.checked_div(0)), opt((-(7 as i16)).checked_div(2)), opt(lo.checked_rem(-1)), opt((-(7 as i16)).checked_rem(2)), opt(hi.checked_rem(0))];
+  return test.assert_eq(got.join(" "), "none 32767 none -1 none none 0 32761 none none -32768 none none -3 0 -1 none");
+}
+
+function test_saturating(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = f"{hi.saturating_add(1)} {lo.saturating_add(-1)} {(1 as i16).saturating_add(2)} {lo.saturating_sub(1)} {hi.saturating_sub(-1)} {hi.saturating_mul(hi)} {hi.saturating_mul(lo)} {(-(3 as i16)).saturating_mul(5)}";
+  return test.assert_eq(got, "32767 -32768 3 -32768 32767 32767 -32768 -15");
+}
+
+function test_wrapping(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = f"{hi.wrapping_add(1)} {lo.wrapping_add(-1)} {lo.wrapping_sub(1)} {hi.wrapping_sub(-1)} {hi.wrapping_mul(2)} {lo.wrapping_mul(-1)} {(300 as i16).wrapping_mul(300)}";
+  return test.assert_eq(got, "-32768 32767 32767 -32768 -2 -32768 24464");
+}
+
+function test_bits(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let z: i16 = 0;
+  let m: i16 = -1;
+  let got = f"{z.count_ones()} {m.count_ones()} {lo.count_ones()} {hi.count_zeros()} {z.leading_zeros()} {m.leading_zeros()} {hi.leading_zeros()} {z.trailing_zeros()} {lo.trailing_zeros()} {m.trailing_zeros()}";
+  return test.assert_eq(got, "0 16 1 1 16 0 1 16 15 0");
+}
+
+function test_bytes(): test.TestOutcome {
+  let w: i16 = 4660;
+  let got = f"{w.byte_swap()} {(128 as i16).byte_swap()} {(-((32768 as i32) as i16)).byte_swap()} {(-(1 as i16)).to_u16_bits()} {i16.MIN.to_u16_bits()} {i16.from_u16_bits(65535)} {i16.from_u16_bits(32768)} {i16.from_u16_bits(32767)}";
+  return test.assert_eq(got, "13330 -32768 128 65535 32768 -1 -32768 32767");
+}
+
+function test_parse(): test.TestOutcome {
+  let got = [parsed("0", 10), parsed("32767", 10), parsed("-32768", 10), parsed("+7", 10), parsed("32768", 10), parsed("-32769", 10), parsed("", 10), parsed("-", 10), parsed("1x", 10), parsed("7fff", 16), parsed("-8000", 16), parsed("8000", 16), parsed("-zz", 36)];
+  return test.assert_eq(got.join(" "), "0 32767 -32768 7 error error error error error 32767 -32768 error -1295");
+}
+
+function test_parse_error(): test.TestOutcome {
+  return match (i16.parse_i16("-32769")) {
+    Ok(n) => test.fail(f"-32769 gave {n}"),
+    Err(e) => test.assert_true(e.message().len() > 0),
+  };
+}
+
+function test_text(): test.TestOutcome {
+  let lo = i16.MIN;
+  let hi = i16.MAX;
+  let got = [lo.to_hex(), hi.to_hex(), (-(1 as i16)).to_hex(), lo.to_binary(), hi.to_oct(), lo.to_string_radix(36), lo.to_string_radix(10), (-(42 as i16)).to_string_padded(6), lo.to_string_with_sep(","), (-(999 as i16)).to_string_with_sep(",")];
+  return test.assert_eq(got.join(" "), "-8000 7fff -1 -1000000000000000 77777 -pa8 -32768 -00042 -32,768 -999");
+}
+
+function test_round_trip(): test.TestOutcome {
+  let n = -32768;
+  while (n <= 32767) {
+    let v = n as i16;
+    for radix in [2, 10, 16, 36] {
+      let Ok(back) = i16.parse_i16_radix(v.to_string_radix(radix), radix) else {
+        return test.fail(f"{n} in radix {radix} did not parse");
+      };
+      if (back != v) {
+        return test.fail(f"{n} in radix {radix} gave {back}");
+      }
+    }
+    if (i16.from_u16_bits(v.to_u16_bits()) != v) {
+      return test.fail(f"{n} did not keep its bits");
+    }
+    n += 257;
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/i16");
+  r = r.it("limits", test_limits);
+  r = r.it("min, max and clamp", test_min_max_clamp);
+  r = r.it("sign", test_sign);
+  r = r.it("abs", test_abs);
+  r = r.it("neg", test_neg);
+  r = r.it("checked arithmetic", test_checked);
+  r = r.it("saturating arithmetic", test_saturating);
+  r = r.it("wrapping arithmetic", test_wrapping);
+  r = r.it("bits", test_bits);
+  r = r.it("bytes", test_bytes);
+  r = r.it("parse", test_parse);
+  r = r.it("parse error", test_parse_error);
+  r = r.it("text", test_text);
+  r = r.it("round trip", test_round_trip);
+  return r.finish();
+}

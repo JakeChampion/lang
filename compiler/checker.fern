@@ -5117,7 +5117,13 @@ function scalar_integer_module(lb: string): string {
   if (lb == "i64") {
     return "std/i64";
   }
-  if (lb == "char" || lb == "u16" || lb == "i16") {
+  if (lb == "u16") {
+    return "std/u16";
+  }
+  if (lb == "i16") {
+    return "std/i16";
+  }
+  if (lb == "char") {
     return "";
   }
   return "std/i32";
@@ -49545,7 +49551,10 @@ function annotate_func(fd: ast.FuncDecl, env: ModuleEnv): ast.FuncDecl {
   return ast.FuncDecl { ...fd, body: annotate_block(fd.body, s) };
 }
 
-pub function annotate_module(mod: parser.Module): parser.Module {
+// The destination of a variant argument reads the written type arguments of
+// its call, so each `f[T](x)` must be a call with type arguments first.
+pub function annotate_module(raw: parser.Module): parser.Module {
+  let mod = parser.retag_type_arg_indexes(raw);
   return annotate_module_in(mod, module_env(mod), whole_focus(mod));
 }
 
@@ -49649,12 +49658,13 @@ function any_focus(f: Focus): boolean {
   return false;
 }
 
-pub function ensure_annotated(mod: parser.Module): parser.Module {
-  let focus = unannotated_focus(mod);
+pub function ensure_annotated(raw: parser.Module): parser.Module {
+  let focus = unannotated_focus(raw);
   if (any_focus(focus)) {
+    let mod = parser.retag_type_arg_indexes(raw);
     return annotate_module_in(mod, module_env(mod), focus);
   }
-  return mod;
+  return raw;
 }
 
 pub function ensure_annotated_parts(mods: parser.Module[]): parser.Module[] {
@@ -51310,8 +51320,6 @@ function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util
   return ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: args });
 }
 
-// generic_arg_dests is the parameter types of sig, with each type parameter
-// that the result type takes from want filled in.
 // The type that each parameter of a generic function expects. The written
 // type arguments bind the type parameters first, then the expected result.
 function generic_arg_dests(sig: FuncSig, c: ast.ExprCall, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
