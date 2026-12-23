@@ -53,6 +53,12 @@ const REPEAT_FIRST_MS: i64 = 400i64;
 
 const REPEAT_MS: i64 = 60i64;
 
+// The key of the touch that started on the Delete key.
+const ERASING: string = "delete";
+
+// The command of the editor for each key of `keys.EDITS`.
+const EDITS: i32[] = [ime.EDIT_SELECT_ALL, ime.EDIT_COPY, ime.EDIT_CUT, ime.EDIT_PASTE, ime.EDIT_UNDO, ime.EDIT_REDO];
+
 // The time that a finger stays on a suggestion before the keyboard
 // forgets the learned word.
 const FORGET_MS: i64 = 700i64;
@@ -458,7 +464,11 @@ function apply(own s: App, e: board.Effect): App {
       if (count > 0) {
         let gone = ime.delete(s.ctx, KEYS, count, 0);
       }
-      let sent = ime.commit(s.ctx, KEYS, words);
+      let sent = words.len() > 0 && ime.commit(s.ctx, KEYS, words);
+      return s;
+    },
+    board.Menu(k) => {
+      let done = k >= 0 && k < EDITS.len() && ime.edit(s.ctx, KEYS, EDITS[k]);
       return s;
     },
     board.Act(action) => {
@@ -978,7 +988,7 @@ function swiping(s: App): boolean {
 // The points of the swipe for the picture, or none for a tap.
 function trail(s: App): i32[] {
   let out: i32[] = [];
-  if (!swiping(s) || s.stroke_key == " " || s.stroke_mark || s.picking) {
+  if (!swiping(s) || s.stroke_key == " " || s.stroke_key == ERASING || s.stroke_mark || s.picking) {
     return out;
   }
   for p in s.stroke {
@@ -1048,6 +1058,22 @@ function hold_key(own s: App): App {
 
 // A finger on the Space key moves the cursor: one character for each
 // part of the width of a key.
+// A finger that moves to the left from the Delete key removes one word
+// for each width of a key.
+function erase(own s: App, x: f32): App {
+  let (_, key_w) = letter_places(s);
+  let steps = ((s.stroke[0].x - x) / key_w.max(1.0f32)) as i32;
+  let from = s.slid;
+  if (steps <= from) {
+    return s;
+  }
+  let at = App { ...s, slid: steps, repeat_at: 0i64 };
+  for _ in from..steps {
+    at = send(at, board.Back);
+  }
+  return at;
+}
+
 function slide(own s: App, x: f32): App {
   let (_, key_w) = letter_places(s);
   let steps = ((x - s.stroke[0].x) / (key_w * 0.6f32).max(1.0f32)) as i32;
@@ -1084,6 +1110,9 @@ function end_stroke(own s: App): App {
   let picking = s.picking;
   let alt = s.popup.key();
   let at = lifted(s);
+  if (key == ERASING) {
+    return draw_keys(at);
+  }
   if (key == " ") {
     if (slides) {
       return draw_keys(at);
@@ -1111,10 +1140,13 @@ function moved(own s: App, pointers: android.TouchPointer[]): App {
   if (s.stroke.len() == 0) {
     return s;
   }
-  if (s.picking || s.stroke_key == " ") {
+  if (s.picking || s.stroke_key == " " || s.stroke_key == ERASING) {
     let Some(at) = finger(s, pointers) else {
       return s;
     };
+    if (s.stroke_key == ERASING) {
+      return draw_keys(erase(s, at.x));
+    }
     if (s.picking) {
       return draw_keys(App { ...s, popup: s.popup.at(at.x) });
     }
@@ -1172,10 +1204,12 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
     keys.Space => {
       return App { ...s, stroke: [swipe.Point { x: at.x, y: at.y }], stroke_key: " ", stroke_id: id, repeat_at: 0i64 };
     },
+    keys.Delete => {
+      return draw_keys(send(App { ...s, stroke: [swipe.Point { x: at.x, y: at.y }], stroke_key: ERASING, stroke_id: id, repeat_at: now_ms() + REPEAT_FIRST_MS }, board.Pressed(key)));
+    },
     _ => {}
   }
-  let repeat_at = if (keys.repeats(key)) { now_ms() + REPEAT_FIRST_MS } else { 0i64 };
-  return draw_keys(send(App { ...s, repeat_at: repeat_at }, board.Pressed(key)));
+  return draw_keys(send(s, board.Pressed(key)));
 }
 
 function on_ime(own s: App, ev: ime.Event): App {

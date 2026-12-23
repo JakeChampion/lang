@@ -15,6 +15,7 @@ function name_of(e: board.Effect): string {
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Step(n) => "step(" + n.to_string() + ")",
+    board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -80,6 +81,21 @@ function test_slide(): test.TestOutcome {
   let (_, none) = run(typed, [board.Slid(0)]);
   let (_, busy) = run(listening(""), [board.Slid(3)]);
   return test.assert_eq(names.join(" ") + "|" + m.word + "|" + none + "|" + busy, "step(-2) look|||");
+}
+
+// `Back` removes the last word with the marks and the spaces after it.
+// Before the keyboard has the text, it waits for it. A key for a change
+// of the text gives the editor its command.
+function test_back(): test.TestOutcome {
+  let (typed, _) = run(board.start(), [board.Before("so it goes, ")]);
+  let (once, first) = run(typed, [board.Back]);
+  let (waits, none) = run(once, [board.Back]);
+  let (_, late) = run(waits, [board.Before("so it ")]);
+  let (_, empty) = run(waits, [board.Before("")]);
+  let (_, busy) = run(listening(""), [board.Back]);
+  let (_, menu) = run(typed, [board.Pressed(keys.Editing(4))]);
+  let counts = [board.tail("so it goes, "), board.tail("café"), board.tail("?!"), board.tail(""), board.tail("a 😀")];
+  return test.assert_eq([first, none, late, empty, busy, menu, counts.map((n: i32): string => n.to_string()).join(" ")].join("|"), "swap(6,)||swap(3,)|||menu(4)|6 4 2 0 4");
 }
 
 // A letter with an accent is one character of the word: the Delete key
@@ -475,6 +491,7 @@ function main(): i32 {
   r = r.it("the keys type text, and shift is for one letter", test_typing);
   r = r.it("the second Shift key locks the capitals", test_caps_lock);
   r = r.it("a finger on the Space key moves the cursor", test_slide);
+  r = r.it("a move from the Delete key removes a word, and a key changes the text", test_back);
   r = r.it("a letter with an accent is one character", test_accents);
   r = r.it("the strip tells that a learned word went", test_forgot);
   r = r.it("a dictation asks for the text, listens, and commits one time", test_dictation);

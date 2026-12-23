@@ -220,6 +220,17 @@ keyboard reads the file each time its keys show.
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
+## The keys that change the text
+
+The page of the clipboard has six keys below its texts: all, copy, cut,
+paste, undo and redo. Each key gives the editor one command of its menu
+with `ime.edit`. Some editors do not have undo and redo, and they ignore
+those keys.
+
+A finger that moves to the left from the Delete key removes one word for
+each width of a key. The keyboard removes the word with the marks and
+the spaces after it.
+
 ## The result of an expression
 
 When the text before the cursor ends with an expression and "=", the

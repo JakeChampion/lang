@@ -258,10 +258,12 @@ pub function features(): string[] {
     "123 shows digits and marks, and its key =\\< shows more marks",
     "Move a finger along the space bar to move the cursor",
     "Hold Delete to remove text fast",
+    "Move a finger to the left from Delete to remove words",
     "SETTINGS on this page changes how the keyboard works",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
+    "The clip keys also select, copy, cut, paste, undo and redo",
   ];
 }
 

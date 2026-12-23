@@ -10,7 +10,7 @@ import "../look";
 // index of a group of emoji, and 0 is the emoji that the person used.
 // `Clips` shows the texts that the clipboard held. `Clip` has the index
 // of one of them, and types it. `Forget` removes each of them.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More }
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32) }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
@@ -59,8 +59,13 @@ pub function strip(w: i32, h: i32): look.Rect {
 // The rectangle of the columns from `from` to `to` of `of` equal columns in
 // the row `row` of four, with a margin on each side.
 function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect {
+  return slot(w, h, row, 4, from, to, of);
+}
+
+// The same rectangle, in the row `row` of `rows`.
+function slot(w: i32, h: i32, row: i32, rows: i32, from: i32, to: i32, of: i32): look.Rect {
   let top = strip(w, h).h;
-  let row_h = (h - top) / 4;
+  let row_h = (h - top) / rows;
   let gap = (w / 120).max(1);
   let x0 = w * from / of;
   let x1 = w * to / of;
@@ -159,19 +164,26 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
 // The most texts of the clipboard that the keys show.
 pub const CLIPS: i32 = 6;
 
+// The labels of the keys that change the text of the editor: `Editing`
+// has the index of its label.
+pub const EDITS: string[] = ["all", "copy", "cut", "paste", "undo", "redo"];
+
 // The keys for the texts `texts` that the clipboard held, on a view of
 // `w` by `h` pixels: three rows of two texts, and a row with the key for
 // letters, the key that removes each text, and the Delete key.
 pub function clips(w: i32, h: i32, texts: string[]): Button[] {
   let out: Button[] = [];
   for k in 0..texts.len().min(CLIPS) {
-    out = out.append(Button { key: Clip(k), rect: cell(w, h, k / 2, k % 2, k % 2 + 1, 2), label: texts[k] });
+    out = out.append(Button { key: Clip(k), rect: slot(w, h, k / 2, 5, k % 2, k % 2 + 1, 2), label: texts[k] });
   }
-  out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+  for k in 0..EDITS.len() {
+    out = out.append(Button { key: Editing(k), rect: slot(w, h, 3, 5, k, k + 1, EDITS.len()), label: EDITS[k] });
+  }
+  out = out.append(Button { key: Letters, rect: slot(w, h, 4, 5, 0, 3, 20), label: "abc" });
   if (texts.len() > 0) {
-    out = out.append(Button { key: Forget, rect: cell(w, h, 3, 3, 8, 20), label: "clear" });
+    out = out.append(Button { key: Forget, rect: slot(w, h, 4, 5, 3, 8, 20), label: "clear" });
   }
-  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "<" });
   return out;
 }
 
@@ -375,14 +387,6 @@ pub function (p: Popup) key(): Option[Key] {
     return None;
   }
   return Some(p.cells[p.pick].key);
-}
-
-// True for a key that types again while a finger stays on it.
-pub function repeats(key: Key): boolean {
-  return match (key) {
-    Delete => true,
-    _ => false,
-  };
 }
 
 // The two keys of a dictation, which take the place of the keys for text.

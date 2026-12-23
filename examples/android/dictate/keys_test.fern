@@ -59,6 +59,7 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Clip(index)) => "clip" + index.to_string(),
     Some(keys.Forget) => "forget",
     Some(keys.More) => "more",
+    Some(keys.Editing(k)) => "edit" + k.to_string(),
     None => "none",
   };
 }
@@ -111,7 +112,7 @@ function test_clips(): test.TestOutcome {
   for b in keys.clips(1080, 660, []) {
     none = none.append(name_of(Some(b.key)));
   }
-  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 letters forget delete|letters delete|");
+  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|");
 }
 
 // The middle of each button hits its key, and the strip hits none.
@@ -185,14 +186,10 @@ function test_preview(): test.TestOutcome {
   return test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0");
 }
 
-function test_enter_and_repeat(): test.TestOutcome {
+function test_enter(): test.TestOutcome {
   let labels: string[] = [];
   for action in 0..9 {
     labels = labels.append(keys.enter_label(action));
-  }
-  let repeats = [keys.repeats(keys.Delete), keys.repeats(keys.Space), keys.repeats(keys.Letter("a"))];
-  if (repeats != [true, false, false]) {
-    return test.fail("only the Delete key repeats");
   }
   return test.assert_eq(labels.join(" "), "enter enter go search send next done back enter");
 }
@@ -303,7 +300,7 @@ function main(): i32 {
   r = r.it("whether a font gives a picture", test_picture);
   r = r.it("the keys for the texts of the clipboard", test_clips);
   r = r.it("a touch hits the key under it", test_hits);
-  r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
+  r = r.it("the label of the Enter key", test_enter);
   r = r.it("a touch on the strip hits a suggestion", test_hints);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
   r = r.it("a long touch offers a digit and letters with an accent", test_alternates);

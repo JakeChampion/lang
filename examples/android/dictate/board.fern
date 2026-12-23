@@ -41,7 +41,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -55,9 +55,10 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech. `Slid` has the number of characters that a
-// finger on the Space key moves the cursor to the right. `Forgot` has a
+// finger on the Space key moves the cursor to the right. `Back` removes the
+// word before the cursor. `Forgot` has a
 // learned word that the person removed.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Slid(i32), Forgot(string), Prefs(settings.Settings), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Slid(i32), Back, Forgot(string), Prefs(settings.Settings), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -67,7 +68,7 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // moves the cursor some characters to the right.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -99,7 +100,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -451,6 +452,34 @@ function slid(m: Model, n: i32): (Model, Effect[]) {
   return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Step(n)]);
 }
 
+// Removes the word before the cursor, with the marks and the spaces after
+// it. When the keyboard does not know the text before the cursor, it
+// removes the word after it gets the text.
+function back(m: Model): (Model, Effect[]) {
+  if (m.dictating() || m.searching()) {
+    return (m, []);
+  }
+  if (m.last == 0) {
+    return (Model { ...m, owed: m.owed + 1 }, []);
+  }
+  return (Model { ...m, last: 0, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Swap(m.last, "")]);
+}
+
+// The number of UTF-16 code units from the start of the last word of
+// `text` to its end. With no word, it is the number for all of `text`.
+pub function tail(text: string): i32 {
+  let b = text.as_bytes();
+  let end = b.len();
+  while (end > 0 && !word_byte(b[end - 1])) {
+    end -= 1;
+  }
+  let from = end;
+  while (from > 0 && word_byte(b[from - 1])) {
+    from -= 1;
+  }
+  return units(part(b, from, b.len()));
+}
+
 function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
   return match (key) {
     keys.Letter(c) => lettered(m, c),
@@ -463,6 +492,7 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Clips => (Model { ...m, pasting: true, faces: -1 }, []),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
+    keys.Editing(k) => (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Menu(k)]),
     keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 }, finding: false, query: "" }, []),
     keys.Tab(tab) => tabbed(m, tab),
     keys.Emoji(e) => pictured(m, e),
@@ -643,7 +673,12 @@ function looked(m: Model, text: string): (Model, Effect[]) {
   let b = text.as_bytes();
   let n = b.len();
   let gap = n >= 2 && b[n - 1] == 32u8 && word_byte(b[n - 2]);
-  return (Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text) }, []);
+  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: 0 };
+  if (m.owed > 0 && at.last > 0) {
+    let (next, effects) = back(at);
+    return (Model { ...next, owed: m.owed - 1 }, effects.append(Look));
+  }
+  return (at, []);
 }
 
 // `Shown` has: the editor is for a password, the editor is new, the
@@ -659,6 +694,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Picked(_) => !next.dictating(),
     Swiped(_) => !next.dictating(),
     Slid(_) => !next.dictating(),
+    Back => !next.dictating(),
     Shown(_, _, _, _) => !next.dictating(),
     _ => false,
   };
@@ -693,6 +729,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Copied(text) => copied(m, text),
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
     Slid(n) => slid(m, n),
+    Back => back(m),
     Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),

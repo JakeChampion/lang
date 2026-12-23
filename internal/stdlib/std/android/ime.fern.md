@@ -637,7 +637,7 @@ pub function touched(e: usize, view: usize, motion: usize): u8 {
 
 ### `the main thread`
 
-`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
+`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The number of `EDIT` is the id of a command of the menu of the editor, for `performContextMenuAction`. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
 
 The text of `commitText` and of `setComposingText` goes with the cursor position 1, which puts the cursor after the text.
 
@@ -662,6 +662,8 @@ const KEY: i32 = 8;
 const TAP: i32 = 9;
 
 const RESIZE: i32 = 10;
+
+const EDIT: i32 = 11;
 
 // HapticFeedbackConstants.KEYBOARD_TAP.
 const KEYBOARD_TAP: i32 = 3;
@@ -741,6 +743,8 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [(m.arg >> 16) as usize, (m.arg & 0xffff) as usize]);
   } else if (m.what == ACT) {
     let done = call_flag(e, ic, "performEditorAction", "(I)Z", [m.arg as usize]);
+  } else if (m.what == EDIT) {
+    let done = call_flag(e, ic, "performContextMenuAction", "(I)Z", [m.arg as usize]);
   }
 }
 
@@ -840,6 +844,25 @@ pub function tap(ctx: usize, class_name: string): boolean {
 // `SurfaceChanged` when the view has its new size.
 pub function resize(ctx: usize, class_name: string, height_dp: i32): boolean {
   return command(ctx, class_name, RESIZE, height_dp.max(1), false, "");
+}
+
+// The values of `android.R.id` for the commands of `edit`.
+pub const EDIT_SELECT_ALL: i32 = 16908319;
+
+pub const EDIT_CUT: i32 = 16908320;
+
+pub const EDIT_COPY: i32 = 16908321;
+
+pub const EDIT_PASTE: i32 = 16908322;
+
+pub const EDIT_UNDO: i32 = 16908338;
+
+pub const EDIT_REDO: i32 = 16908339;
+
+// Makes the editor do the command `id` of its menu: one of the `EDIT_`
+// values.
+pub function edit(ctx: usize, class_name: string, id: i32): boolean {
+  return command(ctx, class_name, EDIT, id, false, "");
 }
 
 // Does the action `action` of the editor, as its `action` gives it.

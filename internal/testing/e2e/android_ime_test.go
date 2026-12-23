@@ -78,6 +78,9 @@ pub function do_key(ctx: usize): i32 {
 pub function do_tap(ctx: usize): i32 {
   return flag(ime.tap(ctx, KEYS));
 }
+pub function do_edit(ctx: usize, id: i32): i32 {
+  return flag(ime.edit(ctx, KEYS, id));
+}
 pub function do_resize(ctx: usize, dp: i32): i32 {
   return flag(ime.resize(ctx, KEYS, dp));
 }
@@ -257,6 +260,7 @@ static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
   require(obj == CONNECTION, "a call of the InputConnection");
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
   else if (is(id, "performEditorAction")) snprintf(line, sizeof line, "performEditorAction(%d);", (int)(int32_t)args[0]);
+  else if (is(id, "performContextMenuAction")) snprintf(line, sizeof line, "performContextMenuAction(%d);", (int)(int32_t)args[0]);
   else if (is(id, "deleteSurroundingText")) snprintf(line, sizeof line, "deleteSurroundingText(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
   else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s',%d);", names[id - 1], string_of(args[0]), (int)(int32_t)args[1]); }
   strcat(calls, line);
@@ -357,9 +361,10 @@ int main(int argc, char **argv) {
   int32_t (*do_key)(uintptr_t) = dlsym(lib, "do_key");
   int32_t (*do_tap)(uintptr_t) = dlsym(lib, "do_tap");
   int32_t (*do_resize)(uintptr_t, int32_t) = dlsym(lib, "do_resize");
+  int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && do_resize && action_of && asset_sum && no_asset && assets_open, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -443,12 +448,13 @@ int main(int argc, char **argv) {
   require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
   require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
+  require(do_edit(c, 16908338) == 1 && sent_what == 11 && on_message(e, SERVICE, MESSAGE) == 1, "edit");
   require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 67, "key sends the Delete key");
   require(do_tap(c) == 1 && sent_what == 9 && on_message(e, SERVICE, MESSAGE) == 1 && taps == 1, "tap gives the vibration of a key");
   require(do_resize(c, 300) == 1 && sent_what == 10 && sent_arg == 300 && on_message(e, SERVICE, MESSAGE) == 1 && layouts == 3, "resize asks for a layout");
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_height == 825, "the view has its new height: 300 dp at 2.75 pixels to the dp");
-  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);", "the calls of the InputConnection");
+  called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);performContextMenuAction(16908338);", "the calls of the InputConnection");
   require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
   expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
@@ -495,7 +501,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 12, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 13, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -517,5 +523,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }
