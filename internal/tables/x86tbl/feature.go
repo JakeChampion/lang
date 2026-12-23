@@ -75,7 +75,7 @@ var Outside = []OutsideOp{
 	{Spellings: []string{"vbroadcastsd"}, Feature: AVX, YMM: AVX2},
 	{Spellings: []string{"vbroadcasti128", "vperm2i128", "vpbroadcastb", "vpbroadcastd"}, Feature: AVX2},
 	{Spellings: []string{
-		"vfmadd213ps", "vfmadd213pd", "vfmadd213sd",
+		"vfmadd213ps", "vfmadd213pd", "vfmadd213sd", "vfmadd213ss",
 		"vfmadd231ps", "vfmadd231pd", "vfmadd231sd", "vfmadd231ss",
 	}, Feature: FMA},
 	// The 128-bit form of a VEX integer instruction is AVX.
