@@ -1,0 +1,102 @@
+// The emoji of the keyboard. Each one is one code point that shows as an
+// emoji with no selector after it, from Unicode 12 or before.
+
+import "std/string";
+import "std/truetype";
+import "std/utf8";
+
+// The number of emoji on one page, and the number of pages of a group.
+pub const PAGE: i32 = 24;
+
+pub const PAGES: i32 = 2;
+
+const FACES: string = "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡";
+
+const MOODS: string = "🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👻 💀 👽 🤖 💩 🙈";
+
+const HANDS: string = "👍 👎 👌 🤞 🤟 🤘 🤙 👈 👉 👆 👇 👋 🤚 🤏 ✋ 🖖 👏 🙌 👐 🤲 🙏 🤝 💪 🦾 ✊ 👊 🤛 🤜 💅 👀 👂 👃 🧠 👄 💋 👶 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💖 💯";
+
+const NATURE: string = "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🐬 🐳 🐟 🐘 🌵 🌲 🌴 🌱 🍀 🌸 🌹 🌻 🌙 ⭐ 🔥 🌈";
+
+const FOOD: string = "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥦 🥕 🌽 🥔 🍞 🥐 🧀 🥚 🍳 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍝 🍜 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍿 ☕ 🍺 🍷 🥂";
+
+const THINGS: string = "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏆 🥇 🎮 🎲 🎸 🎹 🎤 🎧 🎬 🎨 🎉 🎁 🎈 🚗 🚕 🚌 🚲 🚀 🛫 🚂 ⛵ 🏠 🏥 🏫 ⛪ 🗽 🌍 ⏰ 📱 💻 📷 💡 📚 💰 🔑 🔒 ✅ ❌ ❓";
+
+// The emoji of the group `group`, from 0 to GROUPS - 1.
+pub function group(group: i32): string[] {
+  let all = match (group) {
+    0 => FACES,
+    1 => MOODS,
+    2 => HANDS,
+    3 => NATURE,
+    4 => FOOD,
+    _ => THINGS,
+  };
+  let out: string[] = [];
+  for e in all.split(" ") {
+    out = out.append(e.to_owned());
+  }
+  return out;
+}
+
+pub const GROUPS: i32 = 6;
+
+// The label of the tab of the emoji that the person used.
+pub const RECENT: string = "🕒";
+
+// `recent` with the emoji `e` first, one time, and PAGE emoji at most.
+pub function used(recent: string[], e: string): string[] {
+  let out: string[] = [e];
+  for r in recent {
+    if (r != e && out.len() < PAGE) {
+      out = out.append(r);
+    }
+  }
+  return out;
+}
+
+// Whether the font `index` of the file `bytes` gives a picture for the
+// code point `cp`: "DRAWS", "NO PICTURE" for a glyph that does not draw in
+// colors, "NO GLYPH", or "NOT READ" for a file that is not a font.
+pub function picture(bytes: u8[], index: i32, cp: i32): string {
+  let Some(f) = truetype.parse_index(bytes, index) else {
+    return "NOT READ";
+  };
+  let g = f.glyph(cp);
+  if (g == 0) {
+    return "NO GLYPH";
+  }
+  return if (f.render_color(g, 64.0, 0.0, 0).width > 0) { "DRAWS" } else { "NO PICTURE" };
+}
+
+// How the font file `bytes` holds its emoji: "COLR" for layers of
+// outlines, "CBDT" or "SBIX" for bitmaps, "SVG" for drawings, which the
+// keyboard cannot draw, "OUTLINES" for a font with none of these, and
+// "NOT A FONT".
+pub function font_kind(bytes: u8[]): string {
+  if (bytes.len() < 12) {
+    return "NOT A FONT";
+  }
+  let tables = bytes[4] as i32 * 256 + bytes[5] as i32;
+  let kind = "OUTLINES";
+  for k in 0..tables {
+    let at = 12 + 16 * k;
+    if (at + 4 > bytes.len()) {
+      return "NOT A FONT";
+    }
+    let tag = utf8.from_bytes_lossy(bytes.slice(at, at + 4));
+    if (tag == "COLR") {
+      return "COLR";
+    }
+    if (tag == "CBDT") {
+      kind = "CBDT";
+    }
+    if (tag == "sbix") {
+      kind = "SBIX";
+    }
+    if (tag == "SVG " && kind == "OUTLINES") {
+      kind = "SVG";
+    }
+  }
+  return kind;
+}

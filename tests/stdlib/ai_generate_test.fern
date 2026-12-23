@@ -1,0 +1,152 @@
+// Tests of std/ai/generate with the model and the greedy tokens of the
+// transformers library in ai_decoder_vectors.fern.
+import "std/ai/decoder";
+import "std/ai/safetensors";
+import "std/ai/generate";
+import "std/hex";
+import "std/test";
+import "./ai_decoder_vectors";
+
+function model(): Result[decoder.Model, string] {
+  let c = match (decoder.config(ai_decoder_vectors.config())) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
+    return Err("the weights are not hexadecimal");
+  };
+  let all = match (safetensors.tensors(bytes)) {
+    Ok(all) => all,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (decoder.model(c, all)) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function numbers(ids: i32[]): string {
+  let parts: string[] = [];
+  for id in ids {
+    parts = parts.append(id.to_string());
+  }
+  return parts.join(" ");
+}
+
+// The first `count` tokens of the reference.
+function reference(count: i32): string {
+  let all = ai_decoder_vectors.greedy().tokens;
+  let head: i32[] = [];
+  for i in 0..count {
+    head = head.append(all[i]);
+  }
+  return numbers(head);
+}
+
+// The tokens and the stop cause of an answer to the prompt of the
+// reference, in a cache for `room` tokens.
+function answer(room: i32, stops: i32[], limit: i32): string {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return text;
+    },
+  };
+  let Ok(c) = m.cache(room) else {
+    return "there is no cache";
+  };
+  match (generate.greedy(m, c, ai_decoder_vectors.greedy().prompt, stops, limit)) {
+    Ok(out) => {
+      return numbers(out.tokens) + " | " + out.stop.name() + " | " + out.cache.len().to_string();
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// 40 steps give the 40 tokens of the reference. The model reads the 3
+// tokens of the prompt and 39 tokens of the answer.
+function test_reference(): test.TestOutcome {
+  let none: i32[] = [];
+  return test.assert_eq(answer(64, none, 40), reference(40) + " | the token limit | 42");
+}
+
+// The reference has the token 55 after 5 tokens. The token 4 is the third
+// token of the reference. The model reads each token of the answer before
+// it writes the stop token.
+function test_stop_token(): test.TestOutcome {
+  let got = answer(64, [55], 40) + "\n" + answer(64, [63, 4], 40);
+  return test.assert_eq(got, reference(5) + " | the stop token 55 | 8\n" + reference(2) + " | the stop token 4 | 5");
+}
+
+function test_token_limit(): test.TestOutcome {
+  let none: i32[] = [];
+  let got = answer(64, none, 0) + "\n" + answer(64, none, 1) + "\n" + answer(64, none, 7);
+  return test.assert_eq(got, " | the token limit | 3\n" + reference(1) + " | the token limit | 3\n" + reference(7) + " | the token limit | 9");
+}
+
+// A cache for 10 tokens has room for the prompt and 7 tokens of the
+// answer. The answer has one more token, which the model did not read.
+function test_context_full(): test.TestOutcome {
+  let none: i32[] = [];
+  let got = answer(10, none, 40) + "\n" + answer(3, none, 40) + "\n" + answer(2, none, 40);
+  return test.assert_eq(got, reference(8) + " | a full cache | 10\n" + reference(1) + " | a full cache | 3\ndecoder: there are more tokens than the longest context");
+}
+
+// One call of `next` for each token gives the tokens of `greedy`, and the
+// memory of the cache then serves the same prompt again.
+function test_next(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let Ok(c) = m.cache(64) else {
+    return test.fail("there is no cache");
+  };
+  let none: i32[] = [];
+  let prompt = ai_decoder_vectors.greedy().prompt;
+  let Ok(r) = generate.start(m, c, prompt, none, 12) else {
+    return test.fail("the run does not start");
+  };
+  let tokens: i32[] = [];
+  let calls = 0;
+  while (calls < 20) {
+    let Ok((after, token)) = generate.next(m, r) else {
+      return test.fail("a step does not run");
+    };
+    r = after;
+    calls += 1;
+    match (token) {
+      Some(id) => {
+        tokens = tokens.append(id);
+      },
+      None => {}
+    }
+  }
+  let first = numbers(tokens) + " | " + r.count().to_string();
+  let Ok(again) = generate.greedy(m, r.cache.reset(), prompt, none, 12) else {
+    return test.fail("the second answer does not run");
+  };
+  return test.assert_eq(first + "\n" + numbers(again.tokens), reference(12) + " | 12\n" + reference(12));
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/generate");
+  r = r.it("40 greedy tokens of the reference", test_reference);
+  r = r.it("an answer ends before a token of the stop set", test_stop_token);
+  r = r.it("an answer ends at the token limit", test_token_limit);
+  r = r.it("an answer ends when the cache is full", test_context_full);
+  r = r.it("one call for each token, and a second answer in the same memory", test_next);
+  return r.finish();
+}

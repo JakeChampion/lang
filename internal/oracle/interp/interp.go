@@ -859,6 +859,7 @@ func New() *Interp {
 	i.Builtins["__alloc_i16"] = &Builtin{Fn: builtinAllocFilled("__alloc_i16", Number(0))}
 	i.Builtins["__alloc_i64"] = &Builtin{Fn: builtinAllocFilled("__alloc_i64", Number(0))}
 	i.Builtins["__alloc_f64"] = &Builtin{Fn: builtinAllocFilled("__alloc_f64", Float{V: 0, Width: 64})}
+	i.Builtins["__alloc_f32"] = &Builtin{Fn: builtinAllocFilled("__alloc_f32", Float{V: 0, Width: 32})}
 	i.Builtins["__alloc_bool"] = &Builtin{Fn: builtinAllocFilled("__alloc_bool", Bool(false))}
 	i.Builtins["string_from_bytes_unchecked"] = &Builtin{Fn: builtinStringFromBytes}
 	i.Builtins["string_from_bytes_range_unchecked"] = &Builtin{Fn: builtinStringFromBytesRange}

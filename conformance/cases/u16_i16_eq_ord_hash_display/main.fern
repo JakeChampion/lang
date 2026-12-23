@@ -1,0 +1,50 @@
+import "core/cmp";
+import "core/map";
+
+@derive(cmp.Eq, cmp.Ord, cmp.Hash, cmp.Display, cmp.Debug, cmp.Default)
+struct Sample { ticks: u16, drift: i16 }
+
+function same[T: cmp.Eq](a: T, b: T): boolean {
+  return a.eq(b);
+}
+
+function shown[T: cmp.Display](a: T): string {
+  return a.to_string();
+}
+
+function yes(b: boolean): string {
+  return if (b) { "yes" } else { "no" };
+}
+
+function texts[T: cmp.Display](xs: T[]): string {
+  let out = "";
+  for x in xs {
+    out = out + x.to_string() + " ";
+  }
+  return out;
+}
+
+function main(): i32 {
+  let a = Sample { ticks: 65535, drift: -32768 };
+  let b = Sample { ticks: 65535, drift: 32767 };
+  print("eq " + yes(a == a) + " " + yes(a == b));
+  print("cmp " + a.cmp(b).to_string() + " " + b.cmp(a).to_string() + " " + a.cmp(a).to_string());
+  print("hash " + yes(a.hash() == a.hash()));
+  print(a.to_string());
+  print(a.to_debug());
+  print("generic " + yes(same(40000u16, 40000u16)) + " " + yes(same(-5i16, 5i16)) + " " + shown(65535u16) + " " + shown(-32768i16));
+  let us: u16[] = [40000, 3, 65535, 0, 3];
+  let is: i16[] = [5, -32768, 32767, -1, 0];
+  print("sort " + texts(cmp.sort(us)) + "| " + texts(cmp.sort(is)));
+  print("desc " + texts(cmp.sort_desc(us)) + "| " + texts(cmp.sort_desc(is)));
+  print("min " + cmp.min(7u16, 40000u16).to_string() + " " + cmp.max(-7i16, -9i16).to_string());
+  print("contains " + yes(cmp.contains(us, 65535u16)) + " " + yes(cmp.contains(is, 9i16)));
+  let d: Sample = Sample.default();
+  print("debug " + 40000u16.to_debug() + " " + (-3i16).to_debug() + " " + d.to_string());
+  let m: Map[u16, i16] = map_new(8);
+  m = m.insert(40000u16, -1i16);
+  m = m.insert(3u16, 2i16);
+  m = m.insert(40000u16, -3i16);
+  print("map " + m.len().to_string() + " " + m.get_or(40000u16, 0i16).to_string() + " " + m.get_or(9u16, 7i16).to_string());
+  return 0;
+}

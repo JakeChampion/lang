@@ -1,0 +1,479 @@
+// Tests of std/ai/decoder against the values of the transformers library
+// in ai_decoder_vectors.fern, of the cache against the forward pass, and of
+// the error of each configuration and each file that the module does not
+// run.
+import "std/ai/decoder";
+import "std/ai/files";
+import "std/ai/safetensors";
+import "std/bench";
+import "std/f32";
+import "std/hex";
+import "std/io";
+import "std/test";
+import "./ai_decoder_vectors";
+
+// The largest difference between `got` and `want`, or -1 when their
+// lengths are different.
+function apart(got: f32[], want: f32[]): f32 {
+  if (got.len() != want.len()) {
+    return -1.0f32;
+  }
+  let most = 0.0f32;
+  for i in 0..got.len() {
+    most = most.max((got[i] - want[i]).abs());
+  }
+  return most;
+}
+
+function model(): Result[decoder.Model, string] {
+  let c = match (decoder.config(ai_decoder_vectors.config())) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
+    return Err("the weights are not hexadecimal");
+  };
+  let all = match (safetensors.tensors(bytes)) {
+    Ok(all) => all,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (decoder.model(c, all)) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function test_config(): test.TestOutcome {
+  let Ok(c) = decoder.config(ai_decoder_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let sizes = [c.vocab, c.hidden, c.layers, c.heads, c.kv_heads, c.head_dim, c.mlp, c.context, c.first_token, c.last_token];
+  let parts: string[] = [];
+  for n in sizes {
+    parts = parts.append(n.to_string());
+  }
+  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000");
+}
+
+// The first value that is more than 5e-5 from the reference, by its name.
+function test_forward(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for c in ai_decoder_vectors.cases() {
+    let t = match (m.forward(c.tokens)) {
+      Ok(t) => t,
+      Err(e) => {
+        return test.fail(e.message());
+      },
+    };
+    if (t.rows != c.tokens.len() || t.hidden.len() != c.hidden.len()) {
+      return test.fail("the trace has a wrong number of rows or of blocks");
+    }
+    for n in 0..c.hidden.len() {
+      let far = apart(t.hidden[n], c.hidden[n]);
+      if (far < 0.0f32 || far > 0.00005f32) {
+        return test.fail("the rows " + n.to_string() + " are " + far.to_string() + " from the reference");
+      }
+    }
+    let far = apart(t.logits, c.logits);
+    if (far < 0.0f32 || far > 0.00005f32) {
+      return test.fail("the scores are " + far.to_string() + " from the reference");
+    }
+  }
+  return test.pass();
+}
+
+// The scores at a position do not change when more tokens follow it.
+function test_causal(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let Ok(short) = m.forward([1, 17, 5]) else {
+    return test.fail("the short list does not run");
+  };
+  let Ok(long) = m.forward([1, 17, 5, 63, 40]) else {
+    return test.fail("the long list does not run");
+  };
+  let head: f32[] = [];
+  for i in 0..short.logits.len() {
+    head = head.append(long.logits[i]);
+  }
+  return test.assert_true(apart(short.logits, head) == 0.0f32);
+}
+
+function test_bad_tokens(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let many: i32[] = [];
+  for _ in 0..65 {
+    many = many.append(3);
+  }
+  let got: string[] = [];
+  for tokens in [[1, 64], [-1], many] {
+    match (m.forward(tokens)) {
+      Ok(_) => {
+        got = got.append("ok");
+      },
+      Err(e) => {
+        got = got.append(e.message());
+      }
+    }
+  }
+  return test.assert_eq(got.join("\n"), "decoder: the token 64 is not in the vocabulary\ndecoder: the token -1 is not in the vocabulary\ndecoder: there are more tokens than the longest context");
+}
+
+function fault(text: string): string {
+  match (decoder.config(text)) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// The configuration of the fixture with the text `from` changed to `to`.
+function changed(from: string, to: string): string {
+  return fault(ai_decoder_vectors.config().replace(from, to));
+}
+
+function test_bad_configs(): test.TestOutcome {
+  let got = [
+    fault("[]"),
+    fault("{}"),
+    changed("\"model_type\":\"llama\"", "\"model_type\":\"qwen3\""),
+    changed("\"hidden_act\":\"silu\"", "\"hidden_act\":\"gelu\""),
+    changed("\"tie_word_embeddings\":true", "\"tie_word_embeddings\":false"),
+    changed("\"attention_bias\":false", "\"attention_bias\":true"),
+    changed("\"mlp_bias\":false", "\"mlp_bias\":true"),
+    changed("\"hidden_act\"", "\"rope_scaling\":{\"factor\":2},\"hidden_act\""),
+    changed("\"hidden_act\"", "\"head_dim\":8,\"hidden_act\""),
+    changed("\"hidden_size\":24", "\"hidden_size\":\"24\""),
+    changed("\"num_attention_heads\":6", "\"num_attention_heads\":5"),
+    changed("\"num_attention_heads\":6", "\"num_attention_heads\":8"),
+    changed("\"num_key_value_heads\":2", "\"num_key_value_heads\":4"),
+    changed("\"rms_norm_eps\":1e-05", "\"rms_norm_eps\":0"),
+    changed("\"eos_token_id\":2", "\"eos_token_id\":64"),
+    changed("\"vocab_size\":64", "\"vocab_size\":0"),
+  ];
+  let want = [
+    "decoder: the configuration is not a JSON object",
+    "decoder: the configuration has no correct model_type",
+    "decoder: the configuration has the model_type qwen3, which is not supported",
+    "decoder: the configuration has the hidden_act gelu, which is not supported",
+    "decoder: the configuration has the tie_word_embeddings false, which is not supported",
+    "decoder: the configuration has the attention_bias true, which is not supported",
+    "decoder: the configuration has the mlp_bias true, which is not supported",
+    "decoder: the configuration has the rope_scaling that is set, which is not supported",
+    "decoder: the configuration has the head_dim that is not hidden_size divided by num_attention_heads, which is not supported",
+    "decoder: the configuration has no correct hidden_size",
+    "decoder: the configuration has no correct num_attention_heads",
+    "decoder: the configuration has no correct num_attention_heads",
+    "decoder: the configuration has no correct num_key_value_heads",
+    "decoder: the configuration has no correct rms_norm_eps",
+    "decoder: the configuration has no correct bos_token_id or eos_token_id",
+    "decoder: the configuration has no correct vocab_size, hidden_size, intermediate_size or max_position_embeddings",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function load_fault(config: string, bytes: u8[]): string {
+  let Ok(c) = decoder.config(config) else {
+    return "the configuration does not parse";
+  };
+  let Ok(made) = io.temp_file("ai-decoder-test") else {
+    return "there is no temporary file";
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return "the test cannot write the file";
+  };
+  let found = files.load(made.path);
+  let _ = remove_file(made.path);
+  let all = match (found) {
+    Ok(all) => all,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  return match (decoder.model(c, all)) {
+    Ok(_) => "ok",
+    Err(e) => e.message(),
+  };
+}
+
+function test_bad_weights(): test.TestOutcome {
+  let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
+    return test.fail("the weights are not hexadecimal");
+  };
+  let text = ai_decoder_vectors.config();
+  let got = [
+    load_fault(text.replace("\"num_hidden_layers\":2", "\"num_hidden_layers\":3"), bytes),
+    load_fault(text.replace("\"intermediate_size\":40", "\"intermediate_size\":48"), bytes),
+    load_fault(text.replace("\"num_key_value_heads\":2", "\"num_key_value_heads\":3"), bytes),
+    load_fault(text.replace("\"vocab_size\":64", "\"vocab_size\":65"), bytes),
+    load_fault(text, [1u8, 2u8]),
+    load_fault(text, bytes),
+  ];
+
+  let want = [
+    "decoder: the weights have no tensor model.layers.2.input_layernorm.weight",
+    "decoder: the tensor model.layers.0.mlp.gate_proj.weight does not have the shape of the configuration",
+    "decoder: the tensor model.layers.0.self_attn.k_proj.weight does not have the shape of the configuration",
+    "decoder: the tensor model.embed_tokens.weight does not have the shape of the configuration",
+    "files: safetensors: the file has fewer than 8 bytes",
+    "ok",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The scores of each step and of a prefill are the scores of the forward
+// pass, within 1e-5.
+function test_cache(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for k in ai_decoder_vectors.cases() {
+    let Ok(whole) = m.forward(k.tokens) else {
+      return test.fail("the forward pass does not run");
+    };
+    let Ok(c) = m.cache(k.tokens.len()) else {
+      return test.fail("there is no cache");
+    };
+    let width = m.config.vocab;
+    for n in 0..k.tokens.len() {
+      let Ok((next, scores)) = m.step(c, k.tokens[n]) else {
+        return test.fail("the step " + n.to_string() + " does not run");
+      };
+      c = next;
+      let want: f32[] = [];
+      for i in 0..width {
+        want = want.append(whole.logits[n * width + i]);
+      }
+      let far = apart(scores, want);
+      if (far < 0.0f32 || far > 0.00001f32) {
+        return test.fail("the step " + n.to_string() + " is " + far.to_string() + " from the forward pass");
+      }
+    }
+    // The same memory serves the same tokens again, as one prefill.
+    let Ok((full, last)) = m.prefill(c.reset(), k.tokens) else {
+      return test.fail("the prefill does not run");
+    };
+    let want: f32[] = [];
+    for i in 0..width {
+      want = want.append(whole.logits[(k.tokens.len() - 1) * width + i]);
+    }
+    let far = apart(last, want);
+    if (far < 0.0f32 || far > 0.00001f32 || full.len() != k.tokens.len() || full.room() != 0) {
+      return test.fail("the prefill is " + far.to_string() + " from the forward pass");
+    }
+  }
+  return test.pass();
+}
+
+// The scores after `tokens`, when the model reads them in parts of `part`
+// tokens.
+function in_parts(m: decoder.Model, tokens: i32[], part: i32): Result[f32[], string] {
+  let Ok(c) = m.cache(tokens.len()) else {
+    return Err("there is no cache");
+  };
+  let row: f32[] = [];
+  let at = 0;
+  while (at < tokens.len()) {
+    let some: i32[] = [];
+    while (some.len() < part && at < tokens.len()) {
+      some = some.append(tokens[at]);
+      at += 1;
+    }
+    let Ok((next, x)) = m.advance(c, some) else {
+      return Err("a part of " + part.to_string() + " tokens does not run");
+    };
+    c = next;
+    row = x;
+  }
+  let Ok(scores) = m.scores(row, 1) else {
+    return Err("the scores do not run");
+  };
+  return Ok(scores);
+}
+
+function test_parts(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for k in ai_decoder_vectors.cases() {
+    let whole = match (in_parts(m, k.tokens, k.tokens.len())) {
+      Ok(scores) => scores,
+      Err(text) => {
+        return test.fail(text);
+      },
+    };
+    for part in [1, 2, 3] {
+      let got = match (in_parts(m, k.tokens, part)) {
+        Ok(scores) => scores,
+        Err(text) => {
+          return test.fail(text);
+        },
+      };
+      let far = apart(got, whole);
+      if (far != 0.0f32) {
+        return test.fail("parts of " + part.to_string() + " tokens are " + far.to_string() + " from all the tokens together");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
+  let c = match (m.cache(limit)) {
+    Ok(c) => c,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  match (m.prefill(c, tokens)) {
+    Ok((full, _)) => {
+      if (more < 0) {
+        return "ok";
+      }
+      match (m.step(full, more)) {
+        Ok(_) => {
+          return "ok";
+        },
+        Err(e) => {
+          return e.message();
+        }
+      }
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_cache_limits(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let none: i32[] = [];
+  let got = [
+    cache_fault(m, 3, [1, 2, 3], -1),
+    cache_fault(m, 3, [1, 2, 3], 4),
+    cache_fault(m, 3, [1, 2, 3, 4], -1),
+    cache_fault(m, 3, none, -1),
+    cache_fault(m, 3, [1, 64], -1),
+    cache_fault(m, 3, [1], 64),
+    cache_fault(m, 0, [1], -1),
+    cache_fault(m, 65, [1], -1),
+    cache_fault(m, 64, [1], 2),
+  ];
+  let want = [
+    "ok",
+    "decoder: there are more tokens than the longest context",
+    "decoder: there are more tokens than the longest context",
+    "decoder: there are no tokens",
+    "decoder: the token 64 is not in the vocabulary",
+    "decoder: the token 64 is not in the vocabulary",
+    "decoder: a cache cannot have 0 tokens",
+    "decoder: a cache cannot have 65 tokens",
+    "ok",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The model has 2 blocks, and 2 heads of 4 values for the keys.
+function test_cache_bytes(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let Ok(small) = m.cache(1) else {
+    return test.fail("there is no cache");
+  };
+  let Ok(large) = m.cache(32) else {
+    return test.fail("there is no cache");
+  };
+  return test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (4 * (2 * 2 * 2 * 4 + 1)).to_string() + " " + (4 * 32 * (2 * 2 * 2 * 4 + 1)).to_string());
+}
+
+// The allocations of the step number `at` in a cache for 32 tokens.
+function step_allocations(m: decoder.Model, at: i32): i64 {
+  let Ok(c) = m.cache(32) else {
+    return -1i64;
+  };
+  for n in 0..at {
+    let Ok((next, _)) = m.step(c, 5 + n) else {
+      return -1i64;
+    };
+    c = next;
+  }
+  let before = bench.alloc_count();
+  let Ok((last, scores)) = m.step(c, 3) else {
+    return -1i64;
+  };
+  let count = bench.allocs_after(before);
+  return if (last.len() == at + 1 && scores.len() == 64) { count } else { -1i64 };
+}
+
+// A step with 30 tokens in the cache allocates as many times as a step
+// with 1 token.
+function test_step_allocations(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  let early = step_allocations(m, 1);
+  let late = step_allocations(m, 30);
+  if (early < 0i64) {
+    return test.fail("a step does not run");
+  }
+  return test.assert_eq(late.to_string(), early.to_string());
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/decoder");
+  r = r.it("the sizes of a configuration", test_config);
+  r = r.it("the rows after each block and the scores of the reference", test_forward);
+  r = r.it("the scores at a position do not change with later tokens", test_causal);
+  r = r.it("a token outside the vocabulary or the context is an error", test_bad_tokens);
+  r = r.it("a configuration that the module does not run is an error", test_bad_configs);
+  r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
+  r = r.it("the scores of a step and of a prefill are the scores of the forward pass", test_cache);
+  r = r.it("tokens in parts give the same scores as the tokens together", test_parts);
+  r = r.it("a full cache, no tokens and a wrong limit are errors", test_cache_limits);
+  r = r.it("the bytes of a cache are the documented formula", test_cache_bytes);
+  r = r.it("a step does not allocate more with more tokens in the cache", test_step_allocations);
+  return r.finish();
+}

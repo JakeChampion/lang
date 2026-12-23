@@ -119,20 +119,40 @@ pub function (x: ClipDescription) object(): jni.Object {
 }
 
 // The class android.content.ClipDescription and the IDs of its members.
-pub struct ClipDescriptionClass { class: usize, id_has_mime_type: usize, id_set_extras: usize }
+pub struct ClipDescriptionClass { class: usize, id_get_extras: usize, id_get_timestamp: usize, id_has_mime_type: usize, id_set_extras: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function clip_description_class(e: usize): Result[ClipDescriptionClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ClipDescription")?;
+  let id_get_extras = jni.checked_id(e, class, jni.get_method_id(e, class, "getExtras", "()Landroid/os/PersistableBundle;"))?;
+  let id_get_timestamp = jni.checked_id(e, class, jni.get_method_id(e, class, "getTimestamp", "()J"))?;
   let id_has_mime_type = jni.checked_id(e, class, jni.get_method_id(e, class, "hasMimeType", "(Ljava/lang/String;)Z"))?;
   let id_set_extras = jni.checked_id(e, class, jni.get_method_id(e, class, "setExtras", "(Landroid/os/PersistableBundle;)V"))?;
-  return Ok(ClipDescriptionClass { class: class, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
+  return Ok(ClipDescriptionClass { class: class, id_get_extras: id_get_extras, id_get_timestamp: id_get_timestamp, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClipDescriptionClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.content.ClipDescription.getExtras()Landroid/os/PersistableBundle;
+pub function (c: ClipDescriptionClass) get_extras(e: usize, self: ClipDescription): Result[PersistableBundle, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_extras, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(PersistableBundle { ref: got });
+}
+
+// android.content.ClipDescription.getTimestamp()J
+pub function (c: ClipDescriptionClass) get_timestamp(e: usize, self: ClipDescription): Result[i64, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_timestamp, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i64);
 }
 
 // android.content.ClipDescription.hasMimeType(Ljava/lang/String;)Z
@@ -283,19 +303,32 @@ pub function (x: BaseBundle) object(): jni.Object {
 }
 
 // The class android.os.BaseBundle and the IDs of its members.
-pub struct BaseBundleClass { class: usize, id_put_boolean: usize }
+pub struct BaseBundleClass { class: usize, id_get_boolean: usize, id_put_boolean: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function base_bundle_class(e: usize): Result[BaseBundleClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/BaseBundle")?;
+  let id_get_boolean = jni.checked_id(e, class, jni.get_method_id(e, class, "getBoolean", "(Ljava/lang/String;)Z"))?;
   let id_put_boolean = jni.checked_id(e, class, jni.get_method_id(e, class, "putBoolean", "(Ljava/lang/String;Z)V"))?;
-  return Ok(BaseBundleClass { class: class, id_put_boolean: id_put_boolean });
+  return Ok(BaseBundleClass { class: class, id_get_boolean: id_get_boolean, id_put_boolean: id_put_boolean });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: BaseBundleClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.os.BaseBundle.getBoolean(Ljava/lang/String;)Z
+pub function (c: BaseBundleClass) get_boolean(e: usize, self: BaseBundle, a0: string): Result[boolean, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_get_boolean, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
 }
 
 // android.os.BaseBundle.putBoolean(Ljava/lang/String;Z)V

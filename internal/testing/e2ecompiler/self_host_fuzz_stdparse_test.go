@@ -103,6 +103,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdDNS", stdparse, "dns", dnsSeeds, dnsRoundTrips, false},
 	{"FuzzSelfHostStdProtobuf", stdparse, "protobuf", protobufSeeds, nil, false},
 	{"FuzzSelfHostStdJPEG", stdparse, "jpeg", jpegSeeds, jpegAgreesWithGo, false},
+	{"FuzzSelfHostStdPNG", stdparse, "png", pngSeeds, pngAgreesWithGo, false},
 	{"FuzzSelfHostStdELF", stdparse, "elf", elfSeeds, elfAgreesWithGo, false},
 	{"FuzzSelfHostStdCpio", stdparse, "cpio", cpioSeeds, nil, false},
 	{"FuzzSelfHostStdClassFile", stdparse, "classfile", classSeeds, nil, false},

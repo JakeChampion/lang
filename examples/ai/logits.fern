@@ -1,0 +1,133 @@
+// Compares the scores of a language model with the scores of a reference.
+//
+//   logits [--within X] DIR REFERENCE
+//
+// DIR has the files of a checkpoint. Each line of the file REFERENCE has a
+// prompt, a tab, and the largest scores of the reference after the prompt:
+// TOKEN:SCORE parts with one space between them, the largest score first.
+// scripts/gen-ai-logits.py makes the file.
+
+import "std/ai/files";
+import "std/f64";
+import "std/i32";
+
+const USAGE: string = "usage: logits [--within X] DIR REFERENCE";
+
+// One score of the reference.
+struct Want { token: i32, score: f64 }
+
+function wants(text: string): Result[Want[], string] {
+  let out: Want[] = [];
+  for part in text.split(" ") {
+    let Some((token, score)) = part.split_once(":") else {
+      return Err("the part \"" + part + "\" is not TOKEN:SCORE");
+    };
+    let Ok(id) = i32.parse_i32(token) else {
+      return Err("the part \"" + part + "\" is not TOKEN:SCORE");
+    };
+    let Ok(value) = f64.parse_f64(score) else {
+      return Err("the part \"" + part + "\" is not TOKEN:SCORE");
+    };
+    out = out.append(Want { token: id, score: value });
+  }
+  return Ok(out);
+}
+
+// The largest difference between the scores `scores` and the scores of the
+// reference. An error when the best token is not the best of the reference.
+function difference(scores: [f32], want: [Want], prompt: string): Result[f64, string] {
+  let best = 0;
+  for i in 1..scores.len() {
+    if (scores[i] > scores[best]) {
+      best = i;
+    }
+  }
+  if (best != want[0].token) {
+    return Err("after \"" + prompt + "\" the best token is " + best.to_string() + ", and the reference has " + want[0].token.to_string());
+  }
+  let far = 0.0;
+  for w in want {
+    if (w.token < 0 || w.token >= scores.len()) {
+      return Err("the reference has the token " + w.token.to_string() + ", which the model does not have");
+    }
+    far = far.max((scores[w.token] as f64 - w.score).abs());
+  }
+  return Ok(far);
+}
+
+// The largest difference for all the lines of the reference `text`.
+function compared(l: files.Checkpoint, text: string): Result[f64, string] {
+  let far = 0.0;
+  let lines = 0;
+  for line in text.split("\n") {
+    if (line == "") {
+      continue;
+    }
+    let Some((prompt, rest)) = line.split_once("\t") else {
+      return Err("a line of the reference has no tab");
+    };
+    let want = wants(rest)?;
+    let ids = l.words.encode(prompt);
+    let Ok(cache) = l.model.cache(ids.len()) else {
+      return Err("the prompt \"" + prompt + "\" has no tokens");
+    };
+    match (l.model.prefill(cache, ids)) {
+      Ok((_, scores)) => {
+        far = far.max(difference(scores, want, prompt)?);
+      },
+      Err(e) => {
+        return Err(e.message());
+      }
+    }
+    lines += 1;
+  }
+  if (lines == 0) {
+    return Err("the reference has no lines");
+  }
+  return Ok(far);
+}
+
+function run(dir: string, reference: string, within: f64): Result[string, string] {
+  let Ok(text) = read_file(reference) else {
+    return Err("the program cannot read " + reference);
+  };
+  let l = match (files.open(dir)) {
+    Ok(l) => l,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let far = compared(l, text)?;
+  if (far > within) {
+    return Err("the largest difference from the reference is " + far.to_string() + ", more than " + within.to_string());
+  }
+  return Ok("the largest difference from the reference is " + far.to_string());
+}
+
+function main(): i32 {
+  let a = args();
+  let within = 0.001;
+  let first = 1;
+  if (a.len() == 5 && a[1] == "--within") {
+    let Ok(x) = f64.parse_f64(a[2]) else {
+      eprint(USAGE);
+      return 2;
+    };
+    within = x;
+    first = 3;
+  }
+  if (a.len() != first + 2) {
+    eprint(USAGE);
+    return 2;
+  }
+  match (run(a[first], a[first + 1], within)) {
+    Ok(line) => {
+      print(line);
+      return 0;
+    },
+    Err(why) => {
+      eprint("logits: " + why);
+      return 1;
+    }
+  }
+}

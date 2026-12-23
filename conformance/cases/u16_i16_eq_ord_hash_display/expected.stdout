@@ -1,0 +1,12 @@
+eq yes no
+cmp -1 1 0
+hash yes
+Sample { ticks: 65535, drift: -32768 }
+Sample { ticks: 65535, drift: -32768 }
+generic yes no 65535 -32768
+sort 0 3 3 40000 65535 | -32768 -1 0 5 32767 
+desc 65535 40000 3 3 0 | 32767 5 0 -1 -32768 
+min 7 -7
+contains yes no
+debug 40000 -3 Sample { ticks: 0, drift: 0 }
+map 2 -3 7

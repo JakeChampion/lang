@@ -2362,6 +2362,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.ArrayType{Elem: ast.FloatType{Width: 64}},
 	}
+	c.info.FuncSigs["__alloc_f32"] = &ast.FuncType{
+		Params: []ast.Type{ast.NumberType{}},
+		Result: ast.ArrayType{Elem: ast.FloatType{Width: 32}},
+	}
 	c.info.FuncSigs["__alloc_bool"] = &ast.FuncType{
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.ArrayType{Elem: ast.BoolType{}},
@@ -7119,6 +7123,35 @@ func (c *checker) visibleVariants(name string) []variantRef {
 	return out
 }
 
+// nearestVariants keeps the candidates of the module of the reference, and
+// the built-in ones, when that module declares one. An enum of the module
+// comes before the enums that the module reaches through its imports.
+func (c *checker) nearestVariants(cands []variantRef) []variantRef {
+	module := func(m string) string {
+		if m == c.entryModule {
+			return ""
+		}
+		return m
+	}
+	from := module(c.currentModule())
+	var near []variantRef
+	own := false
+	for _, vr := range cands {
+		ed := c.info.Enums[vr.enumName]
+		builtin := ed != nil && ed.P == (ast.Position{})
+		if builtin {
+			near = append(near, vr)
+		} else if module(vr.srcModule) == from {
+			near = append(near, vr)
+			own = true
+		}
+	}
+	if own {
+		return near
+	}
+	return cands
+}
+
 func (c *checker) resolveVariant(name, enumName string) (variantRef, bool, bool) {
 	cands := c.visibleVariants(name)
 	if enumName != "" {
@@ -7129,6 +7162,7 @@ func (c *checker) resolveVariant(name, enumName string) (variantRef, bool, bool)
 		}
 		return variantRef{}, false, false
 	}
+	cands = c.nearestVariants(cands)
 	if len(cands) == 1 {
 		return cands[0], true, false
 	}
@@ -7173,7 +7207,7 @@ func (c *checker) variantHintName(ed *ast.EnumDecl, name string) string {
 }
 
 func (c *checker) variantEnumList(name string) string {
-	cands := c.visibleVariants(name)
+	cands := c.nearestVariants(c.visibleVariants(name))
 	if len(cands) == 0 {
 		return ""
 	}
@@ -7326,7 +7360,7 @@ func (c *checker) checkLitValues(n *ast.StructLit, s *scope) {
 }
 
 func (c *checker) variantQualifierHint(name, suffix string) string {
-	cands := c.visibleVariants(name)
+	cands := c.nearestVariants(c.visibleVariants(name))
 	var own, rest []string
 	for _, vr := range cands {
 		ed, ok := c.info.Enums[vr.enumName]

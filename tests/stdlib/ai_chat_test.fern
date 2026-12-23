@@ -1,0 +1,141 @@
+// Tests of std/ai/chat against the prompts of the transformers library in
+// ai_chat_vectors.fern.
+import "std/ai/chat";
+import "std/ai/tokenizer";
+import "std/hex";
+import "std/test";
+import "std/utf8";
+import "./ai_chat_vectors";
+import "./ai_tokenizer_vectors";
+
+function text_of(hexadecimal: string): string {
+  match (hex.decode(hexadecimal)) {
+    Ok(raw) => {
+      return utf8.from_bytes_lossy(raw);
+    },
+    Err(_) => {
+      return "not hexadecimal";
+    }
+  }
+}
+
+function message(role: string, text: string): chat.Message {
+  if (role == "system") {
+    return chat.system(text);
+  }
+  if (role == "assistant") {
+    return chat.assistant(text);
+  }
+  return chat.user(text);
+}
+
+function talk(c: ai_chat_vectors.Case): chat.Message[] {
+  let out: chat.Message[] = [];
+  for i in 0..c.roles.len() {
+    out = out.append(message(c.roles[i], text_of(c.texts[i])));
+  }
+  return out;
+}
+
+function test_prompts(): test.TestOutcome {
+  let t = chat.smollm2();
+  let count = 0;
+  for c in ai_chat_vectors.cases() {
+    let got = hex.encode(t.prompt(talk(c), c.start_answer).as_bytes());
+    if (got != c.prompt) {
+      return test.fail("the conversation " + count.to_string() + " gives the prompt " + got + ", not " + c.prompt);
+    }
+    count += 1;
+  }
+  return test.assert_eq(count.to_string() + " prompts", "18 prompts");
+}
+
+function numbers(ids: i32[]): string {
+  let parts: string[] = [];
+  for id in ids {
+    parts = parts.append(id.to_string());
+  }
+  return parts.join(" ");
+}
+
+// The marks of the prompts are tokens 1 and 2 of the small tokenizer, as
+// in the tokenizer of the checkpoint.
+function test_tokens(): test.TestOutcome {
+  let file = "{\"normalizer\":null,\"pre_tokenizer\":{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":true},{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"use_regex\":true}]},\"post_processor\":null,\"decoder\":{\"type\":\"ByteLevel\"},\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + ai_tokenizer_vectors.model() + "}";
+  let tok = match (tokenizer.parse(file)) {
+    Ok(tok) => tok,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let t = chat.smollm2();
+  for c in ai_chat_vectors.cases() {
+    let got = numbers(tok.encode(t.prompt(talk(c), c.start_answer)));
+    if (got != numbers(c.ids)) {
+      return test.fail("the prompt " + c.prompt + " gives the tokens " + got + ", not " + numbers(c.ids));
+    }
+  }
+  return test.pass();
+}
+
+function test_templates(): test.TestOutcome {
+  let none: chat.Message[] = [];
+  let plain = chat.chatml("");
+  let got = [
+    chat.smollm2().prompt(none, false),
+    chat.smollm2().prompt(none, true),
+    plain.prompt([chat.user("Hi")], false),
+    chat.chatml("Be short.").prompt([chat.user("Hi")], true),
+    chat.smollm2().end_mark(),
+  ];
+  let want = [
+    "",
+    "<|im_start|>assistant\n",
+    "<|im_start|>user\nHi<|im_end|>\n",
+    "<|im_start|>system\nBe short.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n",
+    "<|im_end|>",
+  ];
+  return test.assert_eq(got.join("|"), want.join("|"));
+}
+
+function stop_text(text: string): string {
+  match (chat.stops(text)) {
+    Ok(ids) => {
+      return numbers(ids);
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_stops(): test.TestOutcome {
+  let got = [
+    stop_text("{\"bos_token_id\": 1, \"eos_token_id\": 2, \"pad_token_id\": 2}"),
+    stop_text("{\"eos_token_id\": [151645, 151643]}"),
+    stop_text("{\"eos_token_id\": []}"),
+    stop_text("{\"eos_token_id\": \"2\"}"),
+    stop_text("{\"eos_token_id\": [2, -1]}"),
+    stop_text("{\"bos_token_id\": 1}"),
+    stop_text("[2]"),
+  ];
+  let want = [
+    "2",
+    "151645 151643",
+    "chat: the file has no correct eos_token_id",
+    "chat: the file has no correct eos_token_id",
+    "chat: the file has no correct eos_token_id",
+    "chat: the file has no correct eos_token_id",
+    "chat: the file is not a JSON object",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/chat");
+  r = r.it("the prompts of the reference for the template of SmolLM2", test_prompts);
+  r = r.it("the tokens of the prompts", test_tokens);
+  r = r.it("an empty conversation and other templates", test_templates);
+  r = r.it("the stop tokens of a generation_config.json file", test_stops);
+  return r.finish();
+}
