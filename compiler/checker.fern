@@ -4466,8 +4466,8 @@ function (s: Scope) variant_ambiguous(name: string): boolean {
   return if (own > builtin) { own >= 2 } else { n >= 2 };
 }
 
-// The variant `name` of the one visible enum that declares it, when a hidden
-// enum declares it also. None when a struct has the name.
+// The variant `name` of the one visible enum that declares it. None when a
+// struct has the name, or when a second visible enum declares the variant.
 function (s: Scope) sole_visible_variant(name: string): Option[StructSig] {
   let out: Option[StructSig] = None;
   let hidden = false;
@@ -4484,7 +4484,7 @@ function (s: Scope) sole_visible_variant(name: string): Option[StructSig] {
     }
     i = s.structs.index.next[i];
   }
-  return if (hidden) { out } else { None };
+  return if (hidden || !s.variant_ambiguous(name)) { out } else { None };
 }
 
 function names_other_module(name: string, bare: string): boolean {
@@ -4588,7 +4588,25 @@ function (s: Scope) literal_struct(sl: ast.ExprStructLit): Option[StructSig] {
   if (at >= 0) {
     return s.lookup_variant(s.imports.reexport_targets[at]);
   }
-  return declared;
+  return s.reached_variant(sl.type_name);
+}
+
+// The first variant of a visible enum that a bare name of this module stands
+// for, when no declaration has the name itself.
+function (s: Scope) reached_variant(name: string): Option[StructSig] {
+  let bare = util.unqualified(name, s.fn_module);
+  if (names_other_module(name, bare)) {
+    return None;
+  }
+  let e = s.unions.bhead[util.hash_bucket(bare, 4093)];
+  while (e >= 0) {
+    let u = s.unions.unions[s.unions.vowner[e]];
+    if (s.unions.bnames[e] == bare && enum_visible_from(u, s.fn_module)) {
+      return s.lookup_owned_struct(s.unions.vnames[e], u.name);
+    }
+    e = s.unions.bnext[e];
+  }
+  return None;
 }
 
 function variant_payload_struct(s: Scope, type_name: string): Option[StructSig] {
@@ -16684,7 +16702,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   for field_value in sl.field_values {
     out = util.append_diags(out, slit_diags(field_value, s));
   }
-  if (lit_names_no_struct(sl.type_name, s.structs) && !s.imports.reexports.has(sl.type_name)) {
+  if (lit_names_no_struct(sl.type_name, s.structs) && s.literal_struct(sl).is_none()) {
     out = out.append(dg_at("E043", "cannot find struct \"" + util.demangle(sl.type_name) + "\" in this scope", sl.line, sl.col));
   }
   if (slit_forges_handle(sl, s.structs)) {
@@ -16709,7 +16727,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
         out = out.append(literal_field_fix(d, sl, fi, usig.field_names));
       }
     }
-  } else if (slit_names_no_struct(s.structs, sl.type_name) && !s.imports.reexports.has(sl.type_name)) {
+  } else if (slit_names_no_struct(s.structs, sl.type_name) && s.literal_struct(sl).is_none()) {
     let en = literal_enum_qualifier(sl.type_name, s);
     if (en.len() > 0) {
       out = out.append(no_variant_diag(s, en, slice_unchecked(sl.type_name, en.len() + 1, sl.type_name.len()).to_owned(), sl.line, sl.col));

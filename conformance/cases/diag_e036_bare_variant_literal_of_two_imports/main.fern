@@ -1,0 +1,9 @@
+// Two imports declare the variant Pair. With no expected type, a literal
+// with no enum name is ambiguous.
+import "./one";
+import "./two";
+
+function main(): i32 {
+  let v = Pair { l: 1, r: 2 };
+  return 0;
+}
