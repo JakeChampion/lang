@@ -208,6 +208,7 @@ pub function page_lines(allowed: boolean, model: string): string[] {
 // speech model. With learned words, the bottom of the page has a line
 // that tells how to forget them.
 // `note` is a line for the top of the page, about the font for emoji.
+// `list` draws the functions of the keyboard below the lines.
 pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, note: string): void {
   f.fill(0, 0, f.width, f.height, look.bg());
   let lines = page_lines(allowed, model);
@@ -217,9 +218,13 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, 
       widest = line;
     }
   }
-  let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1));
+  // The lines have the part of the page from one sixth to one half of its
+  // height. The list of the functions is below them.
+  let room = f.height / 3;
+  let most = (room / (lines.len() * 2 * matrix.height(1))).max(1);
+  let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1)).min(most);
   let line_h = matrix.height(pitch) * 2;
-  let top = (f.height - line_h * lines.len()) / 2;
+  let top = f.height / 6 + (room - line_h * lines.len()) / 2;
   for k in 0..lines.len() {
     let color = if (k == 0) { look.ink() } else if (k == lines.len() - 1 && !allowed) { look.red() } else { look.muted() };
     matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
@@ -230,6 +235,57 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, 
   if (note.len() > 0) {
     look.dots_in(f, look.Rect { x: 0, y: 0, w: f.width, h: f.height / 6 }, note, matrix.fit_pitch(note, f.width * 9 / 10, 1).min(pitch), look.muted());
   }
+}
+
+// What the keyboard can do: a title, then one line for each function.
+pub function features(): string[] {
+  return [
+    "What the keyboard does",
+    "mic: speech to text on the phone, with no network",
+    "The strip suggests words, and learns the words you type",
+    "Tap a suggestion to type it. Hold it to forget the word",
+    "Move a finger across the letters to type a word",
+    "Space puts in the underlined correction. Delete undoes it",
+    "A sentence starts with a capital. Two spaces type a full stop",
+    "Tap Shift two times to lock the capitals",
+    "Hold a letter for its digit and its accents",
+    "Hold a mark for more marks",
+    "Move a finger along the space bar to move the cursor",
+    "Hold Delete to remove text fast",
+    ":) shows emoji, with the last ones first",
+    "123, then clip: the texts that you copied in the last hour",
+  ];
+}
+
+// The part of the page for the list of the functions.
+pub function features_rect(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 12, y: h / 2, w: w - w / 6, h: h / 3 };
+}
+
+// Draws the list of the functions on the page, with the first font of
+// `fs`. With no font, it draws the lines as dots.
+pub function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache {
+  let r = features_rect(f.width, f.height);
+  let lines = features();
+  let row = r.h / lines.len();
+  let px = (row * 3 / 5).max(8);
+  for line in lines {
+    while (px > 8 && text.width(fs, 0, px, line) > r.w) {
+      px -= 1;
+    }
+  }
+  let at = c;
+  for k in 0..lines.len() {
+    let color = if (k == 0) { look.ink() } else { look.muted() };
+    let part = look.Rect { x: r.x, y: r.y + k * row, w: r.w, h: row };
+    if (text.width(fs, 0, px, lines[k]) == 0) {
+      look.dots_in(f, part, lines[k].to_ascii_upper(), (row / 14).max(1), color);
+    } else {
+      let base = part.y + (row + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+      at = text.text(at, f, fs, 0, px, 0, r.x, base, lines[k], color);
+    }
+  }
+  return at;
 }
 
 pub function forget_line(learned: i32): string {

@@ -363,8 +363,9 @@ function draw_page(own s: App): App {
   }
   let note = if (s.emoji_note.len() > 0) { s.emoji_note.to_owned() } else { emoji_font_note(s.ctx) };
   screen.page(f, android.has_permission(s.ctx, MIC), s.model_note, s.mine.known(), note);
+  let glyphs = screen.list(s.glyphs, f, s.fonts);
   android.post(f);
-  return App { ...s, emoji_note: note };
+  return App { ...s, emoji_note: note, glyphs: glyphs };
 }
 
 // Sends the edit `e` of a dictation to the editor.

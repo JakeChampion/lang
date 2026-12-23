@@ -190,6 +190,9 @@ a password teaches no word. A dictation teaches no word. The page of
 the app shows the number of learned words, and a tap on that line
 removes the file.
 
+The page of the app also lists what the keyboard can do, one line for
+each function, below the steps that turn the keyboard on.
+
 A finger that stays 700 ms on a suggestion removes that learned word
 and its pairs. The strip then shows `FORGOT` and the word until the next
 key. A word of the lexicon stays. A suggestion is typed when the finger

@@ -257,6 +257,34 @@ function test_words(): test.TestOutcome {
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
 }
 
+// The page lists the functions of the keyboard below its lines: each
+// line is in the part for the list, the title has the color of the text,
+// and no line goes past the right edge or into the other parts.
+function test_features(): test.TestOutcome {
+  let sizes = [[1080, 2400], [2268, 2440], [2400, 1080]];
+  let out: boolean[] = [];
+  for size in sizes {
+    let f = draw.offscreen(size[0], size[1]);
+    screen.page(f, true, board.MODEL_READY, 3, "EMOJI FONT X.TTF SBIX DRAWS");
+    let all = look.Rect { x: 0, y: 0, w: size[0], h: size[1] };
+    let before = count(f, all, look.bg());
+    let r = screen.features_rect(size[0], size[1]);
+    let empty = count(f, r, look.bg()) == r.w * r.h;
+    let kept = screen.list(text.new_cache(), f, test_fonts());
+    let edge = look.Rect { x: r.x + r.w, y: r.y, w: size[0] - r.x - r.w, h: r.h };
+    let drawn = before - count(f, all, look.bg());
+    let inside = r.w * r.h - count(f, r, look.bg());
+    out = out.concat([empty, count(f, r, look.ink()) > 0, count(f, r, look.muted()) > 0, count(f, edge, look.bg()) == edge.w * edge.h, drawn == inside]);
+    draw.release(f);
+  }
+  let f = draw.offscreen(1080, 2400);
+  defer draw.release(f);
+  let dots = screen.list(text.new_cache(), f, text.from_faces([], []));
+  let r = screen.features_rect(1080, 2400);
+  out = out.append(count(f, r, look.muted()) > 0);
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 14");
+}
+
 function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
@@ -270,6 +298,7 @@ function main(): i32 {
   r = r.it("the keys stay above the part that a system bar covers", test_inset);
   r = r.it("the meter shows the level in red", test_meter);
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
+  r = r.it("the page lists the functions of the keyboard", test_features);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }
