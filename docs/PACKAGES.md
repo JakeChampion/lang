@@ -196,7 +196,7 @@ features = ["android.hardware.nfc.hce"]
 aids = ["F04645524E01"]
 ```
 
-With Host Card Emulation, the phone answers an NFC reader as a card. The service of the card is a `@jni` class that extends `android.nfc.cardemulation.HostApduService`. `fern -apk` declares the service with the permission `android.permission.BIND_NFC_SERVICE` and the intent filter `android.nfc.cardemulation.action.HOST_APDU_SERVICE`.
+With Host Card Emulation, the phone answers an NFC reader as a card. The service of the card is a `@jni` class that extends `android.nfc.cardemulation.HostApduService`, and `std/android/hce` gives its commands to the loop of the app. `fern -apk` declares the service with the permission `android.permission.BIND_NFC_SERVICE` and the intent filter `android.nfc.cardemulation.action.HOST_APDU_SERVICE`.
 
 `aids` gives the application identifiers (AIDs) for which the service answers. Each item has 5 to 16 bytes, as hex digits. The flag `-apk-aid` takes the same items, with commas between them. A reader selects the card with one of the identifiers, and Android then gives each command of the reader to the service.
 

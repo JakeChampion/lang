@@ -16,7 +16,8 @@ import (
 // BIND_NFC_SERVICE, the intent filter HOST_APDU_SERVICE, and the meta-data
 // host_apdu_service. The meta-data names an XML resource with one
 // aid-filter element for each application identifier of the app. The
-// identifiers come from -apk-aid, or from the aids of fern.toml.
+// identifiers come from -apk-aid, or from the aids of fern.toml. The
+// callbacks of the class are the functions of std/android/hce.
 func TestApkHostCardEmulation(t *testing.T) {
 	dir := t.TempDir()
 	app := filepath.Join(dir, "app")
