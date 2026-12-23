@@ -203,6 +203,23 @@ and its pairs. The strip then shows `FORGOT` and the word until the next
 key. A word of the lexicon stays. A suggestion is typed when the finger
 goes up before that time.
 
+## The settings
+
+The button SETTINGS on the page of the app shows the settings. A tap on a
+line changes its setting, and the button BACK or the Back key closes the
+page. `settings.fern` has the settings, and the file `settings.txt` in
+the directory of the app that is not in a backup keeps them. The
+keyboard reads the file each time its keys show.
+
+- Vibration of a key: on or off.
+- Correction of a word at a space: on or off.
+- Capital at the start of a sentence: on or off.
+- Full stop at two spaces: on or off.
+- Swipe typing: on or off.
+- Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
+  view its new height.
+- Time of a long touch: 250 ms, 350 ms or 500 ms.
+
 ## The result of an expression
 
 When the text before the cursor ends with an expression and "=", the

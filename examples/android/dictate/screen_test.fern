@@ -8,6 +8,7 @@ import "./board";
 import "./keys";
 import "./recognizer";
 import "./screen";
+import "./settings";
 
 // The number of pixels of the colour `color` in the rectangle `r`.
 function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
@@ -267,13 +268,15 @@ function test_words(): test.TestOutcome {
 
 // A tap on the line at the bottom of the page opens a dialog. Only its
 // FORGET button forgets the words: the CANCEL button and each other
-// place close it. With no learned words, the line opens nothing.
+// place close it. With no learned words, the line opens nothing. With no
+// dialog, a tap at the place of the FORGET button forgets nothing.
 function test_forget_dialog(): test.TestOutcome {
   let name = (t: screen.Tap): string => match (t) {
     screen.Ignore => "ignore",
     screen.Ask => "ask",
     screen.Forget => "forget",
     screen.Leave => "leave",
+    screen.Settings => "settings",
   };
   let low = screen.forget_rect(1080, 2400);
   let (leave, forget) = screen.dialog_buttons(1080, 2400);
@@ -293,7 +296,40 @@ function test_forget_dialog(): test.TestOutcome {
   let before = count(f, card, look.surface());
   let kept = screen.dialog(text.new_cache(), f, test_fonts(), 12);
   let drawn = [before == 0, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
-  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore ignore forget leave leave 6 of 6");
+  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore settings forget leave leave 6 of 6");
+}
+
+// The page has a button for the settings. The page of the settings has
+// one line for each setting, with its value, and a button that closes
+// it. A tap finds the line under it.
+function test_settings_page(): test.TestOutcome {
+  let out: boolean[] = [];
+  for size in [[1080, 2400], [2268, 2440], [2400, 1080]] {
+    let w = size[0];
+    let h = size[1];
+    let button = screen.settings_button(w, h);
+    let low = screen.forget_rect(w, h);
+    let list = screen.features_rect(w, h);
+    let tap = screen.forget_tap(false, true, w, h, (button.x + button.w / 2) as f32, (button.y + button.h / 2) as f32);
+    let opens = match (tap) {
+      screen.Settings => true,
+      _ => false,
+    };
+    let f = draw.offscreen(w, h);
+    screen.page(f, true, board.MODEL_READY, 3, "");
+    let shown = count(f, button, look.ink()) > 0;
+    let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults());
+    let last = screen.setting_rect(w, h, settings.COUNT - 1);
+    let back = screen.settings_back(w, h);
+    let red_on = count(f, screen.setting_rect(w, h, 0), look.red());
+    let off = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults().tapped(0));
+    let red_off = count(f, screen.setting_rect(w, h, 0), look.red());
+    let hit = screen.setting_at(w, h, (last.x + last.w / 2) as f32, (last.y + last.h / 2) as f32);
+    let miss = screen.setting_at(w, h, (back.x + back.w / 2) as f32, (back.y + back.h / 2) as f32);
+    out = out.concat([opens, shown, button.y + button.h <= list.y, last.y + last.h <= back.y, back.y + back.h <= h, red_on > 0, red_off == 0, hit == settings.COUNT - 1, miss == -1, count(f, back, look.ink()) > 0, button.y + button.h < low.y]);
+    draw.release(f);
+  }
+  return test.assert_eq(score(out), "33 of 33");
 }
 
 // The page lists the functions of the keyboard below its lines: each
@@ -321,7 +357,7 @@ function test_features(): test.TestOutcome {
   let dots = screen.list(text.new_cache(), f, text.from_faces([], []));
   let r = screen.features_rect(1080, 2400);
   out = out.append(count(f, r, look.muted()) > 0);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 17");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "16 of 16 18");
 }
 
 function main(): i32 {
@@ -339,6 +375,7 @@ function main(): i32 {
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
   r = r.it("the page lists the functions of the keyboard", test_features);
   r = r.it("a dialog asks before the keyboard forgets the learned words", test_forget_dialog);
+  r = r.it("the page of the settings", test_settings_page);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }

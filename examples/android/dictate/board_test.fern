@@ -3,6 +3,7 @@ import "./board";
 import "./endpoint";
 import "./keys";
 import "./recognizer";
+import "./settings";
 import "./transcript";
 
 function name_of(e: board.Effect): string {
@@ -331,6 +332,33 @@ function test_sum(): test.TestOutcome {
   return test.assert_eq(m.sum + "|" + effects + "|" + typed.sum + "|" + none.sum + "|" + word.sum, "48|type(48)|||");
 }
 
+// A setting that is off stops its function: the capital at the start of
+// a sentence, the full stop at two spaces, and the correction at a space.
+function test_prefs(): test.TestOutcome {
+  let on = settings.defaults();
+  let off = on.tapped(1).tapped(2).tapped(3);
+  let shown = board.Shown(false, true, 0, true);
+  let (a, _) = run(board.start(), [shown, board.Before("")]);
+  let (b, _) = run(board.start(), [board.Prefs(off), shown, board.Before("")]);
+  let (_, stop) = run(a, letters("hi").concat([board.Pressed(keys.Space), board.Pressed(keys.Space)]));
+  let (_, none) = run(b, letters("hi").concat([board.Pressed(keys.Space), board.Pressed(keys.Space)]));
+  let (_, fixed) = run(board.start(), letters("teh").concat([board.Corrects("the"), board.Pressed(keys.Space)]));
+  let (_, kept) = run(board.start(), [board.Prefs(off)].concat(letters("teh")).concat([board.Corrects("the"), board.Pressed(keys.Space)]));
+  let got = [a.capital().to_string(), b.capital().to_string(), stop.contains("swap(1,. )").to_string(), none.contains("swap").to_string(), fixed.contains("swap(3,the )").to_string(), kept.contains("swap").to_string()];
+  return test.assert_eq(got.join(" "), "true false true false true false");
+}
+
+// A dictation keeps what does not come from the text: the capitals that
+// the editor wants, the emoji and the texts of the clipboard that the
+// person used, and the settings.
+function test_dictation_keeps(): test.TestOutcome {
+  let prefs = settings.defaults().tapped(3);
+  let (m, _) = run(board.start(), [board.Shown(false, true, 0, true), board.Prefs(prefs), board.Copied("one"), board.Recents(["😀"])]);
+  let (done, _) = run(m, [board.Pressed(keys.Mic), board.Before(""), board.Pressed(keys.Cancel)]);
+  let got = [done.caps.to_string(), done.recent.join(""), done.clips.join(""), done.prefs.stops.to_string(), done.dictating().to_string()];
+  return test.assert_eq(got.join(" "), "true 😀 one false false");
+}
+
 // The strip of the keys for emoji starts a search. The keys for text then
 // type the words of the search, and no text goes to the editor. The strip
 // shows the words and the emoji that they find. A found emoji is typed.
@@ -466,6 +494,8 @@ function main(): i32 {
   r = r.it("the keys for emoji", test_emoji);
   r = r.it("a search for an emoji by its name", test_emoji_search);
   r = r.it("the result of an expression", test_sum);
+  r = r.it("a setting that is off stops its function", test_prefs);
+  r = r.it("a dictation keeps the editor, the emoji, the clipboard and the settings", test_dictation_keeps);
   r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);

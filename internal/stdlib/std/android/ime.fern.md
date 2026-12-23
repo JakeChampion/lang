@@ -46,6 +46,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
 - `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
 - `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
+- `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -60,7 +61,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -660,6 +661,8 @@ const KEY: i32 = 8;
 
 const TAP: i32 = 9;
 
+const RESIZE: i32 = 10;
+
 // HapticFeedbackConstants.KEYBOARD_TAP.
 const KEYBOARD_TAP: i32 = 3;
 
@@ -706,6 +709,14 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
       let felt = call_flag(e, word(table, VIEW), "performHapticFeedback", "(I)Z", [KEYBOARD_TAP as usize]);
+    }
+    return;
+  }
+  if (m.what == RESIZE) {
+    let table = table_from(e, service);
+    if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+      set_word(table, HEIGHT, ((m.arg as f32 * density(e, service)) as i32) as usize);
+      let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
     }
     return;
   }
@@ -823,6 +834,12 @@ pub function key(ctx: usize, class_name: string, code: i32): boolean {
 // phone gives none when the person has the vibration of touches off.
 pub function tap(ctx: usize, class_name: string): boolean {
   return command(ctx, class_name, TAP, 0, false, "");
+}
+
+// Gives the view of the keys the height `height_dp` in dp. The loop gets
+// `SurfaceChanged` when the view has its new size.
+pub function resize(ctx: usize, class_name: string, height_dp: i32): boolean {
+  return command(ctx, class_name, RESIZE, height_dp.max(1), false, "");
 }
 
 // Does the action `action` of the editor, as its `action` gives it.

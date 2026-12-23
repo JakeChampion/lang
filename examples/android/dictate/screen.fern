@@ -6,6 +6,7 @@ import "../look";
 import "../matrix";
 import "./board";
 import "./keys";
+import "./settings";
 
 // Draws `label` in the middle of `r` with the first font of `fs`. With no
 // font, it draws the label as dots, which have no small letters.
@@ -220,7 +221,8 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, 
     }
   }
   // The lines have the part of the page from one sixth to one half of its
-  // height. The list of the functions is below them.
+  // height. The button for the settings and the list of the functions are
+  // below them.
   let room = f.height / 3;
   let most = (room / (lines.len() * 2 * matrix.height(1))).max(1);
   let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1)).min(most);
@@ -230,6 +232,7 @@ pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, 
     let color = if (k == 0) { look.ink() } else if (k == lines.len() - 1 && !allowed) { look.red() } else { look.muted() };
     matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
   }
+  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.ink());
   if (learned > 0) {
     look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned), pitch, look.muted());
   }
@@ -255,6 +258,7 @@ pub function features(): string[] {
     "123 shows digits and marks, and its key =\\< shows more marks",
     "Move a finger along the space bar to move the cursor",
     "Hold Delete to remove text fast",
+    "SETTINGS on this page changes how the keyboard works",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
@@ -263,7 +267,7 @@ pub function features(): string[] {
 
 // The part of the page for the list of the functions.
 pub function features_rect(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 12, y: h / 2, w: w - w / 6, h: h / 3 };
+  return look.Rect { x: w / 12, y: h / 2 + h / 15, w: w - w / 6, h: h / 3 - h / 15 };
 }
 
 // Draws the list of the functions on the page, with the first font of
@@ -296,6 +300,62 @@ pub function forget_line(learned: i32): string {
   return "TAP HERE TO FORGET " + learned.to_string() + " LEARNED WORDS";
 }
 
+// The button of the page that shows the settings.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 4, y: h / 2 + h / 200, w: w / 2, h: h / 20 };
+}
+
+// The line of the setting `k` on the page of the settings.
+pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
+  let row = h / 12;
+  return look.Rect { x: w / 12, y: h / 6 + k * row, w: w - w / 6, h: row - row / 6 };
+}
+
+// The button that closes the page of the settings.
+pub function settings_back(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 };
+}
+
+// The setting at x and y on the page of the settings, or -1.
+pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
+  for k in 0..settings.COUNT {
+    if (look.contains(setting_rect(w, h, k), x, y)) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// Draws the page of the settings: one line for each setting, with its
+// name at the left and its value at the right, and the button that
+// closes the page. A value that is not "off" has the color of the text.
+pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
+  let first = setting_rect(f.width, f.height, 0);
+  let px = (first.h * 2 / 5).max(8);
+  for k in 0..settings.COUNT {
+    while (px > 8 && text.width(fs, 0, px, settings.name(k)) > first.w * 2 / 3) {
+      px -= 1;
+    }
+  }
+  for k in 0..settings.COUNT {
+    let r = setting_rect(f.width, f.height, k);
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+    let value = s.value(k);
+    let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+    if (text.width(fs, 0, px, value) == 0) {
+      look.dots_in(f, r, settings.name(k).to_ascii_upper() + " " + value.to_ascii_upper(), look.label_pitch(r), look.ink());
+      continue;
+    }
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), look.ink());
+    let wide = text.width(fs, 0, px, value);
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
+  }
+  look.outlined(f, settings_back(f.width, f.height), "BACK", look.ink());
+  return at;
+}
+
 // The question of the dialog that forgets the learned words.
 pub function forget_question(learned: i32): string {
   return "FORGET " + learned.to_string() + " LEARNED WORDS?";
@@ -319,8 +379,8 @@ pub function dialog_buttons(w: i32, h: i32): (look.Rect, look.Rect) {
 
 // What a tap on the page does to the learned words. `Ask` opens the
 // dialog, `Forget` removes the words, `Leave` closes the dialog, and
-// `Ignore` changes nothing.
-pub enum Tap { Ignore, Ask, Forget, Leave }
+// `Ignore` changes nothing. `Settings` shows the page of the settings.
+pub enum Tap { Ignore, Ask, Forget, Leave, Settings }
 
 // What a tap at x and y does on a page of `w` by `h` pixels. `open` tells
 // that the dialog shows, and `known` that the keyboard has learned words.
@@ -329,6 +389,9 @@ pub enum Tap { Ignore, Ask, Forget, Leave }
 pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y: f32): Tap {
   if (open) {
     return if (look.contains(dialog_buttons(w, h).1, x, y)) { Forget } else { Leave };
+  }
+  if (look.contains(settings_button(w, h), x, y)) {
+    return Settings;
   }
   return if (known && look.contains(forget_rect(w, h), x, y)) { Ask } else { Ignore };
 }
