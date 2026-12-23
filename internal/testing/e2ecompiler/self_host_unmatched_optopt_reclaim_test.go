@@ -12,6 +12,9 @@ type unmatchedOptoptCase struct {
 	name string
 	src  string
 	want int
+	// The outer Option is its payload, and the None of an Option[i32] is
+	// no allocation, so the program allocates nothing.
+	boxless bool
 }
 
 const unmatchedOptoptMain = "\nfunction main(): i32 { let t: i32 = 0; let i: i32 = 0; " +
@@ -36,7 +39,8 @@ function round(i: i32): i32 {
     let o: Option[Option[i32]] = Some(None);
     return i % 7 + hold(o);
 }` + unmatchedOptoptMain,
-			want: 13,
+			want:    13,
+			boxless: true,
 		},
 		{
 			name: "matched_control",
@@ -86,7 +90,8 @@ function round(i: i32): i32 {
     match (o) { Some(inner) => { match (inner) { Some(v) => { return v; }, None => { return 3; } } }, None => { return 2; } }
     return 0;
 }` + unmatchedOptoptMain,
-			want: 19,
+			want:    19,
+			boxless: true,
 		},
 		{
 			name: "refuses_rebind_aliasing_inner",
@@ -182,7 +187,10 @@ func TestSelfHostUnmatchedOptoptX86_64(t *testing.T) {
 			if _, err := fmtSscan(summary, &allocs, &frees, &live); err != nil {
 				t.Fatalf("%s: parse %q: %v", tc.name, summary, err)
 			}
-			if allocs == 0 {
+			if tc.boxless && allocs != 0 {
+				t.Fatalf("%s: %s — a Some(None) of an Option[Option[i32]] has no box", tc.name, summary)
+			}
+			if !tc.boxless && allocs == 0 {
 				t.Fatalf("%s allocated nothing — the probe is not exercising the path", tc.name)
 			}
 			if live != 0 || allocs != frees {
