@@ -69,6 +69,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies>>=
+import "core/cmp";
+import "core/error";
 import "std/crypto";
 import "std/hex";
 import "std/option";
@@ -129,6 +131,10 @@ pub function (e: Error) message(): string {
 pub function (e: Error) to_string(): string {
   return e.message();
 }
+
+impl error.Error for Error {}
+
+impl cmp.Display for Error {}
 
 // The file `name` of the manifest.
 pub function (m: Manifest) file(name: string): Option[File] {
