@@ -2190,7 +2190,7 @@ function print_lit_pat(a: ast.LitArm): string {
     }
     return "_";
   }
-  if (a.at_binding.len() > 0 && !a.alt_cont) {
+  if (a.at_binding.len() > 0) {
     return a.at_binding + " @ " + print_lit_pat(ast.LitArm { ...a, at_binding: "" });
   }
   if (a.has_range) {

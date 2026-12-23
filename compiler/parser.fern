@@ -1760,7 +1760,7 @@ function (p: Par) peek_let_literal(): boolean {
 }
 
 function (p: Par) peek_at_literal(): boolean {
-  if (p.peek_ident().len() == 0 || p.peek2_punct() != "@") {
+  if (p.peek_ident().len() == 0 || p.peek_ident() == "_" || p.peek2_punct() != "@") {
     return false;
   }
   return p.advance().advance().peek_is_pat_literal();
@@ -1772,6 +1772,14 @@ function take_at_binding(p: Par): (string, Par) {
   }
   let name = p.peek_ident();
   return (name, p.advance().advance());
+}
+
+// take_tuple_at reads the `name @` of one alternative of a tuple pattern.
+function take_tuple_at(p: Par): (string, Par) {
+  if (p.peek_ident().len() > 0 && p.peek_ident() != "_" && p.peek2_punct() == "@") {
+    return (p.peek_ident(), p.advance().advance());
+  }
+  return ("", p);
 }
 
 function (p: Par) peek_is_pat_literal(): boolean {
@@ -3199,27 +3207,35 @@ function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, boolean, boolean, Par)
   return (lo_expr, astbuild.e_bool(true), false, false, p);
 }
 
-function parse_lit_alts(p: Par): (ast.Expr[], ast.Expr[], boolean[], boolean[], Par) {
+// The alternatives of a literal pattern. ats has the `@` name of each one.
+struct LitAlts { lits: ast.Expr[], his: ast.Expr[], hrs: boolean[], incs: boolean[], ats: string[], par: Par }
+
+function no_lit_alts(p: Par): LitAlts {
+  return LitAlts { lits: [], his: [], hrs: [], incs: [], ats: [], par: p };
+}
+
+function parse_lit_alts(p: Par): LitAlts {
   let lits: ast.Expr[] = [];
   let his: ast.Expr[] = [];
   let hrs: boolean[] = [];
   let incs: boolean[] = [];
-  let (l0, h0, hr0, inc0, p0) = parse_lit_or_range(p);
-  p = p0;
-  lits = lits.append(l0);
-  his = his.append(h0);
-  hrs = hrs.append(hr0);
-  incs = incs.append(inc0);
-  while (p.peek_punct() == "|") {
-    p = p.advance();
-    let (ln, hn, hrn, incn, pn) = parse_lit_or_range(p);
-    p = pn;
-    lits = lits.append(ln);
-    his = his.append(hn);
-    hrs = hrs.append(hrn);
-    incs = incs.append(incn);
+  let ats: string[] = [];
+  let more = true;
+  while (more) {
+    let (at, at_p) = take_at_binding(p);
+    let (lit, hi, hr, inc, next) = parse_lit_or_range(at_p);
+    p = next;
+    lits = lits.append(lit);
+    his = his.append(hi);
+    hrs = hrs.append(hr);
+    incs = incs.append(inc);
+    ats = ats.append(at);
+    more = p.peek_punct() == "|";
+    if (more) {
+      p = p.advance();
+    }
   }
-  return (lits, his, hrs, incs, p);
+  return LitAlts { lits: lits, his: his, hrs: hrs, incs: incs, ats: ats, par: p };
 }
 
 function bool_closing_arm(arms: ast.LitArm[]): Option[i32] {
@@ -4409,19 +4425,10 @@ function parse_literal_match_expr(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
     let lwild = false;
     let lpattern = astbuild.p_wildcard();
     let pattern_start = p;
-    let (lat, lat_p) = take_at_binding(p);
-    p = lat_p;
-    let lalt_lits: ast.Expr[] = [];
-    let lalt_his: ast.Expr[] = [];
-    let lalt_hrs: boolean[] = [];
-    let lalt_incs: boolean[] = [];
-    if (p.peek_is_pat_literal()) {
-      let (la_lits, la_his, la_hrs, la_incs, la_p) = parse_lit_alts(p);
-      p = la_p;
-      lalt_lits = la_lits;
-      lalt_his = la_his;
-      lalt_hrs = la_hrs;
-      lalt_incs = la_incs;
+    let lalts = no_lit_alts(p);
+    if (p.peek_is_pat_literal() || p.peek_at_literal()) {
+      lalts = parse_lit_alts(p);
+      p = lalts.par;
     } else {
       let (lpr_pattern, lpr_p) = parse_pattern(pattern_start);
       p = lpr_p;
@@ -4471,10 +4478,8 @@ function parse_literal_match_expr(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
       patterns = patterns.append(lpattern);
     } else {
       let lai = 0;
-      let alt_at = lat;
-      while (lai < lalt_lits.len()) {
-        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalt_lits[lai], guard: lguard, has_guard: lhas_guard, body: lbody, line: laline, col: lacol, range_hi: lalt_his[lai], has_range: lalt_hrs[lai], range_inclusive: lalt_incs[lai], alt_cont: lai > 0, at_binding: alt_at });
-        alt_at = "";
+      while (lai < lalts.lits.len()) {
+        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, has_guard: lhas_guard, body: lbody, line: laline, col: lacol, range_hi: lalts.his[lai], has_range: lalts.hrs[lai], range_inclusive: lalts.incs[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
         patterns = patterns.append(literal_pattern(lit_arms[lit_arms.len() - 1]));
         lai += 1;
       }
@@ -4511,12 +4516,8 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
       let etcol = p.peek_col();
       let et_wild = false;
       let et_empty_body: ast.Stmt[] = [];
-      let et_at = "";
-      if (p.peek_ident().len() > 0 && p.peek_ident() != "_" && p.peek2_punct() == "@") {
-        et_at = p.peek_ident();
-        p = p.advance();
-        p = p.advance();
-      }
+      let (et_at, et_at_p) = take_tuple_at(p);
+      p = et_at_p;
       let etpats: ast.TupArm[] = [];
       if (p.peek_punct() == "(") {
         let (etpr_elem_kinds, etpr_binds, etpr_lits, etpr_pats, etpr_p) = parse_tuple_arm_pattern(p);
@@ -4527,11 +4528,13 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
         if (etpr_elem_kinds.len() == 0) {
           return IfChain { par: p, stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
         }
-        etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etpr_elem_kinds, binds: etpr_binds, lits: etpr_lits, elem_pats: etpr_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
+        etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etpr_elem_kinds, binds: etpr_binds, lits: etpr_lits, elem_pats: etpr_pats, at_binding: et_at, guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
         while (p.peek_punct() == "|") {
           p = p.advance();
           let etor_line = p.peek_line();
           let etor_col = p.peek_col();
+          let (etor_at, etor_at_p) = take_tuple_at(p);
+          p = etor_at_p;
           let (etor_kinds, etor_binds, etor_lits, etor_pats, etor_p) = parse_tuple_arm_pattern(p);
           p = etor_p;
           if (p.stuck_since(pat_errs)) {
@@ -4540,7 +4543,7 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
           if (etor_kinds.len() == 0) {
             return IfChain { par: p, stmt: s_unknown(p, ast.fault_mark(REPORTED)), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
           }
-          etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etor_kinds, binds: etor_binds, lits: etor_lits, elem_pats: etor_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etor_line, col: etor_col, alt_cont: false });
+          etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etor_kinds, binds: etor_binds, lits: etor_lits, elem_pats: etor_pats, at_binding: etor_at, guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etor_line, col: etor_col, alt_cont: false });
         }
       } else {
         let (etwp_pattern, etwp_p) = parse_pattern(p);
@@ -4597,7 +4600,7 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
       } else {
         for etalt in 0..etpats.len() {
           let etpa = etpats[etalt];
-          etarms = etarms.append(ast.TupArm { is_wild: false, elem_kinds: etpa.elem_kinds, binds: etpa.binds, lits: etpa.lits, elem_pats: etpa.elem_pats, at_binding: et_at, guard: et_guard, has_guard: et_has_guard, body: etbody, line: etpa.line, col: etpa.col, alt_cont: etalt > 0 });
+          etarms = etarms.append(ast.TupArm { is_wild: false, elem_kinds: etpa.elem_kinds, binds: etpa.binds, lits: etpa.lits, elem_pats: etpa.elem_pats, at_binding: etpa.at_binding, guard: et_guard, has_guard: et_has_guard, body: etbody, line: etpa.line, col: etpa.col, alt_cont: etalt > 0 });
         }
       }
       let (sep, more) = p.arm_sep();
@@ -6096,19 +6099,10 @@ function parse_literal_match_stmt(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
     let lwild = false;
     let lpattern = astbuild.p_wildcard();
     let pattern_start = p;
-    let (lat, lat_p) = take_at_binding(p);
-    p = lat_p;
-    let lalt_lits: ast.Expr[] = [];
-    let lalt_his: ast.Expr[] = [];
-    let lalt_hrs: boolean[] = [];
-    let lalt_incs: boolean[] = [];
-    if (p.peek_is_pat_literal()) {
-      let (la_lits, la_his, la_hrs, la_incs, la_p) = parse_lit_alts(p);
-      p = la_p;
-      lalt_lits = la_lits;
-      lalt_his = la_his;
-      lalt_hrs = la_hrs;
-      lalt_incs = la_incs;
+    let lalts = no_lit_alts(p);
+    if (p.peek_is_pat_literal() || p.peek_at_literal()) {
+      lalts = parse_lit_alts(p);
+      p = lalts.par;
     } else {
       let (lpr_pattern, lpr_p) = parse_pattern(pattern_start);
       p = lpr_p;
@@ -6143,10 +6137,8 @@ function parse_literal_match_stmt(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
       patterns = patterns.append(lpattern);
     } else {
       let lai = 0;
-      let alt_at = lat;
-      while (lai < lalt_lits.len()) {
-        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalt_lits[lai], guard: lguard, has_guard: lhas_guard, body: lbb_body, line: laline, col: lacol, range_hi: lalt_his[lai], has_range: lalt_hrs[lai], range_inclusive: lalt_incs[lai], alt_cont: lai > 0, at_binding: alt_at });
-        alt_at = "";
+      while (lai < lalts.lits.len()) {
+        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, has_guard: lhas_guard, body: lbb_body, line: laline, col: lacol, range_hi: lalts.his[lai], has_range: lalts.hrs[lai], range_inclusive: lalts.incs[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
         patterns = patterns.append(literal_pattern(lit_arms[lit_arms.len() - 1]));
         lai += 1;
       }
@@ -6185,12 +6177,8 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       let tacol = p.peek_col();
       let t_wild = false;
       let t_empty_body: ast.Stmt[] = [];
-      let t_at = "";
-      if (p.peek_ident().len() > 0 && p.peek_ident() != "_" && p.peek2_punct() == "@") {
-        t_at = p.peek_ident();
-        p = p.advance();
-        p = p.advance();
-      }
+      let (t_at, t_at_p) = take_tuple_at(p);
+      p = t_at_p;
       let tpats: ast.TupArm[] = [];
       if (p.peek_punct() == "(") {
         let (tpr_elem_kinds, tpr_binds, tpr_lits, tpr_pats, tpr_p) = parse_tuple_arm_pattern(p);
@@ -6201,11 +6189,13 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
         if (tpr_elem_kinds.len() == 0) {
           return (s_unknown(p, ast.fault_mark(REPORTED)), p);
         }
-        tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tpr_elem_kinds, binds: tpr_binds, lits: tpr_lits, elem_pats: tpr_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
+        tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tpr_elem_kinds, binds: tpr_binds, lits: tpr_lits, elem_pats: tpr_pats, at_binding: t_at, guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
         while (p.peek_punct() == "|") {
           p = p.advance();
           let tor_line = p.peek_line();
           let tor_col = p.peek_col();
+          let (tor_at, tor_at_p) = take_tuple_at(p);
+          p = tor_at_p;
           let (tor_kinds, tor_binds, tor_lits, tor_pats, tor_p) = parse_tuple_arm_pattern(p);
           p = tor_p;
           if (p.stuck_since(pat_errs)) {
@@ -6214,7 +6204,7 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
           if (tor_kinds.len() == 0) {
             return (s_unknown(p, ast.fault_mark(REPORTED)), p);
           }
-          tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tor_kinds, binds: tor_binds, lits: tor_lits, elem_pats: tor_pats, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: tor_line, col: tor_col, alt_cont: false });
+          tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tor_kinds, binds: tor_binds, lits: tor_lits, elem_pats: tor_pats, at_binding: tor_at, guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: tor_line, col: tor_col, alt_cont: false });
         }
       } else {
         let (twp_pattern, twp_p) = parse_pattern(p);
@@ -6256,7 +6246,7 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       } else {
         for talt in 0..tpats.len() {
           let tpa = tpats[talt];
-          tarms = tarms.append(ast.TupArm { is_wild: false, elem_kinds: tpa.elem_kinds, binds: tpa.binds, lits: tpa.lits, elem_pats: tpa.elem_pats, at_binding: t_at, guard: t_guard, has_guard: t_has_guard, body: tbb_body, line: tpa.line, col: tpa.col, alt_cont: talt > 0 });
+          tarms = tarms.append(ast.TupArm { is_wild: false, elem_kinds: tpa.elem_kinds, binds: tpa.binds, lits: tpa.lits, elem_pats: tpa.elem_pats, at_binding: tpa.at_binding, guard: t_guard, has_guard: t_has_guard, body: tbb_body, line: tpa.line, col: tpa.col, alt_cont: talt > 0 });
         }
       }
       let (sep, more) = p.arm_sep();
@@ -6705,9 +6695,8 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     return (astbuild.s_destr_at(ast.Destr { ...tddestr, at: at_bind }, tdinit_expr, vline, vcol), p);
   }
   if (p.peek_let_literal() || p.peek_at_literal()) {
-    let (lel_at, lel_atp) = take_at_binding(p);
-    let (lel_lits, lel_his, lel_hrs, lel_incs, lel_p) = parse_lit_alts(lel_atp);
-    let (lel_eq, lel_eq_stop) = lel_p.expect_stops("=");
+    let lel = parse_lit_alts(p);
+    let (lel_eq, lel_eq_stop) = lel.par.expect_stops("=");
     if (lel_eq_stop) {
       return (s_unknown(lel_eq, ast.fault_mark(REPORTED)), lel_eq);
     }
@@ -6721,8 +6710,8 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     let lel_rest = lel_tail.rest;
     p = lel_tail.par;
     let lel_arms: ast.LitArm[] = [];
-    for lel_i in 0..lel_lits.len() {
-      lel_arms = lel_arms.append(ast.LitArm { is_wild: false, lit: lel_lits[lel_i], guard: astbuild.e_bool(true), has_guard: false, body: lel_rest, line: vline, col: vcol, range_hi: lel_his[lel_i], has_range: lel_hrs[lel_i], range_inclusive: lel_incs[lel_i], alt_cont: lel_i > 0, at_binding: lel_at });
+    for lel_i in 0..lel.lits.len() {
+      lel_arms = lel_arms.append(ast.LitArm { is_wild: false, lit: lel.lits[lel_i], guard: astbuild.e_bool(true), has_guard: false, body: lel_rest, line: vline, col: vcol, range_hi: lel.his[lel_i], has_range: lel.hrs[lel_i], range_inclusive: lel.incs[lel_i], alt_cont: lel_i > 0, at_binding: lel.ats[lel_i] });
     }
     lel_arms = lel_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: astbuild.e_bool(true), has_guard: false, body: lel_else, line: vline, col: vcol, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
     return let_else_stmt(with_sugar_origin(build_literal_match(lel_init, lel_arms, vline, vcol), "let_else", false), lel_tail, vline, vcol);
@@ -6788,40 +6777,36 @@ function pattern_if_chain(stmt: ast.Stmt, p: Par, rt: string, value_local: strin
 }
 
 // parse_pattern_if shares pattern and branch rules between the two if-let forms.
-struct TupleAlternatives { at: string, pats: ast.TupArm[], ok: boolean, par: Par }
+struct TupleAlternatives { pats: ast.TupArm[], ok: boolean, par: Par }
 
 // `name @ (…) | (…)`: the tuple patterns of an `if let` or a let-else.
 function parse_tuple_alternatives(p: Par): TupleAlternatives {
-  let at = "";
-  if (p.peek_ident().len() > 0 && p.peek_punct_at(1) == "@") {
-    at = p.peek_ident();
-    p = p.advance().advance();
-  }
   let pats: ast.TupArm[] = [];
   let no_body: ast.Stmt[] = [];
   let more = true;
   while (more) {
     let line = p.peek_line();
     let col = p.peek_col();
-    let (kinds, binds, lits, elems, next) = parse_tuple_arm_pattern(p);
+    let (at, at_p) = take_tuple_at(p);
+    let (kinds, binds, lits, elems, next) = parse_tuple_arm_pattern(at_p);
     p = next;
     if (kinds.len() == 0) {
-      return TupleAlternatives { at: at, pats: pats, ok: false, par: p };
+      return TupleAlternatives { pats: pats, ok: false, par: p };
     }
-    pats = pats.append(ast.TupArm { is_wild: false, elem_kinds: kinds, binds: binds, lits: lits, elem_pats: elems, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: no_body, line: line, col: col, alt_cont: false });
+    pats = pats.append(ast.TupArm { is_wild: false, elem_kinds: kinds, binds: binds, lits: lits, elem_pats: elems, at_binding: at, guard: astbuild.e_bool(true), has_guard: false, body: no_body, line: line, col: col, alt_cont: false });
     more = p.peek_punct() == "|";
     if (more) {
       p = p.advance();
     }
   }
-  return TupleAlternatives { at: at, pats: pats, ok: true, par: p };
+  return TupleAlternatives { pats: pats, ok: true, par: p };
 }
 
 function tuple_alternative_arms(alts: TupleAlternatives, yes: ast.Stmt[], no: ast.Stmt[], line: i32, col: i32): ast.TupArm[] {
   let arms: ast.TupArm[] = [];
   for i in 0..alts.pats.len() {
     let a = alts.pats[i];
-    arms = arms.append(ast.TupArm { is_wild: false, elem_kinds: a.elem_kinds, binds: a.binds, lits: a.lits, elem_pats: a.elem_pats, at_binding: alts.at, guard: astbuild.e_bool(true), has_guard: false, body: yes, line: a.line, col: a.col, alt_cont: i > 0 });
+    arms = arms.append(ast.TupArm { is_wild: false, elem_kinds: a.elem_kinds, binds: a.binds, lits: a.lits, elem_pats: a.elem_pats, at_binding: a.at_binding, guard: astbuild.e_bool(true), has_guard: false, body: yes, line: a.line, col: a.col, alt_cont: i > 0 });
   }
   let wk: i32[] = [];
   let wb: string[] = [];
@@ -6909,10 +6894,8 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
   if (p.peek_is_pat_literal() || p.peek_at_literal()) {
     let ill_line = p.peek_line();
     let ill_col = p.peek_col();
-    let (ill_at, ill_atp) = take_at_binding(p);
-    p = ill_atp;
-    let (ill_lits, ill_his, ill_hrs, ill_incs, ill_p) = parse_lit_alts(p);
-    p = ill_p;
+    let ill = parse_lit_alts(p);
+    p = ill.par;
     let (ill_eq, ill_eq_stop) = p.expect_stops("=");
     p = ill_eq;
     if (ill_eq_stop) {
@@ -6927,8 +6910,8 @@ function parse_pattern_if(p: Par, value_form: boolean): IfChain {
     let ill_then = branches.yes;
     let ill_else = branches.no;
     let ill_arms: ast.LitArm[] = [];
-    for ill_i in 0..ill_lits.len() {
-      ill_arms = ill_arms.append(ast.LitArm { is_wild: false, lit: ill_lits[ill_i], guard: astbuild.e_bool(true), has_guard: false, body: ill_then, line: ill_line, col: ill_col, range_hi: ill_his[ill_i], has_range: ill_hrs[ill_i], range_inclusive: ill_incs[ill_i], alt_cont: ill_i > 0, at_binding: ill_at });
+    for ill_i in 0..ill.lits.len() {
+      ill_arms = ill_arms.append(ast.LitArm { is_wild: false, lit: ill.lits[ill_i], guard: astbuild.e_bool(true), has_guard: false, body: ill_then, line: ill_line, col: ill_col, range_hi: ill.his[ill_i], has_range: ill.hrs[ill_i], range_inclusive: ill.incs[ill_i], alt_cont: ill_i > 0, at_binding: ill.ats[ill_i] });
     }
     ill_arms = ill_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: astbuild.e_bool(true), has_guard: false, body: ill_else, line: ill_line, col: ill_col, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
     if let ast.ExprIdent(_) = ill_scrut {} else if (value_form) {

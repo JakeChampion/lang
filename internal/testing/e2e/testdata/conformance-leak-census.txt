@@ -473,6 +473,7 @@ assert_todo_ignore_shadowing_names                   0
 associated_factory_result_is_owned                   0
 associated_functions                                 0
 associated_type_operators_check_per_instance         0
+at_binding_of_each_alternative                       0
 audit_core_builtins                                  0
 audit_env_time_random                                0
 audit_generics_traits_closures                       0
