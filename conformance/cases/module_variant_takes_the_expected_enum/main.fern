@@ -1,0 +1,53 @@
+import "./lib";
+import "./hidden";
+
+function make(n: i32): lib.Purpose {
+  if (n == 0) {
+    return lib.Stop;
+  }
+  if (n == 1) {
+    return lib.Key(n);
+  }
+  return lib.Subscribe { ch: n, mode: n };
+}
+
+function tail(n: i32): lib.Input {
+  return lib.Key(n);
+}
+
+function main(): i32 {
+  let xs: lib.Input[] = [lib.Key(1), lib.Stop, lib.Subscribe { ch: 2, mode: 3 }];
+  let total = 0;
+  for x in xs {
+    total += lib.value(x);
+  }
+  print(total.to_string());
+  let p = lib.Pair { a: lib.Stop, b: lib.Stop };
+  print((lib.value(p.a) + lib.flag(p.b)).to_string());
+  let o: Option[lib.Purpose] = Some(lib.Key(2));
+  let got = match (o) {
+    Some(lib.Key(k)) => k,
+    Some(lib.Stop) => 9,
+    _ => 0,
+  };
+  print(got.to_string());
+  print((lib.flag(make(0)) + lib.flag(make(1)) + lib.flag(make(2)) + lib.value(tail(7))).to_string());
+  let i: lib.Input = lib.Key(4);
+  print(i.plus(lib.Key(1)).to_string());
+  let w: lib.Wrap[i32] = lib.Key(3);
+  let wv = match (w) {
+    lib.Key(v) => v,
+    lib.Empty => 0,
+  };
+  print(wv.to_string());
+  let q: lib.Input = if (wv > 2) { lib.Stop } else { lib.Key(1) };
+  print(lib.value(q).to_string());
+  print(lib.value(lib.Subscribe { ch: 1, mode: 2 }).to_string());
+  print(lib.flag(lib.Subscribe { ch: 3, mode: 4 }).to_string());
+  print(lib.value(lib.Input.Key(8)).to_string());
+  print(lib.flag(lib.Purpose.Stop).to_string());
+  let t = hidden.Tick(5);
+  let r = hidden.Range { lo: 2, hi: 6 };
+  print((hidden.open(t) + hidden.open(r)).to_string());
+  return 0;
+}

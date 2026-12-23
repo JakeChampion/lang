@@ -27,7 +27,13 @@ import "std/signal";
 import "std/net";
 import "std/errno";
 
-pub struct VInt { v: i32, is_char: boolean, is_byte: boolean }
+// half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
+// its own type. For each other value it is 0.
+pub struct VInt { v: i32, is_char: boolean, is_byte: boolean, half: i32 }
+
+const HALF_U16: i32 = 1;
+
+const HALF_I16: i32 = 2;
 
 pub struct VInt64 { hi: i32, lo: i32, unsigned: boolean, ptr: boolean }
 
@@ -105,21 +111,24 @@ pub enum Value {
 }
 
 function v_int(n: i32): Value {
-  return VInt(VInt { v: n, is_char: false, is_byte: false });
+  return VInt(VInt { v: n, is_char: false, is_byte: false, half: 0 });
 }
 
 // A byte keeps its own receiver namespace, including generic inference.
 function v_byte(n: i32): Value {
-  return VInt(VInt { v: n & 255, is_char: false, is_byte: true });
+  return VInt(VInt { v: n & 255, is_char: false, is_byte: true, half: 0 });
 }
 
 // The low 16 bits of n, extended with the sign for an i16.
 function v_half(n: i64, signed: boolean): Value {
   let lo = (n & 65535i64) as i32;
-  if (signed && lo >= 32768) {
-    return v_int(lo - 65536);
+  if (!signed) {
+    return VInt(VInt { v: lo, is_char: false, is_byte: false, half: HALF_U16 });
   }
-  return v_int(lo);
+  if (lo >= 32768) {
+    lo -= 65536;
+  }
+  return VInt(VInt { v: lo, is_char: false, is_byte: false, half: HALF_I16 });
 }
 
 function char_value(v: Value): Value {
@@ -129,7 +138,7 @@ function char_value(v: Value): Value {
     }
   }
   if (is_int_like(v)) {
-    return VInt(VInt { v: vint_as_i64(v) as i32, is_char: true, is_byte: false });
+    return VInt(VInt { v: vint_as_i64(v) as i32, is_char: true, is_byte: false, half: 0 });
   }
   return v;
 }
@@ -140,6 +149,12 @@ function int_type_name(n: VInt): string {
   }
   if (n.is_byte) {
     return "u8";
+  }
+  if (n.half == HALF_U16) {
+    return "u16";
+  }
+  if (n.half == HALF_I16) {
+    return "i16";
   }
   return "i32";
 }
@@ -416,7 +431,7 @@ function holds_scalar(val: Value, k: i32): boolean {
     return !takes_shape(val);
   }
   if let VInt(i) = val {
-    return k == ast.SC_I32 || k == ast.SC_U8 && i.is_byte && !i.is_char && (i.v & 255) == i.v;
+    return k == ast.SC_I32 && i.half == 0 || k == ast.SC_U8 && i.is_byte && !i.is_char && (i.v & 255) == i.v;
   }
   if let VInt64(i) = val {
     if (k == ast.SC_USIZE) {
@@ -2407,6 +2422,12 @@ function cell_scalar_text(h: usize, v: Value): boolean {
       if (n.is_byte) {
         tag = 121;
       }
+      if (n.half == HALF_U16) {
+        tag = 104;
+      }
+      if (n.half == HALF_I16) {
+        tag = 113;
+      }
       cell_bits_text(h, tag, n.v as i64);
     },
     VUint(n) => {
@@ -2632,8 +2653,11 @@ function cell_scalar_value(tag: i32, bits: i64): Value {
   if (tag == 105) {
     return v_int(bits as i32);
   }
+  if (tag == 104 || tag == 113) {
+    return v_half(bits, tag == 113);
+  }
   if (tag == 99) {
-    return VInt(VInt { v: bits as i32, is_char: true, is_byte: false });
+    return VInt(VInt { v: bits as i32, is_char: true, is_byte: false, half: 0 });
   }
   if (tag == 110) {
     return VUint(VUint { v: bits as i32 });
@@ -5606,10 +5630,10 @@ function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string, k: i32):
       return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 255) as i32);
     }
     if (k == ast.SC_U16) {
-      return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 65535) as i32);
+      return v_half(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 65535), false);
     }
     if (k == ast.SC_I16) {
-      return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), -32768, 32767) as i32);
+      return v_half(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), -32768, 32767), true);
     }
   }
   let v = eval_binary(code, lv, rv);
@@ -6152,6 +6176,9 @@ function bitwise_not(ov: Value): Value {
     VInt(i) => {
       if (i.is_byte) {
         return v_byte(i.v ^ 255);
+      }
+      if (i.half != 0) {
+        return v_half((i.v ^ -1) as i64, i.half == HALF_I16);
       }
       return v_int(i.v ^ -1);
     },
