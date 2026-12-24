@@ -290,7 +290,9 @@ When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.
 
-The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file, and its line gives that time. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
+The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
+
+The line of a test gives the time of the load, of the encoder and of the decoder. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
 dictation stays for the next dictation, with its model in memory. It ends
 when the keyboard hides.
 
@@ -312,9 +314,8 @@ between the workers too.
 
 The decoder divides the rows that it reads of the encoder between the
 workers. For each token it reads each of its weights one time, so the
-speed of the memory limits it. A pool of workers stays for one text.
-The workers and the decoder make equal parts of each matrix of 64 rows
-or more. The tokens do not change with the number of workers.
+speed of the memory limits it. It uses one core for each token. The
+tokens do not change with the number of workers.
 
 ## The keys that change the text
 

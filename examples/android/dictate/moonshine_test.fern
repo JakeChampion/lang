@@ -514,8 +514,8 @@ function test_workers(): test.TestOutcome {
   return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
 }
 
-// The decoder gives the same tokens alone and with a pool of workers that
-// make parts of its matrices of 64 rows or more.
+// The decoder gives the same tokens when one worker and when 4 workers
+// make the rows that it reads of the encoder.
 function test_decoder_workers(): test.TestOutcome {
   let Ok(m) = loaded() else {
     return test.fail("the model does not load");

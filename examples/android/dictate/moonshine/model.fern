@@ -7,7 +7,6 @@ import "std/f64";
 import "std/ai/files";
 import "std/ai/safetensors";
 import "std/ai/tensor";
-import "std/utf8";
 import "std/worker";
 
 // The sizes of the encoder or of the decoder: the values of a row, the
@@ -483,11 +482,32 @@ pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, stri
   }
   let empty: f32[][] = [];
   let d = Decoder { frames: frames, tokens: 0, keys: empty, values: empty, heard_keys: empty, heard_values: empty };
+  let width = if (frames > 0) { placed.len() / frames } else { 0 };
+  let parts = (frames / PART).min(m.config.workers).min(cpu_count());
+  let others: worker.Worker[(f32[][], string)][] = [];
+  if (parts >= 2 && worker.parallel()) {
+    for k in 1..parts {
+      let from = frames * k / parts;
+      let to = frames * (k + 1) / parts;
+      others = others.append(worker.spawn((): (f32[][], string) => m.read_rows(placed.slice(from * width, to * width), to - from)));
+    }
+  }
+  let first = if (others.len() > 0) { frames / parts } else { frames };
+  let (made, failed) = m.read_rows(placed.slice(0, first * width), first);
+  for other in others {
+    let (more, why) = other.join();
+    if (why != "") {
+      failed = why;
+    }
+    for i in 0..made.len().min(more.len()) {
+      made = made.with(i, made[i].concat(more[i]));
+    }
+  }
+  if (failed != "") {
+    return Err(failed);
+  }
   for layer in 0..c.layers {
-    let at = "model.decoder.layers." + layer.to_string() + ".encoder_attn.";
-    let k = spread(placed, frames, m.tensor(at + "k_proj.weight")?, none, m.config.workers)?;
-    let v = spread(placed, frames, m.tensor(at + "v_proj.weight")?, none, m.config.workers)?;
-    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(k), heard_values: d.heard_values.append(v) };
+    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(made[2 * layer]), heard_values: d.heard_values.append(made[2 * layer + 1]) };
   }
   return Ok(d);
 }
@@ -512,103 +532,33 @@ function (c: Side) turned(own x: f32[], rotary: i32, place: i32): f32[] {
   return x;
 }
 
-function word(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
-}
-
-function with_word(own b: u8[], n: i32): u8[] {
-  return b.append(n as u8).append((n >> 8) as u8).append((n >> 16) as u8).append((n >> 24) as u8);
-}
-
-// The values of the bytes of `b` from the byte `from`.
-function floats(b: [u8], from: i32): f32[] {
-  let count = (b.len() - from) / 4;
-  let out = __alloc_f32(count);
-  for i in 0..count {
-    out = out.with(i, f32_from_bits(word(b, from + 4 * i)));
-  }
-  return out;
-}
-
-function with_floats(own b: u8[], x: [f32]): u8[] {
-  for v in x {
-    b = with_word(b, f32_bits(v));
-  }
-  return b;
-}
-
-// `x` through the rows from `from` to `to` of the matrix `name`. Only a
-// matrix in a file has parts.
-function (m: Model) rows_of(name: string, from: i32, to: i32, x: f32[]): Result[f32[], string] {
-  let w = m.tensor(name)?;
+// What each layer of the decoder reads of the `count` rows `placed` of
+// the encoder: the keys of a layer and then its values.
+function (m: Model) read_rows(placed: f32[], count: i32): (f32[][], string) {
   let none: f32[] = [];
-  if (w.file.len() == 0) {
-    return linear(x, 1, w, none);
-  }
-  return linear(x, 1, tensor.of_file([to - from, w.shape[1]], w.file, w.start + 4 * from * w.shape[1]), none);
-}
-
-// The work of a worker of the decoder. The input has the first row, the
-// row after the last one, the length of the name of a matrix, the name
-// and the values. The output has the values through those rows.
-function (m: Model) answered(input: u8[]): u8[] {
-  let named = word(input, 8);
-  let none: u8[] = [];
-  return match (m.rows_of(utf8.from_bytes_lossy(input[12:12 + named]), word(input, 0), word(input, 4), floats(input, 12 + named))) {
-    Ok(made) => with_floats(none, made),
-    Err(_) => none,
-  };
-}
-
-// The fewest rows of a matrix that the workers of a decoder share.
-const SHARED_ROWS: i32 = 64;
-
-// `x` through the matrix `name`. The workers of the pool `p` and the
-// caller make equal parts of the rows at the same time.
-function (m: Model) wide(own p: worker.Pool, name: string, x: f32[]): Result[(f32[], worker.Pool), string] {
-  let w = m.tensor(name)?;
-  let outs = w.shape[0];
-  let parts = if (w.file.len() > 0 && outs >= SHARED_ROWS) { p.pids.len() + 1 } else { 1 };
-  let tickets: i32[] = [];
-  let made: f32[][] = [];
-  for k in 1..parts {
-    let head: u8[] = [];
-    let (after, ticket) = worker.submit(p, with_floats(with_word(with_word(with_word(head, outs * k / parts), outs * (k + 1) / parts), name.len()).concat(name.as_bytes()), x));
-    p = after;
-    tickets = tickets.append(ticket);
-    let none: f32[] = [];
-    made = made.append(none);
-  }
-  let first = m.rows_of(name, 0, outs / parts, x);
-  for _ in 1..parts {
-    let (after, ticket, bytes) = worker.wait_pool(p);
-    p = after;
-    for k in 0..tickets.len() {
-      if (tickets[k] == ticket) {
-        made = made.with(k, floats(bytes, 0));
+  let out: f32[][] = [];
+  for layer in 0..m.config.words.layers {
+    for name in ["k_proj", "v_proj"] {
+      let made = match (m.tensor("model.decoder.layers." + layer.to_string() + ".encoder_attn." + name + ".weight")) {
+        Ok(w) => linear(placed, count, w, none),
+        Err(why) => Err(why),
+      };
+      match (made) {
+        Ok(rows) => {
+          out = out.append(rows);
+        },
+        Err(why) => {
+          return ([], why);
+        }
       }
     }
   }
-  let out = first?;
-  for part in made {
-    out = out.concat(part);
-  }
-  if (out.len() != outs) {
-    return Err("a worker of the decoder gives no rows of " + name);
-  }
-  return Ok((out, p));
+  return (out, "");
 }
 
 // Gives the token `token` to the decoder. The result has a score for each
 // token that can come next.
 pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]), string] {
-  let (after, scores, p) = m.advance(d, token, worker.pool(0, (input: u8[]): u8[] => input))?;
-  worker.close(p);
-  return Ok((after, scores));
-}
-
-// `step`, with the workers of the pool `p` for the large matrices.
-function (m: Model) advance(own d: Decoder, token: i32, own p: worker.Pool): Result[(Decoder, f32[], worker.Pool), string] {
   let c = m.config.words;
   let none: f32[] = [];
   let words = m.tensor("model.decoder.embed_tokens.weight")?;
@@ -636,20 +586,17 @@ function (m: Model) advance(own d: Decoder, token: i32, own p: worker.Pool): Res
     let heard_mix = attend(c, ask, 1, d.heard_keys[layer], d.heard_values[layer], d.frames, EVERY, 0);
     x = plus(x, linear(heard_mix, 1, m.tensor(at + "encoder_attn.o_proj.weight")?, none)?)?;
     let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32)?;
-    let (flat, p1) = m.wide(p, at + "mlp.fc1.weight", e)?;
-    let wide = plus(flat, m.tensor(at + "mlp.fc1.bias")?.data)?;
+    let wide = linear(e, 1, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
     let half = wide.len() / 2;
     let gated: f32[] = [];
     for i in 0..half {
       gated = gated.append(tensor.silu(wide[half + i]) * wide[i]);
     }
-    let (narrow, p2) = m.wide(p1, at + "mlp.fc2.weight", gated)?;
-    p = p2;
-    x = plus(x, plus(narrow, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
+    x = plus(x, linear(gated, 1, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
   }
   let last = normalized(x, c.hidden, m.tensor("model.decoder.norm.weight")?.data, 0.0f32)?;
-  let (scores, after) = m.wide(p, "proj_out.weight", last)?;
-  return Ok((Decoder { ...d, tokens: place + 1 }, scores, after));
+  let scores = linear(last, 1, m.tensor("proj_out.weight")?, none)?;
+  return Ok((Decoder { ...d, tokens: place + 1 }, scores));
 }
 
 // The tokens of the rows `heard` of the encoder: at each step, the token
@@ -657,37 +604,19 @@ function (m: Model) advance(own d: Decoder, token: i32, own p: worker.Pool): Res
 // after `most` tokens.
 pub function (m: Model) tokens(heard: f32[], frames: i32, most: i32): Result[i32[], string] {
   let d = m.decoder(heard, frames)?;
-  let helpers = if (worker.parallel()) { m.config.workers.min(cpu_count()) - 1 } else { 0 };
-  let p = worker.pool(if (helpers > 0) { helpers } else { 0 }, (input: u8[]): u8[] => m.answered(input));
   let out: i32[] = [];
-  let failed = "";
   let token = m.config.first_token;
   for _ in 0..most {
-    match (m.advance(d, token, p)) {
-      Ok((next, scores, after)) => {
-        d = next;
-        p = after;
-        match (tensor.argmax(scores)) {
-          Some(top) => {
-            token = top;
-          },
-          None => {
-            failed = "the model gives no scores";
-          }
-        }
-      },
-      Err(why) => {
-        return Err(why);
-      }
-    }
-    if (failed != "" || token == m.config.last_token) {
+    let (next, scores) = m.step(d, token)?;
+    d = next;
+    let Some(top) = tensor.argmax(scores) else {
+      return Err("the model gives no scores");
+    };
+    token = top;
+    if (token == m.config.last_token) {
       break;
     }
     out = out.append(token);
-  }
-  worker.close(p);
-  if (failed != "") {
-    return Err(failed);
   }
   return Ok(out);
 }

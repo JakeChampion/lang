@@ -272,11 +272,12 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
 
 // What a listener keeps of the sound of the current part: the sound that
 // the encoder read, and the rows of the encoder for it.
-pub struct Hearing { sound: f32[], rows: model.Heard }
+// `ears_ms` is the time of the encoder for the last text.
+pub struct Hearing { sound: f32[], rows: model.Heard, ears_ms: i64 }
 
 // The state before the first sound of a part.
 pub function hearing(): Hearing {
-  return Hearing { sound: [], rows: model.heard() };
+  return Hearing { sound: [], rows: model.heard(), ears_ms: 0i64 };
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
@@ -307,12 +308,14 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Heari
     whole = whole.with(i, heard[i]);
   }
   let from = if (h.starts(whole)) { h.rows } else { model.heard() };
+  let started = clock.monotonic_nanos();
   let read = l.model.hear(from, whole)?;
   let (rows, count) = l.model.rows(read)?;
+  let ears_ms = (clock.monotonic_nanos() - started) / 1000000i64;
   // A person says fewer than 8 tokens in each second.
   let most = 16 + 8 * frames * c.frame / RATE;
   let text = l.words.text(l.model.tokens(rows, count, most)?);
-  return Ok((Hearing { sound: whole, rows: read }, text));
+  return Ok((Hearing { sound: whole, rows: read, ears_ms: ears_ms }, text));
 }
 
 // The text of the sound `heard`, with no sound before it.
