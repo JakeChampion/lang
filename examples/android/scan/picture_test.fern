@@ -1,0 +1,135 @@
+import "std/android/draw";
+import "std/test";
+import "./picture";
+import "./rules";
+
+// A frame of 4 by 2 pixels with no colour. Its luma goes from 16 to 235.
+function grey_frame(): u8[] {
+  return [16u8, 89u8, 162u8, 235u8, 235u8, 162u8, 89u8, 16u8];
+}
+
+function reds(img: draw.Image): string {
+  let out = img.width.to_string() + "x" + img.height.to_string() + ":";
+  for i in 0..img.width * img.height {
+    out += " " + img.pixels[i * 4].to_string();
+  }
+  return out;
+}
+
+function test_grey_image(): test.TestOutcome {
+  let none = [128u8, 128u8];
+  let img = picture.image(rules.sized(4, 2, 0, 640), grey_frame(), none, none);
+  let same = true;
+  for i in 0..8 {
+    same = same && img.pixels[i * 4] == img.pixels[i * 4 + 1] && img.pixels[i * 4] == img.pixels[i * 4 + 2] && img.pixels[i * 4 + 3] == 255u8;
+  }
+  return test.assert_eq(reds(img) + " " + same.to_string(), "4x2: 0 85 170 255 255 170 85 0 true");
+}
+
+function test_turned_images(): test.TestOutcome {
+  let none = [128u8, 128u8];
+  let got: string[] = [];
+  for degrees in [90, 180, 270] {
+    got = got.append(reds(picture.image(rules.sized(4, 2, degrees, 640), grey_frame(), none, none)));
+  }
+  return test.assert_eq(got.join(" | "), "2x4: 255 0 170 85 85 170 0 255 | 4x2: 0 85 170 255 255 170 85 0 | 2x4: 255 0 170 85 85 170 0 255");
+}
+
+function test_smaller_image(): test.TestOutcome {
+  let y: u8[] = [];
+  for i in 0..8 * 4 {
+    y = y.append(if (i % 8 < 4) { 16u8 } else { 235u8 });
+  }
+  let none: u8[] = [];
+  for i in 0..8 {
+    none = none.append(128u8);
+  }
+  return test.assert_eq(reds(picture.image(rules.sized(8, 4, 0, 4), y, none, none)), "4x2: 0 0 255 255 0 0 255 255");
+}
+
+function rgb_at(img: draw.Image, i: i32): string {
+  return img.pixels[i * 4].to_string() + "," + img.pixels[i * 4 + 1].to_string() + "," + img.pixels[i * 4 + 2].to_string();
+}
+
+// Each square of four pixels takes its colour from one byte of `u` and one
+// byte of `v`: red on the left, blue on the right.
+function test_colors(): test.TestOutcome {
+  let y = [81u8, 81u8, 41u8, 41u8, 81u8, 81u8, 41u8, 41u8];
+  let img = picture.image(rules.sized(4, 2, 0, 640), y, [90u8, 240u8], [240u8, 110u8]);
+  return test.assert_eq(rgb_at(img, 0) + " " + rgb_at(img, 5) + " " + rgb_at(img, 2) + " " + rgb_at(img, 7), "255,0,0 255,0,0 0,0,255 0,0,255");
+}
+
+function test_bad_frames(): test.TestOutcome {
+  let none = [128u8, 128u8];
+  let short_y = picture.image(rules.sized(4, 2, 0, 640), [16u8, 16u8, 16u8], none, none);
+  let short_u = picture.image(rules.sized(4, 2, 0, 640), grey_frame(), [128u8], none);
+  let short_v = picture.image(rules.sized(4, 2, 0, 640), grey_frame(), none, [128u8]);
+  let odd = picture.image(rules.sized(3, 2, 0, 640), grey_frame(), none, none);
+  let empty = picture.image(rules.sized(0, 0, 0, 640), [], [], []);
+  let got = [short_y, short_u, short_v, odd, empty].map((img: draw.Image): string => img.pixels.len().to_string()).join(" ");
+  return test.assert_eq(got, "0 0 0 0 0");
+}
+
+function black(w: i32, h: i32): draw.Image {
+  let px: u8[] = [];
+  for i in 0..w * h {
+    px = px.append(0u8).append(0u8).append(0u8).append(255u8);
+  }
+  return draw.Image { width: w, height: h, pixels: px };
+}
+
+// The rows of `img`, with # for a red pixel and . for each other pixel.
+function rows(img: draw.Image): string {
+  let out = "";
+  for y in 0..img.height {
+    for x in 0..img.width {
+      out += if (img.pixel(x, y) == draw.rgb(255, 0, 0)) { "#" } else { "." };
+    }
+    out += "/";
+  }
+  return out;
+}
+
+function test_outline(): test.TestOutcome {
+  let img = picture.outlined(black(6, 5), [(1.0, 1.0), (4.0, 1.0), (4.0, 3.0), (1.0, 3.0)], 1, draw.rgb(255, 0, 0));
+  return test.assert_eq(rows(img), "....../.####./.#..#./.####./....../");
+}
+
+function test_thick_outline(): test.TestOutcome {
+  let img = picture.outlined(black(6, 4), [(2.0, 1.0), (2.0, 1.0)], 3, draw.rgb(255, 0, 0));
+  let corner = picture.outlined(black(6, 4), [(5.0, 3.0), (5.0, 3.0)], 3, draw.rgb(255, 0, 0));
+  return test.assert_eq(rows(img) + " " + rows(corner), ".###../.###../.###../....../ ....../....../....##/....##/");
+}
+
+// A line that starts and ends outside the image draws only its part inside.
+function test_outline_outside(): test.TestOutcome {
+  let img = picture.outlined(black(4, 4), [(-3.0, -3.0), (6.0, 6.0)], 1, draw.rgb(255, 0, 0));
+  let far = picture.outlined(black(2, 2), [(-1000000.0, 0.0), (1000000.0, 0.0)], 1, draw.rgb(255, 0, 0));
+  return test.assert_eq(rows(img) + " " + rows(far), "#.../.#../..#./...#/ ##/../");
+}
+
+// A line that is fully outside the image draws nothing.
+function test_line_outside(): test.TestOutcome {
+  let img = picture.outlined(black(4, 4), [(-6.0, 2.0), (-2.5, 2.0)], 1, draw.rgb(255, 0, 0));
+  let above = picture.outlined(black(4, 4), [(1.0, -9.0), (2.0, -3.0), (3.0, -9.0)], 2, draw.rgb(255, 0, 0));
+  return test.assert_eq(rows(img) + " " + rows(above), "..../..../..../..../ ..../..../..../..../");
+}
+
+function test_no_points(): test.TestOutcome {
+  return test.assert_eq(rows(picture.outlined(black(2, 1), [], 1, draw.rgb(255, 0, 0))), "../");
+}
+
+function main(): i32 {
+  let r = test.new("android scan picture");
+  r = r.it("a frame with no colour", test_grey_image);
+  r = r.it("a frame after each turn", test_turned_images);
+  r = r.it("a smaller image", test_smaller_image);
+  r = r.it("the colours of a frame", test_colors);
+  r = r.it("a frame with a short plane or an odd side", test_bad_frames);
+  r = r.it("an outline", test_outline);
+  r = r.it("a thick outline", test_thick_outline);
+  r = r.it("an outline with points outside the image", test_outline_outside);
+  r = r.it("a line outside the image", test_line_outside);
+  r = r.it("an outline with no points", test_no_points);
+  return r.finish();
+}

@@ -1,0 +1,337 @@
+// Runs Fern Scan on the simulator of std/android/ui/sim, on the host. The
+// device of the tests has a camera whose frames the test makes, a clock
+// that the test moves, and a clipboard in a cell.
+import "std/android";
+import "std/android/camera";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/option";
+import "std/qr";
+import "std/result";
+import "std/test";
+import "./scanner";
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+const WIDTH: i32 = 320;
+
+const HEIGHT: i32 = 240;
+
+// A frame of WIDTH by HEIGHT with no colour: white, with the symbol of
+// `message` at 4 pixels for each module when the message is not empty.
+function frame(message: string): camera.Frame {
+  let code = qr.encode(message.as_bytes(), qr.Medium).unwrap_or(qr.Code { version: 0, ecc: qr.Medium, mask: 0, size: 0, modules: [] });
+  let y: u8[] = [];
+  for row in 0..HEIGHT {
+    for col in 0..WIDTH {
+      let dark = message.len() > 0 && col >= 40 && row >= 40 && code.dark((col - 40) / 4, (row - 40) / 4);
+      y = y.append(if (dark) { 16u8 } else { 235u8 });
+    }
+  }
+  let none: u8[] = [];
+  for i in 0..WIDTH * HEIGHT / 4 {
+    none = none.append(128u8);
+  }
+  return camera.Frame { width: WIDTH, height: HEIGHT, ns: 0i64, y: y, u: none, v: none };
+}
+
+// The device of the tests. `frames` has the frames that the camera gives
+// next. Each read of the clock gives `clock` and then adds `step` to it.
+struct Fake {
+  allowed: Cell[boolean],
+  has_camera: Cell[boolean],
+  copies: Cell[boolean],
+  asks: Cell[i32],
+  opens: Cell[i32],
+  closes: Cell[i32],
+  frames: Cell[camera.Frame[]],
+  copied: Cell[string[]],
+  clock: Cell[i64],
+  step: Cell[i64],
+}
+
+function fake(allowed: boolean): Fake {
+  let no_frames: camera.Frame[] = [];
+  let no_texts: string[] = [];
+  return Fake {
+    allowed: cell_new(allowed),
+    has_camera: cell_new(true),
+    copies: cell_new(true),
+    asks: cell_new(0),
+    opens: cell_new(0),
+    closes: cell_new(0),
+    frames: cell_new(no_frames),
+    copied: cell_new(no_texts),
+    clock: cell_new(0i64),
+    step: cell_new(0i64),
+  };
+}
+
+function no_camera(): camera.Camera {
+  let none = 0 as usize;
+  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT };
+}
+
+function device(f: Fake): scanner.Device {
+  return scanner.Device {
+    now: (): i64 => {
+      let at = f.clock.get();
+      f.clock.set(at + f.step.get());
+      return at;
+    },
+    allowed: (): boolean => f.allowed.get(),
+    ask: (): void => { f.asks.set(f.asks.get() + 1); },
+    open: (): Option[scanner.Opened] => {
+      f.opens.set(f.opens.get() + 1);
+      if (!f.has_camera.get()) {
+        return None;
+      }
+      return Some(scanner.Opened { cam: no_camera(), turn: 90 });
+    },
+    frame: (c: camera.Camera): Option[camera.Frame] => {
+      let waiting = f.frames.get();
+      if (waiting.len() == 0) {
+        return None;
+      }
+      let rest: camera.Frame[] = [];
+      for i in 1..waiting.len() {
+        rest = rest.append(waiting[i]);
+      }
+      f.frames.set(rest);
+      return Some(waiting[0]);
+    },
+    close: (c: camera.Camera): void => { f.closes.set(f.closes.get() + 1); },
+    copy: (text: string): boolean => {
+      f.copied.set(f.copied.get().append(text));
+      return f.copies.get();
+    },
+  };
+}
+
+function started(f: Fake): sim.Sim[scanner.Model, scanner.Msg] {
+  return sim.start(scanner.start(), scanner.program(device(f)), test_fonts(), 1080, 2400, 2.75);
+}
+
+function resumed(f: Fake): sim.Sim[scanner.Model, scanner.Msg] {
+  return sim.event(started(f), android.Resume);
+}
+
+// The app after the camera gave the frame `fr`.
+function shown(own s: sim.Sim[scanner.Model, scanner.Msg], f: Fake, fr: camera.Frame): sim.Sim[scanner.Model, scanner.Msg] {
+  f.frames.set(f.frames.get().append(fr));
+  return sim.event(s, android.Ready(android.IDENT_CAMERA));
+}
+
+function messages(s: sim.Sim[scanner.Model, scanner.Msg]): string {
+  let out: string[] = [];
+  for e in s.shell.app.history.entries {
+    out = out.append(e.text);
+  }
+  return out.join("|");
+}
+
+// The count of the pixels of the camera picture in the colour of an outline.
+function outline_pixels(s: sim.Sim[scanner.Model, scanner.Msg]): i32 {
+  let img = s.shell.app.shown;
+  let n = 0;
+  for i in 0..img.width * img.height {
+    if (img.pixels[i * 4] == 255u8 && img.pixels[i * 4 + 1] == 48u8 && img.pixels[i * 4 + 2] == 48u8) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function test_asks_for_the_camera(): test.TestOutcome {
+  let f = fake(false);
+  let s = resumed(f);
+  let first = f.asks.get().to_string() + " " + f.opens.get().to_string() + " " + sim.shows(s, "Fern Scan needs the camera").to_string();
+  s = sim.event(sim.event(s, android.Pause), android.Resume);
+  let refused = f.asks.get().to_string() + " " + sim.shows(s, "Allow the camera").to_string();
+  s = sim.event(s, android.Resume);
+  s = sim.tap(s, "Allow the camera");
+  let again = f.asks.get().to_string();
+  f.allowed.set(true);
+  s = sim.event(sim.event(s, android.Pause), android.Resume);
+  let opened = f.opens.get().to_string() + " " + sim.shows(s, "The camera starts").to_string();
+  return test.assert_eq([first, refused, again, opened].join(", "), "1 0 true, 1 true, 2, 1 true");
+}
+
+function test_reads_a_symbol(): test.TestOutcome {
+  let f = fake(true);
+  let s = resumed(f);
+  let before = sim.shows(s, "Point the camera at a QR code.").to_string() + " " + f.asks.get().to_string();
+  s = shown(s, f, frame("https://fern-lang.netlify.app"));
+  let m = s.shell.app;
+  let size = m.shown.width.to_string() + "x" + m.shown.height.to_string();
+  let got = [before, messages(s), size, sim.shows(s, "https://fern-lang.netlify.app").to_string(), sim.says(s, "Camera picture, with a code").to_string(), sim.says(s, "In the picture").to_string()];
+  return test.assert_eq(got.join(", "), "true 0, https://fern-lang.netlify.app, 240x320, true, true, true");
+}
+
+// The outline is on the symbol after the turn of the picture: the symbol is
+// at the top left of the frame, and at the top right of the picture.
+function test_outline_follows_the_turn(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("fern"));
+  let img = s.shell.app.shown;
+  let inside = 0;
+  let outside = 0;
+  for y in 0..img.height {
+    for x in 0..img.width {
+      if (img.pixel(x, y) == draw.rgb(255, 48, 48)) {
+        if (x >= 240 - 40 - 21 * 4 - 6 && x <= 240 - 40 + 6 && y >= 40 - 6 && y <= 40 + 21 * 4 + 6) {
+          inside += 1;
+        } else {
+          outside += 1;
+        }
+      }
+    }
+  }
+  return test.assert_eq((inside > 300).to_string() + " " + outside.to_string(), "true 0");
+}
+
+function test_symbol_leaves_the_picture(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("one"));
+  let with_symbol = outline_pixels(s) > 0;
+  s = shown(s, f, frame(""));
+  let got = [with_symbol.to_string(), outline_pixels(s).to_string(), messages(s), sim.says(s, "In the picture").to_string(), sim.says(s, "Camera picture").to_string()];
+  return test.assert_eq(got.join(" "), "true 0 one false true");
+}
+
+function test_two_symbols_in_turn(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(shown(shown(resumed(f), f, frame("one")), f, frame("two")), f, frame("one"));
+  return test.assert_eq(messages(s) + " " + s.shell.app.history.frames.to_string(), "two|one 3");
+}
+
+// A slow detector does not read each frame. The picture shows each frame,
+// and keeps the outline of the last read.
+function test_slow_detector(): test.TestOutcome {
+  let f = fake(true);
+  f.step.set(100i64);
+  let s = shown(resumed(f), f, frame("one"));
+  f.clock.set(150i64);
+  s = shown(s, f, frame("two"));
+  let skipped = messages(s) + " " + s.shell.app.history.frames.to_string() + " " + s.shell.app.shown_key.to_string() + " " + (outline_pixels(s) > 0).to_string();
+  f.clock.set(200i64);
+  s = shown(s, f, frame("two"));
+  return test.assert_eq(skipped + ", " + messages(s) + " " + s.shell.app.history.frames.to_string(), "one 1 2 true, two|one 2");
+}
+
+function test_pause_closes_the_camera(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.event(shown(resumed(f), f, frame("one")), android.Pause);
+  let paused = f.closes.get().to_string() + " " + sim.shows(s, "The camera is off").to_string() + " " + sim.shows(s, "one").to_string();
+  s = sim.event(s, android.Pause);
+  s = shown(s, f, frame("two"));
+  let off = f.closes.get().to_string() + " " + messages(s);
+  s = sim.event(s, android.Resume);
+  s = sim.event(s, android.Resume);
+  return test.assert_eq([paused, off, f.opens.get().to_string()].join(", "), "1 true true, 1 one, 2");
+}
+
+function test_copy(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(shown(resumed(f), f, frame("one")), f, frame("two"));
+  s = sim.tap_nth(s, "Copy", 1);
+  let copied = f.copied.get().join("|") + " " + sim.shows(s, "Copied").to_string();
+  s = sim.tap(s, "OK");
+  let dismissed = sim.shows(s, "Copied");
+  f.copies.set(false);
+  s = sim.tap(s, "Copy");
+  let got = [copied, dismissed.to_string(), f.copied.get().join("|"), sim.shows(s, "The clipboard did not take the text").to_string()];
+  return test.assert_eq(got.join(", "), "one true, false, one|two, true");
+}
+
+function test_copy_of_no_entry(): test.TestOutcome {
+  let m = scanner.update(scanner.update(scanner.start(), scanner.Copy(0)), scanner.Copy(-1));
+  let nothing = match (m.want) {
+    scanner.Nothing => true,
+    _ => false,
+  };
+  return test.assert_eq(nothing, true);
+}
+
+function test_clear(): test.TestOutcome {
+  let f = fake(true);
+  let s = resumed(f);
+  let before = sim.says(s, "Clear");
+  s = shown(s, f, frame("one"));
+  let with_entry = sim.says(s, "Clear");
+  s = sim.tap(s, "Clear");
+  let got = [before.to_string(), with_entry.to_string(), messages(s), sim.shows(s, "Point the camera at a QR code.").to_string(), sim.says(s, "Clear").to_string()];
+  return test.assert_eq(got.join(" "), "false true  true false");
+}
+
+function test_no_camera(): test.TestOutcome {
+  let f = fake(true);
+  f.has_camera.set(false);
+  let s = shown(resumed(f), f, frame("one"));
+  return test.assert_eq(sim.shows(s, "No camera").to_string() + " " + messages(s) + " " + f.frames.get().len().to_string(), "true  1");
+}
+
+// A frame whose planes did not come whole gives no picture and no message.
+function test_broken_frame(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, camera.Frame { width: WIDTH, height: HEIGHT, ns: 0i64, y: [1u8, 2u8], u: [], v: [] });
+  let m = s.shell.app;
+  return test.assert_eq(m.shown.width.to_string() + " " + messages(s) + " " + sim.shows(s, "The camera starts").to_string(), "0  true");
+}
+
+// A Ready event with no new frame changes nothing.
+function test_no_new_frame(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("one"));
+  s = sim.event(s, android.Ready(android.IDENT_CAMERA));
+  return test.assert_eq(s.shell.app.shown_key.to_string() + " " + s.shell.app.history.frames.to_string(), "1 1");
+}
+
+function test_system_events(): test.TestOutcome {
+  let got: string[] = [];
+  for e in [android.Resume, android.Pause, android.Ready(android.IDENT_CAMERA), android.Ready(android.IDENT_CAMERA + 1), android.Stop] {
+    got = got.append(match (scanner.system(e)) {
+      Some(scanner.Resumed) => "resumed",
+      Some(scanner.Paused) => "paused",
+      Some(scanner.Ready) => "ready",
+      Some(_) => "other",
+      None => "none",
+    });
+  }
+  return test.assert_eq(got.join(" "), "resumed paused ready none none");
+}
+
+function main(): i32 {
+  let r = test.new("android scan app");
+  r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
+  r = r.it("reads a symbol", test_reads_a_symbol);
+  r = r.it("the outline follows the turn of the picture", test_outline_follows_the_turn);
+  r = r.it("a symbol leaves the picture", test_symbol_leaves_the_picture);
+  r = r.it("two symbols, one after the other", test_two_symbols_in_turn);
+  r = r.it("a slow detector", test_slow_detector);
+  r = r.it("a pause closes the camera", test_pause_closes_the_camera);
+  r = r.it("copies a message", test_copy);
+  r = r.it("a copy of no entry", test_copy_of_no_entry);
+  r = r.it("clears the list", test_clear);
+  r = r.it("a phone with no camera", test_no_camera);
+  r = r.it("a broken frame", test_broken_frame);
+  r = r.it("a Ready event with no new frame", test_no_new_frame);
+  r = r.it("the events of the system", test_system_events);
+  return r.finish();
+}
