@@ -1,0 +1,370 @@
+// Checks the hub on the host with a radio that is not real. Each test gives
+// the hub a list of inputs with their times. It compares the effects and
+// the notices of each step with the text that it expects.
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/string";
+import "std/test";
+import "./hub";
+import "./link";
+import "./profile";
+import "./queue";
+import "./session";
+import "./uuid";
+
+const RATE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+
+const PLACE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.BODY_SENSOR_LOCATION };
+
+const BATTERY: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY, id: uuid.BATTERY_LEVEL };
+
+const WHEEL: queue.Characteristic = queue.Characteristic { service: uuid.CYCLING_SPEED_AND_CADENCE, id: uuid.CSC_MEASUREMENT };
+
+const WARMTH: queue.Characteristic = queue.Characteristic { service: uuid.ENVIRONMENTAL_SENSING, id: uuid.TEMPERATURE };
+
+const STRAP: string = "AA:00:00:00:00:01";
+
+const BIKE: string = "BB:00:00:00:00:02";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function output_text(effects: hub.Effect[], notices: hub.Notice[]): string {
+  let left: string[] = [];
+  for e in effects {
+    left = left.append(e.to_string());
+  }
+  let right: string[] = [];
+  for n in notices {
+    right = right.append(n.to_string());
+  }
+  return (if (left.len() == 0) { "-" } else { left.join(", ") }) + " | " + (if (right.len() == 0) { "-" } else { right.join(", ") });
+}
+
+// The hub after the inputs of `script`, and one line for each step.
+function play(own h: hub.Hub, script: (i64, hub.Input)[]): (hub.Hub, string) {
+  let lines: string[] = [];
+  for (now, input) in script {
+    let (next, effects, notices) = hub.step(h, now, input);
+    h = next;
+    lines = lines.append(f"{now}: " + output_text(effects, notices));
+  }
+  return (h, lines.join("\n"));
+}
+
+function fresh(): hub.Hub {
+  return hub.new(hub.DEFAULTS, 0);
+}
+
+function gatt(address: string, event: queue.Event): hub.Input {
+  return hub.Input.Gatt { address: address, event: event };
+}
+
+function configured(address: string, ch: queue.Characteristic): hub.Input {
+  return gatt(address, queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 });
+}
+
+function changed(address: string, ch: queue.Characteristic, value: u8[]): hub.Input {
+  return gatt(address, queue.CharacteristicChanged { ch: ch, value: value });
+}
+
+function heart(bpm: u16): u8[] {
+  let m = profile.HeartRate { bpm: bpm, contact: profile.Detected, energy: None, rr: [] };
+  return m.encode();
+}
+
+function wheel(revolutions: u32, time: u16): u8[] {
+  let m = profile.Csc { wheel: Some(profile.Wheel { revolutions: revolutions, time: time }), crank: None };
+  return m.encode();
+}
+
+// The characteristics of a heart rate strap: the measurement, which the
+// strap notifies, a location, which the app does not use, and the battery
+// level.
+function strap_parts(): hub.Part[] {
+  return [
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
+    hub.Part { ch: PLACE, properties: hub.PROPERTY_READ },
+    hub.Part { ch: BATTERY, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY },
+  ];
+}
+
+// The inputs that connect the strap, from the time `at`.
+function strap_script(at: i64): (i64, hub.Input)[] {
+  return [
+    (at + 100, gatt(STRAP, queue.Connected)),
+    (at + 110, gatt(STRAP, queue.MtuChanged { mtu: 247, status: 0 })),
+    (at + 150, hub.Services { address: STRAP, status: 0, parts: strap_parts() }),
+    (at + 160, configured(STRAP, RATE)),
+    (at + 170, configured(STRAP, BATTERY)),
+    (at + 180, gatt(STRAP, queue.CharacteristicRead { ch: BATTERY, status: 0, value: [87u8] })),
+  ];
+}
+
+// A hub with the strap in the Ready state at the time 180.
+function with_strap(): hub.Hub {
+  let script: (i64, hub.Input)[] = [(0i64, hub.Add { address: STRAP, name: "Strap" })];
+  let (h, _) = play(fresh(), script.concat(strap_script(0)));
+  return h;
+}
+
+function number(v: Option[i64]): string {
+  return v.map((n: i64) => n.to_string()).unwrap_or("-");
+}
+
+function text(s: session.Sample): string {
+  let cells = [
+    s.time.to_string(),
+    number(s.heart_rate.map((v: u8) => v as i64)),
+    number(s.cadence.map((v: u8) => v as i64)),
+    number(s.speed.map((v: u16) => v as i64)),
+    number(s.distance.map((v: u32) => v as i64)),
+    number(s.temperature.map((v: i16) => v as i64)),
+  ];
+  return cells.join(" ");
+}
+
+function seen_text(h: hub.Hub): string {
+  let out: string[] = [];
+  for s in h.seen {
+    out = out.append(f"{s.advert.address} {s.advert.name} {s.advert.rssi} {s.advert.services.len()} {s.at}");
+  }
+  return out.join(", ");
+}
+
+function sensors_text(h: hub.Hub): string {
+  let out: string[] = [];
+  for s in h.sensors {
+    out = out.append(s.address + " " + s.name + " " + s.link.state.to_string() + " " + number(s.battery.map((v: u8) => v as i64)));
+  }
+  return out.join(", ");
+}
+
+function deadline_text(h: hub.Hub): string {
+  return number(h.deadline());
+}
+
+function test_scan(): test.TestOutcome {
+  let strap = hub.Advert { address: STRAP, name: "Strap", rssi: -60, services: [uuid.HEART_RATE] };
+  let near = hub.Advert { address: STRAP, name: "Strap", rssi: -48, services: [uuid.HEART_RATE] };
+  let bike = hub.Advert { address: BIKE, name: "", rssi: -80, services: [] };
+  let (h, lines) = play(fresh(), [
+    (0i64, hub.Scan(true)),
+    (10i64, hub.Scan(true)),
+    (100i64, hub.Found(strap)),
+    (200i64, hub.Found(bike)),
+    (20000i64, hub.Found(near)),
+    (30200i64, hub.Tick),
+  ]);
+  let both = seen_text(h);
+  let (later, more) = play(h, [(30201i64, hub.Tick), (40000i64, hub.Scan(false)), (40001i64, hub.Scan(false)), (50001i64, hub.Tick)]);
+  let (failed, failure) = play(fresh(), [(0i64, hub.Scan(true)), (5i64, hub.ScanFailed(2)), (10i64, hub.Scan(true))]);
+  return all_of([
+    test.assert_eq(lines, "0: scan | -\n10: - | -\n100: - | -\n200: - | -\n20000: - | -\n30200: - | -"),
+    // A device has one entry, with its last advertisement.
+    test.assert_eq(both, "BB:00:00:00:00:02  -80 0 200, AA:00:00:00:00:01 Strap -48 1 20000"),
+    test.assert_eq(more, "30201: - | -\n40000: stop scan | -\n40001: - | -\n50001: - | -"),
+    // A device goes out of the list 30 seconds after its last advertisement.
+    test.assert_eq(seen_text(later), ""),
+    test.assert_eq(later.scanning, false),
+    // A scan that did not start can start again.
+    test.assert_eq(failure, "0: scan | -\n5: - | no scan 2\n10: scan | -"),
+    test.assert_eq(failed.scanning, true),
+  ]);
+}
+
+function test_add(): test.TestOutcome {
+  let script: (i64, hub.Input)[] = [(0i64, hub.Add { address: STRAP, name: "Strap" }), (5i64, hub.Add { address: STRAP, name: "Strap" })];
+  let (h, lines) = play(fresh(), script.concat(strap_script(0)));
+  let want = [
+    "0: AA:00:00:00:00:01 connect | AA:00:00:00:00:01 connecting",
+    // The sensor is in the list one time.
+    "5: - | -",
+    "100: AA:00:00:00:00:01 mtu 247 | AA:00:00:00:00:01 discovering",
+    "110: AA:00:00:00:00:01 discover | -",
+    // The hub subscribes to the two characteristics that it uses and that
+    // the strap notifies.
+    "150: AA:00:00:00:00:01 subscribe 2a37 notify | AA:00:00:00:00:01 restoring",
+    "160: AA:00:00:00:00:01 subscribe 2a19 notify | -",
+    // The first battery level comes from a read.
+    "170: AA:00:00:00:00:01 read 2a19 | AA:00:00:00:00:01 ready",
+    "180: - | -",
+  ];
+  return all_of([
+    test.assert_eq(lines, want.join("\n")),
+    test.assert_eq(sensors_text(h), "AA:00:00:00:00:01 Strap ready 87"),
+    test.assert_eq(h.sensors[0].parts.len(), 3),
+  ]);
+}
+
+function test_values(): test.TestOutcome {
+  let (h, lines) = play(with_strap(), [
+    (1000i64, changed(STRAP, RATE, heart(72))),
+    (1500i64, changed(STRAP, BATTERY, [86u8])),
+    // A battery level that is not correct changes nothing.
+    (1600i64, changed(STRAP, BATTERY, [200u8])),
+    // The hub knows no sensor with this address.
+    (1700i64, changed(BIKE, RATE, heart(200))),
+    (1800i64, hub.Services { address: BIKE, status: 0, parts: strap_parts() }),
+    (1900i64, hub.Remove(BIKE)),
+  ]);
+  return all_of([
+    test.assert_eq(lines, "1000: - | -\n1500: - | -\n1600: - | -\n1700: - | -\n1800: - | -\n1900: - | -"),
+    test.assert_eq(sensors_text(h), "AA:00:00:00:00:01 Strap ready 86"),
+    // The screen shows the values with no session.
+    test.assert_eq(text(h.recorder.latest(2000)), "2000 72 - - - -"),
+    test.assert_eq(h.recorder.log.len(), 0),
+    test.assert_eq(h.recording, false),
+  ]);
+}
+
+function test_record(): test.TestOutcome {
+  let (idle, _) = play(with_strap(), [(1000i64, changed(STRAP, RATE, heart(72))), (5000i64, hub.Tick)]);
+  let before = f"{idle.recorder.log.len()} {deadline_text(idle)}";
+  let (h, lines) = play(idle, [
+    (10000i64, changed(STRAP, RATE, heart(80))),
+    (10300i64, hub.Record { start: 1798797600000 }),
+    (10900i64, changed(STRAP, RATE, heart(81))),
+    (11300i64, hub.Tick),
+    (12400i64, hub.Tick),
+  ]);
+  let rows = f"{h.recorder.log.len()} {h.recorder.log.start} {deadline_text(h)}";
+  let first = text(h.recorder.log.at(0));
+  let second = text(h.recorder.log.at(1));
+  let (done, _) = play(h, [(12500i64, hub.Finish), (20000i64, hub.Tick), (20100i64, changed(STRAP, RATE, heart(90)))]);
+  return all_of([
+    // With no session, the log has no row, and the hub needs no step.
+    test.assert_eq(before, "0 -"),
+    test.assert_eq(lines, "10000: - | -\n10300: - | -\n10900: - | -\n11300: - | -\n12400: - | -"),
+    // The first row is at the start of the session.
+    test.assert_eq(rows, "3 1798797600000 13300"),
+    test.assert_eq(first, "0 80 - - - -"),
+    test.assert_eq(second, "1000 81 - - - -"),
+    // After the end of the session, the log stays and gets no row.
+    test.assert_eq(f"{done.recorder.log.len()} {done.recording} {deadline_text(done)}", "3 false -"),
+    test.assert_eq(text(done.recorder.latest(20200)), "9900 90 - - - -"),
+  ]);
+}
+
+function test_two_sensors(): test.TestOutcome {
+  let bike_parts = [hub.Part { ch: WHEEL, properties: hub.PROPERTY_NOTIFY }];
+  let (h, lines) = play(with_strap(), [
+    (1000i64, hub.Add { address: BIKE, name: "Bike" }),
+    (1100i64, gatt(BIKE, queue.Connected)),
+    (1110i64, gatt(BIKE, queue.MtuChanged { mtu: 23, status: 0 })),
+    (1150i64, hub.Services { address: BIKE, status: 0, parts: bike_parts }),
+    (1160i64, configured(BIKE, WHEEL)),
+    (2000i64, changed(BIKE, WHEEL, wheel(100, 0))),
+    (2500i64, changed(STRAP, RATE, heart(140))),
+    (3000i64, changed(BIKE, WHEEL, wheel(104, 1024))),
+  ]);
+  let want = [
+    "1000: BB:00:00:00:00:02 connect | BB:00:00:00:00:02 connecting",
+    "1100: BB:00:00:00:00:02 mtu 247 | BB:00:00:00:00:02 discovering",
+    "1110: BB:00:00:00:00:02 discover | -",
+    "1150: BB:00:00:00:00:02 subscribe 2a5b notify | BB:00:00:00:00:02 restoring",
+    "1160: - | BB:00:00:00:00:02 ready",
+    "2000: - | -",
+    "2500: - | -",
+    "3000: - | -",
+  ];
+  return all_of([
+    test.assert_eq(lines, want.join("\n")),
+    test.assert_eq(sensors_text(h), "AA:00:00:00:00:01 Strap ready 87, BB:00:00:00:00:02 Bike ready -"),
+    // One recorder has the values of the two sensors.
+    test.assert_eq(text(h.recorder.latest(3000)), "3000 140 - 8420 842 -"),
+  ]);
+}
+
+function test_remove(): test.TestOutcome {
+  let (h, lines) = play(with_strap(), [
+    (1000i64, hub.Remove(STRAP)),
+    (1010i64, hub.Remove(STRAP)),
+    (1100i64, gatt(STRAP, queue.Disconnected(0))),
+    (1200i64, changed(STRAP, RATE, heart(72))),
+  ]);
+  // The user adds the sensor again before its connection ended.
+  let (back, again) = play(with_strap(), [
+    (1000i64, hub.Remove(STRAP)),
+    (1050i64, hub.Add { address: STRAP, name: "Strap" }),
+    (1100i64, gatt(STRAP, queue.Disconnected(0))),
+  ]);
+  return all_of([
+    test.assert_eq(lines, "1000: AA:00:00:00:00:01 disconnect | AA:00:00:00:00:01 stopping\n1010: - | -\n1100: AA:00:00:00:00:01 close | AA:00:00:00:00:01 stopped, AA:00:00:00:00:01 removed\n1200: - | -"),
+    test.assert_eq(sensors_text(h), ""),
+    // The link makes the connection again.
+    test.assert_eq(again, "1000: AA:00:00:00:00:01 disconnect | AA:00:00:00:00:01 stopping\n1050: - | -\n1100: AA:00:00:00:00:01 close | AA:00:00:00:00:01 waiting until 2100"),
+    test.assert_eq(sensors_text(back), "AA:00:00:00:00:01 Strap waiting until 2100 87"),
+  ]);
+}
+
+function test_out_of_range_and_back(): test.TestOutcome {
+  let (h, lines) = play(with_strap(), [
+    (5000i64, gatt(STRAP, queue.Disconnected(8))),
+    (5500i64, hub.Tick),
+    (6000i64, hub.Tick),
+  ]);
+  let waiting = deadline_text(h);
+  let (back, more) = play(h, strap_script(6000));
+  return all_of([
+    test.assert_eq(lines, "5000: AA:00:00:00:00:01 close | AA:00:00:00:00:01 waiting until 6000\n5500: - | -\n6000: AA:00:00:00:00:01 connect | AA:00:00:00:00:01 connecting"),
+    // The next step of the hub is the time limit of the connection try.
+    test.assert_eq(waiting, "41000"),
+    // The link makes each subscription one time, and the hub reads the
+    // battery level again.
+    test.assert_eq(more, "6100: AA:00:00:00:00:01 mtu 247 | AA:00:00:00:00:01 discovering\n6110: AA:00:00:00:00:01 discover | -\n6150: AA:00:00:00:00:01 subscribe 2a37 notify | AA:00:00:00:00:01 restoring\n6160: AA:00:00:00:00:01 subscribe 2a19 notify | -\n6170: AA:00:00:00:00:01 read 2a19 | AA:00:00:00:00:01 ready\n6180: - | -"),
+    test.assert_eq(sensors_text(back), "AA:00:00:00:00:01 Strap ready 87"),
+  ]);
+}
+
+function test_services_that_fail(): test.TestOutcome {
+  let (h, lines) = play(fresh(), [
+    (0i64, hub.Add { address: STRAP, name: "Strap" }),
+    (100i64, gatt(STRAP, queue.Connected)),
+    (110i64, gatt(STRAP, queue.MtuChanged { mtu: 247, status: 0 })),
+    (150i64, hub.Services { address: STRAP, status: 129, parts: [] }),
+    (200i64, gatt(STRAP, queue.Disconnected(0))),
+  ]);
+  return all_of([
+    test.assert_eq(lines, "0: AA:00:00:00:00:01 connect | AA:00:00:00:00:01 connecting\n100: AA:00:00:00:00:01 mtu 247 | AA:00:00:00:00:01 discovering\n110: AA:00:00:00:00:01 discover | -\n150: AA:00:00:00:00:01 disconnect | -\n200: AA:00:00:00:00:01 close | AA:00:00:00:00:01 waiting until 1200"),
+    test.assert_eq(sensors_text(h), "AA:00:00:00:00:01 Strap waiting until 1200 -"),
+  ]);
+}
+
+// A thermometer that does not notify: the hub reads the temperature on
+// each connection.
+function test_read_of_a_temperature(): test.TestOutcome {
+  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ }];
+  let (h, lines) = play(fresh(), [
+    (0i64, hub.Add { address: BIKE, name: "Thermo" }),
+    (100i64, gatt(BIKE, queue.Connected)),
+    (110i64, gatt(BIKE, queue.MtuChanged { mtu: 247, status: 0 })),
+    (150i64, hub.Services { address: BIKE, status: 0, parts: parts }),
+    (160i64, gatt(BIKE, queue.CharacteristicRead { ch: WARMTH, status: 0, value: profile.encode_temperature(Some(2150)).unwrap_or([]) })),
+  ]);
+  return all_of([
+    test.assert_eq(lines, "0: BB:00:00:00:00:02 connect | BB:00:00:00:00:02 connecting\n100: BB:00:00:00:00:02 mtu 247 | BB:00:00:00:00:02 discovering\n110: BB:00:00:00:00:02 discover | -\n150: BB:00:00:00:00:02 read 2a6e | BB:00:00:00:00:02 ready\n160: - | -"),
+    test.assert_eq(text(h.recorder.latest(200)), "200 - - - - 2150"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("ble hub");
+  r = r.it("the scan keeps one entry for each device", test_scan);
+  r = r.it("a sensor that the user adds connects, subscribes and reads", test_add);
+  r = r.it("the values of a sensor go to the recorder", test_values);
+  r = r.it("a session has a row for each second", test_record);
+  r = r.it("two sensors have one recorder", test_two_sensors);
+  r = r.it("a sensor that the user removes goes when its connection ends", test_remove);
+  r = r.it("a sensor that comes back gets its subscriptions again", test_out_of_range_and_back);
+  r = r.it("a discovery that fails ends the connection", test_services_that_fail);
+  r = r.it("a temperature that the sensor does not notify comes from a read", test_read_of_a_temperature);
+  return r.finish();
+}

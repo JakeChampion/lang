@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for the Bluetooth LE logger.
+[package]
+name = "ble"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.ble"
+label = "Fern Sensors"
+min_sdk = 26
+permissions = ["BLUETOOTH_SCAN:neverForLocation", "BLUETOOTH_CONNECT", "BLUETOOTH:maxSdkVersion=30", "BLUETOOTH_ADMIN:maxSdkVersion=30", "ACCESS_FINE_LOCATION:maxSdkVersion=30", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "POST_NOTIFICATIONS", "WAKE_LOCK"]

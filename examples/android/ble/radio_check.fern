@@ -1,0 +1,105 @@
+// Checks radio.fern in a shared library on the host, because a program
+// cannot import std/android/ble. `check` gives one digit for each group of
+// checks, in sequence: 1 when the group passes, and 2 when it fails.
+import "std/android/ble";
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/string";
+import "./hub";
+import "./queue";
+import "./radio";
+
+const STRAP: string = "AA:00:00:00:00:01";
+
+const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
+
+const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
+
+function target(): ble.Target {
+  return ble.Target { address: STRAP, service: HEART, characteristic: MEASUREMENT };
+}
+
+function ch_text(ch: queue.Characteristic): string {
+  return ch.service.brief() + "/" + ch.id.brief();
+}
+
+function event_text(e: queue.Event): string {
+  return match (e) {
+    queue.Connected => "connected",
+    queue.Disconnected(status) => f"disconnected {status}",
+    queue.CharacteristicRead { ch, status, value } => "read " + ch_text(ch) + f" {status} [" + hex.encode(value) + "]",
+    queue.CharacteristicWritten { ch, status } => "written " + ch_text(ch) + f" {status}",
+    queue.DescriptorWritten { ch, descriptor, status } => "descriptor " + ch_text(ch) + " " + descriptor.brief() + f" {status}",
+    queue.CharacteristicChanged { ch, value } => "changed " + ch_text(ch) + " [" + hex.encode(value) + "]",
+    queue.MtuChanged { mtu, status } => f"mtu {mtu} {status}",
+    _ => "other",
+  };
+}
+
+function parts_text(parts: hub.Part[]): string {
+  let out: string[] = [];
+  for p in parts {
+    out = out.append(ch_text(p.ch) + f":{p.properties}");
+  }
+  return out.join(",");
+}
+
+function text(e: ble.Event): string {
+  let Some(input) = radio.input(e) else {
+    return "none";
+  };
+  return match (input) {
+    hub.Found(a) => f"found {a.address} {a.name} {a.rssi} {a.services.len()}",
+    hub.ScanFailed(code) => f"scan failed {code}",
+    hub.Services { address, status, parts } => f"services {address} {status} " + parts_text(parts),
+    hub.Input.Gatt { address, event } => address + " " + event_text(event),
+    _ => "other",
+  };
+}
+
+// A service UUID that is not valid is not in the advertisement.
+function scan_events(): boolean {
+  let d = ble.Device { address: STRAP, name: "Strap", rssi: -61, services: [HEART, "180f", "not a uuid"] };
+  return text(ble.Found(d)) == "found AA:00:00:00:00:01 Strap -61 2" && text(ble.ScanFailed(2)) == "scan failed 2";
+}
+
+// A characteristic with a UUID that is not valid is not in the list.
+function link_events(): boolean {
+  let found = [
+    ble.Characteristic { service: HEART, uuid: MEASUREMENT, properties: 16 },
+    ble.Characteristic { service: HEART, uuid: "?", properties: 2 },
+    ble.Characteristic { service: "0000180f-0000-1000-8000-00805f9b34fb", uuid: "00002a19-0000-1000-8000-00805f9b34fb", properties: 18 },
+  ];
+  let got = [text(ble.Connected(STRAP)), text(ble.Disconnected(STRAP, 8)), text(ble.Mtu(STRAP, 247, 0)), text(ble.Discovered(STRAP, 0, found)), text(ble.Discovered(STRAP, 129, []))];
+  let want = [
+    "AA:00:00:00:00:01 connected",
+    "AA:00:00:00:00:01 disconnected 8",
+    "AA:00:00:00:00:01 mtu 247 0",
+    "services AA:00:00:00:00:01 0 180d/2a37:16,180f/2a19:18",
+    "services AA:00:00:00:00:01 129 ",
+  ];
+  return got.join("\n") == want.join("\n");
+}
+
+// The event of a subscription is the write of the descriptor 2902.
+function value_events(): boolean {
+  let bad = ble.Target { address: STRAP, service: HEART, characteristic: "2a3" };
+  let got = [text(ble.Read(target(), 0, [0u8, 72u8])), text(ble.Written(target(), 3)), text(ble.Changed(target(), [0u8, 73u8])), text(ble.Subscribed(target(), 0)), text(ble.Changed(bad, [0u8]))];
+  let want = [
+    "AA:00:00:00:00:01 read 180d/2a37 0 [0048]",
+    "AA:00:00:00:00:01 written 180d/2a37 3",
+    "AA:00:00:00:00:01 changed 180d/2a37 [0049]",
+    "AA:00:00:00:00:01 descriptor 180d/2a37 2902 0",
+    "none",
+  ];
+  return got.join("\n") == want.join("\n");
+}
+
+pub function check(): i32 {
+  let n = 0;
+  for ok in [scan_events(), link_events(), value_events()] {
+    n = n * 10 + (if (ok) { 1 } else { 2 });
+  }
+  return n;
+}

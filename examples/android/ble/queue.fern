@@ -196,6 +196,23 @@ pub enum Report {
   Changed { ch: Characteristic, value: u8[] },
 }
 
+// The event that Android sends when it refuses the command: a function of
+// std/android/ble gave false, so no callback comes. The queue then does
+// not wait for the time limit of the command. `Disconnect` and `Close`
+// give None, because the queue waits for no answer to them.
+pub function (c: Command) refused(): Option[Event] {
+  let status = GATT_FAILURE;
+  return match (c) {
+    Connect { .. } => Some(Disconnected(status)),
+    Disconnect | Close => None,
+    Start(Discover()) => Some(ServicesDiscovered(status)),
+    Start(Read(ch)) => Some(CharacteristicRead { ch: ch, status: status, value: [] }),
+    Start(Write { ch, .. }) => Some(CharacteristicWritten { ch: ch, status: status }),
+    Start(Subscribe { ch, .. }) => Some(DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status }),
+    Start(RequestMtu(_)) => Some(MtuChanged { mtu: DEFAULT_MTU, status: status }),
+  };
+}
+
 pub function (r: Report) to_string(): string {
   return match (r) {
     Up => "up",

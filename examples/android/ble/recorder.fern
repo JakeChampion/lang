@@ -1,0 +1,253 @@
+// The values of the sensors as the rows of a session. Each new value of a
+// characteristic goes to `value`. `tick` adds one row to the log for each
+// period that passed, with the values that the sensors gave last.
+//
+// The recorder does no input and no output, and it reads no clock. Each
+// time is in milliseconds of one clock that does not go back.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "./profile";
+import "./queue";
+import "./session";
+import "./uuid";
+
+// `wheel_mm` is the circumference of the wheel in millimetres. `row_ms` is
+// the time between two rows. A row has a value of a sensor until `stale_ms`
+// after the sensor sent it.
+pub struct Config { wheel_mm: i32, row_ms: i64, stale_ms: i64 }
+
+// The wheel is a 700x25C road wheel.
+pub const DEFAULTS: Config = Config { wheel_mm: 2105, row_ms: 1000, stale_ms: 4000 };
+
+// A value, and the time that the sensor sent it.
+struct Timed { value: i32, at: i64 }
+
+// `origin` is the time of the first row. `distance_mm` is the distance
+// from the start of the session, and `moved` is true when a sensor gave a
+// distance. `wheel`, `crank` and `run` are the last counts of the sensors,
+// with the times that they came. `faults` counts the values that a decoder
+// refused.
+pub struct Recorder {
+  config: Config,
+  log: session.Log,
+  origin: i64,
+  heart_rate: Option[Timed],
+  cadence: Option[Timed],
+  speed: Option[Timed],
+  temperature: Option[Timed],
+  distance_mm: i64,
+  moved: boolean,
+  wheel: Option[profile.Wheel],
+  wheel_at: i64,
+  crank: Option[profile.Crank],
+  crank_at: i64,
+  run: Option[u32],
+  run_at: i64,
+  faults: i32,
+}
+
+// A recorder with no row. `start` is the time of the start of the session
+// in milliseconds from 1970-01-01T00:00:00Z, and `now` is the same moment
+// on the clock of the recorder.
+pub function new(config: Config, start: i64, now: i64): Recorder {
+  return Recorder {
+    config: config,
+    log: session.new(start),
+    origin: now,
+    heart_rate: None,
+    cadence: None,
+    speed: None,
+    temperature: None,
+    distance_mm: 0,
+    moved: false,
+    wheel: None,
+    wheel_at: 0,
+    crank: None,
+    crank_at: 0,
+    run: None,
+    run_at: 0,
+    faults: 0,
+  };
+}
+
+// The recorder at the start of a new session. It keeps the values and the
+// counts of the sensors, and it has no row, no distance and no fault.
+// `start` and `now` are those of `new`.
+pub function restart(own r: Recorder, start: i64, now: i64): Recorder {
+  return Recorder { ...r, log: session.new(start), origin: now, distance_mm: 0, faults: 0 };
+}
+
+// The value at the time `at`, or None when it is too old for a row. A value
+// that came after `at` is not a value of that time.
+function live(v: Option[Timed], at: i64, stale_ms: i64): Option[i32] {
+  if let Some(t) = v {
+    if (t.at <= at && at - t.at <= stale_ms) {
+      return Some(t.value);
+    }
+  }
+  return None;
+}
+
+function limited(v: i32, max: i32): i32 {
+  return v.clamp(0, max);
+}
+
+// The row of the time `at` on the clock of the recorder.
+function row(r: Recorder, at: i64): session.Sample {
+  let stale = r.config.stale_ms;
+  let distance: Option[u32] = None;
+  if (r.moved) {
+    distance = Some((r.distance_mm / 10).min(0xfffffffe) as u32);
+  }
+  return session.Sample {
+    time: at - r.origin,
+    heart_rate: live(r.heart_rate, at, stale).map((v: i32) => limited(v, 254) as u8),
+    cadence: live(r.cadence, at, stale).map((v: i32) => limited(v, 254) as u8),
+    speed: live(r.speed, at, stale).map((v: i32) => limited(v, 65534) as u16),
+    distance: distance,
+    temperature: live(r.temperature, at, stale).map((v: i32) => v as i16),
+  };
+}
+
+// The values that the screen shows at the time `now`.
+pub function (r: Recorder) latest(now: i64): session.Sample {
+  return row(r, now);
+}
+
+// The time of the next row.
+pub function (r: Recorder) deadline(): i64 {
+  return r.origin + r.log.len() as i64 * r.config.row_ms;
+}
+
+// The recorder with a row for each period that ended at the time `now`.
+pub function tick(own r: Recorder, now: i64): Recorder {
+  let log = r.log;
+  let at = r.deadline();
+  while (at <= now) {
+    log = session.add(log, row(r, at));
+    at += r.config.row_ms;
+  }
+  return Recorder { ...r, log: log };
+}
+
+// The value of a count that did not change. A sensor that sees no new
+// revolution sends the same count again. After `stale_ms` with no
+// revolution, the wheel or the crank is not in motion, and the value is 0.
+function stopped(v: Option[Timed], now: i64, stale_ms: i64): Option[Timed] {
+  if let Some(t) = v {
+    if (t.value == 0 || now - t.at >= stale_ms) {
+      return Some(Timed { value: 0, at: now });
+    }
+  }
+  return v;
+}
+
+// True when the count that came at `before` and the count at `now` give a
+// speed: the event time of a sensor wraps after EVENT_TIME_PERIOD_MS.
+function follows(before: i64, now: i64): boolean {
+  return now - before < profile.EVENT_TIME_PERIOD_MS as i64;
+}
+
+function with_wheel(own r: Recorder, now: i64, w: profile.Wheel): Recorder {
+  let speed = r.speed;
+  let distance_mm = r.distance_mm;
+  if let Some(before) = r.wheel {
+    if (follows(r.wheel_at, now)) {
+      if let Some(turn) = profile.wheel_turn(before, w) {
+        speed = Some(Timed { value: turn.speed(r.config.wheel_mm).max(0), at: now });
+        distance_mm += turn.distance(r.config.wheel_mm).max(0);
+      } else {
+        speed = stopped(speed, now, r.config.stale_ms);
+      }
+    }
+  }
+  return Recorder { ...r, speed: speed, distance_mm: distance_mm, moved: true, wheel: Some(w), wheel_at: now };
+}
+
+function with_crank(own r: Recorder, now: i64, c: profile.Crank): Recorder {
+  let cadence = r.cadence;
+  if let Some(before) = r.crank {
+    if (follows(r.crank_at, now)) {
+      if let Some(turn) = profile.crank_turn(before, c) {
+        cadence = Some(Timed { value: turn.cadence(), at: now });
+      } else {
+        cadence = stopped(cadence, now, r.config.stale_ms);
+      }
+    }
+  }
+  return Recorder { ...r, cadence: cadence, crank: Some(c), crank_at: now };
+}
+
+function with_csc(own r: Recorder, now: i64, m: profile.Csc): Recorder {
+  if let Some(w) = m.wheel {
+    r = with_wheel(r, now, w);
+  }
+  if let Some(c) = m.crank {
+    r = with_crank(r, now, c);
+  }
+  return r;
+}
+
+// A running sensor gives its speed. Some sensors also give a total
+// distance in units of 1/10 metre. For a sensor that gives none, the
+// distance is the speed for the time from the measurement before.
+function with_rsc(own r: Recorder, now: i64, m: profile.Rsc): Recorder {
+  let speed = m.speed_mm_s();
+  let distance_mm = r.distance_mm;
+  if let Some(total) = m.distance {
+    if let Some(before) = r.run {
+      let gone: u32 = total - before;
+      distance_mm += gone as i64 * 100;
+    }
+  } else if (r.run_at > 0 && now - r.run_at <= r.config.stale_ms) {
+    distance_mm += speed as i64 * (now - r.run_at) / 1000;
+  }
+  return Recorder {
+    ...r,
+    speed: Some(Timed { value: speed, at: now }),
+    cadence: Some(Timed { value: m.cadence, at: now }),
+    distance_mm: distance_mm,
+    moved: true,
+    run: m.distance,
+    run_at: now,
+  };
+}
+
+function fault(own r: Recorder): Recorder {
+  return Recorder { ...r, faults: r.faults + 1 };
+}
+
+// The recorder with the new value `bytes` of the characteristic `id`, which
+// came at the time `now`. A value that its decoder refuses adds one to
+// `faults`. A characteristic that the log has no column for changes nothing.
+pub function value(own r: Recorder, now: i64, id: uuid.Uuid, bytes: [u8]): Recorder {
+  if (id == uuid.HEART_RATE_MEASUREMENT) {
+    if let Ok(m) = profile.heart_rate(bytes) {
+      return Recorder { ...r, heart_rate: Some(Timed { value: m.bpm, at: now }) };
+    }
+    return fault(r);
+  }
+  if (id == uuid.CSC_MEASUREMENT) {
+    if let Ok(m) = profile.csc(bytes) {
+      return with_csc(r, now, m);
+    }
+    return fault(r);
+  }
+  if (id == uuid.RSC_MEASUREMENT) {
+    if let Ok(m) = profile.rsc(bytes) {
+      return with_rsc(r, now, m);
+    }
+    return fault(r);
+  }
+  if (id == uuid.TEMPERATURE) {
+    if let Ok(t) = profile.temperature(bytes) {
+      return Recorder { ...r, temperature: t.map((v: i16) => Timed { value: v, at: now }) };
+    }
+    return fault(r);
+  }
+  return r;
+}
