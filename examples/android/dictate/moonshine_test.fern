@@ -16,7 +16,7 @@ import "./moonshine/vocabulary";
 
 function small(): model.Config {
   let side = model.Side { hidden: 24, heads: 3, head_dim: 8, layers: 2 };
-  return model.Config { ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+  return model.Config { workers: 4, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
 }
 
 function loaded(): Result[model.Model, string] {
@@ -488,9 +488,36 @@ function test_offers(): test.TestOutcome {
   return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true");
 }
 
+// The encoder gives the same rows with one worker and with workers that
+// make parts of each layer.
+function test_workers(): test.TestOutcome {
+  let Ok(m) = loaded() else {
+    return test.fail("the model does not load");
+  };
+  let sound: f32[] = [];
+  for i in 0..80 * 4 * 150 {
+    sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  let alone = model.Model { config: model.Config { ...m.config, workers: 1 }, weights: m.weights };
+  let Ok((one, count)) = alone.encode(sound) else {
+    return test.fail("one worker gives an error");
+  };
+  let Ok((many, same)) = m.encode(sound) else {
+    return test.fail("the workers give an error");
+  };
+  let differ = 0;
+  for i in 0..one.len().min(many.len()) {
+    if (one[i] != many[i]) {
+      differ += 1;
+    }
+  }
+  return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
+}
+
 function main(): i32 {
   let r = test.new("moonshine");
   r = r.it("the models that the keyboard offers", test_offers);
+  r = r.it("the encoder gives the same rows with workers", test_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);

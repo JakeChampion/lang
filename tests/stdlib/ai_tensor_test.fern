@@ -76,6 +76,41 @@ function test_linear(): test.TestOutcome {
   return test.assert_eq(gap(plain, ai_tensor_vectors.linear_plain(), 0.000005f32) + " " + gap(biased, ai_tensor_vectors.linear_biased(), 0.000005f32) + " " + first.len().to_string(), "near near 5");
 }
 
+// A row of the result does not change with the rows that are with it:
+// each count of rows gives the value that one row gives, for a matrix
+// with a number of outputs that 4 divides and for one that it does not.
+function test_linear_groups(): test.TestOutcome {
+  let none: f32[] = [];
+  let bad: string[] = [];
+  for outs in [3, 8, 13] {
+    let ins = 21;
+    let w = tensor.of([outs, ins], values(outs * ins, 23));
+    let x = values(11 * ins, 5);
+    for rows in [1, 2, 3, 4, 5, 7, 8, 11] {
+      let Ok(all) = tensor.linear(x, rows, w, none) else {
+        return test.fail("linear gives an error");
+      };
+      for row in 0..rows {
+        let Ok(one) = tensor.linear(x.slice(row * ins, (row + 1) * ins), 1, w, none) else {
+          return test.fail("linear of one row gives an error");
+        };
+        for o in 0..outs {
+          if (outs >= 4 && all[row * outs + o] != one[o]) {
+            bad = bad.append(outs.to_string() + "/" + rows.to_string() + "/" + row.to_string());
+          }
+        }
+      }
+    }
+  }
+  return test.assert_eq(bad.join(" "), "");
+}
+
+// A value that f32 can only hold as a subnormal value is 0.
+function test_gelu_small(): test.TestOutcome {
+  let got = [tensor.gelu(-13.0f32), tensor.gelu(-13.2f32), tensor.gelu(-14.0f32), tensor.gelu(-40.0f32)];
+  return test.assert_eq((got[0] < 0.0f32).to_string() + " " + (got[1] == 0.0f32).to_string() + " " + (got[2] == 0.0f32).to_string() + " " + (got[3] == 0.0f32).to_string(), "true true true true");
+}
+
 function test_linear_shapes(): test.TestOutcome {
   let none: f32[] = [];
   let w = tensor.of([2, 3], values(6, 1));
@@ -249,6 +284,8 @@ function main(): i32 {
   let r = test.new("std/ai/tensor");
   r = r.it("dot is the sum in order within its bound, for each count", test_dot);
   r = r.it("linear gives the rows of NumPy", test_linear);
+  r = r.it("a row of linear does not change with the rows that are with it", test_linear_groups);
+  r = r.it("gelu gives 0 and not a subnormal value", test_gelu_small);
   r = r.it("linear refuses each wrong shape", test_linear_shapes);
   r = r.it("add gives the sums and refuses two lengths", test_add);
   r = r.it("layer_norm gives the rows of NumPy and refuses each wrong shape", test_layer_norm);

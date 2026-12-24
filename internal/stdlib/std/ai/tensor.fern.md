@@ -16,9 +16,11 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
+`linear` on a matrix of 32-bit floats reads 4 rows of the input for each pass through a row of the matrix. A block of rows of the input stays in the cache while the matrix goes through it. For a matrix with 4 outputs or more, an output value of a row does not change with the rows that are with it. Thus two programs that divide the rows in different ways get the same values.
+
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
 
-`gelu` is the exact form with the error function. Its absolute error is less than 3e-7.
+`gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0.
 
 ## Executable example
 
@@ -244,19 +246,106 @@ function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
   return sum;
 }
 
+// The sums of `dot` for 4 runs of `a` with the same `count` values of
+// `b` from `at_b`. The runs start at `at_a`, `step` values apart. One
+// pass reads the values of `b` for the 4 sums.
+function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i32): (f32, f32, f32, f32) {
+  let p0 = __f32x4_splat(0.0f32);
+  let p1 = p0;
+  let q0 = p0;
+  let q1 = p0;
+  let r0 = p0;
+  let r1 = p0;
+  let s0 = p0;
+  let s1 = p0;
+  let at_q = at_a + step;
+  let at_r = at_q + step;
+  let at_s = at_r + step;
+  let i = 0;
+  while (i + 8 <= count) {
+    let b0 = __f32x4_load_view(b, at_b + i);
+    let b1 = __f32x4_load_view(b, at_b + i + 4);
+    p0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), b0, p0);
+    p1 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 4), b1, p1);
+    q0 = __f32x4_mul_add(__f32x4_load_view(a, at_q + i), b0, q0);
+    q1 = __f32x4_mul_add(__f32x4_load_view(a, at_q + i + 4), b1, q1);
+    r0 = __f32x4_mul_add(__f32x4_load_view(a, at_r + i), b0, r0);
+    r1 = __f32x4_mul_add(__f32x4_load_view(a, at_r + i + 4), b1, r1);
+    s0 = __f32x4_mul_add(__f32x4_load_view(a, at_s + i), b0, s0);
+    s1 = __f32x4_mul_add(__f32x4_load_view(a, at_s + i + 4), b1, s1);
+    i += 8;
+  }
+  let p = p0 + p1;
+  let q = q0 + q1;
+  let r = r0 + r1;
+  let s = s0 + s1;
+  let sp = __f32x4_lane(p, 0) + __f32x4_lane(p, 1) + __f32x4_lane(p, 2) + __f32x4_lane(p, 3);
+  let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
+  let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
+  let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
+  while (i < count) {
+    let v = b[at_b + i];
+    sp += a[at_a + i] * v;
+    sq += a[at_q + i] * v;
+    sr += a[at_r + i] * v;
+    ss += a[at_s + i] * v;
+    i += 1;
+  }
+  return (sp, sq, sr, ss);
+}
+
+// The values of `x` in one block of rows of `linear_full`.
+const BLOCK: i32 = 131072;
+
 // `rows` rows of `x` through the f32 values of the matrix `w`.
 function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
   let out = __alloc_f32(rows * outs);
-  // Each row of the matrix is read one time for all the rows of `x`.
-  for o in 0..outs {
+  if (rows < 4 && outs >= 4) {
+    // 4 rows of the matrix for each pass through a row of `x`. The last
+    // 4 rows of the matrix are one pass, so each sum has the same order.
     for row in 0..rows {
-      let sum = dot(x, row * ins, w.data, o * ins, ins);
-      if (bias.len() > 0) {
-        sum += bias[o];
+      let o = 0;
+      while (o < outs) {
+        let at = if (o + 4 <= outs) { o } else { outs - 4 };
+        let (a, b, c, d) = dot4(w.data, at * ins, ins, x, row * ins, ins);
+        out = out.with(row * outs + at, a).with(row * outs + at + 1, b).with(row * outs + at + 2, c).with(row * outs + at + 3, d);
+        o = at + 4;
       }
-      out = out.with(row * outs + o, sum);
+    }
+  } else if (rows < 4) {
+    for row in 0..rows {
+      for o in 0..outs {
+        out = out.with(row * outs + o, dot(x, row * ins, w.data, o * ins, ins));
+      }
+    }
+  } else {
+    // 4 rows of `x` for each pass through a row of the matrix. A block
+    // of rows stays in the cache while the matrix goes through it. The
+    // last 4 rows of a block are one pass, so each sum has the same order.
+    let fit = BLOCK / ins / 4 * 4;
+    let block = if (fit < 4) { 4 } else { fit };
+    let from = 0;
+    while (from < rows) {
+      let to = if (from + block < rows) { from + block } else { rows };
+      for o in 0..outs {
+        let row = from;
+        while (row < to) {
+          let at = if (row + 4 <= to) { row } else { to - 4 };
+          let (a, b, c, d) = dot4(x, at * ins, ins, w.data, o * ins, ins);
+          out = out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d);
+          row = at + 4;
+        }
+      }
+      from = to;
+    }
+  }
+  if (bias.len() > 0) {
+    for row in 0..rows {
+      for o in 0..outs {
+        out = out.with(row * outs + o, out[row * outs + o] + bias[o]);
+      }
     }
   }
   return out;
@@ -464,9 +553,18 @@ function erfc(x: f64): f64 {
   return 2.0 - got;
 }
 
-// x times the normal distribution function of x.
+// The smallest f32 above 0 that is not subnormal.
+const SMALLEST: f64 = 1.1754943508222875e-38;
+
+// x times the normal distribution function of x. A result that f32 can
+// only hold as a subnormal value is 0, because a processor can be much
+// slower with subnormal values.
 pub function gelu(x: f32): f32 {
   let wide = x as f64;
-  return (0.5 * wide * erfc(-wide * 0.7071067811865476)) as f32;
+  let got = 0.5 * wide * erfc(-wide * 0.7071067811865476);
+  if (got.abs() < SMALLEST) {
+    return 0.0f32;
+  }
+  return got as f32;
 }
 ```

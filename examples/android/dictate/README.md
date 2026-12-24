@@ -294,10 +294,16 @@ The first time of a test has the load of the model. The asset
 for each second, low byte first. Add it to the files of `-apk-asset`. An
 APK that does not have it cannot do the test.
 
-`moonshine_tool` read the same 11 seconds on an x86-64 server. The tiny
-model needed 1.8 seconds, the small model 9.3 seconds and the medium
-model 16.7 seconds. The tokens of the small and the medium models are
-the tokens of the reference.
+`moonshine_tool` read the same 11 seconds on an x86-64 server with 4
+cores. The tiny model needed 0.8 seconds, the small model 2.6 seconds and
+the medium model 5.3 seconds. The tokens of the small and the medium
+models are the tokens of the reference.
+
+The encoder divides the rows of each layer between 4 workers at most. A
+row reads 15 rows before it and 3 rows after it at most, so a worker
+makes its part from those rows only. The rows do not change with the
+number of workers. The decoder uses one core. For each token it reads
+each of its weights one time, so the speed of the memory limits it.
 
 ## The keys that change the text
 
