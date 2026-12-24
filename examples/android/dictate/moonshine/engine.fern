@@ -402,35 +402,13 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Heari
   }
   let from = if (h.starts(whole)) { h.rows } else { model.heard() };
   let started = clock.monotonic_nanos();
-  // The encoder and the decoder use the same workers.
-  let (p, heard_rows) = l.model.hear_with(from, whole, l.model.pool());
+  let read = l.model.hear(from, whole)?;
+  let (rows, count) = l.model.rows(read)?;
   let ears_ms = (clock.monotonic_nanos() - started) / 1000000i64;
-  let (after, said) = l.said(heard_rows, frames * c.frame, p);
-  worker.close(after);
-  let (read, text) = said?;
-  return Ok((Hearing { sound: whole, rows: read, ears_ms: ears_ms }, text));
-}
-
-// The text of the `samples` samples that the encoder `heard` read.
-function (l: Loaded) said(heard: Result[model.Heard, string], samples: i32, own p: worker.Pool): (worker.Pool, Result[(model.Heard, string), string]) {
-  let read = match (heard) {
-    Ok(read) => read,
-    Err(why) => {
-      return (p, Err(why));
-    },
-  };
-  let (rows, count) = match (l.model.rows(read)) {
-    Ok(both) => both,
-    Err(why) => {
-      return (p, Err(why));
-    },
-  };
   // A person says fewer than 8 tokens in each second.
-  let (after, tokens) = l.model.tokens_with(rows, count, 16 + 8 * samples / RATE, p);
-  return (after, match (tokens) {
-    Ok(tokens) => Ok((read, l.words.text(tokens))),
-    Err(why) => Err(why),
-  });
+  let most = 16 + 8 * frames * c.frame / RATE;
+  let text = l.words.text(l.model.tokens(rows, count, most)?);
+  return Ok((Hearing { sound: whole, rows: read, ears_ms: ears_ms }, text));
 }
 
 // The text of the sound `heard`, with no sound before it.

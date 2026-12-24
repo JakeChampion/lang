@@ -321,9 +321,8 @@ between the workers too.
 
 The decoder divides the rows that it reads of the encoder between the
 workers. For each token it reads each of its weights one time, so the
-speed of the memory limits it. The workers of the encoder stay for the
-decoder, and they share the rows of each matrix that has 1 million
-weights or more. The tokens do not change with the number of workers.
+speed of the memory limits it. It uses one core for each token. The
+tokens do not change with the number of workers.
 
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
