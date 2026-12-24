@@ -1,0 +1,161 @@
+// The screen of the phone as a sensor: its state, its messages, what it
+// asks of the GATT server of the phone, and its page. The page is generic
+// in the message of the app that shows it: `wrap` makes that message from
+// a message of this module.
+import "std/android/ui";
+import "std/i32";
+import "std/option";
+import "std/string";
+import "./queue";
+import "./simulator";
+
+// `todo` has the commands that the phone did not do yet.
+pub struct Model { sim: simulator.Simulator, todo: simulator.Command[] }
+
+pub enum Msg {
+  // The person turns the sensor on, or off.
+  Switch(boolean),
+  // The person changes the heart rate by this number of beats.
+  Faster(i32),
+  // The person changes the battery level by this number of percent.
+  Charge(i32),
+  // An event of the GATT server.
+  Server(simulator.Event),
+  Tick,
+}
+
+pub function start(): Model {
+  return Model { sim: simulator.new(), todo: [] };
+}
+
+function fed(own m: Model, now: i64, input: simulator.Input): Model {
+  let (sim, commands) = simulator.step(m.sim, now, input);
+  return Model { sim: sim, todo: m.todo.concat(commands) };
+}
+
+pub function update(own m: Model, now: i64, msg: Msg): Model {
+  let input = match (msg) {
+    Switch(on) => if (on) { simulator.Start } else { simulator.Stop },
+    Faster(by) => simulator.Rate(m.sim.bpm + by),
+    Charge(by) => simulator.Level(m.sim.percent + by),
+    Server(e) => simulator.Radio(e),
+    Tick => simulator.Tick,
+  };
+  return fed(m, now, input);
+}
+
+// The most rounds of commands that follow a refusal in one call.
+const ROUNDS: i32 = 8;
+
+// Does the commands of the model with `serve`, and gives the model after
+// them. `serve` is false for a command that Android refuses. That command
+// goes back to the simulator as an event, so that the simulator does not
+// wait for an answer that does not come.
+pub function effects(own m: Model, now: i64, serve: (simulator.Command) => boolean): Model {
+  for _ in 0..ROUNDS {
+    if (m.todo.len() == 0) {
+      break;
+    }
+    let todo = m.todo;
+    m = Model { ...m, todo: [] };
+    for c in todo {
+      if (!serve(c)) {
+        if let Some(e) = c.refused() {
+          m = fed(m, now, simulator.Radio(e));
+        }
+      }
+    }
+  }
+  return m;
+}
+
+// The milliseconds from `now` to the next Tick message that the screen
+// needs, or -1 for none.
+pub function wait(m: Model, now: i64): i32 {
+  let Some(at) = m.sim.deadline() else {
+    return -1;
+  };
+  return (at - now).clamp(0, simulator.PERIOD_MS) as i32;
+}
+
+pub function stage_text(s: simulator.Stage): string {
+  return match (s) {
+    simulator.Off => "The sensor is off.",
+    simulator.On => "The sensor is on. A Bluetooth device near you finds this phone as a heart rate sensor.",
+    simulator.Failed(why) => why,
+    _ => "The sensor starts.",
+  };
+}
+
+function switch_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
+  let on = m.sim.running();
+  let head: ui.El[M] = ui.row([ui.text("Heart rate sensor").weighted(500).wide(), ui.toggle(on, "Heart rate sensor", wrap(Switch(!on)))]).spaced(12.0).aligned(ui.CENTER).wide();
+  return ui.card([head, ui.text(stage_text(m.sim.stage)).colored(ui.MUTED).wrapped()]).spaced(12.0).wide();
+}
+
+// A button of a dial: its label, what a screen reader says, and its
+// message.
+struct Step[M] { label: string, say: string, m: M }
+
+// A card with a value and a button for each step.
+function dial[M](name: string, value: string, unit: string, steps: Step[M][]): ui.El[M] {
+  let figure: ui.El[M] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.MUTED)]).spaced(4.0).aligned(ui.END).described(name + " " + value + " " + unit);
+  let buttons: ui.El[M][] = [];
+  for step in steps {
+    buttons = buttons.append(ui.outlined_button(step.label, step.m).described(step.say));
+  }
+  return ui.card([ui.text(name).weighted(500), figure, ui.row(buttons).spaced(8.0).wide()]).spaced(12.0).wide();
+}
+
+function rate_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
+  let steps = [
+    Step { label: "−5", say: "Heart rate down by 5", m: wrap(Faster(-5)) },
+    Step { label: "−1", say: "Heart rate down by 1", m: wrap(Faster(-1)) },
+    Step { label: "+1", say: "Heart rate up by 1", m: wrap(Faster(1)) },
+    Step { label: "+5", say: "Heart rate up by 5", m: wrap(Faster(5)) },
+  ];
+  return dial("Heart rate", m.sim.bpm.to_string(), "bpm", steps);
+}
+
+function level_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
+  let steps = [
+    Step { label: "−10", say: "Battery level down by 10", m: wrap(Charge(-10)) },
+    Step { label: "+10", say: "Battery level up by 10", m: wrap(Charge(10)) },
+  ];
+  return dial("Battery level", m.sim.percent.to_string(), "%", steps);
+}
+
+// The values that the central asked for.
+pub function wants_text(c: simulator.Central): string {
+  let wants: string[] = [];
+  if (c.rate != queue.Off) {
+    wants = wants.append("heart rate");
+  }
+  if (c.level != queue.Off) {
+    wants = wants.append("battery level");
+  }
+  if (wants.len() == 0) {
+    return "It asked for no value.";
+  }
+  return "It asked for: " + wants.join(", ") + ".";
+}
+
+function centrals_card[M](m: Model): ui.El[M] {
+  let rows: ui.El[M][] = [ui.text("Connections").weighted(500)];
+  if (m.sim.centrals.len() == 0) {
+    rows = rows.append(ui.text("No device has a connection to this phone.").colored(ui.MUTED).wrapped());
+  }
+  for c in m.sim.centrals {
+    rows = rows.append(ui.column([ui.text(c.address), ui.text(wants_text(c)).sized(13.0).colored(ui.MUTED).wrapped()]).spaced(2.0).wide());
+  }
+  rows = rows.append(ui.text("Measurements sent: " + m.sim.sent.to_string()).sized(13.0).colored(ui.MUTED));
+  return ui.card(rows).spaced(12.0).wide();
+}
+
+// The page of the simulator. `back` is the message of the arrow in its
+// bar.
+pub function page[M](m: Model, back: M, wrap: (Msg) => M): ui.El[M] {
+  let cards: ui.El[M][] = [switch_card(m, wrap), rate_card(m, wrap), level_card(m, wrap), centrals_card(m)];
+  let body: ui.El[M] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("simulator");
+  return ui.column([ui.app_bar("Sensor simulator", Some(back), []), body]).wide().tall();
+}

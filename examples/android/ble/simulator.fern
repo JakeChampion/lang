@@ -430,7 +430,7 @@ function radio(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
 // The simulator after an event of the GATT server. A simulator that is
 // off ignores it.
 function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
-  if (!running(s)) {
+  if (!s.running()) {
     return (s, []);
   }
   if let Opening = s.stage {
@@ -444,7 +444,8 @@ function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
   return radio(s, now, e);
 }
 
-function running(s: Simulator): boolean {
+// True from Start to Stop, and false after a failure.
+pub function (s: Simulator) running(): boolean {
   return match (s.stage) {
     Off => false,
     Failed(_) => false,
@@ -467,14 +468,14 @@ function level_set(own s: Simulator, percent: i32): (Simulator, Command[]) {
 }
 
 function start(own s: Simulator): (Simulator, Command[]) {
-  if (running(s)) {
+  if (s.running()) {
     return (s, []);
   }
   return (Simulator { ...s, stage: Opening, centrals: [], sent: 0 }, [Open, Add(services()[0])]);
 }
 
 function stop(own s: Simulator): (Simulator, Command[]) {
-  if (!running(s)) {
+  if (!s.running()) {
     return (Simulator { ...s, stage: Off }, []);
   }
   return (Simulator { ...s, stage: Off, centrals: [] }, [Shut]);

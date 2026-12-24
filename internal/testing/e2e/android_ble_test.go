@@ -65,6 +65,12 @@ func TestAndroidBleSimulator(t *testing.T) {
 	runAppSuite(t, bleApp, "simulator_test.fern")
 }
 
+// simulator_screen_test.fern runs the screen of the simulator on the
+// simulator of std/android/ui, with a GATT server that is not real.
+func TestAndroidBleSimulatorScreen(t *testing.T) {
+	runAppSuite(t, bleApp, "simulator_screen_test.fern")
+}
+
 // radio_check.fern checks that each event of std/android/ble becomes the
 // correct input of the hub. That module has JNI methods, so the check is a
 // shared library, with a libandroid.so that has no function that works.
