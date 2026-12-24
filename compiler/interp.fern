@@ -3422,7 +3422,7 @@ function is_raw_floor(name: string): boolean {
 
 function call_runtime_intrinsic(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if (typeinfo.lane_builtin_width(name) > 0) {
-    return call_lane_builtin(heap, name, typeinfo.lane_builtin_width(name), args);
+    return call_lane_builtin(name, typeinfo.lane_builtin_width(name), args);
   }
   if (util.has_str(["__rc_underflow_count", "__arr_push_shared_count", "__arr_push_shared_bytes", "__heap_alloc_count", "__heap_bump_bytes"], name)) {
     return v_int(0);
@@ -3607,29 +3607,86 @@ function integer_lanes_load(width: i32, kind: i32, a: VArr, at: i32): Value {
   return VLanes(VLanes { width: width, kind: kind, bits: bits });
 }
 
-function integer_lanes_with(heap: interpheap.Heap, args: Value[]): Value {
-  let at = lane_window(8, args);
+// `a` with `bytes` from index `at`. A packed array stays packed, and an
+// array with no other holder is changed in place.
+function arr_with_bytes(heap: interpheap.Heap, own a: VArr, at: i32, bytes: u8[]): Value {
+  let view = a.view;
+  let elem = a.elem;
+  if (a.packed && !view && interpheap.words(a.store).len() == 0) {
+    let out = a.bytes;
+    for i in 0..bytes.len() {
+      out = out.with(at + i, bytes[i]);
+    }
+    return v_bytes_of(heap, out, elem);
+  }
+  let out = arr_take_els(a);
+  for i in 0..bytes.len() {
+    out = out.with(at + i, v_byte(bytes[i] as i32));
+  }
+  if (view) {
+    return v_view_of(heap, out, elem);
+  }
+  return v_arr_of(heap, out, elem);
+}
+
+// `a` with each lane of `l` as one element from index `at`.
+function arr_with_lanes(heap: interpheap.Heap, own a: VArr, at: i32, l: VLanes): Value {
+  let view = a.view;
+  let elem = a.elem;
+  let out = arr_take_els(a);
+  for i in 0..l.bits.len() {
+    out = out.with(at + i, lane_value(l, i));
+  }
+  if (view) {
+    return v_view_of(heap, out, elem);
+  }
+  return v_arr_of(heap, out, elem);
+}
+
+// True for a builtin that writes a lane value into an array.
+function is_lane_write(name: string): boolean {
+  return typeinfo.lane_builtin_width(name) > 0 && (name.ends_with("_with") || name.ends_with("_with_bytes"));
+}
+
+// A lane write: `with` of a lane type, or `with_bytes`. It takes its
+// arguments, so it can change an array with no other holder in place. A
+// float lane is one element of its array, and each other write is 16 bytes.
+function lane_write(heap: interpheap.Heap, name: string, own args: Value[]): Value {
+  if (args.len() != 3) {
+    return v_err("lane with: expected 3 arguments");
+  }
+  let width = typeinfo.lane_builtin_width(name);
+  let elements = typeinfo.lane_builtin_kind(name) == typeinfo.LANE_FLOAT && name.ends_with("_with");
+  let at = lane_window(if (elements) { width } else { 8 }, args);
   if (at < 0) {
     return lane_abort(args);
   }
   let ls = lane_args([args[2]]);
-  if (ls.len() != 1) {
+  if (ls.len() != 1 || ls[0].width != width) {
     return v_err("lane with: expected a lane value");
   }
-  if let VArr(a) = args[0] {
-    let out = arr_els(a);
-    let size = ls[0].width / 8;
-    for i in 0..ls[0].bits.len() {
-      for k in 0..size {
-        out = out.with(at + i * size + k, v_byte((ls[0].bits[i] >> (8 * k) as i64) as i32));
-      }
-    }
-    if (a.view) {
-      return v_view_of(heap, out, a.elem);
-    }
-    return v_arr_of(heap, out, a.elem);
+  let whole = unsafe { share_unchecked(args[0]) };
+  args = args.with(0, v_void());
+  return lanes_into(heap, whole, at, ls[0], elements);
+}
+
+// `whole` with the lanes of `l` from index `at`: one element for each lane,
+// or the 16 bytes of `l`.
+function lanes_into(heap: interpheap.Heap, own whole: Value, at: i32, l: VLanes, elements: boolean): Value {
+  let VArr(a) = whole else {
+    return v_err("lane with: expected an array");
+  };
+  if (elements) {
+    return arr_with_lanes(heap, a, at, l);
   }
-  return v_err("lane with: expected an array");
+  let bytes: u8[] = [];
+  let size = l.width / 8;
+  for i in 0..l.bits.len() {
+    for k in 0..size {
+      bytes = bytes.append((l.bits[i] >> (8 * k) as i64 & 255i64) as u8);
+    }
+  }
+  return arr_with_bytes(heap, a, at, bytes);
 }
 
 // The lanes of `l` moved by `count` bits. The count is modulo the width.
@@ -3707,11 +3764,8 @@ function integer_lane_value(l: VLanes, i: i32): Value {
   return v_int(lane_number(l, i) as i32);
 }
 
-// `load` or `with` of an integer lane type: 16 bytes of an array.
-function integer_lanes_memory(heap: interpheap.Heap, verb: string, width: i32, kind: i32, args: Value[]): Value {
-  if (verb == "with") {
-    return integer_lanes_with(heap, args);
-  }
+// `load` of an integer lane type: 16 bytes of an array.
+function integer_lanes_memory(width: i32, kind: i32, args: Value[]): Value {
   let at = lane_window(8, args);
   if (at < 0) {
     return lane_abort(args);
@@ -3772,15 +3826,15 @@ function integer_lanes_single(verb: string, l: VLanes, args: Value[]): Value {
   return v_int(mask);
 }
 
-function call_integer_lane_builtin(heap: interpheap.Heap, name: string, args: Value[]): Value {
+function call_integer_lane_builtin(name: string, args: Value[]): Value {
   let width = typeinfo.lane_builtin_width(name);
   let kind = typeinfo.lane_builtin_kind(name);
   let verb = typeinfo.lane_builtin_verb(name);
   if (verb == "splat" || verb == "of") {
     return integer_lanes_of(width, kind, args);
   }
-  if (verb == "load" || verb == "load_view" || verb == "with") {
-    return integer_lanes_memory(heap, verb, width, kind, args);
+  if (verb == "load" || verb == "load_view") {
+    return integer_lanes_memory(width, kind, args);
   }
   if (verb == "load_ptr" || verb == "store") {
     return integer_lanes_raw(verb, width, kind, args);
@@ -3946,49 +4000,13 @@ function lanes_load(width: i32, args: Value[]): Value {
   return v_err("lane load: expected an array");
 }
 
-function lanes_with(heap: interpheap.Heap, width: i32, args: Value[]): Value {
-  let at = lane_window(width, args);
-  if (at < 0) {
-    return lane_abort(args);
-  }
-  let ls = lane_args([args[2]]);
-  if (ls.len() != 1) {
-    return v_err("lane with: expected a lane value");
-  }
-  if let VArr(a) = args[0] {
-    let out = arr_els(a);
-    let i = 0;
-    while (i < ls[0].bits.len()) {
-      out = out.with(at + i, lane_value(ls[0], i));
-      i += 1;
-    }
-    if (a.view) {
-      return v_view_of(heap, out, a.elem);
-    }
-    return v_arr_of(heap, out, a.elem);
-  }
-  return v_err("lane with: expected an array");
-}
-
-function lanes_bytes(heap: interpheap.Heap, width: i32, args: Value[], store: boolean): Value {
+function lanes_load_bytes(width: i32, args: Value[]): Value {
   if let VArr(a) = args[0] {
     let at = vint_as_i64(args[1]);
     if (at < 0 || at > arr_len(a) as i64 - 16i64) {
       return lane_abort(args);
     }
     let bytes = width / 8;
-    if (store) {
-      let lanes = lane_args([args[2]]);
-      if (lanes.len() != 1 || lanes[0].width != width) {
-        return v_err("packed lane store requires matching lanes");
-      }
-      let out = arr_els(a);
-      for i in 0..16 {
-        let value = lanes[0].bits[i / bytes] >> (i % bytes * 8) as i64;
-        out = out.with(at as i32 + i, v_byte(value as i32));
-      }
-      return v_arr_of(heap, out, "u8");
-    }
     let bits: i64[] = [];
     for lane in 0..128 / width {
       let value = 0i64;
@@ -4004,10 +4022,10 @@ function lanes_bytes(heap: interpheap.Heap, width: i32, args: Value[], store: bo
 
 const CALL_LANE_BUILTIN_SET: string[] = ["reverse", "swap_halves", "zip_lo", "zip_hi"];
 
-function call_lane_builtin(heap: interpheap.Heap, name: string, width: i32, args: Value[]): Value {
+function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   let verb = typeinfo.lane_builtin_verb(name);
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
-    return call_integer_lane_builtin(heap, name, args);
+    return call_integer_lane_builtin(name, args);
   }
   if (verb == "from_bits") {
     let lanes = lane_args(args);
@@ -4075,8 +4093,8 @@ function call_lane_builtin(heap: interpheap.Heap, name: string, width: i32, args
     }
     return lanes_of(32, [lane_value(lanes[0], 0), lane_value(lanes[0], 1), lane_value(lanes[1], 0), lane_value(lanes[1], 1)]);
   }
-  if (verb == "load_bytes" || verb == "with_bytes") {
-    return lanes_bytes(heap, width, args, verb == "with_bytes");
+  if (verb == "load_bytes") {
+    return lanes_load_bytes(width, args);
   }
   if (verb == "splat" && args.len() == 1) {
     return lanes_splat(width, vfloat_as_f64(args[0]));
@@ -4086,9 +4104,6 @@ function call_lane_builtin(heap: interpheap.Heap, name: string, width: i32, args
   }
   if ((verb == "load" || verb == "load_view") && args.len() == 2) {
     return lanes_load(width, args);
-  }
-  if (verb == "with" && args.len() == 3) {
-    return lanes_with(heap, width, args);
   }
   return call_lane_op(verb, width, args);
 }
@@ -11524,6 +11539,9 @@ function builtin_takes_name(name: string): boolean {
 function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let at = plain_at(funcs, name);
   if (at < 0) {
+    if (is_lane_write(name)) {
+      return lane_write(heap, name, args);
+    }
     let (taken, value) = call_builtin(heap, name, args, funcs, owners, type_decls);
     if (taken) {
       return value;
