@@ -332,8 +332,9 @@ as E102. The rule is simple, so a reader can apply it too:
   raw memory intrinsic: the
   `__load_*` and `__store_*` floor, the `__mmio_*` accesses, `__fence`, the
   privileged ops, the bit counts, the float bit casts and the float primitives.
-- A string, an array, a struct, a closure, a method, a field access, an index,
-  `for` and `match` are refused.
+- A `for` goes through a range, and each arm of a `match` is a literal or `_`.
+- A string, an array, a struct, a closure, a method, a field access and an
+  index are refused.
 
 With only scalars, no value has a box, so nothing allocates and no RC operation
 occurs. The rule does not use `fip`. A `fip` function can drop an `own` value

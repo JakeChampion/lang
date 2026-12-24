@@ -341,15 +341,52 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: util.Diag[]): util.Diag[] {
       return out;
     },
     ast.StmtFor(f) => {
-      return bad(cx, "may not use a `for` loop, which iterates a value; use `while`", f.line, f.col, out);
+      return check_for(f, cx, out);
     },
     ast.StmtMatch(m) => {
-      return bad(cx, "may not use `match`", m.line, m.col, out);
+      return check_match(m, cx, out);
     },
     _ => {
       return bad(cx, "may not use this statement", stmt_line(s), 0, out);
     }
   }
+}
+
+// A `for` over a range is a counter and a compare. Each other `for` iterates
+// a value.
+function check_for(f: ast.StmtFor, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  if (ast.range_call_name(f.iter) == "") {
+    return bad(cx, "may not use a `for` loop that iterates a value; use a range or `while`", f.line, f.col, out);
+  }
+  if let ast.ExprCall(c) = f.iter {
+    out = check_expr(c.args[0], cx, out);
+    out = check_expr(c.args[1], cx, out);
+  }
+  return check_block(f.body, cx, out);
+}
+
+// A `match` whose arms are literals and `_` is a chain of compares.
+function check_match(m: ast.StmtMatch, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  out = check_expr(m.scrutinee, cx, out);
+  for arm in m.arms {
+    match (arm.pattern) {
+      ast.PatLiteral(lit) => {
+        out = check_expr(lit.lit, cx, out);
+        if (lit.has_range) {
+          out = check_expr(lit.range_hi, cx, out);
+        }
+      },
+      ast.PatWildcard => {},
+      ast.PatVariant(_) => {
+        out = bad(cx, "may not use a `match` arm that is not a literal or `_`", arm.line, arm.col, out);
+      }
+    }
+    if (arm.has_guard) {
+      out = check_expr(arm.guard, cx, out);
+    }
+    out = check_block(arm.body, cx, out);
+  }
+  return out;
 }
 
 function stmt_line(s: ast.Stmt): i32 {
@@ -404,7 +441,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: util.Diag[]): util.Diag[] {
 // the place of the call, so it makes no closure.
 function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
   if let ast.ExprLambda(lm) = c.callee {
-    let value = lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_IF_DEAD_THEN || lm.origin == parser.ORIGIN_IF_DEAD_ELSE || lm.origin == parser.ORIGIN_IF_DEAD_BOTH;
+    let value = lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_IF_DEAD_THEN || lm.origin == parser.ORIGIN_IF_DEAD_ELSE || lm.origin == parser.ORIGIN_IF_DEAD_BOTH || lm.origin == parser.ORIGIN_MATCH_EXPR;
     if (value && c.args.len() == 0 && lm.params.len() == 0) {
       return Some(lm.body);
     }

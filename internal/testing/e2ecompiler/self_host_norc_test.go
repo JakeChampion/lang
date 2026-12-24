@@ -52,6 +52,33 @@ function clipped(x: i32): i32 {
   return if (top < -9) { -9 } else if (top == 0) { 1 } else { top };
 }
 
+const PLAIN: i32 = 0;
+
+// A for over a range is a counter, and a match on a scalar with literal arms
+// is a chain of compares. An arm can name a constant. Two words 5 and 6 give
+// 11, and the second loop adds 1 and 2.
+@norc
+function counted(p: usize, n: i32): i32 {
+  let t = 0;
+  for i in 0..n {
+    unsafe { t += __load_i32(p + i as usize * 4); }
+  }
+  for i in 1..=2 {
+    t += i;
+  }
+  return t;
+}
+
+@norc
+function wave(kind: i32, t: i32): i32 {
+  let scale = match (kind) { 0 => 1, 1 => 2, _ => 0 };
+  match (kind) {
+    PLAIN => { return t; },
+    n @ 2..5 => { return scale + n; },
+    _ => { return scale * t; }
+  }
+}
+
 struct Mixer { base: i32 }
 
 // A method named like a @norc function is not under the rule: the attribute
@@ -73,6 +100,14 @@ function main(): i32 {
     if (clipped(40) + clipped(-40) * 10 + clipped(0) * 100 + clipped(5) * 1000 != 5019) {
       return 2;
     }
+    __store_i32(p, 5);
+    __store_i32(p + 4, 6);
+    if (counted(p, 2) != 14) {
+      return 3;
+    }
+    if (wave(0, 7) + wave(1, 7) * 10 + wave(3, 7) * 1000 + wave(9, 7) * 100000 != 3147) {
+      return 4;
+    }
     __free(p, 8);
     let m = Mixer { base: 21 };
     return r + m.mix(2) - 42;
@@ -89,8 +124,8 @@ function f(s: string, n: i32): i32 {
   let xs: i32[] = [1, 2];
   let t = "hi";
   let u = helper(n);
-  for i in 0..n {
-    u += i;
+  for x in xs {
+    u += x;
   }
   return u + xs.len();
 }
@@ -98,6 +133,14 @@ function f(s: string, n: i32): i32 {
 @norc
 function g(n: i32): i32 {
   return if (n > 0) { helper(n) } else { 2 };
+}
+
+@norc
+function h(n: i32): i32 {
+  match (n) {
+    0 => { return 1; },
+    other => { return other; }
+  }
 }
 
 function main(): i32 {
@@ -144,9 +187,10 @@ func TestSelfHostNoRCRefusesEachBreach(t *testing.T) {
 		"bad.fern:7:19: error[E102]: `@norc` function \"f\" may not use an array literal",
 		"bad.fern:8:11: error[E102]: `@norc` function \"f\" may not use a string",
 		"bad.fern:9:17: error[E102]: `@norc` function \"f\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
-		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop, which iterates a value; use `while`",
+		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop that iterates a value; use a range or `while`",
 		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may not call a method or a function value",
 		"bad.fern:18:29: error[E102]: `@norc` function \"g\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
+		"bad.fern:25:5: error[E102]: `@norc` function \"h\" may not use a `match` arm that is not a literal or `_`",
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)

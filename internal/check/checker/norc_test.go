@@ -52,6 +52,27 @@ function clipped(x: f32): f32 {
   return if (top < -1.0f32) { -1.0f32 } else if (top != top) { 0.0f32 } else { top };
 }
 @norc
+function counted(p: usize, n: i32): i64 {
+  let t = 0i64;
+  for i in 0..n {
+    unsafe { t += __load_i64(p + i as usize * 8); }
+  }
+  for i in 1..=2 {
+    t += i as i64;
+  }
+  return t;
+}
+const PLAIN: i32 = 0;
+@norc
+function wave(kind: i32, t: f32): f32 {
+  let scale = match (kind) { 0 => 1.0f32, 1 => 2.0f32, _ => 0.0f32 };
+  match (kind) {
+    PLAIN => { return t; },
+    n @ 2..5 => { return scale * n as f32; },
+    _ => { return scale; }
+  }
+}
+@norc
 function after_shadow(): i32 {
   if (true) { let sum = 1; }
   return sum(2);
@@ -97,21 +118,29 @@ function f(s: string, n: i32): i32 {
   let xs: i32[] = [1, 2];
   let t = "hi";
   let u = helper(n);
-  for i in 0..n {
-    u += i;
+  for x in xs {
+    u += x;
   }
   return u + xs.len();
 }
-function main(): i32 { return f("a", 1); }
+@norc
+function g(n: i32): i32 {
+  match (n) {
+    0 => { return 1; },
+    other => { return other; }
+  }
+}
+function main(): i32 { return f("a", 1) + g(1); }
 `
-	want := []struct{ pos, msg string }{
-		{"5:12", `takes "s" of type string, which is not a scalar`},
-		{"6:3", `declares "xs" of type i32[], which is not a scalar`},
-		{"6:19", "may not use an array literal"},
-		{"7:11", "may not use a string"},
-		{"8:17", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
-		{"9:3", "may not use a `for` loop, which iterates a value; use `while`"},
-		{"12:20", "may not call a method or a function value"},
+	want := []struct{ pos, fn, msg string }{
+		{"5:12", "f", `takes "s" of type string, which is not a scalar`},
+		{"6:3", "f", `declares "xs" of type i32[], which is not a scalar`},
+		{"6:19", "f", "may not use an array literal"},
+		{"7:11", "f", "may not use a string"},
+		{"8:17", "f", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
+		{"9:3", "f", "may not use a `for` loop that iterates a value; use a range or `while`"},
+		{"12:20", "f", "may not call a method or a function value"},
+		{"18:5", "g", "may not use a `match` arm that is not a literal or `_`"},
 	}
 	errs := checkErrors(t, src)
 	got := map[string]string{}
@@ -122,7 +151,7 @@ function main(): i32 { return f("a", 1); }
 	}
 	for _, w := range want {
 		msg, ok := got[w.pos]
-		if !ok || !strings.HasSuffix(msg, w.msg) || !strings.HasPrefix(msg, "`@norc` function \"f\" ") {
+		if !ok || !strings.HasSuffix(msg, w.msg) || !strings.HasPrefix(msg, "`@norc` function \""+w.fn+"\" ") {
 			t.Errorf("at %s: got %q, want E102 ending %q (all: %v)", w.pos, msg, w.msg, got)
 		}
 	}

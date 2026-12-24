@@ -40,6 +40,11 @@ func noRCScalar(t ast.Type) bool {
 	return t != nil && noRCScalars[t.String()]
 }
 
+const (
+	noRCForText = "may not use a `for` loop that iterates a value; use a range or `while`"
+	noRCArmText = "may not use a `match` arm that is not a literal or `_`"
+)
+
 // interruptSlots are the named slots that a handler can take: the arm64 vector
 // table and the x86-64 exceptions. A number from 32 to 255 names an x86-64
 // external interrupt. compiler/norc.fern's arm64_slots() and x86_vector() hold
@@ -205,16 +210,35 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
 				bad(x.P, "declares %q of type %s, which is not a scalar", x.Name, x.Type)
 			}
 		case *ast.Block:
-			if x.Sugar != nil {
-				bad(x.P, "may not use a `for` loop, which iterates a value; use `while`")
+			// A `for` over a range is a counter and a compare. Each other `for`
+			// iterates a value.
+			if x.Sugar != nil && x.Sugar.RangeHigh == nil {
+				bad(x.P, noRCForText)
 				return false
 			}
-		case *ast.For, *ast.ForEach:
-			bad(n.Pos(), "may not use a `for` loop, which iterates a value; use `while`")
+		case *ast.For:
+			if x.RangeIndex == "" {
+				bad(x.P, noRCForText)
+				return false
+			}
+		case *ast.ForEach:
+			bad(x.P, noRCForText)
 			return false
-		case *ast.Match, *ast.MatchExpr:
-			bad(n.Pos(), "may not use `match`")
-			return false
+		case *ast.Match:
+			// A `match` whose arms are literals and `_` is a chain of compares.
+			for _, arm := range x.Arms {
+				if arm.Literal == nil && !arm.IsWildcard {
+					bad(arm.P, noRCArmText)
+					return false
+				}
+			}
+		case *ast.MatchExpr:
+			for _, arm := range x.Arms {
+				if arm.Literal == nil && !arm.IsWildcard {
+					bad(arm.P, noRCArmText)
+					return false
+				}
+			}
 		case *ast.Assign:
 			if _, ok := x.Target.(*ast.Ident); !ok {
 				bad(x.P, "may not write to a field or an element")
