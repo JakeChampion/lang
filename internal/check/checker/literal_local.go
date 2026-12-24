@@ -3948,6 +3948,20 @@ func readsLocal(e ast.Expr) bool {
 	return false
 }
 
+// holdsOpenArrayPart reports an array with no element type in any part of t,
+// such as the payload of `Option[[]]`.
+func holdsOpenArrayPart(t ast.Type) bool {
+	if a, ok := t.(ast.ArrayType); ok && a.Elem == nil {
+		return true
+	}
+	for _, child := range typeChildren(t) {
+		if child != nil && holdsOpenArrayPart(child) {
+			return true
+		}
+	}
+	return false
+}
+
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:

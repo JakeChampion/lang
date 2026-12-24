@@ -15,6 +15,8 @@ func TestUseOfAnUnjoinedArrayAddsNoDiagnostic(t *testing.T) {
 		`let rows = [([], 0), (borrowed, 1)]; let n = rows[0].0.len();`,
 		`let rows = [([], 0), (borrowed, 1)]; let r = rows.append(([], 2));`,
 		`let rows = [[], borrowed]; let n = rows.len();`,
+		`let rows = [Some([]), Some(borrowed)]; let n = rows.len();`,
+		`let rows = [Ok([]), Ok(borrowed)]; let n = rows.len();`,
 	} {
 		err := checkSource(t, head+body+` return 0; }`)
 		if err == nil || !strings.Contains(err.Error(), "array element: expected") {

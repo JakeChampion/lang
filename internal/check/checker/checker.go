@@ -9720,7 +9720,7 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	recvIsArg0 = recvIsArg0 || n.Method != nil
 	// The declaration of a local whose type holds an array with no element
 	// type has the diagnostic. A call on the local is not a second error.
-	if holdsOpenArray(expected) || i < len(n.Args) && holdsOpenArray(at) && readsLocal(n.Args[i]) {
+	if holdsOpenArrayPart(expected) || i < len(n.Args) && holdsOpenArrayPart(at) && readsLocal(n.Args[i]) {
 		return recvIsArg0 && i == 0 && n.Method != nil
 	}
 	if recvIsArg0 && i == 0 && n.Method != nil {
