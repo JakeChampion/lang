@@ -240,15 +240,16 @@ function test_record(): test.TestOutcome {
   let second = text(h.recorder.log.at(1));
   let (done, _) = play(h, [(12500i64, hub.Finish), (20000i64, hub.Tick), (20100i64, changed(STRAP, RATE, heart(90)))]);
   return all_of([
-    // With no session, the log has no row, and the hub needs no step.
-    test.assert_eq(before, "0 -"),
+    // With no session, the log has no row, and the next step of the hub is
+    // the read of the battery level.
+    test.assert_eq(before, "0 60170"),
     test.assert_eq(lines, "10000: - | -\n10300: - | -\n10900: - | -\n11300: - | -\n12400: - | -"),
     // The first row is at the start of the session.
     test.assert_eq(rows, "3 1798797600000 13300"),
     test.assert_eq(first, "0 80 - - - -"),
     test.assert_eq(second, "1000 81 - - - -"),
     // After the end of the session, the log stays and gets no row.
-    test.assert_eq(f"{done.recorder.log.len()} {done.recording} {deadline_text(done)}", "3 false -"),
+    test.assert_eq(f"{done.recorder.log.len()} {done.recording} {deadline_text(done)}", "3 false 60170"),
     test.assert_eq(text(done.recorder.latest(20200)), "9900 90 - - - -"),
   ]);
 }
@@ -355,6 +356,52 @@ function test_read_of_a_temperature(): test.TestOutcome {
   ]);
 }
 
+// The hub reads the temperature again each minute. The value stays between
+// two reads, and it goes when the reads get no answer.
+function test_read_each_minute(): test.TestOutcome {
+  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ }];
+  let warm = profile.encode_temperature(Some(2150)).unwrap_or([]);
+  let warmer = profile.encode_temperature(Some(2200)).unwrap_or([]);
+  let (h, _) = play(fresh(), [
+    (0i64, hub.Add { address: BIKE, name: "Thermo" }),
+    (100i64, gatt(BIKE, queue.Connected)),
+    (110i64, gatt(BIKE, queue.MtuChanged { mtu: 247, status: 0 })),
+    (150i64, hub.Services { address: BIKE, status: 0, parts: parts }),
+    (160i64, gatt(BIKE, queue.CharacteristicRead { ch: WARMTH, status: 0, value: warm })),
+  ]);
+  let wait = deadline_text(h);
+  let kept = text(h.recorder.latest(60000));
+  let (later, lines) = play(h, [
+    (30000i64, hub.Tick),
+    (60150i64, hub.Tick),
+    (60200i64, gatt(BIKE, queue.CharacteristicRead { ch: WARMTH, status: 0, value: warmer })),
+    (61000i64, hub.Tick),
+  ]);
+  return all_of([
+    test.assert_eq(wait, "60150"),
+    test.assert_eq(lines, "30000: - | -\n60150: BB:00:00:00:00:02 read 2a6e | -\n60200: - | -\n61000: - | -"),
+    test.assert_eq(kept, "60000 - - - - 2150"),
+    test.assert_eq(text(later.recorder.latest(61000)), "61000 - - - - 2200"),
+    test.assert_eq(deadline_text(later), "120150"),
+    // The value goes 150 seconds after the last answer.
+    test.assert_eq(text(later.recorder.latest(210200)), "210200 - - - - 2200"),
+    test.assert_eq(text(later.recorder.latest(210201)), "210201 - - - - -"),
+  ]);
+}
+
+// The hub reads the battery level of the strap each minute, and it reads
+// nothing while the strap has no connection.
+function test_no_read_without_a_connection(): test.TestOutcome {
+  let (h, lines) = play(with_strap(), [(60169i64, hub.Tick), (60170i64, hub.Tick)]);
+  let (gone, _) = play(h, [(60300i64, gatt(STRAP, queue.Disconnected(8)))]);
+  let (after, quiet) = play(gone, [(60400i64, hub.Tick), (200000i64, hub.Tick)]);
+  return all_of([
+    test.assert_eq(lines, "60169: - | -\n60170: AA:00:00:00:00:01 read 2a19 | -"),
+    test.assert_eq(quiet.contains("read"), false),
+    test.assert_eq(after.sensors.len(), 1),
+  ]);
+}
+
 function test_the_size_of_the_wheel(): test.TestOutcome {
   let (h, _) = play(with_strap(), [(1000i64, hub.Wheel(1500))]);
   let set = h.recorder.config.wheel_mm;
@@ -379,6 +426,8 @@ function main(): i32 {
   r = r.it("a sensor that comes back gets its subscriptions again", test_out_of_range_and_back);
   r = r.it("a discovery that fails ends the connection", test_services_that_fail);
   r = r.it("a temperature that the sensor does not notify comes from a read", test_read_of_a_temperature);
+  r = r.it("the hub reads a temperature again each minute", test_read_each_minute);
+  r = r.it("a sensor with no connection gets no reads", test_no_read_without_a_connection);
   r = r.it("the user gives the size of the wheel", test_the_size_of_the_wheel);
   return r.finish();
 }

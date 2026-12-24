@@ -254,6 +254,9 @@ function test_temperature(): test.TestOutcome {
     test.assert_eq(text(warm().latest(T0)), "0 - - - - 2150"),
     test.assert_eq(text(cold.latest(T0 + 10)), "10 - - - - -350"),
     test.assert_eq(text(unknown.latest(T0 + 10)), "10 - - - - -"),
+    // A temperature stays for 150 seconds, and the other values for 4.
+    test.assert_eq(text(warm().latest(T0 + 150000)), "150000 - - - - 2150"),
+    test.assert_eq(text(warm().latest(T0 + 150001)), "150001 - - - - -"),
   ]);
 }
 

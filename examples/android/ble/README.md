@@ -205,6 +205,7 @@ that it came. `recorder.tick` adds one row to the log for each second that
 passed. A row has the value that each sensor sent last:
 
 - A row has a value until 4 seconds after the sensor sent it. After that, the row has no value there.
+- A temperature changes slowly, and the hub reads it each minute. A row has a temperature until 150 seconds after the sensor sent it.
 - A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for the circumference of the wheel. That is 2105 mm until the person gives a different number.
 - A sensor that sends the same count again saw no new revolution. After 4 seconds of that, the speed or the cadence is 0, which is not the same as no value.
 - A running sensor sends its speed and its cadence. The distance is the total distance of the sensor when it sends one. If not, the distance is the speed for the time between two measurements.
@@ -240,7 +241,9 @@ link. When the characteristics of a sensor come, the hub subscribes to each
 characteristic that it uses and that the sensor notifies or indicates: the
 measurements of the three profiles, the temperature and the battery level.
 On each new connection it reads the battery level and the temperature,
-because a sensor sends them only when they change.
+because a sensor sends them only when they change. It reads them again each
+minute while the connection is there, because some sensors do not send
+them.
 
 One recorder gets the values of all the sensors. The battery level of a
 sensor is not in the log, so the hub keeps it with the sensor. A sensor
@@ -345,7 +348,6 @@ The repository does not have these decoders.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
-- A read each minute of a temperature that the sensor does not notify.
 - The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.

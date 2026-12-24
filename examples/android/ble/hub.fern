@@ -26,10 +26,11 @@ pub const PROPERTY_NOTIFY: i32 = 16;
 pub const PROPERTY_INDICATE: i32 = 32;
 
 // `seen_ms` is the time that a device stays in the list of the scan after
-// its last advertisement.
-pub struct Config { link: link.Config, recorder: recorder.Config, seen_ms: i64 }
+// its last advertisement. `read_ms` is the time between two reads of the
+// values that a sensor sends only when they change.
+pub struct Config { link: link.Config, recorder: recorder.Config, seen_ms: i64, read_ms: i64 }
 
-pub const DEFAULTS: Config = Config { link: link.DEFAULTS, recorder: recorder.DEFAULTS, seen_ms: 30000 };
+pub const DEFAULTS: Config = Config { link: link.DEFAULTS, recorder: recorder.DEFAULTS, seen_ms: 30000, read_ms: 60000 };
 
 // One advertisement: the MAC address of the device, the name that it
 // advertises, the signal strength in dBm, and the services that it
@@ -45,7 +46,8 @@ pub struct Part { ch: queue.Characteristic, properties: i32 }
 // A sensor that the user added. `parts` has the characteristics of the last
 // discovery. `battery` is the battery level in percent. `leaving` is true
 // from the time that the user removed the sensor until its connection ends.
-pub struct Sensor { address: string, name: string, link: link.Link, parts: Part[], battery: Option[u8], leaving: boolean }
+// `read_at` is the time of the last reads of the sensor.
+pub struct Sensor { address: string, name: string, link: link.Link, parts: Part[], battery: Option[u8], leaving: boolean, read_at: i64 }
 
 // The recorder gets each value of the sensors. It adds rows to its log
 // only while `recording` is true.
@@ -136,8 +138,24 @@ pub function (h: Hub) deadline(): Option[i64] {
     if let Some(d) = s.link.deadline() {
       at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
     }
+    if let Some(d) = next_read(h, s) {
+      at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
+    }
   }
   return at;
+}
+
+// The time of the next reads of the sensor, or None when the sensor has no
+// connection or no value to read.
+function next_read(h: Hub, s: Sensor): Option[i64] {
+  if let link.Ready = s.link.state {
+    for p in s.parts {
+      if (reads(p)) {
+        return Some(s.read_at + h.config.read_ms);
+      }
+    }
+  }
+  return None;
 }
 
 // True when the app uses the values of this characteristic.
@@ -159,9 +177,9 @@ function mode_of(p: Part): queue.Mode {
   return queue.Off;
 }
 
-// True for a characteristic that the hub reads on each new connection. A
-// sensor sends its battery level and its temperature only when they
-// change, so the first value comes from a read.
+// True for a characteristic that the hub reads on each new connection, and
+// then each `read_ms`. A sensor sends its battery level and its temperature
+// only when they change, and some sensors do not send them.
 function reads(p: Part): boolean {
   return (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE);
 }
@@ -194,10 +212,31 @@ function entered(own t: Turn, i: i32, state: link.State): Turn {
   let s = t.h.sensors[i];
   t = Turn { ...t, notices: t.notices.append(State { address: s.address, state: state }) };
   if let link.Ready = state {
-    for k in 0..s.parts.len() {
-      if (reads(s.parts[k])) {
-        t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
-      }
+    t = read_all(t, i);
+  }
+  return t;
+}
+
+// Reads each value of the sensor `i` that `reads` gives.
+function read_all(own t: Turn, i: i32): Turn {
+  let s = t.h.sensors[i];
+  let now = t.now;
+  t = with_sensor(t, i, Sensor { ...s, read_at: now });
+  for k in 0..s.parts.len() {
+    if (reads(s.parts[k])) {
+      t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
+    }
+  }
+  return t;
+}
+
+// Reads the values of the sensor `i` again when `read_ms` passed after the
+// last reads.
+function read_again(own t: Turn, i: i32): Turn {
+  let due = next_read(t.h, t.h.sensors[i]);
+  if let Some(at) = due {
+    if (t.now >= at) {
+      return read_all(t, i);
     }
   }
   return t;
@@ -260,7 +299,7 @@ function add(own t: Turn, address: string, name: string): Turn {
     let s = t.h.sensors[i];
     return drive(with_sensor(t, i, Sensor { ...s, leaving: false }), i, link.Start);
   }
-  let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false };
+  let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false, read_at: 0 };
   let i = t.h.sensors.len();
   return drive(Turn { ...t, h: Hub { ...t.h, sensors: t.h.sensors.append(s) } }, i, link.Start);
 }
@@ -308,7 +347,7 @@ function record(own t: Turn, start: i64): Turn {
 
 function tick(own t: Turn): Turn {
   for i in 0..t.h.sensors.len() {
-    t = drive(t, i, link.Tick);
+    t = read_again(drive(t, i, link.Tick), i);
   }
   let h = t.h;
   let now = t.now;
