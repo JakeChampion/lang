@@ -18,9 +18,10 @@ A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` 
 
 - A `Gray` has `width * height` pixels, and each dimension is 1 or more. `gray` gives `None` for other values.
 - `levels` uses blocks of 8 by 8 pixels. A picture with a dimension below 40 pixels has too few blocks, and `levels` then gives the result of `levels_global`.
-- `levels` starts from the hybrid binarizer of the ZXing library. A block with a range of brightness of 24 or less has no edge. It takes the level of the blocks before it, so the middle of a large dark shape stays dark.
+- `levels` starts from the hybrid binarizer of the ZXing library. A block with a small range of brightness has no edge. It takes the level of the blocks before it, so the middle of a large dark shape stays dark.
+- The largest range of a block with no edge is 24 in a picture with no noise. It increases with the noise of the picture, to 96 at most.
 - `levels` and `mask` do 16 pixels in one step with the lane type `u8x16` of `std/simd`.
-- `levels` does not remove noise. When the noise in a light area has a range above 24, some pixels of that area are dark.
+- `levels` measures the noise from adjacent pixels, and a light area with that noise has no dark pixel. When the noise in a light area has a range above 96, some pixels of that area are dark.
 - `levels_global` uses the method of Otsu: the level that best divides the histogram into two classes. When the histogram has a gap between the two classes, the level is the middle of the gap. A picture with one brightness has the level 0, and thus no dark pixel.
 - The middle of the pixel in column `x` and row `y` is the point `(x + 0.5, y + 0.5)`. `sample` interpolates between the four pixels around a point, and a point outside the picture takes the nearest pixel.
 - `quad_to_quad` takes the corners of each quadrilateral in the same sequence around it. It gives `None` when a quadrilateral has three corners on one line.
@@ -145,6 +146,10 @@ pub struct Levels { width: i32, height: i32, block: i32, across: i32, down: i32,
 
 // The level for the pixel at column `x` and row `y`.
 pub function (l: Levels) at(x: i32, y: i32): i32 {
+  if (l.block == BLOCK) {
+    // A shift takes less time than a division.
+    return l.level[(y.max(0) >> 3).min(l.down - 1) * l.across + (x.max(0) >> 3).min(l.across - 1)] as i32;
+  }
   let bx = (x.max(0) / l.block).min(l.across - 1);
   let by = (y.max(0) / l.block).min(l.down - 1);
   return l.level[by * l.across + bx] as i32;
@@ -310,14 +315,48 @@ A block with no edge has no information of its own. Its black point is 12 below 
 
 The level of a block is the mean of the black points of the 5 by 5 blocks around it.
 
+Noise gives a block with no edge a range of brightness. `levels` takes the difference between two adjacent pixels at about 4000 places, and finds the value that a quarter of these differences are below. The pairs in an area with no edge have the smallest differences, so this quartile follows the noise and not the edges. A block of 64 pixels of noise has a range of about 6.5 standard deviations at most. The quartile is about 0.4 standard deviations. Thus a block with a range of 17 times the quartile or less has no edge.
+
 The ZXing library uses half of the darkest pixel for a block with no edge. That value pulls the level of the blocks near a light area far down. A symbol with low contrast on a light area is then not readable, because its dark modules are above the level.
 
 ```fern
 <<local threshold>>=
 const BLOCK: i32 = 8;
 
-// A block with this range of brightness or less has no edge.
+// A block with this range of brightness or less has no edge, in a picture
+// with no noise.
 const FLAT: i32 = 24;
+
+// The largest range of brightness of a block with no edge.
+const MOST_FLAT: i32 = 96;
+
+// The range of brightness that a block with no edge can have in `g`.
+function flat_range(g: Gray): i32 {
+  let counts = __alloc_i32(256);
+  let down = (g.height / 64).max(1);
+  let across = (g.width / 64).max(1);
+  let total = 0;
+  let y = down / 2;
+  while (y < g.height) {
+    let x = across / 2;
+    while (x + 1 < g.width) {
+      let d = (g.pixels[y * g.width + x] as i32 - g.pixels[y * g.width + x + 1] as i32).abs();
+      counts = counts.with(d, counts[d] + 1);
+      total += 1;
+      x += across;
+    }
+    y += down;
+  }
+  // Two adjacent pixels of an area with no edge differ by the noise only.
+  // More than a quarter of the pairs are in such an area.
+  let quartile = 0;
+  let below = counts[0];
+  while (below * 4 < total) {
+    quartile += 1;
+    below += counts[quartile];
+  }
+  return (17 * quartile).clamp(FLAT, MOST_FLAT);
+}
 
 // The darkest pixel of each block of the row of blocks from row `top`, and
 // after these `across` bytes, the lightest pixel of each block.
@@ -361,6 +400,7 @@ function block_ranges(g: Gray, top: i32, across: i32, own out: u8[]): u8[] {
 // The black point of each block, row by row. A pixel at the black point or
 // below it is dark.
 function black_points(g: Gray, across: i32, down: i32): i32[] {
+  let flat = flat_range(g);
   let out = __alloc_i32(across * down);
   let ranges = __alloc_u8(2 * across);
   for by in 0..down {
@@ -369,8 +409,8 @@ function black_points(g: Gray, across: i32, down: i32): i32[] {
       let least = ranges[bx] as i32;
       let most = ranges[across + bx] as i32;
       let point = (least + most) / 2;
-      if (most - least <= FLAT) {
-        point = (least - FLAT / 2).max(0);
+      if (most - least <= flat) {
+        point = (least - flat / 2).max(0);
         if (bx > 0 && by > 0) {
           let at = by * across + bx;
           let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
