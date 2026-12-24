@@ -24,10 +24,10 @@ and [`paper/`](paper/README.md), a home screen, are complete apps. They share th
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 
-[`ble/`](ble/README.md) has the core of a Bluetooth LE sensor logger: the
-queue of GATT operations, the decoders of the GATT profiles, the session
-log, and the CSV and FIT files. It is not an app yet, and its tests run on
-the host.
+[Fern Sensors](ble/README.md) is a Bluetooth LE sensor logger. It finds
+heart rate, cycling, running and temperature sensors, and it shows their
+values. It records a session, and it writes the session as a CSV file and a
+FIT file.
 
 [`synth/`](synth/README.md) has the sound of a synthesizer: 16 voices with
 oscillators, a filter and envelopes, all in `@norc` code for the audio
