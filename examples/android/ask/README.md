@@ -106,8 +106,8 @@ closes.
 
 ## Limits
 
-- No phone ran this app. The figures of `docs/AI-BENCHMARKS.md` are from
-  a computer.
+- One phone ran this app, a OnePlus Open. `docs/AI-BENCHMARKS.md` has its
+  figures, and the record is not complete.
 - The page does not show the peak memory of the worker.
   `adb shell dumpsys meminfo dev.fern.ask` gives it.
 - There is one model, and the app has no settings.
