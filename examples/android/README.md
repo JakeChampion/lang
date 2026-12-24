@@ -30,7 +30,8 @@ operations, the decoders of the GATT profiles, the session log, and the CSV
 and FIT files. Most of it is pure Fern, and its tests run on the host.
 
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
-reader, and it reads a tag and the loyalty card of a second phone. It also
+reader. It reads a tag and the loyalty card of a second phone, and it
+writes a text or a link to a tag. It also
 has libraries for NDEF messages, BER-TLV data objects, the commands of a
 card, and an e-passport chip. Its tests run on the host.
 

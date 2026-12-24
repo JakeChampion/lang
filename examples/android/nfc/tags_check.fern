@@ -3,6 +3,7 @@
 // checks, in sequence: 1 when the group passes, and 2 when it fails.
 import "std/android/nfc";
 import "./reader";
+import "./tag";
 import "./tags";
 
 const TAG: usize = 7;
@@ -41,56 +42,92 @@ function tag_lines(): boolean {
 
 // Only a tag with ISO-DEP can be a card, and only a tag with NDEF has a
 // message.
-function tag_for_the_reader(): boolean {
+function tag_for_the_app(): boolean {
   let plain = tags.tag_of(seen(["NfcA"]));
   let card = tags.tag_of(seen(["IsoDep", "NfcA"]));
   let stored = nfc.Stored { kind: "", capacity: 8, writable: true, lockable: false, message: [0x01, 0x02] };
   let sticker = tags.tag_of(nfc.Seen { ...seen(["Ndef"]), stored: Some(stored) });
-  if (plain.held != TAG || plain.card || plain.message.is_some() || plain.lines.len() != 2) {
+  if (plain.held != TAG || plain.card || plain.message().is_some() || plain.lines.len() != 2) {
     return false;
   }
-  let Some(message) = sticker.message else {
+  let Some(message) = sticker.message() else {
     return false;
   };
-  return card.card && card.message.is_none() && !sticker.card && message.len() == 2 && sticker.lines.len() == 3;
+  return card.card && card.message().is_none() && !sticker.card && message.len() == 2 && sticker.lines.len() == 3;
+}
+
+function store_text(s: tag.Store): string {
+  return match (s) {
+    NoStore => "no store",
+    Unformatted => "unformatted",
+    Formatted { capacity, writable, lockable, message } => "formatted " + capacity.to_string() + " " + writable.to_string() + " " + lockable.to_string() + " " + message.len().to_string(),
+  };
+}
+
+// The room of a tag for a message comes from its NDEF data, or from the
+// technology that formats a tag.
+function stores(): boolean {
+  let stored = nfc.Stored { kind: "", capacity: 137, writable: true, lockable: false, message: [0x01] };
+  let texts = [
+    store_text(tags.tag_of(seen(["NfcA"])).store),
+    store_text(tags.tag_of(seen(["NfcA", "NdefFormatable"])).store),
+    store_text(tags.tag_of(nfc.Seen { ...seen(["NfcA", "Ndef"]), stored: Some(stored) }).store),
+  ];
+  return texts.join("|") == "no store|unformatted|formatted 137 true false 1";
+}
+
+function tech_text(t: tag.Tech): string {
+  return match (t) {
+    Dep => "dep",
+    Ndef => "ndef",
+    Blank => "blank",
+  };
+}
+
+function link_text(l: tag.Link): string {
+  return number(l.held) + " " + tech_text(l.tech);
 }
 
 function text(ev: nfc.Event): string {
-  let Some(msg) = tags.input(ev) else {
-    return "none";
-  };
-  return match (msg) {
-    reader.Found(tag) => "found " + number(tag.held) + " " + tag.card.to_string(),
-    reader.Answer(link, bytes) => "answer " + number(link) + " " + reader.bytes_text(bytes),
-    reader.Lost(link) => "lost " + number(link),
-    reader.Refused(link, why) => "refused " + number(link) + " " + why,
-    _ => "other",
+  return match (tags.input(ev)) {
+    Found(near) => "found " + number(near.held) + " " + near.card.to_string(),
+    Answer(l, bytes) => "answer " + link_text(l) + " " + reader.bytes_text(bytes),
+    Wrote(l) => "wrote " + link_text(l),
+    Locked(l) => "locked " + link_text(l),
+    Lost(l) => "lost " + link_text(l),
+    Refused(l, why) => "refused " + link_text(l) + " " + why,
   };
 }
 
 function inputs(): boolean {
-  let link = nfc.Link { held: LINK, tech: nfc.IsoDep };
+  let dep = nfc.Link { held: LINK, tech: nfc.IsoDep };
+  let ndef = nfc.Link { held: LINK, tech: nfc.Ndef };
+  let blank = nfc.Link { held: LINK, tech: nfc.Formatable };
   let texts = [
     text(nfc.Found(seen(["IsoDep"]))),
-    text(nfc.Answer(link, [0x90, 0x00])),
-    text(nfc.Failed(link, nfc.Lost)),
-    text(nfc.Failed(link, nfc.Refused("Transceive failed"))),
-    text(nfc.Done(link, nfc.Wrote)),
+    text(nfc.Answer(dep, [0x90, 0x00])),
+    text(nfc.Failed(dep, nfc.Lost)),
+    text(nfc.Failed(ndef, nfc.Refused("Tag is read-only"))),
+    text(nfc.Done(ndef, nfc.Wrote)),
+    text(nfc.Done(blank, nfc.Formatted)),
+    text(nfc.Done(ndef, nfc.Locked)),
   ];
-  return texts.join("|") == "found 7 true|answer 9 90:00|lost 9|refused 9 Transceive failed|none";
+  return texts.join("|") == "found 7 true|answer 9 dep 90:00|lost 9 dep|refused 9 ndef Tag is read-only|wrote 9 ndef|wrote 9 blank|locked 9 ndef";
 }
 
-// A phone with no NFC starts no reader mode, and gives no link.
+// A phone with no NFC starts no reader mode, gives no link, and does no
+// operation.
 function no_adapter(): boolean {
   let d = tags.device(0 as usize, None);
+  let link = tag.Link { held: LINK, tech: tag.Ndef };
   d.stop();
-  d.close(LINK);
-  return !d.listen() && d.link(TAG).is_none() && !d.send(LINK, [0x00]);
+  d.close(link);
+  return !d.listen() && d.link(TAG, tag.Dep).is_none() && !d.send(link, [0x00]) && !d.write(link, [0x00]) && !d.lock(link);
 }
 
 pub function check(): i32 {
   let n = 0;
-  for ok in [tag_lines(), tag_for_the_reader(), inputs(), no_adapter()] {
+  for ok in [tag_lines(), tag_for_the_app(), stores(), inputs(), no_adapter()] {
     n = n * 10 + (if (ok) { 1 } else { 2 });
   }
   return n;

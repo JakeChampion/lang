@@ -58,16 +58,24 @@ func TestAndroidNfcReader(t *testing.T) {
 }
 
 // tags_check.fern checks that each tag and each event of std/android/nfc
-// becomes the correct tag and message of the reader. That module has JNI
+// becomes the correct tag and signal of the app. That module has JNI
 // methods, so the check is a shared library.
 func TestAndroidNfcTags(t *testing.T) {
-	loadCheckWithNoAndroid(t, nfcApp+"/tags_check.fern", "1111")
+	loadCheckWithNoAndroid(t, nfcApp+"/tags_check.fern", "11111")
+}
+
+// writer_test.fern checks the write tab with a phone that is not real: the
+// message of a text and of a link, each tag that the writer refuses, a
+// write, a write that formats a tag, and a write that makes the tag
+// read-only.
+func TestAndroidNfcWriter(t *testing.T) {
+	runAppSuite(t, nfcApp, "writer_test.fern")
 }
 
 // wallet_test.fern runs the app on the simulator of std/android/ui: the
 // card, a reader that reads the card and adds points, the count that the
 // phone keeps, the reader tab, the reader of one phone with the card of a
-// second phone, and what TalkBack reads.
+// second phone, the write tab, and what TalkBack reads.
 func TestAndroidNfcWallet(t *testing.T) {
 	runAppSuite(t, nfcApp, "wallet_test.fern")
 }

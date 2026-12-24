@@ -378,7 +378,7 @@ jobs:
             | A Plex client for phones and TVs    | `fern-plex.apk`        |
             | A file explorer with SMB and WebDAV | `fern-files.apk`       |
             | A music player                      | `fern-tune.apk`        |
-            | A loyalty card and an NFC reader    | `fern-loyalty.apk`     |
+            | A loyalty card, NFC reader, writer  | `fern-loyalty.apk`     |
             | Story Deck, for Yoto players        | `fern-story-deck.apk`  |
             | Press, an image converter           | `fern-press.apk`       |
             | A terminal emulator                 | `fern-terminal.apk`    |

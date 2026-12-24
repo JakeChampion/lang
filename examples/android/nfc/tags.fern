@@ -1,11 +1,11 @@
-// The reader of the app on std/android/nfc: a tag of that module as a tag
-// of reader.fern, its events as messages of the reader, and what the reader
-// asks of the phone.
+// The tags of the app on std/android/nfc: a tag of that module as a tag of
+// tag.fern, its events as signals, and what the app asks of the phone.
 //
 // std/android/nfc has JNI methods, so a program for the host cannot import
 // this module. tags_check.fern checks it in a shared library.
 import "std/android/nfc";
 import "./reader";
+import "./tag";
 
 function stored_text(stored: nfc.Stored): string {
   let state = if (stored.writable) { "writable" } else { "read-only" };
@@ -49,53 +49,84 @@ pub function tag_lines(seen: nfc.Seen): string[] {
   return lines;
 }
 
-pub function tag_of(seen: nfc.Seen): reader.Tag {
-  let message: Option[u8[]] = None;
+// The room of a tag for an NDEF message.
+function store_of(seen: nfc.Seen): tag.Store {
   if let Some(stored) = seen.stored {
-    message = Some(stored.message);
+    return tag.Formatted { capacity: stored.capacity, writable: stored.writable, lockable: stored.lockable, message: stored.message };
   }
-  return reader.Tag { held: seen.tag.held, card: seen.has(nfc.IsoDep), lines: tag_lines(seen), message: message };
+  if (seen.has(nfc.Formatable)) {
+    return tag.Unformatted;
+  }
+  return tag.NoStore;
 }
 
-// The message of the reader for an event. The reader writes no tag, so the
-// end of a write has no message.
-pub function input(ev: nfc.Event): Option[reader.Msg] {
-  return match (ev) {
-    Found(seen) => Some(reader.Found(tag_of(seen))),
-    Answer(l, bytes) => Some(reader.Answer(l.held, bytes)),
-    Failed(l, Lost()) => Some(reader.Lost(l.held)),
-    Failed(l, Refused(why)) => Some(reader.Refused(l.held, why)),
-    Done(_, _) => None,
+pub function tag_of(seen: nfc.Seen): tag.Tag {
+  return tag.Tag { held: seen.tag.held, card: seen.has(nfc.IsoDep), lines: tag_lines(seen), store: store_of(seen) };
+}
+
+function tech_of(t: nfc.Tech): tag.Tech {
+  return match (t) {
+    Ndef => tag.Ndef,
+    Formatable => tag.Blank,
+    _ => tag.Dep,
   };
 }
 
-function dep(held: usize): nfc.Link {
-  return nfc.Link { held: held, tech: nfc.IsoDep };
+function link_of(l: nfc.Link): tag.Link {
+  return tag.Link { held: l.held, tech: tech_of(l.tech) };
 }
 
-// What the reader asks of the phone. A phone with no NFC has no adapter,
-// and then the reader mode does not start.
-pub function device(ctx: usize, adapter: Option[nfc.Adapter]): reader.Device {
-  let release = (tag: usize): void => nfc.release(ctx, nfc.Tag { held: tag });
+// The signal of the app for an event.
+pub function input(ev: nfc.Event): tag.Signal {
+  return match (ev) {
+    Found(seen) => tag.Found(tag_of(seen)),
+    Answer(l, bytes) => tag.Answer(link_of(l), bytes),
+    Failed(l, Lost()) => tag.Lost(link_of(l)),
+    Failed(l, Refused(why)) => tag.Refused(link_of(l), why),
+    Done(l, Locked()) => tag.Locked(link_of(l)),
+    Done(l, _) => tag.Wrote(link_of(l)),
+  };
+}
+
+function tech(t: tag.Tech): nfc.Tech {
+  return match (t) {
+    Dep => nfc.IsoDep,
+    Ndef => nfc.Ndef,
+    Blank => nfc.Formatable,
+  };
+}
+
+function link(l: tag.Link): nfc.Link {
+  return nfc.Link { held: l.held, tech: tech(l.tech) };
+}
+
+// What the app asks of the phone. A phone with no NFC has no adapter, and
+// then the reader mode does not start.
+pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
+  let release = (held: usize): void => nfc.release(ctx, nfc.Tag { held: held });
   let Some(a) = adapter else {
-    return reader.Device {
+    return tag.Device {
       listen: (): boolean => false,
       stop: (): void => {},
-      link: (tag: usize): Option[usize] => None,
-      send: (link: usize, bytes: u8[]): boolean => false,
-      close: (link: usize): void => {},
+      link: (held: usize, t: tag.Tech): Option[tag.Link] => None,
+      send: (l: tag.Link, bytes: u8[]): boolean => false,
+      write: (l: tag.Link, bytes: u8[]): boolean => false,
+      lock: (l: tag.Link): boolean => false,
+      close: (l: tag.Link): void => {},
       release: release,
     };
   };
-  return reader.Device {
+  return tag.Device {
     listen: (): boolean => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
     stop: (): void => nfc.stop(ctx, a),
-    link: (tag: usize): Option[usize] => match (nfc.link(ctx, nfc.Tag { held: tag }, nfc.IsoDep)) {
-      Some(l) => Some(l.held),
+    link: (held: usize, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
+      Some(l) => Some(link_of(l)),
       None => None,
     },
-    send: (link: usize, bytes: u8[]): boolean => nfc.transceive(ctx, a, dep(link), bytes),
-    close: (link: usize): void => nfc.close(ctx, a, dep(link)),
+    send: (l: tag.Link, bytes: u8[]): boolean => nfc.transceive(ctx, a, link(l), bytes),
+    write: (l: tag.Link, bytes: u8[]): boolean => nfc.write(ctx, a, link(l), bytes),
+    lock: (l: tag.Link): boolean => nfc.lock(ctx, a, link(l)),
+    close: (l: tag.Link): void => nfc.close(ctx, a, link(l)),
     release: release,
   };
 }
