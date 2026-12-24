@@ -98,13 +98,12 @@ code bad. These are the places:
 | An array in raw memory, for the voices and the buffers | `block + SCRATCH_AT + n as usize * 4` at each access. |
 | Two results from one function | The function writes one result to the block. The filter keeps its two states in locals for the same reason, so its loop is not a function. |
 | `exp2`, `tan` and `sin` | An approximation in `engine.fern`. The functions of `std/f64` are methods, and a `@norc` function cannot call a method. |
-| A `match` on the kind of a wave or of an event | A chain of `if`. |
-| `for n in 0..frames` | A `while` loop with a counter. |
 | A store of 16 bits | None. The engine writes `f32` samples, which a device also takes. |
 
-The compiler had two gaps that stopped the engine, and this change closes
+The compiler had four gaps, and the change that brought the engine closes
 them. A `@norc` function could not read a float from raw memory or take a
-square root. It also could not use an `if` that gives a value.
+square root. It could not use an `if` that gives a value. It could not use a
+`for` over a range, and it could not use a `match` on a scalar.
 
 A typed view of raw memory is the largest gain that remains: a struct of
 scalars at an address, and an array of such structs. It makes the first two
