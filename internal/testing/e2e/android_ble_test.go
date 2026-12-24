@@ -58,11 +58,31 @@ func TestAndroidBleHub(t *testing.T) {
 	runAppSuite(t, bleApp, "hub_test.fern")
 }
 
+// simulator_test.fern checks the phone as a sensor with a GATT server that
+// is not real: the start, the reads, the subscriptions of each central, and
+// one notification at a time to a central.
+func TestAndroidBleSimulator(t *testing.T) {
+	runAppSuite(t, bleApp, "simulator_test.fern")
+}
+
 // radio_check.fern checks that each event of std/android/ble becomes the
 // correct input of the hub. That module has JNI methods, so the check is a
 // shared library, with a libandroid.so that has no function that works.
 func TestAndroidBleRadio(t *testing.T) {
-	const src = bleApp + "/radio_check.fern"
+	loadBleCheck(t, bleApp+"/radio_check.fern", "111")
+}
+
+// server_check.fern checks that each event of std/android/ble/peripheral
+// becomes the correct event of the simulator, and the services that the
+// GATT server gets.
+func TestAndroidBleServer(t *testing.T) {
+	loadBleCheck(t, bleApp+"/server_check.fern", "1111")
+}
+
+// loadBleCheck runs the check of src in a shared library, with a
+// libandroid.so that has no function that works.
+func loadBleCheck(t *testing.T, src, want string) {
+	t.Helper()
 	cc, err := exec.LookPath("gcc")
 	if err != nil {
 		t.Skip("gcc is not on PATH")
@@ -86,7 +106,7 @@ func TestAndroidBleRadio(t *testing.T) {
 	if err := os.Symlink(strings.TrimSpace(string(libc)), filepath.Join(dir, "libc.so")); err != nil {
 		t.Fatal(err)
 	}
-	loadCheck(t, src, "111", append(os.Environ(), "LD_LIBRARY_PATH="+dir))
+	loadCheck(t, src, want, append(os.Environ(), "LD_LIBRARY_PATH="+dir))
 }
 
 // logger_test.fern runs the screens of the app on the simulator of
