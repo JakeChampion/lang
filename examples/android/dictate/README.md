@@ -328,6 +328,18 @@ The same workers make the rows that the decoder reads of the encoder. For each t
 speed of the memory limits it. It uses one core for each token. The
 tokens do not change with the number of workers.
 
+A dictation asks for a text each second, and each text has more audio
+than the text before it. Two parts of the decoder use that. The encoder
+keeps what the decoder reads of the rows that do not change, so the
+set-up reads only the new rows.
+
+The tokens of the text before are a
+guess for the new text. The decoder reads the guess in one pass, in
+which each weight goes through the memory one time for all the tokens.
+It keeps the tokens to the first one that is different, and it makes
+the tokens after that one at a time. The text is the same as the text
+with no guess.
+
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
 one after the other. Each value of its attention to the encoder is then
