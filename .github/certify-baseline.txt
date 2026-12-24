@@ -13,6 +13,6 @@
 # moves the rows too, with no change to the certifier.
 x86_64/fern_main.unproved	63	0
 wasm32/checker.unproved	30	0
-x86_64/checker.refuted	7593	0
-x86_64/checker.weakened	403	0
+x86_64/checker.refuted	7597	0
+x86_64/checker.weakened	402	0
 x86_64/checker.missed	36	0

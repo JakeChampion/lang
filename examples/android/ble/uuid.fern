@@ -205,28 +205,51 @@ pub function (u: Uuid) to_bytes(): u8[] {
   return out;
 }
 
+// The assigned numbers that the app has a name for, each with the name
+// that Bluetooth gives to it.
+function names(): (i32, string)[] {
+  return [
+    (0x1800, "Generic Access"),
+    (0x1801, "Generic Attribute"),
+    (0x180a, "Device Information"),
+    (0x180d, "Heart Rate"),
+    (0x180f, "Battery"),
+    (0x1814, "Running Speed and Cadence"),
+    (0x1816, "Cycling Speed and Cadence"),
+    (0x181a, "Environmental Sensing"),
+    (0x2a00, "Device Name"),
+    (0x2a01, "Appearance"),
+    (0x2a05, "Service Changed"),
+    (0x2a19, "Battery Level"),
+    (0x2a24, "Model Number String"),
+    (0x2a25, "Serial Number String"),
+    (0x2a26, "Firmware Revision String"),
+    (0x2a27, "Hardware Revision String"),
+    (0x2a28, "Software Revision String"),
+    (0x2a29, "Manufacturer Name String"),
+    (0x2a37, "Heart Rate Measurement"),
+    (0x2a38, "Body Sensor Location"),
+    (0x2a53, "RSC Measurement"),
+    (0x2a54, "RSC Feature"),
+    (0x2a5b, "CSC Measurement"),
+    (0x2a5c, "CSC Feature"),
+    (0x2a6d, "Pressure"),
+    (0x2a6e, "Temperature"),
+    (0x2a6f, "Humidity"),
+    (0x2902, "Client Characteristic Configuration"),
+  ];
+}
+
 // The name that Bluetooth gives to the UUID, for the UUIDs that the app
-// uses.
+// has a name for.
 pub function (u: Uuid) name(): Option[string] {
   let Some(short) = u.short16() else {
     return None;
   };
-  return match (short as i32) {
-    0x180d => Some("Heart Rate"),
-    0x180f => Some("Battery"),
-    0x1814 => Some("Running Speed and Cadence"),
-    0x1816 => Some("Cycling Speed and Cadence"),
-    0x181a => Some("Environmental Sensing"),
-    0x2a19 => Some("Battery Level"),
-    0x2a37 => Some("Heart Rate Measurement"),
-    0x2a38 => Some("Body Sensor Location"),
-    0x2a53 => Some("RSC Measurement"),
-    0x2a5b => Some("CSC Measurement"),
-    0x2a5c => Some("CSC Feature"),
-    0x2a6d => Some("Pressure"),
-    0x2a6e => Some("Temperature"),
-    0x2a6f => Some("Humidity"),
-    0x2902 => Some("Client Characteristic Configuration"),
-    _ => None,
-  };
+  for (number, name) in names() {
+    if (number == short as i32) {
+      return Some(name);
+    }
+  }
+  return None;
 }

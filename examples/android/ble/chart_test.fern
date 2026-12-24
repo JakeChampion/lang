@@ -1,0 +1,142 @@
+// Checks the chart of a session on the host: the scale of a chart, the
+// place of each bar, and the pixels that the chart draws.
+import "std/android/draw";
+import "std/test";
+import "./chart";
+import "./session";
+
+function ink(): i32 {
+  return draw.rgb(0x33, 0x66, 0x99);
+}
+
+function paper(): i32 {
+  return draw.rgb(0xff, 0xff, 0xff);
+}
+
+// A log with one row for each second, with the heart rates `rates`. A rate
+// of 0 is a row with no value.
+function log_of(rates: i32[]): session.Log {
+  let l = session.new(0);
+  for k in 0..rates.len() {
+    let rate: Option[u8] = if (rates[k] == 0) { None } else { Some(rates[k] as u8) };
+    l = session.add(l, session.Sample { ...session.sample(k as i64 * 1000), heart_rate: rate });
+  }
+  return l;
+}
+
+function bar_text(p: chart.Plot, k: i32, h: i32, thick: i32): string {
+  return match (chart.bar(p, k, h, thick)) {
+    Some((top, tall)) => top.to_string() + "+" + tall.to_string(),
+    None => "none",
+  };
+}
+
+function bars(p: chart.Plot, h: i32, thick: i32): string {
+  let out: string[] = [];
+  for k in 0..p.columns.len() {
+    out = out.append(bar_text(p, k, h, thick));
+  }
+  return out.join(" ");
+}
+
+function test_a_log_with_no_value(): test.TestOutcome {
+  if (chart.plot(session.new(0), session.HeartRate, 4).is_some()) {
+    return test.fail("a log with no row has a chart");
+  }
+  if (chart.plot(log_of([120, 130]), session.Cadence, 4).is_some()) {
+    return test.fail("a channel with no value has a chart");
+  }
+  return test.assert_eq(chart.plot(log_of([0, 0, 0]), session.HeartRate, 4).is_none(), true);
+}
+
+function test_the_scale(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([100, 110, 0, 150, 90, 120, 0, 0]), session.HeartRate, 4) else {
+    return test.fail("the log has no chart");
+  };
+  let counts: string[] = [];
+  for c in p.columns {
+    counts = counts.append(c.count.to_string());
+  }
+  return test.assert_eq(p.low.to_string() + " " + p.high.to_string() + " " + counts.join(","), "90 150 2,1,2,0");
+}
+
+// The box is 62 pixels high, and a bar is 2 pixels high at least, so 60
+// pixels are for the 60 beats from 90 to 150. The second bar goes down to
+// the first bar, and the third bar goes up to the second.
+function test_the_place_of_each_bar(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([100, 110, 0, 150, 90, 120, 0, 0]), session.HeartRate, 4) else {
+    return test.fail("the log has no chart");
+  };
+  return test.assert_eq(bars(p, 62, 2), "40+12 0+42 0+62 none");
+}
+
+function test_a_flat_chart(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([120, 120, 120, 120]), session.HeartRate, 2) else {
+    return test.fail("the log has no chart");
+  };
+  // A box that is smaller than a bar gives the bar at the top.
+  return test.assert_eq(bars(p, 62, 2) + "|" + bars(p, 1, 2) + "|" + chart.thickness(62).to_string() + " " + chart.thickness(8).to_string(), "30+2 30+2|0+2 0+2|3 2");
+}
+
+// A column after a column with no value starts a new line.
+function test_a_gap(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([150, 0, 90, 150]), session.HeartRate, 4) else {
+    return test.fail("the log has no chart");
+  };
+  return test.assert_eq(bars(p, 62, 2), "0+2 none 60+2 0+62");
+}
+
+// One row is one column, however many columns the chart has.
+function test_one_row(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([120]), session.HeartRate, 3) else {
+    return test.fail("the log has no chart");
+  };
+  return test.assert_eq(bars(p, 10, 2), "4+2 none none");
+}
+
+// The pixels of the row `y` of the frame: `#` for the ink, and `.` for
+// each other color.
+function line(f: draw.Frame, y: i32, w: i32): string {
+  let out = "";
+  for x in 0..w {
+    out += if (f.pixel(x, y) == ink()) { "#" } else { "." };
+  }
+  return out;
+}
+
+function test_the_pixels(): test.TestOutcome {
+  let Some(p) = chart.plot(log_of([100, 110, 0, 150, 90, 120, 0, 0]), session.HeartRate, 4) else {
+    return test.fail("the log has no chart");
+  };
+  // The chart is in a box of 16 by 32 pixels at 2 and 4 of a frame of 20
+  // by 40 pixels. A bar is 2 pixels high at least, so 30 pixels are for
+  // the 60 beats.
+  let f = draw.offscreen(20, 40);
+  f.fill(0, 0, 20, 40, paper());
+  let draws = chart.paint(p, ink());
+  draws(f, 2, 4, 16, 32);
+  let rows = [line(f, 3, 20), line(f, 4, 20), line(f, 19, 20), line(f, 24, 20), line(f, 29, 20), line(f, 35, 20), line(f, 36, 20)];
+  draw.release(f);
+  let want = [
+    "....................",
+    "......########......",
+    "......########......",
+    "..############......",
+    "..####....####......",
+    "..........####......",
+    "....................",
+  ];
+  return test.assert_eq(rows.join("|"), want.join("|"));
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ble chart");
+  r = r.it("a channel with no value has no chart", test_a_log_with_no_value);
+  r = r.it("the scale is the least and the largest value", test_the_scale);
+  r = r.it("each bar goes from the least to the largest value of its column", test_the_place_of_each_bar);
+  r = r.it("a flat chart has its bars in the middle", test_a_flat_chart);
+  r = r.it("a column with no value makes a gap in the line", test_a_gap);
+  r = r.it("one row is one column", test_one_row);
+  r = r.it("the chart draws its bars in the box", test_the_pixels);
+  return r.finish();
+}

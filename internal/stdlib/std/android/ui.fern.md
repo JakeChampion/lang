@@ -16,7 +16,7 @@ The executable example below is such an app.
 
 `column` puts its elements one below the other, `row` puts them side by side, and `stack` puts them one over the other. `text` shows a text, which wraps at the width of its box. `fitted` makes a text of one line whose letters get smaller to fit its box. `wrapped` makes a row put the elements that do not fit on the next line. `picture` shows an image, and `canvas` shows what a function of the app draws. `box` is an empty rectangle, and `space` takes the room that is left.
 
-Each element has a width and a height. `Hug` takes the size of what the element holds, and `Grow` takes a share of the room that is left. `Exact` is a size in dp. `square` makes an element the largest square that fits in its room, so a picture that grows keeps its shape on a short screen.
+Each element has a width and a height. `Hug` takes the size of what the element holds, and `Grow` takes a share of the room that is left. `Exact` is a size in dp. An element that hugs its height gives no room to an element in it that grows down: that element gets the height of what it holds. Thus a row is as high as its tallest element, and an element that grows across the row gets the height of the row. `square` makes an element the largest square that fits in its room, so a picture that grows keeps its shape on a short screen.
 
 The methods of `El` set them, and they set the padding, the gap, the background, the corners and the border. Sizes are in dp, and text sizes are in sp: a text grows with the font size that the person set for the system. `align` sets where a column or a row puts its elements across it, and `justify` sets where it puts them along it.
 
@@ -523,7 +523,8 @@ pub function (e: El[M]) height(dp: f64): El[M] {
 }
 
 // The element takes a share of the room that is left along the column or
-// the row that holds it, with the weight `weight`.
+// the row that holds it, with the weight `weight`. Across that column or
+// row, it takes the whole room, as `wide` or `tall` does.
 pub function (e: El[M]) grow(weight: f64): El[M] {
   return El { ...e, w: Grow(weight), h: Grow(weight) };
 }
@@ -1228,7 +1229,13 @@ function measure[M](env: Env, e: El[M], aw: i32, ah: i32): (i32, i32) {
   }
   let pw = px(env, e.pad.left) + px(env, e.pad.right);
   let ph = px(env, e.pad.top) + px(env, e.pad.bottom);
-  let (cw, ch) = content(env, e, (ow - pw).max(0), (oh - ph).max(0));
+  // An element that hugs its height has the height of what it holds, so
+  // nothing in it grows down.
+  let ih = (oh - ph).max(0);
+  if (eh < 0 && weight_of(e.h) == 0.0) {
+    ih = UNBOUNDED;
+  }
+  let (cw, ch) = content(env, e, (ow - pw).max(0), ih);
   let w = (cw + pw).min(aw);
   if (ew >= 0) {
     w = ew;
