@@ -187,7 +187,7 @@ no data of a document. At its end it has no session and no bytes of a file.
 
 ## What it does not have
 
-- `std/android/nfc`: the reader mode of `NfcAdapter` and the technologies of a tag. So the app reads no tag and no card yet.
+- A screen that uses `std/android/nfc`, which has the reader mode of `NfcAdapter` and the technologies of a tag. So the app reads no tag and no card yet.
 - The intent filter with a `data` element that opens the app for a tag, and the intent of `onNewIntent`.
 - The screens that read a tag, write a tag and read an e-passport chip.
 - A check of the app on an emulator. An emulator has no NFC, so no reader can select the card there.

@@ -1,0 +1,95 @@
+// A NativeActivity app for the emulator check of std/android/nfc. At the
+// first Resume it loads the two callback classes of the module. It sends
+// one command to a thread of std/android/handler, which logs it. It opens
+// the adapter, and on a device with NFC it starts and stops the reader
+// mode. Then it finishes.
+import "std/android";
+import "std/android/handler";
+import "std/android/launch";
+import "std/android/nfc";
+import "std/jni";
+import "std/log";
+
+struct App { ctx: usize, done: boolean }
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+@jni("dev.fern.nfctest.Echo implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
+pub function echo(env: usize, thiz: usize, msg: usize): u8 {
+  if let Ok(cmd) = handler.command(env, msg) {
+    log.warn("nfctest: thread got " + cmd.what.to_string() + " " + cmd.arg.to_string());
+  }
+  return 1u8;
+}
+
+function app_main(ctx: usize): usize {
+  let first = App { ctx: ctx, done: false };
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
+  return 0 as usize;
+}
+
+// Android loads the class `name` of the app.
+function loads(ctx: usize, name: string): boolean {
+  let e = android.env(ctx);
+  let class = jni.load_class(e, android.activity_object(ctx), name);
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return false;
+  }
+  jni.delete_local_ref(e, class);
+  return true;
+}
+
+// Sends one command to a new thread, and ends the thread after it.
+function thread(ctx: usize): boolean {
+  let e = android.env(ctx);
+  let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.nfctest.Echo");
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return false;
+  }
+  let echo = jni.call_object(e, class, "newInstance", "()Ljava/lang/Object;", []);
+  if (jni.check(e).is_err()) {
+    return false;
+  }
+  let Ok(h) = handler.on_thread(e, "nfctest", echo) else {
+    return false;
+  };
+  let sent = h.send(e, 7, 9, 0 as usize);
+  h.end_thread(e);
+  return sent;
+}
+
+function reader(ctx: usize, a: nfc.Adapter): void {
+  let on = nfc.enabled(ctx, a);
+  let listens = nfc.listen(ctx, a, nfc.READ_ALL | nfc.NO_SOUND);
+  log.warn("nfctest: enabled " + on.to_string() + " listen " + listens.to_string());
+  nfc.stop(ctx, a);
+}
+
+function step(s: App, e: android.Event): App {
+  let android.Resume = e else {
+    return s;
+  };
+  if (s.done) {
+    return s;
+  }
+  log.warn("nfctest: classes " + (loads(s.ctx, "dev.fern.android.NfcReader") && loads(s.ctx, "dev.fern.android.NfcWork")).to_string());
+  log.warn("nfctest: thread " + thread(s.ctx).to_string());
+  match (nfc.open(s.ctx)) {
+    Some(a) => {
+      log.warn("nfctest: open true");
+      reader(s.ctx, a);
+      nfc.shut(s.ctx, a);
+    },
+    None => {
+      log.warn("nfctest: open false");
+    }
+  }
+  log.warn("nfctest: done");
+  android.finish(s.ctx);
+  return App { ...s, done: true };
+}
