@@ -7,14 +7,18 @@ import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
+import "std/hex";
 import "std/kv";
 import "std/option";
 import "std/result";
 import "std/string";
 import "std/test";
+import "./csv_file";
+import "./fit";
 import "./hub";
 import "./logger";
 import "./queue";
+import "./recorder";
 import "./session";
 import "./uuid";
 
@@ -54,12 +58,41 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 // The phone of the tests. `calls` has each call of the radio. The radio
 // refuses the scan when `no_scan` is true, each command when `no_gatt` is
-// true, and the foreground service when `no_keep` is true.
-struct Fake { now: Cell[i64], allowed: Cell[boolean], asks: Cell[i32], calls: Cell[string[]], no_scan: Cell[boolean], no_gatt: Cell[boolean], no_keep: Cell[boolean] }
+// true, the foreground service when `no_keep` is true, and each file when
+// `no_file` is true. `file` has the bytes of the last file that the app
+// gave. The local time of the phone is one hour ahead of UTC.
+struct Fake {
+  now: Cell[i64],
+  allowed: Cell[boolean],
+  asks: Cell[i32],
+  calls: Cell[string[]],
+  no_scan: Cell[boolean],
+  no_gatt: Cell[boolean],
+  no_keep: Cell[boolean],
+  no_file: Cell[boolean],
+  file: Cell[u8[]],
+}
 
 function fake(allowed: boolean): Fake {
   let none: string[] = [];
-  return Fake { now: cell_new(1000i64), allowed: cell_new(allowed), asks: cell_new(0), calls: cell_new(none), no_scan: cell_new(false), no_gatt: cell_new(false), no_keep: cell_new(false) };
+  let empty: u8[] = [];
+  return Fake {
+    now: cell_new(1000i64),
+    allowed: cell_new(allowed),
+    asks: cell_new(0),
+    calls: cell_new(none),
+    no_scan: cell_new(false),
+    no_gatt: cell_new(false),
+    no_keep: cell_new(false),
+    no_file: cell_new(false),
+    file: cell_new(empty),
+  };
+}
+
+function took(f: Fake, what: string, name: string, mime: string, bytes: u8[]): boolean {
+  f.calls.set(f.calls.get().append(what + " " + name + " " + mime));
+  f.file.set(bytes);
+  return !f.no_file.get();
 }
 
 function device(f: Fake): logger.Device {
@@ -81,6 +114,9 @@ function device(f: Fake): logger.Device {
       return !on || !f.no_keep.get();
     },
     hide: (): void => { f.calls.set(f.calls.get().append("hide")); },
+    save: (name: string, mime: string, bytes: u8[]): boolean => took(f, "save", name, mime, bytes),
+    share: (name: string, mime: string, bytes: u8[]): boolean => took(f, "share", name, mime, bytes),
+    offset: (at: i64): i32 => 3600000,
   };
 }
 
@@ -238,6 +274,110 @@ function test_session(): test.TestOutcome {
   ]);
 }
 
+// A session of 30 seconds that ended.
+function with_session(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  let s = sim.tap(with_link(f), "Start a session");
+  for k in 0..30 {
+    s = later(heart(s, (100 + k) as u8), f, 1000);
+  }
+  let ended = later(sim.tap(s, "End the session"), f, 1000);
+  let quiet = calls(f);
+  return ended;
+}
+
+// The card of the last session gives its two files. A saved file gives a
+// note with its name, which has the local time of the start of the session.
+function test_files(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_session(f);
+  saved(s, "files");
+  let rows = sim.shows(s, "CSV file") && sim.shows(s, "FIT file");
+  s = sim.tap(s, "Save the CSV file");
+  let first = calls(f);
+  let text = csv_file.encode(s.shell.app.hub.recorder.log);
+  let same = f.file.get() == text.bytes();
+  // The note is in two lines on a screen of this width.
+  let note = s.shell.app.note == "The file sensors-2027-01-01-110001.csv is in Download/Sensors/." && sim.shows(s, "OK");
+  s = sim.tap(sim.tap(s, "OK"), "Share the FIT file");
+  let second = calls(f);
+  let bytes = f.file.get();
+  return all_of([
+    test.assert_eq(rows, true),
+    test.assert_eq(first, "save sensors-2027-01-01-110001.csv text/csv"),
+    test.assert_eq(same, true),
+    test.assert_eq(text.starts_with("time,"), true),
+    test.assert_eq(text.split("\r\n").len(), 33),
+    test.assert_eq(note, true),
+    test.assert_eq(second, "share sensors-2027-01-01-110001.fit application/vnd.ant.fit"),
+    test.assert_eq(bytes == fit.encode(s.shell.app.hub.recorder.log, fit.Options { sport: fit.Generic, utc_offset: 3600 }), true),
+    test.assert_eq(hex.encode(bytes[8:12]), "2e464954"),
+    test.assert_eq(sim.shows(s, "Android did not take the file."), false),
+  ]);
+}
+
+// Android takes no file. The app gives a note, and it does not try again.
+function test_file_refused(): test.TestOutcome {
+  let f = fake(true);
+  f.no_file.set(true);
+  let s = sim.tap(with_session(f), "Share the CSV file");
+  let first = calls(f);
+  let note = sim.shows(s, "Android did not take the file.");
+  s = later(s, f, 2000);
+  return all_of([
+    test.assert_eq(first, "share sensors-2027-01-01-110001.csv text/csv"),
+    test.assert_eq(note, true),
+    test.assert_eq(calls(f), ""),
+    test.assert_eq(s.shell.app.out.is_none(), true),
+  ]);
+}
+
+function sport_name(s: fit.Sport): string {
+  return match (s) {
+    fit.Generic => "generic",
+    fit.Running => "running",
+    fit.Cycling => "cycling",
+    fit.Walking => "walking",
+  };
+}
+
+const WHEEL: u8[] = [1, 10, 0, 0, 0, 0, 4];
+
+const RUN: u8[] = [0, 0, 3, 80];
+
+// A recorder of a session that started at 1000 on its clock.
+function idle(): recorder.Recorder {
+  return recorder.tick(recorder.new(hub.DEFAULTS.recorder, WALL, 1000), 1000);
+}
+
+// The recorder after the sensor value `bytes` at 2000 and the row of 3000.
+function after(own r: recorder.Recorder, id: uuid.Uuid, bytes: [u8]): recorder.Recorder {
+  return recorder.tick(recorder.value(r, 2000, id, bytes), 3000);
+}
+
+// The sport of the FIT file is the kind of the sensors that gave a value to
+// a row. A value that came after the last row does not count, and a new
+// session starts with no sport.
+function test_sport(): test.TestOutcome {
+  let wheel = uuid.CSC_MEASUREMENT;
+  let run = uuid.RSC_MEASUREMENT;
+  return all_of([
+    test.assert_eq(sport_name(logger.sport(idle())), "generic"),
+    test.assert_eq(sport_name(logger.sport(after(idle(), wheel, WHEEL))), "cycling"),
+    test.assert_eq(sport_name(logger.sport(after(idle(), run, RUN))), "running"),
+    test.assert_eq(sport_name(logger.sport(after(recorder.value(idle(), 1500, wheel, WHEEL), run, RUN))), "generic"),
+    test.assert_eq(sport_name(logger.sport(recorder.value(after(idle(), wheel, WHEEL), 3500, run, RUN))), "cycling"),
+    test.assert_eq(sport_name(logger.sport(recorder.restart(after(idle(), wheel, WHEEL), WALL + 60000, 60000))), "generic"),
+  ]);
+}
+
+function test_file_names(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(logger.file_name(WALL, 0, logger.Csv), "sensors-2027-01-01-100000.csv"),
+    test.assert_eq(logger.file_name(WALL, -36000000, logger.Fit), "sensors-2027-01-01-000000.fit"),
+    test.assert_eq(logger.file_name(WALL + 50400000 + 61000, 0, logger.Fit), "sensors-2027-01-02-000101.fit"),
+  ]);
+}
+
 // Android refuses each command. The link waits for its next try, and the
 // app does not wait for an answer.
 function test_refused_commands(): test.TestOutcome {
@@ -345,6 +485,10 @@ function main(): i32 {
   r = r.it("a scan that Android refuses gives a note", test_scan_refused);
   r = r.it("the screen shows the values and lets an old value go", test_values);
   r = r.it("a session has a row for each second and a summary", test_session);
+  r = r.it("the last session gives a CSV file and a FIT file", test_files);
+  r = r.it("a file that Android refuses gives a note", test_file_refused);
+  r = r.it("the sport of the FIT file is the kind of the sensors", test_sport);
+  r = r.it("the name of a file has the local time of the start", test_file_names);
   r = r.it("commands that Android refuses do not stop the app", test_refused_commands);
   r = r.it("the foreground service runs for the time of a session", test_service_of_a_session);
   r = r.it("a session records with no foreground service", test_service_refused);

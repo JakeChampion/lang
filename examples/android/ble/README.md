@@ -266,9 +266,22 @@ The app asks for the Bluetooth permissions when the person taps Allow. It
 keeps the address and the name of each sensor in the state file of the app.
 At the next start, it connects to them again.
 
+The card of the last session has a row for the CSV file and a row for the
+FIT file. Save puts the file in `Download/Sensors` of the phone, through
+`save` of `std/android/media`, so the app needs no permission. Share saves
+the file and then opens the share sheet of Android. The name of a file has
+the local date and time of the start of the session, as in
+`sensors-2027-01-01-103000.fit`.
+
+The sport of the FIT file is the kind of the sensors that gave a value to a
+row of the session: cycling, or running. It is generic when the session had
+the two kinds, or had none of them.
+
 `emulator_check.py` drives the APK on an emulator. It opens the scan
-screen, and records a session of some seconds with its foreground service. It reads the rows of the
-session when the back key closes the app. The Android workflow runs it.
+screen, and records a session of some seconds with its foreground service.
+It saves the CSV file of the session, and reads the file from the downloads
+of the emulator. It reads the rows of the session when the back key closes
+the app. The Android workflow runs it.
 
 ## The files
 
@@ -305,7 +318,6 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- A way to get the CSV file and the FIT file of a session out of the app. The encoders are there, and the screen does not use them yet.
 - The charts, the GATT explorer and the peripheral mode.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
