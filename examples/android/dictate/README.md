@@ -283,13 +283,18 @@ has the taps and the lines of the page.
 - A tap on the card of a model that is on the phone makes the keyboard
   use it. The file of the settings keeps the choice.
 - "Test" gives the model a recording of 11 seconds of speech two times.
-  The card then shows the two times.
+  The card then shows the time of the load and the time of the second
+  text.
 
 When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.
 
-The first time of a test has the load of the model. The asset
+The first text of a test has the load of the model. The listener of a
+dictation stays for the next dictation, with its model in memory. It ends
+when the keyboard hides.
+
+The asset
 `speech.pcm` of the APK is the recording: 16-bit samples at 16000 samples
 for each second, low byte first. Add it to the files of `-apk-asset`. An
 APK that does not have it cannot do the test.

@@ -771,6 +771,15 @@ function deaf(own s: App): App {
   return App { ...s, ears: None };
 }
 
+// A hidden keyboard gives back the memory of the model, when the listener
+// has no work.
+function resting(own s: App): App {
+  if (at_work(s) || s.trial.is_some()) {
+    return s;
+  }
+  return deaf(s);
+}
+
 // A listener for a new dictation. A listener that has no work stays, with
 // its model in memory. One that makes a text of an earlier dictation ends,
 // so that text does not come.
@@ -894,9 +903,10 @@ function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[work
 // pieces that ended after the stop.
 function finish(own s: App, done: listener.Done): App {
   let text = (s.kept + " " + done.text).trim().to_owned();
-  let at = deaf(App { ...s, kept: "", todo: [] });
+  // The listener stays for the next dictation, with its model in memory.
+  let at = App { ...s, kept: "", todo: [] };
   if (!done.ok) {
-    return send(at, board.Heard(recognizer.Failed(done.text)));
+    return send(deaf(at), board.Heard(recognizer.Failed(done.text)));
   }
   if (text == "") {
     return send(at, board.Quiet);
@@ -1490,7 +1500,7 @@ function on_ime(own s: App, ev: ime.Event): App {
       return draw_keys(see_clip(shown));
     },
     ime.Finished => {
-      return draw_keys(save_learned(send(s, board.Hidden)));
+      return draw_keys(save_learned(send(resting(s), board.Hidden)));
     },
     ime.SurfaceCreated(w) => {
       return draw_keys(App { ...s, keys: w.ptr });
@@ -1530,7 +1540,7 @@ function on_ime(own s: App, ev: ime.Event): App {
       return draw_keys(App { ...s, below: bottom });
     },
     ime.Destroyed => {
-      let at = save_learned(send(s, board.Hidden));
+      let at = save_learned(send(resting(s), board.Hidden));
       if let Some(r) = at.system {
         speech.close(at.ctx, r);
       }

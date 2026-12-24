@@ -77,8 +77,10 @@ function seconds(ms: i64): string {
   return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
 }
 
-// The line of a test: the time of the first text, which has the load of
-// the model, and the time of the second text, for `audio_ms` of speech.
+// The line of a test. The first text needed `first_ms` with the load of
+// the model, and the second text needed `next_ms` for `audio_ms` of
+// speech. The difference is the time of the load.
 pub function result(first_ms: i64, next_ms: i64, audio_ms: i64): string {
-  return "Test: " + seconds(first_ms) + " s with the load, then " + seconds(next_ms) + " s for " + (audio_ms / 1000i64).to_string() + " s of speech";
+  let load = if (first_ms > next_ms) { first_ms - next_ms } else { 0i64 };
+  return "Test: " + seconds(load) + " s to load, then " + seconds(next_ms) + " s for " + (audio_ms / 1000i64).to_string() + " s of speech";
 }

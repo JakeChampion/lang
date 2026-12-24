@@ -45,7 +45,7 @@ function test_lines(): test.TestOutcome {
   let all = cards();
   let off = models.Card { ...all[0], used: false };
   let got = [models.title(all[0]), models.state(all[0]), models.state(off), models.state(all[1]), models.result(3249i64, 1851i64, 11000i64), models.result(40i64, 12060i64, 11999i64)];
-  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Test: 3.2 s with the load, then 1.9 s for 11 s of speech|Test: 0.0 s with the load, then 12.1 s for 11 s of speech");
+  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Test: 1.4 s to load, then 1.9 s for 11 s of speech|Test: 0.0 s to load, then 12.1 s for 11 s of speech");
 }
 
 function main(): i32 {
