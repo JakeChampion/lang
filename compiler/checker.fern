@@ -9711,7 +9711,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     return t_unknown(OPEN_CALL);
   }
   let gives = !reads_lit_local(ast.ExprArray(a), s);
-  let first_lit = element_literal_kind(a.elements[0], gives);
+  let first_lit = join_literal_kind(a.elements[0], gives, s);
   let first_expr = a.elements[0];
   let first_open = open_join_value(first_expr, first, s);
   for i in 1..a.elements.len() {
@@ -9743,7 +9743,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       }
       first_open = false;
       first = et;
-      first_lit = element_literal_kind(a.elements[i], gives);
+      first_lit = join_literal_kind(a.elements[i], gives, s);
       first_expr = a.elements[i];
       continue;
     }
@@ -9801,7 +9801,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = a.elements[i];
       continue;
     }
-    if (!is_unknown(scalar) && element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1) {
+    if (!is_unknown(scalar) && join_literal_kind(first_expr, gives, s) != 1 && join_literal_kind(a.elements[i], gives, s) != 1) {
       first = scalar;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
@@ -9820,7 +9820,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     if (holds_empty_array(first)) {
       return unjoined_array(first);
     }
-    let lit = element_literal_kind(a.elements[i], gives);
+    let lit = join_literal_kind(a.elements[i], gives, s);
     if (array_element_preferred(a.elements[i], et, lit, first_expr, first, first_lit, s)) {
       first = et;
       first_lit = lit;
@@ -18418,6 +18418,16 @@ function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: boolean): i32 
     if (util.has_str(a.lit_reads, id.name)) {
       return 1;
     }
+  }
+  return element_literal_kind(e, gives);
+}
+
+// join_literal_kind is element_literal_kind for an element of a join. A
+// generic call that only integer literals bind, such as `id(5)`, is an
+// integer literal.
+function join_literal_kind(e: ast.Expr, gives: boolean, s: Scope): i32 {
+  if (gcall_open(e, s) && gcall_yields_typevar(e, s) && is_integer(check_expr(e, s))) {
+    return 1;
   }
   return element_literal_kind(e, gives);
 }
@@ -56083,6 +56093,8 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
         out = lit_demand(el, wa.elem, s, out);
       } else if let ast.ExprIdent(_) = el {
         out = lit_demand(el, lead, s, out);
+      } else if (gcall_open(el, s) && gcall_yields_typevar(el, s)) {
+        out = lit_demand(el, lead, s, out);
       } else {
         out = lit_expr(el, s, out);
       }
@@ -56112,7 +56124,8 @@ function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitIn
   let bad = false;
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
-    if (seed) {
+    // A generic call that only literals bind is not a typed element.
+    if (seed || gcall_open(el, s) && gcall_yields_typevar(el, s)) {
       continue;
     }
     let t = lit_sibling_type(el, s);
