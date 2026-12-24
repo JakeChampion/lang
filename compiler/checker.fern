@@ -58256,7 +58256,7 @@ function typed_place(e: ast.Expr): boolean {
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s)) {
+    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s) && !binds_nothing(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument.
       if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
