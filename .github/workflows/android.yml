@@ -84,6 +84,7 @@ name: Android
 # of the picker in the app when the back key closes the picker.
 # examples/android/ble is a logger of Bluetooth LE sensors: its check opens
 # the scan screen, which starts a scan, records a session of some seconds,
+# turns the sensor of its simulator page on, which opens the GATT server,
 # and reads the rows of the session when the back key closes the app.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the

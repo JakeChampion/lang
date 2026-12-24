@@ -21,6 +21,8 @@ import "./logger";
 import "./queue";
 import "./recorder";
 import "./session";
+import "./simulator";
+import "./simulator_screen";
 import "./uuid";
 
 const STRAP: string = "AA:00:00:00:00:01";
@@ -60,8 +62,8 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // The phone of the tests. `calls` has each call of the radio. The radio
 // refuses the scan when `no_scan` is true, each command when `no_gatt` is
 // true, the foreground service when `no_keep` is true, and each file when
-// `no_file` is true. `file` has the bytes of the last file that the app
-// gave. The local time of the phone is one hour ahead of UTC.
+// `no_file` is true. The GATT server refuses each command when `no_server`
+// is true. `file` has the bytes of the last file that the app gave. The local time of the phone is one hour ahead of UTC.
 struct Fake {
   now: Cell[i64],
   allowed: Cell[boolean],
@@ -71,6 +73,7 @@ struct Fake {
   no_gatt: Cell[boolean],
   no_keep: Cell[boolean],
   no_file: Cell[boolean],
+  no_server: Cell[boolean],
   file: Cell[u8[]],
 }
 
@@ -86,6 +89,7 @@ function fake(allowed: boolean): Fake {
     no_gatt: cell_new(false),
     no_keep: cell_new(false),
     no_file: cell_new(false),
+    no_server: cell_new(false),
     file: cell_new(empty),
   };
 }
@@ -118,6 +122,10 @@ function device(f: Fake): logger.Device {
     save: (name: string, mime: string, bytes: u8[]): boolean => took(f, "save", name, mime, bytes),
     share: (name: string, mime: string, bytes: u8[]): boolean => took(f, "share", name, mime, bytes),
     offset: (at: i64): i32 => 3600000,
+    serve: (c: simulator.Command): boolean => {
+      f.calls.set(f.calls.get().append("server " + c.to_string()));
+      return !f.no_server.get();
+    },
   };
 }
 
@@ -669,6 +677,80 @@ function test_texts(): test.TestOutcome {
   ]);
 }
 
+function served(own s: sim.Sim[logger.Model, logger.Msg], e: simulator.Event): sim.Sim[logger.Model, logger.Msg] {
+  return sim.send(s, logger.Sim(simulator_screen.Server(e)));
+}
+
+// The texts of the screen in one line. A text of some lines has one entry
+// for each line.
+function all_text(s: sim.Sim[logger.Model, logger.Msg]): string {
+  return sim.texts(s).join(" ");
+}
+
+const SENSOR_ON: string = "The sensor is on. A Bluetooth device near you finds this phone as a heart rate sensor.";
+
+// The person opens the page of the phone as a sensor and turns the sensor
+// on. A central asks for the heart rate, and the Tick of the app sends a
+// measurement. The home screen shows the state of the sensor.
+function test_simulator_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = started(f);
+  let offer = all_text(s).contains("This phone can be a heart rate sensor for a second phone.");
+  s = sim.tap(s, "Open the simulator");
+  let _ = calls(f);
+  let page = sim.shows(s, "Sensor simulator") && sim.shows(s, "Connections");
+  s = sim.tap(s, "Heart rate sensor, off");
+  let first = calls(f);
+  for service in simulator.services() {
+    s = served(s, simulator.Added(service.id, simulator.SUCCESS));
+  }
+  s = served(s, simulator.Advertising);
+  let rest = calls(f);
+  let idle = sim.wait(s);
+  s = served(s, simulator.Joined("CC:00:00:00:00:03"));
+  let ch = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+  let asked = simulator.Request { address: "CC:00:00:00:00:03", id: 4, offset: 0, ch: ch, descriptor: Some(uuid.CLIENT_CONFIGURATION) };
+  s = served(s, simulator.WriteAsked(asked, [1u8, 0u8], true, false));
+  let answer = calls(f);
+  let due = sim.wait(s);
+  s = later(s, f, 1000);
+  saved(s, "simulator");
+  let beat = calls(f);
+  let sent = sim.shows(s, "Measurements sent: 1");
+  s = sim.back(s);
+  let home = sim.shows(s, "Sensor logger") && all_text(s).contains(SENSOR_ON);
+  return all_of([
+    test.assert_eq(offer, true),
+    test.assert_eq(page, true),
+    test.assert_eq(first, "server open, server add 180d"),
+    test.assert_eq(rest, "server add 180f, server add 180a, server advertise 180d"),
+    test.assert_eq(idle, -1),
+    test.assert_eq(answer, "server respond CC:00:00:00:00:03 4 status 0 at 0 0100"),
+    test.assert_eq(due > 0 && due <= 1000, true),
+    test.assert_eq(beat, "server notify CC:00:00:00:00:03 2a37 16485503"),
+    test.assert_eq(sent, true),
+    test.assert_eq(home, true),
+  ]);
+}
+
+// Android gives no GATT server. The page shows the cause, and the home
+// screen makes its offer again.
+function test_simulator_with_no_server(): test.TestOutcome {
+  let f = fake(true);
+  f.no_server.set(true);
+  let s = sim.tap(sim.tap(started(f), "Open the simulator"), "Heart rate sensor, off");
+  let got = calls(f);
+  let cause = all_text(s).contains("Android gave no GATT server. Turn Bluetooth on, and try again.");
+  let switch_off = sim.spoken(s).contains("Heart rate sensor, off");
+  s = sim.tap(s, "Back");
+  return all_of([
+    test.assert_eq(got, "server open, server add 180d"),
+    test.assert_eq(cause, true),
+    test.assert_eq(switch_off, true),
+    test.assert_eq(all_text(s).contains("This phone can be a heart rate sensor for a second phone."), true),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("ble logger");
   r = r.it("the app asks for the permission one time", test_permission);
@@ -690,6 +772,8 @@ function main(): i32 {
   r = r.it("the page of a sensor shows its services", test_page_of_a_sensor);
   r = r.it("the person reads a value and gets the new values", test_read_and_new_values_of_a_sensor);
   r = r.it("the person writes bytes to a sensor", test_write_to_a_sensor);
+  r = r.it("the phone is a heart rate sensor for a central", test_simulator_page);
+  r = r.it("a phone with no GATT server shows the cause on the simulator page", test_simulator_with_no_server);
   r = r.it("the person gives the size of the wheel", test_wheel);
   r = r.it("each value has its unit", test_texts);
   return r.finish();

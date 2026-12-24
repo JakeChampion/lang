@@ -1,9 +1,11 @@
 // The Bluetooth LE logger with no Java code of its own. NativeActivity
 // loads this library and calls ANativeActivity_onCreate, and
 // std/android/ui/app runs the program of logger.fern with the radio of
-// radio.fern. A foreground service runs for the time of a session.
+// radio.fern and the GATT server of server.fern. A foreground service runs
+// for the time of a session.
 import "std/android";
 import "std/android/ble";
+import "std/android/ble/peripheral";
 import "std/android/launch";
 import "std/android/media";
 import "std/android/service";
@@ -15,6 +17,9 @@ import "./hub";
 import "./logger";
 import "./queue";
 import "./radio";
+import "./server";
+import "./simulator";
+import "./simulator_screen";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -41,12 +46,23 @@ pub function keep_command(env: usize, thiz: usize, intent: usize, flags: i32, id
   return service.command(env, thiz, intent, n);
 }
 
+// The Bluetooth permissions of this Android version, for the two roles.
+function bluetooth(ctx: usize): string[] {
+  let sdk = android.sdk_version(ctx);
+  let names = ble.permissions(sdk);
+  for name in peripheral.permissions(sdk) {
+    if (!names.contains(name)) {
+      names = names.append(name);
+    }
+  }
+  return names;
+}
+
 // The permissions that the app asks the person for: the Bluetooth
 // permissions, and the permission for the notification of a session.
 function wanted(ctx: usize): string[] {
-  let sdk = android.sdk_version(ctx);
-  let names = ble.permissions(sdk);
-  return if (sdk >= 33) { names.append(NOTIFY) } else { names };
+  let names = bluetooth(ctx);
+  return if (android.sdk_version(ctx) >= 33) { names.append(NOTIFY) } else { names };
 }
 
 // Starts or stops the foreground service. While it runs, a lock keeps the
@@ -71,7 +87,7 @@ function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: boolean): bool
 
 // True when the app has each Bluetooth permission of this Android version.
 function allowed(ctx: usize): boolean {
-  for name in ble.permissions(android.sdk_version(ctx)) {
+  for name in bluetooth(ctx) {
     if (!android.has_permission(ctx, name)) {
       return false;
     }
@@ -85,6 +101,8 @@ function app_main(ctx: usize): usize {
   let links = cell_new(none);
   let no_lock: Option[service.Awake] = None;
   let awake = cell_new(no_lock);
+  let no_server: Option[peripheral.Server] = None;
+  let gatt_server = cell_new(no_server);
   let d = logger.Device {
     now: (): i64 => clock.monotonic_nanos() / 1000000,
     wall: (): i64 => clock.unix_millis(),
@@ -109,11 +127,23 @@ function app_main(ctx: usize): usize {
       return done;
     },
     offset: (at: i64): i32 => android.utc_offset_ms(ctx, at),
+    serve: (c: simulator.Command): boolean => {
+      let done = server.command(ctx, gatt_server, c);
+      // A notification comes each second, so it has no line.
+      if let simulator.Notify { .. } = c {
+        return done;
+      }
+      log.info("ble: server " + c.to_string() + " " + done.to_string());
+      return done;
+    },
   };
   let base = logger.program(d);
   let p = base.with_system((event: android.Event): Option[logger.Msg] => {
     if let Some(e) = ble.event(event) {
       return radio.input(e).map((input: hub.Input) => logger.Radio(input));
+    }
+    if let Some(e) = peripheral.event(event) {
+      return server.event(e).map((of: simulator.Event) => logger.Sim(simulator_screen.Server(of)));
     }
     // The stop action of the notification ends the session.
     if let Some(service.Stopped) = service.event(event) {
@@ -124,6 +154,7 @@ function app_main(ctx: usize): usize {
     // The activity is not valid after Destroy, so the service stops first.
     let stopped = keep(ctx, awake, false);
     radio.shut(ctx, r, links);
+    server.shut(ctx, gatt_server);
     return m;
   });
   log.info("ble: started radio " + r.is_some().to_string() + " allowed " + d.allowed().to_string());

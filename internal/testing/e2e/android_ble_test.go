@@ -157,13 +157,13 @@ func TestAndroidBleApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt", "dev/fern/ble/Keep"} {
+	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt", "dev/fern/android/BleServer", "dev/fern/android/BleAdvert", "dev/fern/ble/Keep"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE", "android.permission.WAKE_LOCK", "dev.fern.ble.Keep", "foregroundServiceType"} {
+	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE", "android.permission.WAKE_LOCK", "dev.fern.ble.Keep", "foregroundServiceType"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}
