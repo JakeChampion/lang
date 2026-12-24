@@ -1,0 +1,134 @@
+// The tags of the app on std/android/nfc: a tag of that module as a tag of
+// tag.fern, its events as signals, and what the app asks of the phone.
+//
+// std/android/nfc has JNI methods, so a program for the host cannot import
+// this module. tags_check.fern checks it in a shared library.
+import "std/android/nfc";
+import "./reader";
+import "./tag";
+
+function stored_text(stored: nfc.Stored): string {
+  let state = if (stored.writable) { "writable" } else { "read-only" };
+  return "NDEF: " + reader.size_text(stored.message.len()) + " of " + stored.capacity.to_string() + ", " + state;
+}
+
+// The lines for the radio data of a tag, one for each type that it has.
+function radio_lines(seen: nfc.Seen): string[] {
+  let lines: string[] = [];
+  if let Some(a) = seen.a {
+    lines = lines.append("NFC-A: ATQA " + reader.bytes_text(a.atqa) + ", SAK " + a.sak.to_string());
+  }
+  if let Some(b) = seen.b {
+    lines = lines.append("NFC-B: application data " + reader.bytes_text(b.application) + ", protocol " + reader.bytes_text(b.protocol));
+  }
+  if let Some(f) = seen.f {
+    lines = lines.append("NFC-F: manufacturer " + reader.bytes_text(f.manufacturer) + ", system code " + reader.bytes_text(f.system));
+  }
+  if let Some(v) = seen.v {
+    lines = lines.append("NFC-V: DSFID " + v.dsf.to_string() + ", flags " + v.flags.to_string());
+  }
+  if let Some(dep) = seen.dep {
+    lines = lines.append("ISO-DEP: historical bytes " + reader.bytes_text(dep.historical));
+  }
+  return lines;
+}
+
+// The lines of the screen for a tag: its identifier, its technologies and
+// the data of each technology.
+pub function tag_lines(seen: nfc.Seen): string[] {
+  let lines = ["Identifier " + reader.bytes_text(seen.id), seen.techs.join(", ")].concat(radio_lines(seen));
+  if (seen.ultralight == 1) {
+    lines = lines.append("MIFARE Ultralight");
+  }
+  if (seen.ultralight == 2) {
+    lines = lines.append("MIFARE Ultralight C");
+  }
+  if let Some(stored) = seen.stored {
+    lines = lines.append(stored_text(stored));
+  }
+  return lines;
+}
+
+// The room of a tag for an NDEF message.
+function store_of(seen: nfc.Seen): tag.Store {
+  if let Some(stored) = seen.stored {
+    return tag.Formatted { capacity: stored.capacity, writable: stored.writable, lockable: stored.lockable, message: stored.message };
+  }
+  if (seen.has(nfc.Formatable)) {
+    return tag.Unformatted;
+  }
+  return tag.NoStore;
+}
+
+pub function tag_of(seen: nfc.Seen): tag.Tag {
+  return tag.Tag { held: seen.tag.held, card: seen.has(nfc.IsoDep), lines: tag_lines(seen), store: store_of(seen) };
+}
+
+function tech_of(t: nfc.Tech): tag.Tech {
+  return match (t) {
+    Ndef => tag.Ndef,
+    Formatable => tag.Blank,
+    _ => tag.Dep,
+  };
+}
+
+function link_of(l: nfc.Link): tag.Link {
+  return tag.Link { held: l.held, tech: tech_of(l.tech) };
+}
+
+// The signal of the app for an event.
+pub function input(ev: nfc.Event): tag.Signal {
+  return match (ev) {
+    Found(seen) => tag.Found(tag_of(seen)),
+    Answer(l, bytes) => tag.Answer(link_of(l), bytes),
+    Failed(l, Lost()) => tag.Lost(link_of(l)),
+    Failed(l, Refused(why)) => tag.Refused(link_of(l), why),
+    Done(l, Locked()) => tag.Locked(link_of(l)),
+    Done(l, _) => tag.Wrote(link_of(l)),
+  };
+}
+
+function tech(t: tag.Tech): nfc.Tech {
+  return match (t) {
+    Dep => nfc.IsoDep,
+    Ndef => nfc.Ndef,
+    Blank => nfc.Formatable,
+  };
+}
+
+function link(l: tag.Link): nfc.Link {
+  return nfc.Link { held: l.held, tech: tech(l.tech) };
+}
+
+// What the app asks of the phone. A phone with no NFC has no adapter, and
+// then the reader mode does not start.
+pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
+  let release = (held: usize): void => nfc.release(ctx, nfc.Tag { held: held });
+  let Some(a) = adapter else {
+    return tag.Device {
+      listen: (): boolean => false,
+      stop: (): void => {},
+      link: (held: usize, t: tag.Tech): Option[tag.Link] => None,
+      wait: (l: tag.Link, ms: i32): boolean => false,
+      send: (l: tag.Link, bytes: u8[]): boolean => false,
+      write: (l: tag.Link, bytes: u8[]): boolean => false,
+      lock: (l: tag.Link): boolean => false,
+      close: (l: tag.Link): void => {},
+      release: release,
+    };
+  };
+  return tag.Device {
+    listen: (): boolean => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
+    stop: (): void => nfc.stop(ctx, a),
+    link: (held: usize, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
+      Some(l) => Some(link_of(l)),
+      None => None,
+    },
+    wait: (l: tag.Link, ms: i32): boolean => nfc.set_timeout(ctx, a, link(l), ms),
+    send: (l: tag.Link, bytes: u8[]): boolean => nfc.transceive(ctx, a, link(l), bytes),
+    write: (l: tag.Link, bytes: u8[]): boolean => nfc.write(ctx, a, link(l), bytes),
+    lock: (l: tag.Link): boolean => nfc.lock(ctx, a, link(l)),
+    close: (l: tag.Link): void => nfc.close(ctx, a, link(l)),
+    release: release,
+  };
+}

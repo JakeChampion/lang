@@ -13,14 +13,15 @@ pub function (x: Looper) object(): jni.Object {
 }
 
 // The class android.os.Looper and the IDs of its members.
-pub struct LooperClass { class: usize, id_get_main_looper: usize }
+pub struct LooperClass { class: usize, id_get_main_looper: usize, id_quit_safely: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function looper_class(e: usize): Result[LooperClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Looper")?;
   let id_get_main_looper = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getMainLooper", "()Landroid/os/Looper;"))?;
-  return Ok(LooperClass { class: class, id_get_main_looper: id_get_main_looper });
+  let id_quit_safely = jni.checked_id(e, class, jni.get_method_id(e, class, "quitSafely", "()V"))?;
+  return Ok(LooperClass { class: class, id_get_main_looper: id_get_main_looper, id_quit_safely: id_quit_safely });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -32,6 +33,104 @@ pub function (c: LooperClass) release(e: usize): void {
 pub function (c: LooperClass) get_main_looper(e: usize): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_main_looper, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Looper { ref: got });
+}
+
+// android.os.Looper.quitSafely()V
+pub function (c: LooperClass) quit_safely(e: usize, self: Looper): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_quit_safely, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A java.lang.Thread.
+pub struct Thread { ref: usize }
+
+pub function (x: Thread) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Thread) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.lang.Thread and the IDs of its members.
+pub struct ThreadClass { class: usize, id_start: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function thread_class(e: usize): Result[ThreadClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/lang/Thread")?;
+  let id_start = jni.checked_id(e, class, jni.get_method_id(e, class, "start", "()V"))?;
+  return Ok(ThreadClass { class: class, id_start: id_start });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ThreadClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.lang.Thread.start()V
+pub function (c: ThreadClass) start(e: usize, self: Thread): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_start, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.os.HandlerThread.
+pub struct HandlerThread { ref: usize }
+
+pub function (x: HandlerThread) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: HandlerThread) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: HandlerThread) as_thread(): Thread {
+  return Thread { ref: x.ref };
+}
+
+// The class android.os.HandlerThread and the IDs of its members.
+pub struct HandlerThreadClass { class: usize, id_new: usize, id_get_looper: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function handler_thread_class(e: usize): Result[HandlerThreadClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/HandlerThread")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V"))?;
+  let id_get_looper = jni.checked_id(e, class, jni.get_method_id(e, class, "getLooper", "()Landroid/os/Looper;"))?;
+  return Ok(HandlerThreadClass { class: class, id_new: id_new, id_get_looper: id_get_looper });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: HandlerThreadClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.HandlerThread.<init>(Ljava/lang/String;)V
+pub function (c: HandlerThreadClass) new(e: usize, a0: string): Result[HandlerThread, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(HandlerThread { ref: got });
+}
+
+// android.os.HandlerThread.getLooper()Landroid/os/Looper;
+pub function (c: HandlerThreadClass) get_looper(e: usize, self: HandlerThread): Result[Looper, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Looper { ref: got });
@@ -49,15 +148,16 @@ pub function (x: Handler) object(): jni.Object {
 }
 
 // The class android.os.Handler and the IDs of its members.
-pub struct HandlerClass { class: usize, id_new: usize, id_obtain_message: usize }
+pub struct HandlerClass { class: usize, id_new: usize, id_get_looper: usize, id_obtain_message: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function handler_class(e: usize): Result[HandlerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Handler")?;
   let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/os/Looper;Landroid/os/Handler$Callback;)V"))?;
+  let id_get_looper = jni.checked_id(e, class, jni.get_method_id(e, class, "getLooper", "()Landroid/os/Looper;"))?;
   let id_obtain_message = jni.checked_id(e, class, jni.get_method_id(e, class, "obtainMessage", "(IIILjava/lang/Object;)Landroid/os/Message;"))?;
-  return Ok(HandlerClass { class: class, id_new: id_new, id_obtain_message: id_obtain_message });
+  return Ok(HandlerClass { class: class, id_new: id_new, id_get_looper: id_get_looper, id_obtain_message: id_obtain_message });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -74,6 +174,15 @@ pub function (c: HandlerClass) new(e: usize, a0: Looper, a1: jni.Object): Result
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Handler { ref: got });
+}
+
+// android.os.Handler.getLooper()Landroid/os/Looper;
+pub function (c: HandlerClass) get_looper(e: usize, self: Handler): Result[Looper, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_looper, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Looper { ref: got });
 }
 
 // android.os.Handler.obtainMessage(IIILjava/lang/Object;)Landroid/os/Message;
@@ -165,7 +274,7 @@ pub function (c: MessageClass) set_what(e: usize, self: Message, value: i32): Re
 }
 
 // The struct of IDs of each class of this module.
-pub struct Classes { looper: LooperClass, handler: HandlerClass, message: MessageClass }
+pub struct Classes { looper: LooperClass, thread: ThreadClass, handler_thread: HandlerThreadClass, handler: HandlerClass, message: MessageClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -185,15 +294,21 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let made: usize[] = [];
   let looper = deleted_on_error(e, looper_class(e), made)?;
   made = made.append(looper.class);
+  let thread = deleted_on_error(e, thread_class(e), made)?;
+  made = made.append(thread.class);
+  let handler_thread = deleted_on_error(e, handler_thread_class(e), made)?;
+  made = made.append(handler_thread.class);
   let handler = deleted_on_error(e, handler_class(e), made)?;
   made = made.append(handler.class);
   let message = deleted_on_error(e, message_class(e), made)?;
-  return Ok(Classes { looper: looper, handler: handler, message: message });
+  return Ok(Classes { looper: looper, thread: thread, handler_thread: handler_thread, handler: handler, message: message });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
 pub function (c: Classes) release(e: usize): void {
   c.looper.release(e);
+  c.thread.release(e);
+  c.handler_thread.release(e);
   c.handler.release(e);
   c.message.release(e);
 }

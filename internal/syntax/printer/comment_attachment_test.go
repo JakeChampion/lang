@@ -393,6 +393,46 @@ function f(e: E, s: string, t: (i32, i32)): i32 {
   return 2;
 }
 `},
+	{"comment-before-a-match-arm", `enum E { A, B(i32), C, D }
+
+function f(e: E, s: string, t: (i32, i32)): i32 {
+  match (e) {
+    // before the first arm
+    A => {
+      return 0;
+    },
+    // before a guarded arm
+    B(n) when n > 3 => {
+      return n;
+    },
+    B(_) => {
+      return 1;
+    },
+    // first line of two
+    // before an arm of two patterns
+    C | D => {
+      return 2;
+    }
+  }
+  match (s) {
+    "a" => {
+      return 1;
+    },
+    // before the last literal arm
+    _ => {}
+  }
+  match (t) {
+    // before a tuple arm
+    (0, y) => {
+      return y;
+    },  // after a tuple arm
+    // before the last tuple arm
+    (x, _) => {
+      return x;
+    }
+  }
+}
+`},
 	{"late-import", `import "core/map";
 
 // about first

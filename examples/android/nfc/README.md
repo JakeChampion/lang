@@ -2,9 +2,14 @@
 
 This directory has the first parts of an NFC tool for Android (#20876).
 
-The app is a loyalty card: the phone answers an NFC reader as a card. The
-other files are libraries for the parts that come later. They are pure Fern
-with no Android call. All the tests run on the host.
+The app has four tabs. On the card tab, the phone is a loyalty card, and
+it answers an NFC reader as a card. On the reader tab, the phone reads a
+tag, and it reads the loyalty card of a second phone. On the write tab, the
+phone writes a text or a link to a tag. On the passport tab, the phone
+reads the chip of a passport.
+
+The other files are libraries for the parts that come later. They are pure
+Fern with no Android call. All the tests run on the host.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -30,8 +35,45 @@ to run. The card answers while the screen is on, also on a locked phone.
 loop gives the response of [the card](#the-card-and-its-reader). When a
 reader adds points, the phone keeps the new count at once.
 
-A second phone with an NFC tool that sends commands is a reader for a test.
-The commands are in the table of the card.
+The reader tab starts the reader mode of `std/android/nfc`. A tag that
+comes near shows its identifier, its technologies, the data of each
+technology, and the records of its NDEF message.
+
+A tag with ISO-DEP can be the card of a second phone. The reader of
+[the card](#the-card-and-its-reader) selects the application, and the screen
+shows the label, the points and the number of that card. With the switch
+on, the reader also adds 10 points. A thread of `std/android/nfc` does each
+exchange, so the screen stays free.
+
+On the write tab, the person types a text or a link. A link with no scheme
+gets `https://`. After a tap on the button, the phone writes the message to
+the next tag. A tag with no NDEF format gets the format. With the switch
+on, the phone also makes the tag read-only, and no phone can change that
+tag again.
+
+The app refuses a tag before it writes: a tag that is read-only, a tag
+that is too small, and a tag that cannot become read-only when the person
+asked for that.
+
+On the passport tab, the person types three fields of the machine
+readable zone: the document number, the date of birth and the date of
+expiry. The zone is the two lines of letters at the bottom of the photo
+page. After a tap on the button, the phone reads the chip of the next
+document with [Basic Access Control](#basic-access-control). The screen
+shows the name, the document number, the issuer, the nationality, the two
+dates, the sex, and the data groups that the chip has.
+
+The app keeps no data of a document. The three fields and the data stay in
+the memory of the app only. The data goes from the screen when the person
+selects a different tab. The app does not examine the signature of the
+data, so it cannot tell a real document from a copy.
+
+Android does not emulate a card while the reader mode is on. Thus the
+reader mode is on only while the reader tab, the write tab or the passport
+tab shows.
+
+Two phones with the app test each other: one shows the card tab, and the
+other shows the reader tab.
 
 ## What it has
 
@@ -41,10 +83,16 @@ The commands are in the table of the card.
 | `tlv.fern` | BER-TLV data objects, which a card uses for its data. |
 | `apdu.fern` | The commands and the answers that a reader and a card exchange. |
 | `app.fern`, `fern.toml` | The app: the service of the card, and the loop. |
-| `wallet.fern` | The program of the app: its state, its screen and its messages. |
+| `wallet.fern` | The program of the app: the four tabs, the card, and the messages. |
+| `reader.fern` | The reader tab: its state, its screen and its messages. |
+| `writer.fern` | The write tab: its state, its screen and its messages. |
+| `document.fern` | The passport tab: its state, its screen and its messages. |
+| `tag.fern` | A tag, a link and a signal of a tag, and what the app asks of the phone. |
+| `tags.fern` | `tag.fern` on `std/android/nfc`: a tag and an event of that module for the app. |
 | `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
 | `bac.fern` | Basic Access Control of an e-passport chip: the keys, the two proofs, and the protected messages. |
 | `passport.fern` | The reader of an e-passport chip: the machine readable zone, the list of the data groups, and the sequence of the commands. |
+| `chip.fern` | An e-passport chip for the tests. It is not a part of the app. |
 
 ## NDEF messages
 
@@ -160,7 +208,7 @@ The module uses `std/crypto` for SHA-1 and `std/crypto/legacy/des` for
 triple DES and for the checksum.
 
 The module also has the chip side: `bac.chip_proof`, `session.command` and
-`session.answer`. A test uses it to simulate a chip.
+`session.answer`. The chip of `chip.fern` uses it.
 
 ## The reader of an e-passport chip
 
@@ -187,16 +235,18 @@ no data of a document. At its end it has no session and no bytes of a file.
 
 ## What it does not have
 
-- `std/android/nfc`: the reader mode of `NfcAdapter` and the technologies of a tag. So the app reads no tag and no card yet.
 - The intent filter with a `data` element that opens the app for a tag, and the intent of `onNewIntent`.
-- The screens that read a tag, write a tag and read an e-passport chip.
-- A check of the app on an emulator. An emulator has no NFC, so no reader can select the card there.
+- A write that formats a tag and makes it read-only in one step.
+- A message with more than one record, and a record of a type other than a text and a link.
+- The raw commands of a tag that is not a card, such as the pages of a MIFARE Ultralight tag.
+- An exchange with a card or a tag in a check on an emulator. An emulator has no tag and no reader. `emulator_check.py` checks the four tabs only.
 - The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
 - The public data of an EMV card.
 - The data groups of an e-passport chip other than data group 1, such as the picture of the face.
 - The check of the signature of an e-passport chip, which proves that its data is not changed.
 - A document number of more than nine characters in a machine readable zone of three lines.
-- PACE, which newer passports use in place of Basic Access Control.
+- PACE, which newer passports use in place of Basic Access Control. The app does not read a document that has PACE only.
+- A read of the machine readable zone with the camera.
 - A key on the card, so that only a known reader can add points.
 - The checklist for real phones and real tags.
 
@@ -218,8 +268,32 @@ Each suite has a test with random input and a fixed seed:
 - `card_test.fern` gives the card 40,000 commands, of which one in four has a changed byte. Only an answer of no error after a selection changes the points.
 
 `wallet_test.fern` runs the app on the simulator of `std/android/ui/sim`.
-The reader of `card.fern` is the reader of the test. Its commands go to the
-app as messages, and the responses of the app go back to it.
+The reader of `card.fern` is the reader of the card tests. Its commands go
+to the app as messages, and the responses of the app go back to it. The last
+tests have two phones: the reader tab of one phone reads the card of the
+other phone, and adds points to it. The tests of the write tab type a
+text, and give the app the signals of a tag.
+
+`reader_test.fern` checks the reader with a phone that is not real: the
+reader mode, a tag and its message, a card, and each failure. The card of
+`card.fern` answers the commands of the reader.
+
+`writer_test.fern` checks the writer in the same way. It has the message
+of a text and of a link, and each tag that the writer refuses. It has a
+write, a write that formats a tag, a write that makes the tag read-only,
+and each failure.
+
+`std/android/nfc` has JNI methods, so a program for the host cannot import
+it. `tag.fern` has the types of the app for that reason, and `tags.fern`
+makes them from the values of the module. `tags_check.fern` checks
+`tags.fern` in a shared library.
+
+`document_test.fern` checks the passport tab in the same way. The chip of
+`chip.fern` answers the commands of the phone. The test has the keys of
+the three fields, a full read, and the fields of a different document. It
+also has a chip that is not a passport, and each failure. `wallet_test.fern` does a full
+read on the screen. With `NFC_UI_PNG` set to a directory, it writes the
+screens of the passport tab there as PNG files.
 
 `bac_test.fern` uses the worked example of ICAO Doc 9303 Part 11,
 Appendix D. It compares the keys, the two proofs, and three protected
@@ -228,7 +302,7 @@ reader side and for the chip side. It also changes each bit of a protected
 answer, and no changed answer gives data.
 
 `passport_test.fern` reads the specimen zones of ICAO Doc 9303 in each of
-the three sizes. It simulates a chip with the chip side of `bac.fern`. With
+the three sizes. The chip of `chip.fern` answers its commands. With
 the numbers of the worked example, the commands of the reader are the bytes
 of that example. The test also gives the reader each failure: a different
 document, a chip with no application or no file, and a file that is not

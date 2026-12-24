@@ -35,9 +35,11 @@ finger, and a pad sets its filter. The sound has 16 voices with
 oscillators, a filter and envelopes, all in `@norc` code that the audio
 thread of the phone calls.
 
-[`nfc/`](nfc/README.md) has the core of an NFC tool: NDEF messages, BER-TLV
-data objects, the commands of a card, and a loyalty card with its reader. It
-is not an app yet, and its tests run on the host.
+[`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
+reader. It reads a tag and the loyalty card of a second phone, and it
+writes a text or a link to a tag. It reads the chip of a passport. It also
+has libraries for NDEF messages, BER-TLV data objects, the commands of a
+card, and an e-passport chip. Its tests run on the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
