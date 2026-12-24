@@ -1,0 +1,17 @@
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let u: u8 = 250;
+  let n: u64 = 7;
+  let a = [id(5) + 1, u];
+  let b = [u, 1 + id(2) * 3];
+  let c = [id(3000000000) + 1, n];
+  let d: u8[] = [id(200) + 55];
+  print((a[0] + a[1]).to_string());
+  print((b[0] + b[1]).to_string());
+  print(c[0].to_string());
+  print((d[0] + 1).to_string());
+  return 0;
+}
