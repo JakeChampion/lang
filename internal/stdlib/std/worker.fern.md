@@ -116,7 +116,7 @@ pub struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, regio
 
 ### `3 pub function spawn[T: Send](send body: () => T): Worker[T]`
 
-Runs `body` as a worker. The closure's captures and its result cross the worker boundary, so both must be send-safe (E100). A native Linux, Android or macOS program runs the worker as a process. Every other engine runs the body on the `Inline` scheduler before `spawn` returns. The interpreters map no region, so they take the inline path of `__spawn_process`.
+Runs `body` as a worker. The closure's captures cross the worker boundary, so they must be send-safe (E100). Its result crosses too, so `T` has the `Send` bound. A native Linux, Android or macOS program runs the worker as a process. Every other engine runs the body on the `Inline` scheduler before `spawn` returns. The interpreters map no region, so they take the inline path of `__spawn_process`.
 
 ```fern
 <<3 pub function spawn[T: Send](send body: () => T): Worker[T]>>=

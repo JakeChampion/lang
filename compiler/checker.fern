@@ -37894,8 +37894,9 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
 }
 
 // A `send` parameter is a worker boundary: its argument is copied into
-// another heap, so the argument's type, and a closure argument's captures
-// and result, must be send-safe (E100).
+// another heap, so the argument's type, and a closure argument's captures,
+// must be send-safe (E100). The `Send` bound and `__send_copy` check a
+// result where it crosses.
 // Which arguments of a call cross a worker boundary, with their names.
 function send_call_flags(name: string, ctx: OwnCtx): (boolean[], string[]) {
   if (name == "__send_copy") {
@@ -37949,12 +37950,6 @@ function send_arg_diags(arg: ast.Expr, pname: string, c: ast.ExprCall, ctx: OwnC
         if (why.len() > 0) {
           out = out.append(dg_at("E100", "closure passed to `send` parameter \"" + pname + "\" captures \"" + name + "\" of type " + type_label(ct) + ", which cannot cross a worker boundary: " + why, aline, acol));
         }
-      }
-    }
-    if let typeinfo.TypeFunc(ft) = at {
-      let rwhy = send_unsafe_reason(ft.ret_type, s, []);
-      if (rwhy.len() > 0) {
-        out = out.append(dg_at("E100", "closure passed to `send` parameter \"" + pname + "\" returns " + type_label(ft.ret_type) + ", which cannot cross a worker boundary: " + rwhy, aline, acol));
       }
     }
     return util.append_diags(out, send_assign_diags(lm, pname, s));
@@ -60897,6 +60892,7 @@ function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
       }
     }
   }
+  out = lit_array_part_reads(arr, s, out);
   if (ids.len() == 0) {
     return out;
   }
@@ -60909,6 +60905,45 @@ function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
     }
   }
   return lit_fix(lit_link(out, ids), ids, sibling);
+}
+
+// lit_array_part_reads gives the type of the first typed element of arr to
+// each element that reads an option, a tuple or an array from an array local
+// of literals, such as `e[0]` where `e` is `[Some(5)]`.
+function lit_array_part_reads(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
+  let want = t_unknown("no typed element");
+  for el in arr.elements {
+    if (is_unknown(want) && !lit_marked_element_read(el, s)) {
+      let t = lit_sibling_type(el, s);
+      if (settled_type(t) && !unit_union(t)) {
+        want = t;
+      }
+    }
+  }
+  if (is_unknown(want)) {
+    return st;
+  }
+  for el in arr.elements {
+    if (lit_marked_element_read(el, s)) {
+      st = lit_demand(el, want, s, st);
+    }
+  }
+  return st;
+}
+
+// lit_marked_element_read is true for an element read of an array local whose element
+// type holds a literal marker in a part.
+function lit_marked_element_read(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprIndex(ix) = e else {
+    return false;
+  };
+  let ast.ExprIdent(id) = ix.array else {
+    return false;
+  };
+  let typeinfo.TypeArray(at) = s.lookup(id.name) else {
+    return false;
+  };
+  return !lit_free(at.elem) && lit_id(at.elem) < 0;
 }
 
 // holds_open_element is true when an element of the array literal e, or of

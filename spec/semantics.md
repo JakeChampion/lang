@@ -178,7 +178,7 @@ of them.
 | `SE-04` | `docs/SECRET-TYPES.md` | An attribute that occurs two times on one declaration is `P001` | `diag_secret_twice` |
 | `SE-05` | `docs/SECRET-TYPES.md` | A nested record or tuple that another value still holds keeps its fields after the `@secret` record that held it goes away | `secret_record_keeps_a_shared_nested_record` |
 | `SE-06` | `docs/SECRET-TYPES.md` | An enum value that another value still holds keeps its fields after the `@secret` record that held it goes away | `secret_record_keeps_a_shared_enum` |
-| `WK-01` | `docs/WORKERS.md` | A `send` parameter admits only a send-safe argument; a closure written at the call crosses with send-safe captures and result, and a function value does not (`E100`) | `diag_e100` |
+| `WK-01` | `docs/WORKERS.md` | A `send` parameter admits only a send-safe argument; a closure written at the call crosses with send-safe captures, and a function value does not (`E100`) | `diag_e100` |
 | `WK-02` | `docs/WORKERS.md` | `worker.spawn` runs its closure once and `join` returns the result, with the same contents on every engine | `worker_spawn_join` |
 | `WK-03` | `docs/WORKERS.md` | A `Worker` is `@must_consume`, so a spawned worker that is not joined is rejected (`E067`) | `diag_e067_worker_unjoined` |
 | `WK-04` | `docs/WORKERS.md` | `__send_copy` returns a fresh deep copy with the same contents, for a string, an array, a tuple, a record, an enum in either layout and a map | `send_copy_deep` |

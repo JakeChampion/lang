@@ -53,8 +53,6 @@ function main(): i32 { return relay((): i32 => 1); }`,
 		{"send_parameter_assigned", `function relay(send body: () => i32): i32 { body = (): i32 => 1; return spawn(body); }
 function main(): i32 { return relay((): i32 => 1); }`,
 			"cannot assign to `send` parameter \"body\": the call that gave its argument checked that argument"},
-		{"result", `function main(): i32 { return spawn_cell((): Cell[i32] => cell_new(1)); }`,
-			`returns Cell[i32], which cannot cross a worker boundary: a Cell is shared by aliasing`},
 		{"view_argument", `function main(): i32 { let xs: i32[] = [1, 2]; return post(xs[0:1]); }`,
 			`has type [i32], which cannot cross a worker boundary: a view borrows another value's storage`},
 		{"send_copy_of_cell", `function main(): i32 { let c: Cell[i32] = cell_new(1); let d: Cell[i32] = __send_copy(c); return d.get(); }`,
@@ -79,6 +77,7 @@ func TestSendParameterAdmitsSendSafeValues(t *testing.T) {
 		{"tuple", `function main(): i32 { let p: (i32, string) = (1, "x"); return spawn((): i32 => p.0); }`},
 		{"generic_struct_of_scalars", `function main(): i32 { let p: Pair[i32] = Pair { a: 1, b: 2 }; return spawn((): i32 => p.a + p.b); }`},
 		{"no_captures", `function main(): i32 { return spawn((): i32 => 7); }`},
+		{"result_that_stays", `function main(): i32 { return spawn_cell((): Cell[i32] => cell_new(1)); }`},
 		{"send_parameter_forwarded", `function relay(send body: () => i32): i32 { return spawn(body); }
 function main(): i32 { let n: i32 = 1; return relay((): i32 => n); }`},
 		{"send_parameter_captured", `function relay(send body: () => i32): i32 { return spawn((): i32 => body() + 1); }
@@ -103,6 +102,12 @@ function twice[T: worker.Send](x: T): (T, T) { let w = worker.spawn((): T => x);
 	cases := []struct{ name, src, frag string }{
 		{"bounded_record", twice + `function main(): i32 { let p: (Box, Box) = twice(Box { n: 2 }); return p.0.n + p.1.n; }`, ""},
 		{"bounded_string_array", twice + `function main(): i32 { let p: (string[], string[]) = twice(["a"]); return p.0.len() + p.1.len(); }`, ""},
+		{"result_that_crosses", `import "std/worker";
+function main(): i32 { let w = worker.spawn((): Cell[i32] => cell_new(1)); return 0; }`,
+			`type argument T = Cell[i32] does not implement trait worker.Send required by worker.spawn`},
+		{"service_state_stays", `import "std/worker";
+struct Held { p: worker.Pool, n: i32 }
+function main(): i32 { let s = worker.service((): Held => Held { p: worker.pool(1, (b: u8[]): u8[] => b), n: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => h); return 0; }`, ""},
 		{"bound_unsatisfied", twice + `function main(): i32 { let p: (Cell[i32], Cell[i32]) = twice(cell_new(1)); return p.0.get(); }`,
 			`type argument T = Cell[i32] does not implement trait worker.Send required by twice`},
 		{"impl_by_hand", `import "std/worker";

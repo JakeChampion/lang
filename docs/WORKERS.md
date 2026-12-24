@@ -39,7 +39,7 @@ function main(): i32 {
 
 | Declaration | Rule |
 |---|---|
-| `spawn[T](send body: () => T): Worker[T]` | Runs `body` as a worker. The captures of `body` and its result cross the boundary, so both are send-safe (`E100`). |
+| `spawn[T](send body: () => T): Worker[T]` | Runs `body` as a worker. The captures of `body` cross the boundary, so they are send-safe (`E100`). Its result crosses too, so `T` has the `Send` bound (`E021`). |
 | `(own w: Worker[T]) join(): T` | Returns the result and consumes the worker. A second `join` is `E051`. |
 | `(own w: Worker[T]) poll(): Polled[T]` | Does not wait. Returns `Finished` with the result of a finished worker, or `Running` with the worker, which the caller polls or joins later. An event loop, such as an Android app, polls on its timeouts. A worker on a scheduler is joined. |
 | `wait_any(own ws: Worker[T][]): Waited[T]` | Waits until one of the workers finishes. Returns its index in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, through the exit signal of a child, so the call does not poll. The list must not be empty. |
@@ -65,8 +65,10 @@ lattice (`MODE-LATTICE.md`), where Swift writes `sending`. Every `own` rule
 applies to it, and one rule is added at each call:
 
 1. A closure written at the call crosses with its captures. The type of
-   every captured variable is send-safe, and the result type of the closure
-   is send-safe.
+   every captured variable is send-safe. The rule does not read the result
+   type of the closure. A result that crosses has the `Send` bound, as `T`
+   of `spawn` has. A result that stays in the worker, as the state `S` of
+   `service` does, can have each type.
 2. A `send` parameter of the enclosing function crosses again. Its own call
    checked its argument, so the function gives it to another `send`
    parameter, or captures it in a closure that it writes there. A library
@@ -348,6 +350,10 @@ input, and its handler keeps nothing between inputs. A service is the
 shape for work that has an expensive start and gives its result in parts.
 An example is a model that loads its weights one time and then gives each
 token of an answer. Issue 21048 has the need.
+
+The state stays in the worker, so its type does not have to be send-safe.
+A state can hold a `Pool`, and the service then keeps its own workers
+between requests.
 
 A service is one process with two pipes, as a worker of a pool is. The
 state that `start` makes stays in the worker. Only the bytes of a request

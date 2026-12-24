@@ -189,6 +189,8 @@ var interpSlowStdTests = map[string]bool{
 	"qr_decode": true,
 	// The suite draws each picture that it scans, and takes more than a minute.
 	"qr_scan": true, "barcode_scan": true,
+	// The suite draws each picture that it scans, and takes more than 5 minutes.
+	"datamatrix_scan": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
@@ -729,6 +731,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"qoi", langSrcAbs(t, "tests/stdlib/qoi_test.fern"), ""},
 		{"qr", langSrcAbs(t, "tests/stdlib/qr_test.fern"), ""},
 		{"qr_decode", langSrcAbs(t, "tests/stdlib/qr_decode_test.fern"), ""},
+		{"datamatrix", langSrcAbs(t, "tests/stdlib/datamatrix_test.fern"), ""},
+		{"datamatrix_scan", langSrcAbs(t, "tests/stdlib/datamatrix_scan_test.fern"), ""},
 		{"qr_scan", langSrcAbs(t, "tests/stdlib/qr_scan_test.fern"), ""},
 		{"barcode", langSrcAbs(t, "tests/stdlib/barcode_test.fern"), ""},
 		{"barcode_scan", langSrcAbs(t, "tests/stdlib/barcode_scan_test.fern"), ""},
@@ -835,6 +839,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"json_pointer", langSrcAbs(t, "tests/stdlib/json_pointer_test.fern"), ""},
 		{"json_object", langSrcAbs(t, "tests/stdlib/json_object_test.fern"), ""},
 		{"json_document", langSrcAbs(t, "tests/stdlib/json_document_test.fern"), ""},
+		{"reedsolomon", langSrcAbs(t, "tests/stdlib/reedsolomon_test.fern"), ""},
 		{"regex", langSrcAbs(t, "tests/stdlib/regex_test.fern"), ""},
 		{"regex_syntax", langSrcAbs(t, "tests/stdlib/regex_syntax_test.fern"), ""},
 		{"pcre", langSrcAbs(t, "tests/stdlib/pcre_test.fern"), ""},
