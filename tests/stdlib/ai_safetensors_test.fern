@@ -82,6 +82,30 @@ function test_bf16_values(): test.TestOutcome {
   return test.assert_eq(v.len().to_string() + " " + v[0].to_string() + " " + v[1].to_string() + " " + v[2].to_string() + " " + v[3].to_string(), "4 1 -2 0.100097656 3.140625");
 }
 
+// Each count of F32 values from 0 to 40 gives the bits of the bytes, at
+// an index in the bytes and at an index in the result that 4 does not
+// divide.
+function test_fill_counts(): test.TestOutcome {
+  let bytes: u8[] = [9 as u8, 9 as u8, 9 as u8];
+  for i in 0..40 {
+    let bits = i * 40503 + 1065353216;
+    bytes = bytes.append(bits as u8).append((bits >> 8) as u8).append((bits >> 16) as u8).append((bits >> 24) as u8);
+  }
+  let bad: string[] = [];
+  for count in 0..41 {
+    let out = safetensors.fill(__alloc_f32(count + 3), 1, bytes, 3, count, safetensors.F32);
+    for i in 0..count {
+      if (f32_bits(out[1 + i]) != i * 40503 + 1065353216) {
+        bad = bad.append(count.to_string() + "/" + i.to_string());
+      }
+    }
+    if (out[0] != 0.0f32 || out[count + 1] != 0.0f32 || out[count + 2] != 0.0f32) {
+      bad = bad.append(count.to_string() + " writes outside");
+    }
+  }
+  return test.assert_eq(bad.join(" "), "");
+}
+
 function test_read_of_short_bytes(): test.TestOutcome {
   let bytes = file("{" + entry("w", "F32", "[2]", 0, 8) + "}", zeros(8));
   let Ok(h) = safetensors.parse(bytes) else {
@@ -232,6 +256,7 @@ function main(): i32 {
   r = r.it("the header gives each tensor in the order of its data", test_header);
   r = r.it("an F32 tensor gives its values", test_f32_values);
   r = r.it("a BF16 tensor gives the values of the reference", test_bf16_values);
+  r = r.it("each count of F32 values gives the bits of the bytes", test_fill_counts);
   r = r.it("a read of short bytes is an error", test_read_of_short_bytes);
   r = r.it("a file of fewer than 8 bytes", test_short_file);
   r = r.it("a header length past the end of the file", test_header_length);

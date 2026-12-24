@@ -441,9 +441,20 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
   match (dtype) {
     F32 => {
-      for i in 0..count {
+      // 16 values for each pass, then the values that are left.
+      let i = 0;
+      while (i + 16 <= count) {
+        let b = at + 4 * i;
+        out = __f32x4_with(out, to + i, __f32x4_from_bits(__u32x4_load_view(bytes, b)));
+        out = __f32x4_with(out, to + i + 4, __f32x4_from_bits(__u32x4_load_view(bytes, b + 16)));
+        out = __f32x4_with(out, to + i + 8, __f32x4_from_bits(__u32x4_load_view(bytes, b + 32)));
+        out = __f32x4_with(out, to + i + 12, __f32x4_from_bits(__u32x4_load_view(bytes, b + 48)));
+        i += 16;
+      }
+      while (i < count) {
         let b = at + 4 * i;
         out = out.with(to + i, f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24));
+        i += 1;
       }
     },
     BF16 => {
