@@ -117,11 +117,11 @@ function touched(dir: string): i64 {
 // worker. `one` and `four` are the millions of multiplications and
 // additions of `linear` in each millisecond, on one core and with 4
 // workers.
-pub struct Measured { file_ms: i64, start_us: i64, one: i64, four: i64 }
+pub struct Measured { file_ms: i64, start_us: i64, plain: i64, one: i64, four: i64 }
 
 // The line of the speeds for a person.
 pub function (m: Measured) line(): string {
-  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.one.to_string() + ", with 4 workers " + m.four.to_string();
+  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ", with 4 workers " + m.four.to_string();
 }
 
 const SPEED_ROWS: i32 = 256;
@@ -131,8 +131,10 @@ const SPEED_INS: i32 = 768;
 const SPEED_OUTS: i32 = 1024;
 
 // The milliseconds of `times` calls of `linear` with a matrix of
-// SPEED_OUTS rows for SPEED_ROWS rows.
-function timed(times: i32): i64 {
+// SPEED_OUTS rows for SPEED_ROWS rows. The matrix is in the form of a
+// file when `mapped`, as the matrices of a model are, and in memory if
+// not.
+function timed(times: i32, mapped: boolean): i64 {
   let x = __alloc_f32(SPEED_ROWS * SPEED_INS);
   for i in 0..x.len() {
     x = x.with(i, (i % 97) as f32 * 0.01f32 - 0.4f32);
@@ -141,7 +143,8 @@ function timed(times: i32): i64 {
   for i in 0..w.len() {
     w = w.with(i, (i % 89) as f32 * 0.01f32 - 0.4f32);
   }
-  let matrix = tensor.of([SPEED_OUTS, SPEED_INS], w);
+  // The 4 bytes of the text are the float 0.15625.
+  let matrix = if (mapped) { tensor.of_file([SPEED_OUTS, SPEED_INS], "   >".repeat(SPEED_OUTS * SPEED_INS), 0) } else { tensor.of([SPEED_OUTS, SPEED_INS], w) };
   let none: f32[] = [];
   let from = clock.monotonic_nanos();
   for _ in 0..times {
@@ -165,17 +168,18 @@ pub function measured(dir: string): Measured {
     let _ = worker.spawn((): i32 => 1).join();
   }
   let start_us = (clock.monotonic_nanos() - from) / 8000i64;
-  let one = speed(4, timed(4));
+  let plain = speed(4, timed(4, false));
+  let one = speed(4, timed(4, true));
   let began = clock.monotonic_nanos();
   let others: worker.Worker[i64][] = [];
   for _ in 0..3 {
-    others = others.append(worker.spawn((): i64 => timed(4)));
+    others = others.append(worker.spawn((): i64 => timed(4, true)));
   }
-  let _ = timed(4);
+  let _ = timed(4, true);
   for other in others {
     let _ = other.join();
   }
-  return Measured { file_ms: file_ms, start_us: start_us, one: one, four: speed(16, (clock.monotonic_nanos() - began) / 1000000i64) };
+  return Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: speed(16, (clock.monotonic_nanos() - began) / 1000000i64) };
 }
 
 pub function installed(dir: string, m: install.Manifest): boolean {

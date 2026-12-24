@@ -18,7 +18,7 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `linear` on a matrix of 32-bit floats reads 4 rows of the input for each pass through a row of the matrix. A block of rows of the input stays in the cache while the matrix goes through it. For a matrix with 4 outputs or more, an output value of a row does not change with the rows that are with it. Thus two programs that divide the rows in different ways get the same values.
 
-`linear` gives the same values for a matrix in a file and for the same matrix of 32-bit floats in memory.
+`linear` gives the same values for a matrix in a file and for the same matrix of 32-bit floats in memory. On arm64 it reads 2 rows of a matrix in a file for each pass, and the values are the same.
 
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
 
@@ -84,6 +84,7 @@ import "core/cmp";
 import "core/error";
 import "std/f32";
 import "std/f64";
+import "std/i32";
 ```
 
 ### `tensor and error`
@@ -371,18 +372,23 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     // of rows stays in the cache while the matrix goes through it. The
     // last 4 rows of a block are one pass, so each sum has the same order.
     let fit = BLOCK / ins / 4 * 4;
-    let block = if (fit < 4) { 4 } else { fit };
+    let block = fit.max(4);
+    // On arm64 a pass reads 2 rows of a matrix in a file: the processor
+    // has 32 vector registers for the 16 sums.
+    let pass = if (outs >= 2 && w.file.len() > 0 && target_arch() == "arm64") { 2 } else { 1 };
     let from = 0;
     while (from < rows) {
-      let to = if (from + block < rows) { from + block } else { rows };
-      for o in 0..outs {
+      let to = (from + block).min(rows);
+      let o = 0;
+      while (o < outs) {
+        let first = o.min(outs - pass);
         let row = from;
         while (row < to) {
-          let at = if (row + 4 <= to) { row } else { to - 4 };
-          let (a, b, c, d) = four_rows(x, at, w, o);
-          out = out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d);
+          let at = row.min(to - 4);
+          out = if (pass == 2) { with_pair(out, x, at, w, first) } else { with_four(out, x, at, w, first) };
           row = at + 4;
         }
+        o = first + pass;
       }
       from = to;
     }
@@ -441,6 +447,112 @@ function dot4_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, count: i3
     i += 1;
   }
   return (sp, sq, sr, ss);
+}
+
+// `dot4_file` for 2 rows of the matrix at the same time: the sums of 4
+// runs of `a` with the row at the byte `at_b`, and then with the row
+// `wide` bytes after it. Each sum has the order of `dot4_file`.
+function dot8_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, wide: i32, count: i32): (f32, f32, f32, f32, f32, f32, f32, f32) {
+  let z = __f32x4_splat(0.0f32);
+  let s000 = z;
+  let s001 = z;
+  let s010 = z;
+  let s011 = z;
+  let s020 = z;
+  let s021 = z;
+  let s030 = z;
+  let s031 = z;
+  let s100 = z;
+  let s101 = z;
+  let s110 = z;
+  let s111 = z;
+  let s120 = z;
+  let s121 = z;
+  let s130 = z;
+  let s131 = z;
+  let a1 = at_a + 1 * step;
+  let a2 = at_a + 2 * step;
+  let a3 = at_a + 3 * step;
+  let i = 0;
+  while (i + 8 <= count) {
+    let w00 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i));
+    let w01 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i + 16));
+    let w10 = __f32x4_from_bits(__u32x4_load_view(b, at_b + wide + 4 * i));
+    let w11 = __f32x4_from_bits(__u32x4_load_view(b, at_b + wide + 4 * i + 16));
+    let x00 = __f32x4_load_view(a, at_a + i);
+    s000 = __f32x4_mul_add(x00, w00, s000);
+    s100 = __f32x4_mul_add(x00, w10, s100);
+    let x01 = __f32x4_load_view(a, at_a + i + 4);
+    s001 = __f32x4_mul_add(x01, w01, s001);
+    s101 = __f32x4_mul_add(x01, w11, s101);
+    let x10 = __f32x4_load_view(a, a1 + i);
+    s010 = __f32x4_mul_add(x10, w00, s010);
+    s110 = __f32x4_mul_add(x10, w10, s110);
+    let x11 = __f32x4_load_view(a, a1 + i + 4);
+    s011 = __f32x4_mul_add(x11, w01, s011);
+    s111 = __f32x4_mul_add(x11, w11, s111);
+    let x20 = __f32x4_load_view(a, a2 + i);
+    s020 = __f32x4_mul_add(x20, w00, s020);
+    s120 = __f32x4_mul_add(x20, w10, s120);
+    let x21 = __f32x4_load_view(a, a2 + i + 4);
+    s021 = __f32x4_mul_add(x21, w01, s021);
+    s121 = __f32x4_mul_add(x21, w11, s121);
+    let x30 = __f32x4_load_view(a, a3 + i);
+    s030 = __f32x4_mul_add(x30, w00, s030);
+    s130 = __f32x4_mul_add(x30, w10, s130);
+    let x31 = __f32x4_load_view(a, a3 + i + 4);
+    s031 = __f32x4_mul_add(x31, w01, s031);
+    s131 = __f32x4_mul_add(x31, w11, s131);
+    i += 8;
+  }
+  let v00 = s000 + s001;
+  let t00 = __f32x4_lane(v00, 0) + __f32x4_lane(v00, 1) + __f32x4_lane(v00, 2) + __f32x4_lane(v00, 3);
+  let v01 = s010 + s011;
+  let t01 = __f32x4_lane(v01, 0) + __f32x4_lane(v01, 1) + __f32x4_lane(v01, 2) + __f32x4_lane(v01, 3);
+  let v02 = s020 + s021;
+  let t02 = __f32x4_lane(v02, 0) + __f32x4_lane(v02, 1) + __f32x4_lane(v02, 2) + __f32x4_lane(v02, 3);
+  let v03 = s030 + s031;
+  let t03 = __f32x4_lane(v03, 0) + __f32x4_lane(v03, 1) + __f32x4_lane(v03, 2) + __f32x4_lane(v03, 3);
+  let v10 = s100 + s101;
+  let t10 = __f32x4_lane(v10, 0) + __f32x4_lane(v10, 1) + __f32x4_lane(v10, 2) + __f32x4_lane(v10, 3);
+  let v11 = s110 + s111;
+  let t11 = __f32x4_lane(v11, 0) + __f32x4_lane(v11, 1) + __f32x4_lane(v11, 2) + __f32x4_lane(v11, 3);
+  let v12 = s120 + s121;
+  let t12 = __f32x4_lane(v12, 0) + __f32x4_lane(v12, 1) + __f32x4_lane(v12, 2) + __f32x4_lane(v12, 3);
+  let v13 = s130 + s131;
+  let t13 = __f32x4_lane(v13, 0) + __f32x4_lane(v13, 1) + __f32x4_lane(v13, 2) + __f32x4_lane(v13, 3);
+  while (i < count) {
+    let u0 = wide_at(b, at_b + 4 * i);
+    t00 += a[at_a + i] * u0;
+    t01 += a[a1 + i] * u0;
+    t02 += a[a2 + i] * u0;
+    t03 += a[a3 + i] * u0;
+    let u1 = wide_at(b, at_b + wide + 4 * i);
+    t10 += a[at_a + i] * u1;
+    t11 += a[a1 + i] * u1;
+    t12 += a[a2 + i] * u1;
+    t13 += a[a3 + i] * u1;
+    i += 1;
+  }
+  return (t00, t01, t02, t03, t10, t11, t12, t13);
+}
+
+// `out` with the sums of 4 rows of `x` from the row `at` with the rows
+// `o` and `o + 1` of the matrix `w` in a file. One pass makes the 8 sums,
+// with fewer reads for each product than 2 passes of `dot4_file`.
+function with_pair(own out: f32[], x: [f32], at: i32, w: Tensor, o: i32): f32[] {
+  let outs = w.shape[0];
+  let ins = w.shape[1];
+  let (a, b, c, d, e, f, g, h) = dot8_file(x, at * ins, ins, w.file.as_bytes(), w.start + 4 * o * ins, 4 * ins, ins);
+  return out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d).with(at * outs + o + 1, e).with((at + 1) * outs + o + 1, f).with((at + 2) * outs + o + 1, g).with((at + 3) * outs + o + 1, h);
+}
+
+// `out` with the sums of 4 rows of `x` from the row `at` with the row `o`
+// of the matrix `w`.
+function with_four(own out: f32[], x: [f32], at: i32, w: Tensor, o: i32): f32[] {
+  let outs = w.shape[0];
+  let (a, b, c, d) = four_rows(x, at, w, o);
+  return out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d);
 }
 
 // `dot4` with the 4 runs of `a` as F32 bytes: the runs start at the byte
