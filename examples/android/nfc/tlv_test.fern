@@ -1,0 +1,252 @@
+// Checks BER-TLV on the host: the tags, the sizes, the levels, each error,
+// and the search for a tag.
+import "std/hex";
+import "std/array";
+import "std/option";
+import "std/rand";
+import "std/test";
+import "./tlv";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function bytes(digits: string): u8[] {
+  return match (hex.decode(digits)) {
+    Ok(b) => b,
+    Err(_) => [],
+  };
+}
+
+function tag_text(tag: u32): string {
+  return hex.encode(tlv.tag_bytes(tag));
+}
+
+// `6f(84=a000 a5(50=41))`: a constructed object shows its children.
+function shown(nodes: tlv.Node[]): string {
+  let out = "";
+  for k in 0..nodes.len() {
+    let node = nodes[k];
+    if (k > 0) {
+      out += " ";
+    }
+    if (tlv.is_constructed(node.tag)) {
+      out += tag_text(node.tag) + "(" + shown(node.children) + ")";
+    } else {
+      out += tag_text(node.tag) + "=" + hex.encode(node.value);
+    }
+  }
+  return out;
+}
+
+function parsed(digits: string): string {
+  return match (tlv.parse(bytes(digits))) {
+    Ok(nodes) => shown(nodes),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function value_of(found: Option[tlv.Node]): string {
+  return match (found) {
+    Some(node) => tag_text(node.tag) + "=" + hex.encode(node.value),
+    None => "none",
+  };
+}
+
+// The answer of a payment card to the selection of its directory.
+const DIRECTORY: string = "6f20" + "840e" + "325041592e5359532e4444463031" + "a50e" + "bf0c0b" + "6109" + "4f07" + "a0000000031010";
+
+function test_objects(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(parsed("5a0212345f340101"), "5a=1234 5f34=01"),
+    test.assert_eq(parsed(DIRECTORY), "6f(84=325041592e5359532e4444463031 a5(bf0c(61(4f=a0000000031010))))"),
+    test.assert_eq(parsed(""), ""),
+    test.assert_eq(parsed("5a00"), "5a="),
+    test.assert_eq(parsed("e100"), "e1()"),
+    // A tag of three bytes and a tag of four bytes.
+    test.assert_eq(parsed("df810101aa"), "df8101=aa"),
+    test.assert_eq(parsed("df81820101aa"), "df818201=aa"),
+    // A zero byte before, between or after two objects has no meaning.
+    test.assert_eq(parsed("00005a0112000050014100"), "5a=12 50=41"),
+    test.assert_eq(parsed("e1050050014100"), "e1(50=41)"),
+  ]);
+}
+
+function test_sizes(): test.TestOutcome {
+  let value: u8[] = [];
+  for k in 0..300 {
+    value = value.append((k % 251) as u8);
+  }
+  let long = tlv.encode([tlv.primitive(0x5au32, value)]);
+  let back = match (tlv.parse(long)) {
+    Ok(nodes) => nodes.len() == 1 && nodes[0].value == value,
+    Err(_) => false,
+  };
+  let nested = tlv.encode([tlv.constructed(0xe1u32, [tlv.primitive(0x5au32, value)])]);
+  return all_of([
+    // 127 bytes have a size of one byte. 128 bytes have a size of two.
+    test.assert_true(hex.encode(tlv.encode([tlv.primitive(0x5au32, value.drop_last(300 - 127))])).starts_with("5a7f00")),
+    test.assert_true(hex.encode(tlv.encode([tlv.primitive(0x5au32, value.drop_last(300 - 128))])).starts_with("5a8180")),
+    test.assert_true(hex.encode(tlv.encode([tlv.primitive(0x5au32, value.drop_last(300 - 255))])).starts_with("5a81ff")),
+    test.assert_true(hex.encode(long).starts_with("5a82012c0001")),
+    test.assert_eq(long.len(), 1 + 3 + 300),
+    test.assert_true(back),
+    test.assert_true(hex.encode(nested).starts_with("e1820130" + "5a82012c")),
+    // A reader accepts a size with more bytes than it needs.
+    test.assert_eq(parsed("5a810112"), "5a=12"),
+    test.assert_eq(parsed("5a8400000001" + "12"), "5a=12"),
+  ]);
+}
+
+function test_errors(): test.TestOutcome {
+  let checks: test.TestOutcome[] = [];
+  // Each part of the directory that ends in an object is an error.
+  for size in 1..DIRECTORY.len() / 2 {
+    checks = checks.append(test.assert_eq(parsed(slice_unchecked(DIRECTORY, 0, 2 * size).to_owned()), "error: the data ends in a data object"));
+  }
+  let deep = "";
+  for k in 0..17 {
+    deep = "e1" + hex.encode([(deep.len() / 2) as u8]) + deep;
+  }
+  return all_of(checks.concat([
+    test.assert_eq(parsed("5a"), "error: the data ends in a data object"),
+    test.assert_eq(parsed("5a02" + "12"), "error: the data ends in a data object"),
+    test.assert_eq(parsed("9f"), "error: the data ends in a data object"),
+    test.assert_eq(parsed("5a82" + "01"), "error: the data ends in a data object"),
+    // A size with no fixed number of bytes, and a size of five bytes.
+    test.assert_eq(parsed("5a0112" + "e180" + "0000"), "error: the size at byte 4 is not correct"),
+    test.assert_eq(parsed("5a850000000001" + "12"), "error: the size at byte 1 is not correct"),
+    test.assert_eq(parsed("5a84ffffffff"), "error: the size at byte 1 is not correct"),
+    // A tag of five bytes, and a second byte that adds no bits.
+    test.assert_eq(parsed("5a0112" + "df8182830101aa"), "error: the tag at byte 3 is not correct"),
+    test.assert_eq(parsed("df800101aa"), "error: the tag at byte 0 is not correct"),
+    // An error in a child has its index in the full input.
+    test.assert_eq(parsed("e105" + "5a0112" + "5a80"), "error: the size at byte 6 is not correct"),
+    test.assert_eq(parsed("e104" + "5a0312" + "34"), "error: the data ends in a data object"),
+    test.assert_eq(parsed(slice_unchecked(deep, 2 * 2, deep.len()).to_owned()), "e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1(e1())))))))))))))))"),
+    test.assert_eq(parsed(deep), "error: the data objects have more than 16 levels"),
+  ]));
+}
+
+function test_round_trip(): test.TestOutcome {
+  let tree = [
+    tlv.constructed(0x6fu32, [
+      tlv.primitive(0x84u32, bytes("f04645524e01")),
+      tlv.constructed(0xa5u32, [tlv.primitive(0x50u32, bytes("4665726e")), tlv.primitive(0x9f38u32, [])]),
+    ]),
+    tlv.primitive(0xdf8101u32, bytes("00")),
+  ];
+  let digits = hex.encode(tlv.encode(tree));
+  let same = match (tlv.parse(bytes(digits))) {
+    Ok(nodes) => nodes == tree,
+    Err(_) => false,
+  };
+  let directory_again = match (tlv.parse(bytes(DIRECTORY))) {
+    Ok(nodes) => hex.encode(tlv.encode(nodes)),
+    Err(e) => e.to_string(),
+  };
+  return all_of([
+    test.assert_eq(digits, "6f13" + "8406f04645524e01" + "a509" + "50044665726e" + "9f3800" + "df81010100"),
+    test.assert_true(same),
+    test.assert_eq(directory_again, DIRECTORY),
+    test.assert_eq(tag_text(0x5au32), "5a"),
+    test.assert_eq(tag_text(0x9f38u32), "9f38"),
+    test.assert_eq(tag_text(0xdf818201u32), "df818201"),
+    test.assert_true(tlv.is_constructed(0x6fu32) && tlv.is_constructed(0xbf0cu32) && tlv.is_constructed(0xffffff01u32)),
+    test.assert_true(!tlv.is_constructed(0x5au32) && !tlv.is_constructed(0x9f38u32) && !tlv.is_constructed(0xdf2101u32)),
+  ]);
+}
+
+function test_find(): test.TestOutcome {
+  let nodes = match (tlv.parse(bytes(DIRECTORY + "4f01aa"))) {
+    Ok(nodes) => nodes,
+    Err(_) => [],
+  };
+  return all_of([
+    test.assert_eq(value_of(tlv.find(nodes, 0x4fu32)), "4f=aa"),
+    test.assert_eq(value_of(tlv.find(nodes, 0x84u32)), "none"),
+    test.assert_eq(value_of(tlv.find(nodes, 0x6fu32)), "6f="),
+    // An object comes before its children, and the children of the first
+    // object come before the second object.
+    test.assert_eq(value_of(tlv.find_deep(nodes, 0x4fu32)), "4f=a0000000031010"),
+    test.assert_eq(value_of(tlv.find_deep(nodes, 0x84u32)), "84=325041592e5359532e4444463031"),
+    test.assert_eq(value_of(tlv.find_deep(nodes, 0x50u32)), "none"),
+    test.assert_eq(value_of(tlv.at_path(nodes, [0x6fu32, 0xa5u32, 0xbf0cu32, 0x61u32, 0x4fu32])), "4f=a0000000031010"),
+    test.assert_eq(value_of(tlv.at_path(nodes, [0x6fu32, 0x84u32])), "84=325041592e5359532e4444463031"),
+    test.assert_eq(value_of(tlv.at_path(nodes, [0x6fu32, 0x4fu32])), "none"),
+    test.assert_eq(value_of(tlv.at_path(nodes, [0x84u32])), "none"),
+    test.assert_eq(value_of(tlv.at_path(nodes, [])), "none"),
+  ]);
+}
+
+const PRIMITIVE_TAGS: u32[] = [0x5a, 0x50, 0x9f38, 0xdf8101, 0xdf818201, 0x1f00, 0xc1];
+
+const CONSTRUCTED_TAGS: u32[] = [0x6f, 0xa5, 0xbf0c, 0xe1, 0xff8101, 0x3f7f];
+
+// Data objects with `levels` levels at most.
+function random_objects(state: i64, levels: i32): (i64, tlv.Node[]) {
+  let (s1, count) = rand.rng_below(state, 4);
+  let nodes: tlv.Node[] = [];
+  let now = s1;
+  for _ in 0..count {
+    let (s2, kind) = rand.rng_below(now, 3);
+    if (kind == 0 && levels > 1) {
+      let (s3, pick) = rand.rng_below(s2, CONSTRUCTED_TAGS.len());
+      let (s4, children) = random_objects(s3, levels - 1);
+      now = s4;
+      nodes = nodes.append(tlv.constructed(CONSTRUCTED_TAGS[pick], children));
+    } else {
+      let (s3, pick) = rand.rng_below(s2, PRIMITIVE_TAGS.len());
+      let (s4, large) = rand.rng_below(s3, 12);
+      let (s5, size) = rand.rng_below(s4, if (large == 0) { 400 } else { 20 });
+      let (s6, value) = rand.rng_bytes(s5, size);
+      now = s6;
+      nodes = nodes.append(tlv.primitive(PRIMITIVE_TAGS[pick], value));
+    }
+  }
+  return (now, nodes);
+}
+
+// The reader gives the objects that the writer got. No changed bytes stop
+// the reader, and objects that it accepts come back from their bytes.
+function test_random_objects(): test.TestOutcome {
+  let state = rand.rng_seed(7816);
+  let accepted = 0;
+  for _ in 0..12000 {
+    let (s1, nodes) = random_objects(state, 5);
+    let data = tlv.encode(nodes);
+    if (tlv.parse(data) != Ok(nodes)) {
+      return test.fail(hex.encode(data) + " does not give its objects");
+    }
+    let (s2, at) = rand.rng_below(s1, data.len() + 1);
+    let (s3, value) = rand.rng_below(s2, 256);
+    state = s3;
+    if (at == data.len()) {
+      continue;
+    }
+    let changed = data.with(at, value as u8);
+    if let Ok(found) = tlv.parse(changed) {
+      accepted += 1;
+      if (tlv.parse(tlv.encode(found)) != Ok(found)) {
+        return test.fail(hex.encode(changed) + " gives objects that do not come back");
+      }
+    }
+  }
+  return test.assert_gt(accepted, 1000);
+}
+
+function main(): i32 {
+  let r = test.new("nfc tlv");
+  r = r.it("the bytes give data objects in levels", test_objects);
+  r = r.it("a size has the shortest form", test_sizes);
+  r = r.it("data that is not correct is an error", test_errors);
+  r = r.it("the writer is the inverse of the reader", test_round_trip);
+  r = r.it("a search finds a tag", test_find);
+  r = r.it("random objects come back from their bytes", test_random_objects);
+  return r.finish();
+}

@@ -1,0 +1,340 @@
+// The loyalty card that the app is when a reader comes near, and the reader
+// of that card. Each is a state machine on the bytes of the commands and of
+// the answers, so two phones with the app test each other.
+//
+// The card has a number and a count of points. A reader selects the
+// application of the card by its name, reads the two values, and can add
+// points. The card has no secret: it is a demonstration, and each reader
+// can add points.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/binary";
+import "std/option";
+import "std/utf8";
+import "./apdu";
+import "./tlv";
+
+// The name of the application of the card. The first byte tells that the
+// name is not registered.
+pub const AID: u8[] = [0xf0, 0x46, 0x45, 0x52, 0x4e, 0x01];
+
+pub const LABEL: string = "Fern Loyalty";
+
+// The largest count of points of a card.
+pub const MAX_POINTS: i32 = 999999;
+
+// The class of the commands of the application.
+const CLASS: u8 = 0x80;
+
+const INS_GET_DATA: u8 = 0xca;
+
+const INS_ADD_POINTS: u8 = 0xd0;
+
+// The two values that GET DATA gives, by the tag in its parameters.
+const TAG_NUMBER: i32 = 0x00c1;
+
+const TAG_POINTS: i32 = 0x00c2;
+
+// The tags of the answer to a selection: the template, the name of the
+// application, the template of the owner, and the label.
+const TAG_FCI: u32 = 0x6f;
+
+const TAG_NAME: u32 = 0x84;
+
+const TAG_PROPRIETARY: u32 = 0xa5;
+
+const TAG_LABEL: u32 = 0x50;
+
+// `selected` is true from a selection of the application to the end of the
+// connection.
+@derive(cmp.Eq)
+pub struct Card { number: u8[], points: i32, selected: boolean }
+
+pub function new(number: [u8], points: i32): Card {
+  let copy: u8[] = [];
+  for b in number {
+    copy = copy.append(b);
+  }
+  return Card { number: copy, points: points, selected: false };
+}
+
+// The card after the reader went away or selected a different application.
+pub function (c: Card) deactivated(): Card {
+  return Card { ...c, selected: false };
+}
+
+function owned(s: string): u8[] {
+  let out: u8[] = [];
+  for b in s.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
+}
+
+function same(a: [u8], b: [u8]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for k in 0..a.len() {
+    if (a[k] != b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// False when the reader expects fewer bytes than `size`.
+function fits(command: apdu.Command, size: i32): boolean {
+  return command.expects.unwrap_or(size) >= size;
+}
+
+// The answer with `data`, or the status that tells the size of `data` when
+// the reader expects fewer bytes.
+function reply(command: apdu.Command, data: [u8]): u8[] {
+  if (!fits(command, data.len())) {
+    return apdu.status(apdu.wrong_expected(data.len()));
+  }
+  return apdu.answer(data);
+}
+
+function points_bytes(points: i32): u8[] {
+  return binary.append_u32_be([], points as u32);
+}
+
+function (c: Card) select(command: apdu.Command): (Card, u8[]) {
+  if (command.p1 != 0x04 || command.p2 != 0x00) {
+    return (c, apdu.status(apdu.WRONG_PARAMETERS));
+  }
+  if (!same(command.data, AID)) {
+    return (c.deactivated(), apdu.status(apdu.NOT_FOUND));
+  }
+  let fci = tlv.constructed(TAG_FCI, [
+    tlv.primitive(TAG_NAME, AID),
+    tlv.constructed(TAG_PROPRIETARY, [tlv.primitive(TAG_LABEL, owned(LABEL))]),
+  ]);
+  return (Card { ...c, selected: true }, reply(command, tlv.encode([fci])));
+}
+
+function (c: Card) get_data(command: apdu.Command): u8[] {
+  if (command.data.len() > 0) {
+    return apdu.status(apdu.WRONG_LENGTH);
+  }
+  let tag = command.p1 as i32 << 8 | command.p2 as i32;
+  if (tag == TAG_NUMBER) {
+    return reply(command, c.number);
+  }
+  if (tag == TAG_POINTS) {
+    return reply(command, points_bytes(c.points));
+  }
+  return apdu.status(apdu.DATA_NOT_FOUND);
+}
+
+function (c: Card) add_points(command: apdu.Command): (Card, u8[]) {
+  if (command.p1 != 0 || command.p2 != 0) {
+    return (c, apdu.status(apdu.WRONG_PARAMETERS));
+  }
+  if (command.data.len() != 2) {
+    return (c, apdu.status(apdu.WRONG_LENGTH));
+  }
+  let amount = command.data[0] as i32 << 8 | command.data[1] as i32;
+  if (amount == 0) {
+    return (c, apdu.status(apdu.WRONG_DATA));
+  }
+  if (amount > MAX_POINTS - c.points) {
+    return (c, apdu.status(apdu.CONDITIONS_NOT_SATISFIED));
+  }
+  let balance = points_bytes(c.points + amount);
+  // A reader that expects too few bytes gets no points.
+  if (!fits(command, balance.len())) {
+    return (c, reply(command, balance));
+  }
+  return (Card { ...c, points: c.points + amount }, apdu.answer(balance));
+}
+
+// The card after one command of the reader, and the bytes of its answer.
+pub function (c: Card) step(bytes: [u8]): (Card, u8[]) {
+  let command = match (apdu.parse(bytes)) {
+    Ok(command) => command,
+    Err(_) => {
+      return (c, apdu.status(apdu.WRONG_LENGTH));
+    },
+  };
+  if (command.cla == 0x00 && command.ins == apdu.INS_SELECT) {
+    return c.select(command);
+  }
+  if (!c.selected) {
+    return (c, apdu.status(apdu.CONDITIONS_NOT_SATISFIED));
+  }
+  if (command.cla == 0x00) {
+    return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
+  }
+  if (command.cla != CLASS) {
+    return (c, apdu.status(apdu.CLASS_NOT_SUPPORTED));
+  }
+  if (command.ins == INS_GET_DATA) {
+    return (c, c.get_data(command));
+  }
+  if (command.ins == INS_ADD_POINTS) {
+    return c.add_points(command);
+  }
+  return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
+}
+
+// What a reader found on a card.
+@derive(cmp.Eq)
+pub struct Reading { label: string, number: u8[], points: i32 }
+
+@derive(cmp.Eq)
+pub enum Failure {
+  // The card does not have the application.
+  Absent,
+  // The card went away before the end.
+  Lost,
+  // The card gave this status for a command.
+  Status(i32),
+  // An answer is not an answer of the application.
+  Format,
+}
+
+pub function (f: Failure) to_string(): string {
+  return match (f) {
+    Absent => "the card does not have the application",
+    Lost => "the card went away",
+    Status(status) => "the card gave: " + apdu.status_text(status),
+    Format => "the answer is not an answer of the application",
+  };
+}
+
+// The answer that the reader waits for.
+@derive(cmp.Eq)
+pub enum Stage {
+  Selection,
+  Number,
+  Points,
+  Added,
+  Done,
+  Failed(Failure),
+}
+
+// A reader of one card. `add` is the points that it adds after it read the
+// card, and zero adds none. `found` is complete at the stage `Done`.
+@derive(cmp.Eq)
+pub struct CardReader { stage: Stage, add: i32, found: Reading }
+
+// No command of the reader has data or an expected size out of range.
+function bytes_of(command: apdu.Command): u8[] {
+  return match (command.encode()) {
+    Ok(bytes) => bytes,
+    Err(_) => [],
+  };
+}
+
+function get_data(tag: i32): u8[] {
+  return bytes_of(apdu.Command { cla: CLASS, ins: INS_GET_DATA, p1: (tag >> 8) as u8, p2: tag as u8, data: [], expects: Some(256) });
+}
+
+// A reader, and the first command that it sends. It adds 65535 points at
+// most.
+pub function reader(add: i32): (CardReader, u8[]) {
+  let amount = if (add < 0) { 0 } else if (add > 65535) { 65535 } else { add };
+  let r = CardReader { stage: Selection, add: amount, found: Reading { label: "", number: [], points: 0 } };
+  return (r, bytes_of(apdu.select(AID)));
+}
+
+function (r: CardReader) failed(f: Failure): (CardReader, Option[u8[]]) {
+  return (CardReader { ...r, stage: Failed(f) }, None);
+}
+
+// The reader after the card went away.
+pub function (r: CardReader) lost(): CardReader {
+  if (r.stage == Done) {
+    return r;
+  }
+  return CardReader { ...r, stage: Failed(Lost) };
+}
+
+// The label in the answer to a selection, when the answer has the name of
+// the application.
+function label_of(data: [u8]): Option[string] {
+  let nodes = match (tlv.parse(data)) {
+    Ok(nodes) => nodes,
+    Err(_) => {
+      return None;
+    },
+  };
+  let Some(name) = tlv.at_path(nodes, [TAG_FCI, TAG_NAME]) else {
+    return None;
+  };
+  if (!same(name.value, AID)) {
+    return None;
+  }
+  let Some(label) = tlv.at_path(nodes, [TAG_FCI, TAG_PROPRIETARY, TAG_LABEL]) else {
+    return None;
+  };
+  return match (utf8.from_bytes(label.value)) {
+    Ok(text) => Some(text),
+    Err(_) => None,
+  };
+}
+
+function points_of(data: [u8]): Option[i32] {
+  if (data.len() != 4) {
+    return None;
+  }
+  return match (binary.read_u32_be(data, 0)) {
+    Ok(points) => if (points > MAX_POINTS as u32) { None } else { Some(points as i32) },
+    Err(_) => None,
+  };
+}
+
+// The reader after the data of an answer of no error, and the next
+// command.
+function (r: CardReader) accepted(data: [u8]): (CardReader, Option[u8[]]) {
+  if (r.stage == Selection) {
+    let Some(label) = label_of(data) else {
+      return r.failed(Format);
+    };
+    return (CardReader { ...r, stage: Number, found: Reading { ...r.found, label: label } }, Some(get_data(TAG_NUMBER)));
+  }
+  if (r.stage == Number) {
+    if (data.len() == 0) {
+      return r.failed(Format);
+    }
+    let number: u8[] = [];
+    return (CardReader { ...r, stage: Points, found: Reading { ...r.found, number: number.concat(data) } }, Some(get_data(TAG_POINTS)));
+  }
+  let Some(points) = points_of(data) else {
+    return r.failed(Format);
+  };
+  let read = CardReader { ...r, found: Reading { ...r.found, points: points } };
+  if (r.stage == Points && r.add > 0) {
+    let amount: u8[] = [(r.add >> 8) as u8, r.add as u8];
+    let add = apdu.Command { cla: CLASS, ins: INS_ADD_POINTS, p1: 0x00, p2: 0x00, data: amount, expects: Some(256) };
+    return (CardReader { ...read, stage: Added }, Some(bytes_of(add)));
+  }
+  return (CardReader { ...read, stage: Done }, None);
+}
+
+// The reader after one answer of the card, and the next command. The
+// reader has no next command when its stage is `Done` or `Failed`.
+pub function (r: CardReader) step(bytes: [u8]): (CardReader, Option[u8[]]) {
+  if (r.stage == Done) {
+    return (r, None);
+  }
+  if let Failed(_) = r.stage {
+    return (r, None);
+  }
+  let answer = match (apdu.parse_response(bytes)) {
+    Ok(answer) => answer,
+    Err(_) => {
+      return r.failed(Format);
+    },
+  };
+  if (answer.status == apdu.OK) {
+    return r.accepted(answer.data);
+  }
+  let absent = r.stage == Selection && answer.status == apdu.NOT_FOUND;
+  return r.failed(if (absent) { Absent } else { Status(answer.status) });
+}

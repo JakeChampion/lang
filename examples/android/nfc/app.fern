@@ -1,0 +1,87 @@
+// The loyalty card with no Java code of its own. NativeActivity loads this
+// library and calls ANativeActivity_onCreate, and std/android/ui/app runs
+// the program of wallet.fern. Android binds the service of the card when a
+// reader selects the application, with or without an activity.
+import "std/android";
+import "std/android/hce";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/hex";
+import "std/kv";
+import "std/log";
+import "std/rand";
+import "./wallet";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+@jni("dev.fern.nfc.Card extends android.nfc.cardemulation.HostApduService", "byte[] processCommandApdu(byte[], android.os.Bundle)")
+pub function card_command(env: usize, thiz: usize, apdu: usize, extras: usize): usize {
+  return hce.command(env, thiz, apdu, app_main_entry());
+}
+
+@jni("dev.fern.nfc.Card", "void onDeactivated(int)")
+pub function card_deactivated(env: usize, thiz: usize, reason: i32): void {
+  hce.deactivated(env, reason);
+}
+
+@jni("dev.fern.nfc.Card", "void onDestroy()")
+pub function card_destroyed(env: usize, thiz: usize): void {
+  hce.destroyed(env, thiz);
+}
+
+// The bytes of the number of a card.
+const NUMBER_SIZE: i32 = 8;
+
+// The file of the card: its number and its points.
+function card_file(ctx: usize): string {
+  return android.data_dir(ctx) + "/card.kv";
+}
+
+// The number and the points of the card of this phone. The first start
+// makes a number at random and keeps it.
+function kept_card(ctx: usize): (u8[], i32) {
+  let path = card_file(ctx);
+  let store = kv.open(path).unwrap_or(kv.empty(path));
+  if let Ok(number) = hex.decode(store.text("number", "")) {
+    if (number.len() == NUMBER_SIZE) {
+      return (number, store.int("points", 0i64) as i32);
+    }
+  }
+  let number = rand.bytes(NUMBER_SIZE);
+  if let Err(e) = store.set("number", hex.encode(number)).set_int("points", 0i64).save() {
+    log.warn("nfc: the card is not kept: " + e.message());
+  }
+  return (number, 0);
+}
+
+function keep_points(ctx: usize, points: i32): void {
+  let path = card_file(ctx);
+  let Ok(store) = kv.open(path) else {
+    return;
+  };
+  if let Err(e) = store.set_int("points", points as i64).save() {
+    log.warn("nfc: the points are not kept: " + e.message());
+  }
+}
+
+function app_main(ctx: usize): usize {
+  let (number, points) = kept_card(ctx);
+  let d = wallet.Device {
+    respond: (to: hce.Card, bytes: u8[]): boolean => hce.respond(ctx, to, bytes),
+    keep: (n: i32): void => keep_points(ctx, n),
+  };
+  let p = wallet.program(d).with_system((event: android.Event): Option[wallet.Msg] => match (hce.event(event)) {
+    Some(hce.Command(to, bytes)) => Some(wallet.Asked(to, bytes)),
+    Some(hce.Deactivated(_)) => Some(wallet.Left),
+    None => None,
+  });
+  log.info("nfc: started with " + points.to_string() + " points");
+  let last = app.run(ctx, wallet.start(number, points), p);
+  log.info("nfc: closed with " + last.card.points.to_string() + " points");
+  return 0 as usize;
+}
