@@ -108,7 +108,11 @@ pub enum Msg {
   Remove(string),
   Record,
   Finish,
-  // The back key during a session: the app goes behind the other apps.
+  // The stop action of the notification: the session ends, and the sensor
+  // of the simulator goes off.
+  Stop,
+  // The back key while the service runs: the app goes behind the other
+  // apps.
   Hide,
   // The person wants a file of the last session.
   Send(Export),
@@ -274,6 +278,9 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     Msg.Finish => {
       return fed(m, now, hub.Finish);
     },
+    Msg.Stop => {
+      return fed(simulated(m, now, simulator_screen.Switch(false)), now, hub.Finish);
+    },
     Hide => {
       return Model { ...m, hide: true };
     },
@@ -304,11 +311,16 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
   }
 }
 
-// The model after the foreground service starts for a session and stops
-// after it. A session with no service still records while the app is on
-// the screen.
+// A session records, or the phone is a sensor.
+function in_use(m: Model): boolean {
+  return m.hub.recording || m.sim.sim.running();
+}
+
+// The model after the foreground service starts or stops. The service
+// runs while a session records and while the phone is a sensor. With no
+// service, the two still go on while the app is on the screen.
 function kept(own m: Model, d: Device): Model {
-  if (!m.hub.recording) {
+  if (!in_use(m)) {
     if let Kept = m.keep {
       let stopped = d.keep(false);
     }
@@ -318,7 +330,7 @@ function kept(own m: Model, d: Device): Model {
     if (d.keep(true)) {
       return Model { ...m, keep: Kept };
     }
-    return Model { ...m, keep: Refused, note: "Android did not start the service of the session. Keep the app on the screen until the session ends." };
+    return Model { ...m, keep: Refused, note: "Android did not start the service of the app. Keep the app on the screen while a session records or the sensor is on." };
   }
   return m;
 }
@@ -411,7 +423,7 @@ pub function effects(own m: Model, d: Device): Model {
     d.hide();
   }
   let allowed = m.allowed || d.allowed();
-  let m1 = sent(kept(Model { ...m, ask: false, hide: false, allowed: allowed }, d), d);
+  let m1 = sent(Model { ...m, ask: false, hide: false, allowed: allowed }, d);
   for _ in 0..ROUNDS {
     if (m1.todo.len() == 0) {
       break;
@@ -424,7 +436,7 @@ pub function effects(own m: Model, d: Device): Model {
       }
     }
   }
-  return Model { ...m1, sim: simulator_screen.effects(m1.sim, d.now(), d.serve) };
+  return kept(Model { ...m1, sim: simulator_screen.effects(m1.sim, d.now(), d.serve) }, d);
 }
 
 // The milliseconds to the next Tick message. While the screen shows a
@@ -458,7 +470,7 @@ pub function back(m: Model): Option[Msg] {
     },
     Home => {}
   }
-  if (m.hub.recording) {
+  if (in_use(m)) {
     return Some(Hide);
   }
   return None;

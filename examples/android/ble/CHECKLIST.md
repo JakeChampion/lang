@@ -83,6 +83,15 @@ On phone 2, tap Services on the row of the sensor.
   its screen off for five minutes. Keep the app of phone 1 on its screen.
   End the session. The time of the summary is the full time.
 
+### The sensor in the background
+
+- [ ] **The sensor in the background.** Phone 1 shows a notification while
+  its sensor is on. Start a new session on phone 2. Turn the screen of
+  phone 1 off for two minutes. End the session. Each row of the CSV file
+  has a heart rate.
+- [ ] **Stop.** On phone 1, tap Stop in the notification. The notification
+  goes away, and the switch of the simulator page is off.
+
 ### The files
 
 - [ ] **CSV file.** Tap Save on the row of the CSV file. `Download/Sensors`

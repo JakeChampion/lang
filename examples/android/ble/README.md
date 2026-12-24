@@ -337,12 +337,12 @@ the model. `effects` does them through a `Device`: the clock, the
 permissions, the scan and the commands. When Android refuses an effect,
 `effects` gives the hub the event of the refusal.
 
-A foreground service runs from the start of a session to its end, with a
-lock that keeps the CPU awake. The session thus goes on when the app is not
-on the screen, and the back key then moves the app behind the other apps.
-The notification of the service has an action that ends the session. When
-Android does not start the service, the session records while the app is
-on the screen, and the app tells the person.
+A foreground service runs while a session records and while the phone is a
+sensor, with a lock that keeps the CPU awake. The two thus go on when the
+app is not on the screen, and the back key then moves the app behind the
+other apps. The notification of the service has an action that ends the
+session and turns the sensor off. When Android does not start the service,
+the two go on while the app is on the screen, and the app tells the person.
 
 The Tick message of the app also goes to the simulator, so the sensor
 sends its measurements while a different screen shows.
@@ -429,7 +429,6 @@ and the other phone logs it. The file has the record of each run.
 
 ## What it does not have
 
-- A simulator that goes on when the app is not on the screen: the sensor has no foreground service.
 - A simulator of the cycling, running and environment profiles, and indications.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The association of a device through `CompanionDeviceManager`.

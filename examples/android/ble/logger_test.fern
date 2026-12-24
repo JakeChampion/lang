@@ -502,7 +502,7 @@ function test_service_refused(): test.TestOutcome {
   f.no_keep.set(true);
   let s = later(sim.tap(started(f), "Start a session"), f, 3000);
   let on = calls(f);
-  let told = s.shell.app.note.starts_with("Android did not start the service of the session.") && sim.shows(s, "OK");
+  let told = s.shell.app.note.starts_with("Android did not start the service of the app.") && sim.shows(s, "OK");
   s = later(sim.tap(s, "End the session"), f, 1000);
   return all_of([test.assert_eq(on, "keep"), test.assert_eq(told, true), test.assert_eq(s.shell.app.hub.recorder.log.len(), 4), test.assert_eq(calls(f), "")]);
 }
@@ -723,7 +723,7 @@ function test_simulator_page(): test.TestOutcome {
   return all_of([
     test.assert_eq(offer, true),
     test.assert_eq(page, true),
-    test.assert_eq(first, "server open, server add 180d"),
+    test.assert_eq(first, "server open, server add 180d, keep"),
     test.assert_eq(rest, "server add 180f, server add 180a, server advertise 180d"),
     test.assert_eq(idle, -1),
     test.assert_eq(answer, "server respond CC:00:00:00:00:03 4 status 0 at 0 0100"),
@@ -736,6 +736,55 @@ function test_simulator_page(): test.TestOutcome {
 
 // Android gives no GATT server. The page shows the cause, and the home
 // screen makes its offer again.
+// The simulator of `f` with the sensor on and its advertisement started.
+function sensor_on(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  let s = sim.tap(sim.tap(started(f), "Open the simulator"), "Heart rate sensor, off");
+  for service in simulator.services() {
+    s = served(s, simulator.Added(service.id, simulator.SUCCESS));
+  }
+  return served(s, simulator.Advertising);
+}
+
+// The foreground service runs while the phone is a sensor. The back key
+// then moves the app behind the other apps. The stop action of the
+// notification ends the session and turns the sensor off.
+function test_service_of_the_sensor(): test.TestOutcome {
+  let f = fake(true);
+  let s = sensor_on(f);
+  let on = calls(f);
+  s = sim.back(sim.back(s));
+  let hidden = calls(f);
+  let open = sim.finished(s);
+  // A session starts and ends, and the service stays for the sensor.
+  s = later(sim.tap(s, "Start a session"), f, 2000);
+  s = later(sim.tap(s, "End the session"), f, 1000);
+  let session = calls(f);
+  s = later(sim.tap(s, "Start a session"), f, 2000);
+  let _ = calls(f);
+  s = sim.send(s, logger.Stop);
+  let stopped = calls(f);
+  let off = !s.shell.app.hub.recording && !s.shell.app.sim.sim.running();
+  return all_of([
+    test.assert_eq(on, "server open, server add 180d, keep, server add 180f, server add 180a, server advertise 180d"),
+    test.assert_eq(hidden, "hide"),
+    test.assert_eq(open, false),
+    test.assert_eq(session, ""),
+    test.assert_eq(stopped, "server shut, let go"),
+    test.assert_eq(off, true),
+    test.assert_eq(sim.finished(sim.back(s)), true),
+  ]);
+}
+
+// Android refuses the service. The sensor stays on, and the app tells
+// the person.
+function test_sensor_with_no_service(): test.TestOutcome {
+  let f = fake(true);
+  f.no_keep.set(true);
+  let s = sensor_on(f);
+  let told = s.shell.app.note.starts_with("Android did not start the service of the app.");
+  return all_of([test.assert_eq(told, true), test.assert_eq(s.shell.app.sim.sim.running(), true), test.assert_eq(calls(f).contains("server advertise 180d"), true)]);
+}
+
 function test_simulator_with_no_server(): test.TestOutcome {
   let f = fake(true);
   f.no_server.set(true);
@@ -768,6 +817,8 @@ function main(): i32 {
   r = r.it("commands that Android refuses do not stop the app", test_refused_commands);
   r = r.it("the foreground service runs for the time of a session", test_service_of_a_session);
   r = r.it("a session records with no foreground service", test_service_refused);
+  r = r.it("the foreground service runs while the phone is a sensor", test_service_of_the_sensor);
+  r = r.it("the phone is a sensor with no foreground service", test_sensor_with_no_service);
   r = r.it("the person removes a sensor", test_remove);
   r = r.it("the sensors come back from the store", test_saved_sensors);
   r = r.it("the page of a sensor shows its services", test_page_of_a_sensor);
