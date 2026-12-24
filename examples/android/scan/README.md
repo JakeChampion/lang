@@ -22,9 +22,9 @@ The app asks for the camera permission at its first start.
 
 | File | Contents |
 |---|---|
-| `app.fern` | The Android entry: the camera, the clock and the clipboard of the phone. |
+| `app.fern` | The Android entry: the camera, the clock, the clipboard and the browser of the phone. |
 | `scanner.fern` | The app: its state, its messages and its screen. It has no Android call. |
-| `rules.fern` | The list of the messages, the rate of the detector, and the place of the camera picture. |
+| `rules.fern` | The list of the messages, the rate of the detector, the place of the camera picture, and which message is a link. |
 | `picture.fern` | The camera picture as an image: the colours of a frame, its turn, and the outline of a symbol. |
 
 ## The screen
@@ -34,6 +34,11 @@ around each symbol that the detector read. Below the picture is the list of
 the messages, with the newest message first. A red dot marks each message
 that is in the picture now. `Copy` puts a message on the clipboard, and
 `Clear` empties the list.
+
+A message that is a link of the web has the button `Open`. A link starts
+with `http://` or `https://`, and it has no space. The list shows the full
+link, so a person reads the link before `Open` sends it to a browser. The
+app opens no link by itself, and it opens no link of another scheme.
 
 A message that the list has keeps its place when the camera sees it again.
 Thus two symbols in one picture do not change places at each frame. The
@@ -85,7 +90,6 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 
 - The other symbologies of #20885: Data Matrix, Aztec, PDF417, and the
   barcodes with one dimension.
-- A button that opens the link of a message.
 - Control of the torch, of the focus and of the zoom.
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.

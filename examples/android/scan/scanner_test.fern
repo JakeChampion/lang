@@ -1,6 +1,6 @@
 // Runs Fern Scan on the simulator of std/android/ui/sim, on the host. The
 // device of the tests has a camera whose frames the test makes, a clock
-// that the test moves, and a clipboard in a cell.
+// that the test moves, and a clipboard and a browser in cells.
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
@@ -57,11 +57,13 @@ struct Fake {
   allowed: Cell[boolean],
   has_camera: Cell[boolean],
   copies: Cell[boolean],
+  browses: Cell[boolean],
   asks: Cell[i32],
   opens: Cell[i32],
   closes: Cell[i32],
   frames: Cell[camera.Frame[]],
   copied: Cell[string[]],
+  browsed: Cell[string[]],
   clock: Cell[i64],
   step: Cell[i64],
 }
@@ -73,11 +75,13 @@ function fake(allowed: boolean): Fake {
     allowed: cell_new(allowed),
     has_camera: cell_new(true),
     copies: cell_new(true),
+    browses: cell_new(true),
     asks: cell_new(0),
     opens: cell_new(0),
     closes: cell_new(0),
     frames: cell_new(no_frames),
     copied: cell_new(no_texts),
+    browsed: cell_new(no_texts),
     clock: cell_new(0i64),
     step: cell_new(0i64),
   };
@@ -120,6 +124,10 @@ function device(f: Fake): scanner.Device {
     copy: (text: string): boolean => {
       f.copied.set(f.copied.get().append(text));
       return f.copies.get();
+    },
+    browse: (link: string): boolean => {
+      f.browsed.set(f.browsed.get().append(link));
+      return f.browses.get();
     },
   };
 }
@@ -269,6 +277,30 @@ function test_copy_of_no_entry(): test.TestOutcome {
   return test.assert_eq(nothing, true);
 }
 
+// Only a message that is a link has the button "Open".
+function test_open(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("one"));
+  let plain = sim.says(s, "Open one");
+  s = shown(s, f, frame("https://example.com/a"));
+  let buttons = sim.says(s, "Open one").to_string() + " " + sim.says(s, "Open https://example.com/a").to_string();
+  s = sim.tap(s, "Open");
+  let sent = f.browsed.get().join("|") + " " + sim.shows(s, "No app opens the link").to_string();
+  f.browses.set(false);
+  s = sim.tap(s, "Open");
+  let got = [plain.to_string(), buttons, sent, f.browsed.get().len().to_string(), sim.shows(s, "No app opens the link").to_string()];
+  return test.assert_eq(got.join(", "), "false, false true, https://example.com/a false, 2, true");
+}
+
+// The message of the button "Open" does nothing for a message that is not a
+// link, and for no message.
+function test_open_of_no_link(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("one"));
+  s = sim.send(sim.send(sim.send(s, scanner.Open(0)), scanner.Open(1)), scanner.Open(-1));
+  return test.assert_eq(f.browsed.get().len().to_string() + " " + sim.shows(s, "No app opens the link").to_string(), "0 false");
+}
+
 function test_clear(): test.TestOutcome {
   let f = fake(true);
   let s = resumed(f);
@@ -328,6 +360,8 @@ function main(): i32 {
   r = r.it("a pause closes the camera", test_pause_closes_the_camera);
   r = r.it("copies a message", test_copy);
   r = r.it("a copy of no entry", test_copy_of_no_entry);
+  r = r.it("a link opens", test_open);
+  r = r.it("no link, nothing opens", test_open_of_no_link);
   r = r.it("clears the list", test_clear);
   r = r.it("a phone with no camera", test_no_camera);
   r = r.it("a broken frame", test_broken_frame);

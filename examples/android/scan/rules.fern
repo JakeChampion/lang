@@ -2,6 +2,23 @@
 // rate of the detector, and the place of the camera picture in the window.
 // It does no I/O, so the host tests it.
 import "std/i32";
+import "std/string";
+
+// True when `text` is one link of the web: it starts with "http://" or
+// "https://", in letters of either case, and it has no space and no control
+// character.
+pub function link(text: string): boolean {
+  let host = if (text.starts_with_ci("https://")) { 8 } else if (text.starts_with_ci("http://")) { 7 } else { -1 };
+  if (host < 0 || host >= text.len()) {
+    return false;
+  }
+  for c in text.as_bytes() {
+    if (c <= 32u8 || c == 127u8) {
+      return false;
+    }
+  }
+  return true;
+}
 
 // A message that the app read. `frame` is the number of the last frame that
 // had it.

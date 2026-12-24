@@ -136,6 +136,23 @@ function test_fit_source_in_range(): test.TestOutcome {
   return test.assert_eq(wrong, 0);
 }
 
+function test_link(): test.TestOutcome {
+  let yes = ["https://example.com", "http://example.com/a?b=c#d", "HTTPS://EXAMPLE.COM/", "Http://x"];
+  let no = ["", "one", "https://", "http://", "https:/example.com", "ftp://example.com", "intent://x#Intent;end", "javascript:alert(1)", "https://example.com/a b", "https://example.com/\n", " https://example.com", "see https://example.com", "https://example.com/\x7f"];
+  let wrong: string[] = [];
+  for t in yes {
+    if (!rules.link(t)) {
+      wrong = wrong.append(t);
+    }
+  }
+  for t in no {
+    if (rules.link(t)) {
+      wrong = wrong.append(t);
+    }
+  }
+  return test.assert_eq(wrong.join("|"), "");
+}
+
 function main(): i32 {
   let r = test.new("android scan rules");
   r = r.it("a new message goes to the front", test_new_message_first);
@@ -152,5 +169,6 @@ function main(): i32 {
   r = r.it("the corners of the picture for each turn", test_fit_corners);
   r = r.it("a pixel of the place reads its pixel of the picture", test_fit_source_matches_point);
   r = r.it("each pixel of the place reads the picture", test_fit_source_in_range);
+  r = r.it("a link of the web", test_link);
   return r.finish();
 }

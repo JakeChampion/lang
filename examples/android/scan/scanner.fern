@@ -23,6 +23,7 @@ pub struct Opened { cam: camera.Camera, turn: i32 }
 // nanoseconds. `ask` shows the dialog of the camera permission. `open`
 // starts the back camera, and gives None when the phone has none. `frame`
 // gives the newest frame, one time. `copy` puts a text on the clipboard.
+// `browse` shows a link in a browser, and is false when no app takes it.
 pub struct Device {
   now: () => i64,
   allowed: () => boolean,
@@ -31,6 +32,7 @@ pub struct Device {
   frame: (camera.Camera) => Option[camera.Frame],
   close: (camera.Camera) => void,
   copy: (string) => boolean,
+  browse: (string) => boolean,
 }
 
 // Where the app is with its camera. `Asked` is after the dialog of the
@@ -52,6 +54,7 @@ pub enum Want {
   Frame,
   Ask,
   Put(string),
+  Go(string),
 }
 
 pub struct Model {
@@ -76,6 +79,7 @@ pub enum Msg {
   Ready,
   Allow,
   Copy(i32),
+  Open(i32),
   Clear,
   Dismiss,
 }
@@ -95,13 +99,31 @@ pub function start(): Model {
   };
 }
 
+// The text of message `i` of the list, or "" for no such message.
+function text_at(m: Model, i: i32): string {
+  return if (i >= 0 && i < m.history.entries.len()) { m.history.entries[i].text } else { "" };
+}
+
+// The state that asks the device for a copy of message `i`.
+function copying(own m: Model, i: i32): own Model {
+  let text = text_at(m, i);
+  return if (text != "") { Model { ...m, want: Put(text) } } else { m };
+}
+
+// The state that asks the device to open message `i`, when it is a link.
+function opening(own m: Model, i: i32): own Model {
+  let text = text_at(m, i);
+  return if (rules.link(text)) { Model { ...m, want: Go(text) } } else { m };
+}
+
 pub function update(own m: Model, msg: Msg): own Model {
   return match (msg) {
     Resumed => Model { ...m, want: Start },
     Paused => Model { ...m, want: Stop },
     Ready => Model { ...m, want: Frame },
     Allow => Model { ...m, want: Ask },
-    Copy(i) => if (i >= 0 && i < m.history.entries.len()) { Model { ...m, want: Put(m.history.entries[i].text) } } else { m },
+    Copy(i) => copying(m, i),
+    Open(i) => opening(m, i),
     Clear => Model { ...m, history: rules.empty() },
     Dismiss => Model { ...m, note: "" },
   };
@@ -118,6 +140,7 @@ pub function effects(own m0: Model, d: Device): Model {
     Frame => framed(m, d),
     Ask => asked(m, d),
     Put(text) => Model { ...m, note: if (d.copy(text)) { "Copied" } else { "The clipboard did not take the text" } },
+    Go(link) => if (d.browse(link)) { m } else { Model { ...m, note: "No app opens the link" } },
   };
 }
 
@@ -206,7 +229,12 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
 function entry_row(m: Model, i: i32): ui.El[Msg] {
   let e = m.history.entries[i];
   let mark: ui.El[Msg] = if (m.history.live(i)) { ui.box().width(10.0).height(10.0).rounded(5.0).background(ui.ERROR).described("In the picture") } else { ui.box().width(10.0).height(10.0) };
-  return ui.row([mark, ui.text(e.text).clamped(3).grow(1.0), ui.text_button("Copy", Copy(i)).described("Copy " + e.text)]).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
+  let kids: ui.El[Msg][] = [mark, ui.text(e.text).clamped(3).grow(1.0)];
+  if (rules.link(e.text)) {
+    kids = kids.append(ui.text_button("Open", Open(i)).described("Open " + e.text));
+  }
+  kids = kids.append(ui.text_button("Copy", Copy(i)).described("Copy " + e.text));
+  return ui.row(kids).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
 }
 
 function messages(m: Model): ui.El[Msg] {

@@ -4,6 +4,7 @@
 import "std/android";
 import "std/android/camera";
 import "std/android/clipboard";
+import "std/android/intents";
 import "std/android/launch";
 import "std/android/ui/app";
 import "std/clock";
@@ -64,6 +65,7 @@ function app_main(ctx: usize): usize {
     frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
     close: (c: camera.Camera): void => closed(c),
     copy: (text: string): boolean => clipboard.set_text(ctx, "QR code", text),
+    browse: (link: string): boolean => intents.browse(ctx, link),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));
   if let Some(c) = last.cam {
