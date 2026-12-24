@@ -55895,6 +55895,14 @@ function settled_number(t: typeinfo.Type): boolean {
 function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprCall(c) = e {
     if (parser.is_value_block(c)) {
+      // With no destination, the literal parts of the branches link as
+      // those of the value of a local do.
+      if (is_unknown(want)) {
+        let (_, linked, found) = lit_composite_part(e, s, st);
+        if (found) {
+          return linked;
+        }
+      }
       return lit_value_block(c, want, s, st);
     }
     let payload = lit_dest_payload(c, want, s);
