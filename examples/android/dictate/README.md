@@ -300,15 +300,21 @@ for each second, low byte first. Add it to the files of `-apk-asset`. An
 APK that does not have it cannot do the test.
 
 `moonshine_tool` read the same 11 seconds on an x86-64 server with 4
-cores. The tiny model needed 0.8 seconds, the small model 2.6 seconds and
-the medium model 5.3 seconds. The tokens of the small and the medium
+cores. The tiny model needed 0.7 seconds, the small model 2.3 seconds and
+the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
 The encoder divides the rows of each layer between 4 workers at most. A
 row reads 15 rows before it and 3 rows after it at most, so a worker
 makes its part from those rows only. The rows do not change with the
-number of workers. The decoder uses one core. For each token it reads
-each of its weights one time, so the speed of the memory limits it.
+number of workers. The convolutions of the embedder divide their steps
+between the workers too.
+
+The decoder divides the rows that it reads of the encoder between the
+workers. For each token it reads each of its weights one time, so the
+speed of the memory limits it. A pool of workers stays for one text.
+The workers and the decoder make equal parts of each matrix of 256 rows
+or more. The tokens do not change with the number of workers.
 
 ## The keys that change the text
 
