@@ -22907,7 +22907,7 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_unknown(OPEN_CALL);
   }
   if (!any_open_call(types)) {
-    return t_array(types[0]);
+    return t_array(first_typed(types));
   }
   // An open element at a structure over the type parameters of the call
   // shares them, so a typed element gives the type. A bare type parameter
@@ -22924,6 +22924,16 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     }
   }
   return t_unknown(OPEN_CALL);
+}
+
+// first_typed is the first type of ts that is not unknown, or ts[0].
+function first_typed(ts: typeinfo.Type[]): typeinfo.Type {
+  for t in ts {
+    if (!is_unknown(t)) {
+      return t;
+    }
+  }
+  return ts[0];
 }
 
 // open_elements_fit is true when each element of a that is an open value
