@@ -1,0 +1,509 @@
+# Image kernels for a scanner
+
+This module has the image kernels that a scanner of codes and of documents needs. It has a grey picture, two thresholds that divide its pixels into dark and light, and the perspective transform between two quadrilaterals.
+
+## Model
+
+A `Gray` is a picture with one byte for each pixel, row by row. 0 is black and 255 is white. The luma plane of a camera frame is a `Gray`. `gray(width, height, pixels)` makes one and checks the number of pixels.
+
+A `Mask` has one byte for each pixel: 255 for a dark pixel and 0 for a light pixel. A kernel reads 16 of these bytes as one `u8x16` value. `at(x, y)` reads one pixel, and a pixel outside the picture is light. `run_end(x, y, dark)` gives the column where a run of pixels of one color ends.
+
+A `Levels` has a level of brightness for each block of a picture. A pixel below the level of its block is dark. `levels(g)` calculates each level from the brightness of the area around the block. Thus a shadow or a gradient of light does not change the result. `levels_global(g)` gives one level for the full picture. It is the better kernel for a picture with even light and large shapes.
+
+`mask(g)` gives the dark pixels of a picture for its levels. `sample(x, y)` reads the brightness at a point between pixels, which a scanner compares with the level of `at(x, y)`.
+
+A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` gives the transform that moves the four corners of one quadrilateral to the four corners of a second one. `map(x, y)` moves one point.
+
+## Contracts
+
+- A `Gray` has `width * height` pixels, and each dimension is 1 or more. `gray` gives `None` for other values.
+- `levels` uses blocks of 8 by 8 pixels. A picture with a dimension below 40 pixels has too few blocks, and `levels` then gives the result of `levels_global`.
+- `levels` starts from the hybrid binarizer of the ZXing library. A block with a range of brightness of 24 or less has no edge. It takes the level of the blocks before it, so the middle of a large dark shape stays dark.
+- `levels` and `mask` do 16 pixels in one step with the lane type `u8x16` of `std/simd`.
+- `levels` does not remove noise. When the noise in a light area has a range above 24, some pixels of that area are dark.
+- `levels_global` uses the method of Otsu: the level that best divides the histogram into two classes. When the histogram has a gap between the two classes, the level is the middle of the gap. A picture with one brightness has the level 0, and thus no dark pixel.
+- The middle of the pixel in column `x` and row `y` is the point `(x + 0.5, y + 0.5)`. `sample` interpolates between the four pixels around a point, and a point outside the picture takes the nearest pixel.
+- `quad_to_quad` takes the corners of each quadrilateral in the same sequence around it. It gives `None` when a quadrilateral has three corners on one line.
+- `map` gives a point far away when the point is on the line that the transform moves to infinity.
+
+## Executable example
+
+```fern test name=std-vision-example
+import "std/vision";
+
+function main(): i32 {
+  // A picture of 64 by 64 pixels: a dark square on a light gradient.
+  let pixels = __alloc_u8(64 * 64);
+  for y in 0..64 {
+    for x in 0..64 {
+      let inside = x >= 14 && x < 50 && y >= 14 && y < 50;
+      pixels = pixels.with(y * 64 + x, (if (inside) { 40 + x } else { 150 + x }) as u8);
+    }
+  }
+  let Some(g) = vision.gray(64, 64, pixels) else { return 1; };
+  let m = vision.levels(g).mask(g);
+  if (!m.at(32, 32) || m.at(4, 4) || m.at(60, 60) || m.at(-1, 0)) { return 2; }
+  // The point between a pixel of the square and the pixel above the square.
+  if (g.sample(32.5, 14.0) != (72.0 + 182.0) / 2.0) { return 5; }
+  // The unit square to a square of 10 pixels at (5, 5).
+  let unit = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+  let Some(t) = vision.quad_to_quad(unit, [(5.0, 5.0), (15.0, 5.0), (15.0, 15.0), (5.0, 15.0)]) else { return 3; };
+  let (x, y) = t.map(0.5, 0.25);
+  if (x != 10.0 || y != 7.5) { return 4; }
+  return 0;
+}
+```
+
+## Module assembly
+
+```fern
+<<*>>=
+<<introduction>>
+
+<<types>>
+
+<<levels>>
+
+<<global threshold>>
+
+<<local threshold>>
+
+<<transform>>
+```
+
+### Introduction
+
+```fern
+<<introduction>>=
+// Image kernels for a scanner: a grey picture, two thresholds, and the
+// perspective transform between two quadrilaterals.
+
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/simd";
+```
+
+### Types
+
+```fern
+<<types>>=
+// One byte for each pixel, row by row. 0 is black.
+pub struct Gray { width: i32, height: i32, pixels: u8[] }
+
+// One byte for each pixel, row by row. 255 is a dark pixel, and 0 is a
+// light pixel.
+pub struct Mask { width: i32, height: i32, dark: u8[] }
+
+// None when a dimension is below 1, or when `pixels` does not have
+// `width * height` items.
+pub function gray(width: i32, height: i32, pixels: u8[]): Option[Gray] {
+  if (width < 1 || height < 1 || pixels.len() / width != height || pixels.len() % width != 0) {
+    return None;
+  }
+  return Some(Gray { width: width, height: height, pixels: pixels });
+}
+
+// The pixel at column `x` and row `y`. A pixel outside the picture is light.
+pub function (m: Mask) at(x: i32, y: i32): boolean {
+  if (x < 0 || y < 0 || x >= m.width || y >= m.height) {
+    return false;
+  }
+  return m.dark[y * m.width + x] != 0u8;
+}
+
+// The first column from `x` of row `y` whose pixel is not `dark`. It is
+// the width of the picture when the row has no such pixel. The pixel at
+// column `x` of row `y` must be in the picture.
+pub function (m: Mask) run_end(x: i32, y: i32, dark: boolean): i32 {
+  let row = y * m.width;
+  let same = simd.splat_u8x16(if (dark) { 255u8 } else { 0u8 });
+  let at = x;
+  while (at + 16 <= m.width) {
+    let other = simd.bitmask_u8x16(simd.ne_u8x16(simd.load_u8x16(m.dark, row + at), same));
+    if (other != 0) {
+      return at + other.trailing_zeros();
+    }
+    at += 16;
+  }
+  while (at < m.width && m.dark[row + at] != 0u8 == dark) {
+    at += 1;
+  }
+  return at;
+}
+```
+
+### Levels
+
+```fern
+<<levels>>=
+// The level of each block of a picture. A block has `block` pixels on each
+// side, and the last block of a row or of a column has the pixels that are
+// left. A pixel below the level of its block is dark, so a level of 0 gives
+// no dark pixel.
+pub struct Levels { width: i32, height: i32, block: i32, across: i32, down: i32, level: u8[] }
+
+// The level for the pixel at column `x` and row `y`.
+pub function (l: Levels) at(x: i32, y: i32): i32 {
+  let bx = (x.max(0) / l.block).min(l.across - 1);
+  let by = (y.max(0) / l.block).min(l.down - 1);
+  return l.level[by * l.across + bx] as i32;
+}
+
+// The dark pixels of `g`. The levels must be the levels of a picture with
+// the dimensions of `g`.
+pub function (l: Levels) mask(g: Gray): Mask {
+  let dark = __alloc_u8(g.pixels.len());
+  // A write has 16 lanes, so it can go 15 bytes after the end of a row.
+  let levels = __alloc_u8(g.width + 16);
+  let current = -1;
+  for y in 0..g.height {
+    let by = (y / l.block).min(l.down - 1);
+    if (by != current) {
+      levels = row_levels(l, by, g.width, levels);
+      current = by;
+    }
+    dark = dark_row(g, y * g.width, levels, dark);
+  }
+  return Mask { width: g.width, height: g.height, dark: dark };
+}
+
+// The level of each pixel of a row of `width` pixels in row `by` of the
+// blocks.
+function row_levels(l: Levels, by: i32, width: i32, own out: u8[]): u8[] {
+  for bx in 0..l.across {
+    let level = simd.splat_u8x16(l.level[by * l.across + bx]);
+    let end = if (bx == l.across - 1) { width } else { (bx + 1) * l.block };
+    // A write also goes into the next block, and that block replaces it.
+    let x = bx * l.block;
+    while (x < end) {
+      out = simd.with_u8x16(out, x, level);
+      x += 16;
+    }
+  }
+  return out;
+}
+
+// The dark pixels of the row of `g` that starts at pixel `row`, for the
+// level of each pixel of the row.
+function dark_row(g: Gray, row: i32, levels: u8[], own dark: u8[]): u8[] {
+  if (g.width < 16) {
+    for x in 0..g.width {
+      if (g.pixels[row + x] < levels[x]) {
+        dark = dark.with(row + x, 255u8);
+      }
+    }
+    return dark;
+  }
+  let x = 0;
+  while (x + 16 <= g.width) {
+    dark = simd.with_u8x16(dark, row + x, simd.lt_u8x16(simd.load_u8x16(g.pixels, row + x), simd.load_u8x16(levels, x)));
+    x += 16;
+  }
+  // The last 16 pixels of the row. Some of them can be done.
+  let last = g.width - 16;
+  return simd.with_u8x16(dark, row + last, simd.lt_u8x16(simd.load_u8x16(g.pixels, row + last), simd.load_u8x16(levels, last)));
+}
+
+// The brightness at the point (x, y), between the four pixels around it.
+pub function (g: Gray) sample(x: f64, y: f64): f64 {
+  let fx = (x - 0.5).max(0.0).min((g.width - 1) as f64);
+  let fy = (y - 0.5).max(0.0).min((g.height - 1) as f64);
+  let x0 = fx.floor() as i32;
+  let y0 = fy.floor() as i32;
+  let x1 = (x0 + 1).min(g.width - 1);
+  let y1 = (y0 + 1).min(g.height - 1);
+  let tx = fx - x0 as f64;
+  let ty = fy - y0 as f64;
+  let top = g.pixels[y0 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y0 * g.width + x1] as f64 * tx;
+  let bottom = g.pixels[y1 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y1 * g.width + x1] as f64 * tx;
+  return top * (1.0 - ty) + bottom * ty;
+}
+```
+
+### Global threshold
+
+The method of Otsu divides the pixels into a dark class and a light class. It selects the level that gives the largest variance between the two classes. For a level, that variance is in proportion to `(total_sum * below - sum_below * count)^2 / (below * above)`, where `below` and `above` are the numbers of pixels in the two classes.
+
+```fern
+<<global threshold>>=
+// The number of pixels of each brightness. Four tables count in turn. With
+// one table, a row of pixels of one brightness makes each step wait for the
+// step before it.
+function brightness_counts(pixels: u8[]): i32[] {
+  let h0 = __alloc_i32(256);
+  let h1 = __alloc_i32(256);
+  let h2 = __alloc_i32(256);
+  let h3 = __alloc_i32(256);
+  let groups = pixels.len() / 4 * 4;
+  let i = 0;
+  while (i < groups) {
+    let a = pixels[i] as i32;
+    let b = pixels[i + 1] as i32;
+    let c = pixels[i + 2] as i32;
+    let d = pixels[i + 3] as i32;
+    h0 = h0.with(a, h0[a] + 1);
+    h1 = h1.with(b, h1[b] + 1);
+    h2 = h2.with(c, h2[c] + 1);
+    h3 = h3.with(d, h3[d] + 1);
+    i += 4;
+  }
+  for j in groups..pixels.len() {
+    let a = pixels[j] as i32;
+    h0 = h0.with(a, h0[a] + 1);
+  }
+  for v in 0..256 {
+    h0 = h0.with(v, h0[v] + h1[v] + h2[v] + h3[v]);
+  }
+  return h0;
+}
+
+// The level of the method of Otsu: a pixel below the level is dark. When a
+// range of levels has the best score, the result is the middle of that
+// range. It is 0 when each pixel has the same brightness.
+function otsu_level(g: Gray): u8 {
+  let histogram = brightness_counts(g.pixels);
+  let count = g.pixels.len() as f64;
+  let total = 0.0;
+  for v in 0..256 {
+    total += (v * histogram[v]) as f64;
+  }
+  let first = -1;
+  let last = -1;
+  let best_score = 0.0;
+  let below = 0.0;
+  let sum_below = 0.0;
+  for v in 0..255 {
+    below += histogram[v] as f64;
+    sum_below += (v * histogram[v]) as f64;
+    let above = count - below;
+    if (below > 0.0 && above > 0.0) {
+      let d = total * below - sum_below * count;
+      let score = d * d / (below * above);
+      if (score > best_score) {
+        first = v;
+        best_score = score;
+      }
+      if (score == best_score) {
+        last = v;
+      }
+    }
+  }
+  // Each level in a gap of the histogram has the same score. The pixels
+  // with the brightness `v` or less are the dark class.
+  return ((first + last) / 2 + 1) as u8;
+}
+
+// One level for the full picture.
+pub function levels_global(g: Gray): Levels {
+  return Levels { width: g.width, height: g.height, block: g.width.max(g.height), across: 1, down: 1, level: [otsu_level(g)] };
+}
+```
+
+### Local threshold
+
+The picture divides into blocks of 8 by 8 pixels. The last block of a row or of a column also has the pixels that are left. Its black point comes from its first 8 by 8 pixels.
+
+Each block has a black point. For a block with an edge, the black point is the middle between its darkest pixel and its lightest pixel. The mean of the pixels is not as good, because it moves with the number of dark pixels in the block.
+
+A block with no edge has no information of its own. Its black point is 12 below its darkest pixel, which makes the block light. When the blocks before it have a higher black point than its darkest pixel, the block takes their black point and stays dark.
+
+The level of a block is the mean of the black points of the 5 by 5 blocks around it.
+
+The ZXing library uses half of the darkest pixel for a block with no edge. That value pulls the level of the blocks near a light area far down. A symbol with low contrast on a light area is then not readable, because its dark modules are above the level.
+
+```fern
+<<local threshold>>=
+const BLOCK: i32 = 8;
+
+// A block with this range of brightness or less has no edge.
+const FLAT: i32 = 24;
+
+// The darkest pixel of each block of the row of blocks from row `top`, and
+// after these `across` bytes, the lightest pixel of each block.
+function block_ranges(g: Gray, top: i32, across: i32, own out: u8[]): u8[] {
+  // For each lane: the other lane of its pair, the lane 2 away in its group
+  // of 4, and the lane 4 away in its group of 8.
+  let s1 = __u8x16_of(1 as u8, 0 as u8, 3 as u8, 2 as u8, 5 as u8, 4 as u8, 7 as u8, 6 as u8, 9 as u8, 8 as u8, 11 as u8, 10 as u8, 13 as u8, 12 as u8, 15 as u8, 14 as u8);
+  let s2 = __u8x16_of(2 as u8, 3 as u8, 0 as u8, 1 as u8, 6 as u8, 7 as u8, 4 as u8, 5 as u8, 10 as u8, 11 as u8, 8 as u8, 9 as u8, 14 as u8, 15 as u8, 12 as u8, 13 as u8);
+  let s4 = __u8x16_of(4 as u8, 5 as u8, 6 as u8, 7 as u8, 0 as u8, 1 as u8, 2 as u8, 3 as u8, 12 as u8, 13 as u8, 14 as u8, 15 as u8, 8 as u8, 9 as u8, 10 as u8, 11 as u8);
+  let bx = 0;
+  let done = false;
+  while (!done) {
+    // The last 2 blocks. One of them can be done.
+    if (bx + 2 >= across) {
+      bx = across - 2;
+      done = true;
+    }
+    // Each lane has one column of 2 blocks.
+    let at = top * g.width + bx * BLOCK;
+    let least = simd.load_u8x16(g.pixels, at);
+    let most = least;
+    for y in 1..BLOCK {
+      let p = simd.load_u8x16(g.pixels, at + y * g.width);
+      least = simd.min_u8x16(least, p);
+      most = simd.max_u8x16(most, p);
+    }
+    // Lane 0 and lane 8 get the result for the 8 lanes of their block.
+    least = simd.min_u8x16(least, simd.swizzle_u8x16(least, s1));
+    least = simd.min_u8x16(least, simd.swizzle_u8x16(least, s2));
+    least = simd.min_u8x16(least, simd.swizzle_u8x16(least, s4));
+    most = simd.max_u8x16(most, simd.swizzle_u8x16(most, s1));
+    most = simd.max_u8x16(most, simd.swizzle_u8x16(most, s2));
+    most = simd.max_u8x16(most, simd.swizzle_u8x16(most, s4));
+    out = out.with(bx, __u8x16_lane(least, 0)).with(bx + 1, __u8x16_lane(least, 8));
+    out = out.with(across + bx, __u8x16_lane(most, 0)).with(across + bx + 1, __u8x16_lane(most, 8));
+    bx += 2;
+  }
+  return out;
+}
+
+// The black point of each block, row by row. A pixel at the black point or
+// below it is dark.
+function black_points(g: Gray, across: i32, down: i32): i32[] {
+  let out = __alloc_i32(across * down);
+  let ranges = __alloc_u8(2 * across);
+  for by in 0..down {
+    ranges = block_ranges(g, by * BLOCK, across, ranges);
+    for bx in 0..across {
+      let least = ranges[bx] as i32;
+      let most = ranges[across + bx] as i32;
+      let point = (least + most) / 2;
+      if (most - least <= FLAT) {
+        point = (least - FLAT / 2).max(0);
+        if (bx > 0 && by > 0) {
+          let at = by * across + bx;
+          let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
+          if (least < before) {
+            point = before;
+          }
+        }
+      }
+      out = out.with(by * across + bx, point);
+    }
+  }
+  return out;
+}
+
+// For each block, the sum of its black point and of the 2 black points on
+// each side of it in its row. A block with fewer than 2 blocks on a side
+// has 0.
+function row_sums(points: i32[], across: i32, down: i32): i32[] {
+  let sums = __alloc_i32(across * down);
+  for by in 0..down {
+    let row = by * across;
+    let sum = points[row] + points[row + 1] + points[row + 2] + points[row + 3] + points[row + 4];
+    sums = sums.with(row + 2, sum);
+    for cx in 3..across - 2 {
+      sum += points[row + cx + 2] - points[row + cx - 3];
+      sums = sums.with(row + cx, sum);
+    }
+  }
+  return sums;
+}
+
+// The level of each block of `g`, by the brightness of the area around it.
+pub function levels(g: Gray): Levels {
+  if (g.width < BLOCK * 5 || g.height < BLOCK * 5) {
+    return levels_global(g);
+  }
+  let across = g.width / BLOCK;
+  let down = g.height / BLOCK;
+  let sums = row_sums(black_points(g, across, down), across, down);
+  let level = __alloc_u8(across * down);
+  for by in 0..down {
+    let cy = by.max(2).min(down - 3);
+    for bx in 0..across {
+      let at = cy * across + bx.max(2).min(across - 3);
+      let sum = sums[at - 2 * across] + sums[at - across] + sums[at] + sums[at + across] + sums[at + 2 * across];
+      // A pixel below a level is dark.
+      level = level.with(by * across + bx, (sum / 25 + 1) as u8);
+    }
+  }
+  return Levels { width: g.width, height: g.height, block: BLOCK, across: across, down: down, level: level };
+}
+```
+
+### Transform
+
+A perspective transform has nine numbers, and it moves the point `(x, y)` to `((a x + b y + c) / w, (d x + e y + f) / w)` with `w = g x + h y + i`. The transform from the unit square to a quadrilateral has a closed form (Heckbert, "Fundamentals of Texture Mapping and Image Warping", 1989). The transform from a quadrilateral to the unit square is the adjugate of that matrix. A transform between two quadrilaterals goes through the unit square.
+
+```fern
+<<transform>>=
+pub struct Transform { a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64 }
+
+// The point that `t` moves `(x, y)` to.
+pub function (t: Transform) map(x: f64, y: f64): (f64, f64) {
+  let w = t.g * x + t.h * y + t.i;
+  return ((t.a * x + t.b * y + t.c) / w, (t.d * x + t.e * y + t.f) / w);
+}
+
+// The transform that moves the corners (0, 0), (1, 0), (1, 1) and (0, 1) of
+// the unit square to the four points of `q`.
+function from_unit(q: [(f64, f64)]): Transform {
+  let (x0, y0) = q[0];
+  let (x1, y1) = q[1];
+  let (x2, y2) = q[2];
+  let (x3, y3) = q[3];
+  let sx = x0 - x1 + x2 - x3;
+  let sy = y0 - y1 + y2 - y3;
+  let g = 0.0;
+  let h = 0.0;
+  if (sx != 0.0 || sy != 0.0) {
+    let dx1 = x1 - x2;
+    let dx2 = x3 - x2;
+    let dy1 = y1 - y2;
+    let dy2 = y3 - y2;
+    let below = dx1 * dy2 - dx2 * dy1;
+    g = (sx * dy2 - dx2 * sy) / below;
+    h = (dx1 * sy - sx * dy1) / below;
+  }
+  return Transform { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g: g, h: h, i: 1.0 };
+}
+
+// The adjugate of `t`, which is its inverse times a constant.
+function (t: Transform) adjugate(): Transform {
+  return Transform {
+    a: t.e * t.i - t.f * t.h,
+    b: t.c * t.h - t.b * t.i,
+    c: t.b * t.f - t.c * t.e,
+    d: t.f * t.g - t.d * t.i,
+    e: t.a * t.i - t.c * t.g,
+    f: t.c * t.d - t.a * t.f,
+    g: t.d * t.h - t.e * t.g,
+    h: t.b * t.g - t.a * t.h,
+    i: t.a * t.e - t.b * t.d,
+  };
+}
+
+// The transform that does `first` and then `t`.
+function (t: Transform) after(first: Transform): Transform {
+  return Transform {
+    a: t.a * first.a + t.b * first.d + t.c * first.g,
+    b: t.a * first.b + t.b * first.e + t.c * first.h,
+    c: t.a * first.c + t.b * first.f + t.c * first.i,
+    d: t.d * first.a + t.e * first.d + t.f * first.g,
+    e: t.d * first.b + t.e * first.e + t.f * first.h,
+    f: t.d * first.c + t.e * first.f + t.f * first.i,
+    g: t.g * first.a + t.h * first.d + t.i * first.g,
+    h: t.g * first.b + t.h * first.e + t.i * first.h,
+    i: t.g * first.c + t.h * first.f + t.i * first.i,
+  };
+}
+
+// The transform that moves the four corners of `from` to the four corners
+// of `to`. None when three corners of `from` are on one line.
+pub function quad_to_quad(from: [(f64, f64)], to: [(f64, f64)]): Option[Transform] {
+  if (from.len() != 4 || to.len() != 4) {
+    return None;
+  }
+  let t = from_unit(to).after(from_unit(from).adjugate());
+  // The determinant is 0, or it is not a number, when three corners of a
+  // quadrilateral are on one line.
+  let det = t.a * (t.e * t.i - t.f * t.h) - t.b * (t.d * t.i - t.f * t.g) + t.c * (t.d * t.h - t.e * t.g);
+  if (det == 0.0 || det - det != 0.0) {
+    return None;
+  }
+  return Some(t);
+}
+```
