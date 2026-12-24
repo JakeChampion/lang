@@ -1,0 +1,453 @@
+import "std/test";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/qr";
+import "std/qr/scan";
+import "std/result";
+import "std/utf8";
+import "std/vision";
+
+// A picture with one brightness.
+function canvas(width: i32, height: i32, light: i32): vision.Gray {
+  let pixels = __alloc_u8(width * height);
+  for i in 0..width * height {
+    pixels = pixels.with(i, light as u8);
+  }
+  return vision.Gray { width: width, height: height, pixels: pixels };
+}
+
+// The four corners of a square with `side` pixels on each side and its
+// middle at (cx, cy), after a rotation of `degrees`. `lean` makes the bottom
+// edge longer than the top edge, and the right edge longer than the left
+// edge, as a camera at an angle does.
+function placed(side: f64, cx: f64, cy: f64, degrees: f64, lean: f64): (f64, f64)[] {
+  let a = degrees * 3.141592653589793 / 180.0;
+  let half = side / 2.0;
+  let out: (f64, f64)[] = [];
+  for (dx, dy) in [(-half, -half), (half, -half), (half, half), (-half, half)] {
+    let rx = dx * a.cos() - dy * a.sin();
+    let ry = dx * a.sin() + dy * a.cos();
+    out = out.append((cx + rx * (1.0 + lean * ry / half), cy + ry * (1.0 + lean * 0.5 * rx / half)));
+  }
+  return out;
+}
+
+function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32, i32) {
+  let (x0, y0) = corners[0];
+  let left = x0;
+  let right = x0;
+  let top = y0;
+  let bottom = y0;
+  for (x, y) in corners {
+    left = left.min(x);
+    right = right.max(x);
+    top = top.min(y);
+    bottom = bottom.max(y);
+  }
+  return ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y));
+}
+
+// Draws `code` with its corners at `corners`: the top left, top right,
+// bottom right and bottom left corner. Each pixel is the mean of 2 by 2
+// samples. `light` is the brightness of the picture, and `dark` is the
+// brightness of a dark module.
+function draw(c: vision.Gray, code: qr.Code, corners: (f64, f64)[], light: i32, dark: i32): vision.Gray {
+  let s = code.size as f64;
+  let Some(to_modules) = vision.quad_to_quad(corners, [(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)]) else {
+    return c;
+  };
+  let (left, top, right, bottom) = span(corners, c.width, c.height);
+  let pixels = c.pixels;
+  for y in top..bottom {
+    for x in left..right {
+      let count = 0;
+      for j in 0..2 {
+        for i in 0..2 {
+          let (u, v) = to_modules.map(x as f64 + (i as f64 + 0.5) / 2.0, y as f64 + (j as f64 + 0.5) / 2.0);
+          if (code.dark(u.floor() as i32, v.floor() as i32)) {
+            count += 1;
+          }
+        }
+      }
+      pixels = pixels.with(y * c.width + x, (light - (light - dark) * count / 4) as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Multiplies the brightness by a factor that goes from `from` percent in
+// the first column to 100 percent in the last column.
+function shade(c: vision.Gray, from: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in 0..c.height {
+    for x in 0..c.width {
+      let at = y * c.width + x;
+      let percent = from + (100 - from) * x / (c.width - 1);
+      pixels = pixels.with(at, (pixels[at] as i32 * percent / 100) as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Adds noise in the range from -reach to reach, with more values near 0.
+function noise(c: vision.Gray, reach: i32, seed: i64): vision.Gray {
+  let pixels = c.pixels;
+  let state = seed;
+  for at in 0..c.width * c.height {
+    let sum = 0;
+    for _ in 0..4 {
+      state = state * 48271i64 % 2147483647i64;
+      sum += (state % 1024i64) as i32;
+    }
+    let value = pixels[at] as i32 + (sum - 2046) * reach / 2046;
+    pixels = pixels.with(at, value.max(0).min(255) as u8);
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// The symbol of `text`. A text that does not encode gives a symbol with no
+// module, which no test reads.
+function code_of(text: string, ecc: qr.Ecc): qr.Code {
+  return qr.encode(text.as_bytes(), ecc).unwrap_or(qr.Code { version: 0, ecc: ecc, mask: 0, size: 0, modules: [] });
+}
+
+// The text of each symbol of the picture, with `|` between them.
+function texts(found: scan.Symbol[]): string {
+  let out: string[] = [];
+  for s in found {
+    out = out.append(utf8.from_bytes_lossy(s.reading.message.bytes()));
+  }
+  return out.join("|");
+}
+
+// The largest distance, in tenths of a pixel, between a corner that the
+// scanner gave and the corner of the picture.
+function corner_error(s: scan.Symbol, corners: (f64, f64)[]): i32 {
+  let worst = 0.0;
+  for k in 0..4 {
+    let (x, y) = s.corners[k];
+    let (wx, wy) = corners[k];
+    worst = worst.max(((x - wx) * (x - wx) + (y - wy) * (y - wy)).sqrt());
+  }
+  return (worst * 10.0).round() as i32;
+}
+
+// A symbol of `text` with `scale` pixels for each module and a quiet zone of
+// 4 modules, in the middle of a picture.
+function picture(text: string, ecc: qr.Ecc, scale: f64, degrees: f64, lean: f64): (vision.Gray, (f64, f64)[]) {
+  let code = code_of(text, ecc);
+  let side = code.size as f64 * scale;
+  let width = (side * 1.6).ceil() as i32 + 8 * (scale.ceil() as i32);
+  let middle = width as f64 / 2.0;
+  let corners = placed(side, middle, middle, degrees, lean);
+  return (draw(canvas(width, width, 235), code, corners, 235, 30), corners);
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+const SHORT: string = "fern";
+
+const LONG: string = "https://fern-lang.netlify.app/docs/std/qr/scan?symbol=7&level=quartile&text=a+symbol+with+an+alignment+pattern";
+
+// One upright symbol, and one where the modules do not start on a pixel.
+function test_upright(): test.TestOutcome {
+  let last: scan.Symbol[] = [];
+  for (text, scale) in [(SHORT, 2.0), (SHORT, 5.0), (SHORT, 8.0), (LONG, 2.0), (LONG, 2.5), (LONG, 3.0)] {
+    let (c, corners) = picture(text, qr.Ecc.Quartile, scale, 0.0, 0.0);
+    let found = scan.symbols(c);
+    if (texts(found) != text) {
+      return test.fail(f"scale {scale}: got {texts(found)}");
+    }
+    // A corner is accurate to one module.
+    if (corner_error(found[0], corners) > (scale * 10.0) as i32) {
+      return test.fail(f"scale {scale}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
+    }
+    last = found;
+  }
+  let found = last;
+  return all_of([
+    test.assert_eq(found[0].reading.version, code_of(LONG, qr.Ecc.Quartile).version),
+    test.assert_eq(found[0].reading.mirrored, false),
+    test.assert_eq(found[0].reading.corrected, 0),
+  ]);
+}
+
+// The symbol has modules of 1 pixel, and it is in the bottom left corner of
+// the picture. No row comes after its finder patterns, and each row of a
+// finder pattern starts with a dark pixel.
+function test_corner(): test.TestOutcome {
+  let code = code_of(SHORT, qr.Ecc.Medium);
+  let side = code.size as f64;
+  let found = scan.symbols(draw(canvas(64, 64, 235), code, [(0.0, 64.0 - side), (side, 64.0 - side), (side, 64.0), (0.0, 64.0)], 235, 30));
+  return test.assert_eq(texts(found), SHORT);
+}
+
+function test_rotations(): test.TestOutcome {
+  for step in 0..12 {
+    let degrees = step as f64 * 30.0 + 4.0;
+    // Each second picture has the long text.
+    let (text, scale) = if (step % 2 == 0) { (SHORT, 4.0) } else { (LONG, 3.0) };
+    let (c, corners) = picture(text, qr.Ecc.Medium, scale, degrees, 0.0);
+    let found = scan.symbols(c);
+    if (texts(found) != text) {
+      return test.fail(f"{degrees} degrees: got {texts(found)}");
+    }
+    if (corner_error(found[0], corners) > 40) {
+      return test.fail(f"{degrees} degrees: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
+    }
+  }
+  return test.pass();
+}
+
+// A symbol of version 1 has no alignment pattern: the fourth corner gives
+// its perspective.
+function test_perspective(): test.TestOutcome {
+  for step in 0..4 {
+    let degrees = step as f64 * 90.0 + 10.0;
+    for (text, scale, lean) in [(SHORT, 5.0, 0.08), (LONG, 4.0, 0.16)] {
+      let (c, corners) = picture(text, qr.Ecc.Medium, scale, degrees, lean);
+      let found = scan.symbols(c);
+      if (texts(found) != text) {
+        return test.fail(f"{degrees} degrees, lean {lean}: got {texts(found)}");
+      }
+      if (corner_error(found[0], corners) > 50) {
+        return test.fail(f"{degrees} degrees, lean {lean}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_mirror(): test.TestOutcome {
+  let code = code_of(LONG, qr.Ecc.Medium);
+  let corners = placed(code.size as f64 * 4.0, 150.0, 150.0, 20.0, 0.05);
+  // The top right corner and the bottom left corner change places.
+  let c = draw(canvas(300, 300, 235), code, [corners[0], corners[3], corners[2], corners[1]], 235, 30);
+  let found = scan.symbols(c);
+  return all_of([test.assert_eq(texts(found), LONG), test.assert_eq(found[0].reading.mirrored, true)]);
+}
+
+function test_two_symbols(): test.TestOutcome {
+  let first = code_of("the first symbol", qr.Ecc.Medium);
+  let second = code_of("the second symbol, with more text than the first one", qr.Ecc.High);
+  let c = canvas(420, 260, 235);
+  c = draw(c, first, placed(first.size as f64 * 4.0, 90.0, 120.0, 12.0, 0.0), 235, 30);
+  c = draw(c, second, placed(second.size as f64 * 3.0, 290.0, 130.0, -30.0, 0.05), 235, 30);
+  let got = texts(scan.symbols(c));
+  return test.assert_eq(got == "the first symbol|the second symbol, with more text than the first one" || got == "the second symbol, with more text than the first one|the first symbol", true);
+}
+
+// The dark modules are above half of the brightness of the light area.
+function test_low_contrast(): test.TestOutcome {
+  for text in [SHORT, LONG] {
+    let code = code_of(text, qr.Ecc.Medium);
+    let c = draw(canvas(260, 260, 130), code, placed(code.size as f64 * 4.0, 130.0, 130.0, 8.0, 0.0), 130, 100);
+    let got = texts(scan.symbols(c));
+    if (got != text) {
+      return test.fail("got " + got);
+    }
+  }
+  return test.pass();
+}
+
+// A module is larger than a block of the threshold, and the light changes
+// across the picture.
+function test_large_modules(): test.TestOutcome {
+  let code = code_of(SHORT, qr.Ecc.Medium);
+  let c = draw(canvas(440, 440, 235), code, placed(code.size as f64 * 14.0, 220.0, 220.0, 6.0, 0.03), 235, 30);
+  return test.assert_eq(texts(scan.symbols(shade(c, 45))), SHORT);
+}
+
+function test_noise(): test.TestOutcome {
+  for seed in [1i64, 2i64] {
+    let code = code_of(LONG, qr.Ecc.Medium);
+    let c = draw(canvas(260, 260, 220), code, placed(code.size as f64 * 4.0, 130.0, 130.0, 25.0, 0.04), 220, 50);
+    let got = texts(scan.symbols(noise(shade(c, 70), 40, seed)));
+    if (got != LONG) {
+      return test.fail(f"seed {seed}: got {got}");
+    }
+  }
+  return test.pass();
+}
+
+// With this much noise, a level for each block makes dark pixels in the
+// light areas. The scanner reads the symbol with one level for the picture.
+function test_heavy_noise(): test.TestOutcome {
+  for seed in [3i64, 5i64] {
+    let code = code_of(LONG, qr.Ecc.Medium);
+    let side = code.size as f64 * 4.0;
+    let width = (side * 1.5) as i32;
+    let middle = width as f64 / 2.0;
+    let c = draw(canvas(width, width, 220), code, placed(side, middle, middle, 25.0, 0.04), 220, 50);
+    let got = texts(scan.symbols(noise(c, 110, seed)));
+    if (got != LONG) {
+      return test.fail(f"seed {seed}: got {got}");
+    }
+  }
+  return test.pass();
+}
+
+// The picture with a light rectangle from (left, top) to before (right,
+// bottom).
+function covered(c: vision.Gray, left: i32, top: i32, right: i32, bottom: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in top..bottom {
+    for x in left..right {
+      pixels = pixels.with(y * c.width + x, 235u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Light shapes cover a part of each timing pattern, so a count of their
+// modules is not correct. The distance between the finder patterns gives
+// the size.
+function test_timing_damage(): test.TestOutcome {
+  let code = code_of(LONG, qr.Ecc.High);
+  let (left, top) = (40, 40);
+  let side = code.size * 5;
+  let c = draw(canvas(side + 80, side + 80, 235), code, [(40.0, 40.0), (40.0 + side as f64, 40.0), (40.0 + side as f64, 40.0 + side as f64), (40.0, 40.0 + side as f64)], 235, 30);
+  // Row 6 and column 6 have the timing patterns.
+  c = covered(c, left + 14 * 5, top + 6 * 5 - 2, left + 22 * 5, top + 7 * 5 + 2);
+  c = covered(c, left + 6 * 5 - 2, top + 14 * 5, left + 7 * 5 + 2, top + 22 * 5);
+  return test.assert_eq(texts(scan.symbols(c)), LONG);
+}
+
+// Modules of 2 pixels at a rotation. For the large symbol, the distance
+// between the finder patterns does not give the size, and the count of the
+// timing patterns does. For the small symbol, the edges of the finder
+// patterns do not give the fourth corner, and a parallelogram does.
+function test_small_modules(): test.TestOutcome {
+  let large = "";
+  for i in 0..40 {
+    large = large + f"line {i} of a large symbol; ";
+  }
+  for (text, degrees) in [(large, 27.0), (large, 123.0), (SHORT, 93.0), (SHORT, 124.0)] {
+    let (c, _) = picture(text, qr.Ecc.Low, 2.0, degrees, 0.0);
+    let found = scan.symbols(c);
+    if (texts(found) != text) {
+      return test.fail(f"{degrees} degrees: got {texts(found)}");
+    }
+  }
+  return test.assert_eq(code_of(large, qr.Ecc.Low).version > 20, true);
+}
+
+// A light shape covers a part of the data, and one more covers a corner of
+// a finder pattern. Level H corrects the data.
+function test_damage(): test.TestOutcome {
+  let code = code_of(LONG, qr.Ecc.High);
+  let side = code.size * 4;
+  let corners = placed(side as f64, 150.0, 150.0, 0.0, 0.0);
+  let c = covered(draw(canvas(300, 300, 235), code, corners, 235, 30), 150, 140, 190, 176);
+  let found = scan.symbols(covered(c, 150 - side / 2, 150 - side / 2, 158 - side / 2, 158 - side / 2));
+  return all_of([test.assert_eq(texts(found), LONG), test.assert_eq(found[0].reading.corrected > 0, true)]);
+}
+
+// A grid of finder patterns with no symbol. The scanner has limits, so it
+// ends.
+function finder_grid(module: i32): vision.Gray {
+  let pixels = canvas(450, 450, 235).pixels;
+  for y in 0..450 {
+    for x in 0..450 {
+      // The distance in modules from the middle of a pattern.
+      let u = (x % (9 * module) / module - 4).abs();
+      let v = (y % (9 * module) / module - 4).abs();
+      if (u.max(v) == 3 || u.max(v) <= 1) {
+        pixels = pixels.with(y * 450 + x, 30u8);
+      }
+    }
+  }
+  return vision.Gray { width: 450, height: 450, pixels: pixels };
+}
+
+// A symbol on a grid of small finder patterns. The picture has more finder
+// patterns than the scanner makes groups from. The patterns of the symbol
+// are the largest, so the scanner keeps them.
+function test_symbol_in_grid(): test.TestOutcome {
+  let code = code_of(SHORT, qr.Ecc.Medium);
+  let c = covered(finder_grid(2), 126, 126, 324, 324);
+  let found = scan.symbols(draw(c, code, placed(code.size as f64 * 6.0, 225.0, 225.0, 0.0, 0.0), 235, 30));
+  return test.assert_eq(texts(found), SHORT);
+}
+
+// The picture with a finder pattern of `module` pixels for each module, with
+// its first pixel at (left, top).
+function stamped(c: vision.Gray, left: i32, top: i32, module: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in 0..7 * module {
+    for x in 0..7 * module {
+      let u = (x / module - 3).abs();
+      let v = (y / module - 3).abs();
+      pixels = pixels.with((top + y) * c.width + left + x, (if (u.max(v) == 2) { 235 } else { 30 }) as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Twelve large finder patterns that are not a symbol, and a symbol with
+// smaller ones. The large patterns make more groups than the scanner keeps,
+// and the group of the symbol comes last. It has the best score, so the
+// scanner keeps it.
+function test_symbol_after_many_groups(): test.TestOutcome {
+  let c = canvas(520, 520, 235);
+  let places = [(20, 30), (150, 12), (300, 44), (440, 20), (14, 170), (452, 160), (30, 300), (446, 310), (22, 440), (160, 452), (310, 436), (440, 446)];
+  for (x, y) in places {
+    c = stamped(c, x, y, 8);
+  }
+  let code = code_of(SHORT, qr.Ecc.Medium);
+  let found = scan.symbols(draw(c, code, placed(code.size as f64 * 6.0, 260.0, 250.0, 10.0, 0.0), 235, 30));
+  return test.assert_eq(texts(found), SHORT);
+}
+
+function test_no_symbol(): test.TestOutcome {
+  let code = code_of(SHORT, qr.Ecc.Medium);
+  let corners = placed(code.size as f64 * 5.0, 100.0, 100.0, 0.0, 0.0);
+  return all_of([
+    test.assert_eq(scan.symbols(canvas(200, 200, 200)).len(), 0),
+    test.assert_eq(scan.symbols(noise(canvas(200, 200, 128), 127, 7i64)).len(), 0),
+    test.assert_eq(scan.symbols(finder_grid(5)).len(), 0),
+    // A picture with fewer than 40 pixels on a side has one level.
+    test.assert_eq(scan.symbols(canvas(30, 30, 200)).len(), 0),
+    test.assert_eq(scan.symbols(canvas(1, 1, 0)).len(), 0),
+    // Light modules on a dark area are not a symbol.
+    test.assert_eq(scan.symbols(draw(canvas(200, 200, 30), code, corners, 30, 235)).len(), 0),
+  ]);
+}
+
+// A symbol at the smallest module width in a picture that has one level.
+function test_small_picture(): test.TestOutcome {
+  let code = code_of("7", qr.Ecc.Low);
+  let small = draw(canvas(39, 39, 235), code, [(2.0, 2.0), (37.0, 2.0), (37.0, 37.0), (2.0, 37.0)], 235, 30);
+  let wide = draw(canvas(90, 39, 235), code, [(40.0, 2.0), (75.0, 2.0), (75.0, 37.0), (40.0, 37.0)], 235, 30);
+  return all_of([test.assert_eq(texts(scan.symbols(small)), "7"), test.assert_eq(texts(scan.symbols(wide)), "7")]);
+}
+
+function main(): i32 {
+  let r = test.new("std/qr/scan");
+  r = r.it("an upright symbol at each width of a module", test_upright);
+  r = r.it("modules of 1 pixel in a corner of the picture", test_corner);
+  r = r.it("a symbol at each rotation", test_rotations);
+  r = r.it("a symbol under perspective", test_perspective);
+  r = r.it("a symbol in a mirror", test_mirror);
+  r = r.it("two symbols in one picture", test_two_symbols);
+  r = r.it("a symbol with low contrast", test_low_contrast);
+  r = r.it("large modules under a gradient of light", test_large_modules);
+  r = r.it("a symbol in noise", test_noise);
+  r = r.it("a symbol in heavy noise", test_heavy_noise);
+  r = r.it("a symbol with a part that is not readable", test_damage);
+  r = r.it("timing patterns that are not readable", test_timing_damage);
+  r = r.it("modules of 2 pixels at a rotation", test_small_modules);
+  r = r.it("a symbol on a grid of finder patterns", test_symbol_in_grid);
+  r = r.it("a symbol after many groups of other patterns", test_symbol_after_many_groups);
+  r = r.it("a picture with no symbol", test_no_symbol);
+  r = r.it("a picture with one level", test_small_picture);
+  return r.finish();
+}
