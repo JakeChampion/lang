@@ -16825,6 +16825,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.checkLitValues(n, s)
 			return nil
 		}
+		if builtinHandle(n.TypeName) {
+			// A variant can have the name of a handle. Its literal is the variant.
+			if t, variant := c.checkVariantLit(n, s); variant {
+				return t
+			}
+		}
 		c.checkOpaqueAccess(sd, n.P, "construct")
 		if builtinHandle(n.TypeName) {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)

@@ -4375,12 +4375,13 @@ pub function (s: Scope) has_struct(name: string): boolean {
   return false;
 }
 
+// A program cannot declare a struct with the name of a built-in handle, so
+// that name is the handle, also when a variant has the same name.
 function (s: Scope) lookup_struct(name: string): Option[StructSig] {
-  let declared = find_struct_sig(s.structs, name);
-  if (declared.is_none() && semtypes.is_fd_handle_name(name)) {
+  if (semtypes.is_fd_handle_name(name)) {
     return Some(fd_handle_sig(name));
   }
-  return declared;
+  return find_struct_sig(s.structs, name);
 }
 
 // A built-in handle has no declaration. Its one field is the descriptor.
@@ -24587,7 +24588,7 @@ function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverP
         return record_pattern_cover(pv, st, s);
       }
     }
-    let base = pattern_cover(p);
+    let base = pattern_cover(ast.PatVariant(variant_of_type(pv, t, s)));
     if (pv.nested.len() == 0) {
       return base;
     }
@@ -24603,6 +24604,15 @@ function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverP
     return CoverPat { ...base, args: args };
   }
   return pattern_cover(p);
+}
+
+// Two enums in scope can have a variant with the name of the pattern. The
+// enum `t` selects the variant.
+function variant_of_type(pv: ast.PatVariant, t: typeinfo.Type, s: Scope): ast.PatVariant {
+  if let typeinfo.TypeUnion(u) = t {
+    return rescoped_variant(pv, u.name, s);
+  }
+  return pv;
 }
 
 function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Scope): CoverPat {
