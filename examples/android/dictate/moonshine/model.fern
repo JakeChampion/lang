@@ -188,55 +188,102 @@ function reads(q: i32, k: i32, back: i32, ahead: i32): boolean {
   return d >= 0 && d < back || d < 0 && -d < ahead;
 }
 
+// The share of each of the `nk` keys `k` in the query `qi` of `q`, for
+// each head: the values of a head are one after the other. The query is
+// at the key `at`. It reads each key one time for the scores of all its
+// heads, so the keys go through the cache one time. A key that the query
+// does not read has the share 0.
+function shares(c: Side, q: f32[], qi: i32, at: i32, k: f32[], nk: i32, back: i32, ahead: i32): f32[] {
+  let width = c.heads * c.head_dim;
+  let scale = 1.0f32 / (c.head_dim as f32).sqrt();
+  let score = zeros(c.heads * nk);
+  for ki in 0..nk {
+    if (reads(at, ki, back, ahead)) {
+      for head in 0..c.heads {
+        let col = head * c.head_dim;
+        score = score.with(head * nk + ki, tensor.dot(q, qi * width + col, k, ki * width + col, c.head_dim) * scale);
+      }
+    }
+  }
+  for head in 0..c.heads {
+    let top = 0.0f32;
+    let any = false;
+    for ki in 0..nk {
+      if (reads(at, ki, back, ahead) && (!any || score[head * nk + ki] > top)) {
+        top = score[head * nk + ki];
+        any = true;
+      }
+    }
+    let total = 0.0f32;
+    for ki in 0..nk {
+      if (reads(at, ki, back, ahead)) {
+        let e = (score[head * nk + ki] - top).exp();
+        score = score.with(head * nk + ki, e);
+        total += e;
+      }
+    }
+    for ki in 0..nk {
+      if (reads(at, ki, back, ahead)) {
+        score = score.with(head * nk + ki, score[head * nk + ki] / total);
+      }
+    }
+  }
+  return score;
+}
+
 // The attention of `nq` queries to `nk` keys. Each row has the values of
 // its heads one after the other. The first query is at the key `first`.
 function attend(c: Side, q: f32[], nq: i32, first: i32, k: f32[], v: f32[], nk: i32, back: i32, ahead: i32): f32[] {
   let width = c.heads * c.head_dim;
-  let scale = 1.0f32 / (c.head_dim as f32).sqrt();
   let out = zeros(nq * width);
-  let score = zeros(nk);
-  for head in 0..c.heads {
-    let col = head * c.head_dim;
-    for qi in 0..nq {
-      let top = 0.0f32;
-      let any = false;
-      for ki in 0..nk {
-        if (!reads(first + qi, ki, back, ahead)) {
-          continue;
-        }
-        let sum = tensor.dot(q, qi * width + col, k, ki * width + col, c.head_dim) * scale;
-        score = score.with(ki, sum);
-        if (!any || sum > top) {
-          top = sum;
-        }
-        any = true;
+  for qi in 0..nq {
+    let share = shares(c, q, qi, first + qi, k, nk, back, ahead);
+    for ki in 0..nk {
+      if (!reads(first + qi, ki, back, ahead)) {
+        continue;
       }
-      let total = 0.0f32;
-      for ki in 0..nk {
-        if (reads(first + qi, ki, back, ahead)) {
-          let e = (score[ki] - top).exp();
-          score = score.with(ki, e);
-          total += e;
-        }
-      }
-      for ki in 0..nk {
-        if (!reads(first + qi, ki, back, ahead)) {
-          continue;
-        }
-        let share = score[ki] / total;
-        let to = qi * width + col;
-        let from = ki * width + col;
-        let shares = __f32x4_splat(share);
+      for head in 0..c.heads {
+        let to = qi * width + head * c.head_dim;
+        let from = ki * width + head * c.head_dim;
+        let part = __f32x4_splat(share[head * nk + ki]);
         let i = 0;
         while (i + 4 <= c.head_dim) {
-          out = __f32x4_with(out, to + i, __f32x4_load_view(out, to + i) + shares * __f32x4_load_view(v, from + i));
+          out = __f32x4_with(out, to + i, __f32x4_load_view(out, to + i) + part * __f32x4_load_view(v, from + i));
           i += 4;
         }
         while (i < c.head_dim) {
-          out = out.with(to + i, out[to + i] + share * v[from + i]);
+          out = out.with(to + i, out[to + i] + share[head * nk + ki] * v[from + i]);
           i += 1;
         }
       }
+    }
+  }
+  return out;
+}
+
+// The values `v` of `nk` keys with the keys of each column one after the
+// other: the value `i` of the key `ki` is at `i * nk + ki`.
+function turned_values(v: f32[], nk: i32): f32[] {
+  let width = if (nk > 0) { v.len() / nk } else { 0 };
+  let out = __alloc_f32(v.len());
+  for ki in 0..nk {
+    for i in 0..width {
+      out = out.with(i * nk + ki, v[ki * width + i]);
+    }
+  }
+  return out;
+}
+
+// The attention of one query `q` to all the `nk` keys `k`, whose values
+// `turned` are in the order of `turned_values`. Each value of the result
+// is one sum of products through the keys.
+function attend_turned(c: Side, q: f32[], k: f32[], turned: f32[], nk: i32): f32[] {
+  let share = shares(c, q, 0, 0, k, nk, EVERY, 0);
+  let out = __alloc_f32(c.heads * c.head_dim);
+  for head in 0..c.heads {
+    for i in 0..c.head_dim {
+      let col = head * c.head_dim + i;
+      out = out.with(col, tensor.dot(share, head * nk, turned, col * nk, nk));
     }
   }
   return out;
@@ -608,7 +655,7 @@ pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, stri
     return Err(failed);
   }
   for layer in 0..c.layers {
-    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(made[2 * layer]), heard_values: d.heard_values.append(made[2 * layer + 1]) };
+    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(made[2 * layer]), heard_values: d.heard_values.append(turned_values(made[2 * layer + 1], frames)) };
   }
   return Ok(d);
 }
@@ -684,7 +731,7 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
     x = plus(x, linear(own_mix, 1, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
     let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.weight")?.data, 0.0f32)?;
     let ask = linear(b, 1, m.tensor(at + "encoder_attn.q_proj.weight")?, none)?;
-    let heard_mix = attend(c, ask, 1, 0, d.heard_keys[layer], d.heard_values[layer], d.frames, EVERY, 0);
+    let heard_mix = attend_turned(c, ask, d.heard_keys[layer], d.heard_values[layer], d.frames);
     x = plus(x, linear(heard_mix, 1, m.tensor(at + "encoder_attn.o_proj.weight")?, none)?)?;
     let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32)?;
     let wide = linear(e, 1, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;

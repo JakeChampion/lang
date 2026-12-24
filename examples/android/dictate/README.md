@@ -324,6 +324,11 @@ workers. For each token it reads each of its weights one time, so the
 speed of the memory limits it. It uses one core for each token. The
 tokens do not change with the number of workers.
 
+An attention reads each key one time for the scores of all its heads.
+The decoder keeps the values of the encoder with the keys of each column
+one after the other. Each value of its attention to the encoder is then
+one sum of products through the keys.
+
 ## The keys that change the text
 
 The page of the clipboard has six keys below its texts: all, copy, cut,
