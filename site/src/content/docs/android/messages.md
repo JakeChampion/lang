@@ -77,6 +77,7 @@ write the enum before it: `Msg.Tick`.
 |---|---|
 | A tap on an element | `.on_tap(msg)`, or the message of `ui.button` |
 | A finger on a slider | The function of `ui.slider`, or `.on_slide(slide)` |
+| Each finger on an element | `.on_fingers(name, fingers)` |
 | A long press on an element | `.on_long(msg)` |
 | The text of a field changed | `.on_edit((text: string): Msg => Named(text))` |
 | The action key of the keyboard, on a field | `.on_submit(msg)` |

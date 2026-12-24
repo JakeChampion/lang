@@ -26,8 +26,8 @@ struct Plan {
   // A float register holds the value, or its single copy, as an f32.
   single: boolean[],
   // The single copy of a single value whose definition gives an f64, or 0.
-  // Such a value is a constant, or an operand of ffma32 that the pass cannot
-  // prove to be an f32 value.
+  // Such a value is a constant, a parameter of type f32, or an operand of
+  // ffma32 that the pass cannot prove to be an f32 value.
   narrow: i32[],
   // The f64 copy that follows the definition of a single value, or 0.
   wide: i32[],
@@ -60,7 +60,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   let narrow = plan.narrow;
   for v in 0..f.nvals {
     let constant = exact_const(defs[v]);
-    if (plan.single[v] && (constant || !plan.exact[v] && !plan.direct[v])) {
+    if (plan.single[v] && (constant || f32_param(defs[v]) || !plan.exact[v] && !plan.direct[v])) {
       // A constant has two values: its f32 bits and the f32 from them.
       next += if (constant) { 2 } else { 1 };
       narrow = narrow.with(v, next - 1);
@@ -97,15 +97,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   next = ends.next;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
-    let loc = Local { values: [], ids: [], insts: phis[bi], next: next };
-    for ins in phis[bi] {
-      loc = Local { ...loc, insts: with_copies(loc.insts, ins, plan) };
-    }
-    for ins in blk.insts {
-      if (ins.kind_tag != ssa.PHI) {
-        loc = place(loc, ins, defs, plan);
-      }
-    }
+    let loc = placed(blk, phis[bi], defs, plan, next);
     let insts = loc.insts;
     for e in ends.list {
       if (e.block == bi) {
@@ -116,6 +108,35 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { ...blk, insts: insts, term: terms[bi] });
   }
   return ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks, nvals: next });
+}
+
+// The instructions of the block `blk` after its phis `phis`.
+function placed(blk: ssa.SBlock, phis: ssa.SInst[], defs: ssa.SInst[], plan: Plan, next: i32): Local {
+  let loc = Local { values: [], ids: [], insts: phis, next: next };
+  for ins in phis {
+    loc = Local { ...loc, insts: with_copies(loc.insts, ins, plan) };
+  }
+  // The single copy of a parameter follows the last parameter: the
+  // parameters are in their registers until then.
+  let params: ssa.SInst[] = [];
+  for ins in blk.insts {
+    if (ins.kind_tag == ssa.PARAM) {
+      params = params.append(ins);
+      loc = Local { ...loc, insts: loc.insts.append(ins) };
+    } else if (ins.kind_tag != ssa.PHI) {
+      loc = place(after_params(loc, params, plan), ins, defs, plan);
+      params = [];
+    }
+  }
+  return after_params(loc, params, plan);
+}
+
+function after_params(loc: Local, params: ssa.SInst[], plan: Plan): Local {
+  let insts = loc.insts;
+  for p in params {
+    insts = with_copies(insts, p, plan);
+  }
+  return Local { ...loc, insts: insts };
 }
 
 // The value that the readers of `v` read: `same` holds, plus 1, the value
@@ -209,80 +230,123 @@ function with_each(set: boolean[], args: i32[]): boolean[] {
   return set;
 }
 
+// The decisions of the pass while it makes them.
+struct Draft { fused_round: boolean[], fused_arith: boolean[], direct: boolean[], compare: boolean[], single: boolean[], changed: boolean }
+
+// One of `args` is a parameter that has no single copy.
+function has_fresh_param(defs: ssa.SInst[], single: boolean[], args: i32[]): boolean {
+  for a in args {
+    if (f32_param(defs[a]) && !single[a]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A register holds one of `args` as an f32: a value that is not a parameter
+// and not a constant.
+function has_held(defs: ssa.SInst[], args: i32[]): boolean {
+  for a in args {
+    if (!f32_param(defs[a]) && !exact_const(defs[a])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The single copy of a parameter is a conversion at the start of the
+// function. An instruction with such operands is single when one of its other
+// operands is in a register as an f32. An operation in a loop is single also:
+// the loop then has no conversion.
+function pays(defs: ssa.SInst[], single: boolean[], args: i32[], hot: boolean): boolean {
+  return hot || !has_fresh_param(defs, single, args) || has_held(defs, args);
+}
+
+function plan_compare(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: boolean[]): Draft {
+  let r = ins.result;
+  if (d.compare[r] || ins.kind_tag != ssa.BINARY || !ssa.float_cmp(ins.ir_kind) || ins.args.len() != 2 || !all_exact(exact, ins.args)) {
+    return d;
+  }
+  if (!pays(defs, d.single, ins.args, false)) {
+    return d;
+  }
+  return Draft { ...d, compare: d.compare.with(r, true), single: with_each(d.single, ins.args), changed: true };
+}
+
+// A round or the bits of an operation that rounds once: the operation is
+// single, and the round goes.
+function plan_round(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: boolean[], uses: i32[], hot: boolean): Draft {
+  let r = ins.result;
+  let x = ins.args[0];
+  if (ins.ir_kind != ir.K_F32_ROUND && ins.ir_kind != ir.K_F32_BITS || d.fused_round[r] || d.direct[x]) {
+    return d;
+  }
+  let a = defs[x];
+  if (!rounds_once(a) || uses[x] != 1 || !all_exact(exact, a.args) || !pays(defs, d.single, a.args, hot)) {
+    return d;
+  }
+  let single = with_each(d.single, a.args);
+  if (ins.ir_kind == ir.K_F32_ROUND) {
+    return Draft { ...d, fused_round: d.fused_round.with(r, true), fused_arith: d.fused_arith.with(x, true), single: single.with(r, true), changed: true };
+  }
+  return Draft { ...d, direct: d.direct.with(x, true), single: single.with(x, true), changed: true };
+}
+
+function plan_fma(d: Draft, ins: ssa.SInst): Draft {
+  if (ins.kind_tag != ssa.TERNARY || ins.ir_kind != ir.K_FFMA32 || ins.args.len() != 3 || d.single[ins.result] || !all_in_range(ins.args, d.single.len())) {
+    return d;
+  }
+  return Draft { ...d, single: with_each(d.single.with(ins.result, true), ins.args), changed: true };
+}
+
+function plan_inst(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: boolean[], uses: i32[], hot: boolean): Draft {
+  let n = exact.len();
+  if (!in_range(ins.result, n)) {
+    return d;
+  }
+  d = plan_fma(plan_compare(d, ins, defs, exact), ins);
+  if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || !in_range(ins.args[0], n)) {
+    return d;
+  }
+  let x = ins.args[0];
+  if (ins.ir_kind == ir.K_F32_BITS && exact[x] && !d.single[x]) {
+    d = Draft { ...d, single: d.single.with(x, true), changed: true };
+  }
+  return plan_round(d, ins, defs, exact, uses, hot);
+}
+
+// An instruction that passes single values on is single: one widen after it
+// replaces one in front of each of its inputs. The inputs of a single one are
+// single.
+function plan_passed(d: Draft, ins: ssa.SInst, exact: boolean[]): Draft {
+  let from = passed(ins);
+  if (from.len() == 0 || !in_range(ins.result, exact.len()) || !exact[ins.result]) {
+    return d;
+  }
+  if (!d.single[ins.result] && all_single(d.single, from)) {
+    d = Draft { ...d, single: d.single.with(ins.result, true), changed: true };
+  }
+  if (d.single[ins.result] && !all_single(d.single, from)) {
+    d = Draft { ...d, single: with_each(d.single, from), changed: true };
+  }
+  return d;
+}
+
 function plan_of(f: ssa.SFunc, defs: ssa.SInst[]): Plan {
   let exact = exact_values(f);
   let uses = ssa.use_counts(f);
-  let fused_round = __alloc_bool(f.nvals);
-  let fused_arith = __alloc_bool(f.nvals);
-  let direct = __alloc_bool(f.nvals);
-  let compare = __alloc_bool(f.nvals);
-  let single = __alloc_bool(f.nvals);
-  for blk in f.blocks {
-    for ins in blk.insts {
-      let r = ins.result;
-      if (!in_range(r, f.nvals)) {
-        continue;
-      }
-      if (ins.kind_tag == ssa.BINARY && ssa.float_cmp(ins.ir_kind) && ins.args.len() == 2 && all_exact(exact, ins.args)) {
-        compare = compare.with(r, true);
-        single = with_each(single, ins.args);
-      }
-      if (ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32 && ins.args.len() == 3 && all_in_range(ins.args, f.nvals)) {
-        single = with_each(single.with(r, true), ins.args);
-      }
-      if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || !in_range(ins.args[0], f.nvals)) {
-        continue;
-      }
-      let x = ins.args[0];
-      if (ins.ir_kind == ir.K_F32_BITS && exact[x]) {
-        single = single.with(x, true);
-      }
-      if (ins.ir_kind != ir.K_F32_ROUND && ins.ir_kind != ir.K_F32_BITS) {
-        continue;
-      }
-      let a = defs[x];
-      if (!rounds_once(a) || uses[x] != 1 || !all_exact(exact, a.args)) {
-        continue;
-      }
-      single = with_each(single, a.args);
-      if (ins.ir_kind == ir.K_F32_ROUND) {
-        fused_round = fused_round.with(r, true);
-        fused_arith = fused_arith.with(x, true);
-        single = single.with(r, true);
-      } else {
-        direct = direct.with(x, true);
-        single = single.with(x, true);
+  let weights = ssa.block_loop_weights(f);
+  let d = Draft { fused_round: __alloc_bool(f.nvals), fused_arith: __alloc_bool(f.nvals), direct: __alloc_bool(f.nvals), compare: __alloc_bool(f.nvals), single: __alloc_bool(f.nvals), changed: true };
+  while (d.changed) {
+    d = Draft { ...d, changed: false };
+    for bi in 0..f.blocks.len() {
+      let hot = weights[bi] > weights[0];
+      for ins in f.blocks[bi].insts {
+        d = plan_passed(plan_inst(d, ins, defs, exact, uses, hot), ins, exact);
       }
     }
   }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for blk in f.blocks {
-      for ins in blk.insts {
-        let from = passed(ins);
-        if (from.len() == 0 || !in_range(ins.result, f.nvals) || !exact[ins.result]) {
-          continue;
-        }
-        // An instruction that passes single values on is single: one widen
-        // after it replaces one in front of each of its inputs.
-        if (!single[ins.result] && all_single(single, from)) {
-          single = single.with(ins.result, true);
-          changed = true;
-        }
-        if (!single[ins.result]) {
-          continue;
-        }
-        for a in from {
-          if (!single[a]) {
-            single = single.with(a, true);
-            changed = true;
-          }
-        }
-      }
-    }
-  }
-  return Plan { exact: exact, fused_round: fused_round, fused_arith: fused_arith, direct: direct, compare: compare, single: single, narrow: __alloc_i32(f.nvals), wide: __alloc_i32(f.nvals) };
+  return Plan { exact: exact, fused_round: d.fused_round, fused_arith: d.fused_arith, direct: d.direct, compare: d.compare, single: d.single, narrow: __alloc_i32(f.nvals), wide: __alloc_i32(f.nvals) };
 }
 
 function all_single(single: boolean[], args: i32[]): boolean {
@@ -340,10 +404,17 @@ function exact_values(f: ssa.SFunc): boolean[] {
 }
 
 function gives_f32(ins: ssa.SInst): boolean {
+  if (f32_param(ins)) {
+    return true;
+  }
   if (ins.kind_tag == ssa.UNARY) {
     return ins.ir_kind == ir.K_F32_ROUND || ins.ir_kind == ir.K_F32_FROM_BITS || ins.ir_kind == ir.K_INT_TO_F32 && ssa.op_width(ins) != 0;
   }
   return exact_const(ins) || ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32;
+}
+
+function f32_param(ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.PARAM && ins.str == ssa.f32_param_mark();
 }
 
 // A constant that an f32 holds with no change.

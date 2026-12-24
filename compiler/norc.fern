@@ -11,7 +11,9 @@ import "std/string";
 // `@interrupt` implies `@norc`, and E103 reports a handler of the wrong shape.
 // `@early` implies `@norc` too, and E104 reports a hook of the wrong shape.
 
-struct Ctx { attr: string, fname: string, module: string, callable: string[] }
+// `methods` has the key of each method of a scalar that a `@norc` function
+// may call.
+struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[] }
 
 // The marks that the `@norc` rule checks: each `@norc`, `@interrupt`, `@early`
 // and `@secondary`.
@@ -195,7 +197,11 @@ function marks_function(fd: ast.FuncDecl, m: parser.FuncMark): boolean {
 // `fd` has a mark of the `@norc` rule. Such a function touches no heap, so
 // another thread can call it while the lock of the heap is held.
 pub function marked(mod: parser.Module, fd: ast.FuncDecl): boolean {
-  for m in marks(mod) {
+  return marked_by(marks(mod), fd);
+}
+
+function marked_by(rule: parser.FuncMark[], fd: ast.FuncDecl): boolean {
+  for m in rule {
     if (marks_function(fd, m)) {
       return true;
     }
@@ -225,10 +231,23 @@ pub function intrinsics(): string[] {
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64", "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64", "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64",
     "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64",
+    "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits", "__abs_f64", "__sqrt_f64", "__floor_f64", "__ceil_f64", "__round_f64", "__trunc_f64", "__fma_f64", "__fma_f32",
   ];
 }
 
-// `mod` is annotated, so each identifier and call carries its type.
+// The functions whose bodies the rule reads: `out[k]` is true when the
+// function `k` of `mod` has a mark of the rule.
+pub function read(mod: parser.Module): boolean[] {
+  let rule = marks(mod);
+  let out: boolean[] = [];
+  for fd in mod.funcs {
+    out = out.append(marked_by(rule, fd));
+  }
+  return out;
+}
+
+// Each function of `read(mod)` is annotated, so each identifier and call in
+// it carries its type.
 pub function diags(mod: parser.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let rule = marks(mod);
@@ -249,14 +268,47 @@ pub function diags(mod: parser.Module): util.Diag[] {
       callable = callable.append(m.func_name);
     }
   }
+  let methods = scalar_methods(mod, rule);
   for m in rule {
     for fd in mod.funcs {
       if (marks_function(fd, m)) {
-        out = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable }, m, out);
+        out = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods }, m, out);
       }
     }
   }
   return out;
+}
+
+function method_key(receiver: string, name: string): string {
+  return receiver + "." + name;
+}
+
+// The type of the receiver of a method call. A number carries no type.
+function receiver_type(e: ast.Expr): string {
+  if let ast.ExprNumber(n) = e {
+    return parser.number_type_name(n);
+  }
+  return ast.expr_ty(e);
+}
+
+// The key of each method of a scalar that has a mark of the rule. Two
+// modules can give one scalar a method with one name, and the rule does not
+// know which of them a call reaches. Thus a key with a declaration that has
+// no mark is not in the result.
+function scalar_methods(mod: parser.Module, rule: parser.FuncMark[]): string[] {
+  let with_mark: string[] = [];
+  let no_mark: string[] = [];
+  for fd in mod.funcs {
+    if (fd.receiver_name.len() > 0 && scalar(fd.receiver_type)) {
+      let key = method_key(fd.receiver_type, util.mangled_name(fd.name));
+      if (marked_by(rule, fd)) {
+        with_mark = with_mark.append(key);
+      } else {
+        no_mark = no_mark.append(key);
+      }
+    }
+  }
+  return with_mark.filter((key: string): boolean => !util.has_str(no_mark, key));
 }
 
 // The mark of a body that the build gave a direct C import, whose call to C
@@ -283,8 +335,10 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: util.Diag[]): 
 }
 
 function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: util.Diag[]): util.Diag[] {
-  if (fd.receiver_name.len() > 0 || fd.type_params.len() > 0) {
-    return bad(cx, "must be a plain function, not a method or a generic function", m.line, m.col, out);
+  // The parser erases a type parameter that binds nothing, so the written
+  // list tells that the function is generic.
+  if (fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type)) {
+    return bad(cx, "must be a plain function or a method of a scalar, and not generic", m.line, m.col, out);
   }
   for p in fd.params {
     if (!scalar(p.type_name)) {
@@ -340,15 +394,52 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: util.Diag[]): util.Diag[] {
       return out;
     },
     ast.StmtFor(f) => {
-      return bad(cx, "may not use a `for` loop, which iterates a value; use `while`", f.line, f.col, out);
+      return check_for(f, cx, out);
     },
     ast.StmtMatch(m) => {
-      return bad(cx, "may not use `match`", m.line, m.col, out);
+      return check_match(m, cx, out);
     },
     _ => {
       return bad(cx, "may not use this statement", stmt_line(s), 0, out);
     }
   }
+}
+
+// A `for` over a range is a counter and a compare. Each other `for` iterates
+// a value.
+function check_for(f: ast.StmtFor, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  if (ast.range_call_name(f.iter) == "") {
+    return bad(cx, "may not use a `for` loop that iterates a value; use a range or `while`", f.line, f.col, out);
+  }
+  if let ast.ExprCall(c) = f.iter {
+    out = check_expr(c.args[0], cx, out);
+    out = check_expr(c.args[1], cx, out);
+  }
+  return check_block(f.body, cx, out);
+}
+
+// A `match` whose arms are literals and `_` is a chain of compares.
+function check_match(m: ast.StmtMatch, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  out = check_expr(m.scrutinee, cx, out);
+  for arm in m.arms {
+    match (arm.pattern) {
+      ast.PatLiteral(lit) => {
+        out = check_expr(lit.lit, cx, out);
+        if (lit.has_range) {
+          out = check_expr(lit.range_hi, cx, out);
+        }
+      },
+      ast.PatWildcard => {},
+      ast.PatVariant(_) => {
+        out = bad(cx, "may not use a `match` arm that is not a literal or `_`", arm.line, arm.col, out);
+      }
+    }
+    if (arm.has_guard) {
+      out = check_expr(arm.guard, cx, out);
+    }
+    out = check_block(arm.body, cx, out);
+  }
+  return out;
 }
 
 function stmt_line(s: ast.Stmt): i32 {
@@ -398,15 +489,37 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: util.Diag[]): util.Diag[] {
   }
 }
 
+// The body of an `if` that gives a value. The parser makes such an `if` a
+// call of a function with no parameters, and the lowering puts its body in
+// the place of the call, so it makes no closure.
+function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
+  if let ast.ExprLambda(lm) = c.callee {
+    let value = lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_IF_DEAD_THEN || lm.origin == parser.ORIGIN_IF_DEAD_ELSE || lm.origin == parser.ORIGIN_IF_DEAD_BOTH || lm.origin == parser.ORIGIN_MATCH_EXPR;
+    if (value && c.args.len() == 0 && lm.params.len() == 0) {
+      return Some(lm.body);
+    }
+  }
+  return None;
+}
+
 function check_call(c: ast.ExprCall, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+  if let Some(body) = value_if(c) {
+    return check_block(body, cx, out);
+  }
   match (c.callee) {
     ast.ExprIdent(id) => {
       if (!util.has_str(cx.callable, id.name)) {
         return bad(cx, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"" + util.mangled_name(id.name) + "\"", c.line, c.col, out);
       }
     },
+    ast.ExprFieldAccess(fa) => {
+      if (!util.has_str(cx.methods, method_key(receiver_type(fa.obj), fa.field))) {
+        return bad(cx, "may call a method only when it is a `@norc` method of a scalar, not \"" + fa.field + "\"", c.line, c.col, out);
+      }
+      out = check_expr(fa.obj, cx, out);
+    },
     _ => {
-      return bad(cx, "may not call a method or a function value", c.line, c.col, out);
+      return bad(cx, "may not call a function value", c.line, c.col, out);
     }
   }
   for i in register_args(c)..c.args.len() {

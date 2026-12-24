@@ -24,6 +24,23 @@ The device keeps only a twentieth of a second of the sound in its own buffer. So
 
 A `Music` stream suits a player that keeps its sound in time with a picture, because its buffer is short. A `Buffered` stream suits a music player.
 
+`driven` gives a `Driven` stream: a playback stream that takes its samples from a function of the app. The audio thread of the device calls the function for each part of its buffer, which is some milliseconds of sound. The stream asks the device for its low-latency mode and for `f32` samples, and it keeps a buffer of two bursts. A synthesizer uses it: a note sounds some milliseconds after the key goes down.
+
+The function of the app is `@norc`, and the app gets the address of its C entry from `@callback`:
+
+```fern
+@callback("render")
+function render_entry(): usize;
+
+@norc
+function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
+  // Write frames * channels samples of type f32 at `data`.
+  return audio.CONTINUE;
+}
+```
+
+`user` is the word that the app gave to `driven`, for the address of the state of the app in raw memory. The function gives `CONTINUE`, or `STOP` when the device must call it no more. The device calls it on its audio thread while the thread of the app runs, so the two share only raw memory, through the atomics.
+
 The callback is a `@norc` function: it touches no heap and takes no lock, so it runs while the thread of the app runs Fern code. It shares the ring with that thread through the atomics. Only the app moves the write position, and only the callback moves the read position. `flush` sets a mark that the callback moves the read position to, so the callback skips the samples that the ring holds.
 
 The ring keeps the last samples that the device played: `recent` gives them, for a picture of the sound that plays now. After a flush, `recent` gives only the samples that the device played after it. `queued` gives the frames that the device did not play yet. Thus a player can show the time of the sound that plays now.
@@ -98,6 +115,8 @@ AAudio reports no device ID.
 <<streams>>
 
 <<buffered>>
+
+<<driven>>
 ```
 
 ### `module introduction`
@@ -215,6 +234,9 @@ function c_set_data_callback(builder: usize, callback: usize, user: usize): void
 @import("libaaudio.so", "AAudioStream_getBufferSizeInFrames")
 function c_buffer_size(stream: usize): i32;
 
+@import("libaaudio.so", "AAudioStream_getFramesPerBurst")
+function c_frames_per_burst(stream: usize): i32;
+
 @import("libc.so", "clock_gettime")
 function c_clock_gettime(clock: i32, time: usize): i32;
 ```
@@ -241,18 +263,36 @@ function open(input: boolean, rate: i32, usage: i32): Stream {
   if (usage == USAGE_MEDIA) {
     content = 1;
   }
-  let ptr = open_stream(input, rate, usage, 1, content, 0, 0 as usize);
+  let ptr = filled(open_stream(plain(input, rate, usage, 1, content, 0)));
   if (ptr == 0 as usize) {
     return Stream { ptr: ptr, rate: 0 };
   }
   return Stream { ptr: ptr, rate: c_sample_rate(ptr) };
 }
 
-// A stream of `channels` channels with the content type `content`, or 0
-// when the device opens none. Its buffer holds `capacity` frames or more,
-// or the frames that the device chooses for 0. With a `ring`, the data
-// callback `music_data` takes the samples from that ring.
-function open_stream(input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, ring: usize): usize {
+// AAUDIO_FORMAT_PCM_I16 and AAUDIO_FORMAT_PCM_FLOAT.
+const FORMAT_I16: i32 = 1;
+
+const FORMAT_FLOAT: i32 = 2;
+
+// AAUDIO_PERFORMANCE_MODE_NONE and AAUDIO_PERFORMANCE_MODE_LOW_LATENCY.
+const MODE_NONE: i32 = 10;
+
+const MODE_LOW_LATENCY: i32 = 12;
+
+// What a stream asks of the device. Its buffer holds `capacity` frames or
+// more, or the frames that the device chooses for 0. `callback` is the C
+// entry of the data callback, or 0 for a stream that the app reads or
+// writes. The callback gets the word `user`.
+struct Plan { input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
+
+// The plan of a stream of 16-bit samples that the app reads or writes.
+function plain(input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
+  return Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize };
+}
+
+// The stream of the plan, or 0 when the device opens none.
+function open_stream(p: Plan): usize {
   unsafe {
     let slot: usize = __alloc(8);
     __store_ptr(slot, 0 as usize);
@@ -261,40 +301,56 @@ function open_stream(input: boolean, rate: i32, usage: i32, channels: i32, conte
       return 0 as usize;
     }
     let builder: usize = __load_ptr(slot);
-    let direction = 0;
-    if (input) {
-      direction = 1;
+    c_set_direction(builder, if (p.input) { 1 } else { 0 });
+    c_set_sample_rate(builder, p.rate);
+    c_set_channel_count(builder, p.channels);
+    c_set_format(builder, p.format);
+    c_set_performance_mode(builder, p.mode);
+    if (p.capacity > 0) {
+      c_set_buffer_capacity(builder, p.capacity);
     }
-    c_set_direction(builder, direction);
-    c_set_sample_rate(builder, rate);
-    c_set_channel_count(builder, channels);
-    c_set_format(builder, 1);
-    c_set_performance_mode(builder, 10);
-    if (capacity > 0) {
-      c_set_buffer_capacity(builder, capacity);
+    c_set_content_type(builder, p.content);
+    if (p.callback != 0 as usize) {
+      c_set_data_callback(builder, p.callback, p.user);
     }
-    c_set_content_type(builder, content);
-    if (ring != 0 as usize) {
-      c_set_data_callback(builder, music_data_entry(), ring);
-    }
-    if (input) {
+    if (p.input) {
       c_set_input_preset(builder, 7);
     } else {
-      c_set_usage(builder, usage);
+      c_set_usage(builder, p.usage);
     }
     __store_ptr(slot, 0 as usize);
     let opened: i32 = c_open_stream(builder, slot);
     let stream: usize = __load_ptr(slot);
     let deleted: i32 = c_delete_builder(builder);
     __free(slot, 8);
-    if (opened != 0) {
-      return 0 as usize;
-    }
-    // A stream with a ring keeps a short buffer: the ring holds the sound.
-    let size = if (ring == 0 as usize) { c_buffer_capacity(stream) } else { c_sample_rate(stream) / RING_LATENCY };
-    let sized: i32 = c_set_buffer_size(stream, size);
+    return if (opened == 0) { stream } else { 0 as usize };
+  }
+}
+
+// The stream with a buffer of `frames` frames, or of the frames nearest to
+// that number that the device permits.
+function sized(stream: usize, frames: i32): usize {
+  if (stream != 0 as usize) {
+    let size: i32 = c_set_buffer_size(stream, frames);
+  }
+  return stream;
+}
+
+// The stream with the full capacity of its buffer in use.
+function filled(stream: usize): usize {
+  if (stream == 0 as usize) {
     return stream;
   }
+  return sized(stream, c_buffer_capacity(stream));
+}
+
+// The stream of a ring. It keeps a short buffer: the ring holds the sound.
+function ring_stream(rate: i32, channels: i32, ring: usize): usize {
+  let stream = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, channels, 2, 0), callback: music_data_entry(), user: ring });
+  if (stream == 0 as usize) {
+    return stream;
+  }
+  return sized(stream, c_sample_rate(stream) / RING_LATENCY);
 }
 
 // A capture stream from the microphone at `rate` samples a second. The
@@ -528,7 +584,7 @@ pub function (m: Music) timestamp(): Option[Timestamp] {
 // quarter of a second, so the sound goes on while the app is late.
 pub function music(rate: i32, channels: i32): Music {
   let count = channels.max(1).min(2);
-  let ptr = open_stream(false, rate, USAGE_MEDIA, count, 2, rate / 4, 0 as usize);
+  let ptr = filled(open_stream(plain(false, rate, USAGE_MEDIA, count, 2, rate / 4)));
   if (ptr == 0 as usize) {
     return Music { ptr: ptr, rate: 0, channels: count };
   }
@@ -752,7 +808,7 @@ function ring_next(ring: usize): i64 {
 pub function buffered(rate: i32, channels: i32): Buffered {
   let count = channels.max(1).min(2);
   let ring = new_ring((rate.max(8000) + HISTORY) * count, count);
-  let ptr = open_stream(false, rate, USAGE_MEDIA, count, 2, 0, ring);
+  let ptr = ring_stream(rate, count, ring);
   if (ptr == 0 as usize) {
     free_ring(ring);
     return Buffered { ptr: ptr, rate: 0, channels: count, ring: 0 as usize };
@@ -771,7 +827,7 @@ pub function (m: Buffered) reopen(): Buffered {
   if (m.ptr != 0 as usize) {
     let closed: i32 = c_close(m.ptr);
   }
-  let ptr = open_stream(false, m.rate, USAGE_MEDIA, m.channels, 2, 0, m.ring);
+  let ptr = ring_stream(m.rate, m.channels, m.ring);
   if (ptr == 0 as usize) {
     return Buffered { ...m, ptr: ptr };
   }
@@ -932,5 +988,99 @@ pub function (m: Buffered) recent(n: i32): i32[] {
     }
   }
   return out;
+}
+```
+
+### `driven`
+
+A `Driven` stream has no ring: the function of the app writes each sample at the address that the device gives it.
+
+```fern
+<<driven>>=
+// The results of the function of a driven stream: the device calls the
+// function again, or it calls the function no more.
+pub const CONTINUE: i32 = 0;
+
+pub const STOP: i32 = 1;
+
+// A playback stream that takes its samples from a function of the app.
+// `channels` is 1 or 2, and the samples of a frame are one after the other.
+// `burst` is the frames that the device takes in one step, and it is the
+// most frames of one call of the function on most devices.
+pub struct Driven { ptr: usize, rate: i32, channels: i32, burst: i32 }
+
+// The bursts that the buffer of a driven stream holds. Two is the least
+// that plays with no gap when one call is late.
+const DRIVEN_BURSTS: i32 = 2;
+
+// A playback stream of `f32` samples at `rate` frames a second with
+// `channels` channels: 1 or 2. A `rate` of 0 takes the rate of the device,
+// so the device does not convert the sound. The device can choose another
+// rate, which `rate` of the stream gives. `entry` is the C entry of the
+// function of the app, from `@callback`, and the function gets `user`. A
+// stream with `ptr` 0 did not open.
+pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven {
+  let count = channels.max(1).min(2);
+  let none = Driven { ptr: 0 as usize, rate: 0, channels: count, burst: 0 };
+  if (entry == 0 as usize) {
+    return none;
+  }
+  let ptr = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, count, 2, 0), format: FORMAT_FLOAT, mode: MODE_LOW_LATENCY, callback: entry, user: user });
+  if (ptr == 0 as usize) {
+    return none;
+  }
+  let burst = c_frames_per_burst(ptr).max(1);
+  return Driven { ptr: sized(ptr, burst * DRIVEN_BURSTS), rate: c_sample_rate(ptr), channels: count, burst: burst };
+}
+
+pub function (d: Driven) start(): boolean {
+  return d.ptr != 0 as usize && c_request_start(d.ptr) == 0;
+}
+
+pub function (d: Driven) stop(): void {
+  if (d.ptr != 0 as usize) {
+    let stopped: i32 = c_request_stop(d.ptr);
+  }
+}
+
+// Closes the stream. The device calls the function no more after that.
+pub function (d: Driven) close(): void {
+  if (d.ptr != 0 as usize) {
+    let closed: i32 = c_close(d.ptr);
+  }
+}
+
+pub function (d: Driven) disconnected(): boolean {
+  return read_disconnected(d.ptr);
+}
+
+pub function (d: Driven) device_id(): Option[i32] {
+  return read_device_id(d.ptr);
+}
+
+pub function (d: Driven) stream_format(): Option[StreamFormat] {
+  return read_format(d.ptr);
+}
+
+// The count of the times that the device had no sample to play.
+pub function (d: Driven) xrun_count(): Option[i32] {
+  return read_xrun_count(d.ptr);
+}
+
+// The frames that the buffer of the stream holds now.
+pub function (d: Driven) buffer_frames(): i32 {
+  if (d.ptr == 0 as usize) {
+    return 0;
+  }
+  return c_buffer_size(d.ptr).max(0);
+}
+
+// Makes the buffer one burst longer, and gives its frames. Call it after
+// `xrun_count` grows: a longer buffer has fewer gaps and more delay.
+pub function (d: Driven) grow(): i32 {
+  if (d.ptr == 0 as usize) {
+    return 0;
+  }
+  return c_set_buffer_size(d.ptr, c_buffer_size(d.ptr).max(0) + d.burst).max(0);
 }
 ```

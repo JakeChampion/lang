@@ -1,0 +1,9 @@
+# The settings of `fern -apk` for the synthesizer.
+[package]
+name = "synth"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.synth"
+label = "Fern Synth"
+min_sdk = 26

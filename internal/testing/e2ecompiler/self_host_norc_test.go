@@ -30,6 +30,79 @@ function peek(p: usize): i32 {
   }
 }
 
+// A float in raw memory: the bit casts and the float primitives touch no
+// heap. The sample 0.75 with a gain of 4.0 and an offset of 1.0 gives 4.0,
+// whose square root is 2.0.
+@norc
+function shaped(p: usize, gain: f32): i32 {
+  unsafe {
+    let x: f32 = f32_from_bits(__load_i32(p));
+    let y: f32 = __fma_f32(x, gain, 1.0f32);
+    __store_i32(p, f32_bits(y));
+    let root: f64 = __sqrt_f64(__abs_f64(0.0 - (y as f64)));
+    let whole: f64 = __floor_f64(root + 0.5) + __ceil_f64(root - 0.5) + __round_f64(root) + __trunc_f64(root + 0.5);
+    return (__fma_f64(whole, 0.5, f64_from_bits(f64_bits(root))) as i32) + (f32_from_bits(__load_i32(p)) as i32);
+  }
+}
+
+// An if that gives a value makes no closure.
+@norc
+function clipped(x: i32): i32 {
+  let top = if (x > 9) { 9 } else { x };
+  return if (top < -9) { -9 } else if (top == 0) { 1 } else { top };
+}
+
+const PLAIN: i32 = 0;
+
+// A for over a range is a counter, and a match on a scalar with literal arms
+// is a chain of compares. An arm can name a constant. Two words 5 and 6 give
+// 11, and the second loop adds 1 and 2.
+@norc
+function counted(p: usize, n: i32): i32 {
+  let t = 0;
+  for i in 0..n {
+    unsafe { t += __load_i32(p + i as usize * 4); }
+  }
+  for i in 1..=2 {
+    t += i;
+  }
+  return t;
+}
+
+@norc
+function wave(kind: i32, t: i32): i32 {
+  let scale = match (kind) { 0 => 1, 1 => 2, _ => 0 };
+  match (kind) {
+    PLAIN => { return t; },
+    n @ 2..5 => { return scale + n; },
+    _ => { return scale * t; }
+  }
+}
+
+// A method of a scalar can have the mark, and a @norc function can call it.
+// A number is a receiver with the type of its suffix, or the type that a
+// number with no suffix has. 6 gives 3, then 4, and the two numbers give 3
+// and 2.
+@norc
+function (n: i32) half(): i32 {
+  return n / 2;
+}
+
+@norc
+function (n: i64) half(): i32 {
+  return 2;
+}
+
+@norc
+function (x: f32) next(): f32 {
+  return x + 1.0f32;
+}
+
+@norc
+function halved(n: i32): i32 {
+  return (n.half() as f32).next() as i32 + 6.half() + 5000000000.half();
+}
+
 struct Mixer { base: i32 }
 
 // A method named like a @norc function is not under the rule: the attribute
@@ -44,6 +117,24 @@ function main(): i32 {
     let p: usize = __alloc(8);
     __store_i32(p, 2);
     let r = mix(20, peek(p)) + peek(p);
+    __store_i32(p, f32_bits(0.75f32));
+    if (shaped(p, 4.0f32) != 10) {
+      return 1;
+    }
+    if (clipped(40) + clipped(-40) * 10 + clipped(0) * 100 + clipped(5) * 1000 != 5019) {
+      return 2;
+    }
+    __store_i32(p, 5);
+    __store_i32(p + 4, 6);
+    if (counted(p, 2) != 14) {
+      return 3;
+    }
+    if (wave(0, 7) + wave(1, 7) * 10 + wave(3, 7) * 1000 + wave(9, 7) * 100000 != 3147) {
+      return 4;
+    }
+    if (halved(6) != 9) {
+      return 5;
+    }
     __free(p, 8);
     let m = Mixer { base: 21 };
     return r + m.mix(2) - 42;
@@ -60,10 +151,50 @@ function f(s: string, n: i32): i32 {
   let xs: i32[] = [1, 2];
   let t = "hi";
   let u = helper(n);
-  for i in 0..n {
-    u += i;
+  for x in xs {
+    u += x;
   }
   return u + xs.len();
+}
+
+@norc
+function g(n: i32): i32 {
+  return if (n > 0) { helper(n) } else { 2 };
+}
+
+@norc
+function h(n: i32): i32 {
+  match (n) {
+    0 => { return 1; },
+    other => { return other; }
+  }
+}
+
+function (n: i32) plain(): i32 {
+  return n;
+}
+
+@norc
+function (n: i32) marked(): i32 {
+  return n;
+}
+
+@norc
+function k(n: i32): i32 {
+  return n.marked() + n.plain();
+}
+
+struct Box { v: i32 }
+
+@norc
+function (b: Box) get(): i32 {
+  return 1;
+}
+
+// No call names this function.
+@norc
+function first[T](x: i32): i32 {
+  return x;
 }
 
 function main(): i32 {
@@ -110,8 +241,13 @@ func TestSelfHostNoRCRefusesEachBreach(t *testing.T) {
 		"bad.fern:7:19: error[E102]: `@norc` function \"f\" may not use an array literal",
 		"bad.fern:8:11: error[E102]: `@norc` function \"f\" may not use a string",
 		"bad.fern:9:17: error[E102]: `@norc` function \"f\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
-		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop, which iterates a value; use `while`",
-		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may not call a method or a function value",
+		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop that iterates a value; use a range or `while`",
+		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may call a method only when it is a `@norc` method of a scalar, not \"len\"",
+		"bad.fern:18:29: error[E102]: `@norc` function \"g\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
+		"bad.fern:25:5: error[E102]: `@norc` function \"h\" may not use a `match` arm that is not a literal or `_`",
+		"bad.fern:40:30: error[E102]: `@norc` function \"k\" may call a method only when it is a `@norc` method of a scalar, not \"plain\"",
+		"bad.fern:46:1: error[E102]: `@norc` function \"get\" must be a plain function or a method of a scalar, and not generic",
+		"bad.fern:52:1: error[E102]: `@norc` function \"first\" must be a plain function or a method of a scalar, and not generic",
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)

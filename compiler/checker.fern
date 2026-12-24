@@ -8109,9 +8109,10 @@ function array_of_elemless(t: typeinfo.Type): boolean {
   return false;
 }
 
+// An array whose element is the marker of a literal local has an element.
 function elemless_array(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
-    return is_unknown(a.elem);
+    return is_unknown(a.elem) && lit_id(a.elem) < 0;
   }
   return false;
 }
@@ -8802,6 +8803,9 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   // blocked holds each type parameter that a field other than a bare T of an
   // owned string settled. Only an unblocked one can join to str.
   let blocked: string[] = [];
+  // open holds each type parameter that a read of an integer literal local in
+  // a composite literal bound. A float field gives it a float.
+  let open: string[] = [];
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
@@ -8819,8 +8823,15 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
         let (bn2, bt2) = gc_bind_param(ref, vt, ssig.type_params, s.type_names(), bn, bt);
         bn = bn2;
         bt = bt2;
+        let read = reads_local_part(sl.field_values[i], s);
         for k in 0..fresh_n.len() {
           let bi = util.index_of_str(bn, fresh_n[k]);
+          if (bi >= 0 && util.has_str(open, fresh_n[k]) && is_integer(bt[bi]) && is_float(fresh_t[k])) {
+            bt = bt.with(bi, fresh_t[k]);
+          }
+          if (read && is_integer(fresh_t[k]) && bi >= 0 && type_eq(bt[bi], fresh_t[k])) {
+            open = open.append(fresh_n[k]);
+          }
           // A settled integer replaces the open integer of a literal.
           if (bi >= 0 && is_poly_int(bt[bi]) && is_integer(fresh_t[k]) && !is_poly_int(fresh_t[k])) {
             bt = bt.with(bi, fresh_t[k]);
@@ -8845,6 +8856,14 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
     }
   }
   return args;
+}
+
+// reads_local_part is true when e reads a part of a composite literal, such
+// as `[x][0]`. Each part that it can yield is an integer literal or reads an
+// integer literal local, and one part or more reads such a local.
+function reads_local_part(e: ast.Expr, s: Scope): boolean {
+  let parts = lit_read_parts_of(e, true);
+  return parts.any((part: ast.Expr): boolean => reads_int_local(part, s)) && parts.all((part: ast.Expr): boolean => unsettled_tree(part, s.lit_locals));
 }
 
 function written_struct_args(sl: ast.ExprStructLit, ssig: StructSig, s: Scope): typeinfo.Type[] {
@@ -9670,10 +9689,6 @@ function unjoined_part(t: typeinfo.Type): typeinfo.Type {
   return if (unknown_with_reason(t, EMPTY_ARRAY_ELEMENT)) { t_unknown(UNJOINED_EMPTY_ARRAY) } else { t };
 }
 
-function holds_unjoined(t: typeinfo.Type): boolean {
-  return unknown_with_reason(t, UNJOINED_EMPTY_ARRAY) || typeinfo.any_child(t, holds_unjoined);
-}
-
 function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   if (a.elements.len() == 0) {
     if (a.elem_ty.len() > 0) {
@@ -9696,7 +9711,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     return t_unknown(OPEN_CALL);
   }
   let gives = !reads_lit_local(ast.ExprArray(a), s);
-  let first_lit = element_literal_kind(a.elements[0], gives);
+  let first_lit = join_literal_kind(a.elements[0], gives, s);
   let first_expr = a.elements[0];
   let first_open = open_join_value(first_expr, first, s);
   for i in 1..a.elements.len() {
@@ -9728,7 +9743,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       }
       first_open = false;
       first = et;
-      first_lit = element_literal_kind(a.elements[i], gives);
+      first_lit = join_literal_kind(a.elements[i], gives, s);
       first_expr = a.elements[i];
       continue;
     }
@@ -9786,10 +9801,18 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = a.elements[i];
       continue;
     }
-    if (!is_unknown(scalar) && element_literal_kind(first_expr, gives) != 1 && element_literal_kind(a.elements[i], gives) != 1) {
+    if (!is_unknown(scalar) && join_literal_kind(first_expr, gives, s) != 1 && join_literal_kind(a.elements[i], gives, s) != 1) {
       first = scalar;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+      continue;
+    }
+    // An element before this one that reads an integer literal local at a
+    // float of this one gets the E043, and the array takes this type.
+    if (same_struct(first, et) && !type_eq(first, et) && mix_float_clash(a, i, et, first, s).1) {
+      first = et;
+      first_lit = 0;
+      first_expr = a.elements[i];
       continue;
     }
     // An element that joins no way leaves an empty array in the first element
@@ -9797,7 +9820,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     if (holds_empty_array(first)) {
       return unjoined_array(first);
     }
-    let lit = element_literal_kind(a.elements[i], gives);
+    let lit = join_literal_kind(a.elements[i], gives, s);
     if (array_element_preferred(a.elements[i], et, lit, first_expr, first, first_lit, s)) {
       first = et;
       first_lit = lit;
@@ -11902,6 +11925,10 @@ function holds_empty_array(t: typeinfo.Type): boolean {
 }
 
 function fault_part(t: typeinfo.Type): boolean {
+  // A name that resolves to no type has the E064.
+  if let typeinfo.TypeVar(v) = t {
+    return !v.declared && !parser.looks_type_var(v.name);
+  }
   let typeinfo.TypeUnknown(_) = t else {
     return false;
   };
@@ -18398,6 +18425,16 @@ function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: boolean): i32 
   return element_literal_kind(e, gives);
 }
 
+// join_literal_kind is element_literal_kind for an element of a join. A
+// generic call that only integer literals bind, such as `id(5)`, is an
+// integer literal.
+function join_literal_kind(e: ast.Expr, gives: boolean, s: Scope): i32 {
+  if (gcall_open(e, s) && gcall_yields_typevar(e, s) && is_integer(check_expr(e, s))) {
+    return 1;
+  }
+  return element_literal_kind(e, gives);
+}
+
 function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
   if (float_read_int_tree(e)) {
     return if (gives) { 1 } else { 2 };
@@ -20773,12 +20810,6 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       "E038", "an interpolated value of type " + type_label(recv) + " does not implement `Display` — " + display_advice(recv),
       expr_line(mfa.obj), expr_col(mfa.obj),
     ));
-  }
-  // An array whose elements did not join has no element type for a method.
-  if let typeinfo.TypeArray(open) = recv {
-    if (!is_unknown(open.elem) && holds_unjoined(open.elem) && !s.method_missing(recv, mfa.field)) {
-      return out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
-    }
   }
   match (recv) {
     typeinfo.TypeTuple(tup) => {
@@ -49603,6 +49634,13 @@ pub function annotate_module(raw: parser.Module): parser.Module {
 
 struct Focus { funcs: boolean[] }
 
+// The module with the function `k` annotated when `which[k]` is true. Each
+// other function stays as it is.
+pub function annotate_functions(raw: parser.Module, which: boolean[]): parser.Module {
+  let mod = parser.retag_type_arg_indexes(raw);
+  return annotate_module_in(mod, module_env(mod), Focus { funcs: which });
+}
+
 function whole_focus(mod: parser.Module): Focus {
   let funcs: boolean[] = [];
   for fd in mod.funcs {
@@ -49977,6 +50015,9 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
           return a;
         }
         let j = vb_join(mx_elem_store(a.e, aa.elem), mx_elem_store(b.e, ba.elem));
+        if (is_unknown(j.t)) {
+          return j;
+        }
         let t: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: j.t });
         if let ast.ExprUnknown(_) = j.e {
           return VbStore { t: t, e: none };
@@ -56062,6 +56103,8 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
         out = lit_demand(el, wa.elem, s, out);
       } else if let ast.ExprIdent(_) = el {
         out = lit_demand(el, lead, s, out);
+      } else if (gcall_open(el, s) && gcall_yields_typevar(el, s)) {
+        out = lit_demand(el, lead, s, out);
       } else {
         out = lit_expr(el, s, out);
       }
@@ -56091,7 +56134,8 @@ function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitIn
   let bad = false;
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
-    if (seed) {
+    // A generic call that only literals bind is not a typed element.
+    if (seed || gcall_open(el, s) && gcall_yields_typevar(el, s)) {
       continue;
     }
     let t = lit_sibling_type(el, s);
@@ -57103,10 +57147,18 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let marked = out.xkeys.len();
       // An argument with a float literal at an integer part of the binding takes no part of it.
       let floated: boolean[] = [];
+      let giver = gcall_binding_giver(c, sig, bn[i], s);
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
-        out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
-        floated = floated.append(out.xkeys.len() > before);
+        if (giver == GIVER_DEST) {
+          out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+        }
+        let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
+        if (failed) {
+          // The literals of an array whose elements do not join take the destination.
+          out = gcall_settle_arg(c, sig, k, bn[i], bt[i], s, out);
+        }
+        floated = floated.append(failed || out.xkeys.len() > before);
       }
       // A literal argument that cannot take w keeps its float parts. So does a
       // float literal that the check does not refuse at its argument.
@@ -57130,6 +57182,37 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     return out;
   }
   return st;
+}
+
+const GIVER_DEST: i32 = 0;
+
+const GIVER_TYPED: i32 = 1;
+
+const GIVER_LITERAL: i32 = 2;
+
+// gcall_binding_giver is what gives the binding of the type parameter tp of
+// the call c that has a destination. A typed argument gives it. A literal
+// argument next to an array argument whose elements do not join gives it.
+// Else the destination gives it.
+function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): i32 {
+  let failed = false;
+  let bound = false;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (type_ref_names_any(sig_param_ref(sig, k), [tp])) {
+      if (join_failed_arg(sig, c, k, s)) {
+        failed = true;
+      } else if (!binds_nothing(c.args[k], s)) {
+        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(c.args[k], s) && !type_contains_unknown(check_expr(c.args[k], s))) {
+          return GIVER_TYPED;
+        }
+        bound = true;
+      }
+    }
+  }
+  if (failed && bound) {
+    return GIVER_LITERAL;
+  }
+  return GIVER_DEST;
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
@@ -60268,10 +60351,11 @@ function lit_float_marker(t: typeinfo.Type, st: LitInfer): boolean {
 }
 
 // struct_fields_of_literals is true when each field of sl is literal_only, a
-// read of a local of literals, or a struct literal of such fields.
+// read of a local of literals, arithmetic on such reads, or a struct literal
+// of such fields.
 function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
   for v in sl.field_values {
-    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s)) {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && !lit_local_arith(v, s)) {
       return false;
     }
   }
@@ -60283,11 +60367,23 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): boolean {
 // fields stay literal parts.
 function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): boolean {
   for v in sl.field_values {
-    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v)) {
+    if (!literal_only(v) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v) && !lit_local_arith(v, s)) {
       return false;
     }
   }
   return true;
+}
+
+// lit_local_arith is true for arithmetic on integer literals and reads of
+// literal locals, such as `x + 1`.
+function lit_local_arith(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_local_arith(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && lit_local_arith(b.left, s) && lit_local_arith(b.right, s);
+  }
+  return lit_arg_literal(e) || lit_local_read(e, s);
 }
 
 // lit_struct_of_typed_fields is true for a struct literal that

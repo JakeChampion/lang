@@ -23,6 +23,7 @@ phones and on x86-64 emulators.
 | Press | An image converter | [`fern-press.apk`][press] | [`press`][press-src] |
 | Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |
+| Synth | A synthesizer with a keyboard for each finger | [`fern-synth.apk`][synth] | [`synth`][synth-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
@@ -69,6 +70,7 @@ APKs.
 [press]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-press.apk
 [terminal]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-terminal.apk
 [sensors]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-sensors.apk
+[synth]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-synth.apk
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
@@ -83,6 +85,7 @@ APKs.
 [press-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/press
 [terminal-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/terminal
 [sensors-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ble
+[synth-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/synth
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo

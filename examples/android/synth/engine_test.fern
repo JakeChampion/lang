@@ -1,0 +1,550 @@
+// Runs the engine on the host, with no audio device. With SYNTH_WAV set to
+// a directory, it writes the sound of each preset there as a WAV file.
+import "std/f64";
+import "std/hash";
+import "std/test";
+import "std/unicode";
+import "./engine";
+import "./offline";
+import "./patch";
+
+const RATE: f64 = 48000.0;
+
+// A failure with `what` when `ok` is false.
+function check(ok: boolean, what: string): test.TestOutcome {
+  return if (ok) { test.pass() } else { test.fail(what) };
+}
+
+// The level of one frequency in the samples: 1 for a sine from -1 to 1.
+function level_at(samples: [f32], hertz: f64): f64 {
+  let coeff = 2.0 * (6.283185307179586 * hertz / RATE).cos();
+  let s1 = 0.0;
+  let s2 = 0.0;
+  for x in samples {
+    let s0 = x as f64 + coeff * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  return 2.0 * (s1 * s1 + s2 * s2 - coeff * s1 * s2).sqrt() / (samples.len() as f64);
+}
+
+function rms(samples: [f32]): f64 {
+  let sum = 0.0;
+  for x in samples {
+    sum += x as f64 * (x as f64);
+  }
+  return (sum / (samples.len() as f64)).sqrt();
+}
+
+function peak(samples: [f32]): f64 {
+  let top = 0.0;
+  for x in samples {
+    top = top.max((x as f64).abs());
+  }
+  return top;
+}
+
+// The times that the samples go from below zero to zero or above.
+function cycles(samples: [f32]): i32 {
+  let count = 0;
+  let before = 0.0f32;
+  for x in samples {
+    if (before < 0.0f32 && x >= 0.0f32) {
+      count += 1;
+    }
+    before = x;
+  }
+  return count;
+}
+
+function decibels(ratio: f64): f64 {
+  return 20.0 * ratio.log10();
+}
+
+// An engine with a patch.
+function loaded(p: patch.Patch): offline.Offline {
+  let o = offline.open(RATE);
+  let ok = o.load(p);
+  return o;
+}
+
+function note_on(o: offline.Offline, note: i32): void {
+  let ok = o.send([engine.note_on_event(note, 1.0f32)]);
+}
+
+function note_off(o: offline.Offline, note: i32): void {
+  let ok = o.send([engine.note_off_event(note)]);
+}
+
+function test_the_approximations(): test.TestOutcome {
+  let worst = 0.0;
+  let x = -20.0;
+  while (x < 10.0) {
+    worst = worst.max((engine.exp2(x as f32) as f64 / x.exp2() - 1.0).abs());
+    x += 0.0137;
+  }
+  if (worst > 0.00001) {
+    return test.fail("exp2 is wrong by " + worst.to_string());
+  }
+  worst = 0.0;
+  x = 0.001;
+  while (x < 1.42) {
+    worst = worst.max((engine.tan(x as f32) as f64 / x.tan() - 1.0).abs());
+    x += 0.001;
+  }
+  if (worst > 0.002) {
+    return test.fail("tan is wrong by " + worst.to_string());
+  }
+  worst = 0.0;
+  x = 0.0;
+  while (x < 1.0) {
+    worst = worst.max((engine.sine(x as f32) as f64 - (x * 6.283185307179586).sin()).abs());
+    x += 0.0001;
+  }
+  return check(worst < 0.00001, "sine is wrong by " + worst.to_string());
+}
+
+// One second of a wave at `hertz`. With `limited`, the wave of the engine.
+function one_second(kind: i32, hertz: f64, limited: boolean): f32[] {
+  let dt = (hertz / RATE) as f32;
+  let t = 0.0f32;
+  let out: f32[] = [];
+  for n in 0..48000 {
+    let simple = if (kind == engine.SAW) {
+      t + t - 1.0f32
+    } else if (kind == engine.SQUARE) {
+      if (t < 0.5f32) { 1.0f32 } else { -1.0f32 }
+    } else {
+      1.0f32 - 4.0f32 * (if (t < 0.5f32) { 0.5f32 - t } else { t - 0.5f32 })
+    };
+    out = out.append(if (limited) { engine.wave(kind, t, dt) } else { simple });
+    t += dt;
+    if (t >= 1.0f32) {
+      t -= 1.0f32;
+    }
+  }
+  return out;
+}
+
+// Harmonic 25 of 2093 Hz is above the half of the sample rate, so a wave
+// with steps has it at 4325 Hz. The waves of the engine must have much
+// less of it, and the same level at 2093 Hz.
+function test_the_waves_have_no_folded_harmonics(): test.TestOutcome {
+  let least = [38.0, 38.0, 38.0];
+  for kind in 0..3 {
+    let ours = one_second(kind, 2093.0, true);
+    let simple = one_second(kind, 2093.0, false);
+    let less = decibels(level_at(simple, 4325.0) / level_at(ours, 4325.0));
+    if (less < least[kind]) {
+      return test.fail("wave " + kind.to_string() + " has only " + less.to_string_prec(1) + " dB less of the folded harmonic");
+    }
+    let same = decibels(level_at(simple, 2093.0) / level_at(ours, 2093.0)).abs();
+    if (same > 0.2) {
+      return test.fail("wave " + kind.to_string() + " has a different level: " + same.to_string_prec(2) + " dB");
+    }
+  }
+  return test.pass();
+}
+
+function test_a_note_has_its_pitch(): test.TestOutcome {
+  let counts: string[] = [];
+  for note in [45, 57, 69, 81] {
+    let o = loaded(patch.plain());
+    note_on(o, note);
+    counts = counts.append(cycles(o.play(48000)).to_string());
+    o.close();
+  }
+  return test.assert_eq(counts.join(" "), "110 220 440 880");
+}
+
+function test_silence_before_a_note_and_after_it(): test.TestOutcome {
+  let o = loaded(patch.plain());
+  let before = peak(o.play(4800));
+  note_on(o, 60);
+  let during = peak(o.play(4800));
+  note_off(o, 60);
+  // The release of the patch is 50 ms.
+  let tail = o.play(9600);
+  let after = peak(o.play(4800));
+  let left = engine.sounding(o.block);
+  o.close();
+  if (before != 0.0 || after != 0.0 || left != 0) {
+    return test.fail("there is sound with no note: " + before.to_string() + " " + after.to_string());
+  }
+  return check(during > 0.2, "the note has the level " + during.to_string());
+}
+
+function test_the_envelope_follows_its_times(): test.TestOutcome {
+  let p = patch.Patch { ...patch.plain(), amp: patch.Envelope { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.3 } };
+  let o = loaded(p);
+  note_on(o, 60);
+  let x = o.play(o.frames(0.05));
+  let half = engine.voice_level(o.block, 0) as f64;
+  x = o.play(o.frames(0.05));
+  let top = engine.voice_level(o.block, 0) as f64;
+  x = o.play(o.frames(0.2));
+  let held = engine.voice_level(o.block, 0) as f64;
+  note_off(o, 60);
+  x = o.play(o.frames(0.3));
+  let low = engine.voice_level(o.block, 0) as f64;
+  let state = engine.voice_state(o.block, 0);
+  x = o.play(o.frames(0.5));
+  let end = engine.voice_state(o.block, 0);
+  o.close();
+  if ((half - 0.5).abs() > 0.02 || top < 0.97) {
+    return test.fail("the attack gives " + half.to_string() + " then " + top.to_string());
+  }
+  // A decay and a release go 99 parts in 100 of their distance.
+  if ((held - 0.505).abs() > 0.004 || (low - 0.005).abs() > 0.001) {
+    return test.fail("the decay gives " + held.to_string() + ", and the release gives " + low.to_string());
+  }
+  return check(state == engine.RELEASED && end == engine.FREE, "the voice is not free after its release");
+}
+
+function notes_of(o: offline.Offline): string {
+  let out: string[] = [];
+  for n in 0..engine.VOICES {
+    if (engine.voice_state(o.block, n) != engine.FREE) {
+      out = out.append(engine.voice_note(o.block, n).to_string());
+    }
+  }
+  return out.join(" ");
+}
+
+function test_a_voice_for_each_note(): test.TestOutcome {
+  let o = loaded(patch.plain());
+  for note in 40..56 {
+    note_on(o, note);
+  }
+  let x = o.play(64);
+  let all = notes_of(o);
+  // The same note again takes its own voice.
+  note_on(o, 47);
+  x = o.play(64);
+  let again = notes_of(o);
+  // With no free voice, a new note takes the voice of the oldest note.
+  note_on(o, 70);
+  x = o.play(64);
+  let stolen = notes_of(o);
+  // A released voice goes before a held voice.
+  note_off(o, 50);
+  x = o.play(64);
+  note_on(o, 71);
+  x = o.play(64);
+  let released = notes_of(o);
+  o.close();
+  let want = "40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55";
+  if (all != want || again != want) {
+    return test.fail("16 notes give the voices " + all + ", then " + again);
+  }
+  if (stolen != "70 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55") {
+    return test.fail("note 17 gives the voices " + stolen);
+  }
+  return test.assert_eq(released, "70 41 42 43 44 45 46 47 48 49 71 51 52 53 54 55");
+}
+
+function states_of(o: offline.Offline): string {
+  let out: string[] = [];
+  for n in 0..3 {
+    out = out.append(engine.voice_state(o.block, n).to_string());
+  }
+  return out.join("");
+}
+
+function test_the_pedal_holds_the_notes(): test.TestOutcome {
+  let o = loaded(patch.plain());
+  let ok = o.send([engine.note_on_event(60, 1.0f32), engine.note_on_event(64, 1.0f32), engine.pedal_event(true), engine.note_off_event(60), engine.note_on_event(67, 1.0f32)]);
+  let x = o.play(64);
+  let down = states_of(o);
+  ok = o.send([engine.pedal_event(false)]);
+  x = o.play(64);
+  let up = states_of(o);
+  ok = o.send([engine.all_off_event()]);
+  x = o.play(64);
+  let off = states_of(o);
+  o.close();
+  return test.assert_eq(down + " " + up + " " + off, "211 311 333");
+}
+
+function test_silence_stops_each_voice_in_one_chunk(): test.TestOutcome {
+  // The pad has a release of some seconds, which a silence does not play.
+  let o = loaded(patch.pad());
+  let ok = o.send([engine.note_on_event(60, 1.0f32), engine.note_on_event(64, 1.0f32), engine.pedal_event(true), engine.note_off_event(64)]);
+  let x = o.play(4800);
+  let before = engine.sounding(o.block);
+  ok = o.send([engine.silence_event()]);
+  // The level goes to zero in a line in the chunk after the event, so the
+  // sound has no step.
+  let fall = o.play(engine.CHUNK);
+  let step = 0.0;
+  for k in 1..fall.len() {
+    step = step.max((fall[k] as f64 - fall[k - 1] as f64).abs());
+  }
+  let after = engine.sounding(o.block);
+  let rest = o.play(4800);
+  let loud = 0.0;
+  for s in rest {
+    loud = loud.max((s as f64).abs());
+  }
+  // A note after the silence plays, and its key up releases it: the pedal
+  // is up.
+  ok = o.send([engine.note_on_event(67, 1.0f32)]);
+  x = o.play(4800);
+  ok = o.send([engine.note_off_event(67)]);
+  x = o.play(64);
+  let last = states_of(o);
+  o.close();
+  return test.assert_eq(before.to_string() + " " + after.to_string() + " " + (step < 0.2).to_string() + " " + loud.to_string() + " " + last, "2 0 true 0 300");
+}
+
+function test_the_filter_closes(): test.TestOutcome {
+  let levels: f64[] = [];
+  for hertz in [18000.0, 220.0] {
+    let o = loaded(patch.Patch { ...patch.plain(), cutoff: hertz });
+    note_on(o, 81);
+    let x = o.play(4800);
+    levels = levels.append(level_at(o.play(48000), 880.0));
+    o.close();
+  }
+  // The filter takes 12 dB for each octave, and 880 Hz is two octaves
+  // above 220 Hz.
+  let less = decibels(levels[0] / levels[1]);
+  return check(less > 22.0 && less < 26.0, "the closed filter takes " + less.to_string_prec(1) + " dB");
+}
+
+function test_the_resonance_lifts_the_cutoff(): test.TestOutcome {
+  let levels: f64[] = [];
+  for resonance in [0.0, 0.8] {
+    let o = loaded(patch.Patch { ...patch.plain(), cutoff: 880.0, resonance: resonance });
+    note_on(o, 81);
+    let x = o.play(4800);
+    levels = levels.append(level_at(o.play(48000), 880.0));
+    o.close();
+  }
+  let more = decibels(levels[1] / levels[0]);
+  return check(more > 10.0 && more < 16.0, "the resonance adds " + more.to_string_prec(1) + " dB");
+}
+
+function test_the_key_moves_the_cutoff(): test.TestOutcome {
+  // With all of the key, the cutoff of 262 Hz is the pitch of each key, so
+  // each note loses the same part of its level.
+  let levels: f64[] = [];
+  for note in [60, 84] {
+    let o = loaded(patch.Patch { ...patch.plain(), cutoff: 261.63, key_track: 1.0 });
+    note_on(o, note);
+    let x = o.play(4800);
+    levels = levels.append(level_at(o.play(48000), 440.0 * ((note - 69) as f64 / 12.0).exp2()));
+    o.close();
+  }
+  let apart = decibels(levels[0] / levels[1]).abs();
+  return check(apart < 0.5, "two keys are " + apart.to_string_prec(2) + " dB apart");
+}
+
+function test_the_filter_envelope_opens_the_filter(): test.TestOutcome {
+  let p = patch.Patch { ...patch.plain(), cutoff: 110.0, env_amount: 48.0, env: patch.Envelope { attack: 0.0, decay: 0.2, sustain: 0.0, release: 0.1 } };
+  let o = loaded(p);
+  note_on(o, 81);
+  let early = rms(o.play(o.frames(0.02)));
+  let x = o.play(o.frames(0.4));
+  let late = rms(o.play(o.frames(0.02)));
+  o.close();
+  return check(early > late * 8.0, "the levels are " + early.to_string() + " and " + late.to_string());
+}
+
+function test_a_glide_goes_from_the_note_before(): test.TestOutcome {
+  let o = loaded(patch.Patch { ...patch.plain(), glide: 0.2 });
+  note_on(o, 60);
+  let x = o.play(o.frames(0.5));
+  note_on(o, 72);
+  x = o.play(engine.CHUNK);
+  let first = engine.voice_pitch(o.block, 1) as f64;
+  x = o.play(o.frames(0.1));
+  let middle = engine.voice_pitch(o.block, 1) as f64;
+  x = o.play(o.frames(0.1));
+  let last = engine.voice_pitch(o.block, 1) as f64;
+  o.close();
+  // The glide goes 90 parts in 100 in the first half of its time.
+  if (first > 60.5 || (middle - 70.8).abs() > 0.15) {
+    return test.fail("the glide gives " + first.to_string() + " then " + middle.to_string());
+  }
+  return check((last - 71.88).abs() < 0.03, "the glide ends at " + last.to_string());
+}
+
+function test_the_layers_are_apart(): test.TestOutcome {
+  // Four layers at 0, 1 and 3 parts of 30 cents from 440 Hz.
+  let o = loaded(patch.Patch { ...patch.plain(), unison: 4, detune: 30.0 });
+  note_on(o, 69);
+  let x = o.play(4800);
+  let wide = o.play(480000);
+  o.close();
+  let plain = loaded(patch.plain());
+  note_on(plain, 69);
+  x = plain.play(4800);
+  let one = plain.play(480000);
+  plain.close();
+  let outer = 440.0 * (30.0 / 1200.0).exp2();
+  let inner = 440.0 * (10.0 / 1200.0).exp2();
+  // One saw has the level 0.19 at 440 Hz, and each layer has the half.
+  let levels = [level_at(wide, outer), level_at(wide, inner), level_at(one, 440.0), level_at(one, outer)];
+  if ((levels[0] - 0.095).abs() > 0.01 || (levels[1] - 0.095).abs() > 0.01 || (levels[2] - 0.19).abs() > 0.01 || levels[3] > 0.005) {
+    return test.fail("the layers have the levels " + levels[0].to_string() + " " + levels[1].to_string() + " " + levels[2].to_string() + " " + levels[3].to_string());
+  }
+  // The layers together have the power of one layer.
+  let ratio = rms(wide) / rms(one);
+  return check(ratio > 0.9 && ratio < 1.1, "four layers have " + ratio.to_string_prec(3) + " of the level of one");
+}
+
+function test_the_second_oscillator(): test.TestOutcome {
+  let o = loaded(patch.Patch { ...patch.plain(), osc1: engine.SINE, osc2: engine.SINE, osc2_pitch: 7.0, osc2_level: 0.25 });
+  note_on(o, 69);
+  let x = o.play(4800);
+  let s = o.play(48000);
+  o.close();
+  let ratio = level_at(s, 440.0) / level_at(s, 440.0 * (7.0 / 12.0).exp2());
+  return check((ratio - 3.0).abs() < 0.05, "the two oscillators have the ratio " + ratio.to_string_prec(3));
+}
+
+function test_the_bend_moves_the_pitch(): test.TestOutcome {
+  let o = loaded(patch.plain());
+  let ok = o.send([engine.note_on_event(69, 1.0f32), engine.param_event(engine.BEND, 2.0f32)]);
+  let up = cycles(o.play(48000));
+  ok = o.send([engine.param_event(engine.BEND, -2.0f32)]);
+  let down = cycles(o.play(48000));
+  o.close();
+  // 440 Hz with two semitones more is 493.88 Hz, and with two less it is
+  // 391.995 Hz.
+  return test.assert_eq(up.to_string() + " " + down.to_string(), "494 392");
+}
+
+function test_the_lfo_moves_the_pitch(): test.TestOutcome {
+  let o = loaded(patch.Patch { ...patch.plain(), osc1: engine.SINE, lfo_rate: 1.0, lfo_pitch: 12.0 });
+  note_on(o, 69);
+  // The LFO is at its top after a quarter of a second, and at its bottom
+  // after three quarters.
+  let x = o.play(o.frames(0.2));
+  let top = cycles(o.play(o.frames(0.1)));
+  x = o.play(o.frames(0.4));
+  let bottom = cycles(o.play(o.frames(0.1)));
+  o.close();
+  return check(top > 80 && top < 90 && bottom > 20 && bottom < 24, "the cycles are " + top.to_string() + " and " + bottom.to_string());
+}
+
+function test_the_ring_is_full_after_its_events(): test.TestOutcome {
+  let o = loaded(patch.plain());
+  let x = o.play(64);
+  let taken = 0;
+  for n in 0..300 {
+    if (engine.send(o.block, engine.param_event(engine.GAIN, n as f32 / 1000.0f32))) {
+      taken += 1;
+    }
+  }
+  x = o.play(64);
+  // The engine did each event in its sequence, so the last one stays.
+  let gain = engine.param(o.block, engine.GAIN) as f64;
+  let again = engine.send(o.block, engine.param_event(engine.GAIN, 0.5f32));
+  o.close();
+  if (taken != 256 || !again) {
+    return test.fail("the ring took " + taken.to_string() + " events");
+  }
+  return check((gain - 0.255).abs() < 0.0001, "the gain is " + gain.to_string());
+}
+
+function test_the_size_of_a_call_does_not_change_the_sound(): test.TestOutcome {
+  let hashes: string[] = [];
+  for call in [256, 32, 100, 7, 1] {
+    let o = loaded(patch.lead());
+    let ok = o.send([engine.note_on_event(57, 0.8f32), engine.note_on_event(64, 0.6f32)]);
+    let s = o.play_by(4000, call);
+    ok = o.send([engine.note_off_event(57)]);
+    hashes = hashes.append(fingerprint(s) + fingerprint(o.play_by(4000, call)));
+    o.close();
+  }
+  for h in hashes {
+    if (h != hashes[0]) {
+      return test.fail("a different size of the calls gives a different sound");
+    }
+  }
+  return test.pass();
+}
+
+function test_the_output_stays_in_its_range(): test.TestOutcome {
+  let o = loaded(patch.Patch { ...patch.plain(), gain: 4.0 });
+  for note in 40..56 {
+    note_on(o, note);
+  }
+  let top = peak(o.play(48000));
+  o.close();
+  return check(top > 0.99 && top <= 1.0, "the highest level is " + top.to_string());
+}
+
+function fingerprint(samples: [f32]): string {
+  let bytes: u8[] = [];
+  for v in offline.quantized(samples) {
+    bytes = bytes.append((v & 0xff) as u8).append((v >> 8 & 0xff) as u8);
+  }
+  return hash.xxh64(bytes, 0u64).to_string();
+}
+
+// One second of a chord of three notes, then one second after the keys
+// went up.
+function chord(p: patch.Patch): f32[] {
+  let o = loaded(p);
+  let ok = o.send([engine.note_on_event(57, 0.8f32), engine.note_on_event(64, 0.7f32), engine.note_on_event(69, 0.9f32)]);
+  let out = o.play(48000);
+  ok = o.send([engine.note_off_event(57), engine.note_off_event(64), engine.note_off_event(69)]);
+  for x in o.play(48000) {
+    out = out.append(x);
+  }
+  o.close();
+  return out;
+}
+
+function file_name(p: patch.Patch): string {
+  return p.name.to_lower().replace(" ", "-") + ".wav";
+}
+
+// The fingerprint of each preset. A change to the engine that changes a
+// sound changes its fingerprint: listen to the WAV file, then put the new
+// fingerprint here.
+function test_each_preset_keeps_its_sound(): test.TestOutcome {
+  let want = ["358731128664158418", "57782255145490819", "4022954793762907286", "11379146558468260136", "14254153427700774772"];
+  let got: string[] = [];
+  let k = 0;
+  for p in patch.presets() {
+    let s = chord(p);
+    if let Some(dir) = env("SYNTH_WAV") {
+      if let Ok(file) = offline.wav_file(s, RATE) {
+        let wrote = write_file_bytes(dir + "/" + file_name(p), file);
+      }
+    }
+    got = got.append(fingerprint(s));
+    k += 1;
+  }
+  return test.assert_eq(got.join(" "), want.join(" "));
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/synth engine");
+  r = r.it("exp2, tan and sine are near the functions of std/f64", test_the_approximations);
+  r = r.it("the waves have no folded harmonics", test_the_waves_have_no_folded_harmonics);
+  r = r.it("a note has its pitch", test_a_note_has_its_pitch);
+  r = r.it("there is silence before a note and after it", test_silence_before_a_note_and_after_it);
+  r = r.it("the envelope follows its times", test_the_envelope_follows_its_times);
+  r = r.it("each note has a voice, and note 17 takes one", test_a_voice_for_each_note);
+  r = r.it("the pedal holds the notes", test_the_pedal_holds_the_notes);
+  r = r.it("a silence stops each voice in one chunk", test_silence_stops_each_voice_in_one_chunk);
+  r = r.it("the filter closes", test_the_filter_closes);
+  r = r.it("the resonance lifts the cutoff", test_the_resonance_lifts_the_cutoff);
+  r = r.it("the key moves the cutoff", test_the_key_moves_the_cutoff);
+  r = r.it("the filter envelope opens the filter", test_the_filter_envelope_opens_the_filter);
+  r = r.it("a glide goes from the note before", test_a_glide_goes_from_the_note_before);
+  r = r.it("the layers of a voice are apart", test_the_layers_are_apart);
+  r = r.it("the second oscillator has its pitch and its level", test_the_second_oscillator);
+  r = r.it("the bend moves the pitch", test_the_bend_moves_the_pitch);
+  r = r.it("the LFO moves the pitch", test_the_lfo_moves_the_pitch);
+  r = r.it("the ring is full after its events", test_the_ring_is_full_after_its_events);
+  r = r.it("the size of a call does not change the sound", test_the_size_of_a_call_does_not_change_the_sound);
+  r = r.it("the output stays in its range", test_the_output_stays_in_its_range);
+  r = r.it("each preset keeps its sound", test_each_preset_keeps_its_sound);
+  return r.finish();
+}
