@@ -1,0 +1,369 @@
+// The sensors of the app: the devices that a scan found, a link to each
+// sensor that the user added, and the recorder that gets their values.
+//
+// As the queue and the link, the hub does no input and no output, and it
+// reads no clock. `step` takes the state, the time and one input. It gives
+// the new state, the effects for the radio and the notices for the user.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/i64";
+import "std/option";
+import "./link";
+import "./profile";
+import "./queue";
+import "./recorder";
+import "./session";
+import "./uuid";
+
+// The property bits of a characteristic that the hub reads:
+// `BluetoothGattCharacteristic.PROPERTY_READ`, `PROPERTY_NOTIFY` and
+// `PROPERTY_INDICATE`.
+pub const PROPERTY_READ: i32 = 2;
+
+pub const PROPERTY_NOTIFY: i32 = 16;
+
+pub const PROPERTY_INDICATE: i32 = 32;
+
+// `seen_ms` is the time that a device stays in the list of the scan after
+// its last advertisement.
+pub struct Config { link: link.Config, recorder: recorder.Config, seen_ms: i64 }
+
+pub const DEFAULTS: Config = Config { link: link.DEFAULTS, recorder: recorder.DEFAULTS, seen_ms: 30000 };
+
+// One advertisement: the MAC address of the device, the name that it
+// advertises, the signal strength in dBm, and the services that it
+// advertises.
+pub struct Advert { address: string, name: string, rssi: i32, services: uuid.Uuid[] }
+
+// A device of the scan, and the time of its last advertisement.
+pub struct Seen { advert: Advert, at: i64 }
+
+// A characteristic of a sensor, with its property bits.
+pub struct Part { ch: queue.Characteristic, properties: i32 }
+
+// A sensor that the user added. `parts` has the characteristics of the last
+// discovery. `battery` is the battery level in percent. `leaving` is true
+// from the time that the user removed the sensor until its connection ends.
+pub struct Sensor { address: string, name: string, link: link.Link, parts: Part[], battery: Option[u8], leaving: boolean }
+
+// The recorder gets each value of the sensors. It adds rows to its log
+// only while `recording` is true.
+pub struct Hub { config: Config, scanning: boolean, seen: Seen[], sensors: Sensor[], recorder: recorder.Recorder, recording: boolean }
+
+pub function new(config: Config, now: i64): Hub {
+  return Hub { config: config, scanning: false, seen: [], sensors: [], recorder: recorder.new(config.recorder, 0, now), recording: false };
+}
+
+pub enum Input {
+  // The user wants the scan, or wants no scan.
+  Scan(boolean),
+  // The scan found a device.
+  Found(Advert),
+  // The scan did not start, with this error code of Android.
+  ScanFailed(i32),
+  // The user adds a sensor.
+  Add { address: string, name: string },
+  // The user removes a sensor.
+  Remove(string),
+  // `onServicesDiscovered` of a sensor, with its characteristics.
+  Services { address: string, status: i32, parts: Part[] },
+  // Each other event of the transport of a sensor.
+  Gatt { address: string, event: queue.Event },
+  // The user starts a session. `start` is the time in milliseconds from
+  // 1970-01-01T00:00:00Z.
+  Record { start: i64 },
+  // The user ends the session. Its log stays in the recorder.
+  Finish,
+  // Time passed.
+  Tick,
+}
+
+pub enum Effect {
+  // `BluetoothLeScanner.startScan`.
+  StartScan,
+  // `BluetoothLeScanner.stopScan`.
+  StopScan,
+  // A command for the connection to the device with this address.
+  Gatt { address: string, command: queue.Command },
+}
+
+pub function (e: Effect) to_string(): string {
+  return match (e) {
+    StartScan => "scan",
+    StopScan => "stop scan",
+    Gatt { address, command } => address + " " + command.to_string(),
+  };
+}
+
+pub enum Notice {
+  // The scan did not start.
+  NoScan(i32),
+  // The link of a sensor came into this state.
+  State { address: string, state: link.State },
+  // The sensor is not in the list now.
+  Removed(string),
+}
+
+pub function (n: Notice) to_string(): string {
+  return match (n) {
+    NoScan(code) => f"no scan {code}",
+    State { address, state } => address + " " + state.to_string(),
+    Removed(address) => f"{address} removed",
+  };
+}
+
+// The place of the sensor with this address in `sensors`.
+pub function (h: Hub) find(address: string): Option[i32] {
+  for i in 0..h.sensors.len() {
+    if (h.sensors[i].address == address) {
+      return Some(i);
+    }
+  }
+  return None;
+}
+
+// The time of the next step that the hub needs when no input comes before
+// it, or None when it waits only for inputs.
+pub function (h: Hub) deadline(): Option[i64] {
+  let at: Option[i64] = None;
+  if (h.recording) {
+    at = Some(h.recorder.deadline());
+  }
+  for s in h.sensors {
+    if let Some(d) = s.link.deadline() {
+      at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
+    }
+  }
+  return at;
+}
+
+// True when the app uses the values of this characteristic.
+function known(id: uuid.Uuid): boolean {
+  return id == uuid.HEART_RATE_MEASUREMENT || id == uuid.CSC_MEASUREMENT || id == uuid.RSC_MEASUREMENT || id == uuid.TEMPERATURE || id == uuid.BATTERY_LEVEL;
+}
+
+// The mode of the subscription that the hub makes to the characteristic.
+function mode_of(p: Part): queue.Mode {
+  if (!known(p.ch.id)) {
+    return queue.Off;
+  }
+  if ((p.properties & PROPERTY_NOTIFY) != 0) {
+    return queue.Notify;
+  }
+  if ((p.properties & PROPERTY_INDICATE) != 0) {
+    return queue.Indicate;
+  }
+  return queue.Off;
+}
+
+// True for a characteristic that the hub reads on each new connection. A
+// sensor sends its battery level and its temperature only when they
+// change, so the first value comes from a read.
+function reads(p: Part): boolean {
+  return (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE);
+}
+
+// One step in progress: the state, and the output so far.
+struct Turn { h: Hub, now: i64, effects: Effect[], notices: Notice[] }
+
+function with_sensor(own t: Turn, i: i32, s: Sensor): Turn {
+  let h = t.h;
+  return Turn { now: t.now, effects: t.effects, notices: t.notices, h: Hub { ...h, sensors: h.sensors.with(i, s) } };
+}
+
+// The new value of a characteristic of the sensor `i`.
+function value(own t: Turn, i: i32, id: uuid.Uuid, bytes: [u8]): Turn {
+  if (id == uuid.BATTERY_LEVEL) {
+    if let Ok(level) = profile.battery_level(bytes) {
+      let s = t.h.sensors[i];
+      return with_sensor(t, i, Sensor { ...s, battery: Some(level) });
+    }
+    return t;
+  }
+  let h = t.h;
+  let r = h.recorder;
+  let now = t.now;
+  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: recorder.value(r, now, id, bytes) } };
+}
+
+// The link of the sensor `i` came into `state`.
+function entered(own t: Turn, i: i32, state: link.State): Turn {
+  let s = t.h.sensors[i];
+  t = Turn { ...t, notices: t.notices.append(State { address: s.address, state: state }) };
+  if let link.Ready = state {
+    for k in 0..s.parts.len() {
+      if (reads(s.parts[k])) {
+        t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
+      }
+    }
+  }
+  return t;
+}
+
+// The read with the tag `tag` of the sensor `i` ended.
+function done(own t: Turn, i: i32, tag: i32, outcome: queue.Outcome): Turn {
+  let parts = t.h.sensors[i].parts;
+  if let queue.Value(bytes) = outcome {
+    if (tag >= 0 && tag < parts.len()) {
+      return value(t, i, parts[tag].ch.id, bytes);
+    }
+  }
+  return t;
+}
+
+// Gives the link of the sensor `i` one input, and does what its notices
+// ask for.
+function drive(own t: Turn, i: i32, input: link.Input): Turn {
+  let s = t.h.sensors[i];
+  let (l, commands, notices) = link.step(s.link, t.now, input);
+  let effects = t.effects;
+  for c in commands {
+    effects = effects.append(Gatt { address: s.address, command: c });
+  }
+  t = with_sensor(Turn { ...t, effects: effects }, i, Sensor { ...s, link: l });
+  for n in notices {
+    t = match (n) {
+      link.Entered(state) => entered(t, i, state),
+      link.Value { ch, value: bytes } => value(t, i, ch.id, bytes),
+      link.Done { tag, outcome } => done(t, i, tag, outcome),
+      link.Subscription { .. } => t,
+    };
+  }
+  return t;
+}
+
+function scan(own t: Turn, on: boolean): Turn {
+  if (on == t.h.scanning) {
+    return t;
+  }
+  let effect = if (on) { StartScan } else { StopScan };
+  return Turn { ...t, h: Hub { ...t.h, scanning: on }, effects: t.effects.append(effect) };
+}
+
+// The list of the scan with this advertisement: a device has one entry.
+function found(own t: Turn, a: Advert): Turn {
+  let seen: Seen[] = [];
+  for s in t.h.seen {
+    if (s.advert.address != a.address) {
+      seen = seen.append(s);
+    }
+  }
+  return Turn { ...t, h: Hub { ...t.h, seen: seen.append(Seen { advert: a, at: t.now }) } };
+}
+
+function add(own t: Turn, address: string, name: string): Turn {
+  if let Some(i) = t.h.find(address) {
+    // The user adds a sensor again before its connection ended.
+    let s = t.h.sensors[i];
+    return drive(with_sensor(t, i, Sensor { ...s, leaving: false }), i, link.Start);
+  }
+  let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false };
+  let i = t.h.sensors.len();
+  return drive(Turn { ...t, h: Hub { ...t.h, sensors: t.h.sensors.append(s) } }, i, link.Start);
+}
+
+function remove(own t: Turn, address: string): Turn {
+  if let Some(i) = t.h.find(address) {
+    let s = t.h.sensors[i];
+    return drive(with_sensor(t, i, Sensor { ...s, leaving: true }), i, link.Stop);
+  }
+  return t;
+}
+
+// The characteristics of a sensor are there. The link keeps each
+// subscription, and it makes them after the discovery of each connection.
+function services(own t: Turn, address: string, status: i32, parts: Part[]): Turn {
+  if let Some(i) = t.h.find(address) {
+    if (status == queue.GATT_SUCCESS) {
+      let s = t.h.sensors[i];
+      t = with_sensor(t, i, Sensor { ...s, parts: parts });
+      for p in parts {
+        let mode = mode_of(p);
+        if (mode != queue.Off) {
+          t = drive(t, i, link.Input.Subscribe { ch: p.ch, mode: mode });
+        }
+      }
+    }
+    return drive(t, i, link.Gatt(queue.ServicesDiscovered(status)));
+  }
+  return t;
+}
+
+function gatt(own t: Turn, address: string, event: queue.Event): Turn {
+  if let Some(i) = t.h.find(address) {
+    return drive(t, i, link.Gatt(event));
+  }
+  return t;
+}
+
+function record(own t: Turn, start: i64): Turn {
+  let h = t.h;
+  let now = t.now;
+  let r = recorder.tick(recorder.restart(h.recorder, start, now), now);
+  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: r, recording: true } };
+}
+
+function tick(own t: Turn): Turn {
+  for i in 0..t.h.sensors.len() {
+    t = drive(t, i, link.Tick);
+  }
+  let h = t.h;
+  let now = t.now;
+  let seen: Seen[] = [];
+  for s in h.seen {
+    if (now - s.at <= h.config.seen_ms) {
+      seen = seen.append(s);
+    }
+  }
+  let recording = h.recording;
+  let r = h.recorder;
+  if (recording) {
+    r = recorder.tick(r, now);
+  }
+  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, seen: seen, recorder: r } };
+}
+
+// Takes each sensor out of the list that the user removed and that has no
+// connection now.
+function sweep(own t: Turn): Turn {
+  let kept: Sensor[] = [];
+  let notices = t.notices;
+  for s in t.h.sensors {
+    let gone = false;
+    if let link.Stopped = s.link.state {
+      gone = s.leaving;
+    }
+    if (gone) {
+      notices = notices.append(Removed(s.address));
+    } else {
+      kept = kept.append(s);
+    }
+  }
+  if (kept.len() == t.h.sensors.len()) {
+    return t;
+  }
+  return Turn { ...t, h: Hub { ...t.h, sensors: kept }, notices: notices };
+}
+
+// The hub after the input at the time `now`, the effects for the radio,
+// and the notices for the user. `now` is in milliseconds, and it does not
+// go back.
+// fern-lint: allow cyclomatic-complexity
+pub function step(own h: Hub, now: i64, input: Input): (Hub, Effect[], Notice[]) {
+  let t = Turn { h: h, now: now, effects: [], notices: [] };
+  t = match (input) {
+    Scan(on) => scan(t, on),
+    Found(a) => found(t, a),
+    ScanFailed(code) => Turn { ...t, h: Hub { ...t.h, scanning: false }, notices: t.notices.append(NoScan(code)) },
+    Add { address, name } => add(t, address, name),
+    Remove(address) => remove(t, address),
+    Services { address, status, parts } => services(t, address, status, parts),
+    Gatt { address, event } => gatt(t, address, event),
+    Record { start } => record(t, start),
+    Finish => Turn { ...t, h: Hub { ...t.h, recording: false } },
+    Tick => tick(t),
+  };
+  t = sweep(t);
+  return (t.h, t.effects, t.notices);
+}

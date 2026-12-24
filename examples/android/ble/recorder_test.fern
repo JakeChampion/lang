@@ -1,0 +1,359 @@
+// Checks the recorder on the host: the rows that it makes from the values
+// of the sensors.
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/rand";
+import "std/string";
+import "std/test";
+import "./profile";
+import "./recorder";
+import "./session";
+import "./uuid";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function number(v: Option[i64]): string {
+  return v.map((n: i64) => n.to_string()).unwrap_or("-");
+}
+
+// The time of the sample, then the heart rate, the cadence, the speed, the
+// distance and the temperature.
+function text(s: session.Sample): string {
+  let cells = [
+    s.time.to_string(),
+    number(s.heart_rate.map((v: u8) => v as i64)),
+    number(s.cadence.map((v: u8) => v as i64)),
+    number(s.speed.map((v: u16) => v as i64)),
+    number(s.distance.map((v: u32) => v as i64)),
+    number(s.temperature.map((v: i16) => v as i64)),
+  ];
+  return cells.join(" ");
+}
+
+function rows(r: recorder.Recorder): string {
+  let out: string[] = [];
+  for i in 0..r.log.len() {
+    out = out.append(text(r.log.at(i)));
+  }
+  return out.join("\n");
+}
+
+// The clock of each test starts at this time.
+const T0: i64 = 50000;
+
+function start(): recorder.Recorder {
+  return recorder.new(recorder.DEFAULTS, 1798797600000, T0);
+}
+
+function heart(bpm: u16): u8[] {
+  let m = profile.HeartRate { bpm: bpm, contact: profile.Detected, energy: None, rr: [] };
+  return m.encode();
+}
+
+function wheel(revolutions: u32, time: u16): u8[] {
+  let m = profile.Csc { wheel: Some(profile.Wheel { revolutions: revolutions, time: time }), crank: None };
+  return m.encode();
+}
+
+function crank(revolutions: u16, time: u16): u8[] {
+  let m = profile.Csc { wheel: None, crank: Some(profile.Crank { revolutions: revolutions, time: time }) };
+  return m.encode();
+}
+
+function run(speed: u16, cadence: u8, distance: Option[u32]): u8[] {
+  let m = profile.Rsc { speed: speed, cadence: cadence, stride: None, distance: distance, running: true };
+  return m.encode();
+}
+
+function test_heart_rate(): test.TestOutcome {
+  let r = recorder.tick(start(), T0);
+  r = recorder.value(r, T0 + 200, uuid.HEART_RATE_MEASUREMENT, heart(120));
+  r = recorder.tick(r, T0 + 1000);
+  r = recorder.value(r, T0 + 1200, uuid.HEART_RATE_MEASUREMENT, heart(122));
+  r = recorder.tick(r, T0 + 2999);
+  let log = rows(r);
+  let next = r.deadline();
+  let began = r.log.start;
+  let now = text(r.latest(T0 + 2999));
+  let high = recorder.value(r, T0 + 3000, uuid.HEART_RATE_MEASUREMENT, heart(300));
+  return all_of([
+    // The row of a time has the value that came last before it.
+    test.assert_eq(log, "0 - - - - -\n1000 120 - - - -\n2000 122 - - - -"),
+    test.assert_eq(next, T0 + 3000),
+    test.assert_eq(began, 1798797600000i64),
+    test.assert_eq(now, "2999 122 - - - -"),
+    // A heart rate above the column is its largest value.
+    test.assert_eq(text(high.latest(T0 + 3000)), "3000 254 - - - -"),
+  ]);
+}
+
+function test_old_value(): test.TestOutcome {
+  let r = recorder.value(start(), T0 + 500, uuid.HEART_RATE_MEASUREMENT, heart(120));
+  r = recorder.tick(r, T0 + 6000);
+  return all_of([
+    // The value came at 500 and is good until 4500.
+    test.assert_eq(rows(r), "0 - - - - -\n1000 120 - - - -\n2000 120 - - - -\n3000 120 - - - -\n4000 120 - - - -\n5000 - - - - -\n6000 - - - - -"),
+    test.assert_eq(text(r.latest(T0 + 4500)), "4500 120 - - - -"),
+    test.assert_eq(text(r.latest(T0 + 4501)), "4501 - - - - -"),
+  ]);
+}
+
+function test_late_tick(): test.TestOutcome {
+  let r = recorder.tick(start(), T0 + 2000);
+  let first = r.log.len();
+  r = recorder.tick(r, T0 + 10500);
+  let late = r.log.len();
+  let duration = r.log.duration();
+  let next = r.deadline();
+  r = recorder.tick(r, T0 + 10999);
+  return all_of([
+    test.assert_eq(first, 3),
+    // A tick that comes late adds each row that is due.
+    test.assert_eq(late, 11),
+    test.assert_eq(duration, 10000i64),
+    test.assert_eq(next, T0 + 11000),
+    // A tick before the next row adds nothing.
+    test.assert_eq(r.log.len(), 11),
+  ]);
+}
+
+function test_wheel(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  let first = text(r.latest(T0));
+  // Four revolutions of 2105 mm in one second.
+  r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  let moving = text(r.latest(T0 + 1000));
+  // Two revolutions in half a second.
+  r = recorder.value(r, T0 + 1500, uuid.CSC_MEASUREMENT, wheel(106, 1536));
+  return all_of([
+    // The first count gives no speed, and the distance starts at 0.
+    test.assert_eq(first, "0 - - - 0 -"),
+    test.assert_eq(moving, "1000 - - 8420 842 -"),
+    test.assert_eq(text(r.latest(T0 + 1500)), "1500 - - 8420 1263 -"),
+  ]);
+}
+
+function test_wheel_that_stops(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  // The sensor sends the same count each second.
+  r = recorder.value(r, T0 + 2000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  let soon = text(r.latest(T0 + 2000));
+  r = recorder.value(r, T0 + 5000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  let stopped = text(r.latest(T0 + 5000));
+  r = recorder.value(r, T0 + 6000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  let still = text(r.latest(T0 + 9000));
+  // The wheel turns again.
+  r = recorder.value(r, T0 + 9500, uuid.CSC_MEASUREMENT, wheel(105, 10240));
+  return all_of([
+    // The speed stays for a short time, then it is 0 and not "no value".
+    test.assert_eq(soon, "2000 - - 8420 842 -"),
+    test.assert_eq(stopped, "5000 - - 0 842 -"),
+    test.assert_eq(still, "9000 - - 0 842 -"),
+    // One revolution in 9 seconds.
+    test.assert_eq(text(r.latest(T0 + 9500)), "9500 - - 234 1052 -"),
+  ]);
+}
+
+function test_wheel_that_goes_back(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(98, 1024));
+  return test.assert_eq(text(r.latest(T0 + 1000)), "1000 - - 0 0 -");
+}
+
+function test_counts_that_are_far_apart(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  // The event time wrapped, so the two counts give no speed and no distance.
+  r = recorder.value(r, T0 + 64000, uuid.CSC_MEASUREMENT, wheel(400, 512));
+  let far = text(r.latest(T0 + 64000));
+  r = recorder.value(r, T0 + 65000, uuid.CSC_MEASUREMENT, wheel(402, 1536));
+  return all_of([
+    test.assert_eq(far, "64000 - - - 0 -"),
+    test.assert_eq(text(r.latest(T0 + 65000)), "65000 - - 4210 421 -"),
+  ]);
+}
+
+function test_crank(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, crank(10, 0));
+  // Three revolutions in two seconds.
+  r = recorder.value(r, T0 + 2000, uuid.CSC_MEASUREMENT, crank(13, 2048));
+  let turning = text(r.latest(T0 + 2000));
+  r = recorder.value(r, T0 + 6000, uuid.CSC_MEASUREMENT, crank(13, 2048));
+  let stopped = text(r.latest(T0 + 6000));
+  // The two counts of one measurement.
+  let both = profile.Csc { wheel: Some(profile.Wheel { revolutions: 7, time: 0 }), crank: Some(profile.Crank { revolutions: 13, time: 2048 }) };
+  let after = profile.Csc { wheel: Some(profile.Wheel { revolutions: 8, time: 1024 }), crank: Some(profile.Crank { revolutions: 14, time: 3072 }) };
+  r = recorder.value(r, T0 + 7000, uuid.CSC_MEASUREMENT, both.encode());
+  r = recorder.value(r, T0 + 8000, uuid.CSC_MEASUREMENT, after.encode());
+  return all_of([
+    // A crank gives a cadence and no distance.
+    test.assert_eq(turning, "2000 - 90 - - -"),
+    test.assert_eq(stopped, "6000 - 0 - - -"),
+    test.assert_eq(text(r.latest(T0 + 8000)), "8000 - 60 2105 210 -"),
+  ]);
+}
+
+function test_run(): test.TestOutcome {
+  // 768 units of 1/256 m/s are 3 m/s. The sensor gives its total distance.
+  let r = recorder.value(start(), T0, uuid.RSC_MEASUREMENT, run(768, 170, Some(1000)));
+  let first = text(r.latest(T0));
+  r = recorder.value(r, T0 + 1000, uuid.RSC_MEASUREMENT, run(768, 172, Some(1030)));
+  let total = text(r.latest(T0 + 1000));
+  // A sensor that gives no distance: the speed for the time.
+  let s = recorder.value(start(), T0, uuid.RSC_MEASUREMENT, run(768, 170, None));
+  s = recorder.value(s, T0 + 1000, uuid.RSC_MEASUREMENT, run(512, 170, None));
+  let by_speed = text(s.latest(T0 + 1000));
+  // No measurement for a long time adds no distance.
+  s = recorder.value(s, T0 + 9000, uuid.RSC_MEASUREMENT, run(512, 170, None));
+  return all_of([
+    test.assert_eq(first, "0 - 170 3000 0 -"),
+    test.assert_eq(total, "1000 - 172 3000 300 -"),
+    test.assert_eq(by_speed, "1000 - 170 2000 200 -"),
+    test.assert_eq(text(s.latest(T0 + 9000)), "9000 - 170 2000 200 -"),
+  ]);
+}
+
+function warm(): recorder.Recorder {
+  return recorder.value(start(), T0, uuid.TEMPERATURE, profile.encode_temperature(Some(2150)).unwrap_or([]));
+}
+
+function test_temperature(): test.TestOutcome {
+  let cold = recorder.value(warm(), T0 + 10, uuid.TEMPERATURE, profile.encode_temperature(Some(-350)).unwrap_or([]));
+  // The sensor sends the number for "not known".
+  let unknown = recorder.value(warm(), T0 + 10, uuid.TEMPERATURE, profile.encode_temperature(None).unwrap_or([]));
+  return all_of([
+    test.assert_eq(text(warm().latest(T0)), "0 - - - - 2150"),
+    test.assert_eq(text(cold.latest(T0 + 10)), "10 - - - - -350"),
+    test.assert_eq(text(unknown.latest(T0 + 10)), "10 - - - - -"),
+  ]);
+}
+
+function test_restart(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  r = recorder.value(r, T0 + 1100, uuid.HEART_RATE_MEASUREMENT, heart(120));
+  r = recorder.value(r, T0 + 1200, uuid.HEART_RATE_MEASUREMENT, [0u8]);
+  r = recorder.tick(r, T0 + 1500);
+  let before = f"{r.log.len()} {r.faults} " + text(r.latest(T0 + 1500));
+  r = recorder.tick(recorder.restart(r, 1798797700000, T0 + 2000), T0 + 2000);
+  let first = rows(r);
+  r = recorder.value(r, T0 + 3000, uuid.CSC_MEASUREMENT, wheel(106, 3072));
+  return all_of([
+    test.assert_eq(before, "2 1 1500 120 - 8420 842 -"),
+    // The new session has the values of the sensors, and its distance and
+    // its time start at 0.
+    test.assert_eq(first, "0 120 - 8420 0 -"),
+    test.assert_eq(f"{r.log.start} {r.faults}", "1798797700000 0"),
+    // The count before the session gives the first speed of the session.
+    test.assert_eq(text(r.latest(T0 + 3000)), "1000 120 - 2105 421 -"),
+  ]);
+}
+
+function test_values_that_are_not_correct(): test.TestOutcome {
+  let r = recorder.value(start(), T0, uuid.HEART_RATE_MEASUREMENT, heart(120));
+  let before = r.faults;
+  let empty: u8[] = [];
+  r = recorder.value(r, T0 + 10, uuid.HEART_RATE_MEASUREMENT, empty);
+  r = recorder.value(r, T0 + 20, uuid.CSC_MEASUREMENT, [1u8, 2u8]);
+  r = recorder.value(r, T0 + 30, uuid.RSC_MEASUREMENT, [0u8]);
+  r = recorder.value(r, T0 + 40, uuid.TEMPERATURE, [1u8]);
+  let faults = r.faults;
+  // The recorder has no column for this characteristic.
+  r = recorder.value(r, T0 + 60, uuid.BATTERY_LEVEL, [87u8]);
+  return all_of([
+    test.assert_eq(before, 0),
+    test.assert_eq(faults, 4),
+    test.assert_eq(r.faults, 4),
+    // A value that is not correct changes no value.
+    test.assert_eq(text(r.latest(T0 + 60)), "60 120 - - - -"),
+  ]);
+}
+
+// The wheel of the random test: its count and its event time.
+struct Spin { revolutions: u32, event: u16 }
+
+// One random step at the time `now`: a value of a sensor, bytes that are
+// not a measurement, or a tick. `a` is below 2048, and `b` is below 4.
+function random_step(own r: recorder.Recorder, now: i64, kind: i32, a: i32, b: i32, spin: Spin): recorder.Recorder {
+  if (kind == 0) {
+    return recorder.value(r, now, uuid.HEART_RATE_MEASUREMENT, heart((a & 255) as u16));
+  }
+  if (kind == 1) {
+    return recorder.value(r, now, uuid.CSC_MEASUREMENT, wheel(spin.revolutions, spin.event));
+  }
+  if (kind == 2) {
+    return recorder.value(r, now, uuid.RSC_MEASUREMENT, run(a as u16, 170, None));
+  }
+  if (kind == 3) {
+    let bytes: u8[] = [];
+    for k in 0..b {
+      bytes = bytes.append((a + k & 255) as u8);
+    }
+    return recorder.value(r, now, uuid.CSC_MEASUREMENT, bytes);
+  }
+  return recorder.tick(r, now);
+}
+
+// Random values at random times. The log has one row for each second, the
+// times go up by one second, and the distance does not go down.
+function test_random_values(): test.TestOutcome {
+  let state = rand.rng_seed(20875);
+  let r = start();
+  let now = T0;
+  let spin = Spin { revolutions: 0, event: 0 };
+  for _ in 0..20000 {
+    let (s1, gap) = rand.rng_below(state, 1024);
+    let (s2, kind) = rand.rng_below(s1, 8);
+    let (s3, a) = rand.rng_below(s2, 2048);
+    let (s4, b) = rand.rng_below(s3, 4);
+    state = s4;
+    now += gap as i64;
+    if (kind == 1) {
+      spin = Spin { revolutions: spin.revolutions + b as u32, event: spin.event + a as u16 };
+    }
+    r = random_step(r, now, kind, a, b, spin);
+  }
+  r = recorder.tick(r, now);
+  let n = r.log.len();
+  let ordered = true;
+  let last: u32 = 0;
+  for i in 0..n {
+    let s = r.log.at(i);
+    ordered = ordered && s.time == i as i64 * 1000;
+    if let Some(d) = s.distance {
+      ordered = ordered && d >= last;
+      last = d;
+    }
+  }
+  return all_of([
+    test.assert_eq(n as i64, (now - T0) / 1000 + 1),
+    test.assert_eq(ordered, true),
+    test.assert_eq(last > 0, true),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("ble recorder");
+  r = r.it("a row has the heart rate that came last", test_heart_rate);
+  r = r.it("a value that is old is not in a row", test_old_value);
+  r = r.it("a tick that comes late adds each row that is due", test_late_tick);
+  r = r.it("two counts of a wheel give a speed and a distance", test_wheel);
+  r = r.it("a wheel that stops has the speed 0", test_wheel_that_stops);
+  r = r.it("a wheel that goes back adds no distance", test_wheel_that_goes_back);
+  r = r.it("two counts that are far apart give no speed", test_counts_that_are_far_apart);
+  r = r.it("two counts of a crank give a cadence", test_crank);
+  r = r.it("a running sensor gives a speed, a cadence and a distance", test_run);
+  r = r.it("a temperature is a column", test_temperature);
+  r = r.it("a new session keeps the values of the sensors", test_restart);
+  r = r.it("a value that is not correct is a fault", test_values_that_are_not_correct);
+  r = r.it("random values keep one row for each second", test_random_values);
+  return r.finish();
+}
