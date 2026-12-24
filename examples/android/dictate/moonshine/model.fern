@@ -561,7 +561,7 @@ function (m: Model) answered(input: u8[]): u8[] {
 }
 
 // The fewest rows of a matrix that the workers of a decoder share.
-const SHARED_ROWS: i32 = 256;
+const SHARED_ROWS: i32 = 64;
 
 // `x` through the matrix `name`. The workers of the pool `p` and the
 // caller make equal parts of the rows at the same time.

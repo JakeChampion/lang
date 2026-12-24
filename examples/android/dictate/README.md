@@ -313,7 +313,7 @@ between the workers too.
 The decoder divides the rows that it reads of the encoder between the
 workers. For each token it reads each of its weights one time, so the
 speed of the memory limits it. A pool of workers stays for one text.
-The workers and the decoder make equal parts of each matrix of 256 rows
+The workers and the decoder make equal parts of each matrix of 64 rows
 or more. The tokens do not change with the number of workers.
 
 ## The keys that change the text
