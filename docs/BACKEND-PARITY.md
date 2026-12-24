@@ -376,7 +376,7 @@ inside a codegen switch:
 
 | backend | baseline | what it buys |
 | ------- | -------- | ------------ |
-| arm64 / arm64-darwin | ARMv8.2-A with the cryptographic extensions | `clz`, `rbit`, the SIMD-side popcount (`cnt` + `addv`), `crc32`, LSE atomics, the carry-less multiply `pmull` / `pmull2` in its `.1q` form, the AES rounds `aese` / `aesmc`, and the SHA-256 instructions `sha256h` / `sha256h2` / `sha256su0` / `sha256su1` (the SHA-512 ones, FEAT_SHA512, are not in the baseline). This one IS a raise: FEAT_AES (which carries FEAT_PMULL) stays optional in every ARMv8-A and ARMv9-A profile, and taking it is what drops the Raspberry Pi. |
+| arm64 / arm64-darwin | ARMv8.2-A with the cryptographic extensions and half-precision floating point (FEAT_FP16) | `clz`, `rbit`, the SIMD-side popcount (`cnt` + `addv`), `crc32`, LSE atomics, the carry-less multiply `pmull` / `pmull2` in its `.1q` form, the AES rounds `aese` / `aesmc`, and the SHA-256 instructions `sha256h` / `sha256h2` / `sha256su0` / `sha256su1` (the SHA-512 ones, FEAT_SHA512, are not in the baseline). This one IS a raise: FEAT_AES (which carries FEAT_PMULL) stays optional in every ARMv8-A and ARMv9-A profile, and taking it is what drops the Raspberry Pi. |
 | x86-64 | **x86-64-v3 plus AES-NI and the SHA extensions** — Intel Ice Lake 2019 (servers: Ice Lake-SP 2021), AMD Zen 2017 | `popcnt` (SSE4.2), `lzcnt` / `tzcnt` (BMI1), `rorx` (BMI2), `pshufb` (SSSE3), the SSE4.1 `roundsd` and `pblendw`, SSE2 floating point, `pclmulqdq`, `aesenc` / `aesenclast` / `aeskeygenassist`, `sha256rnds2` / `sha256msg1` / `sha256msg2` / `sha1rnds4` / `sha1nexte` / `sha1msg1` / `sha1msg2`, and the **AVX2** 32-byte loops the byte kernels already emit. |
 | wasm | core wasm 2.0, fixed-width SIMD included, plus the tail calls of wasm 3.0 | the `v128` family — `v128.load`, `i8x16.splat`, `i8x16.eq`, `i8x16.bitmask` and siblings. SIMD is part of the 2.0 standard rather than an option, and every engine Fern targets (wasmtime, and browsers since 2021) enables it unconditionally, so this is the same kind of floor as arm64's Advanced SIMD. `return_call` and `return_call_indirect` let a call in tail position end its frame. wasmtime enables tail calls by default, as do Chrome 112, Firefox 121 and Safari 18.2. |
 
@@ -435,7 +435,7 @@ model stops with SIGILL.
 
 | ISA | model | features above the baseline that the model has | baseline features that the model does not have |
 | --- | ----- | ---------------------------------------------- | ---------------------------------------------- |
-| arm64 | `cortex-a76` | FEAT_FP16, FEAT_DotProd, FEAT_LRCPC | none |
+| arm64 | `cortex-a76` | FEAT_DotProd, FEAT_LRCPC | none |
 | x86-64 | `EPYC-v1` | SSE4a, ADX, RDRAND, RDSEED, CLFLUSHOPT, FSGSBASE | none |
 
 No qemu model is the baseline exactly. The emulator does not stop an
@@ -452,7 +452,7 @@ harness runs an image on the `max` model when its GNU property note asks for
 BTI or PAC. The census is the gate for the other instructions of such an
 image.
 
-The first line of each arm64 assembly file is `.arch armv8.2-a+crypto`.
+The first line of each arm64 assembly file is `.arch armv8.2-a+crypto+fp16`.
 Thus GNU as and the LLVM assembler accept the output of `-emit asm` with no
 `-march` flag.
 A `-harden` file for Linux or Android adds `+memtag` to that line, for the memory tag instructions.
@@ -602,6 +602,12 @@ mainstream Android SoCs all carry them. x86-64 paid nothing at all for the
 matching `pclmulqdq`: it is Westmere-and-later, older than the Haswell line,
 and the cut-down Haswell Pentium/Celeron parts that lack it also lack BMI1, so
 the existing baseline already excluded them.
+
+**FEAT_FP16 joined the arm64 baseline for arithmetic on half-precision
+lanes** (issue 21139). Each arm64 part among the targets has it: Graviton 2
+and later, Apple Silicon, and the Android cores from Cortex-A55 and
+Cortex-A75. The conversions `fcvtl` and `fcvtn` between half and single
+precision are Advanced SIMD, so they did not need the raise.
 
 **SVE is NOT in the arm64 baseline and cannot be, whatever else is raised.**
 Apple Silicon has no SVE through M4, so the common denominator across Graviton,
