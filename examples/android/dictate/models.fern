@@ -87,7 +87,7 @@ function hundredths(ms: i32): string {
 // `file_ms`. The first text needed `first_ms` with the load of the model,
 // and the second text needed `next_ms`. The difference and `file_ms` are
 // the time of the load. `parts` has the milliseconds of the parts of the
-// second text. The encoder has the embedder, the start of the workers and
+// second text. The encoder has the start of the workers, the embedder and
 // the layers. The decoder has its set-up and the tokens.
 pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[]): string {
   let load = file_ms + (if (first_ms > next_ms) { first_ms - next_ms } else { 0i64 });

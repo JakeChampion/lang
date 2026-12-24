@@ -134,7 +134,7 @@ function counts(): Result[string, string] {
   let m = loaded()?;
   let (heard, frames) = m.encode(audio())?;
   let limited = m.tokens(heard, frames, 4)?;
-  let ending = model.Model { config: model.Config { ...small(), last_token: 4 }, weights: m.weights };
+  let ending = model.Model { ...m, config: model.Config { ...small(), last_token: 4 } };
   let ended = ending.tokens(heard, frames, 10)?;
   return Ok(limited.len().to_string() + " " + ended.len().to_string());
 }
@@ -162,13 +162,14 @@ function file(header: string, data: i32): u8[] {
 }
 
 // A file that std/ai/safetensors refuses gives its message, not a tensor.
+// A file with no convolution of the embedder is not a model.
 function test_bad_files(): test.TestOutcome {
   let got = [
     why([1u8, 2u8]),
     why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|1 tensors");
+  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|no tensor model.encoder.embedder.conv1.weight");
 }
 
 // The marks of the model give no text, a piece of one byte gives its
@@ -498,7 +499,7 @@ function test_workers(): test.TestOutcome {
   for i in 0..80 * 4 * 150 {
     sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
   }
-  let alone = model.Model { config: model.Config { ...m.config, workers: 1 }, weights: m.weights };
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
   let Ok((one, count)) = alone.encode(sound) else {
     return test.fail("one worker gives an error");
   };
@@ -527,7 +528,7 @@ function test_decoder_workers(): test.TestOutcome {
   let Ok((rows, count)) = m.encode(sound) else {
     return test.fail("the encoder gives an error");
   };
-  let alone = model.Model { config: model.Config { ...m.config, workers: 1 }, weights: m.weights };
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
   let one = match (alone.tokens(rows, count, 12)) {
     Ok(one) => one,
     Err(why) => {

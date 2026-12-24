@@ -293,7 +293,7 @@ files again when the page opens.
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.
-The encoder has three times: its embedder, the start of its workers, and its layers.
+The encoder has three times: the start of its workers, its embedder, and its layers.
 The decoder has two times: its set-up and its tokens.
 The last time is the full time of the text.
 
@@ -319,11 +319,9 @@ fast core makes more pieces. The workers stay for all the layers of one
 text, because a phone needs 35 milliseconds to start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
 those rows only. The rows do not change with the number of workers.
-The convolutions of the embedder divide their steps
-between the workers too.
+The same workers make the steps of the convolutions of the embedder.
 
-The decoder divides the rows that it reads of the encoder between the
-workers. For each token it reads each of its weights one time, so the
+The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
 speed of the memory limits it. It uses one core for each token. The
 tokens do not change with the number of workers.
 

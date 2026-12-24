@@ -360,13 +360,13 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  return Ok(Loaded { model: model.Model { config: c, weights: all }, words: vocabulary.parse(tokenizer)? });
+  return Ok(Loaded { model: model.built(c, all)?, words: vocabulary.parse(tokenizer)? });
 }
 
 // What a listener keeps of the sound of the current part: the sound that
 // the encoder read, and the rows of the encoder for it.
 // `parts` has the milliseconds of the parts of the last text: the
-// embedder, the start of the workers, the layers of the encoder, the
+// start of the workers, the embedder, the layers of the encoder, the
 // set-up of the decoder, and the tokens.
 pub struct Hearing { sound: f32[], rows: model.Heard, parts: i32[] }
 
@@ -388,6 +388,36 @@ function (h: Hearing) starts(whole: f32[]): boolean {
   return true;
 }
 
+// The layers of the encoder for the rows `fronted` of the embedder, and
+// then a decoder for them. The result has the time after the layers.
+function (l: Loaded) heard(fronted: Result[model.Heard, string], own p: worker.Pool): (worker.Pool, Result[(model.Heard, model.Decoder, i64), string]) {
+  let rows = match (fronted) {
+    Ok(rows) => rows,
+    Err(why) => {
+      return (p, Err(why));
+    },
+  };
+  let (layering, layered) = l.model.layers_with(rows, p);
+  let read = match (layered) {
+    Ok(read) => read,
+    Err(why) => {
+      return (layering, Err(why));
+    },
+  };
+  let (last, count) = match (l.model.rows(read)) {
+    Ok(both) => both,
+    Err(why) => {
+      return (layering, Err(why));
+    },
+  };
+  let after_layers = clock.monotonic_nanos();
+  let (after, d) = l.model.decoder_with(last, count, layering);
+  return (after, match (d) {
+    Ok(d) => Ok((read, d, after_layers)),
+    Err(why) => Err(why),
+  });
+}
+
 function millis(nanos: i64): i32 {
   return (nanos / 1000000i64) as i32;
 }
@@ -407,17 +437,15 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Heari
     whole = whole.with(i, heard[i]);
   }
   let from = if (h.starts(whole)) { h.rows } else { model.heard() };
+  // The workers stay for the encoder and for the set-up of the decoder.
   let t0 = clock.monotonic_nanos();
-  let fronted = l.model.front(from, whole)?;
-  let t1 = clock.monotonic_nanos();
   let p = l.model.pool();
+  let t1 = clock.monotonic_nanos();
+  let (fronting, fronted) = l.model.front_with(from, whole, p);
   let t2 = clock.monotonic_nanos();
-  let (after, layered) = l.model.layers_with(fronted, p);
+  let (after, made) = l.heard(fronted, fronting);
   worker.close(after);
-  let read = layered?;
-  let (rows, count) = l.model.rows(read)?;
-  let t3 = clock.monotonic_nanos();
-  let d = l.model.decoder(rows, count)?;
+  let (read, d, t3) = made?;
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
   let text = l.words.text(l.model.tokens_of(d, 16 + 8 * frames * c.frame / RATE)?);
