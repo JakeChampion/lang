@@ -541,6 +541,28 @@ function test_workers(): test.TestOutcome {
   return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
 }
 
+// A recording that grows gives the rows of the full recording, when the
+// workers make pieces of the new rows only.
+function grown(): Result[string, string] {
+  let m = loaded()?;
+  let sound: f32[] = [];
+  for i in 0..80 * 4 * 150 {
+    sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let (want, _) = alone.encode(sound)?;
+  let h = model.heard();
+  for rows in [3, 40, 41, 90, 150] {
+    h = m.hear(h, sound.slice(0, 80 * 4 * rows))?;
+  }
+  let (got, count) = m.rows(h)?;
+  return Ok(count.to_string() + " " + (got == want).to_string());
+}
+
+function test_grown(): test.TestOutcome {
+  return test.assert_eq(told(grown()), "150 true");
+}
+
 // The decoder gives the same tokens when one worker and when 4 workers
 // make the rows that it reads of the encoder.
 function test_decoder_workers(): test.TestOutcome {
@@ -589,6 +611,7 @@ function main(): i32 {
   r = r.it("the models that the keyboard offers", test_offers);
   r = r.it("the measures of a model test", test_measured);
   r = r.it("the encoder gives the same rows with workers", test_workers);
+  r = r.it("a recording that grows gives the rows of the full recording", test_grown);
   r = r.it("the decoder gives the same tokens with workers", test_decoder_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);

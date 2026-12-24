@@ -449,12 +449,6 @@ function (m: Model) part(layer: i32, x: f32[], count: i32, from: i32, to: i32): 
   return plus(mid, linear(tensor.gelus(wide), rows, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?);
 }
 
-// The rows that the layer `layer` of the encoder gives for the `count`
-// rows `x`.
-function (m: Model) layered(layer: i32, x: f32[], count: i32): Result[f32[], string] {
-  return m.part(layer, x, count, 0, count);
-}
-
 // The fewest rows that a worker makes.
 // The work of a worker that is not a layer of the encoder: the two
 // convolutions of the embedder, and the rows that the decoder reads.
@@ -586,36 +580,46 @@ pub function (m: Model) pool(): worker.Pool {
   return worker.pool(helpers, (input: u8[]): u8[] => m.answered(input));
 }
 
-// The rows of one piece of a layer for a worker.
+// The most and the fewest rows of one piece of a layer for a worker.
 const PIECE: i32 = 32;
 
-// The rows that the layer `layer` of the encoder gives for the `count`
-// rows `x`. The workers of the pool `p` make pieces of PIECE rows. A
-// worker gets its next piece when it ends one, so a fast core makes more
-// pieces. A row reads `back - 1` rows before it and `ahead - 1` rows
-// after it, and a piece has those rows only.
-function (m: Model) shared(layer: i32, own x: f32[], count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
+const LEAST: i32 = 8;
+
+// The rows of one piece when `workers` workers make `rows` rows. A short
+// work has smaller pieces, so that each worker has one.
+function piece_rows(rows: i32, workers: i32): i32 {
+  let each = (rows + workers.max(1) - 1) / workers.max(1);
+  return ((each + 3) / 4 * 4).max(LEAST).min(PIECE);
+}
+
+// The rows from `first` to `count` that the layer `layer` of the encoder
+// gives for the `count` rows `x`. The workers of the pool `p` make pieces
+// of `piece_rows` rows. A worker gets its next piece when it ends one, so
+// a fast core makes more pieces. A row reads `back - 1` rows before it
+// and `ahead - 1` rows after it, and a piece has those rows only.
+function (m: Model) shared(layer: i32, own x: f32[], first: i32, count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
   let hidden = m.config.ears.hidden;
-  let pieces = (count + PIECE - 1) / PIECE;
+  let size = piece_rows(count - first, p.pids.len());
+  let pieces = (count - first + size - 1) / size;
   if (pieces < 2 || p.pids.len() == 0 || m.config.back[layer] == EVERY) {
-    return (p, m.layered(layer, x, count));
+    return (p, m.part(layer, x, count, first, count));
   }
-  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => m.piece(layer, x, count, k));
+  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => m.piece(layer, x, count, first + k * size, size));
   let out: f32[] = [];
   for bytes in made {
     out = out.concat(floats(bytes, 0));
   }
-  if (out.len() != count * hidden) {
+  if (out.len() != (count - first) * hidden) {
     return (after, Err("a worker of the encoder gives no rows"));
   }
   return (after, Ok(out));
 }
 
-// The input of a worker for the piece `k` of the layer `layer`.
-function (m: Model) piece(layer: i32, x: f32[], count: i32, k: i32): u8[] {
+// The input of a worker for the piece of the layer `layer` that has
+// `size` rows from the row `from`.
+function (m: Model) piece(layer: i32, x: f32[], count: i32, from: i32, size: i32): u8[] {
   let hidden = m.config.ears.hidden;
-  let from = k * PIECE;
-  let to = (from + PIECE).min(count);
+  let to = (from + size).min(count);
   let low = (from - (m.config.back[layer] - 1)).max(0);
   let high = (to + (m.config.ahead[layer].max(1) - 1)).min(count);
   let head: u8[] = [];
@@ -697,7 +701,7 @@ pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.P
     let from = h.fixed[layer + 1];
     let low = (from - (c.back[layer] - 1)).max(0);
     let x = h.rows[layer];
-    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), count - low, p);
+    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), from - low, count - low, p);
     p = after;
     let made = match (rows) {
       Ok(made) => made,
@@ -707,7 +711,7 @@ pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.P
     };
     let kept = h.rows[layer + 1].slice(0, from * c.ears.hidden);
     let fixed = (h.fixed[layer] - (c.ahead[layer].max(1) - 1)).max(from);
-    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made.slice((from - low) * c.ears.hidden, made.len()))), fixed: h.fixed.with(layer + 1, fixed) };
+    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made)), fixed: h.fixed.with(layer + 1, fixed) };
   }
   return (p, Ok(h));
 }

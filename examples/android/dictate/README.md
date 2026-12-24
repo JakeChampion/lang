@@ -316,8 +316,11 @@ the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
 The encoder divides the rows of each layer into pieces of 32 rows for 6
-workers at most. A worker gets its next piece when it ends one, so a
-fast core makes more pieces. The listener keeps the workers from the
+workers at most. New audio of a dictation has few rows, so its pieces
+have 8 rows or more and each worker gets one. A worker gets its next
+piece when it ends one, so a fast core makes more pieces.
+
+The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
