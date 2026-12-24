@@ -153,7 +153,10 @@ The parser permits different row widths and returns no partial result on error.
 `encode_with` sets the range of versions and can set the mask.
 The result is a `qr.Code`: the version, the mask, and the modules row by row.
 `Code.text(border, invert)` draws the symbol with Unicode half blocks, two rows for each line of text.
-The module does not decode a symbol.
+
+`encode_message` encodes a `qr.Message`: segments in the numeric, alphanumeric, byte and kanji modes, with ECI, FNC1 and structured append.
+`qr.decode(size, modules)` reads a symbol from its modules and corrects errors up to the limit of the level.
+The module does not find a symbol in a picture.
 
 `std/mdns` finds and announces services on the local link with multicast DNS and DNS-based service discovery.
 `mdns.browse(kind, timeout)` asks the IPv4 group one time and gives a `Sighting` for each instance that answers.
