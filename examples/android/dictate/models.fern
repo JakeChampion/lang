@@ -83,15 +83,24 @@ function hundredths(ms: i32): string {
   return (n / 100).to_string() + "." + (n / 10 % 10).to_string() + (n % 10).to_string();
 }
 
+// The times of the texts of a recording that grows as a dictation does:
+// the longest time of a text before the last one, the time of the last
+// one, and the parts of the last one.
+pub struct Live { worst_ms: i64, last_ms: i64, parts: i32[] }
+
+// A test with no live part.
+pub function no_live(): Live {
+  return Live { worst_ms: -1i64, last_ms: -1i64, parts: [] };
+}
+
 // The line of a test. The phone read the file of the weights in
 // `file_ms`. The first text needed `first_ms` with the load of the model,
 // and the second text needed `next_ms`. The difference and `file_ms` are
 // the time of the load. `parts` has the milliseconds of the parts of the
 // second text. The encoder has the embedder and the layers. The decoder
-// has its set-up and the tokens. `live` has the times of the texts of a
-// recording that grows as a dictation does: the longest time of a text
-// before the last one, and the time of the last one.
-pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], live: i64[]): string {
+// has its set-up and the tokens. `live` is of the live part, and a test
+// with no live part has -1 for its times.
+pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], live: Live): string {
   let load = file_ms + (if (first_ms > next_ms) { first_ms - next_ms } else { 0i64 });
   let times: string[] = [];
   for ms in parts {
@@ -101,10 +110,14 @@ pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], liv
     return "Load " + seconds(load) + " s. All " + seconds(next_ms) + " s";
   }
   let whole = "Load " + seconds(load) + ". Encoder " + times.slice(0, 2).join(" ") + ", decoder " + times.slice(2, 4).join(" ") + ". All " + seconds(next_ms) + " s";
-  if (live.len() < 2) {
+  if (live.last_ms < 0i64) {
     return whole;
   }
-  return whole + ". Live " + hundredths(live[0] as i32) + " " + hundredths(live[1] as i32);
+  let last: string[] = [];
+  for ms in live.parts {
+    last = last.append(hundredths(ms));
+  }
+  return whole + ". Live " + hundredths(live.worst_ms as i32) + " " + hundredths(live.last_ms as i32) + ": " + last.join(" ");
 }
 
 // The length of the next recording of the live part of a test, or 0 after

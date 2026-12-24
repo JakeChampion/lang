@@ -516,13 +516,13 @@ function load_trial(own s: App, t: Trial): App {
 }
 
 // The next recording of the live part of the test `t`, whose last text
-// needed `took`, or the line of the test after the full recording. Each
+// needed `took` with the parts `parts`, or the line of the test after the full recording. Each
 // recording starts 2 samples after the start of the speech, so that the
 // listener starts its work again for the first one.
-function live_trial(own s: App, t: Trial, took: i64, speech: i32[]): App {
+function live_trial(own s: App, t: Trial, took: i64, parts: i32[], speech: i32[]): App {
   let next = models.live_step(speech.len() - 2, engine.RATE, t.live);
   if (next == 0) {
-    return draw_page(noted(end_trial(s), t.k, models.result(t.file_ms, t.first_ms, t.next_ms, t.parts, [t.worst_ms, took])));
+    return draw_page(noted(end_trial(s), t.k, models.result(t.file_ms, t.first_ms, t.next_ms, t.parts, models.Live { worst_ms: t.worst_ms, last_ms: took, parts: parts })));
   }
   let worst = if (t.live > 0) { t.worst_ms.max(took) } else { 0i64 };
   return App { ...s, probe: asked(s.probe, speech.slice(2, 2 + next), engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), live: next, worst_ms: worst }) };
@@ -559,9 +559,9 @@ function take_trial(own s: App): App {
     return draw_page(noted(end_trial(at), t.k, NO_SAMPLE));
   };
   if (t.next_ms < 0i64) {
-    return live_trial(at, Trial { ...t, next_ms: took, parts: done.parts }, 0i64, speech);
+    return live_trial(at, Trial { ...t, next_ms: took, parts: done.parts }, 0i64, [], speech);
   }
-  return live_trial(at, t, took, speech);
+  return live_trial(at, t, took, done.parts, speech);
 }
 
 // Ends the listener of a test.
