@@ -63,7 +63,9 @@ made sooner keeps those calls whole in its callers, and a value it builds can
 then be boxed. After all of these splices, it splices a function of at most 4
 instructions and no loop into every caller, under the same condition
 (`seminline.grown_tiny`). These splices come last, so that their copies do not
-use the caller budget that a larger splice needs. It is a graph-to-graph pass. The stages
+use the caller budget that a larger splice needs. A straight body of at most 4
+instructions is not held to the caller budget in any round, because it does
+not make its caller larger. It is a graph-to-graph pass. The stages
 below never see what it removed.
 
 `semunroll.fold_constants` replaces an `i32` comparison, sum, difference or
