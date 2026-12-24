@@ -1,10 +1,13 @@
 # Fern Scan
 
-Fern Scan is a QR code scanner for Android (#20885). It reads each QR code
-symbol that the back camera sees, and it keeps a list of the messages. All
-of the computer vision is Fern code: `std/vision` and `std/qr/scan` find the
-symbols in a frame, and `std/qr` decodes them. The app uses no ML Kit and no
-OpenCV, and no picture leaves the phone.
+Fern Scan is a scanner of QR codes and barcodes for Android (#20885). It
+reads each symbol that the back camera sees, and it keeps a list of the
+messages. All of the computer vision is Fern code. `std/vision` and
+`std/qr/scan` find the QR code symbols in a frame, and `std/qr` decodes
+them. `std/barcode/scan` finds the barcodes, and `std/barcode` decodes
+them. The app uses no ML Kit and no OpenCV, and no picture leaves the phone.
+
+The barcodes are EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -31,8 +34,9 @@ The app asks for the camera permission at its first start.
 
 The top of the screen shows the picture of the camera. A red outline goes
 around each symbol that the detector read. Below the picture is the list of
-the messages, with the newest message first. A red dot marks each message
-that is in the picture now. `Copy` puts a message on the clipboard, and
+the messages, with the newest message first. Each message has the kind of
+its symbol above it, for example `QR code` or `EAN-13`. A red dot marks each
+message that is in the picture now. `Copy` puts a message on the clipboard, and
 `Clear` empties the list.
 
 A message that is a link of the web has the button `Open`. A link starts
@@ -42,7 +46,8 @@ app opens no link by itself, and it opens no link of another scheme.
 
 A message that the list has keeps its place when the camera sees it again.
 Thus two symbols in one picture do not change places at each frame. The
-list keeps 50 messages.
+same text from symbols of two kinds is two messages. The list keeps 50
+messages.
 
 ## The camera
 
@@ -66,9 +71,9 @@ read. Thus the detector uses at most half of the time of one core, and a
 slow frame does not delay the frames after it. The picture shows each frame
 that the camera gives, and keeps the outlines of the last read.
 
-On a frame of 1920 by 1080 pixels with one symbol, the detector and the
-decoder take 1.0 ms on an x86-64 desktop CPU. The description of
-`std/qr/scan` has the times of other frames.
+The app gives each frame to the two detectors. On a frame of 1920 by 1080
+pixels with one symbol, they take 2.1 ms together on an x86-64 desktop CPU.
+`std/qr/scan` and `std/barcode/scan` tell how they find a symbol.
 
 ## Tests
 
@@ -81,15 +86,15 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 - `picture_test.fern` checks the colours of a frame, its turn and the
   outline of a symbol.
 - `scanner_test.fern` runs the app on the simulator of `std/android/ui`.
-  Its camera gives frames that the test draws with `std/qr`.
+  Its camera gives frames that the test draws with `std/qr` and
+  `std/barcode`.
 - `emulator_check.py` runs the APK on an emulator with the emulated back
   camera. It requires the frames in the app, their picture on the screen,
   and a closed camera after the back key.
 
 ## What it does not have
 
-- The other symbologies of #20885: Data Matrix, Aztec, PDF417, and the
-  barcodes with one dimension.
+- The other symbologies of #20885: Data Matrix, Aztec and PDF417.
 - Control of the torch, of the focus and of the zoom.
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.

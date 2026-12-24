@@ -7,6 +7,7 @@ import "std/android/draw";
 import "std/android/fonts";
 import "std/android/text";
 import "std/android/ui/sim";
+import "std/barcode";
 import "std/option";
 import "std/qr";
 import "std/result";
@@ -33,15 +34,27 @@ const WIDTH: i32 = 320;
 
 const HEIGHT: i32 = 240;
 
-// A frame of WIDTH by HEIGHT with no colour: white, with the symbol of
-// `message` at 4 pixels for each module when the message is not empty.
+// A frame of WIDTH by HEIGHT with no colour: white, with the QR code symbol
+// of `message` at 4 pixels for each module when the message is not empty.
 function frame(message: string): camera.Frame {
+  return frame_with(message, []);
+}
+
+// True when the barcode of the modules `bars` is dark at a pixel. The
+// barcode is below the place of the QR code symbol, at 2 pixels for each
+// module.
+function on_bar(bars: boolean[], col: i32, row: i32): boolean {
+  return row >= 150 && row < 220 && col >= 40 && (col - 40) / 2 < bars.len() && bars[(col - 40) / 2];
+}
+
+// The frame of `message` with the barcode of the modules `bars`.
+function frame_with(message: string, bars: boolean[]): camera.Frame {
   let code = qr.encode(message.as_bytes(), qr.Medium).unwrap_or(qr.Code { version: 0, ecc: qr.Medium, mask: 0, size: 0, modules: [] });
   let y: u8[] = [];
   for row in 0..HEIGHT {
     for col in 0..WIDTH {
-      let dark = message.len() > 0 && col >= 40 && row >= 40 && code.dark((col - 40) / 4, (row - 40) / 4);
-      y = y.append(if (dark) { 16u8 } else { 235u8 });
+      let square = message.len() > 0 && col >= 40 && row >= 40 && code.dark((col - 40) / 4, (row - 40) / 4);
+      y = y.append(if (square || on_bar(bars, col, row)) { 16u8 } else { 235u8 });
     }
   }
   let none: u8[] = [];
@@ -146,6 +159,19 @@ function shown(own s: sim.Sim[scanner.Model, scanner.Msg], f: Fake, fr: camera.F
   return sim.event(s, android.Ready(android.IDENT_CAMERA));
 }
 
+// The modules of the barcode of `text`.
+function bars_of(kind: barcode.Kind, text: string): boolean[] {
+  return barcode.modules(barcode.encode(kind, text).unwrap_or([]));
+}
+
+function kinds(s: sim.Sim[scanner.Model, scanner.Msg]): string {
+  let out: string[] = [];
+  for e in s.shell.app.history.entries {
+    out = out.append(e.kind);
+  }
+  return out.join("|");
+}
+
 function messages(s: sim.Sim[scanner.Model, scanner.Msg]): string {
   let out: string[] = [];
   for e in s.shell.app.history.entries {
@@ -184,12 +210,50 @@ function test_asks_for_the_camera(): test.TestOutcome {
 function test_reads_a_symbol(): test.TestOutcome {
   let f = fake(true);
   let s = resumed(f);
-  let before = sim.shows(s, "Point the camera at a QR code.").to_string() + " " + f.asks.get().to_string();
+  let before = sim.shows(s, "Point the camera at a QR code or a barcode.").to_string() + " " + f.asks.get().to_string();
   s = shown(s, f, frame("https://fern-lang.netlify.app"));
   let m = s.shell.app;
   let size = m.shown.width.to_string() + "x" + m.shown.height.to_string();
-  let got = [before, messages(s), size, sim.shows(s, "https://fern-lang.netlify.app").to_string(), sim.says(s, "Camera picture, with a code").to_string(), sim.says(s, "In the picture").to_string()];
-  return test.assert_eq(got.join(", "), "true 0, https://fern-lang.netlify.app, 240x320, true, true, true");
+  let got = [before, messages(s), size, sim.shows(s, "https://fern-lang.netlify.app").to_string(), sim.says(s, "Camera picture, with a code").to_string(), sim.says(s, "In the picture").to_string(), sim.shows(s, "QR code").to_string()];
+  return test.assert_eq(got.join(", "), "true 0, https://fern-lang.netlify.app, 240x320, true, true, true, true");
+}
+
+// The count of the pixels of the camera picture in the colour of an
+// outline, in the rows from `top` to `bottom`.
+function outline_rows(s: sim.Sim[scanner.Model, scanner.Msg], top: i32, bottom: i32): i32 {
+  let img = s.shell.app.shown;
+  let n = 0;
+  for y in top..bottom {
+    for x in 0..img.width {
+      if (img.pixel(x, y) == draw.rgb(255, 48, 48)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// The barcode is 190 pixels long from column 40, and the picture shows the
+// columns of the frame as its rows.
+function test_reads_a_barcode(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame_with("", bars_of(barcode.Kind.Ean13, "590123412345")));
+  let on_bars = outline_rows(s, 34, 236) > 300;
+  let got = [kinds(s), messages(s), sim.shows(s, "EAN-13").to_string(), sim.shows(s, "5901234123457").to_string(), sim.says(s, "In the picture").to_string(), on_bars.to_string(), outline_rows(s, 0, 34).to_string(), outline_rows(s, 236, 320).to_string()];
+  return test.assert_eq(got.join(", "), "EAN-13, 5901234123457, true, true, true, true, 0, 0");
+}
+
+// One frame with a QR code symbol and a barcode, and then a frame with
+// only the barcode.
+function test_reads_two_kinds(): test.TestOutcome {
+  let f = fake(true);
+  let bars = bars_of(barcode.Kind.Code128, "Fern 128");
+  let s = shown(resumed(f), f, frame_with("96385074", bars_of(barcode.Kind.Ean8, "9638507")));
+  let both = kinds(s) + " " + messages(s) + " " + s.shell.app.outlines.len().to_string();
+  s = shown(s, f, frame_with("", bars));
+  s = sim.tap_nth(s, "Copy", 0);
+  let got = [both, kinds(s), messages(s), s.shell.app.outlines.len().to_string(), f.copied.get().join("|")];
+  return test.assert_eq(got.join(", "), "QR code|EAN-8 96385074|96385074 2, Code 128|QR code|EAN-8, Fern 128|96385074|96385074, 1, Fern 128");
 }
 
 // The outline is on the symbol after the turn of the picture: the symbol is
@@ -308,7 +372,7 @@ function test_clear(): test.TestOutcome {
   s = shown(s, f, frame("one"));
   let with_entry = sim.says(s, "Clear");
   s = sim.tap(s, "Clear");
-  let got = [before.to_string(), with_entry.to_string(), messages(s), sim.shows(s, "Point the camera at a QR code.").to_string(), sim.says(s, "Clear").to_string()];
+  let got = [before.to_string(), with_entry.to_string(), messages(s), sim.shows(s, "Point the camera at a QR code or a barcode.").to_string(), sim.says(s, "Clear").to_string()];
   return test.assert_eq(got.join(" "), "false true  true false");
 }
 
@@ -353,6 +417,8 @@ function main(): i32 {
   let r = test.new("android scan app");
   r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
   r = r.it("reads a symbol", test_reads_a_symbol);
+  r = r.it("reads a barcode", test_reads_a_barcode);
+  r = r.it("reads a QR code symbol and a barcode", test_reads_two_kinds);
   r = r.it("the outline follows the turn of the picture", test_outline_follows_the_turn);
   r = r.it("a symbol leaves the picture", test_symbol_leaves_the_picture);
   r = r.it("two symbols, one after the other", test_two_symbols_in_turn);

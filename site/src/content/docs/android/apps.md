@@ -25,7 +25,7 @@ phones and on x86-64 emulators.
 | Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |
 | Synth | A synthesizer with a keyboard for each finger | [`fern-synth.apk`][synth] | [`synth`][synth-src] |
-| Scan | A QR code scanner with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
+| Scan | A scanner of QR codes and barcodes with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
