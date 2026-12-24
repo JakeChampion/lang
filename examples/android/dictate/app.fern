@@ -530,7 +530,10 @@ function take_trial(own s: App): App {
   let took = now_ms() - t.from_ms;
   if (done.ok && t.first_ms < 0i64) {
     if let Some(speech) = sample(at.ctx) {
-      return App { ...at, probe: asked(at.probe, speech, engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), first_ms: took }) };
+      // The listener keeps its work for a recording that starts with the
+      // one before it. The second recording must start differently.
+      let again = speech.slice(1, speech.len());
+      return App { ...at, probe: asked(at.probe, again, engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), first_ms: took }) };
     }
   }
   let note = if (done.ok) { models.result(t.file_ms, t.first_ms, took, t.audio_ms) } else { done.text };
