@@ -421,6 +421,12 @@ check on. They decoded these three files with no fault:
 
 The repository does not have these decoders.
 
+## The check on two phones
+
+Two emulators cannot connect by Bluetooth LE. `CHECKLIST.md` lists the
+checks to do on two phones: one phone is the sensor of the simulator page,
+and the other phone logs it. The file has the record of each run.
+
 ## What it does not have
 
 - A simulator that goes on when the app is not on the screen: the sensor has no foreground service.
@@ -428,8 +434,8 @@ The repository does not have these decoders.
 - The descriptors of a characteristic on the page of a sensor.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The association of a device through `CompanionDeviceManager`.
-- A test of the simulator with a second phone. The emulator check opens the GATT server, and no test has a central that connects.
-- The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
+- A run of `CHECKLIST.md` on two real phones. The emulator check opens the GATT server, and no test has a central that connects to it.
+- The measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.
 - Bonds, reliable writes, the PHY and the connection priority.
