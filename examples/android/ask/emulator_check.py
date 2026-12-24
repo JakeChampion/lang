@@ -71,7 +71,8 @@ def answer(before, name):
         fail(f"the {name} prompt got no answer")
         return None
     cause, tokens = lines(ENDED)[before]
-    if int(tokens) < 1:
+    # A tap on Stop can come before the first token.
+    if int(tokens) < 1 and cause != "A CANCEL":
         fail(f"the {name} answer has no tokens")
     return f"{cause}, {tokens} tokens"
 
