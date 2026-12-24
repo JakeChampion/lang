@@ -1,6 +1,6 @@
-# Commands for the main thread
+# Commands for the main thread and for a thread of work
 
-This module sends commands from the loop thread to the main thread of an Android app, for a NativeActivity app of `std/android`.
+This module sends commands from the loop thread to the main thread of an Android app, for a NativeActivity app of `std/android`. It can also send them to a thread of its own.
 
 ## Model
 
@@ -14,9 +14,11 @@ A command has a number `what`, one number `arg` and one object `obj`. The owner 
 
 The main thread sends each result to the loop thread with `android.tell`. The loop gives the result to the app as a `Posted` event.
 
+Some Java calls wait for a device, such as an exchange with an NFC tag. Such a call must not stop the loop thread or the main thread. `on_thread` makes a `Handler` on the `Looper` of a new thread, and that thread runs the native `handleMessage`. `end_thread` ends the thread.
+
 ## Contracts
 
-Call `new`, `send` and `close` on the loop thread, with the JNIEnv of that thread. Call `command` on the main thread, in the native `handleMessage`, with the JNIEnv of that call.
+Call `new`, `send` and `close` on the loop thread, with the JNIEnv of that thread. Call `command` on the thread of the `Handler`, in the native `handleMessage`, with the JNIEnv of that call.
 
 `send` does not wait for the main thread. A command can fail on the main thread with no answer to the loop thread.
 
@@ -24,7 +26,9 @@ A message holds its object until the main thread ran its command. Thus the calle
 
 `close` deletes the reference of the loop thread. The commands that wait on the main thread still run after it.
 
-The object that `command` gives is a local reference of the main thread.
+Call `on_thread` and `end_thread` on the loop thread. `end_thread` is for a `Handler` of `on_thread` only. The commands that wait on the thread run before it ends.
+
+The object that `command` gives is a local reference of the thread of the `Handler`.
 
 ## Module assembly
 
@@ -34,14 +38,15 @@ The object that `command` gives is a local reference of the main thread.
 
 <<the handler>>
 
-<<the main thread>>
+<<the handler thread>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module sends commands from the loop thread to the main thread.
+// This module sends commands from the loop thread to the main thread, or
+// to a thread of its own.
 import "std/android/handler/bindings";
 import "std/jni";
 import "std/result";
@@ -65,20 +70,11 @@ pub function new(e: usize, callback: usize): Result[Handler, jni.JavaError] {
   defer loopers.release(e);
   let main = loopers.get_main_looper(e)?;
   defer jni.delete_local_ref(e, main.ref);
-  let handlers = bindings.handler_class(e)?;
-  defer handlers.release(e);
-  let made = handlers.new(e, main, jni.Object { ref: callback })?;
-  defer jni.delete_local_ref(e, made.ref);
-  let kept = jni.new_global_ref(e, made.ref);
-  if (kept == 0 as usize) {
-    jni.check(e)?;
-    return Err(jni.JavaError { text: "handler reference is null" });
-  }
-  return Ok(Handler { ref: kept });
+  return kept(e, main, callback);
 }
 
 // Sends the command `what` with the number `arg` and the object `obj` to
-// the main thread. It is false when the command did not go.
+// the thread of `h`. It is false when the command did not go.
 pub function (h: Handler) send(e: usize, what: i32, arg: i32, obj: usize): boolean {
   if (!h.live()) {
     return false;
@@ -104,12 +100,65 @@ pub function (h: Handler) close(e: usize): void {
     jni.delete_global_ref(e, h.ref);
   }
 }
+
+// A global reference to a new Handler on `looper` that gives each message
+// to `callback`.
+function kept(e: usize, looper: bindings.Looper, callback: usize): Result[Handler, jni.JavaError] {
+  let handlers = bindings.handler_class(e)?;
+  defer handlers.release(e);
+  let made = handlers.new(e, looper, jni.Object { ref: callback })?;
+  defer jni.delete_local_ref(e, made.ref);
+  let held = jni.new_global_ref(e, made.ref);
+  if (held == 0 as usize) {
+    jni.check(e)?;
+    return Err(jni.JavaError { text: "handler reference is null" });
+  }
+  return Ok(Handler { ref: held });
+}
+
+// A Handler on the Looper of a new thread with the name `name`. It gives
+// each message to `callback`, an object of a @jni class that implements
+// android.os.Handler$Callback. The native handleMessage runs on the new
+// thread, so it can wait for a device.
+pub function on_thread(e: usize, name: string, callback: usize): Result[Handler, jni.JavaError] {
+  let threads = bindings.handler_thread_class(e)?;
+  defer threads.release(e);
+  let starters = bindings.thread_class(e)?;
+  defer starters.release(e);
+  let thread = threads.new(e, name)?;
+  defer jni.delete_local_ref(e, thread.ref);
+  starters.start(e, thread.as_thread())?;
+  let looper = threads.get_looper(e, thread)?;
+  defer jni.delete_local_ref(e, looper.ref);
+  return kept(e, looper, callback);
+}
+
+function quit(e: usize, h: Handler): Result[void, jni.JavaError] {
+  let handlers = bindings.handler_class(e)?;
+  defer handlers.release(e);
+  let loopers = bindings.looper_class(e)?;
+  defer loopers.release(e);
+  let looper = handlers.get_looper(e, bindings.Handler { ref: h.ref })?;
+  defer jni.delete_local_ref(e, looper.ref);
+  return loopers.quit_safely(e, looper);
+}
+
+// Ends the thread of `h`, a Handler of `on_thread`, after the commands
+// that wait on it, and deletes the reference of the loop thread. Do not
+// use `h` after this call.
+pub function (h: Handler) end_thread(e: usize): void {
+  if (!h.live()) {
+    return;
+  }
+  let ended = quit(e, h).is_ok();
+  h.close(e);
+}
 ```
 
-### `the main thread`
+### `the handler thread`
 
 ```fern
-<<the main thread>>=
+<<the handler thread>>=
 // One command: its number, its argument and a local reference to its
 // object, or 0.
 pub struct Command { what: i32, arg: i32, obj: usize }

@@ -31,6 +31,38 @@ func runGLCheck(t *testing.T, src, want string) {
 	loadCheck(t, src, want, e2eharness.HostGLEnv(e2eharness.HostGL(t)))
 }
 
+// loadCheckWithNoAndroid runs check() of the Fern file src as loadCheck
+// does, for a file that imports an Android module with JNI methods. Such a
+// file is not a program for the host. The library loads a libandroid.so
+// that has no function that works.
+func loadCheckWithNoAndroid(t *testing.T, src, want string) {
+	t.Helper()
+	cc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc is not on PATH")
+	}
+	dir := t.TempDir()
+	text, err := os.ReadFile(e2eharness.RepoPath(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := filepath.Join(dir, "android.c")
+	if err := os.WriteFile(stub, []byte(e2eharness.LibandroidStub(t, "", string(text))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, "libandroid.so"), stub).CombinedOutput(); err != nil {
+		t.Fatalf("build libandroid.so: %v\n%s", err, out)
+	}
+	libc, err := exec.Command(cc, "-print-file-name=libc.so.6").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(strings.TrimSpace(string(libc)), filepath.Join(dir, "libc.so")); err != nil {
+		t.Fatal(err)
+	}
+	loadCheck(t, src, want, append(os.Environ(), "LD_LIBRARY_PATH="+dir))
+}
+
 // loadCheck builds src as a shared object for the host and calls its
 // check() in the environment env, from the root of the repository. check()
 // must return want.

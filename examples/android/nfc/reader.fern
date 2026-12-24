@@ -1,0 +1,334 @@
+// The reader of the app: its state, its screen and its messages. The phone
+// reads a tag and shows what the tag has. A tag with ISO-DEP can be the
+// loyalty card of a second phone, so the reader of card.fern reads it. It
+// has no Android code: the functions of `tag.Device` do what needs the
+// phone, and tags.fern makes the signals of a tag from the events of
+// std/android/nfc. So reader_test.fern runs the reader on the host.
+import "core/cmp";
+import "std/android/ui";
+import "std/hex";
+import "./card";
+import "./ndef";
+import "./tag";
+
+// The points that the reader adds to a card when the person asks for them.
+pub const GIFT: i32 = 10;
+
+// The loyalty card of the tag on the screen.
+@derive(cmp.Eq)
+pub enum Loyalty {
+  // The tag has no ISO-DEP, so it is not the card of a phone.
+  NotACard,
+  Reading,
+  Read(card.Reading),
+  // The text tells why the reader did not read the card.
+  NotRead(string),
+}
+
+// A card that the reader reads through `link`.
+pub struct Session { link: tag.Link, reader: card.CardReader }
+
+// What `effects` does on the phone.
+pub enum Work {
+  Listen,
+  Stop,
+  Open(usize),
+  Send(tag.Link, u8[]),
+  Close(tag.Link),
+  Release(usize),
+}
+
+// `on` is true while the reader mode is on. `refused` is true after the
+// phone did not start the reader mode. With `gives`, the reader adds
+// `GIFT` points to each card that it reads.
+pub struct Model {
+  on: boolean,
+  refused: boolean,
+  gives: boolean,
+  tag: Option[tag.Tag],
+  loyalty: Loyalty,
+  session: Option[Session],
+  todo: Work[],
+}
+
+pub enum Msg {
+  // The screen of the reader came to the front, or it went away.
+  Shown(boolean),
+  Heard(tag.Signal),
+  Gives(boolean),
+}
+
+pub function start(): Model {
+  return Model { on: false, refused: false, gives: false, tag: None, loyalty: NotACard, session: None, todo: [] };
+}
+
+// The model with no tag and no card, and the work that lets go of them.
+function cleared(own m: Model): own Model {
+  let todo = m.todo;
+  if let Some(s) = m.session {
+    todo = todo.append(Close(s.link));
+  }
+  if let Some(shown) = m.tag {
+    todo = todo.append(Release(shown.held));
+  }
+  return Model { ...m, tag: None, loyalty: NotACard, session: None, todo: todo };
+}
+
+function found(own m: Model, near: tag.Tag): own Model {
+  if (!m.on) {
+    return Model { ...m, todo: m.todo.append(Release(near.held)) };
+  }
+  let c = cleared(m);
+  if (!near.card) {
+    return Model { ...c, tag: Some(near) };
+  }
+  return Model { ...c, tag: Some(near), loyalty: Reading, todo: c.todo.append(Open(near.held)) };
+}
+
+// The session of the model, when `link` is its link.
+function (m: Model) session_of(link: tag.Link): Option[Session] {
+  let Some(s) = m.session else {
+    return None;
+  };
+  if (s.link.held != link.held) {
+    return None;
+  }
+  return Some(s);
+}
+
+function ended(own m: Model, s: Session, result: Loyalty): own Model {
+  return Model { ...m, loyalty: result, session: None, todo: m.todo.append(Close(s.link)) };
+}
+
+function answered(own m: Model, link: tag.Link, bytes: [u8]): own Model {
+  let Some(s) = m.session_of(link) else {
+    return m;
+  };
+  let (next, command) = s.reader.step(bytes);
+  if let Some(c) = command {
+    return Model { ...m, session: Some(Session { link: s.link, reader: next }), todo: m.todo.append(Send(s.link, c)) };
+  }
+  if let card.Failed(f) = next.stage {
+    return ended(m, s, NotRead(f.to_string()));
+  }
+  return ended(m, s, Read(next.found));
+}
+
+// The reader after an operation of the link did not succeed.
+function failed(own m: Model, link: tag.Link, why: string): own Model {
+  let Some(s) = m.session_of(link) else {
+    return m;
+  };
+  return ended(m, s, NotRead(why));
+}
+
+// The reader after the screen came to the front, or went away.
+function shown(own m: Model, front: boolean): own Model {
+  if (front) {
+    if (m.on) {
+      return m;
+    }
+    return Model { ...m, todo: m.todo.append(Listen) };
+  }
+  let c = cleared(m);
+  return Model { ...c, todo: c.todo.append(Stop) };
+}
+
+// The reader writes no tag, so the end of a write changes nothing.
+function heard(own m: Model, signal: tag.Signal): own Model {
+  match (signal) {
+    Found(near) => {
+      return found(m, near);
+    },
+    Answer(link, bytes) => {
+      return answered(m, link, bytes);
+    },
+    Lost(link) => {
+      return failed(m, link, card.Lost.to_string());
+    },
+    Refused(link, why) => {
+      return failed(m, link, why);
+    },
+    Wrote(_) => {
+      return m;
+    },
+    Locked(_) => {
+      return m;
+    }
+  }
+}
+
+pub function update(own m: Model, msg: Msg): own Model {
+  match (msg) {
+    Shown(front) => {
+      return shown(m, front);
+    },
+    Heard(signal) => {
+      return heard(m, signal);
+    },
+    Gives(on) => {
+      return Model { ...m, gives: on };
+    }
+  }
+}
+
+// The model after the phone opened a link to the card of the tag `held`,
+// and the reader sent its first command.
+function opened(own m: Model, d: tag.Device, held: usize): own Model {
+  let Some(l) = d.link(held, tag.Dep) else {
+    return Model { ...m, loyalty: NotRead(card.Lost.to_string()) };
+  };
+  let (r, first) = card.reader(if (m.gives) { GIFT } else { 0 });
+  if (!d.send(l, first)) {
+    d.close(l);
+    return Model { ...m, loyalty: NotRead(card.Lost.to_string()) };
+  }
+  return Model { ...m, session: Some(Session { link: l, reader: r }) };
+}
+
+function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model {
+  if (d.send(l, bytes)) {
+    return m;
+  }
+  d.close(l);
+  return Model { ...m, loyalty: NotRead(card.Lost.to_string()), session: None };
+}
+
+function done(own m: Model, d: tag.Device, w: Work): own Model {
+  match (w) {
+    Listen => {
+      let on = d.listen();
+      return Model { ...m, on: on, refused: !on };
+    },
+    Stop => {
+      d.stop();
+      return Model { ...m, on: false };
+    },
+    Open(held) => {
+      return opened(m, d, held);
+    },
+    Send(l, bytes) => {
+      return sent(m, d, l, bytes);
+    },
+    Close(l) => {
+      d.close(l);
+      return m;
+    },
+    Release(held) => {
+      d.release(held);
+      return m;
+    }
+  }
+}
+
+// Does the work that `update` asked for.
+pub function effects(own m: Model, d: tag.Device): own Model {
+  let todo = m.todo;
+  let next = Model { ...m, todo: [] };
+  for w in todo {
+    next = done(next, d, w);
+  }
+  return next;
+}
+
+// Bytes as pairs of hex digits with a colon between them, such as
+// `04:A2:1B`. No bytes give `none`.
+pub function bytes_text(b: [u8]): string {
+  if (b.len() == 0) {
+    return "none";
+  }
+  let digits = hex.encode_upper(b);
+  let pairs: string[] = [];
+  for k in 0..b.len() {
+    pairs = pairs.append(slice_unchecked(digits, k * 2, k * 2 + 2).to_owned());
+  }
+  return pairs.join(":");
+}
+
+pub function size_text(n: i32): string {
+  return if (n == 1) { "1 byte" } else { n.to_string() + " bytes" };
+}
+
+// A line for a record of an NDEF message.
+pub function record_text(r: ndef.Record): string {
+  return match (r.content()) {
+    Ok(Nothing()) => "An empty record",
+    Ok(Text { language, text }) => "Text (" + language + "): " + text,
+    Ok(Uri(link)) => "Link: " + link,
+    Ok(Media { media, data }) => media + ", " + size_text(data.len()),
+    Ok(App(package)) => "App: " + package,
+    Ok(External { name, data }) => name + ", " + size_text(data.len()),
+    Ok(Opaque()) => "A record of a type that the app does not read",
+    Err(f) => "A record that is not correct: " + f.to_string(),
+  };
+}
+
+// A line for each record of the NDEF message of a tag.
+pub function record_lines(message: [u8]): string[] {
+  if (message.len() == 0) {
+    return ["The tag has no message."];
+  }
+  let records = match (ndef.parse(message)) {
+    Ok(records) => records,
+    Err(e) => {
+      return ["The message is not correct: " + e.to_string()];
+    },
+  };
+  let lines: string[] = [];
+  for r in records {
+    lines = lines.append(record_text(r));
+  }
+  return lines;
+}
+
+pub function state_text(m: Model): string {
+  if (m.refused) {
+    return "This phone has no NFC, or NFC is off.";
+  }
+  if (!m.on) {
+    return "The reader is off.";
+  }
+  return "Hold a tag or a card near the back of the phone. While this screen shows, the phone is not a card.";
+}
+
+function points_text(n: i32): string {
+  return if (n == 1) { "1 point" } else { n.to_string() + " points" };
+}
+
+// The lines for the loyalty card of the tag. A tag that is not a card has
+// no lines.
+pub function loyalty_lines(l: Loyalty): string[] {
+  return match (l) {
+    NotACard => [],
+    Reading => ["The reader reads the card."],
+    Read(found) => [found.label, points_text(found.points), "Card " + bytes_text(found.number)],
+    NotRead(why) => ["The reader did not read a loyalty card: " + why + "."],
+  };
+}
+
+function block[M](title: string, lines: string[]): ui.El[M] {
+  let kids: ui.El[M][] = [ui.text(title).weighted(500)];
+  for line in lines {
+    kids = kids.append(ui.text(line).sized(14.0).colored(ui.MUTED).wrapped());
+  }
+  return ui.card(kids).spaced(8.0).wide();
+}
+
+// The screen of the reader. `lift` makes the message of the app from a
+// message of the reader.
+pub function view[M](m: Model, lift: (Msg) => M): ui.El[M] {
+  let say = "Add " + points_text(GIFT) + " to a card";
+  let gift: ui.El[M] = ui.row([ui.text(say).wide().grow(1.0), ui.toggle(m.gives, say, lift(Gives(!m.gives)))]).spaced(12.0).wide();
+  let rows: ui.El[M][] = [ui.text(state_text(m)).colored(ui.MUTED).wrapped(), gift];
+  if let Some(near) = m.tag {
+    let card_lines = loyalty_lines(m.loyalty);
+    if (card_lines.len() > 0) {
+      rows = rows.append(block("Loyalty card", card_lines));
+    }
+    rows = rows.append(block("Tag", near.lines));
+    if let Some(message) = near.message() {
+      rows = rows.append(block("Message", record_lines(message)));
+    }
+  }
+  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("reader");
+}

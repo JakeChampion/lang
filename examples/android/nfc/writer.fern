@@ -1,0 +1,367 @@
+// The write tab of the app: its state, its screen and its messages. The
+// person types a text or a link, and the phone writes it to the next tag
+// as an NDEF message. The phone can also make that tag read-only. It has
+// no Android code: the functions of `tag.Device` do what needs the phone.
+// So writer_test.fern runs the writer on the host.
+import "core/cmp";
+import "std/android/ui";
+import "./ndef";
+import "./reader";
+import "./tag";
+
+// The language of a text record that the app writes.
+const LANGUAGE: string = "en";
+
+// The record that the app makes from the text of the person.
+@derive(cmp.Eq)
+pub enum Kind { AsText, AsLink }
+
+@derive(cmp.Eq)
+pub enum Stage {
+  Idle,
+  // The phone waits for a tag.
+  Waiting,
+  Writing,
+  Locking,
+  // The text tells the person what the phone did.
+  Done(string),
+  // The text tells the person why the phone wrote no tag.
+  Failed(string),
+}
+
+// The tag that the phone writes through `link`. `size` is the size of the
+// message in bytes.
+pub struct Job { held: usize, link: tag.Link, size: i32 }
+
+// What `effects` does on the phone.
+pub enum Work {
+  // A link to this technology of this tag, and a write of these bytes.
+  Open(usize, tag.Tech, u8[]),
+  Lock(tag.Link),
+  Close(tag.Link),
+  Release(usize),
+}
+
+// `draft` is the text of the field. With `lock`, the phone makes the tag
+// read-only after the write.
+pub struct Model {
+  kind: Kind,
+  draft: string,
+  lock: boolean,
+  stage: Stage,
+  job: Option[Job],
+  todo: Work[],
+}
+
+pub enum Msg {
+  Picked(Kind),
+  Typed(string),
+  ReadOnly(boolean),
+  // The person asks for a write to the next tag.
+  Write,
+  Cancel,
+  Heard(tag.Signal),
+  // The screen of the writer went away.
+  Hidden,
+}
+
+pub function start(): Model {
+  return Model { kind: AsText, draft: "", lock: false, stage: Idle, job: None, todo: [] };
+}
+
+// The link that the app writes. A text with no scheme gets `https://`.
+pub function link_of(draft: string): string {
+  let text = draft.trim().to_owned();
+  if (text.contains(":")) {
+    return text;
+  }
+  return "https://" + text;
+}
+
+// The bytes of the NDEF message for the text of the field. A text of only
+// spaces gives no message.
+pub function message(m: Model): Option[u8[]] {
+  if (m.draft.trim().len() == 0) {
+    return None;
+  }
+  let record = if (m.kind == AsLink) { ndef.uri(link_of(m.draft)) } else { ndef.text(LANGUAGE, m.draft) };
+  return match (ndef.encode([record])) {
+    Ok(bytes) => Some(bytes),
+    Err(_) => None,
+  };
+}
+
+// The model after the phone lets go of its tag and its link.
+function let_go(own m: Model): own Model {
+  let Some(job) = m.job else {
+    return m;
+  };
+  return Model { ...m, job: None, todo: m.todo.append(Close(job.link)).append(Release(job.held)) };
+}
+
+function ended(own m: Model, stage: Stage): own Model {
+  let free = let_go(m);
+  return Model { ...free, stage: stage };
+}
+
+// Why the phone cannot write `size` bytes to a tag with this room, or "".
+// `lock` is true when the tag must become read-only also.
+pub function refusal(store: tag.Store, size: i32, lock: boolean): string {
+  match (store) {
+    NoStore => {
+      return "This tag cannot hold a message.";
+    },
+    Unformatted => {
+      if (lock) {
+        return "This tag has no format yet, so one step cannot make it read-only. Write the tag first.";
+      }
+      return "";
+    },
+    Formatted { capacity, writable, lockable, .. } => {
+      if (!writable) {
+        return "This tag is read-only.";
+      }
+      if (size > capacity) {
+        return "The message has " + reader.size_text(size) + ", and this tag holds " + reader.size_text(capacity) + ".";
+      }
+      if (lock && !lockable) {
+        return "This tag cannot become read-only.";
+      }
+      return "";
+    }
+  }
+}
+
+function found(own m: Model, near: tag.Tag): own Model {
+  let held = Model { ...m, todo: m.todo.append(Release(near.held)) };
+  if (m.stage != Waiting) {
+    return held;
+  }
+  let Some(bytes) = message(m) else {
+    return Model { ...held, stage: Failed("The message is empty.") };
+  };
+  let why = refusal(near.store, bytes.len(), m.lock);
+  if (why.len() > 0) {
+    return Model { ...held, stage: Failed(why) };
+  }
+  let tech = match (near.store) {
+    Unformatted => tag.Blank,
+    _ => tag.Ndef,
+  };
+  return Model { ...m, stage: Writing, todo: m.todo.append(Open(near.held, tech, bytes)) };
+}
+
+// The job of the model, when `link` is its link.
+function (m: Model) job_of(link: tag.Link): Option[Job] {
+  let Some(job) = m.job else {
+    return None;
+  };
+  if (job.link.held != link.held) {
+    return None;
+  }
+  return Some(job);
+}
+
+function wrote(own m: Model, link: tag.Link): own Model {
+  let Some(job) = m.job_of(link) else {
+    return m;
+  };
+  if (m.lock) {
+    return Model { ...m, stage: Locking, todo: m.todo.append(Lock(job.link)) };
+  }
+  return ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + "."));
+}
+
+function locked(own m: Model, link: tag.Link): own Model {
+  let Some(job) = m.job_of(link) else {
+    return m;
+  };
+  return ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + ". The tag is read-only."));
+}
+
+function failed(own m: Model, link: tag.Link, why: string): own Model {
+  if (m.job_of(link).is_none()) {
+    return m;
+  }
+  return ended(m, Failed(why));
+}
+
+function heard(own m: Model, signal: tag.Signal): own Model {
+  match (signal) {
+    Found(near) => {
+      return found(m, near);
+    },
+    Wrote(link) => {
+      return wrote(m, link);
+    },
+    Locked(link) => {
+      return locked(m, link);
+    },
+    Lost(link) => {
+      return failed(m, link, "The tag went away before the end. Its message can be incomplete.");
+    },
+    Refused(link, why) => {
+      return failed(m, link, "The phone did not write the tag: " + why + ".");
+    },
+    Answer(_, _) => {
+      return m;
+    }
+  }
+}
+
+// The writer after the person asked for a write.
+function asked(own m: Model): own Model {
+  if (m.job.is_some()) {
+    return m;
+  }
+  if (message(m).is_none()) {
+    return Model { ...m, stage: Failed("Type the message first.") };
+  }
+  return Model { ...m, stage: Waiting };
+}
+
+// The writer with no tag, when the phone does not wait for one.
+function quiet(own m: Model): own Model {
+  let stage = match (m.stage) {
+    Done(text) => Done(text),
+    Failed(text) => Failed(text),
+    _ => Idle,
+  };
+  return ended(m, stage);
+}
+
+pub function update(own m: Model, msg: Msg): own Model {
+  match (msg) {
+    Picked(kind) => {
+      return Model { ...m, kind: kind };
+    },
+    Typed(text) => {
+      return Model { ...m, draft: text };
+    },
+    ReadOnly(on) => {
+      return Model { ...m, lock: on };
+    },
+    Write => {
+      return asked(m);
+    },
+    Cancel => {
+      return quiet(m);
+    },
+    Heard(signal) => {
+      return heard(m, signal);
+    },
+    Hidden => {
+      return quiet(m);
+    }
+  }
+}
+
+// The model after the phone opened a link to the tag `held`, and started
+// the write of `bytes`.
+function opened(own m: Model, d: tag.Device, held: usize, tech: tag.Tech, bytes: u8[]): own Model {
+  let lost = "The tag went away before the write.";
+  let Some(l) = d.link(held, tech) else {
+    d.release(held);
+    return Model { ...m, stage: Failed(lost) };
+  };
+  if (!d.write(l, bytes)) {
+    d.close(l);
+    d.release(held);
+    return Model { ...m, stage: Failed(lost) };
+  }
+  return Model { ...m, job: Some(Job { held: held, link: l, size: bytes.len() }) };
+}
+
+function done(own m: Model, d: tag.Device, w: Work): own Model {
+  match (w) {
+    Open(held, tech, bytes) => {
+      return opened(m, d, held, tech, bytes);
+    },
+    Lock(l) => {
+      if (d.lock(l)) {
+        return m;
+      }
+      return ended(m, Failed("The phone did not make the tag read-only."));
+    },
+    Close(l) => {
+      d.close(l);
+      return m;
+    },
+    Release(held) => {
+      d.release(held);
+      return m;
+    }
+  }
+}
+
+// Does the work that `update` asked for. A step can ask for more work, so
+// the function does the work until none is left.
+pub function effects(own m: Model, d: tag.Device): own Model {
+  let next = m;
+  while (next.todo.len() > 0) {
+    let todo = next.todo;
+    next = Model { ...next, todo: [] };
+    for w in todo {
+      next = done(next, d, w);
+    }
+  }
+  return next;
+}
+
+pub function stage_text(s: Stage): string {
+  return match (s) {
+    Idle => "",
+    Waiting => "Hold a tag near the back of the phone.",
+    Writing => "The phone writes the tag. Keep the tag near.",
+    Locking => "The phone makes the tag read-only. Keep the tag near.",
+    Done(text) => text,
+    Failed(text) => text,
+  };
+}
+
+// A row with the text `say` and a switch.
+function option[M](say: string, on: boolean, m: M): ui.El[M] {
+  return ui.row([ui.text(say).wide().grow(1.0), ui.toggle(on, say, m)]).spaced(12.0).wide();
+}
+
+function size_line(m: Model): string {
+  return match (message(m)) {
+    Some(bytes) => "The message has " + reader.size_text(bytes.len()) + ".",
+    None => "The message is empty.",
+  };
+}
+
+// The button of the screen: a write, or the end of the wait for a tag.
+function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
+  if (m.stage == Waiting) {
+    return ui.outlined_button("Do not write", lift(Cancel));
+  }
+  return ui.button("Write to a tag", lift(Write));
+}
+
+// The screen of the writer. `ready` is true while the reader mode of the
+// phone is on. `lift` makes the message of the app from a message of the
+// writer.
+pub function view[M](m: Model, ready: boolean, lift: (Msg) => M): ui.El[M] {
+  let link = m.kind == AsLink;
+  let hint = if (link) { "A link, such as example.com" } else { "A text for the tag" };
+  let rows: ui.El[M][] = [
+    ui.field("message", m.draft, hint).on_edit((text: string): M => lift(Typed(text))),
+    ui.text(size_line(m)).sized(14.0).colored(ui.MUTED),
+    option("Write the text as a link", link, lift(Picked(if (link) { AsText } else { AsLink }))),
+    option("Make the tag read-only", m.lock, lift(ReadOnly(!m.lock))),
+  ];
+  if (m.lock) {
+    rows = rows.append(ui.text("No phone can change a read-only tag again.").sized(14.0).colored(ui.MUTED).wrapped());
+  }
+  if (!ready) {
+    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
+    return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");
+  }
+  rows = rows.append(action(m, lift));
+  let state = stage_text(m.stage);
+  if (state.len() > 0) {
+    rows = rows.append(ui.text(state).wrapped());
+  }
+  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");
+}

@@ -9,6 +9,7 @@ import "std/test";
 import "std/utf8";
 import "./apdu";
 import "./bac";
+import "./chip";
 import "./passport";
 import "./tlv";
 
@@ -87,9 +88,8 @@ function test_zones(): test.TestOutcome {
 // The file EF.COM of the worked example.
 const COM_FILE: string = "60145f0104303130365f36063034303030305c026175";
 
-// The file of data group 1 with the zone `zone`.
 function dg1_file(zone: string): u8[] {
-  return tlv.encode([tlv.constructed(0x61, [tlv.primitive(0x5f1f, zone.as_bytes())])]);
+  return chip.data_group_1(zone);
 }
 
 function com_text(file: [u8]): string {
@@ -122,118 +122,6 @@ function test_files(): test.TestOutcome {
   ]);
 }
 
-// A chip that the test simulates. `files` has the identifier and the
-// bytes of each file. `current` is the index of the selected file, or -1.
-// `spoil` is the number of the protected answer in which the chip changes
-// one bit, or -1.
-struct Chip {
-  keys: bac.Keys,
-  number: u8[],
-  key: u8[],
-  files: (i32, u8[])[],
-  selected: boolean,
-  session: Option[bac.Session],
-  current: i32,
-  answers: i32,
-  spoil: i32,
-  spoil_bit: i32,
-}
-
-function chip(keys: bac.Keys, files: (i32, u8[])[]): Chip {
-  return Chip {
-    keys: keys,
-    number: bytes("4608f91988702212"),
-    key: bytes("0b4f80323eb3191cb04970cb4052790b"),
-    files: files,
-    selected: false,
-    session: None,
-    current: -1,
-    answers: 0,
-    spoil: -1,
-    spoil_bit: 0,
-  };
-}
-
-// The answer of the chip to a command with no protection.
-function (c: Chip) plain(command: apdu.Command): (Chip, u8[]) {
-  if (command.ins == apdu.INS_SELECT && command.p1 == 0x04) {
-    let found = command.data == passport.APPLET;
-    return (Chip { ...c, selected: found }, apdu.status(if (found) { apdu.OK } else { apdu.NOT_FOUND }));
-  }
-  if (!c.selected) {
-    return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
-  }
-  if (command.ins == 0x84) {
-    return (c, apdu.answer(c.number));
-  }
-  if (command.ins == 0x82) {
-    return match (bac.chip_proof(c.keys, command.data, c.number, c.key)) {
-      Ok(pair) => (Chip { ...c, session: Some(pair.0) }, apdu.answer(pair.1)),
-      Err(_) => (c, apdu.status(0x6300)),
-    };
-  }
-  // A file needs a session.
-  return (c, apdu.status(0x6982));
-}
-
-// The chip after the selection of the file with the identifier `id`.
-function (c: Chip) select(id: i32): (Chip, apdu.Response) {
-  for k in 0..c.files.len() {
-    if (c.files[k].0 == id) {
-      return (Chip { ...c, current: k }, apdu.Response { data: [], status: apdu.OK });
-    }
-  }
-  return (c, apdu.Response { data: [], status: apdu.NOT_FOUND });
-}
-
-// The bytes of the selected file from `offset`, `size` at most.
-function (c: Chip) read(offset: i32, size: i32): apdu.Response {
-  let file = c.files[c.current].1;
-  if (offset >= file.len()) {
-    return apdu.Response { data: [], status: 0x6b00 };
-  }
-  let data: u8[] = [];
-  for k in offset..offset + size {
-    if (k < file.len()) {
-      data = data.append(file[k]);
-    }
-  }
-  return apdu.Response { data: data, status: apdu.OK };
-}
-
-// The answer with no protection to a command of a session.
-function (c: Chip) served(command: apdu.Command): (Chip, apdu.Response) {
-  if (command.ins == apdu.INS_SELECT && command.p1 == 0x02 && command.data.len() == 2) {
-    return c.select(command.data[0] as i32 << 8 | command.data[1] as i32);
-  }
-  if (command.ins == 0xb0 && c.current >= 0) {
-    return (c, c.read(command.p1 as i32 << 8 | command.p2 as i32, command.expects.unwrap_or(0)));
-  }
-  return (c, apdu.Response { data: [], status: apdu.INSTRUCTION_NOT_SUPPORTED });
-}
-
-function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
-  let Some(session) = c.session else {
-    return match (apdu.parse(command_bytes)) {
-      Ok(command) => c.plain(command),
-      Err(_) => (c, apdu.status(apdu.WRONG_LENGTH)),
-    };
-  };
-  // A command that is not correct ends the session.
-  let Ok((after_command, command)) = session.command(command_bytes) else {
-    return (Chip { ...c, session: None }, apdu.status(0x6988));
-  };
-  let (served, response) = c.served(command);
-  let Ok((after_answer, answer)) = after_command.answer(response) else {
-    return (Chip { ...c, session: None }, apdu.status(0x6988));
-  };
-  if (served.answers == served.spoil) {
-    let at = served.spoil_bit / 8 % (answer.len() - 2);
-    answer = answer.with(at, answer[at] ^ (1 << served.spoil_bit % 8) as u8);
-  }
-  return (Chip { ...served, session: Some(after_answer), answers: served.answers + 1 }, answer);
-}
-
 const READER_NUMBER: string = "781723860c06c226";
 
 const READER_KEY: string = "0b795240cb7049b01c19b33e32804f0b";
@@ -249,9 +137,9 @@ function example_files(): (i32, u8[])[] {
 
 // What a full exchange gives: the reader at its end, the commands of the
 // reader, and the chip at its end.
-struct Exchange { reader: passport.PassportReader, commands: string[], chip: Chip }
+struct Exchange { reader: passport.PassportReader, commands: string[], chip: chip.Chip }
 
-function exchange(first: passport.PassportReader, first_command: u8[], card: Chip): Exchange {
+function exchange(first: passport.PassportReader, first_command: u8[], card: chip.Chip): Exchange {
   let r = first;
   let c = card;
   let commands: string[] = [hex.encode(first_command)];
@@ -270,7 +158,7 @@ function exchange(first: passport.PassportReader, first_command: u8[], card: Chi
   return Exchange { reader: r, commands: commands, chip: c };
 }
 
-function example_exchange(chunk: i32, card: Chip): Exchange {
+function example_exchange(chunk: i32, card: chip.Chip): Exchange {
   let (r, command) = passport.reader(example_keys(), bytes(READER_NUMBER), bytes(READER_KEY));
   return exchange(r.with_chunk(chunk), command, card);
 }
@@ -284,7 +172,7 @@ function stage_text(r: passport.PassportReader): string {
 }
 
 function test_read(): test.TestOutcome {
-  let x = example_exchange(224, chip(example_keys(), example_files()));
+  let x = example_exchange(224, chip.new(example_keys(), example_files()));
   let Some(found) = x.reader.found else {
     return test.fail("the reader found nothing: " + stage_text(x.reader));
   };
@@ -315,7 +203,7 @@ function test_read(): test.TestOutcome {
 function test_chunks(): test.TestOutcome {
   let checks: test.TestOutcome[] = [];
   for chunk in [1, 5, 16, 87, 91, 224, 4000] {
-    let x = example_exchange(chunk, chip(example_keys(), example_files()));
+    let x = example_exchange(chunk, chip.new(example_keys(), example_files()));
     let same = match (x.reader.found) {
       Some(found) => Some(found.mrz) == passport.parse_mrz(TD3.as_bytes()),
       None => false,
@@ -337,7 +225,7 @@ function test_chunks(): test.TestOutcome {
       children = children.append(tlv.primitive(0x53, fill));
     }
     let com = tlv.encode([tlv.constructed(0x60, children)]);
-    let x = example_exchange(100, chip(example_keys(), [(0x011e, com), (0x0101, dg1_file(TD1))]));
+    let x = example_exchange(100, chip.new(example_keys(), [(0x011e, com), (0x0101, dg1_file(TD1))]));
     let groups = match (x.reader.found) {
       Some(found) => found.com.groups.len(),
       None => 0,
@@ -352,11 +240,11 @@ function failure_of(x: Exchange): string {
 }
 
 function test_failures(): test.TestOutcome {
-  let good = chip(example_keys(), example_files());
+  let good = chip.new(example_keys(), example_files());
   let other_keys = bac.document_keys("L898902C<369080619406237");
   let (r, command) = passport.reader(example_keys(), bytes(READER_NUMBER), bytes(READER_KEY));
   // A chip with a different application.
-  let stranger = Chip { ...good, files: [] };
+  let stranger = chip.Chip { ...good, files: [] };
   let (r2, second) = r.step(apdu.status(apdu.NOT_FOUND));
   let (r3, third) = r.step(apdu.status(0x6d00));
   let (r4, fourth) = r.step([0x90]);
@@ -371,20 +259,20 @@ function test_failures(): test.TestOutcome {
     test.assert_eq(stage_text(gone), "failed: the chip went away"),
     test.assert_true(gone.step(apdu.status(apdu.OK)).1.is_none()),
     // The fields of a different document.
-    test.assert_eq(failure_of(example_exchange(224, chip(other_keys, example_files()))), "failed: the chip did not accept the fields of the machine readable zone, 3 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.new(other_keys, example_files()))), "failed: the chip did not accept the fields of the machine readable zone, 3 commands, found false"),
     // A chip with no EF.COM, and a chip with no data group 1.
     test.assert_eq(failure_of(example_exchange(224, stranger)), "failed: the chip gave the status: file or application not found, 4 commands, found false"),
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, bytes(COM_FILE))] })), "failed: the chip gave the status: file or application not found, 7 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes(COM_FILE))] })), "failed: the chip gave the status: file or application not found, 7 commands, found false"),
     // Files that are not what the document defines.
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, dg1_file(TD3)), (0x0101, dg1_file(TD3))] })), "failed: the chip gave data that is not correct, 6 commands, found false"),
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, bytes(COM_FILE)), (0x0101, bytes(COM_FILE))] })), "failed: the chip gave data that is not correct, 9 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, dg1_file(TD3)), (0x0101, dg1_file(TD3))] })), "failed: the chip gave data that is not correct, 6 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes(COM_FILE)), (0x0101, bytes(COM_FILE))] })), "failed: the chip gave data that is not correct, 9 commands, found false"),
     // A file that is shorter than its size field tells: the chip gives 8
     // of 18 bytes, and then it has no byte at the next offset.
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, bytes("60145f0104303130365f3606"))] })), "failed: the chip gave the status: status 6b00, 7 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("60145f0104303130365f3606"))] })), "failed: the chip gave the status: status 6b00, 7 commands, found false"),
     // A file with a size field of more than three bytes, and a file of
     // more than 4096 bytes.
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, bytes("6083010000"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
-    test.assert_eq(failure_of(example_exchange(224, Chip { ...good, files: [(0x011e, bytes("60821001aa"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("6083010000"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("60821001aa"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
   ]);
 }
 
@@ -394,7 +282,7 @@ function test_changed_answers(): test.TestOutcome {
   let stopped = 0;
   for answer in 0..6 {
     for bit in 0..96 {
-      let card = Chip { ...chip(example_keys(), example_files()), spoil: answer, spoil_bit: bit * 5 };
+      let card = chip.Chip { ...chip.new(example_keys(), example_files()), spoil: answer, spoil_bit: bit * 5 };
       let x = example_exchange(224, card);
       if (x.reader.found.is_some() || !stage_text(x.reader).starts_with("failed: ")) {
         return test.fail(f"answer {answer}, bit {bit * 5}: {failure_of(x)}");

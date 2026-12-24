@@ -262,6 +262,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-plex.apk -apk-key "$key" examples/android/plex/app.fern
           ./bin/fern -apk dist/apk/fern-files.apk -apk-key "$key" examples/android/files/app.fern
           ./bin/fern -apk dist/apk/fern-tune.apk -apk-key "$key" examples/android/tune/app.fern
+          ./bin/fern -apk dist/apk/fern-loyalty.apk -apk-key "$key" examples/android/nfc/app.fern
           ./bin/fern -apk dist/apk/fern-press.apk -apk-key "$key" examples/android/press/app.fern
           ./bin/fern -apk dist/apk/fern-sensors.apk -apk-key "$key" examples/android/ble/app.fern
           ./bin/fern -apk dist/apk/fern-synth.apk -apk-key "$key" examples/android/synth/app.fern
@@ -378,6 +379,7 @@ jobs:
             | A Plex client for phones and TVs    | `fern-plex.apk`        |
             | A file explorer with SMB and WebDAV | `fern-files.apk`       |
             | A music player                      | `fern-tune.apk`        |
+            | A loyalty card and an NFC tool      | `fern-loyalty.apk`     |
             | Story Deck, for Yoto players        | `fern-story-deck.apk`  |
             | Press, an image converter           | `fern-press.apk`       |
             | A terminal emulator                 | `fern-terminal.apk`    |

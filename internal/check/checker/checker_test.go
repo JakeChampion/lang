@@ -7494,6 +7494,28 @@ func TestUnusedCollectionResultE055(t *testing.T) {
 	}
 }
 
+// A record literal with the name of a handle is the variant, when an enum of
+// the program has a variant with that name. With no such variant, it is a
+// handle that no literal can make.
+func TestVariantLiteralWithTheNameOfAHandle(t *testing.T) {
+	if err := checkSource(t, `enum Msg { Writer { n: i32 }, Dir }
+function value(m: Msg): i32 {
+	return match (m) { Writer { n } => n, Dir => 0 };
+}
+function main(): i32 {
+	return value(Writer { n: 2 }) + stdout().fd;
+}`); err != nil {
+		t.Errorf("a variant with the name of a handle must check clean, got %v", err)
+	}
+	err := checkSource(t, `function main(): i32 {
+	let w = Writer { fd: 1 };
+	return w.fd;
+}`)
+	if err == nil || !strings.Contains(err.Error(), "a Writer cannot be built from a literal") {
+		t.Errorf("a literal of a handle must be refused, got %v", err)
+	}
+}
+
 // Only map_new and cell_new make a Map or a Cell, and neither type has a field.
 func TestMapAndCellHaveNoLiteralAndNoFields(t *testing.T) {
 	const mapLit = "a Map cannot be built from a literal: call map_new to make one"

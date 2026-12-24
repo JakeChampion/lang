@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -81,44 +80,14 @@ func TestAndroidBleSimulatorScreen(t *testing.T) {
 // correct input of the hub. That module has JNI methods, so the check is a
 // shared library, with a libandroid.so that has no function that works.
 func TestAndroidBleRadio(t *testing.T) {
-	loadBleCheck(t, bleApp+"/radio_check.fern", "111")
+	loadCheckWithNoAndroid(t, bleApp+"/radio_check.fern", "111")
 }
 
 // server_check.fern checks that each event of std/android/ble/peripheral
 // becomes the correct event of the simulator, and the services that the
 // GATT server gets.
 func TestAndroidBleServer(t *testing.T) {
-	loadBleCheck(t, bleApp+"/server_check.fern", "1111")
-}
-
-// loadBleCheck runs the check of src in a shared library, with a
-// libandroid.so that has no function that works.
-func loadBleCheck(t *testing.T, src, want string) {
-	t.Helper()
-	cc, err := exec.LookPath("gcc")
-	if err != nil {
-		t.Skip("gcc is not on PATH")
-	}
-	dir := t.TempDir()
-	text, err := os.ReadFile(e2eharness.RepoPath(src))
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub := filepath.Join(dir, "android.c")
-	if err := os.WriteFile(stub, []byte(e2eharness.LibandroidStub(t, "", string(text))), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, "libandroid.so"), stub).CombinedOutput(); err != nil {
-		t.Fatalf("build libandroid.so: %v\n%s", err, out)
-	}
-	libc, err := exec.Command(cc, "-print-file-name=libc.so.6").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(strings.TrimSpace(string(libc)), filepath.Join(dir, "libc.so")); err != nil {
-		t.Fatal(err)
-	}
-	loadCheck(t, src, want, append(os.Environ(), "LD_LIBRARY_PATH="+dir))
+	loadCheckWithNoAndroid(t, bleApp+"/server_check.fern", "1111")
 }
 
 // logger_test.fern runs the screens of the app on the simulator of

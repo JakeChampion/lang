@@ -1,0 +1,342 @@
+// The passport tab of the app: its state, its screen and its messages. The
+// person types three fields of the machine readable zone of a passport.
+// The fields make the keys of the basic access control, and the reader of
+// passport.fern reads the chip with them. It has no Android code: the
+// functions of `tag.Device` do what needs the phone. So document_test.fern
+// runs the tab on the host.
+import "core/cmp";
+import "std/android/ui";
+import "./bac";
+import "./passport";
+import "./tag";
+
+// The time that the phone waits for an answer of the chip, in
+// milliseconds. A chip makes the proof of the access control slowly.
+pub const PATIENCE_MS: i32 = 5000;
+
+@derive(cmp.Eq)
+pub enum Stage {
+  Idle,
+  // The phone waits for a document.
+  Waiting,
+  Reading,
+  Done(passport.Passport),
+  // The text tells the person why the phone read no document.
+  Failed(string),
+}
+
+// The chip that the tab reads through `link`. `held` is its tag.
+pub struct Job { held: usize, link: tag.Link, reader: passport.PassportReader }
+
+// What `effects` does on the phone.
+pub enum Work {
+  Open(usize),
+  Send(tag.Link, u8[]),
+  Close(tag.Link),
+  Release(usize),
+}
+
+// `number`, `birth` and `expiry` are the texts of the three fields.
+pub struct Model {
+  number: string,
+  birth: string,
+  expiry: string,
+  stage: Stage,
+  job: Option[Job],
+  todo: Work[],
+}
+
+pub enum Msg {
+  Number(string),
+  Birth(string),
+  Expiry(string),
+  // The person wants the phone to read a document.
+  Start,
+  Cancel,
+  Heard(tag.Signal),
+  // The screen of the tab went away.
+  Hidden,
+}
+
+pub function start(): Model {
+  return Model { number: "", birth: "", expiry: "", stage: Idle, job: None, todo: [] };
+}
+
+// A field as the zone has it: capital letters, and no spaces.
+function tidy(text: string): string {
+  let out: string[] = [];
+  for part in text.to_ascii_upper().split(" ") {
+    out = out.append(part);
+  }
+  return out.join("");
+}
+
+// The keys of the document with the three fields, or None when a field is
+// not complete. A date has six digits: the year, the month and the day.
+pub function keys(m: Model): Option[bac.Keys] {
+  let Ok(information) = bac.mrz_information(tidy(m.number), tidy(m.birth), tidy(m.expiry)) else {
+    return None;
+  };
+  return Some(bac.document_keys(information));
+}
+
+// The model with no chip, and the work that lets go of the chip.
+function quiet(own m: Model, stage: Stage): own Model {
+  let todo = m.todo;
+  if let Some(j) = m.job {
+    todo = todo.append(Close(j.link)).append(Release(j.held));
+  }
+  return Model { ...m, stage: stage, job: None, todo: todo };
+}
+
+function found(own m: Model, near: tag.Tag): own Model {
+  if (m.stage != Waiting) {
+    return Model { ...m, todo: m.todo.append(Release(near.held)) };
+  }
+  if (!near.card) {
+    return Model { ...m, stage: Failed("The tag is not the chip of a passport."), todo: m.todo.append(Release(near.held)) };
+  }
+  return Model { ...m, stage: Reading, todo: m.todo.append(Open(near.held)) };
+}
+
+// The job of the model, when `link` is its link.
+function (m: Model) job_of(link: tag.Link): Option[Job] {
+  let Some(j) = m.job else {
+    return None;
+  };
+  if (j.link.held != link.held) {
+    return None;
+  }
+  return Some(j);
+}
+
+function not_read(why: string): Stage {
+  return Failed("The phone did not read the passport: " + why + ".");
+}
+
+function answered(own m: Model, link: tag.Link, bytes: [u8]): own Model {
+  let Some(j) = m.job_of(link) else {
+    return m;
+  };
+  let (next, command) = j.reader.step(bytes);
+  if let Some(c) = command {
+    return Model { ...m, job: Some(Job { held: j.held, link: j.link, reader: next }), todo: m.todo.append(Send(j.link, c)) };
+  }
+  if let passport.Failed(f) = next.stage {
+    return quiet(m, not_read(f.to_string()));
+  }
+  let Some(read) = next.found else {
+    return quiet(m, not_read(passport.Format.to_string()));
+  };
+  return quiet(m, Done(read));
+}
+
+// The tab after an operation of the link did not succeed.
+function failed(own m: Model, link: tag.Link, why: string): own Model {
+  if (m.job_of(link).is_none()) {
+    return m;
+  }
+  return quiet(m, not_read(why));
+}
+
+// The tab writes no tag, so the end of a write changes nothing.
+function heard(own m: Model, signal: tag.Signal): own Model {
+  match (signal) {
+    Found(near) => {
+      return found(m, near);
+    },
+    Answer(link, bytes) => {
+      return answered(m, link, bytes);
+    },
+    Lost(link) => {
+      return failed(m, link, passport.Lost.to_string());
+    },
+    Refused(link, why) => {
+      return failed(m, link, why);
+    },
+    Wrote(_) => {
+      return m;
+    },
+    Locked(_) => {
+      return m;
+    }
+  }
+}
+
+pub function update(own m: Model, msg: Msg): own Model {
+  match (msg) {
+    Number(text) => {
+      return Model { ...m, number: text };
+    },
+    Birth(text) => {
+      return Model { ...m, birth: text };
+    },
+    Expiry(text) => {
+      return Model { ...m, expiry: text };
+    },
+    Start => {
+      return quiet(m, Waiting);
+    },
+    Cancel => {
+      return quiet(m, Idle);
+    },
+    Heard(signal) => {
+      return heard(m, signal);
+    },
+    // The data of a document does not stay on a screen that went away.
+    Hidden => {
+      return quiet(m, Idle);
+    }
+  }
+}
+
+// The model after the phone opened a link to the chip of the tag `held`,
+// and the reader sent its first command. `random` gives new random bytes.
+function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: usize): own Model {
+  let lost = not_read(passport.Lost.to_string());
+  let Some(k) = keys(m) else {
+    d.release(held);
+    return Model { ...m, stage: Failed("The three fields are not complete.") };
+  };
+  let Some(l) = d.link(held, tag.Dep) else {
+    d.release(held);
+    return Model { ...m, stage: lost };
+  };
+  let (r, first) = passport.reader(k, random(8), random(16));
+  if (!d.wait(l, PATIENCE_MS) || !d.send(l, first)) {
+    d.close(l);
+    d.release(held);
+    return Model { ...m, stage: lost };
+  }
+  return Model { ...m, job: Some(Job { held: held, link: l, reader: r }) };
+}
+
+function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model {
+  if (d.send(l, bytes)) {
+    return m;
+  }
+  return quiet(m, not_read(passport.Lost.to_string()));
+}
+
+function done(own m: Model, d: tag.Device, random: (i32) => u8[], w: Work): own Model {
+  match (w) {
+    Open(held) => {
+      return opened(m, d, random, held);
+    },
+    Send(l, bytes) => {
+      return sent(m, d, l, bytes);
+    },
+    Close(l) => {
+      d.close(l);
+      return m;
+    },
+    Release(held) => {
+      d.release(held);
+      return m;
+    }
+  }
+}
+
+// Does the work that `update` asked for. A step can ask for more work, so
+// the function does the work until none is left.
+pub function effects(own m: Model, d: tag.Device, random: (i32) => u8[]): own Model {
+  let next = m;
+  while (next.todo.len() > 0) {
+    let todo = next.todo;
+    next = Model { ...next, todo: [] };
+    for w in todo {
+      next = done(next, d, random, w);
+    }
+  }
+  return next;
+}
+
+// A date of the zone, YYMMDD, as `YY-MM-DD`.
+pub function date_text(date: string): string {
+  if (date.len() != 6) {
+    return date;
+  }
+  return slice_unchecked(date, 0, 2).to_owned() + "-" + slice_unchecked(date, 2, 4).to_owned() + "-" + slice_unchecked(date, 4, 6).to_owned();
+}
+
+// The lines of the screen for a document.
+pub function lines(p: passport.Passport): string[] {
+  let z = p.mrz;
+  let groups: string[] = [];
+  for g in p.com.groups {
+    groups = groups.append(g.to_string());
+  }
+  let digits = if (z.checked) { "Each check digit of the zone is correct." } else { "A check digit of the zone is not correct." };
+  return [
+    z.given_names + " " + z.surname,
+    "Document " + z.number + ", type " + z.code,
+    "Issuer " + z.issuer + ", nationality " + z.nationality,
+    "Date of birth " + date_text(z.birth) + ", sex " + z.sex,
+    "Date of expiry " + date_text(z.expiry),
+    digits,
+    "Data groups of the chip: " + groups.join(", "),
+  ];
+}
+
+pub function stage_text(s: Stage): string {
+  return match (s) {
+    Idle => "",
+    Waiting => "Hold the photo page of the passport on the back of the phone.",
+    Reading => "The phone reads the chip. Do not move the passport.",
+    Done(_) => "The phone read the chip. It does not examine the signature of the data.",
+    Failed(text) => text,
+  };
+}
+
+// The button of the screen: a read, or the end of the wait for a document.
+function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
+  if (m.stage == Waiting || m.stage == Reading) {
+    return ui.outlined_button("Do not read", lift(Cancel));
+  }
+  return ui.button("Read the passport", lift(Start));
+}
+
+function result[M](p: passport.Passport): ui.El[M] {
+  let kids: ui.El[M][] = [ui.text("Passport").weighted(500)];
+  for line in lines(p) {
+    kids = kids.append(ui.text(line).sized(14.0).colored(ui.MUTED).wrapped());
+  }
+  return ui.card(kids).spaced(8.0).wide();
+}
+
+// A field with the hint `label`. A field with a text shows no hint, so the
+// label is then above the field.
+function entry[M](name: string, label: string, value: string, typed: (string) => M): ui.El[M] {
+  let field: ui.El[M] = ui.field(name, value, label).on_edit(typed);
+  if (value.len() == 0) {
+    return field;
+  }
+  return ui.column([ui.text(label).sized(13.0).colored(ui.MUTED), field]).spaced(4.0).wide();
+}
+
+// The screen of the tab. `ready` is true while the reader mode of the
+// phone is on. `lift` makes the message of the app from a message of the
+// tab.
+pub function view[M](m: Model, ready: boolean, lift: (Msg) => M): ui.El[M] {
+  let rows: ui.El[M][] = [
+    ui.text("Type three fields from the two lines of letters at the bottom of the photo page. They are the key to the chip.").colored(ui.MUTED).wrapped(),
+    entry("document", "Document number", m.number, (text: string): M => lift(Number(text))),
+    entry("birth", "Date of birth, YYMMDD", m.birth, (text: string): M => lift(Birth(text))),
+    entry("expiry", "Date of expiry, YYMMDD", m.expiry, (text: string): M => lift(Expiry(text))),
+  ];
+  if (!ready) {
+    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
+  } else if (keys(m).is_none()) {
+    rows = rows.append(ui.text("A date has six digits: the year, the month and the day.").sized(14.0).colored(ui.MUTED).wrapped());
+  } else {
+    rows = rows.append(action(m, lift));
+  }
+  let state = stage_text(m.stage);
+  if (state.len() > 0) {
+    rows = rows.append(ui.text(state).wrapped());
+  }
+  if let Done(p) = m.stage {
+    rows = rows.append(result(p));
+  }
+  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("document");
+}

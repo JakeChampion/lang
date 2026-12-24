@@ -1,0 +1,76 @@
+// What the app knows of a tag, and what it asks of the phone for a tag.
+// It has no Android code: tags.fern makes these values from the values of
+// std/android/nfc, and a test makes them with no phone.
+
+// The technology of a link to a tag.
+pub enum Tech {
+  // ISO-DEP, which exchanges commands and answers.
+  Dep,
+  // The NDEF message of a tag that has the NDEF format.
+  Ndef,
+  // A tag with no NDEF format, which a write formats.
+  Blank,
+}
+
+// A link to one technology of a tag. `held` is its reference on the phone.
+pub struct Link { held: usize, tech: Tech }
+
+// The room of a tag for an NDEF message.
+pub enum Store {
+  // The tag cannot hold a message.
+  NoStore,
+  // The tag has no NDEF format yet. A write formats it.
+  Unformatted,
+  // `capacity` is the largest message in bytes. A tag that is `lockable`
+  // can become read-only.
+  Formatted { capacity: i32, writable: boolean, lockable: boolean, message: u8[] },
+}
+
+// A tag that came near. `held` is the reference of the tag on the phone.
+// `card` is true for a tag with ISO-DEP, which can be the card of a phone.
+// `lines` are the lines of the screen for the tag.
+pub struct Tag { held: usize, card: boolean, lines: string[], store: Store }
+
+// The NDEF message of a tag that has the NDEF format.
+pub function (t: Tag) message(): Option[u8[]] {
+  if let Formatted { message, .. } = t.store {
+    return Some(message);
+  }
+  return None;
+}
+
+// What the phone tells the app about a tag.
+pub enum Signal {
+  Found(Tag),
+  // The tag gave these bytes through the link.
+  Answer(Link, u8[]),
+  // The phone wrote the message of the link, or formatted the tag with it.
+  Wrote(Link),
+  // The tag of the link is read-only now.
+  Locked(Link),
+  // The tag of the link went away.
+  Lost(Link),
+  // Android refused an operation of the link, with this text.
+  Refused(Link, string),
+}
+
+// What the app asks of the phone. A tag is a reference of the phone.
+pub struct Device {
+  // Starts the reader mode. It gives false when the phone has no NFC, and
+  // when NFC is off.
+  listen: () => boolean,
+  stop: () => void,
+  link: (usize, Tech) => Option[Link],
+  // Sets the time that the phone waits for an answer of a link, in
+  // milliseconds.
+  wait: (Link, i32) => boolean,
+  // Sends a command through a link. The answer comes as a signal.
+  send: (Link, u8[]) => boolean,
+  // Writes an NDEF message through a link. The end comes as a signal.
+  write: (Link, u8[]) => boolean,
+  // Makes the tag of a link read-only. The end comes as a signal.
+  lock: (Link) => boolean,
+  close: (Link) => void,
+  // Lets go of a tag that the app does not use.
+  release: (usize) => void,
+}

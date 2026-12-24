@@ -1,0 +1,300 @@
+// Checks the passport tab on the host: the keys that the three fields
+// make, a full read of the chip of chip.fern, and each failure. The fields
+// and the first commands are those of the worked example of ICAO Doc 9303
+// Part 11, Appendix D.
+import "std/hex";
+import "std/test";
+import "./bac";
+import "./chip";
+import "./document";
+import "./tag";
+
+const TAG: usize = 7;
+
+// The zone of the specimen passport of Doc 9303.
+const TD3: string = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<" + "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+
+// The file EF.COM of the worked example.
+const COM_FILE: string = "60145f0104303130365f36063034303030305c026175";
+
+function bytes(digits: string): u8[] {
+  return match (hex.decode(digits)) {
+    Ok(b) => b,
+    Err(_) => [],
+  };
+}
+
+// The random bytes of the reader in the worked example.
+function random(n: i32): u8[] {
+  return if (n == 8) { bytes("781723860c06c226") } else { bytes("0b795240cb7049b01c19b33e32804f0b") };
+}
+
+function the_link(): tag.Link {
+  return tag.Link { held: 9 as usize, tech: tag.Dep };
+}
+
+// What the phone of a test did, and the commands that it sent. `links`
+// and `sends` tell what the phone answers.
+struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], links: boolean, sends: boolean }
+
+function phone(links: boolean, sends: boolean): Phone {
+  let no_calls: string[] = [];
+  let no_commands: u8[][] = [];
+  return Phone { calls: cell_new(no_calls), sent: cell_new(no_commands), links: links, sends: sends };
+}
+
+function (p: Phone) did(call: string): void {
+  p.calls.set(p.calls.get().append(call));
+}
+
+function number(h: usize): string {
+  return (h as u64).to_string();
+}
+
+function device(p: Phone): tag.Device {
+  return tag.Device {
+    listen: (): boolean => true,
+    stop: (): void => {},
+    link: (held: usize, t: tag.Tech): Option[tag.Link] => {
+      p.did("link " + number(held));
+      return if (p.links) { Some(the_link()) } else { None };
+    },
+    wait: (l: tag.Link, ms: i32): boolean => {
+      p.did("wait " + ms.to_string());
+      return true;
+    },
+    send: (l: tag.Link, command: u8[]): boolean => {
+      p.did("send");
+      p.sent.set(p.sent.get().append(command));
+      return p.sends;
+    },
+    write: (l: tag.Link, message: u8[]): boolean => false,
+    lock: (l: tag.Link): boolean => false,
+    close: (l: tag.Link): void => p.did("close " + number(l.held)),
+    release: (held: usize): void => p.did("release " + number(held)),
+  };
+}
+
+function step(own m: document.Model, p: Phone, msg: document.Msg): document.Model {
+  return document.effects(document.update(m, msg), device(p), random);
+}
+
+function heard(signal: tag.Signal): document.Msg {
+  return document.Heard(signal);
+}
+
+function a_tag(card: boolean): tag.Tag {
+  return tag.Tag { held: TAG, card: card, lines: [], store: tag.NoStore };
+}
+
+// A tab with the three fields of the worked example.
+function filled(p: Phone): document.Model {
+  let m = step(document.start(), p, document.Number("L898902C"));
+  return step(step(m, p, document.Birth("690806")), p, document.Expiry("940623"));
+}
+
+// A tab that reads the chip of a tag.
+function reading(p: Phone): document.Model {
+  return step(step(filled(p), p, document.Start), p, heard(tag.Found(a_tag(true))));
+}
+
+function example_chip(): chip.Chip {
+  return chip.new(bac.document_keys("L898902C<369080619406236"), [(0x011e, bytes(COM_FILE)), (0x0101, chip.data_group_1(TD3))]);
+}
+
+// The tab after the chip `c` answered each command of the phone.
+function exchanged(own m: document.Model, p: Phone, c: chip.Chip): document.Model {
+  let card = c;
+  for _ in 0..1000 {
+    if (m.job.is_none()) {
+      return m;
+    }
+    let sent = p.sent.get();
+    let (next, answer) = card.step(sent[sent.len() - 1]);
+    card = next;
+    m = step(m, p, heard(tag.Answer(the_link(), answer)));
+  }
+  return m;
+}
+
+function state(m: document.Model): string {
+  return document.stage_text(m.stage);
+}
+
+function test_the_keys_of_the_fields(): test.TestOutcome {
+  let p = phone(true, true);
+  let example = bac.document_keys("L898902C<369080619406236");
+  let m = document.update(document.update(document.update(document.start(), document.Number(" l898902c ")), document.Birth("69 08 06")), document.Expiry("940623"));
+  if (document.keys(filled(p)) != Some(example) || document.keys(m) != Some(example)) {
+    return test.fail("the fields of the worked example do not give its keys");
+  }
+  let none = [
+    document.update(filled(p), document.Number("")),
+    document.update(filled(p), document.Number("L898-902")),
+    document.update(filled(p), document.Birth("69080")),
+    document.update(filled(p), document.Birth("6908066")),
+    document.update(filled(p), document.Expiry("94O623")),
+    document.start(),
+  ];
+  for k in 0..none.len() {
+    if (document.keys(none[k]).is_some()) {
+      return test.fail(f"the fields {k} give keys");
+    }
+  }
+  return test.pass();
+}
+
+function test_a_read(): test.TestOutcome {
+  let p = phone(true, true);
+  let m = step(filled(p), p, document.Start);
+  if (m.stage != document.Waiting || p.calls.get().len() != 0) {
+    return test.fail("the tab does not wait for a document");
+  }
+  m = step(m, p, heard(tag.Found(a_tag(true))));
+  if (m.stage != document.Reading || p.calls.get().join("|") != "link 7|wait 5000|send") {
+    return test.fail("the tab does not start the read: " + p.calls.get().join("|"));
+  }
+  // The first command selects the application of an e-passport.
+  if (hex.encode(p.sent.get()[0]) != "00a4040c07a0000002471001") {
+    return test.fail("the first command is " + hex.encode(p.sent.get()[0]));
+  }
+  m = exchanged(m, p, example_chip());
+  let document.Done(read) = m.stage else {
+    return test.fail("the tab did not read the chip: " + state(m));
+  };
+  let calls = p.calls.get();
+  return all_of([
+    test.assert_eq(document.lines(read).join("|"), "ANNA MARIA ERIKSSON|Document L898902C3, type P|Issuer UTO, nationality UTO|Date of birth 74-08-12, sex F|Date of expiry 12-04-15|Each check digit of the zone is correct.|Data groups of the chip: 1, 2"),
+    test.assert_eq(state(m), "The phone read the chip. It does not examine the signature of the data."),
+    // The phone lets go of the chip.
+    test.assert_eq(calls[calls.len() - 2] + "|" + calls[calls.len() - 1], "close 9|release 7"),
+    test.assert_eq(m.todo.len(), 0),
+  ]);
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function test_fields_of_a_different_document(): test.TestOutcome {
+  let p = phone(true, true);
+  let m = step(step(filled(p), p, document.Number("X1234567")), p, document.Start);
+  m = exchanged(step(m, p, heard(tag.Found(a_tag(true)))), p, example_chip());
+  let calls = p.calls.get();
+  let told = state(m);
+  // The person can try again.
+  let again = step(m, p, document.Start);
+  return all_of([
+    test.assert_eq(told, "The phone did not read the passport: the chip did not accept the fields of the machine readable zone."),
+    test.assert_eq(calls[calls.len() - 2] + "|" + calls[calls.len() - 1], "close 9|release 7"),
+    test.assert_eq(again.stage == document.Waiting, true),
+  ]);
+}
+
+function test_a_chip_that_is_not_a_passport(): test.TestOutcome {
+  let p = phone(true, true);
+  let stranger = chip.Chip { ...example_chip(), files: [] };
+  let m = exchanged(reading(p), p, stranger);
+  let q = phone(true, true);
+  let sticker = step(step(filled(q), q, document.Start), q, heard(tag.Found(a_tag(false))));
+  return all_of([
+    test.assert_eq(state(m), "The phone did not read the passport: the chip gave the status: file or application not found."),
+    // A tag with no ISO-DEP gets no link.
+    test.assert_eq(state(sticker), "The tag is not the chip of a passport."),
+    test.assert_eq(q.calls.get().join("|"), "release 7"),
+  ]);
+}
+
+function test_a_tag_while_the_tab_does_not_wait(): test.TestOutcome {
+  let p = phone(true, true);
+  let m = step(filled(p), p, heard(tag.Found(a_tag(true))));
+  // A second tag comes during a read.
+  let q = phone(true, true);
+  let busy = step(reading(q), q, heard(tag.Found(tag.Tag { held: 8 as usize, card: true, lines: [], store: tag.NoStore })));
+  return all_of([
+    test.assert_eq(m.stage == document.Idle, true),
+    test.assert_eq(p.calls.get().join("|"), "release 7"),
+    test.assert_eq(busy.stage == document.Reading, true),
+    test.assert_eq(q.calls.get().join("|"), "link 7|wait 5000|send|release 8"),
+  ]);
+}
+
+function test_the_chip_goes_away(): test.TestOutcome {
+  let p = phone(true, true);
+  let m = step(reading(p), p, heard(tag.Lost(the_link())));
+  let lost = state(m);
+  // An answer that comes late changes nothing.
+  m = step(m, p, heard(tag.Answer(the_link(), bytes("9000"))));
+  let q = phone(true, true);
+  let refused = step(reading(q), q, heard(tag.Refused(the_link(), "Android gave an I/O error")));
+  // A signal of a different link is for a different tab.
+  let r = phone(true, true);
+  let other = step(reading(r), r, heard(tag.Lost(tag.Link { held: 4 as usize, tech: tag.Ndef })));
+  return all_of([
+    test.assert_eq(lost, "The phone did not read the passport: the chip went away."),
+    test.assert_eq(state(m), lost),
+    test.assert_eq(p.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
+    test.assert_eq(state(refused), "The phone did not read the passport: Android gave an I/O error."),
+    test.assert_eq(other.stage == document.Reading, true),
+  ]);
+}
+
+function test_the_phone_refuses_an_operation(): test.TestOutcome {
+  let p = phone(false, true);
+  let no_link = reading(p);
+  let q = phone(true, false);
+  let no_send = reading(q);
+  return all_of([
+    test.assert_eq(state(no_link), "The phone did not read the passport: the chip went away."),
+    test.assert_eq(p.calls.get().join("|"), "link 7|release 7"),
+    test.assert_eq(state(no_send), "The phone did not read the passport: the chip went away."),
+    test.assert_eq(q.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
+    test.assert_eq(no_send.job.is_none(), true),
+  ]);
+}
+
+function test_the_person_stops_the_read(): test.TestOutcome {
+  let p = phone(true, true);
+  let waiting = step(step(filled(p), p, document.Start), p, document.Cancel);
+  let m = step(reading(p), p, document.Cancel);
+  let stopped = m.stage == document.Idle && m.job.is_none();
+  // The data of a document goes when the screen goes away. The fields stay.
+  let q = phone(true, true);
+  let read = exchanged(reading(q), q, example_chip());
+  let had = if let document.Done(_) = read.stage { true } else { false };
+  let hidden = step(read, q, document.Hidden);
+  return all_of([
+    test.assert_eq(waiting.stage == document.Idle, true),
+    test.assert_eq(stopped, true),
+    test.assert_eq(p.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
+    test.assert_eq(had, true),
+    test.assert_eq(hidden.stage == document.Idle, true),
+    test.assert_eq(hidden.number + " " + hidden.birth + " " + hidden.expiry, "L898902C 690806 940623"),
+  ]);
+}
+
+function test_dates(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(document.date_text("740812"), "74-08-12"),
+    test.assert_eq(document.date_text("7408"), "7408"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/nfc document");
+  r = r.it("three fields make the keys of a document", test_the_keys_of_the_fields);
+  r = r.it("the phone reads the chip of a passport", test_a_read);
+  r = r.it("the fields of a different document do not open the chip", test_fields_of_a_different_document);
+  r = r.it("a chip that is not a passport", test_a_chip_that_is_not_a_passport);
+  r = r.it("a tag that comes while the tab does not wait", test_a_tag_while_the_tab_does_not_wait);
+  r = r.it("the chip goes away before the end", test_the_chip_goes_away);
+  r = r.it("the phone refuses an operation", test_the_phone_refuses_an_operation);
+  r = r.it("the person stops the read", test_the_person_stops_the_read);
+  r = r.it("a date of the zone has three parts", test_dates);
+  return r.finish();
+}
