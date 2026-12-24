@@ -388,6 +388,7 @@ widget = ["text:title:Paper", "button:next:Next"]
 features = ["android.hardware.usb.host:optional", "android.software.midi"]
 category = "game"
 usb = ["class=1:subclass=3", "vendor=0x1234"]
+aids = ["F04645524E01", "F04645524E02"]
 config_changes = ["uiMode", "locale"]
 `)
 	if err != nil {
@@ -407,6 +408,7 @@ config_changes = ["uiMode", "locale"]
 		"features":       "android.hardware.usb.host:optional,android.software.midi",
 		"category":       "game",
 		"usb":            "class=1:subclass=3,vendor=0x1234",
+		"aids":           "F04645524E01,F04645524E02",
 		"config_changes": "uiMode,locale",
 	}
 	for k, v := range want {

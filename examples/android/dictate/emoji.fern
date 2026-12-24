@@ -22,6 +22,21 @@ const FOOD: string = "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 �
 
 const THINGS: string = "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏆 🥇 🎮 🎲 🎸 🎹 🎤 🎧 🎬 🎨 🎉 🎁 🎈 🚗 🚕 🚌 🚲 🚀 🛫 🚂 ⛵ 🏠 🏥 🏫 ⛪ 🗽 🌍 ⏰ 📱 💻 📷 💡 📚 💰 🔑 🔒 ✅ ❌ ❓";
 
+// The names of the emoji of each group, in the order of the group, with
+// "|" between two emoji. An emoji has its name first, and then other
+// words that a person can look for.
+const FACE_NAMES: string = "grinning face happy|smiley face happy big eyes|smile face happy smiling eyes|beaming grin face teeth|laughing squint face|sweat smile face relief|joy tears laugh face lol|rofl rolling floor laughing|blush smile happy shy|halo angel innocent|slight smile face|upside down face silly|wink face|relieved calm face|heart eyes love face|love hearts face adore|kiss blow heart face|kissing face|kissing smiling eyes face|kissing closed eyes blush|yum tasty delicious tongue|tongue out face|squint tongue face|wink tongue face joke|zany crazy goofy face|raised eyebrow suspicious|monocle face curious|nerd glasses geek|cool sunglasses face|star struck eyes wow|party celebrate hat face|smirk face|unamused annoyed face|disappointed sad face|pensive sad thoughtful|worried face|confused face|frown slight sad|persevere struggle face|confounded face|tired face|weary face|pleading puppy eyes beg|cry tear sad face|sob crying loud tears|huff steam triumph angry|angry face mad|rage pout red angry";
+
+const MOOD_NAMES: string = "swear cursing angry symbols|mind blown exploding head|flushed embarrassed face|hot sweating heat face|cold freezing face|scream fear shock|fearful scared face|anxious sweat nervous|sad relieved sweat|downcast sweat face|hug hugging face|thinking hmm face|hand over mouth giggle oops|shush quiet secret|lying pinocchio nose|no mouth silent face|neutral face|expressionless face|grimace awkward teeth|eye roll rolling eyes|hushed surprised face|frowning open mouth|anguished face|open mouth surprised wow|astonished shocked face|yawn tired bored|sleeping zzz face|drool drooling face|sleepy face|dizzy face|zipper mouth sealed lips|woozy drunk face|nauseated sick green|vomit throw up sick|sneeze tissue sick|mask medical sick|thermometer fever ill|bandage hurt injured head|money mouth rich dollar|cowboy hat face|smiling devil horns|angry devil imp|ghost halloween boo|skull dead death|alien ufo|robot bot|poo poop pile|see no evil monkey";
+
+const HAND_NAMES: string = "thumbs up like yes good ok|thumbs down dislike no bad|ok hand perfect|fingers crossed luck hope|love you hand sign|rock horns hand metal|call me hand shaka|point left finger|point right finger|point up finger|point down finger|wave hello goodbye hand|raised back hand|pinch small tiny|raised hand stop high five|vulcan salute spock|clap applause hands|raising hands hooray praise|open hands|palms up together|pray please thanks folded hands|handshake deal agree|muscle strong flex bicep arm|mechanical arm robot|raised fist power|punch fist bump|left fist|right fist|nail polish nails|eyes look see|ear listen hear|nose smell|brain smart mind|mouth lips|kiss lips mark|baby child|heart orange|heart yellow|heart green|heart blue|heart purple|heart black|heart white|heart brown|heart broken sad|hearts two love|heart sparkling love|hundred 100 percent perfect score";
+
+const NATURE_NAMES: string = "dog puppy pet|cat kitten pet|mouse|hamster|rabbit bunny|fox|bear|panda|koala|tiger|lion|cow|pig|frog|monkey|chicken hen|penguin|bird|chick baby bird|duck|eagle|owl|wolf|horse|unicorn|bee honey|butterfly|snail slow|ladybug beetle|turtle tortoise|snake|octopus|dolphin|whale|fish|elephant|cactus desert|evergreen tree pine|palm tree beach|seedling plant sprout grow|four leaf clover luck|cherry blossom flower pink|rose flower red|sunflower|crescent moon night|star|fire flame hot lit|rainbow";
+
+const FOOD_NAMES: string = "green apple|red apple|pear|orange tangerine|lemon|banana|watermelon|grapes|strawberry|cherries cherry|peach|mango|pineapple|coconut|kiwi|tomato|avocado|broccoli|carrot|corn maize|potato|bread loaf|croissant|cheese|egg|fried egg cooking breakfast|bacon|burger hamburger|fries chips|pizza|hot dog|sandwich|taco|burrito wrap|spaghetti pasta|noodles ramen soup|sushi|ice cream|doughnut donut|cookie biscuit|birthday cake|cake slice shortcake|chocolate bar|popcorn|coffee tea hot drink|beer pint|wine glass red|cheers champagne toast glasses";
+
+const THING_NAMES: string = "football soccer ball|basketball|american football|baseball|tennis|volleyball|rugby|pool eight ball billiards|ping pong table tennis|trophy cup win winner|gold medal first|video game controller gaming|dice game|guitar music|piano keyboard music|microphone sing karaoke|headphones music|clapper film movie|art palette paint|party popper celebrate tada|gift present|balloon party|car|taxi cab|bus|bicycle bike|rocket launch space|plane flight takeoff travel|train locomotive|sailboat boat|house home|hospital|school|church|statue of liberty new york|earth globe world|alarm clock time|phone mobile|laptop computer|camera photo|light bulb idea|books study read|money bag cash|key|lock locked secure|check mark done yes tick|cross mark no wrong x|question mark";
+
 // The emoji of the group `group`, from 0 to GROUPS - 1.
 pub function group(group: i32): string[] {
   let all = match (group) {
@@ -37,6 +52,69 @@ pub function group(group: i32): string[] {
     out = out.append(e.to_owned());
   }
   return out;
+}
+
+// The names of the emoji of the group `group`, in the order of `group`.
+pub function names(group: i32): string[] {
+  let all = match (group) {
+    0 => FACE_NAMES,
+    1 => MOOD_NAMES,
+    2 => HAND_NAMES,
+    3 => NATURE_NAMES,
+    4 => FOOD_NAMES,
+    _ => THING_NAMES,
+  };
+  let out: string[] = [];
+  for n in all.split("|") {
+    out = out.append(n.to_owned());
+  }
+  return out;
+}
+
+// True when each word of `wanted` starts a word of the name `name`.
+function named(name: string, wanted: string[]): boolean {
+  for w in wanted {
+    let found = false;
+    for part in name.split(" ") {
+      found = found || part.starts_with(w);
+    }
+    if (!found) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The emoji whose names have each word of `query`, `most` at most. A
+// word of `query` can be the start of a word of a name. The emoji whose
+// name starts with the first word of `query` come first.
+pub function search(query: string, most: i32): string[] {
+  let wanted: string[] = [];
+  for w in query.to_ascii_lower().split(" ") {
+    if (w.len() > 0) {
+      wanted = wanted.append(w.to_owned());
+    }
+  }
+  let first: string[] = [];
+  let others: string[] = [];
+  if (wanted.len() == 0) {
+    return first;
+  }
+  for g in 0..GROUPS {
+    let found = group(g);
+    let called = names(g);
+    for k in 0..found.len().min(called.len()) {
+      if (named(called[k], wanted)) {
+        if (called[k].starts_with(wanted[0])) {
+          first = first.append(found[k]);
+        } else {
+          others = others.append(found[k]);
+        }
+      }
+    }
+  }
+  let all = first.concat(others);
+  return all.slice(0, all.len().min(most));
 }
 
 pub const GROUPS: i32 = 6;

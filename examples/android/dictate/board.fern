@@ -5,7 +5,9 @@ import "std/string";
 import "./emoji";
 import "./endpoint";
 import "./keys";
+import "./maths";
 import "./recognizer";
+import "./settings";
 import "./transcript";
 
 // `Typing` shows the keys for text. `Asking` waits for the text before the
@@ -34,7 +36,12 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // has emoji.PAGES pages after that. `clips` has the texts that the
 // clipboard held, the last one first. `pasting` tells that the keys show
 // them. `offer` tells that the first one is new, and the strip shows it.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean }
+// `lock` tells that each letter is a capital until the next Shift key.
+// `prefs` has the settings of the person. `sum` is the result of the expression before the cursor, when the text
+// there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
+// more marks. `finding` tells that the keys for text type the words `query`, and the
+// strip shows the emoji whose names have those words.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -47,17 +54,21 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // clipboard, and `Expired` tells that the texts are too old to keep. `Hidden` tells that the keys show no more. `Speech`
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
-// heard no more speech.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Hidden }
+// heard no more speech. `Slid` has the number of characters that a
+// finger on the Space key moves the cursor to the right. `Back` removes the
+// word before the cursor. `Forgot` has a
+// learned word that the person removed.
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Expired, Slid(i32), Back, Forgot(string), Prefs(settings.Settings), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
 // place. `Learn` tells that the person typed a word after the word
 // before it. `Look` asks the editor for the text before the cursor, which
-// comes back as `Before`. `Act` does an action of the editor.
+// comes back as `Before`. `Act` does an action of the editor. `Step`
+// moves the cursor some characters to the right.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -68,6 +79,10 @@ pub const NO_PERMISSION: string = "ALLOW THE MICROPHONE IN THE APP";
 pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
 
 pub const MICROPHONE_LOST: string = "THE MICROPHONE WENT AWAY";
+
+// The start of the line of the strip after the person removed a learned
+// word.
+pub const FORGOT: string = "FORGOT ";
 
 pub const NO_SECRET: string = "NO DICTATION IN A PASSWORD";
 
@@ -85,12 +100,14 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, faces: -1, recent: [], clips: [], pasting: false, offer: false };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
 }
 
-// The state after a dictation, for the same editor.
+// The state after a dictation, for the same editor. It keeps what does
+// not come from the text: the editor, the emoji and the texts of the
+// clipboard that the person used, and the settings.
 function reset(m: Model): Model {
-  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action };
+  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action, caps: m.caps, recent: m.recent, clips: m.clips, prefs: m.prefs };
 }
 
 // True while the microphone is, or can be, active.
@@ -127,11 +144,68 @@ pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   if (m.pasting) {
     return keys.clips(w, h, m.clips);
   }
+  if (m.searching()) {
+    return keys.typing(w, h, keys.Small, m.action, m.prefs.digits);
+  }
   if (m.faces >= 0) {
     return keys.faces(w, h, m.shown());
   }
-  let layer = if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
-  return keys.typing(w, h, layer, m.action);
+  let layer = if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
+  return keys.typing(w, h, layer, m.action, m.prefs.digits);
+}
+
+// The most emoji that the strip shows for a search.
+pub const FOUND: i32 = 6;
+
+// The line of the strip that starts a search for an emoji, and the line
+// of a search with no words.
+pub const FIND: string = "search emoji";
+
+pub const FIND_HOW: string = "type a name";
+
+// True while the keys for text type the words of a search for an emoji.
+pub function (m: Model) searching(): boolean {
+  return m.finding && m.faces >= 0 && !m.dictating();
+}
+
+// What the strip offers with the keys for emoji: the line that starts a
+// search, or the words of the search and then its emoji. Nothing with
+// other keys.
+pub function (m: Model) offers(): string[] {
+  if (m.faces < 0 || m.dictating() || m.pasting) {
+    return [];
+  }
+  if (!m.finding) {
+    return [FIND];
+  }
+  let words = if (m.query.len() == 0) { FIND_HOW } else { m.query };
+  return [words].concat(emoji.search(m.query, FOUND));
+}
+
+// A key of the keys for text during a search: a letter and a space go to
+// the words, and the Delete key removes the last character. The Enter
+// key, the key for emoji and a Delete key with no words end the search.
+function sought(m: Model, key: keys.Key): Model {
+  return match (key) {
+    keys.Letter(c) => Model { ...m, query: m.query + c.to_ascii_lower() },
+    keys.Space => Model { ...m, query: if (m.query.len() > 0 && !m.query.ends_with(" ")) { m.query + " " } else { m.query } },
+    keys.Delete => if (m.query.len() == 0) { Model { ...m, finding: false } } else { Model { ...m, query: m.query.split_at(m.query.len() - 1).0.to_owned() } },
+    keys.Enter => Model { ...m, finding: false, query: "" },
+    keys.Faces => Model { ...m, finding: false, query: "" },
+    _ => m,
+  };
+}
+
+// A touch of the strip with the keys for emoji: the line starts a
+// search, and an emoji of the search is typed.
+function offered(m: Model, text: string): (Model, Effect[]) {
+  if (!m.finding) {
+    return (Model { ...m, finding: true, query: "" }, []);
+  }
+  if (emoji.search(m.query, FOUND).contains(text)) {
+    return pictured(m, text);
+  }
+  return (m, []);
 }
 
 // The emoji of the page of the keys for emoji.
@@ -213,8 +287,8 @@ function typed(m: Model, text: string): (Model, Effect[]) {
 // an editor that wants capitals there, the letter is a capital and the
 // Shift key makes it small.
 pub function (m: Model) capital(): boolean {
-  let starts = m.caps && !m.secret && m.before == "^" && m.word.len() == 0;
-  return m.shift != starts;
+  let starts = m.caps && m.prefs.capitals && !m.secret && m.before == "^" && m.word.len() == 0;
+  return m.lock || m.shift != starts;
 }
 
 // The effect that learns `word`. An editor for a password teaches no word.
@@ -244,19 +318,19 @@ function marked(m: Model, c: string): (Model, Effect[]) {
     return (after, [Swap(1, c)]);
   }
   if (corrects(m)) {
-    return (Model { ...after, undo: m.word, undo_len: m.fix.len() + 1 }, [Swap(m.word.len(), m.fix + c)].concat(learnt(m, m.fix)));
+    return (Model { ...after, undo: m.word, undo_len: units(m.fix) + 1 }, [Swap(units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
   }
   return (after, [Type(c)].concat(learnt(m, m.word)));
 }
 
 // True when the end of the word puts the correction in its place.
 function corrects(m: Model): boolean {
-  return m.fix.len() > 0 && m.word.len() > 0 && m.fix != m.word && m.word != m.keep && !m.secret;
+  return m.prefs.correct && m.fix.len() > 0 && m.word.len() > 0 && m.fix != m.word && m.word != m.keep && !m.secret;
 }
 
 function spaced(m: Model): (Model, Effect[]) {
   let (next, effects) = typed(m, " ");
-  if (m.word.len() == 0 && (m.gap || m.spaced) && !m.secret) {
+  if (m.prefs.stops && m.word.len() == 0 && (m.gap || m.spaced) && !m.secret) {
     // A second space after a word ends the sentence.
     return (Model { ...next, before: "^" }, [Swap(1, ". ")]);
   }
@@ -271,7 +345,7 @@ function spaced(m: Model): (Model, Effect[]) {
 // is the state after the space.
 function ended(m: Model, next: Model): (Model, Effect[]) {
   if (corrects(m)) {
-    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: m.fix.len() + 1 }, [Swap(m.word.len(), m.fix + " ")].concat(learnt(m, m.fix)));
+    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: units(m.fix) + 1 }, [Swap(units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
   }
   return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, [Type(" ")].concat(learnt(m, m.word)));
 }
@@ -284,7 +358,9 @@ function restored(m: Model): (Model, Effect[]) {
 
 function erased(m: Model): (Model, Effect[]) {
   if (m.word.len() > 0) {
-    return (Model { ...m, word: m.word.split_at(m.word.len() - 1).0.to_owned(), spaced: false, gap: false }, [Erase]);
+    let b = m.word.as_bytes();
+    let end = letter_start(b, b.len()).min(b.len() - 1);
+    return (Model { ...m, word: part(b, 0, end), spaced: false, gap: false }, [Erase]);
   }
   return (Model { ...m, before: "", spaced: false, gap: false }, [Erase]);
 }
@@ -295,12 +371,16 @@ function picked(m: Model, text: string): (Model, Effect[]) {
   if (m.dictating() || text.len() == 0) {
     return (m, []);
   }
+  if (m.sum.len() > 0 && text == m.sum) {
+    // The result of an expression goes after its "=", and teaches no word.
+    return (Model { ...m, sum: "" }, [Type(text)]);
+  }
   let after = Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true, gap: false, alts: [], swiped: 0 };
   if (m.swiped > 0) {
     // One of the other words of a swipe takes the place of its word.
     return (after, [Swap(m.swiped, text + " ")].concat(learnt(m, text)));
   }
-  return (after, [Swap(m.word.len(), text + " ")].concat(learnt(m, text)));
+  return (after, [Swap(units(m.word), text + " ")].concat(learnt(m, text)));
 }
 
 // A swipe types its best word with a space after it, and keeps the other
@@ -319,7 +399,7 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
   let lead = if (m.word.len() > 0) { " " } else { "" };
   let from = if (m.word.len() > 0) { Model { ...m, before: m.word.to_ascii_lower() } } else { m };
   let text = lead + forms[0] + " ";
-  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: forms[0].len() + 1 };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: units(forms[0]) + 1 };
   return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
 }
 
@@ -340,11 +420,64 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
       _ => (m, []),
     };
   }
+  if (m.searching()) {
+    return (sought(m, key), []);
+  }
   let plain = Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0, offer: false };
   return match (key) {
     keys.Delete => if (m.undo_len > 0) { restored(m) } else { keyed(plain, key) },
     _ => keyed(plain, key),
   };
+}
+
+// The Shift key: the first one is for one letter, the second one locks
+// the capitals, and the third one releases them.
+function shifted(m: Model): (Model, Effect[]) {
+  if (m.lock) {
+    return (Model { ...m, lock: false, shift: false }, []);
+  }
+  if (m.shift) {
+    return (Model { ...m, lock: true, shift: false }, []);
+  }
+  return (Model { ...m, shift: true }, []);
+}
+
+// The cursor moves `n` characters to the right, or to the left for a
+// negative `n`. The word at the cursor is not known until the editor
+// gives the text before it.
+function slid(m: Model, n: i32): (Model, Effect[]) {
+  if (m.dictating() || m.searching() || n == 0) {
+    return (m, []);
+  }
+  return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Step(n)]);
+}
+
+// Removes the word before the cursor, with the marks and the spaces after
+// it. When the keyboard does not know the text before the cursor, it
+// removes the word after it gets the text.
+function back(m: Model): (Model, Effect[]) {
+  if (m.dictating() || m.searching()) {
+    return (m, []);
+  }
+  if (m.last == 0) {
+    return (Model { ...m, owed: m.owed + 1 }, []);
+  }
+  return (Model { ...m, last: 0, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Swap(m.last, "")]);
+}
+
+// The number of UTF-16 code units from the start of the last word of
+// `text` to its end. With no word, it is the number for all of `text`.
+pub function tail(text: string): i32 {
+  let b = text.as_bytes();
+  let end = b.len();
+  while (end > 0 && !word_byte(b[end - 1])) {
+    end -= 1;
+  }
+  let from = end;
+  while (from > 0 && word_byte(b[from - 1])) {
+    from -= 1;
+  }
+  return units(part(b, from, b.len()));
 }
 
 function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
@@ -353,15 +486,17 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Mark(c) => marked(m, c),
     keys.Space => spaced(m),
     keys.Enter => entered(m),
-    keys.Marks => (Model { ...m, signs: true }, []),
-    keys.Letters => (Model { ...m, signs: false, faces: -1, pasting: false }, []),
+    keys.Marks => (Model { ...m, signs: true, others: false }, []),
+    keys.More => (Model { ...m, others: true }, []),
+    keys.Letters => (Model { ...m, signs: false, others: false, faces: -1, pasting: false }, []),
     keys.Clips => (Model { ...m, pasting: true, faces: -1 }, []),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
-    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 } }, []),
+    keys.Editing(k) => (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Menu(k)]),
+    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 }, finding: false, query: "" }, []),
     keys.Tab(tab) => tabbed(m, tab),
     keys.Emoji(e) => pictured(m, e),
-    keys.Shift => (Model { ...m, shift: !m.shift }, []),
+    keys.Shift => shifted(m),
     keys.Delete => erased(m),
     keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "", word: "", before: "", spaced: false }, [Ask]) },
     _ => (m, []),
@@ -466,6 +601,28 @@ function word_byte(c: u8): boolean {
   return c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8;
 }
 
+// The start of the letter that ends before `i`, or `i` when the character
+// there is not a letter of a word. A letter with an accent has two bytes.
+function letter_start(b: [u8], i: i32): i32 {
+  if (i > 0 && word_byte(b[i - 1])) {
+    return i - 1;
+  }
+  if (i > 1 && b[i - 1] >= 128u8 && b[i - 1] < 192u8 && b[i - 2] >= 195u8 && b[i - 2] <= 207u8) {
+    return i - 2;
+  }
+  return i;
+}
+
+// The number of UTF-16 code units of `s`, which is how the editor counts
+// the characters that it removes.
+pub function units(s: string): i32 {
+  let n = 0;
+  for c in s.as_bytes() {
+    n += if (c >= 240u8) { 2 } else if (c >= 128u8 && c < 192u8) { 0 } else { 1 };
+  }
+  return n;
+}
+
 function part(b: [u8], from: i32, to: i32): string {
   let out: u8[] = [];
   for k in from..to {
@@ -480,8 +637,10 @@ function part(b: [u8], from: i32, to: i32): string {
 pub function context(text: string): (string, string) {
   let b = text.as_bytes();
   let i = b.len();
-  while (i > 0 && word_byte(b[i - 1])) {
-    i -= 1;
+  let from = letter_start(b, i);
+  while (from < i) {
+    i = from;
+    from = letter_start(b, i);
   }
   let word = part(b, i, b.len());
   let j = i;
@@ -496,8 +655,10 @@ pub function context(text: string): (string, string) {
     return (word, "^");
   }
   let k = j;
-  while (k > 0 && word_byte(b[k - 1])) {
-    k -= 1;
+  let back = letter_start(b, k);
+  while (back < k) {
+    k = back;
+    back = letter_start(b, k);
   }
   if (k == j || j == i) {
     return (word, "");
@@ -512,7 +673,12 @@ function looked(m: Model, text: string): (Model, Effect[]) {
   let b = text.as_bytes();
   let n = b.len();
   let gap = n >= 2 && b[n - 1] == 32u8 && word_byte(b[n - 2]);
-  return (Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap }, []);
+  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: 0 };
+  if (m.owed > 0 && at.last > 0) {
+    let (next, effects) = back(at);
+    return (Model { ...next, owed: m.owed - 1 }, effects.append(Look));
+  }
+  return (at, []);
 }
 
 // `Shown` has: the editor is for a password, the editor is new, the
@@ -527,6 +693,8 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Pressed(_) => !next.dictating(),
     Picked(_) => !next.dictating(),
     Swiped(_) => !next.dictating(),
+    Slid(_) => !next.dictating(),
+    Back => !next.dictating(),
     Shown(_, _, _, _) => !next.dictating(),
     _ => false,
   };
@@ -540,7 +708,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
   return match (msg) {
     Pressed(key) => pressed(m, key),
     Before(text) => match (m.phase) {
-      Asking => (Model { ...m, phase: Listening, text: transcript.begin(text) }, [Listen]),
+      Asking => (Model { ...m, phase: Listening, text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
       Typing => looked(m, text),
       _ => (m, []),
     },
@@ -552,11 +720,17 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
       let (next, effects) = shown(m, is_secret, fresh, action);
       return (Model { ...next, caps: caps }, effects);
     },
-    Picked(text) => picked(m, text),
-    Swiped(words) => swiped(m, words),
-    Corrects(fix) => (Model { ...m, fix: fix }, []),
+    Prefs(p) => (Model { ...m, prefs: p }, []),
+    Picked(text) => if (m.faces >= 0 && !m.dictating()) { offered(m, text) } else { picked(m, text) },
+    // A swipe during a search gives its best word to the search.
+    Swiped(words) => if (!m.searching()) { swiped(m, words) } else if (words.len() == 0) { (m, []) } else { (Model { ...m, query: m.query + words[0].to_ascii_lower() }, []) },
+    // A word with an accent stays as the person typed it.
+    Corrects(fix) => (Model { ...m, fix: if (units(m.word) == m.word.len()) { fix } else { "" } }, []),
     Copied(text) => copied(m, text),
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
+    Slid(n) => slid(m, n),
+    Back => back(m),
+    Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),
   };

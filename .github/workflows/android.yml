@@ -71,6 +71,9 @@ name: Android
 # closes the app.
 # examples/android/todo has a text field of std/android/ui: its check types
 # two items with key events, and reads them when the back key closes the app.
+# examples/android/ask asks a language model: its check gives the app the
+# checkpoint of examples/ai/testdata/tiny, which has random weights, types
+# three prompts, and reads the line of each answer in logcat.
 # examples/android/dictate is a keyboard: its check selects it as the input
 # method, taps its keys and its microphone key in the text field of the
 # to-do app, and reads the text when the back key closes that app.
@@ -224,6 +227,7 @@ jobs:
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/jnibind tools/jnibind/jnibind.fern
           ./bin/fern -apk build/android-stopwatch/fern-counter.apk examples/android/counter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-ask.apk examples/android/ask/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dictate.apk examples/android/dictate/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-press.apk examples/android/press/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-sensors.apk examples/android/ble/app.fern
@@ -320,6 +324,7 @@ jobs:
             build/android-stopwatch/fern-counter.apk
             build/android-stopwatch/fern-counter-bundle.apk
             build/android-stopwatch/fern-todo.apk
+            build/android-stopwatch/fern-ask.apk
             build/android-stopwatch/fern-dictate.apk
             build/android-stopwatch/fern-press.apk
             build/android-stopwatch/fern-sensors.apk
@@ -460,12 +465,14 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/browse/bindings.spec | diff -u internal/stdlib/std/android/browse/bindings.fern - || echo "bindings of std/android/browse" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/clipboard/bindings.spec | diff -u internal/stdlib/std/android/clipboard/bindings.fern - || echo "bindings of std/android/clipboard" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/tile/bindings.spec | diff -u internal/stdlib/std/android/tile/bindings.fern - || echo "bindings of std/android/tile" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/hce/bindings.spec | diff -u internal/stdlib/std/android/hce/bindings.fern - || echo "bindings of std/android/hce" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/intents/bindings.spec | diff -u internal/stdlib/std/android/intents/bindings.fern - || echo "bindings of std/android/intents" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" build/media3/jars/*.jar internal/stdlib/std/android/exoplayer/bindings.spec | diff -u internal/stdlib/std/android/exoplayer/bindings.fern - || echo "bindings of std/android/exoplayer" >> build/android-stopwatch/emulator/failed
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter.apk build/android-stopwatch/emulator/counter || echo "examples/android/counter" >> build/android-stopwatch/emulator/failed
             adb uninstall dev.fern.counter || true
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter-bundle.apk build/android-stopwatch/emulator/counter-bundle || echo "examples/android/counter from its bundle" >> build/android-stopwatch/emulator/failed
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/ask/emulator_check.py build/android-stopwatch/fern-ask.apk examples/ai/testdata/tiny build/android-stopwatch/emulator/ask || echo "examples/android/ask" >> build/android-stopwatch/emulator/failed
             python3 examples/android/dictate/emulator_check.py build/android-stopwatch/fern-dictate.apk build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/dictate || echo "examples/android/dictate" >> build/android-stopwatch/emulator/failed
             python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/ble/emulator_check.py build/android-stopwatch/fern-sensors.apk build/android-stopwatch/emulator/sensors || echo "examples/android/ble" >> build/android-stopwatch/emulator/failed

@@ -1,0 +1,133 @@
+// The settings of the keyboard: what the person can turn on and off. The
+// page of the app changes them, and a file keeps them.
+
+import "std/string";
+
+// `size` is the height of the keys and `hold` is the time of a long
+// touch, each one 0, 1 or 2.
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32 }
+
+pub function defaults(): Settings {
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1 };
+}
+
+// The number of settings.
+pub const COUNT: i32 = 9;
+
+// The first setting with three values.
+const THREE: i32 = 7;
+
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks from words in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
+
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "size", "hold"];
+
+const SIZES: string[] = ["low", "medium", "high"];
+
+const HOLDS: string[] = ["short", "medium", "long"];
+
+// The name of the setting `k`, from 0 to COUNT - 1.
+pub function name(k: i32): string {
+  return NAMES[k];
+}
+
+function flag(s: Settings, k: i32): boolean {
+  return match (k) {
+    0 => s.vibrate,
+    1 => s.correct,
+    2 => s.capitals,
+    3 => s.stops,
+    4 => s.swipe,
+    5 => s.spoken,
+    _ => s.digits,
+  };
+}
+
+// The value of the setting `k` as the page shows it.
+pub function (s: Settings) value(k: i32): string {
+  if (k == THREE) {
+    return SIZES[s.size];
+  }
+  if (k == THREE + 1) {
+    return HOLDS[s.hold];
+  }
+  return if (flag(s, k)) { "on" } else { "off" };
+}
+
+// The settings after a tap on the setting `k`: on and off change places,
+// and a setting with three values takes the next one.
+pub function (s: Settings) tapped(k: i32): Settings {
+  return match (k) {
+    0 => Settings { ...s, vibrate: !s.vibrate },
+    1 => Settings { ...s, correct: !s.correct },
+    2 => Settings { ...s, capitals: !s.capitals },
+    3 => Settings { ...s, stops: !s.stops },
+    4 => Settings { ...s, swipe: !s.swipe },
+    5 => Settings { ...s, spoken: !s.spoken },
+    6 => Settings { ...s, digits: !s.digits },
+    7 => Settings { ...s, size: (s.size + 1) % 3 },
+    8 => Settings { ...s, hold: (s.hold + 1) % 3 },
+    _ => s,
+  };
+}
+
+// The height of the keys, in dp. A row of digits adds the height of one
+// row.
+pub function (s: Settings) height_dp(): i32 {
+  let four = [224, 260, 300][s.size];
+  return if (s.digits) { four + four / 5 } else { four };
+}
+
+// The time after which a touch is a long touch, in milliseconds.
+pub function (s: Settings) hold_ms(): i64 {
+  return [250i64, 350i64, 500i64][s.hold];
+}
+
+function number(s: Settings, k: i32): i32 {
+  if (k == THREE) {
+    return s.size;
+  }
+  if (k == THREE + 1) {
+    return s.hold;
+  }
+  return if (flag(s, k)) { 1 } else { 0 };
+}
+
+// The text of the file of the settings: one line for each setting, with
+// its key, "=" and its number.
+pub function (s: Settings) text(): string {
+  let out = "";
+  for k in 0..COUNT {
+    out += KEYS[k] + "=" + number(s, k).to_string() + "\n";
+  }
+  return out;
+}
+
+function set(s: Settings, k: i32, n: i32): Settings {
+  return match (k) {
+    0 => Settings { ...s, vibrate: n == 1 },
+    1 => Settings { ...s, correct: n == 1 },
+    2 => Settings { ...s, capitals: n == 1 },
+    3 => Settings { ...s, stops: n == 1 },
+    4 => Settings { ...s, swipe: n == 1 },
+    5 => Settings { ...s, spoken: n == 1 },
+    6 => Settings { ...s, digits: n == 1 },
+    7 => Settings { ...s, size: n },
+    _ => Settings { ...s, hold: n },
+  };
+}
+
+// The settings of the text of a file. A line that is not a setting, and a
+// number that a setting cannot have, change nothing.
+pub function parse(text: string): Settings {
+  let out = defaults();
+  for line in text.split("\n") {
+    for k in 0..COUNT {
+      for n in 0..3 {
+        if (line == KEYS[k] + "=" + n.to_string() && (n < 2 || k >= THREE)) {
+          out = set(out, k, n);
+        }
+      }
+    }
+  }
+  return out;
+}

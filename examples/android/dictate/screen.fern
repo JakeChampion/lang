@@ -3,9 +3,9 @@
 import "std/android/draw";
 import "std/android/text";
 import "../look";
-import "../matrix";
 import "./board";
 import "./keys";
+import "./settings";
 
 // Draws `label` in the middle of `r` with the first font of `fs`. With no
 // font, it draws the label as dots, which have no small letters.
@@ -85,7 +85,7 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
   let ink = look.ink();
   match (b.key) {
     keys.Shift => {
-      if (m.shift) {
+      if (m.shift || m.lock) {
         fill = look.ink();
         ink = look.bg();
       }
@@ -99,7 +99,36 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
   if (b.label.len() == 0) {
     return c;
   }
-  return label_in(c, f, fs, r, b.label, ink);
+  let at = label_in(c, f, fs, r, b.label, ink);
+  match (b.key) {
+    keys.Shift => {
+      if (m.lock) {
+        // A line under the mark of the locked capitals.
+        f.fill(r.x + r.w / 4, r.y + r.h - r.h / 5, r.w / 2, (r.h / 16).max(2), look.red());
+      }
+      return at;
+    },
+    _ => {}
+  }
+  // The first alternate of a long touch, in the top right corner.
+  let first = keys.hint(b.key);
+  if (first.len() == 0) {
+    return at;
+  }
+  return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, look.muted());
+}
+
+// Draws the cells above the key that a finger is on. The selected cell
+// has the colors of the Shift key that is on.
+function cells(own c: text.Cache, f: draw.Frame, fs: text.Fonts, p: keys.Popup): text.Cache {
+  let at = c;
+  for k in 0..p.cells.len() {
+    let r = p.cells[k].rect;
+    let picked = k == p.pick;
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if (picked) { look.ink() } else { look.outline() });
+    at = label_in(at, f, fs, r, p.cells[k].label, if (picked) { look.bg() } else { look.ink() });
+  }
+  return at;
 }
 
 // The part at the right of the strip that the meter has.
@@ -124,8 +153,9 @@ function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
 // be active, the strip has a red dot and the state in red.
 // `fs` has the font of the labels of the keys, and `c` keeps its glyphs.
 // With no line of the state, the strip shows the suggestions `hints`.
-// `trail` has the x and the y of each point of a swipe.
-pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, hints: string[], trail: i32[], below: i32): text.Cache {
+// `trail` has the x and the y of each point of a swipe. `popup` has the
+// cells above the key that a finger is on.
+pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, hints: string[], trail: i32[], popup: keys.Popup, below: i32): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let h = f.height - below;
   let strip = keys.strip(f.width, h);
@@ -164,49 +194,260 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   for k in 0..trail.len() / 2 {
     f.disc(trail[2 * k], trail[2 * k + 1], dot, look.red());
   }
+  return cells(at, f, fs, popup);
+}
+
+// The lines of the page of the activity: its title, the state of the
+// permission for the microphone, the line `model` about the speech model,
+// and how to turn the keyboard on.
+pub function page_lines(allowed: boolean, model: string): string[] {
+  let first = if (allowed) { "The microphone is allowed" } else { "Tap to allow the microphone" };
+  return ["Fern Dictate", first, sentence(model), "1. Open the settings of Android", "2. Find the on-screen keyboards", "3. Turn on Fern Dictate", "4. Select it in a text field"];
+}
+
+// `s` with a capital first letter and small letters after it.
+function sentence(s: string): string {
+  return s.to_ascii_lower().to_ascii_capitalize();
+}
+
+// The height of one of the 44 rows of the page.
+function page_row(h: i32): i32 {
+  return (h / 44).max(1);
+}
+
+// The part of the page for the line `k` of `page_lines`. The title has
+// two rows.
+pub function line_rect(w: i32, h: i32, k: i32): look.Rect {
+  let row = page_row(h);
+  if (k == 0) {
+    return look.Rect { x: w / 14, y: row * 2, w: w - w / 7, h: row * 2 };
+  }
+  let gap = if (k >= 3) { row / 2 } else { 0 };
+  return look.Rect { x: w / 14, y: row * 4 + row / 2 + (k - 1) * (row + row / 4) + gap, w: w - w / 7, h: row + row / 4 };
+}
+
+// The largest size from `px` down at which each line of `lines` is not
+// wider than `room`.
+function fitted(fs: text.Fonts, lines: string[], px: i32, room: i32): i32 {
+  let out = px.max(8);
+  for line in lines {
+    while (out > 8 && text.width(fs, 0, out, line) > room) {
+      out -= 1;
+    }
+  }
+  return out;
+}
+
+// Draws `s` at the left of `r` with the first font of `fs`. With no font,
+// it draws the line as dots, which have no small letters.
+function line_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, s: string, px: i32, color: i32): text.Cache {
+  if (text.width(fs, 0, px, s) == 0) {
+    look.dots_in(f, r, s.to_ascii_upper(), (r.h / 14).max(1), color);
+    return c;
+  }
+  let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+  return text.text(c, f, fs, 0, px, 0, r.x, base, s, color);
+}
+
+// A button with an outline in `color` and the label `label`.
+function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
+  look.outlined(f, r, "", color);
+  return label_in(c, f, fs, r, label, color);
+}
+
+// The page of the activity: the state of the permission for the
+// microphone, the line `model` about the speech model, how to turn the
+// keyboard on, the button for the settings, and the functions of the
+// keyboard. With learned words, the bottom of the page has a button that
+// forgets them. `dialog` draws the question that the button opens.
+// `note` is a line for the top of the page, about the font for emoji.
+pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boolean, model: string, learned: i32, note: string): text.Cache {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let row = page_row(f.height);
+  let lines = page_lines(allowed, model);
+  let title = line_rect(f.width, f.height, 0);
+  let at = line_in(c, f, fs, title, lines[0], fitted(fs, [lines[0]], title.h * 4 / 5, title.w), look.ink());
+  let px = fitted(fs, lines.slice(1, lines.len()), row * 3 / 4, title.w);
+  for k in 1..lines.len() {
+    let color = if (k == 1 && !allowed) { look.red() } else { look.ink() };
+    at = line_in(at, f, fs, line_rect(f.width, f.height, k), lines[k], px, color);
+  }
+  at = button(at, f, fs, settings_button(f.width, f.height), "Settings", look.ink());
+  at = list(at, f, fs);
+  if (learned > 0) {
+    at = button(at, f, fs, forget_rect(f.width, f.height), forget_line(learned), look.ink());
+  }
+  if (note.len() > 0) {
+    let top = look.Rect { x: f.width / 14, y: row / 2, w: f.width - f.width / 7, h: row };
+    at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), look.muted());
+  }
   return at;
 }
 
-// The lines of the page of the activity.
-pub function page_lines(allowed: boolean, model: string): string[] {
-  let last = if (allowed) { "THE MICROPHONE IS ALLOWED" } else { "TAP TO ALLOW THE MICROPHONE" };
-  return ["FERN DICTATE", "", "1. OPEN ANDROID SETTINGS", "2. FIND ON-SCREEN KEYBOARD", "3. TURN ON FERN DICTATE", "4. SELECT IT IN A TEXT FIELD", "", last, model];
+// What the keyboard can do: a title, then one line for each function.
+pub function features(): string[] {
+  return [
+    "What the keyboard does",
+    "mic: speech to text on the phone, with no network",
+    "Say comma, full stop, question mark or new line for the mark",
+    "The strip suggests words, and learns the words you type",
+    "Tap a suggestion to type it. Hold it to forget the word",
+    "Move a finger across the letters to type a word",
+    "Space puts in the underlined correction. Delete undoes it",
+    "A sentence starts with a capital. Two spaces type a full stop",
+    "Tap Shift two times to lock the capitals",
+    "Hold a letter for its digit and its accents",
+    "A setting puts a row of digits above the letters",
+    "Hold a mark for more marks",
+    "Type a sum and =, and the strip shows the result",
+    "123 shows digits and marks, and its key =\\< shows more marks",
+    "Move a finger along the space bar to move the cursor",
+    "Hold Delete to remove text fast",
+    "Move a finger to the left from Delete to remove words",
+    "Settings on this page changes how the keyboard works",
+    ":) shows emoji, with the last ones first",
+    "With the emoji, tap the strip to search for one by name",
+    "123, then clip: the texts that you copied in the last hour",
+    "The clip keys also select, copy, cut, paste, undo and redo",
+  ];
 }
 
-// The page of the activity: how to turn the keyboard on, the state of
-// the permission for the microphone, and the line `model` about the
-// speech model. With learned words, the bottom of the page has a line
-// that tells how to forget them.
-// `note` is a line for the top of the page, about the font for emoji.
-pub function page(f: draw.Frame, allowed: boolean, model: string, learned: i32, note: string): void {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let lines = page_lines(allowed, model);
-  let widest = lines[0];
-  for line in lines {
-    if (line.len() > widest.len()) {
-      widest = line;
-    }
-  }
-  let pitch = matrix.fit_pitch(widest, f.width * 8 / 10, (f.width / 120).max(1));
-  let line_h = matrix.height(pitch) * 2;
-  let top = (f.height - line_h * lines.len()) / 2;
+// The part of the page for the list of the functions.
+pub function features_rect(w: i32, h: i32): look.Rect {
+  let row = page_row(h);
+  return look.Rect { x: w / 14, y: row * 16 + row / 2, w: w - w / 7, h: row * 23 };
+}
+
+// Draws the list of the functions on the page.
+function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache {
+  let r = features_rect(f.width, f.height);
+  let lines = features();
+  let row = r.h / lines.len();
+  let px = fitted(fs, lines, row * 7 / 10, r.w);
+  let at = c;
   for k in 0..lines.len() {
-    let color = if (k == 0) { look.ink() } else if (k == lines.len() - 1 && !allowed) { look.red() } else { look.muted() };
-    matrix.text(f, (f.width - matrix.width(widest, pitch)) / 2, top + k * line_h, lines[k], pitch, color);
+    at = line_in(at, f, fs, look.Rect { x: r.x, y: r.y + k * row, w: r.w, h: row }, lines[k], px, look.ink());
   }
-  if (learned > 0) {
-    look.dots_in(f, forget_rect(f.width, f.height), forget_line(learned), pitch, look.muted());
-  }
-  if (note.len() > 0) {
-    look.dots_in(f, look.Rect { x: 0, y: 0, w: f.width, h: f.height / 6 }, note, matrix.fit_pitch(note, f.width * 9 / 10, 1).min(pitch), look.muted());
-  }
+  return at;
 }
 
 pub function forget_line(learned: i32): string {
-  return "TAP HERE TO FORGET " + learned.to_string() + " LEARNED WORDS";
+  return "Forget " + learned.to_string() + " learned words";
+}
+
+// The button of the page that shows the settings.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let row = page_row(h);
+  return look.Rect { x: w / 14, y: row * 13 + row / 2, w: w - w / 7, h: row * 2 };
+}
+
+// The line of the setting `k` on the page of the settings.
+pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
+  let row = h / 15;
+  return look.Rect { x: w / 12, y: h / 6 + k * row, w: w - w / 6, h: row - row / 6 };
+}
+
+// The button that closes the page of the settings.
+pub function settings_back(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 };
+}
+
+// The setting at x and y on the page of the settings, or -1.
+pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
+  for k in 0..settings.COUNT {
+    if (look.contains(setting_rect(w, h, k), x, y)) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// Draws the page of the settings: one line for each setting, with its
+// name at the left and its value at the right, and the button that
+// closes the page. A value that is not "off" has the color of the text.
+pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
+  let first = setting_rect(f.width, f.height, 0);
+  let px = (first.h * 2 / 5).max(8);
+  for k in 0..settings.COUNT {
+    while (px > 8 && text.width(fs, 0, px, settings.name(k)) > first.w * 2 / 3) {
+      px -= 1;
+    }
+  }
+  for k in 0..settings.COUNT {
+    let r = setting_rect(f.width, f.height, k);
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+    let value = s.value(k);
+    let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
+    if (text.width(fs, 0, px, value) == 0) {
+      look.dots_in(f, r, settings.name(k).to_ascii_upper() + " " + value.to_ascii_upper(), look.label_pitch(r), look.ink());
+      continue;
+    }
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), look.ink());
+    let wide = text.width(fs, 0, px, value);
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
+  }
+  return button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink());
+}
+
+// The question of the dialog that forgets the learned words.
+pub function forget_question(learned: i32): string {
+  return "FORGET " + learned.to_string() + " LEARNED WORDS?";
+}
+
+// The card of the dialog, in the middle of the page.
+pub function dialog_rect(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 10, y: h * 2 / 5, w: w - w / 5, h: h / 5 };
+}
+
+// The two buttons of the dialog: the one that leaves the words, and the
+// one that forgets them.
+pub function dialog_buttons(w: i32, h: i32): (look.Rect, look.Rect) {
+  let card = dialog_rect(w, h);
+  let gap = card.w / 16;
+  let key_w = (card.w - 3 * gap) / 2;
+  let key_h = card.h / 3;
+  let y = card.y + card.h - key_h - gap;
+  return (look.Rect { x: card.x + gap, y: y, w: key_w, h: key_h }, look.Rect { x: card.x + 2 * gap + key_w, y: y, w: key_w, h: key_h });
+}
+
+// What a tap on the page does to the learned words. `Ask` opens the
+// dialog, `Forget` removes the words, `Leave` closes the dialog, and
+// `Ignore` changes nothing. `Settings` shows the page of the settings.
+pub enum Tap { Ignore, Ask, Forget, Leave, Settings }
+
+// What a tap at x and y does on a page of `w` by `h` pixels. `open` tells
+// that the dialog shows, and `known` that the keyboard has learned words.
+// With the dialog, only its second button forgets the words: a tap at
+// each other place closes it.
+pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y: f32): Tap {
+  if (open) {
+    return if (look.contains(dialog_buttons(w, h).1, x, y)) { Forget } else { Leave };
+  }
+  if (look.contains(settings_button(w, h), x, y)) {
+    return Settings;
+  }
+  return if (known && look.contains(forget_rect(w, h), x, y)) { Ask } else { Ignore };
+}
+
+// Draws the dialog that asks before the keyboard forgets `learned`
+// words: a card with the question and the two buttons.
+pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, learned: i32): text.Cache {
+  let card = dialog_rect(f.width, f.height);
+  let edge = (f.width / 240).max(2);
+  f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, look.outline());
+  f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, look.surface());
+  let (leave, forget) = dialog_buttons(f.width, f.height);
+  let top = look.Rect { x: card.x + card.w / 16, y: card.y, w: card.w - card.w / 8, h: leave.y - card.y };
+  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, forget_question(learned), look.ink());
+  look.outlined(f, leave, "CANCEL", look.muted());
+  look.pill(f, forget, "FORGET", look.red(), look.ink());
+  return at;
 }
 
 // The part of the page that forgets the learned words at a tap.
 pub function forget_rect(w: i32, h: i32): look.Rect {
-  return look.Rect { x: 0, y: h - h / 6, w: w, h: h / 6 };
+  let row = page_row(h);
+  return look.Rect { x: w / 14, y: row * 40, w: w - w / 7, h: row * 2 };
 }

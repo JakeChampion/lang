@@ -45,6 +45,8 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `delete` removes characters before and after the cursor.
 - `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
 - `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
+- `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
+- `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -59,7 +61,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -635,7 +637,7 @@ pub function touched(e: usize, view: usize, motion: usize): u8 {
 
 ### `the main thread`
 
-`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
+`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The number of `EDIT` is the id of a command of the menu of the editor, for `performContextMenuAction`. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
 
 The text of `commitText` and of `setComposingText` goes with the cursor position 1, which puts the cursor after the text.
 
@@ -656,6 +658,15 @@ const HIDE: i32 = 6;
 const ACT: i32 = 7;
 
 const KEY: i32 = 8;
+
+const TAP: i32 = 9;
+
+const RESIZE: i32 = 10;
+
+const EDIT: i32 = 11;
+
+// HapticFeedbackConstants.KEYBOARD_TAP.
+const KEYBOARD_TAP: i32 = 3;
 
 const CONNECTION: string = "()Landroid/view/inputmethod/InputConnection;";
 
@@ -696,6 +707,21 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [m.arg as usize]);
     return;
   }
+  if (m.what == TAP) {
+    let table = table_from(e, service);
+    if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+      let felt = call_flag(e, word(table, VIEW), "performHapticFeedback", "(I)Z", [KEYBOARD_TAP as usize]);
+    }
+    return;
+  }
+  if (m.what == RESIZE) {
+    let table = table_from(e, service);
+    if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+      set_word(table, HEIGHT, ((m.arg as f32 * density(e, service)) as i32) as usize);
+      let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+    }
+    return;
+  }
   let ic: usize = jni.call_object(e, service, "getCurrentInputConnection", CONNECTION, []);
   if (jni.check(e).is_err()) {
     ic = 0 as usize;
@@ -717,6 +743,8 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [(m.arg >> 16) as usize, (m.arg & 0xffff) as usize]);
   } else if (m.what == ACT) {
     let done = call_flag(e, ic, "performEditorAction", "(I)Z", [m.arg as usize]);
+  } else if (m.what == EDIT) {
+    let done = call_flag(e, ic, "performContextMenuAction", "(I)Z", [m.arg as usize]);
   }
 }
 
@@ -804,6 +832,37 @@ pub const KEY_DELETE: i32 = 67;
 // character.
 pub function key(ctx: usize, class_name: string, code: i32): boolean {
   return command(ctx, class_name, KEY, code, false, "");
+}
+
+// Makes the phone give the short vibration of a key of a keyboard. The
+// phone gives none when the person has the vibration of touches off.
+pub function tap(ctx: usize, class_name: string): boolean {
+  return command(ctx, class_name, TAP, 0, false, "");
+}
+
+// Gives the view of the keys the height `height_dp` in dp. The loop gets
+// `SurfaceChanged` when the view has its new size.
+pub function resize(ctx: usize, class_name: string, height_dp: i32): boolean {
+  return command(ctx, class_name, RESIZE, height_dp.max(1), false, "");
+}
+
+// The values of `android.R.id` for the commands of `edit`.
+pub const EDIT_SELECT_ALL: i32 = 16908319;
+
+pub const EDIT_CUT: i32 = 16908320;
+
+pub const EDIT_COPY: i32 = 16908321;
+
+pub const EDIT_PASTE: i32 = 16908322;
+
+pub const EDIT_UNDO: i32 = 16908338;
+
+pub const EDIT_REDO: i32 = 16908339;
+
+// Makes the editor do the command `id` of its menu: one of the `EDIT_`
+// values.
+pub function edit(ctx: usize, class_name: string, id: i32): boolean {
+  return command(ctx, class_name, EDIT, id, false, "");
 }
 
 // Does the action `action` of the editor, as its `action` gives it.

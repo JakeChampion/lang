@@ -349,6 +349,78 @@ function test_parts(): test.TestOutcome {
   return test.pass();
 }
 
+// The scores after `tokens`, from a cache for `limit` tokens that read
+// other tokens after the first `keep` ones, and then kept those `keep`.
+function after_kept(m: decoder.Model, tokens: i32[], keep: i32, limit: i32): Result[f32[], string] {
+  let other = tokens.slice(0, keep);
+  for i in keep..tokens.len() {
+    other = other.append(tokens[0]);
+  }
+  let c = match (m.cache(tokens.len())) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let (old, _) = match (m.prefill(c, other)) {
+    Ok(pair) => pair,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let cut = match (m.kept(old, limit, keep)) {
+    Ok(cut) => cut,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  if (cut.len() != keep || cut.room() != limit - keep) {
+    return Err("the kept cache has " + cut.len().to_string() + " tokens and room for " + cut.room().to_string());
+  }
+  match (m.prefill(cut, tokens.slice(keep, tokens.len()))) {
+    Ok((_, scores)) => {
+      return Ok(scores);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+// A cache that keeps its first tokens gives the scores of a new cache,
+// with the same memory and with more memory.
+function test_kept(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  for k in ai_decoder_vectors.cases() {
+    let whole = match (in_parts(m, k.tokens, k.tokens.len())) {
+      Ok(scores) => scores,
+      Err(text) => {
+        return test.fail(text);
+      },
+    };
+    for keep in [0, 1.min(k.tokens.len() - 1), k.tokens.len() - 1] {
+      for more in [0, 3] {
+        let got = match (after_kept(m, k.tokens, keep, k.tokens.len() + more)) {
+          Ok(scores) => scores,
+          Err(text) => {
+            return test.fail(text);
+          },
+        };
+        let far = apart(got, whole);
+        if (far != 0.0f32) {
+          return test.fail("a cache that kept " + keep.to_string() + " tokens is " + far.to_string() + " from a new cache");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
   let c = match (m.cache(limit)) {
     Ok(c) => c,
@@ -472,6 +544,7 @@ function main(): i32 {
   r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
   r = r.it("the scores of a step and of a prefill are the scores of the forward pass", test_cache);
   r = r.it("tokens in parts give the same scores as the tokens together", test_parts);
+  r = r.it("a cache that keeps its first tokens gives the scores of a new cache", test_kept);
   r = r.it("a full cache, no tokens and a wrong limit are errors", test_cache_limits);
   r = r.it("the bytes of a cache are the documented formula", test_cache_bytes);
   r = r.it("a step does not allocate more with more tokens in the cache", test_step_allocations);

@@ -11,7 +11,8 @@ accessibility tree.
 
 [`counter/`](counter/README.md) is the smallest such app, and
 [`todo/`](todo/README.md) has a text field and a list that scrolls.
-`std/android/ui/sim` runs both in tests on the host. The
+[`ask/`](ask/README.md) asks a language model that runs on the phone.
+`std/android/ui/sim` runs the three in tests on the host. The
 [Android guide](https://fern-lang.netlify.app/android/) explains each part.
 
 `native/` is the smallest app that draws its own pixels. [`fluid/`](fluid/README.md)
@@ -33,6 +34,10 @@ FIT file.
 oscillators, a filter and envelopes, all in `@norc` code for the audio
 thread, and a reader of MIDI messages. It is not an app yet, and its tests
 run on the host.
+
+[`nfc/`](nfc/README.md) has the core of an NFC tool: NDEF messages, BER-TLV
+data objects, the commands of a card, and a loyalty card with its reader. It
+is not an app yet, and its tests run on the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 

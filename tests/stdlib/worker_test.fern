@@ -386,7 +386,7 @@ function events_of(own s: worker.Service[i32], input: u8[]): (worker.Service[i32
 // A handler that gives one part for each byte of the request: the byte and
 // the state. The state counts the requests from 100.
 function echo_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     for b in input {
       let _ = out.emit([b, state as u8]);
     }
@@ -421,7 +421,7 @@ function test_a_service_keeps_its_state(): test.TestOutcome {
 
 // A part and a request that are larger than the buffer of a pipe.
 function test_a_service_carries_large_messages(): test.TestOutcome {
-  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit(input.append(5 as u8));
     return state;
   });
@@ -449,7 +449,7 @@ function test_a_service_carries_large_messages(): test.TestOutcome {
 
 // A handler that gives one part and then works until the parent cancels.
 function patient_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit([input[0], state as u8]);
     while (input[0] == 1 as u8 && !out.cancelled()) {}
     return state + 1;
@@ -491,7 +491,7 @@ function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
   if (!worker.parallel()) {
     return test.pass();
   }
-  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit([1 as u8, 1 as u8]);
     exit(7);
   });
@@ -510,7 +510,7 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
   if (!worker.parallel()) {
     return test.pass();
   }
-  let s = worker.service((): i32 => 0, (state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit([3 as u8, 3 as u8]);
     while (true) {}
     return state;

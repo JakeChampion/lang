@@ -1,0 +1,230 @@
+// The commands and the answers that a reader and a card exchange, as
+// ISO/IEC 7816-4 defines them. A command has a header of four bytes, then
+// optional data, then an optional number of bytes that the reader expects.
+// An answer has optional data, then a status of two bytes.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/hex";
+import "std/option";
+
+// A command. `expects` is the largest number of data bytes that the reader
+// accepts in the answer: 1 to 65536. `None` means that the command has no
+// such field.
+@derive(cmp.Eq)
+pub struct Command { cla: u8, ins: u8, p1: u8, p2: u8, data: u8[], expects: Option[i32] }
+
+@derive(cmp.Eq)
+pub enum Error {
+  // A command has four bytes or more, and an answer has two or more.
+  Short(i32),
+  // The size of the data does not agree with the size of the command.
+  Size,
+  // The data has more than 65535 bytes, or `expects` is not 1 to 65536.
+  Range,
+}
+
+pub function (e: Error) to_string(): string {
+  return match (e) {
+    Short(n) => f"{n} bytes are not sufficient",
+    Size => "the size of the data does not agree with the size of the command",
+    Range => "the data or the expected size is too large",
+  };
+}
+
+function part(b: [u8], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for k in from..to {
+    out = out.append(b[k]);
+  }
+  return out;
+}
+
+function pair(b: [u8], at: i32): i32 {
+  return b[at] as i32 << 8 | b[at + 1] as i32;
+}
+
+// The number of expected bytes for a field with the value `n`, where zero
+// means the largest number.
+function expected(n: i32, most: i32): Option[i32] {
+  return Some(if (n == 0) { most } else { n });
+}
+
+// The command with the header `command` and the bytes `b` in the short
+// form. The fifth byte is not zero, and it is the size of the data.
+function short_form(b: [u8], command: Command): Result[Command, Error] {
+  let n = b.len();
+  let size = b[4] as i32;
+  if (n == 5 + size) {
+    return Ok(Command { ...command, data: part(b, 5, n) });
+  }
+  if (n == 6 + size) {
+    return Ok(Command { ...command, data: part(b, 5, n - 1), expects: expected(b[n - 1] as i32, 256) });
+  }
+  return Err(Size);
+}
+
+// The command with the header `command` and the bytes `b` in the extended
+// form. The fifth byte is zero, and each size has two bytes.
+function extended_form(b: [u8], command: Command): Result[Command, Error] {
+  let n = b.len();
+  if (n < 7) {
+    return Err(Size);
+  }
+  if (n == 7) {
+    return Ok(Command { ...command, expects: expected(pair(b, 5), 65536) });
+  }
+  let size = pair(b, 5);
+  if (size > 0 && n == 7 + size) {
+    return Ok(Command { ...command, data: part(b, 7, n) });
+  }
+  if (size > 0 && n == 9 + size) {
+    return Ok(Command { ...command, data: part(b, 7, n - 2), expects: expected(pair(b, n - 2), 65536) });
+  }
+  return Err(Size);
+}
+
+// The command with these bytes, in the short form or the extended form.
+pub function parse(b: [u8]): Result[Command, Error] {
+  let n = b.len();
+  if (n < 4) {
+    return Err(Short(n));
+  }
+  let command = Command { cla: b[0], ins: b[1], p1: b[2], p2: b[3], data: [], expects: None };
+  if (n == 4) {
+    return Ok(command);
+  }
+  if (n == 5) {
+    return Ok(Command { ...command, expects: expected(b[4] as i32, 256) });
+  }
+  return if (b[4] != 0) { short_form(b, command) } else { extended_form(b, command) };
+}
+
+// The bytes of the command. It has the short form when the data and the
+// expected size fit in it.
+pub function (c: Command) encode(): Result[u8[], Error] {
+  let expects = c.expects.unwrap_or(0);
+  if (c.data.len() > 65535 || c.expects.is_some() && (expects < 1 || expects > 65536)) {
+    return Err(Range);
+  }
+  let short = c.data.len() <= 255 && expects <= 256;
+  // The extended form has a zero in front of its sizes of two bytes.
+  let out: u8[] = if (short) { [c.cla, c.ins, c.p1, c.p2] } else { [c.cla, c.ins, c.p1, c.p2, 0u8] };
+  if (c.data.len() > 0) {
+    out = size_field(out, c.data.len(), short).concat(c.data);
+  }
+  if (c.expects.is_some()) {
+    out = size_field(out, expects, short);
+  }
+  return Ok(out);
+}
+
+// `out` with a size of one byte in the short form, and of two bytes in the
+// extended form. The field keeps the low bits, so the largest size is a
+// zero.
+function size_field(own out: u8[], size: i32, short: boolean): u8[] {
+  if (short) {
+    return out.append(size as u8);
+  }
+  return out.append((size >> 8) as u8).append(size as u8);
+}
+
+// The command that selects an application by its name. The reader accepts
+// an answer of 256 bytes.
+pub function select(aid: [u8]): Command {
+  return Command { cla: 0x00, ins: INS_SELECT, p1: 0x04, p2: 0x00, data: part(aid, 0, aid.len()), expects: Some(256) };
+}
+
+pub const INS_SELECT: u8 = 0xa4;
+
+// An answer: the data and the status.
+@derive(cmp.Eq)
+pub struct Response { data: u8[], status: i32 }
+
+pub const OK: i32 = 0x9000;
+
+pub const WRONG_LENGTH: i32 = 0x6700;
+
+pub const CONDITIONS_NOT_SATISFIED: i32 = 0x6985;
+
+pub const WRONG_DATA: i32 = 0x6a80;
+
+pub const NOT_FOUND: i32 = 0x6a82;
+
+pub const WRONG_PARAMETERS: i32 = 0x6a86;
+
+pub const DATA_NOT_FOUND: i32 = 0x6a88;
+
+pub const INSTRUCTION_NOT_SUPPORTED: i32 = 0x6d00;
+
+pub const CLASS_NOT_SUPPORTED: i32 = 0x6e00;
+
+// The status that tells the correct expected size, for an answer of `n`
+// bytes.
+pub function wrong_expected(n: i32): i32 {
+  return 0x6c00 | n & 0xff;
+}
+
+pub function parse_response(b: [u8]): Result[Response, Error] {
+  let n = b.len();
+  if (n < 2) {
+    return Err(Short(n));
+  }
+  return Ok(Response { data: part(b, 0, n - 2), status: pair(b, n - 2) });
+}
+
+pub function (r: Response) encode(): u8[] {
+  return r.data.concat([(r.status >> 8) as u8, r.status as u8]);
+}
+
+// The bytes of an answer with data and the status of no error.
+pub function answer(data: [u8]): u8[] {
+  return Response { data: part(data, 0, data.len()), status: OK }.encode();
+}
+
+// The bytes of an answer with no data.
+pub function status(status: i32): u8[] {
+  return Response { data: [], status: status }.encode();
+}
+
+const STATUS_NUMBERS: i32[] = [0x9000, 0x6700, 0x6982, 0x6983, 0x6985, 0x6a80, 0x6a81, 0x6a82, 0x6a83, 0x6a86, 0x6a88, 0x6d00, 0x6e00, 0x6f00];
+
+// The text of each status of `STATUS_NUMBERS`, at the same index.
+const STATUS_TEXTS: string[] = [
+  "no error",
+  "wrong length",
+  "security status not satisfied",
+  "authentication method blocked",
+  "conditions of use not satisfied",
+  "incorrect data",
+  "function not supported",
+  "file or application not found",
+  "record not found",
+  "incorrect parameters",
+  "referenced data not found",
+  "instruction not supported",
+  "class not supported",
+  "no precise diagnosis",
+];
+
+// What a status means, for a person.
+pub function status_text(status: i32): string {
+  let high = status >> 8;
+  let low = status & 0xff;
+  if (high == 0x61) {
+    return f"the card has {low} more bytes";
+  }
+  if (high == 0x6c) {
+    return f"the correct expected size is {low}";
+  }
+  if ((status & 0xfff0) == 0x63c0) {
+    return f"not correct, with {status & 0x0f} more tries";
+  }
+  for k in 0..STATUS_NUMBERS.len() {
+    if (STATUS_NUMBERS[k] == status) {
+      return STATUS_TEXTS[k];
+    }
+  }
+  return "status " + hex.encode([high as u8, low as u8]);
+}

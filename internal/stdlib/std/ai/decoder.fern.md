@@ -601,6 +601,33 @@ pub function (c: Cache) reset(): Cache {
   return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, scores: c.scores };
 }
 
+// A cache for `limit` tokens at most that has the first `keep` tokens of
+// `c`. With the limit of `c`, the result has the memory of `c`. The model
+// then reads the tokens after them, and the values are the values of a
+// new cache that read all the tokens.
+pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache, Error] {
+  let had = keep.min(c.used).max(0);
+  if (limit == c.limit) {
+    return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values, scores: c.scores });
+  }
+  if (had > limit) {
+    return Err(BadLimit(limit));
+  }
+  let to = m.cache(limit)?;
+  let width = m.config.kv_heads * m.config.head_dim;
+  let keys = to.keys;
+  let values = to.values;
+  for b in 0..m.config.layers {
+    let from = b * c.limit * width;
+    let at = b * limit * width;
+    for i in 0..had * width {
+      keys = keys.with(at + i, c.keys[from + i]);
+      values = values.with(at + i, c.values[from + i]);
+    }
+  }
+  return Ok(Cache { limit: limit, used: had, keys: keys, values: values, scores: to.scores });
+}
+
 // `to` with the values of `row` from the index `at`.
 function placed(own to: f32[], at: i32, row: [f32]): f32[] {
   for i in 0..row.len() {

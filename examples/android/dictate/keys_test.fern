@@ -29,7 +29,7 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
 
 function test_buttons_fit(): test.TestOutcome {
   for size in [[1080, 660], [2400, 600], [320, 200]] {
-    for buttons in [keys.typing(size[0], size[1], keys.Small, 0), keys.typing(size[0], size[1], keys.Capital, 3), keys.typing(size[0], size[1], keys.Signs, 0), keys.dictation(size[0], size[1])] {
+    for buttons in [keys.typing(size[0], size[1], keys.Small, 0, false), keys.typing(size[0], size[1], keys.Capital, 3, false), keys.typing(size[0], size[1], keys.Signs, 0, false), keys.typing(size[0], size[1], keys.Others, 0, false), keys.dictation(size[0], size[1])] {
       let bad = fits(buttons, size[0], size[1]);
       if (bad.len() > 0) {
         return test.fail(bad);
@@ -58,6 +58,8 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Clips) => "clips",
     Some(keys.Clip(index)) => "clip" + index.to_string(),
     Some(keys.Forget) => "forget",
+    Some(keys.More) => "more",
+    Some(keys.Editing(k)) => "edit" + k.to_string(),
     None => "none",
   };
 }
@@ -110,35 +112,101 @@ function test_clips(): test.TestOutcome {
   for b in keys.clips(1080, 660, []) {
     none = none.append(name_of(Some(b.key)));
   }
-  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 letters forget delete|letters delete|");
+  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|");
 }
 
 // The middle of each button hits its key, and the strip hits none.
 function test_hits(): test.TestOutcome {
   let names: string[] = [];
   for layer in [keys.Small, keys.Capital, keys.Signs] {
-    let buttons = keys.typing(1080, 660, layer, 0);
+    let buttons = keys.typing(1080, 660, layer, 0, false);
     for b in buttons {
       names = names.append(name_of(keys.hit(buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32)));
     }
     names = names.append(" ");
   }
-  let buttons = keys.typing(1080, 660, keys.Small, 0);
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
   names = names.append(name_of(keys.hit(buttons, 540.0 as f32, 20.0 as f32)));
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/more*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
 }
 
-function test_enter_and_repeat(): test.TestOutcome {
+function labels(p: keys.Popup): string {
+  let out: string[] = [];
+  for c in p.cells {
+    out = out.append(c.label);
+  }
+  return out.join(" ");
+}
+
+// A long touch of a letter offers its digit and its letters with an
+// accent, in a row above the key that stays in the view. The finger
+// selects a cell. A long touch of a mark offers other marks.
+function test_alternates(): test.TestOutcome {
+  let small = keys.typing(1080, 660, keys.Small, 0, false);
+  let capital = keys.typing(1080, 660, keys.Capital, 0, false);
+  let at = (label: string, buttons: keys.Button[]): keys.Popup => {
+    for b in buttons {
+      if (b.label == label) {
+        return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32);
+      }
+    }
+    return keys.no_popup();
+  };
+  let o = at("o", small);
+  let inside = true;
+  for c in o.cells {
+    inside = inside && c.rect.x >= 0 && c.rect.x + c.rect.w <= 1080 && c.rect.y >= 0;
+  }
+  let last = o.at(2000.0f32);
+  let first = o.at(-5.0f32);
+  let picked = match (last.key()) {
+    Some(keys.Letter(c)) => c,
+    _ => "",
+  };
+  let digit = match (first.key()) {
+    Some(keys.Mark(c)) => c,
+    _ => "",
+  };
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
+  let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(keys.Mark("$")), keys.hint(keys.Letter("Q")), keys.hint(keys.Letter("a")), keys.hint(keys.Shift)];
+  let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("mic", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
+  return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
+}
+
+// A finger on a letter shows the letter in one cell above the key.
+function test_preview(): test.TestOutcome {
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
+  let g = buttons[14];
+  let p = keys.preview(1080, buttons, (g.rect.x + 2) as f32, (g.rect.y + 2) as f32);
+  let none = keys.preview(1080, buttons, 5.0f32, 5.0f32);
+  let above = p.cells.len() == 1 && p.cells[0].rect.y + p.cells[0].rect.h <= g.rect.y + 1 && p.cells[0].rect.x == g.rect.x;
+  return test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0");
+}
+
+// With the row of digits, each layer has ten more keys, all above the
+// other keys, and no key is off the view or on another key.
+function test_digits(): test.TestOutcome {
+  let out: string[] = [];
+  for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
+    let four = keys.typing(1080, 660, layer, 0, false);
+    let five = keys.typing(1080, 825, layer, 0, true);
+    let row = "";
+    for k in 0..10 {
+      row += name_of(Some(five[k].key));
+    }
+    let above = five[9].rect.y + five[9].rect.h <= five[10].rect.y;
+    out = out.append((five.len() - four.len()).to_string() + row + above.to_string() + fits(five, 1080, 825) + fits(keys.typing(320, 250, layer, 0, true), 320, 250));
+  }
+  return test.assert_eq(out.join("|"), ["101234567890true", "101234567890true", "101234567890true", "101234567890true"].join("|"));
+}
+
+function test_enter(): test.TestOutcome {
   let labels: string[] = [];
   for action in 0..9 {
     labels = labels.append(keys.enter_label(action));
-  }
-  let repeats = [keys.repeats(keys.Delete), keys.repeats(keys.Space), keys.repeats(keys.Letter("a"))];
-  if (repeats != [true, false, false]) {
-    return test.fail("only the Delete key repeats");
   }
   return test.assert_eq(labels.join(" "), "enter enter go search send next done back enter");
 }
@@ -190,6 +258,57 @@ function test_system_failure(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "quiet|quiet|ALLOW THE MICROPHONE IN THE APP|THE RECOGNIZER FAILED 13");
 }
 
+// Each emoji has a name. A search finds the emoji whose names have each
+// word, and a word can be the start of a word of the name. The emoji
+// whose name starts with the first word come first.
+function test_emoji_search(): test.TestOutcome {
+  let named = true;
+  for g in 0..emoji.GROUPS {
+    let called = emoji.names(g);
+    named = named && called.len() == emoji.group(g).len();
+    for n in called {
+      named = named && n.len() > 0 && n == n.to_ascii_lower();
+    }
+  }
+  let got = [emoji.search("pizza", 6).join(""), emoji.search("Thumbs D", 6).join(""), emoji.search("heart", 4).join(""), emoji.search("fire", 6)[0], emoji.search("", 6).len().to_string(), emoji.search("qqq", 6).len().to_string(), emoji.search("a", 6).len().to_string(), emoji.search("cat", 6)[0]];
+  return test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕,👎,😍🧡💛💚,🔥,0,0,6,🐱");
+}
+
+// The keys for digits and marks have a key for more marks at the place
+// of the Shift key. The keys for more marks have 26 marks, and the comma
+// and the full stop, each one time. They have the key for digits at that
+// place. The other keys do not change.
+function test_others(): test.TestOutcome {
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
+  let others = keys.typing(1080, 660, keys.Others, 0, false);
+  let marks: string[] = [];
+  let twice = false;
+  let low = "";
+  for b in others {
+    match (b.key) {
+      keys.Mark(c) => {
+        twice = twice || marks.contains(c);
+        marks = marks.append(c);
+      },
+      keys.Marks => {
+        low = b.label;
+      },
+      _ => {}
+    }
+  }
+  let more = "";
+  for b in signs {
+    match (b.key) {
+      keys.More => {
+        more = b.label;
+      },
+      _ => {}
+    }
+  }
+  let got = [marks.len().to_string(), twice.to_string(), low, more, (others.len() == signs.len()).to_string(), marks[0], marks[18], marks[25]];
+  return test.assert_eq(got.join(" "), "28 false 123 " + keys.MORE + " true ~ \\ ™");
+}
+
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
@@ -198,9 +317,14 @@ function main(): i32 {
   r = r.it("whether a font gives a picture", test_picture);
   r = r.it("the keys for the texts of the clipboard", test_clips);
   r = r.it("a touch hits the key under it", test_hits);
-  r = r.it("the label of the Enter key, and the key that repeats", test_enter_and_repeat);
+  r = r.it("the row of digits is above the keys of each layer", test_digits);
+  r = r.it("the label of the Enter key", test_enter);
   r = r.it("a touch on the strip hits a suggestion", test_hints);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
+  r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
+  r = r.it("a finger on a letter shows the letter above the key", test_preview);
+  r = r.it("a search finds an emoji by its name", test_emoji_search);
+  r = r.it("the keys for more marks", test_others);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
   return r.finish();
 }

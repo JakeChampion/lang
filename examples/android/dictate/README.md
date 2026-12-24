@@ -22,8 +22,12 @@ app, so the app cannot reach the network.
   keyboard: a key gives text, and the microphone key starts a dictation
   with two keys, CANCEL and STOP. `screen.fern` draws the keys.
 
-The keys have three sets: small letters, capital letters for one letter
-after the shift key, and digits and marks. The labels use the sans-serif
+The keys have four sets: small letters, capital letters for one letter
+after the shift key, digits and marks, and more marks. The key "=\<" of
+the digits shows the 26 other marks, and the key "123" shows the digits
+again.
+
+The labels use the sans-serif
 font of the phone, and a key shows the letter in the case that it types.
 The Delete key types again while a finger stays on it. The Enter key
 does the action of the editor, such as a search or a send. It makes a
@@ -56,17 +60,11 @@ tap, and not before.
 
 These parts are not there yet:
 
-- With the model in Fern, each text reads its part of the speech from
-  the start of the part. The encoder does not keep its rows between two
-  texts of one part. Its layers read 12 frames after a frame at most, so
-  the encoder can keep the older rows (#21097).
+- With the model in Fern, the decoder writes each text of a part from
+  its first token. Only the encoder keeps its work between two texts.
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
-- The keys have one page of digits and marks. There are no keys for
-  other marks, and none for letters with accents.
-- The shift key is for one letter. It has no lock, and the keyboard does
-  not start a sentence with a capital letter itself.
 
 The suggestions have these limits:
 
@@ -108,7 +106,8 @@ keyboard uses it when the phone has the files of the model.
 - `std/ai/tensor` has the kernels that the layers are made of.
 - `vocabulary.fern` gives the text of the tokens.
 - `listener.fern` keeps the model in a worker for one dictation. The
-  worker reads the files one time and makes each text.
+  worker reads the files one time and makes each text. It keeps the rows
+  of the encoder for the current part.
 - `engine.fern` copies the files of the model with a check of their
   checksums, and gives the text of a recording.
 
@@ -191,9 +190,69 @@ words in a row, and no other text. It keeps at most 4,000 words and
 
 The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
-a password teaches no word. A dictation teaches no word. The page of
-the app shows the number of learned words, and a tap on that line
-removes the file.
+a password teaches no word. A dictation teaches no word.
+
+The page of the app has a button with the number of learned words. A tap
+on that button opens a dialog with the question and two buttons. The FORGET button
+removes the file. The CANCEL button, the Back key and a tap at an other
+place close the dialog and leave the words.
+
+The page of the app also lists what the keyboard can do, one line for
+each function, below the steps that turn the keyboard on. The page draws
+each line with the font of the system, in the color of the text.
+
+A finger that stays 700 ms on a suggestion removes that learned word
+and its pairs. The strip then shows `FORGOT` and the word until the next
+key. A word of the lexicon stays. A suggestion is typed when the finger
+goes up before that time.
+
+## The words for marks
+
+In a dictation, a word for a mark gives the mark. `spoken.fern` has the
+words: comma, full stop, question mark, exclamation mark, colon,
+semicolon, new line and new paragraph. The mark goes after the word
+before it with no space. The word after the end of a sentence or after a
+new line starts with a capital. The setting "Marks from words in a
+dictation" turns the words off, for a person who dictates them as text.
+
+## The settings
+
+The button Settings on the page of the app shows the settings. A tap on a
+line changes its setting, and the button Back or the Back key closes the
+page. `settings.fern` has the settings, and the file `settings.txt` in
+the directory of the app that is not in a backup keeps them. The
+keyboard reads the file each time its keys show.
+
+- Vibration of a key: on or off.
+- Correction of a word at a space: on or off.
+- Capital at the start of a sentence: on or off.
+- Full stop at two spaces: on or off.
+- Swipe typing: on or off.
+- Marks from words in a dictation: on or off.
+- Row of digits: on or off. With the row, the view of the keys has the
+  height of one more row.
+- Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
+  view its new height.
+- Time of a long touch: 250 ms, 350 ms or 500 ms.
+
+## The keys that change the text
+
+The page of the clipboard has six keys below its texts: all, copy, cut,
+paste, undo and redo. Each key gives the editor one command of its menu
+with `ime.edit`. Some editors do not have undo and redo, and they ignore
+those keys.
+
+A finger that moves to the left from the Delete key removes one word for
+each width of a key. The keyboard removes the word with the marks and
+the spaces after it.
+
+## The result of an expression
+
+When the text before the cursor ends with an expression and "=", the
+strip shows the result. A touch on the result types it after the "=".
+`maths.fern` reads the numbers, the parentheses and the operations "+",
+"-", "*", "×", "/" and "÷", with the usual order. The result has 6
+digits after the point at most. A division by zero gives no result.
 
 ## Emoji
 
@@ -203,7 +262,17 @@ tab has the emoji that the person used, the last one first. Each other
 tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
 that shows gives the other page.
 
-`emoji.fern` has the 288 emoji. Each one is one code point from
+With the keys for emoji, the strip shows the line "search emoji". A
+touch on that line shows the keys for letters. The letters then go to the
+words of the search, and no text goes to the editor. The strip shows the
+words, and then 6 emoji at most whose names have each word.
+
+A word can be the start of a word of a name: "thu u" finds the thumbs
+up. A touch on an
+emoji of the strip types it. The Enter key and the key ":)" show the keys
+for emoji again.
+
+`emoji.fern` has the 288 emoji and a name for each one. Each one is one code point from
 Unicode 12 or before, so the keyboard has no flags, no skin tones and no
 red heart. The file `emoji.txt` in the directory of the app that is not
 in a backup keeps the emoji that the person used.
@@ -246,6 +315,45 @@ The keyboard is careful with these texts:
 Android can show a message when the keyboard reads a clip that came
 from a different app. The keyboard sees only a clip that is on the
 clipboard when the keys show for an editor.
+
+## A long touch, the locked capitals and the cursor
+
+A finger on a letter or a mark shows it in a cell above the key. An
+editor for a password shows no such cell. Each key gives the short
+vibration of a key when a finger goes down on it. The phone gives none
+when the person has the vibration of touches off.
+
+After 350 ms on a letter, the key offers its alternates in a row of
+cells. A key of the first row offers its digit first, and the key shows
+that digit in its corner. The letters a, c, e, i, n, o, s, u and y offer
+their forms with an accent. The finger moves to a cell to select it, and
+the cell is typed when the finger goes up. A swipe that starts before
+that time offers no alternates.
+
+A mark offers other marks in the same way, and shows the first one in
+its corner. The full stop offers the marks of a sentence. The marks
+`- + / ( ) * $ " ' ? !` and the digit 5 offer marks that have no key,
+such as `_ = % [ ] { } < > \ |` and the signs of currencies.
+
+A letter with an accent is one character of the word. The Delete key
+removes it whole. The correction does not change a word that has one.
+
+The first Shift key is for one letter. A second Shift key locks the
+capitals, and the Shift key then has a red line. A third one releases
+them.
+
+A finger that moves along the Space key moves the cursor. Each 0.6 of
+the width of a key moves it one character. The keyboard then reads the
+word at the new place. A touch of the Space key with no such move types
+a space when the finger goes up.
+
+These keys have limits:
+
+- The row of alternates has letters of West European languages only.
+- The cursor moves with the key events for the left and the right. An
+  editor that ignores those events does not move its cursor.
+- No test runs a long touch or a move of a real finger. The tests give
+  the functions of `keys.fern` and `board.fern` the places and the keys.
 
 ## Capitals and the full stop
 
@@ -317,25 +425,40 @@ down. The keyboard does not know before then that the touch is not a
 swipe. A second finger that goes down ends the touch of the
 first one, so two thumbs can type fast.
 
+The word before the cursor helps the decoder. A word that often follows
+it, in the list or in the text of the person, costs 0.2 key widths less
+at most. So a path between "is" and "us" gives "is" after "it".
+
 Swipe typing has these limits:
 
 - It knows only the words of the list and the words that the person
   typed.
-- Two words with the same path, such as "to" and "too", give the more
-  frequent word first.
+- Two words with the same path, such as "to" and "too", give the word
+  that often follows the word before the cursor. When the word before
+  does not tell, they give the more frequent word.
 - No test runs a swipe of a real finger. The tests use paths that a
   program draws.
 
 `predict/lexicon.fern` finds the words of the list. The app has no
 access to the network. The words come from the file
 `lexicon.txt`, which is not in the repository. `predict/make.py` makes it
-from the English sentences of Tatoeba, which have the licence CC BY 2.0
-FR:
+from two sources:
+
+- The English sentences of Tatoeba, with the licence CC BY 2.0 FR. They
+  give the words, their capitals and the pairs.
+- The counts of words in the subtitles of films, from FrequencyWords of
+  Hermit Dave, with the licence CC BY-SA 4.0. The sentences of Tatoeba
+  use some words much more than a person who types does. So the count of
+  a word is the geometric mean of its two counts.
 
 ```
 curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
-python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt
+curl -LO https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_full.txt
+python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt 5 en_full.txt
 ```
+
+The file then has the licence CC BY-SA 4.0. A person who gives the APK
+to others must name the two sources and keep that licence for the file.
 
 The file has 33,493 words and the 5 most frequent next words of each
 one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
@@ -387,6 +510,21 @@ of an Intel Xeon at 2.30 GHz. Five runs at that commit gave these times:
 The read was 18% of the time of a text of 4 seconds when the files were
 in the cache. A dictation now pays it one time. No phone made this
 measurement.
+
+The encoder keeps its rows between the texts of one part. Its layers read
+12 rows after a row at most, so the older rows do not change when more
+sound arrives. A new text makes only the rows of the new sound and the
+last 12 rows before it. The rows are exactly the rows of an encoder that
+reads the full sound one time.
+
+The measurement is on the same computer, with the real model. A part of
+20 seconds grows by one second for each text. Three runs gave these
+encoder times:
+
+| The last text of the part | Encoder time |
+| --- | --- |
+| The encoder reads the 20 seconds again | 2.28 to 2.39 s |
+| The encoder keeps its rows | 134 to 175 ms |
 `scripts/ai-checkpoints check` compares the tokens of a recording with the
 tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.

@@ -1,0 +1,227 @@
+// BER-TLV data objects, as ISO/IEC 7816-4 and EMV use them: a tag, a size
+// and a value. A constructed object has data objects as its value.
+// `parse` reads the objects of a byte sequence, and `encode` writes them.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/option";
+
+// One data object. `tag` is the number that the bytes of the tag make, with
+// the first byte as the most significant: 0x9f26 for the bytes 9F 26. A
+// constructed object has `children` and no `value`. A primitive object has
+// `value` and no `children`.
+@derive(cmp.Eq)
+pub struct Node { tag: u32, value: u8[], children: Node[] }
+
+// `at` is the index of a byte in the input of `parse`.
+@derive(cmp.Eq)
+pub enum Error {
+  // The input ends in a tag, in a size or in a value.
+  Truncated,
+  // The tag at this index has more than four bytes, or its second byte adds
+  // no bits to its number.
+  Tag(i32),
+  // The size at this index has no fixed number of bytes, or more than four.
+  Size(i32),
+  // The objects have more than 16 levels.
+  Deep,
+}
+
+pub function (e: Error) to_string(): string {
+  return match (e) {
+    Truncated => "the data ends in a data object",
+    Tag(at) => f"the tag at byte {at} is not correct",
+    Size(at) => f"the size at byte {at} is not correct",
+    Deep => "the data objects have more than 16 levels",
+  };
+}
+
+const MAX_DEPTH: i32 = 16;
+
+// True for a tag whose value is data objects.
+pub function is_constructed(tag: u32): boolean {
+  let first = tag;
+  while (first > 0xff) {
+    first >>= 8;
+  }
+  return (first & 0x20) != 0;
+}
+
+pub function primitive(tag: u32, value: [u8]): Node {
+  let copy: u8[] = [];
+  for b in value {
+    copy = copy.append(b);
+  }
+  return Node { tag: tag, value: copy, children: [] };
+}
+
+pub function constructed(tag: u32, children: Node[]): Node {
+  return Node { tag: tag, value: [], children: children };
+}
+
+// The tag at `at` and the index of the byte after it.
+function tag_at(b: [u8], at: i32, end: i32): Result[(u32, i32), Error] {
+  let tag = b[at] as u32;
+  let next = at + 1;
+  if ((tag & 0x1f) != 0x1f) {
+    return Ok((tag, next));
+  }
+  while (true) {
+    if (next >= end) {
+      return Err(Truncated);
+    }
+    let more = b[next];
+    if (next - at >= 4 || next == at + 1 && more == 0x80) {
+      return Err(Tag(at));
+    }
+    tag = tag << 8 | more as u32;
+    next += 1;
+    if ((more & 0x80) == 0) {
+      return Ok((tag, next));
+    }
+  }
+}
+
+// The size at `at` and the index of the byte after it.
+function size_at(b: [u8], at: i32, end: i32): Result[(i32, i32), Error] {
+  if (at >= end) {
+    return Err(Truncated);
+  }
+  let first = b[at] as i32;
+  if (first < 0x80) {
+    return Ok((first, at + 1));
+  }
+  let count = first - 0x80;
+  if (count == 0 || count > 4) {
+    return Err(Size(at));
+  }
+  if (count > end - at - 1) {
+    return Err(Truncated);
+  }
+  let size: u32 = 0;
+  for k in 0..count {
+    size = size << 8 | b[at + 1 + k] as u32;
+  }
+  // The largest size is the largest index of a byte sequence.
+  if (size > 0x7fffffffu32) {
+    return Err(Size(at));
+  }
+  return Ok((size as i32, at + 1 + count));
+}
+
+// The objects in the bytes of `b` from `from` to `end`.
+function objects(b: [u8], from: i32, end: i32, depth: i32): Result[Node[], Error] {
+  if (depth > MAX_DEPTH) {
+    return Err(Deep);
+  }
+  let nodes: Node[] = [];
+  let at = from;
+  while (at < end) {
+    // A zero byte between two objects has no meaning.
+    if (b[at] == 0) {
+      at += 1;
+      continue;
+    }
+    let tag = tag_at(b, at, end)?;
+    let size = size_at(b, tag.1, end)?;
+    let start = size.1;
+    if (size.0 > end - start) {
+      return Err(Truncated);
+    }
+    if (is_constructed(tag.0)) {
+      nodes = nodes.append(constructed(tag.0, objects(b, start, start + size.0, depth + 1)?));
+    } else {
+      let value: u8[] = [];
+      for k in start..start + size.0 {
+        value = value.append(b[k]);
+      }
+      nodes = nodes.append(Node { tag: tag.0, value: value, children: [] });
+    }
+    at = start + size.0;
+  }
+  return Ok(nodes);
+}
+
+// The data objects of `b`.
+pub function parse(b: [u8]): Result[Node[], Error] {
+  return objects(b, 0, b.len(), 0);
+}
+
+// The bytes of a tag.
+pub function tag_bytes(tag: u32): u8[] {
+  let out: u8[] = [];
+  for k in 0..4 {
+    let part = (tag >> 8 * (3 - k)) as u8;
+    if (part != 0 || out.len() > 0 || k == 3) {
+      out = out.append(part);
+    }
+  }
+  return out;
+}
+
+// The bytes of a size, in the shortest form.
+function size_bytes(size: i32): u8[] {
+  if (size < 0x80) {
+    return [size as u8];
+  }
+  let digits: u8[] = [];
+  for k in 0..4 {
+    let part = (size >> 8 * (3 - k)) as u8;
+    if (part != 0 || digits.len() > 0) {
+      digits = digits.append(part);
+    }
+  }
+  let out: u8[] = [(0x80 + digits.len()) as u8];
+  return out.concat(digits);
+}
+
+// The bytes of these data objects.
+pub function encode(nodes: Node[]): u8[] {
+  let out: u8[] = [];
+  for node in nodes {
+    let value = if (is_constructed(node.tag)) { encode(node.children) } else { node.value };
+    out = out.concat(tag_bytes(node.tag)).concat(size_bytes(value.len())).concat(value);
+  }
+  return out;
+}
+
+// The first object of `nodes` with this tag. It does not look in the
+// children.
+pub function find(nodes: Node[], tag: u32): Option[Node] {
+  for node in nodes {
+    if (node.tag == tag) {
+      return Some(node);
+    }
+  }
+  return None;
+}
+
+// The first object with this tag in `nodes` or in their children, where an
+// object comes before its children.
+pub function find_deep(nodes: Node[], tag: u32): Option[Node] {
+  for node in nodes {
+    if (node.tag == tag) {
+      return Some(node);
+    }
+    if let Some(inner) = find_deep(node.children, tag) {
+      return Some(inner);
+    }
+  }
+  return None;
+}
+
+// The object that the tags of `path` lead to: the first tag is in `nodes`,
+// and each next tag is in the children of the object before it.
+pub function at_path(nodes: Node[], path: u32[]): Option[Node] {
+  let level = nodes;
+  let found: Option[Node] = None;
+  for tag in path {
+    let Some(node) = find(level, tag) else {
+      return None;
+    };
+    level = node.children;
+    found = Some(node);
+  }
+  return found;
+}

@@ -7,10 +7,13 @@ import "std/i64";
 import "std/kv";
 import "std/option";
 import "std/string";
+import "std/time";
 import "./csv_file";
+import "./fit";
 import "./hub";
 import "./link";
 import "./queue";
+import "./recorder";
 import "./session";
 
 // What the app does through Android. `now` is a clock in milliseconds that
@@ -21,7 +24,11 @@ import "./session";
 // an address. Each of the two is false when Android refuses. `keep` starts
 // or stops the foreground service, which lets the app run when it is not
 // on the screen. It is false when Android does not start the service.
-// `hide` moves the app behind the other apps.
+// `hide` moves the app behind the other apps. `save` puts a file with a
+// name and a MIME type in the downloads of the phone. `share` also opens
+// the share sheet for the file. Each of the two is false when Android does
+// not take the file. `offset` gives the milliseconds that the local time is
+// ahead of UTC at a time.
 pub struct Device {
   now: () => i64,
   wall: () => i64,
@@ -31,7 +38,20 @@ pub struct Device {
   gatt: (string, queue.Command) => boolean,
   keep: (boolean) => boolean,
   hide: () => void,
+  save: (string, string, u8[]) => boolean,
+  share: (string, string, u8[]) => boolean,
+  offset: (i64) => i32,
 }
+
+// The two files of a session.
+pub enum File { Csv, Fit }
+
+// A file that the person wants: in the downloads, or in the share sheet
+// also.
+pub struct Export { file: File, share: boolean }
+
+// The folder of the files in the shared storage of the phone.
+pub const FOLDER: string = "Download/Sensors/";
 
 // The foreground service: it does not run, it runs, or Android did not
 // start it for this session.
@@ -41,8 +61,9 @@ pub enum Page { Home, Scan }
 
 // `todo` has the effects of the hub that the phone did not do yet. `ask`
 // is true when the person wants the permission dialog, and `hide` is true
-// when the app must go behind the other apps. `now` is the time of the last
-// message.
+// when the app must go behind the other apps. `out` is the file that the
+// person wants and that the phone did not get yet. `now` is the time of the
+// last message.
 pub struct Model {
   hub: hub.Hub,
   page: Page,
@@ -51,6 +72,7 @@ pub struct Model {
   hide: boolean,
   keep: Keep,
   todo: hub.Effect[],
+  out: Option[Export],
   note: string,
   now: i64,
 }
@@ -69,6 +91,8 @@ pub enum Msg {
   Finish,
   // The back key during a session: the app goes behind the other apps.
   Hide,
+  // The person wants a file of the last session.
+  Send(Export),
   Dismiss,
 }
 
@@ -78,7 +102,7 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: boolean): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], note: "", now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", now: now };
 }
 
 function noted(note: string, notices: hub.Notice[]): string {
@@ -149,6 +173,9 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     Hide => {
       return Model { ...m, hide: true };
     },
+    Send(e) => {
+      return Model { ...m, out: Some(e) };
+    },
     Dismiss => {
       return Model { ...m, note: "" };
     }
@@ -172,6 +199,59 @@ function kept(own m: Model, d: Device): Model {
     return Model { ...m, keep: Refused, note: "Android did not start the service of the session. Keep the app on the screen until the session ends." };
   }
   return m;
+}
+
+function two(n: i32): string {
+  return n.to_string().pad_start(2, '0');
+}
+
+// The name of a file of the session that started at `start`, with the local
+// date and time of the start: `sensors-2027-01-01-103000.fit`.
+pub function file_name(start: i64, offset_ms: i32, file: File): string {
+  let at = time.timestamp_from_unix_millis(start + offset_ms as i64).to_datetime();
+  let stem = "sensors-" + at.date.format_iso() + "-" + two(at.time.hour) + two(at.time.minute) + two(at.time.second);
+  return match (file) {
+    Csv => stem + ".csv",
+    Fit => stem + ".fit",
+  };
+}
+
+// The sport of the FIT file: the kind of the sensors that gave a value to
+// a row of the session.
+pub function sport(r: recorder.Recorder): fit.Sport {
+  if (r.cycled != r.ran) {
+    return if (r.cycled) { fit.Cycling } else { fit.Running };
+  }
+  return fit.Generic;
+}
+
+// The MIME type and the bytes of a file of the last session.
+pub function file_bytes(r: recorder.Recorder, offset_ms: i32, file: File): (string, u8[]) {
+  match (file) {
+    Csv => {
+      return ("text/csv", csv_file.encode(r.log).bytes());
+    },
+    Fit => {
+      return ("application/vnd.ant.fit", fit.encode(r.log, fit.Options { sport: sport(r), utc_offset: offset_ms / 1000 }));
+    }
+  }
+}
+
+// The model after the phone gets the file that the person wants.
+function sent(own m: Model, d: Device): Model {
+  let Some(e) = m.out else {
+    return m;
+  };
+  let log = m.hub.recorder.log;
+  let offset = d.offset(log.start);
+  let name = file_name(log.start, offset, e.file);
+  let (mime, bytes) = file_bytes(m.hub.recorder, offset, e.file);
+  let ok = if (e.share) { d.share(name, mime, bytes) } else { d.save(name, mime, bytes) };
+  if (ok && e.share) {
+    return Model { ...m, out: None };
+  }
+  let note = if (ok) { "The file " + name + " is in " + FOLDER + "." } else { "Android did not take the file." };
+  return Model { ...m, out: None, note: note };
 }
 
 // The input that tells the hub that Android refused the effect, or None
@@ -209,7 +289,7 @@ pub function effects(own m: Model, d: Device): Model {
     d.hide();
   }
   let allowed = m.allowed || d.allowed();
-  let m1 = kept(Model { ...m, ask: false, hide: false, allowed: allowed }, d);
+  let m1 = sent(kept(Model { ...m, ask: false, hide: false, allowed: allowed }, d), d);
   for _ in 0..ROUNDS {
     if (m1.todo.len() == 0) {
       break;
@@ -300,8 +380,16 @@ function range_line(name: string, r: Option[session.Range], unit: string): ui.El
   return [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.MUTED)];
 }
 
+// The name of a file of the last session, with a button that saves it and
+// a button that shares it.
+function file_row(name: string, file: File): ui.El[Msg] {
+  let save: ui.El[Msg] = ui.text_button("Save", Send(Export { file: file, share: false })).described("Save the " + name);
+  let share: ui.El[Msg] = ui.text_button("Share", Send(Export { file: file, share: true })).described("Share the " + name);
+  return ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.CENTER).wide();
+}
+
 // The session: its time and its distance, and the button that starts or
-// ends it. A session that ended shows its summary.
+// ends it. A session that ended shows its summary and its two files.
 function session_card(m: Model): ui.El[Msg] {
   let log = m.hub.recorder.log;
   let sum = log.summary();
@@ -315,6 +403,7 @@ function session_card(m: Model): ui.El[Msg] {
   }
   let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
   rows = rows.concat(range_line("Heart rate", sum.heart_rate, "bpm")).concat(range_line("Cadence", sum.cadence, "rpm"));
+  rows = rows.append(file_row("CSV file", Csv)).append(file_row("FIT file", Fit));
   return ui.card(rows.append(ui.button("Start a new session", Record))).spaced(12.0).wide();
 }
 

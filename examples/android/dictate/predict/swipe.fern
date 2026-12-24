@@ -28,6 +28,14 @@ const BAND: i32 = 3;
 // and stops on a key with more care than it passes one.
 const TIPS: f32 = 0.25f32;
 
+// How much less a word costs, in key widths, when it is the most
+// frequent word after the word before it. The last such word gets half.
+const LIKELY: f32 = 0.2f32;
+
+// The most words of the lexicon, and of the person, that count as
+// frequent after a word.
+const NEXT: i32 = 5;
+
 // A path is a swipe when the finger goes this many key widths from its
 // first point.
 pub const LEAST: f32 = 0.6f32;
@@ -185,6 +193,17 @@ function near(centres: Point[], p: Point, key_w: f32): boolean[] {
   return out;
 }
 
+// How much less the word `key` costs after the word before it. `likely`
+// has the words that often follow that word, the most frequent first.
+function expected(likely: string[], key: string): f32 {
+  for r in 0..likely.len() {
+    if (likely[r].to_ascii_lower() == key) {
+      return LIKELY * (1.0f32 - 0.5f32 * (r as f32) / (likely.len() as f32));
+    }
+  }
+  return 0.0f32;
+}
+
 struct Found { forms: string[], costs: f32[] }
 
 // `found` with the word `form` at its cost, the least cost first, at most
@@ -240,8 +259,10 @@ function fits(centres: Point[], key: string, starts: boolean[], ends: boolean[],
 // `centres` has the middle of the key of each letter from a to z, and
 // `key_w` is the width of a key. Each word that the person typed is
 // there, also a word that the person typed one time. It counts as often
-// as a frequent word of the lexicon.
-pub function decode(words: lexicon.Lexicon, mine: learned.Learned, centres: Point[], key_w: f32, points: Point[], most: i32): string[] {
+// as a frequent word of the lexicon. A word that often follows `before`,
+// in the lexicon or in the text of the person, costs less. `before` is
+// the word before the cursor in small letters, lexicon.START, or "".
+pub function decode(words: lexicon.Lexicon, mine: learned.Learned, before: string, centres: Point[], key_w: f32, points: Point[], most: i32): string[] {
   if (points.len() == 0 || centres.len() != 26 || key_w <= 0.0f32) {
     return [];
   }
@@ -250,9 +271,10 @@ pub function decode(words: lexicon.Lexicon, mine: learned.Learned, centres: Poin
   let starts = near(centres, points[0], key_w);
   let ends = near(centres, points[points.len() - 1], key_w);
   let found = Found { forms: [], costs: [] };
+  let likely = mine.following(before, NEXT).concat(words.following(before, NEXT));
   for k in 0..mine.keys.len() {
     if (fits(centres, mine.keys[k], starts, ends, long, key_w)) {
-      found = placed(found, mine.forms[k], cost(centres, path, mine.keys[k], mine.counts[k] * 4096, key_w), most);
+      found = placed(found, mine.forms[k], cost(centres, path, mine.keys[k], mine.counts[k] * 4096, key_w) - expected(likely, mine.keys[k]), most);
     }
   }
   for first in 0..26 {
@@ -262,7 +284,7 @@ pub function decode(words: lexicon.Lexicon, mine: learned.Learned, centres: Poin
     let (from, to) = words.starting(LETTERS[first]);
     for k in from..to {
       if (fits(centres, words.keys[k], starts, ends, long, key_w)) {
-        found = placed(found, words.forms[k], cost(centres, path, words.keys[k], words.counts[k], key_w), most);
+        found = placed(found, words.forms[k], cost(centres, path, words.keys[k], words.counts[k], key_w) - expected(likely, words.keys[k]), most);
       }
     }
   }

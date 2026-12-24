@@ -10,12 +10,15 @@ scan screen and requires a scan call, then goes back and requires the call
 that stops the scan. An emulator can have Bluetooth off, so a scan that
 Android refuses is not a failure. It starts a session, and requires the
 foreground service of the session. It ends the session after some seconds,
-and requires the summary and the end of the service. Then it presses the
-back key, and requires the line of the app with the rows of the session. It fails on a
-crash in logcat. OUT_DIR gets the frames, the trees and logcat.
+and requires the summary and the end of the service. It saves the CSV file
+of the session, and requires the file with its header in the downloads of
+the emulator. Then it presses the back key, and requires the line of the app
+with the rows of the session. It fails on a crash in logcat. OUT_DIR gets
+the frames, the trees and logcat.
 """
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -24,6 +27,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"
 from emulator import adb, buttons, crashes, dump, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.ble"
+
+FOLDER = "/sdcard/Download/Sensors"
+
+
+def saved_csv(out):
+    """Saves the CSV file of the last session, and requires it in FOLDER."""
+    if not tap(out, "summary", "Save the CSV file"):
+        return
+    m = wait_for(r"ble: save (sensors-[0-9-]+\.csv) (true|false)")
+    if not m or m.group(2) != "true":
+        fail("the app did not save the CSV file")
+        return
+    screen(out, "saved")
+    names = adb("shell", "ls", FOLDER, check=False)
+    if not re.search(re.escape(m.group(1)), names):
+        fail(f"{FOLDER} does not have {m.group(1)}: {names!r}")
+        return
+    text = adb("shell", "cat", f"{FOLDER}/{m.group(1)}", check=False)
+    if not text.startswith("time,elapsed_s,heart_rate_bpm,"):
+        fail(f"the CSV file does not start with its header: {text[:80]!r}")
 
 
 def point_of(out, step, label, timeout=20):
@@ -52,6 +75,7 @@ def tap(out, step, label):
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", "-g", apk)
+    adb("shell", "rm", "-rf", FOLDER)
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
 
@@ -79,6 +103,7 @@ def main(apk, out):
                 fail("the summary of the session does not show")
             screen(out, "summary")
             rows = 3
+            saved_csv(out)
 
     adb("shell", "input", "keyevent", "4")
     m = wait_for(r"ble: closed with 0 sensors and (\d+) rows")

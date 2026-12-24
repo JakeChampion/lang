@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Drives the ask APK on a running Android device or emulator.
+
+Usage: emulator_check.py APK MODEL_DIR OUT_DIR
+
+MODEL_DIR has the files of a checkpoint: examples/ai/testdata/tiny, which
+has random weights. The script installs the APK, which fern -apk wrote, and
+starts its NativeActivity one time, so the app makes its directory on shared
+storage. It puts the files of the checkpoint there and starts the app again.
+The app copies the files with a check of each one and loads the model, and
+the script requires the line of the app in logcat for that.
+
+Then it finds the Ask button by the primary color of the theme, and taps
+the text field at its left. It types a prompt with key events and presses
+the enter key, and requires the line of the app in logcat for an answer
+with tokens. It asks again and taps the button, which is then the Stop
+button, and it asks a third time and requires a third answer. It fails on a
+crash in logcat. OUT_DIR gets the frames and logcat.
+"""
+
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
+from emulator import adb, crashes, fail, failures, finish, lines, logcat, screen, wait_for, wait_more  # noqa: E402
+
+PACKAGE = "dev.fern.ask"
+ACTIVITY = PACKAGE + "/android.app.NativeActivity"
+SHARED = "/sdcard/Android/data/" + PACKAGE + "/files"
+FILES = ("config.json", "generation_config.json", "tokenizer.json", "model.safetensors")
+# The primary color of the light theme and of the dark theme.
+PRIMARY = ((103, 80, 164), (208, 188, 255))
+# The button covers some hundreds of pixels on any screen.
+MIN_BUTTON_PIXELS = 400
+ENDED = r"ask: THE ANSWER ENDED AT (.*) tokens=(\d+)"
+
+
+def button(pixels, width, height):
+    """The middle of the pixels in the primary color, and how many there
+    are: the button of the page. It reads one pixel in each four."""
+    n = sx = sy = 0
+    for y in range(0, height, 2):
+        row = y * width * 4
+        for x in range(0, width, 2):
+            at = row + x * 4
+            if (pixels[at], pixels[at + 1], pixels[at + 2]) in PRIMARY:
+                n += 1
+                sx += x
+                sy += y
+    if n == 0:
+        return 0, 0, 0
+    return sx // n, sy // n, n * 4
+
+
+def ask(width, y, prompt):
+    """Types `prompt` in the field at the left of the button and presses
+    the enter key."""
+    adb("shell", "input", "tap", str(width // 4), str(y))
+    time.sleep(2)
+    adb("shell", "input", "text", prompt)
+    time.sleep(1)
+    adb("shell", "input", "keyevent", "66")
+
+
+def answer(before, name):
+    """The answer after the `before` answers that logcat has: its cause and
+    its number of tokens, or None."""
+    if not wait_more(ENDED, before, timeout=120):
+        fail(f"the {name} prompt got no answer")
+        return None
+    cause, tokens = lines(ENDED)[before]
+    if int(tokens) < 1:
+        fail(f"the {name} answer has no tokens")
+    return f"{cause}, {tokens} tokens"
+
+
+def main(apk, model, out):
+    subprocess.run(["mkdir", "-p", out], check=True)
+    adb("install", "-r", apk)
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    if not wait_for(r"ask: NO MODEL", timeout=30):
+        # The line comes only when the page changes, and the page starts
+        # with no model. The directory is there when the app drew a frame.
+        time.sleep(5)
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "mkdir", "-p", SHARED)
+    for name in FILES:
+        adb("push", f"{model}/{name}", f"{SHARED}/{name}")
+    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    if not wait_for(r"ask: THE MODEL IS READY", timeout=120):
+        fail("the app did not copy and load the model")
+
+    x = y = n = 0
+    width = height = 0
+    deadline = time.time() + 30
+    while time.time() < deadline and n < MIN_BUTTON_PIXELS:
+        time.sleep(1)
+        width, height, pixels = screen(out, "ready")
+        x, y, n = button(pixels, width, height)
+    print(f"ready: {width}x{height}, button at {x},{y} with {n} pixels", flush=True)
+    if n < MIN_BUTTON_PIXELS:
+        fail("the Ask button is not on the screen in the primary color")
+    elif not failures:
+        ask(width, y, "fern")
+        first = answer(0, "first")
+        screen(out, "answer")
+        if first:
+            print(f"first answer: {first}", flush=True)
+            # The button is the Stop button while the model writes. The
+            # small model can end its answer before the tap.
+            ask(width, y, "moss")
+            adb("shell", "input", "tap", str(x), str(y))
+            second = answer(1, "second")
+            if second:
+                print(f"second answer: {second}", flush=True)
+                ask(width, y, "tree")
+                third = answer(2, "third")
+                if third:
+                    print(f"third answer: {third}", flush=True)
+                screen(out, "third")
+
+    log = logcat()
+    with open(f"{out}/logcat.txt", "w") as f:
+        f.write(log)
+    for line in crashes(log):
+        fail("logcat: " + line)
+
+    if failures:
+        print(f"{len(failures)} failures", flush=True)
+    finish()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

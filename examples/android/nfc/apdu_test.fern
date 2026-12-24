@@ -1,0 +1,209 @@
+// Checks the commands and the answers on the host: each form of a command
+// in the two directions, each error, and the text of a status.
+import "std/array";
+import "std/hex";
+import "std/option";
+import "std/rand";
+import "std/test";
+import "./apdu";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function bytes(digits: string): u8[] {
+  return match (hex.decode(digits)) {
+    Ok(b) => b,
+    Err(_) => [],
+  };
+}
+
+function filled(n: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..n {
+    out = out.append((k % 251) as u8);
+  }
+  return out;
+}
+
+// `00a40400 data=a000 expects=256`: the header, then each optional field.
+function shown(c: apdu.Command): string {
+  let out = hex.encode([c.cla, c.ins, c.p1, c.p2]);
+  if (c.data.len() > 0) {
+    out += " data=" + (if (c.data.len() > 8) { f"{c.data.len()} bytes" } else { hex.encode(c.data) });
+  }
+  if let Some(n) = c.expects {
+    out += f" expects={n}";
+  }
+  return out;
+}
+
+function parsed(digits: string): string {
+  return match (apdu.parse(bytes(digits))) {
+    Ok(c) => shown(c),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function encoded(c: apdu.Command): string {
+  return match (c.encode()) {
+    Ok(b) => hex.encode(b),
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function command(data: u8[], expects: Option[i32]): apdu.Command {
+  return apdu.Command { cla: 0x80, ins: 0xca, p1: 0x01, p2: 0x02, data: data, expects: expects };
+}
+
+// True when the bytes of the command give the same command again.
+function round_trip(c: apdu.Command): boolean {
+  return match (c.encode()) {
+    Ok(b) => apdu.parse(b) == Ok(c),
+    Err(_) => false,
+  };
+}
+
+function test_short_form(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(parsed("80ca0102"), "80ca0102"),
+    test.assert_eq(parsed("80ca0102" + "10"), "80ca0102 expects=16"),
+    // A zero is the largest number of the form.
+    test.assert_eq(parsed("80ca0102" + "00"), "80ca0102 expects=256"),
+    test.assert_eq(parsed("80ca0102" + "02" + "aabb"), "80ca0102 data=aabb"),
+    test.assert_eq(parsed("80ca0102" + "02" + "aabb" + "08"), "80ca0102 data=aabb expects=8"),
+    test.assert_eq(parsed("80ca0102" + "02" + "aabb" + "00"), "80ca0102 data=aabb expects=256"),
+    test.assert_eq(encoded(command([], None)), "80ca0102"),
+    test.assert_eq(encoded(command([], Some(16))), "80ca010210"),
+    test.assert_eq(encoded(command([], Some(256))), "80ca010200"),
+    test.assert_eq(encoded(command(bytes("aabb"), None)), "80ca010202aabb"),
+    test.assert_eq(encoded(command(bytes("aabb"), Some(8))), "80ca010202aabb08"),
+    test.assert_eq(encoded(command(bytes("aabb"), Some(256))), "80ca010202aabb00"),
+    test.assert_true(round_trip(command(filled(255), Some(1)))),
+    test.assert_eq(encoded(apdu.select(bytes("f04645524e01"))), "00a40400" + "06" + "f04645524e01" + "00"),
+  ]);
+}
+
+function test_extended_form(): test.TestOutcome {
+  let large = encoded(command(filled(256), None));
+  let both = encoded(command(filled(300), Some(65536)));
+  return all_of([
+    test.assert_eq(parsed("80ca0102" + "000100"), "80ca0102 expects=256"),
+    test.assert_eq(parsed("80ca0102" + "000000"), "80ca0102 expects=65536"),
+    test.assert_eq(parsed("80ca0102" + "000002" + "aabb"), "80ca0102 data=aabb"),
+    test.assert_eq(parsed("80ca0102" + "000002" + "aabb" + "0101"), "80ca0102 data=aabb expects=257"),
+    test.assert_eq(parsed("80ca0102" + "000002" + "aabb" + "0000"), "80ca0102 data=aabb expects=65536"),
+    // The writer uses the extended form only when it must.
+    test.assert_eq(encoded(command([], Some(257))), "80ca0102" + "000101"),
+    test.assert_eq(encoded(command([], Some(65536))), "80ca0102" + "000000"),
+    test.assert_eq(encoded(command(bytes("aabb"), Some(257))), "80ca0102" + "000002" + "aabb" + "0101"),
+    test.assert_true(large.starts_with("80ca0102" + "000100" + "0001")),
+    test.assert_eq(large.len(), 2 * (7 + 256)),
+    test.assert_true(both.starts_with("80ca0102" + "00012c" + "0001") && both.ends_with("0000")),
+    test.assert_eq(both.len(), 2 * (7 + 300 + 2)),
+    test.assert_eq(parsed(large), "80ca0102 data=256 bytes"),
+    test.assert_eq(parsed(both), "80ca0102 data=300 bytes expects=65536"),
+    test.assert_true(round_trip(command(filled(65535), Some(65536)))),
+    test.assert_true(round_trip(command(filled(256), Some(1)))),
+  ]);
+}
+
+function test_errors(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(parsed(""), "error: 0 bytes are not sufficient"),
+    test.assert_eq(parsed("80ca01"), "error: 3 bytes are not sufficient"),
+    // The size of the data says two bytes.
+    test.assert_eq(parsed("80ca0102" + "02" + "aa"), "error: the size of the data does not agree with the size of the command"),
+    test.assert_eq(parsed("80ca0102" + "02" + "aabb" + "0000"), "error: the size of the data does not agree with the size of the command"),
+    // The extended form has three bytes or more after the header.
+    test.assert_eq(parsed("80ca0102" + "0000"), "error: the size of the data does not agree with the size of the command"),
+    // It has no data of zero bytes.
+    test.assert_eq(parsed("80ca0102" + "000000" + "aa"), "error: the size of the data does not agree with the size of the command"),
+    test.assert_eq(parsed("80ca0102" + "000002" + "aabb" + "00"), "error: the size of the data does not agree with the size of the command"),
+    test.assert_eq(parsed("80ca0102" + "000003" + "aabb"), "error: the size of the data does not agree with the size of the command"),
+    test.assert_eq(encoded(command(filled(65536), None)), "error: the data or the expected size is too large"),
+    test.assert_eq(encoded(command([], Some(0))), "error: the data or the expected size is too large"),
+    test.assert_eq(encoded(command([], Some(65537))), "error: the data or the expected size is too large"),
+  ]);
+}
+
+function answer_text(digits: string): string {
+  return match (apdu.parse_response(bytes(digits))) {
+    Ok(r) => f"{hex.encode(r.data)} {apdu.status_text(r.status)}",
+    Err(e) => "error: " + e.to_string(),
+  };
+}
+
+function test_answers(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(answer_text("9000"), " no error"),
+    test.assert_eq(answer_text("aabb9000"), "aabb no error"),
+    test.assert_eq(answer_text("6a82"), " file or application not found"),
+    test.assert_eq(answer_text("6110"), " the card has 16 more bytes"),
+    test.assert_eq(answer_text("6c08"), " the correct expected size is 8"),
+    test.assert_eq(answer_text("63c2"), " not correct, with 2 more tries"),
+    test.assert_eq(answer_text("6283"), " status 6283"),
+    test.assert_eq(answer_text("90"), "error: 1 bytes are not sufficient"),
+    test.assert_eq(answer_text(""), "error: 0 bytes are not sufficient"),
+    test.assert_eq(hex.encode(apdu.answer(bytes("aabb"))), "aabb9000"),
+    test.assert_eq(hex.encode(apdu.answer([])), "9000"),
+    test.assert_eq(hex.encode(apdu.status(apdu.NOT_FOUND)), "6a82"),
+    test.assert_eq(hex.encode(apdu.status(apdu.wrong_expected(8))), "6c08"),
+    test.assert_eq(hex.encode(apdu.status(apdu.wrong_expected(256))), "6c00"),
+    test.assert_eq(apdu.status_text(apdu.CONDITIONS_NOT_SATISFIED), "conditions of use not satisfied"),
+    test.assert_eq(apdu.status_text(apdu.WRONG_LENGTH), "wrong length"),
+    test.assert_eq(apdu.status_text(apdu.WRONG_DATA), "incorrect data"),
+    test.assert_eq(apdu.status_text(apdu.WRONG_PARAMETERS), "incorrect parameters"),
+    test.assert_eq(apdu.status_text(apdu.DATA_NOT_FOUND), "referenced data not found"),
+    test.assert_eq(apdu.status_text(apdu.INSTRUCTION_NOT_SUPPORTED), "instruction not supported"),
+    test.assert_eq(apdu.status_text(apdu.CLASS_NOT_SUPPORTED), "class not supported"),
+  ]);
+}
+
+// Each random command comes back from its bytes. No random bytes stop the
+// reader, and a command that it accepts comes back from its bytes.
+function test_random_commands(): test.TestOutcome {
+  let state = rand.rng_seed(4);
+  let accepted = 0;
+  for _ in 0..20000 {
+    let (s1, header) = rand.rng_bytes(state, 4);
+    let (s2, large) = rand.rng_below(s1, 20);
+    let (s3, size) = rand.rng_below(s2, if (large == 0) { 700 } else { 12 });
+    let (s4, data) = rand.rng_bytes(s3, size);
+    let (s5, form) = rand.rng_below(s4, 4);
+    let (s6, number) = rand.rng_below(s5, if (form == 3) { 65536 } else { 256 });
+    let expects = if (form == 0) { None } else { Some(number + 1) };
+    let c = apdu.Command { cla: header[0], ins: header[1], p1: header[2], p2: header[3], data: data, expects: expects };
+    if (!round_trip(c)) {
+      return test.fail(shown(c) + " does not come back");
+    }
+    let (s7, count) = rand.rng_below(s6, 12);
+    let (s8, raw) = rand.rng_bytes(s7, count);
+    // One time in two, the fifth byte is the size of the data.
+    let (s9, sized) = rand.rng_below(s8, 2);
+    state = s9;
+    let bytes = if (sized == 0 && count > 5) { raw.with(4, (count - 5) as u8) } else { raw };
+    if let Ok(found) = apdu.parse(bytes) {
+      accepted += 1;
+      if (!round_trip(found)) {
+        return test.fail(hex.encode(bytes) + " gives a command that does not come back");
+      }
+    }
+  }
+  return test.assert_gt(accepted, 5000);
+}
+
+function main(): i32 {
+  let r = test.new("nfc apdu");
+  r = r.it("a command has a short form", test_short_form);
+  r = r.it("a command has an extended form", test_extended_form);
+  r = r.it("bytes that are not a command are an error", test_errors);
+  r = r.it("an answer has data and a status", test_answers);
+  r = r.it("a random command comes back from its bytes", test_random_commands);
+  return r.finish();
+}
