@@ -126,6 +126,7 @@ import "core/cmp";
 import "core/error";
 import "std/i32";
 import "std/option";
+import "std/reedsolomon";
 ```
 
 ### Types
@@ -679,80 +680,14 @@ function message_codewords(m: Message, all: i32[][], v: i32, e: i32): u8[] {
 
 ### Error correction
 
-The data codewords go in blocks, as table 9 gives. The short blocks come first, and a long block has one more data codeword. Each block gets Reed-Solomon codewords over GF(256), with the field polynomial `x^8 + x^4 + x^3 + x^2 + 1`. The generator polynomial of `n` codewords has the roots `a^0` to `a^(n-1)`.
+The data codewords go in blocks, as table 9 gives. The short blocks come first, and a long block has one more data codeword. Each block gets Reed-Solomon codewords from `std/reedsolomon`. The field has 256 elements and the polynomial `x^8 + x^4 + x^3 + x^2 + 1`. The generator polynomial of `n` codewords has the roots `a^0` to `a^(n-1)`.
 
 The symbol holds the first data codeword of each block, then the second of each block, and so on. The error correction codewords follow in the same order.
 
 ```fern
 <<error correction>>=
-// The powers of the generator `a = 2` (twice, so that a sum of two logarithms
-// needs no reduction) and the logarithms.
-struct Field { exp: i32[], log: i32[] }
-
-function field(): Field {
-  let exp = __alloc_i32(512);
-  let log = __alloc_i32(256);
-  let x = 1;
-  for i in 0..255 {
-    exp = exp.with(i, x);
-    exp = exp.with(i + 255, x);
-    log = log.with(x, i);
-    x <<= 1;
-    if (x >= 256) {
-      x ^= 285;
-    }
-  }
-  return Field { exp: exp, log: log };
-}
-
-function (f: Field) mul(x: i32, y: i32): i32 {
-  if (x == 0 || y == 0) {
-    return 0;
-  }
-  return f.exp[f.log[x] + f.log[y]];
-}
-
-// `x` divided by `y`, which is not 0.
-function (f: Field) div(x: i32, y: i32): i32 {
-  if (x == 0) {
-    return 0;
-  }
-  return f.exp[f.log[x] + 255 - f.log[y]];
-}
-
-// The coefficients of the generator polynomial of degree `n`, from the
-// highest power down. The leading coefficient, 1, is left out.
-function generator(f: Field, n: i32): i32[] {
-  let g = __alloc_i32(n);
-  g = g.with(n - 1, 1);
-  let root = 1;
-  for i in 0..n {
-    for j in 0..n {
-      let c = f.mul(g[j], root);
-      if (j + 1 < n) {
-        c ^= g[j + 1];
-      }
-      g = g.with(j, c);
-    }
-    root = f.mul(root, 2);
-  }
-  return g;
-}
-
-// The remainder of the block `data[start..start + len]` times `x^n`, divided
-// by the generator `g` of degree `n`.
-function remainder(f: Field, data: u8[], start: i32, len: i32, g: i32[]): i32[] {
-  let n = g.len();
-  let r = __alloc_i32(n);
-  for i in 0..len {
-    let factor = data[start + i] as i32 ^ r[0];
-    for j in 0..n - 1 {
-      r = r.with(j, r[j + 1] ^ f.mul(g[j], factor));
-    }
-    r = r.with(n - 1, f.mul(g[n - 1], factor));
-  }
-  return r;
-}
+// The field polynomial, x^8 + x^4 + x^3 + x^2 + 1.
+const FIELD: i32 = 285;
 
 // The blocks of a version at a level: the number of blocks, the number of
 // short blocks, the data codewords of a short block, and the error
@@ -784,16 +719,17 @@ function (l: Layout) ecc_at(data: i32, b: i32, j: i32): i32 {
 // All the codewords of version `v` at the level in row `e`, in the order of the symbol.
 function interleave(data: u8[], v: i32, e: i32): u8[] {
   let l = layout(v, e);
-  let f = field();
-  let g = generator(f, l.ecc_len);
+  let code = reedsolomon.code(reedsolomon.field(8, FIELD), l.ecc_len, 0);
   let out = __alloc_u8(raw_modules(v) / 8);
   let start = 0;
   for b in 0..l.blocks {
     let len = l.len(b);
+    let block = __alloc_i32(len);
     for i in 0..len {
       out = out.with(l.data_at(b, i), data[start + i]);
+      block = block.with(i, data[start + i] as i32);
     }
-    let r = remainder(f, data, start, len, g);
+    let r = code.checks(block);
     for j in 0..l.ecc_len {
       out = out.with(l.ecc_at(data.len(), b, j), r[j] as u8);
     }
@@ -1260,141 +1196,16 @@ function read_codewords(g: u8[], size: i32, m: boolean[], mask: i32): u8[] {
 
 ### Correction
 
-The reader puts the codewords back in their blocks and corrects each block. A block with `n` error correction codewords has `n` syndromes. They are the values of the block at the powers 0 to `n - 1` of the generator. When each syndrome is 0, the block has no error.
-
-The Berlekamp-Massey algorithm gives the error locator polynomial from the syndromes. The roots of that polynomial give the places of the errors, and the Forney algorithm gives the value of each error. A block with more than `n / 2` errors does not decode: its locator has too many roots, or has a root that is not a place in the block.
+The reader puts the codewords back in their blocks, and `std/reedsolomon` corrects each block. A block with `n` error correction codewords decodes with `n / 2` errors at most.
 
 ```fern
 <<correction>>=
-// The value at `x` of the polynomial `p`, which has its lowest power first
-// and `len` coefficients.
-function (f: Field) eval(p: i32[], len: i32, x: i32): i32 {
-  let acc = 0;
-  let i = len - 1;
-  while (i >= 0) {
-    acc = f.mul(acc, x) ^ p[i];
-    i -= 1;
-  }
-  return acc;
-}
-
-// The syndromes of the block `c`, which has its highest power first.
-function syndromes(f: Field, c: i32[], n: i32): i32[] {
-  let s = __alloc_i32(n);
-  for j in 0..n {
-    let acc = 0;
-    for i in 0..c.len() {
-      acc = f.mul(acc, f.exp[j]) ^ c[i];
-    }
-    s = s.with(j, acc);
-  }
-  return s;
-}
-
-function all_zero(s: i32[]): boolean {
-  for x in s {
-    if (x != 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// The error locator polynomial of the syndromes `s`, lowest power first,
-// and its degree (Berlekamp-Massey).
-function locator(f: Field, s: i32[]): (i32[], i32) {
-  let n = s.len();
-  let c = __alloc_i32(n + 1).with(0, 1);
-  let prev = __alloc_i32(n + 1).with(0, 1);
-  let degree = 0;
-  let shift = 1;
-  let last = 1;
-  for r in 0..n {
-    let d = s[r];
-    for i in 1..degree + 1 {
-      d ^= f.mul(c[i], s[r - i]);
-    }
-    if (d == 0) {
-      shift += 1;
-    } else {
-      let scale = f.div(d, last);
-      let next = c.clone();
-      for i in 0..n + 1 - shift {
-        next = next.with(i + shift, next[i + shift] ^ f.mul(scale, prev[i]));
-      }
-      if (2 * degree <= r) {
-        degree = r + 1 - degree;
-        prev = c;
-        last = d;
-        shift = 1;
-      } else {
-        shift += 1;
-      }
-      c = next;
-    }
-  }
-  return (c, degree);
-}
-
-// The value at `x` of the derivative of the locator `p` of degree
-// `degree`. In a field of characteristic 2, only the odd powers stay.
-function (f: Field) slope(p: i32[], degree: i32, x: i32): i32 {
-  let square = f.mul(x, x);
-  let acc = 0;
-  let i = if (degree % 2 == 1) { degree } else { degree - 1 };
-  while (i >= 1) {
-    acc = f.mul(acc, square) ^ p[i];
-    i -= 2;
-  }
-  return acc;
-}
-
-// The block `c` with its errors corrected, and the number of errors. `c`
-// has its highest power first, and its last `n` codewords are the error
-// correction codewords. None when the block has more than `n / 2` errors.
-function repair(f: Field, c: i32[], n: i32): Option[(i32[], i32)] {
-  let s = syndromes(f, c, n);
-  if (all_zero(s)) {
-    return Some((c, 0));
-  }
-  let (lambda, degree) = locator(f, s);
-  if (degree * 2 > n) {
-    return None;
-  }
-  let omega = __alloc_i32(n);
-  for i in 0..n {
-    let acc = 0;
-    for j in 0..(i + 1).min(degree + 1) {
-      acc ^= f.mul(lambda[j], s[i - j]);
-    }
-    omega = omega.with(i, acc);
-  }
-  let out = c.clone();
-  let found = 0;
-  for power in 0..c.len() {
-    let inverse = f.exp[(255 - power) % 255];
-    if (f.eval(lambda, degree + 1, inverse) == 0) {
-      let below = f.slope(lambda, degree, inverse);
-      if (below == 0) {
-        return None;
-      }
-      let at = c.len() - 1 - power;
-      out = out.with(at, out[at] ^ f.mul(f.exp[power], f.div(f.eval(omega, n, inverse), below)));
-      found += 1;
-    }
-  }
-  if (found != degree) {
-    return None;
-  }
-  return Some((out, degree));
-}
-
 // The data codewords of the symbol, with each block corrected, and the
 // number of codewords that the correction changed.
 function correct(words: u8[], v: i32, e: i32): Result[(u8[], i32), QrError] {
   let l = layout(v, e);
   let total = words.len() - l.ecc_len * l.blocks;
-  let f = field();
+  let code = reedsolomon.code(reedsolomon.field(8, FIELD), l.ecc_len, 0);
   let out = __alloc_u8(total);
   let changed = 0;
   let start = 0;
@@ -1407,13 +1218,13 @@ function correct(words: u8[], v: i32, e: i32): Result[(u8[], i32), QrError] {
     for j in 0..l.ecc_len {
       block = block.with(len + j, words[l.ecc_at(total, b, j)] as i32);
     }
-    let Some((good, errors)) = repair(f, block, l.ecc_len) else {
+    let Some(good) = code.repair(block) else {
       return Err(Damaged);
     };
     for i in 0..len {
-      out = out.with(start + i, good[i] as u8);
+      out = out.with(start + i, good.block[i] as u8);
     }
-    changed += errors;
+    changed += good.errors;
     start += len;
   }
   return Ok((out, changed));

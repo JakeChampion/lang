@@ -1,0 +1,302 @@
+// Tests of std/reedsolomon. The reference check symbols are those of the
+// reedsolo library for Python.
+import "std/option";
+import "std/reedsolomon";
+import "std/test";
+
+struct Vector { bits: i32, polynomial: i32, first: i32, data: i32[], checks: i32[] }
+
+function vectors(): Vector[] {
+  return [
+    // QR code.
+    Vector { bits: 8, polynomial: 285, first: 0, data: [231, 238, 231, 97, 94, 243, 95, 48, 228, 155, 72, 46, 21, 202, 231, 80], checks: [184, 75, 40, 196, 71, 96, 249, 122, 108, 235] },
+    Vector { bits: 8, polynomial: 285, first: 0, data: [7], checks: [96, 123, 225, 91, 49, 193, 86] },
+    // Data Matrix.
+    Vector { bits: 8, polynomial: 301, first: 1, data: [32, 30, 18], checks: [81, 71, 65, 74, 133] },
+    Vector { bits: 8, polynomial: 301, first: 1, data: [97, 123, 15, 237, 167, 225, 100, 119, 150, 255, 2, 43, 234, 142, 208, 42, 130, 161, 117, 147, 15, 35, 55, 205, 55, 148, 197, 34, 8, 0], checks: [199, 185, 191, 123, 86, 179, 242, 19, 204, 179, 18, 19, 230, 67, 216, 155, 242, 252, 23, 87] },
+    // The fields of Aztec.
+    Vector { bits: 4, polynomial: 19, first: 1, data: [6, 6], checks: [7, 5, 15, 7, 9] },
+    Vector { bits: 6, polynomial: 67, first: 1, data: [6, 60, 48, 50, 53, 9, 25, 34, 43], checks: [27, 13, 27, 42, 9, 54, 0, 59] },
+    Vector { bits: 10, polynomial: 1033, first: 1, data: [178, 637, 681, 31, 839, 241, 275, 504, 206, 22, 122, 952], checks: [684, 165, 416, 333, 685, 54, 392, 697, 346] },
+    Vector { bits: 12, polynomial: 4201, first: 1, data: [3988, 1455, 1543, 3665, 1562, 1072, 3434, 3143, 954, 3234, 3446, 1743, 3, 2210, 2491], checks: [1689, 2313, 1996, 354, 3776, 584, 1373, 2934, 3400, 572, 2395, 3528] },
+  ];
+}
+
+function shown(a: i32[]): string {
+  let out: string[] = [];
+  for x in a {
+    out = out.append(x.to_string());
+  }
+  return out.join(" ");
+}
+
+function code_of(v: Vector): reedsolomon.Code {
+  return reedsolomon.code(reedsolomon.field(v.bits, v.polynomial), v.checks.len(), v.first);
+}
+
+function joined(a: i32[], b: i32[]): i32[] {
+  let out = a;
+  for x in b {
+    out = out.append(x);
+  }
+  return out;
+}
+
+// A sequence of numbers that looks random.
+function next(seed: i32): i32 {
+  return seed * 1103515245 + 12345 & 0x7fffffff;
+}
+
+// `block` with `count` errors at different places. The errors and the
+// places follow from `seed`.
+function damaged(block: i32[], count: i32, order: i32, seed: i32): i32[] {
+  let out = block;
+  let hit: boolean[] = [];
+  for i in 0..block.len() {
+    hit = hit.append(false);
+  }
+  let s = seed;
+  let done = 0;
+  while (done < count) {
+    s = next(s);
+    let at = (s >> 8) % block.len();
+    if (!hit[at]) {
+      s = next(s);
+      let change = (s >> 8) % order + 1;
+      out = out.with(at, out[at] ^ change);
+      hit = hit.with(at, true);
+      done += 1;
+    }
+  }
+  return out;
+}
+
+function test_checks(): test.TestOutcome {
+  let at = 0;
+  for v in vectors() {
+    let got = code_of(v).checks(v.data);
+    if (got != v.checks) {
+      return test.fail(f"vector {at}: got {shown(got)}");
+    }
+    at += 1;
+  }
+  return test.pass();
+}
+
+function long_data(count: i32, step: i32, start: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..count {
+    out = out.append((i * step + start) % 256);
+  }
+  return out;
+}
+
+// Each block has 255 symbols, the most for a field of 8 bits.
+function test_long_blocks(): test.TestOutcome {
+  let qr = reedsolomon.code(reedsolomon.field(8, 285), 30, 0);
+  let dm = reedsolomon.code(reedsolomon.field(8, 301), 68, 1);
+  let got = [qr.checks(long_data(225, 37, 11)), dm.checks(long_data(187, 101, 7))];
+  let want = [
+    [125, 171, 105, 158, 86, 237, 239, 116, 141, 45, 218, 54, 255, 85, 81, 41, 11, 45, 91, 200, 80, 42, 0, 104, 228, 76, 130, 150, 239, 32],
+    [225, 34, 184, 83, 25, 45, 222, 101, 37, 129, 164, 91, 105, 55, 209, 197, 232, 1, 48, 183, 200, 203, 112, 229, 2, 39, 200, 117, 245, 16, 141, 92, 126, 21, 17, 43, 60, 48, 163, 225, 121, 17, 91, 107, 147, 131, 180, 241, 53, 203, 28, 249, 189, 240, 121, 163, 11, 222, 46, 77, 183, 100, 47, 24, 225, 240, 189, 205],
+  ];
+  if (got != want) {
+    return test.fail(f"got {shown(got[0])} and {shown(got[1])}");
+  }
+  let block = joined(long_data(187, 101, 7), want[1]);
+  let Some(r) = dm.repair(damaged(block, 34, 255, 5)) else {
+    return test.fail("34 errors in 255 symbols: no repair");
+  };
+  return test.assert_eq(f"{r.block == block} {r.errors}", "true 34");
+}
+
+// Each count of errors that a code corrects, at three sets of places.
+function test_repair(): test.TestOutcome {
+  let at = 0;
+  for v in vectors() {
+    let c = code_of(v);
+    let block = joined(v.data, v.checks);
+    for count in 0..v.checks.len() / 2 + 1 {
+      for seed in 1..4 {
+        if (count <= block.len()) {
+          let Some(r) = c.repair(damaged(block, count, (1 << v.bits) - 1, seed * 7919 + at)) else {
+            return test.fail(f"vector {at}, {count} errors, seed {seed}: no repair");
+          };
+          if (r.block != block || r.errors != count) {
+            return test.fail(f"vector {at}, {count} errors, seed {seed}: got {shown(r.block)} with {r.errors} errors");
+          }
+        }
+      }
+    }
+    at += 1;
+  }
+  return test.pass();
+}
+
+// An error at the first place, at the last place, and at each place of one
+// block.
+function test_each_place(): test.TestOutcome {
+  for v in vectors() {
+    let c = code_of(v);
+    let block = joined(v.data, v.checks);
+    for i in 0..block.len() {
+      let Some(r) = c.repair(block.with(i, block[i] ^ 1)) else {
+        return test.fail(f"{v.bits} bits, place {i}: no repair");
+      };
+      if (r.block != block || r.errors != 1) {
+        return test.fail(f"{v.bits} bits, place {i}: got {shown(r.block)}");
+      }
+    }
+  }
+  return test.pass();
+}
+
+// True when `block` is a block of the code: its check symbols are those of
+// its data symbols.
+function whole(c: reedsolomon.Code, block: i32[], data: i32): boolean {
+  let checks = c.checks(block[0:data]);
+  for i in 0..checks.len() {
+    if (checks[i] != block[data + i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// With more errors than half of the check symbols, the result is None or a
+// different block of the code. It is not the block that the data had. Each
+// of these cases gives None.
+function test_too_many_errors(): test.TestOutcome {
+  let none = 0;
+  let other = 0;
+  let at = 0;
+  for v in vectors() {
+    let c = code_of(v);
+    let block = joined(v.data, v.checks);
+    let count = v.checks.len() / 2 + 1;
+    for seed in 1..9 {
+      if (count <= block.len()) {
+        match (c.repair(damaged(block, count, (1 << v.bits) - 1, seed * 104729 + at))) {
+          None => {
+            none += 1;
+          },
+          Some(r) => {
+            if (r.block == block || !whole(c, r.block, v.data.len()) || r.errors > v.checks.len() / 2) {
+              return test.fail(f"vector {at}, seed {seed}: got {shown(r.block)} with {r.errors} errors");
+            }
+            other += 1;
+          }
+        }
+      }
+    }
+    at += 1;
+  }
+  return test.assert_eq(f"{none} {other}", "64 0");
+}
+
+// The block of the data 0 0 1 has 6 symbols that are not 0, the least for a
+// block of a code with 5 check symbols. Four of them as errors make a block
+// that is nearer to a different block of the code, and `repair` gives that
+// block.
+function test_nearer_block(): test.TestOutcome {
+  let c = reedsolomon.code(reedsolomon.field(8, 301), 5, 1);
+  let block = joined([32, 30, 18], c.checks([32, 30, 18]));
+  let step = joined([0, 0, 1], c.checks([0, 0, 1]));
+  let sent = block;
+  let other = block;
+  for i in 2..8 {
+    other = other.with(i, block[i] ^ step[i]);
+    if (i < 6) {
+      sent = sent.with(i, block[i] ^ step[i]);
+    }
+  }
+  let Some(r) = c.repair(sent) else {
+    return test.fail("no repair");
+  };
+  return test.assert_eq(f"{r.block == other} {r.errors} {whole(c, other, 3)}", "true 2 true");
+}
+
+function test_no_checks(): test.TestOutcome {
+  let c = reedsolomon.code(reedsolomon.field(8, 285), 0, 0);
+  let Some(r) = c.repair([1, 2, 3]) else {
+    return test.fail("no repair");
+  };
+  let negative = reedsolomon.code(reedsolomon.field(8, 285), -3, 0);
+  return test.assert_eq(f"{c.checks([1, 2, 3]).len()}, {shown(r.block)}, {r.errors}, {negative.checks([1]).len()}", "0, 1 2 3, 0, 0");
+}
+
+// A block with no data symbol, and an empty block.
+function test_short_blocks(): test.TestOutcome {
+  let c = reedsolomon.code(reedsolomon.field(8, 301), 4, 1);
+  let checks = c.checks([]);
+  let Some(r) = c.repair([0, 0, 9, 0]) else {
+    return test.fail("no repair");
+  };
+  let Some(e) = c.repair([]) else {
+    return test.fail("no repair of the empty block");
+  };
+  return test.assert_eq(f"{shown(checks)}, {shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}", "0 0 0 0, 0 0 0 0, 1, 0, 0");
+}
+
+function test_primitive(): test.TestOutcome {
+  let got: string[] = [];
+  // The polynomials of QR code, of Data Matrix, and of each field of Aztec.
+  for (bits, polynomial) in [(8, 285), (8, 301), (4, 19), (6, 67), (10, 1033), (12, 4201)] {
+    got = got.append(reedsolomon.primitive(bits, polynomial).to_string());
+  }
+  // 283 has no factor, but the powers of 2 give only 51 elements with it.
+  // 257 has the factor x + 1. The others have a wrong degree or a size that
+  // the module does not have.
+  for (bits, polynomial) in [(8, 283), (8, 257), (8, 29), (8, 541), (1, 3), (13, 8219), (0, 1)] {
+    got = got.append(reedsolomon.primitive(bits, polynomial).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true true true true true true false false false false false false false");
+}
+
+// The count of the primitive polynomials of each degree is known.
+function test_primitive_counts(): test.TestOutcome {
+  let got: string[] = [];
+  for bits in 2..9 {
+    let n = 0;
+    for polynomial in 1 << bits..1 << bits + 1 {
+      if (reedsolomon.primitive(bits, polynomial)) {
+        n += 1;
+      }
+    }
+    got = got.append(n.to_string());
+  }
+  return test.assert_eq(got.join(" "), "1 2 2 6 6 18 16");
+}
+
+function test_field(): test.TestOutcome {
+  let f = reedsolomon.field(4, 19);
+  for x in 0..16 {
+    for y in 1..16 {
+      if (f.div(f.mul(x, y), y) != x || f.mul(x, y) != f.mul(y, x)) {
+        return test.fail(f"{x} and {y}");
+      }
+    }
+    if (f.mul(x, 0) != 0 || f.mul(x, 1) != x) {
+      return test.fail(f"{x} with 0 and 1");
+    }
+  }
+  // x^4 is x + 1 in this field.
+  let powers = [f.power(0), f.power(1), f.power(4), f.power(15), f.power(19), f.mul(8, 2), f.div(1, 2), f.order];
+  return test.assert_eq(shown(powers), "1 2 3 1 3 3 9 15");
+}
+
+function main(): i32 {
+  let r = test.new("std/reedsolomon");
+  r = r.it("the check symbols of the reference", test_checks);
+  r = r.it("blocks of the full length", test_long_blocks);
+  r = r.it("each count of errors that a code corrects", test_repair);
+  r = r.it("one error at each place", test_each_place);
+  r = r.it("more errors than a code corrects", test_too_many_errors);
+  r = r.it("errors that make a different block", test_nearer_block);
+  r = r.it("a code with no check symbol", test_no_checks);
+  r = r.it("a block with no data symbol", test_short_blocks);
+  r = r.it("primitive polynomials", test_primitive);
+  r = r.it("the count of the primitive polynomials", test_primitive_counts);
+  r = r.it("the arithmetic of a field", test_field);
+  return r.finish();
+}

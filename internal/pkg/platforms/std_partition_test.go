@@ -436,6 +436,7 @@ var stdlibModuleReach = map[string]string{
 	"std/rand":                                "random",
 	"std/rand/pcg":                            "",
 	"std/raw":                                 "privileged",
+	"std/reedsolomon":                         "",
 	"std/regex":                               "random",
 	"std/result":                              "",
 	"std/semver":                              "",

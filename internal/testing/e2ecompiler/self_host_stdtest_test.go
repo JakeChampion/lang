@@ -832,6 +832,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"json_pointer", langSrcAbs(t, "tests/stdlib/json_pointer_test.fern"), ""},
 		{"json_object", langSrcAbs(t, "tests/stdlib/json_object_test.fern"), ""},
 		{"json_document", langSrcAbs(t, "tests/stdlib/json_document_test.fern"), ""},
+		{"reedsolomon", langSrcAbs(t, "tests/stdlib/reedsolomon_test.fern"), ""},
 		{"regex", langSrcAbs(t, "tests/stdlib/regex_test.fern"), ""},
 		{"regex_syntax", langSrcAbs(t, "tests/stdlib/regex_syntax_test.fern"), ""},
 		{"pcre", langSrcAbs(t, "tests/stdlib/pcre_test.fern"), ""},
