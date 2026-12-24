@@ -11,10 +11,10 @@ import "./model";
 // The line of the page when the worker ended before its text.
 pub const STOPPED: string = "THE SPEECH MODEL STOPPED";
 
-// What the worker keeps: the model and the sound of the current part, or
-// why there is no model.
+// What the worker keeps: the model, the sound of the current part and the
+// workers of the model, or why there is no model.
 enum Held {
-  Ready(engine.Loaded, engine.Hearing),
+  Ready(engine.Loaded, engine.Hearing, worker.Pool),
   Broken(string),
 }
 
@@ -27,7 +27,10 @@ pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
 function held(dir: string, c: model.Config): Held {
   return match (engine.load(dir, c)) {
-    Ok(l) => Ready(l, engine.hearing()),
+    Ok(l) => {
+      let p = l.workers();
+      Ready(l, engine.hearing(), p)
+    },
     Err(why) => Broken(why),
   };
 }
@@ -69,7 +72,7 @@ function samples_of(request: [u8]): i32[] {
 }
 
 // The number of times in an answer.
-const PARTS: i32 = 5;
+const PARTS: i32 = 4;
 
 // An answer: 1 and the text, or 0 and the cause. PARTS times in
 // milliseconds are between them, each in 4 bytes with the low byte first.
@@ -94,15 +97,16 @@ function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
       let _ = out.emit(answer_of(false, why, []));
       return Broken(why);
     },
-    Ready(l, before) => {
-      match (l.text_after(before, engine.sound(samples_of(request), rate_of(request)))) {
+    Ready(l, before, p) => {
+      let (kept, made) = l.text_after(before, engine.sound(samples_of(request), rate_of(request)), p);
+      match (made) {
         Ok((after, text)) => {
           let _ = out.emit(answer_of(true, text, after.parts));
-          return Ready(l, after);
+          return Ready(l, after, kept);
         },
         Err(why) => {
           let _ = out.emit(answer_of(false, why, []));
-          return Ready(l, engine.hearing());
+          return Ready(l, engine.hearing(), kept);
         }
       }
     }
