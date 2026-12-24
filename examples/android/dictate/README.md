@@ -213,13 +213,22 @@ In a dictation, a word for a mark gives the mark. `spoken.fern` has the
 words: comma, full stop, question mark, exclamation mark, colon,
 semicolon, new line and new paragraph. The mark goes after the word
 before it with no space. The word after the end of a sentence or after a
-new line starts with a capital. The setting "Marks from words in a
+new line starts with a capital. The setting "Marks and commands in a
 dictation" turns the words off, for a person who dictates them as text.
 
 The recognizer can end a result between the two words for a mark. The
 mark then takes the place of the first word, which is in the editor.
 The recognizer also puts a mark at the end of each result. A mark at the
 start of the next result takes its place.
+
+## The commands in a dictation
+
+A result of the recognizer that is a command changes the text, and the
+words of the command do not stay. "Delete that" and "scratch that" remove
+the result before the command. "Delete the last word" and "delete the
+last sentence" remove a word or a sentence. "Stop listening" and "stop
+dictation" stop the dictation. The same words in a longer result are
+text. The setting for the marks turns the commands off also.
 
 ## The settings
 
@@ -234,7 +243,7 @@ keyboard reads the file each time its keys show.
 - Capital at the start of a sentence: on or off.
 - Full stop at two spaces: on or off.
 - Swipe typing: on or off.
-- Marks from words in a dictation: on or off.
+- Marks and commands in a dictation: on or off.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the

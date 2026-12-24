@@ -14,18 +14,28 @@ pub enum Edit { Compose(string), Commit(string), Clear, Keep, Replace(i32, strin
 // `provisional` is the composing text of the editor. `tail` is the text
 // before it, as far as it decides the space and the capital of the next
 // words. After `stop`, `closing` is true until the last result comes.
-// With `marks`, a word for a mark gives the mark.
-pub struct Transcript { listening: boolean, closing: boolean, provisional: string, tail: string, marks: boolean }
+// With `marks`, a word for a mark gives the mark and a command does its
+// work. `said` is the number of bytes of the last result in `tail`.
+pub struct Transcript { listening: boolean, closing: boolean, provisional: string, tail: string, marks: boolean, said: i32 }
+
+// The number of UTF-16 code units of `s`.
+pub function units(s: string): i32 {
+  let n = 0;
+  for c in s.as_bytes() {
+    n += if (c >= 240u8) { 2 } else if (c >= 128u8 && c < 192u8) { 0 } else { 1 };
+  }
+  return n;
+}
 
 // No dictation.
 pub function idle(): Transcript {
-  return Transcript { listening: false, closing: false, provisional: "", tail: "", marks: false };
+  return Transcript { listening: false, closing: false, provisional: "", tail: "", marks: false, said: 0 };
 }
 
 // A dictation that starts after the text `before` of the cursor. With
 // `marks`, a word for a mark gives the mark.
 pub function begin(before: string, marks: boolean): Transcript {
-  return Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks };
+  return Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks, said: 0 };
 }
 
 function is_space(b: u8): boolean {
@@ -106,6 +116,21 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   if (!t.listening) {
     return (t, []);
   }
+  let order = if (t.marks) { spoken.order(text) } else { spoken.Words };
+  let gone = match (order) {
+    spoken.Words => -1,
+    spoken.Undo => t.said,
+    spoken.Word => spoken.last_word(t.tail),
+    spoken.Sentence => spoken.last_sentence(t.tail),
+    spoken.End => 0,
+  };
+  if (gone >= 0) {
+    let end = match (order) {
+      spoken.End => true,
+      _ => false,
+    };
+    return t.removed(gone, end);
+  }
   let (word, whole) = if (t.marks) { spoken.joined(t.tail, text) } else { (0, text) };
   let before = t.tail.split_at(t.tail.len() - word).0;
   let words = shaped(before, whole, t.marks);
@@ -113,7 +138,7 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   let tail = t.tail.split_at(t.tail.len() - cut).0.to_owned();
   let edits: Edit[] = [];
   if (cut > 0) {
-    edits = [Replace(cut, words)];
+    edits = [Replace(units(t.tail.split_at(t.tail.len() - cut).1), words)];
   } else if (words.len() > 0) {
     edits = [Commit(words)];
   } else if (t.provisional.len() > 0) {
@@ -122,7 +147,23 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   if (t.closing) {
     return (idle(), edits);
   }
-  return (Transcript { ...t, provisional: "", tail: tail + words }, edits);
+  return (Transcript { ...t, provisional: "", tail: tail + words, said: words.len() }, edits);
+}
+
+// A command removes `gone` bytes from the end of the text. The words of
+// the command do not stay. With `end`, the command stops the dictation.
+function (t: Transcript) removed(gone: i32, end: boolean): (Transcript, Edit[]) {
+  let (tail, cut) = t.tail.split_at(t.tail.len() - gone);
+  let edits: Edit[] = [];
+  if (gone > 0) {
+    edits = [Replace(units(cut), "")];
+  } else if (t.provisional.len() > 0) {
+    edits = [Clear];
+  }
+  if (end || t.closing) {
+    return (idle(), edits);
+  }
+  return (Transcript { ...t, provisional: "", tail: tail.to_owned(), said: 0 }, edits);
 }
 
 // The person stops the dictation. The recognizer gives one more final

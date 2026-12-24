@@ -290,6 +290,7 @@ pub function features(): string[] {
     "What the keyboard does",
     "mic: speech to text on the phone, with no network",
     "Say comma, full stop, question mark or new line for the mark",
+    "Say delete that, delete the last word or stop listening",
     "The strip suggests words, and learns the words you type",
     "Tap a suggestion to type it. Hold it to forget the word",
     "Move a finger across the letters to type a word",

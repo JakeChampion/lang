@@ -363,7 +363,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 22");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 23");
 }
 
 function main(): i32 {

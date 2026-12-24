@@ -63,10 +63,27 @@ function test_two_results(): test.TestOutcome {
   return test.assert_eq([text_of(a), text_of(b), text_of(c), text_of(d), text_of(e), text_of(f), text_of(g), t5.tail].join("|"), "[ Exclamation]|{13! Nice job}|[ full]|{5. New}|{4\nOk}|[ glass]|[ stop]|It does work! Nice job.\nOk");
 }
 
+// A result that is a command changes the text, and its words do not
+// stay. A command in a longer result is text. With the setting off, a
+// command is text.
+function test_orders(): test.TestOutcome {
+  let (t1, _) = transcript.begin("Hi é.", true).final("We left at nine.");
+  let (t2, a) = t1.final("Delete that.");
+  let (t3, b) = t2.final("delete that");
+  let (t4, _) = t3.final("One two. Three four");
+  let (t5, c) = t4.final("Delete the last word.");
+  let (t6, d) = t5.final("Delete the last sentence");
+  let (t7, e) = t6.final("Please delete that now");
+  let (t8, f) = t7.final("Stop listening.");
+  let (_, g) = transcript.begin("a", false).final("Delete that.");
+  return test.assert_eq([text_of(a), text_of(b), t4.tail, text_of(c), text_of(d), t6.tail, text_of(e), text_of(f), t8.listening.to_string(), text_of(g)].join("|"), "{17}||Hi é. One two. Three four|{5}|{6}|Hi é. One two.|[ Please delete that now]||false|[ delete that.]");
+}
+
 function main(): i32 {
   let r = test.new("spoken");
   r = r.it("a word for a mark gives the mark", test_marks);
   r = r.it("a dictation writes the marks when the setting is on", test_dictation);
   r = r.it("a mark from two results of the recognizer", test_two_results);
+  r = r.it("a command changes the text", test_orders);
   return r.finish();
 }

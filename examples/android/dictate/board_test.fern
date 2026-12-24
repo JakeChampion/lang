@@ -109,7 +109,7 @@ function test_accents(): test.TestOutcome {
   let (less, _) = run(m, [board.Pressed(keys.Delete)]);
   let (word, before) = board.context("Un café");
   let (_, after) = board.context("café au");
-  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, board.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|un|café|4");
+  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|un|café|4");
 }
 
 // After the person removes a learned word, the strip tells it until the
@@ -224,6 +224,12 @@ function test_words(): test.TestOutcome {
   let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
   let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
   return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,) learn(,Helo)");
+}
+
+// The command to stop ends the dictation and stops the recognizer.
+function test_stop_order(): test.TestOutcome {
+  let (m, effects) = run(listening(""), [board.Heard(recognizer.Final("Stop listening."))]);
+  return test.assert_eq(effects + "|" + m.dictating().to_string(), "cancel|false");
 }
 
 // A new editor starts with the keys for letters. The same editor keeps
@@ -519,6 +525,7 @@ function main(): i32 {
   r = r.it("the second Shift key locks the capitals", test_caps_lock);
   r = r.it("a finger on the Space key moves the cursor", test_slide);
   r = r.it("a new editor starts with the keys for letters", test_new_editor);
+  r = r.it("the command to stop ends the dictation", test_stop_order);
   r = r.it("a move from the Delete key removes a word, and a key changes the text", test_back);
   r = r.it("a letter with an accent is one character", test_accents);
   r = r.it("the strip tells that a learned word went", test_forgot);

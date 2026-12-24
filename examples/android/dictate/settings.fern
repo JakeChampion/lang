@@ -17,7 +17,7 @@ pub const COUNT: i32 = 9;
 // The first setting with three values.
 const THREE: i32 = 7;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks from words in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
 
 const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "size", "hold"];
 
