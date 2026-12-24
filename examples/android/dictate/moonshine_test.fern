@@ -15,11 +15,18 @@ import "./moonshine/model";
 import "./moonshine/vocabulary";
 
 function small(): model.Config {
-  return model.Config { hidden: 24, heads: 3, head_dim: 8, frame: 80, layers: 2, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+  let side = model.Side { hidden: 24, heads: 3, head_dim: 8, layers: 2 };
+  return model.Config { ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
 }
 
 function loaded(): Result[model.Model, string] {
   return model.load(small(), "moonshine/testdata/tiny.safetensors");
+}
+
+// A model whose encoder is not the size of its decoder.
+function uneven(): Result[model.Model, string] {
+  let ears = model.Side { hidden: 20, heads: 2, head_dim: 8, layers: 2 };
+  return model.load(model.Config { ...small(), ears: ears }, "moonshine/testdata/uneven.safetensors");
 }
 
 // The audio that the reference read: 24 frames of a tone with a changing
@@ -32,8 +39,8 @@ function audio(): f32[] {
   return out;
 }
 
-function golden(name: string): Result[f32[], string] {
-  let Ok(text) = read_file("moonshine/testdata/golden.json") else {
+function golden(file: string, name: string): Result[f32[], string] {
+  let Ok(text) = read_file("moonshine/testdata/" + file) else {
     return Err("no golden file");
   };
   let Ok(json.JObject(all)) = json.parse(text) else {
@@ -78,23 +85,23 @@ function told(r: Result[string, string]): string {
   };
 }
 
-function encoder_gap(): Result[string, string] {
-  let m = loaded()?;
+function encoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
-  return Ok(frames.to_string() + " frames, " + gap(heard, golden("encoder")?));
+  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?));
 }
 
 function test_encoder(): test.TestOutcome {
-  return test.assert_eq(told(encoder_gap()), "6 frames, near");
+  let even = told(loaded().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "golden.json")));
+  let other = told(uneven().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "uneven.json")));
+  return test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near");
 }
 
 // The scores after the first token, the scores after 10 tokens, and the
 // token with the largest score at each step.
-function decoder_gap(): Result[string, string] {
-  let m = loaded()?;
+function decoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
   let d = m.decoder(heard, frames)?;
-  let want = golden("ids")?;
+  let want = golden(file, "ids")?;
   let token = m.config.first_token;
   let lines: string[] = [];
   let ids: string[] = [];
@@ -107,17 +114,19 @@ function decoder_gap(): Result[string, string] {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
     }
     if (step == 0) {
-      lines = lines.append("first " + gap(scores, golden("first_logits")?));
+      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?));
     }
     if (step == 9) {
-      lines = lines.append("last " + gap(scores, golden("last_logits")?));
+      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
     }
   }
   return Ok(lines.join(", ") + ": " + ids.join(" "));
 }
 
 function test_decoder(): test.TestOutcome {
-  return test.assert_eq(told(decoder_gap()), "first near, last near: 6 6 6 6 6 4 0 4 0 4");
+  let even = told(loaded().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "golden.json")));
+  let other = told(uneven().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "uneven.json")));
+  return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
 // `tokens` stops before the last token of the model, or at the limit.
@@ -387,8 +396,28 @@ function test_listener_with_no_model(): test.TestOutcome {
   return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
 }
 
+// The models that the keyboard offers have different directories, the
+// sizes of their configurations, and one tokenizer. A directory with the
+// weights gets the tokenizer of a second directory.
+function test_offers(): test.TestOutcome {
+  let all = engine.offers();
+  let lines: string[] = [];
+  for o in all {
+    let words = o.files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("");
+    lines = lines.append(o.name + " " + o.dir + " " + engine.size(o.files).to_string() + " " + o.config.ears.hidden.to_string() + "/" + o.config.words.hidden.to_string() + " " + o.config.back.len().to_string() + " " + (words == all[0].files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("-")).to_string());
+  }
+  let good = two_files();
+  let has = temp("has");
+  let lacks = temp("lacks");
+  let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
+  engine.lend_words([temp("none"), has], lacks, good);
+  lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
+  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true");
+}
+
 function main(): i32 {
   let r = test.new("moonshine");
+  r = r.it("the models that the keyboard offers", test_offers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);

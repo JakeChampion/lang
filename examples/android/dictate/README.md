@@ -255,10 +255,50 @@ keyboard reads the file each time its keys show.
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
-When the phone has files of the speech model, the page of the settings
-has a button that removes them. The button tells the size of the files,
-and a dialog asks before the removal. An APK that has the model as assets
-writes the files again when the page opens.
+The button "Speech models" of the page shows the page of the speech
+models.
+
+## The speech models
+
+The keyboard can use one of three Moonshine streaming models. A larger
+model makes fewer errors and needs more time for each text.
+
+| Model | Repository on Hugging Face | Commit | Weights | SHA-256 of the weights |
+| --- | --- | --- | --- | --- |
+| Tiny | `UsefulSensors/moonshine-streaming-tiny` | `f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a` | 176 MB | `0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040` |
+| Small | `moonshine-ai/moonshine-streaming-small` | `2c036506f23a09c18df5a50057599ba6d9280999` | 561 MB | `003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646` |
+| Medium | `moonshine-ai/moonshine-streaming-medium` | `57b843633a8c183cadf6699ffa761377a933a866` | 1064 MB | `1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103` |
+
+The licence of each model is MIT. The three models have the same
+`tokenizer.json`. `engine.offers` has the models, and `model.fern` has a
+configuration for each one. In the small and the medium models, the
+encoder is not the size of the decoder. A tensor of the model changes
+the rows of the encoder to the size of the decoder.
+
+The page of the speech models has a card for each model. `models.fern`
+has the taps and the lines of the page.
+
+- "Get" opens the browser at the file of the model that is absent. The
+  next file that the app gets is a file of that model.
+- "Remove" removes the files of the model, after a dialog.
+- A tap on the card of a model that is on the phone makes the keyboard
+  use it. The file of the settings keeps the choice.
+- "Test" gives the model a recording of 11 seconds of speech two times.
+  The card then shows the two times.
+
+When the weights of a model are there, the app copies the tokenizer from
+a model that has it. An APK that has the tiny model as assets writes its
+files again when the page opens.
+
+The first time of a test has the load of the model. The asset
+`speech.pcm` of the APK is the recording: 16-bit samples at 16000 samples
+for each second, low byte first. Add it to the files of `-apk-asset`. An
+APK that does not have it cannot do the test.
+
+`moonshine_tool` read the same 11 seconds on an x86-64 server. The tiny
+model needed 1.8 seconds, the small model 9.3 seconds and the medium
+model 16.7 seconds. The tokens of the small and the medium models are
+the tokens of the reference.
 
 ## The keys that change the text
 

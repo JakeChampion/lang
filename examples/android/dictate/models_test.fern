@@ -1,0 +1,56 @@
+import "std/test";
+import "../look";
+import "./models";
+
+function name(t: models.Tap): string {
+  return match (t) {
+    models.Nothing => "nothing",
+    models.Back => "back",
+    models.Use(k) => "use" + k.to_string(),
+    models.Get(k) => "get" + k.to_string(),
+    models.Remove(k) => "remove" + k.to_string(),
+    models.Test(k) => "test" + k.to_string(),
+  };
+}
+
+function cards(): models.Card[] {
+  return [models.Card { name: "Tiny", megabytes: 178i64, there: true, used: true, note: "" }, models.Card { name: "Small", megabytes: 563i64, there: false, used: false, note: "" }];
+}
+
+// A model on the phone has a test, a removal, and a tap that makes the
+// keyboard use it. A model that is not there has only its download.
+function test_taps(): test.TestOutcome {
+  let got: string[] = [];
+  for k in 0..2 {
+    let card = models.card_rect(1080, 2400, k);
+    let (test_key, change) = models.card_buttons(1080, 2400, k);
+    for r in [test_key, change, look_top(card)] {
+      got = got.append(name(models.tap(cards(), 1080, 2400, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
+    }
+  }
+  let back = models.back_rect(1080, 2400);
+  got = got.append(name(models.tap(cards(), 1080, 2400, (back.x + 5) as f32, (back.y + 5) as f32)));
+  got = got.append(name(models.tap(cards(), 1080, 2400, 2.0f32, 2.0f32)));
+  return test.assert_eq(got.join(" "), "test0 remove0 use0 nothing get1 nothing back nothing");
+}
+
+// The top part of a card, where it has no button.
+function look_top(card: look.Rect): look.Rect {
+  return look.Rect { x: card.x, y: card.y, w: card.w, h: card.h / 3 };
+}
+
+// The lines of a card: the name with the size, the state, and the times
+// of a test with one decimal place.
+function test_lines(): test.TestOutcome {
+  let all = cards();
+  let off = models.Card { ...all[0], used: false };
+  let got = [models.title(all[0]), models.state(all[0]), models.state(off), models.state(all[1]), models.result(3249i64, 1851i64, 11000i64), models.result(40i64, 12060i64, 11999i64)];
+  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Test: 3.2 s with the load, then 1.9 s for 11 s of speech|Test: 0.0 s with the load, then 12.1 s for 11 s of speech");
+}
+
+function main(): i32 {
+  let r = test.new("models");
+  r = r.it("a tap on the page of the speech models", test_taps);
+  r = r.it("the lines of a card", test_lines);
+  return r.finish();
+}

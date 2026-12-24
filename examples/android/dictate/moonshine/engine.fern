@@ -16,13 +16,55 @@ pub const RATE: i32 = 16000;
 // The longest recording that the model reads, in seconds.
 pub const MOST_SECONDS: i32 = 60;
 
-// The files of UsefulSensors/moonshine-streaming-tiny at the commit
-// f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a. The weights are last, so the
-// model is installed only after the two files are there.
-pub function tiny(): install.Manifest {
+// The files of a Moonshine streaming model on Hugging Face at one commit.
+// Each model has the same tokenizer. The weights are last, so the model
+// is installed only after the two files are there.
+function files_of(repository: string, revision: string, size: i64, sha256: string): install.Manifest {
   let words = install.File { name: TOKENIZER, size: 1676069, sha256: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
-  let weights = install.File { name: WEIGHTS, size: 176237308, sha256: "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040" };
-  return install.Manifest { model: "UsefulSensors/moonshine-streaming-tiny", revision: "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", licence: "MIT", files: [words, weights] };
+  let weights = install.File { name: WEIGHTS, size: size, sha256: sha256 };
+  return install.Manifest { model: repository, revision: revision, licence: "MIT", files: [words, weights] };
+}
+
+// The files of moonshine-streaming-tiny.
+pub function tiny(): install.Manifest {
+  return files_of("UsefulSensors/moonshine-streaming-tiny", "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", 176237308, "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040");
+}
+
+// A model that the keyboard can use: its name for the person, the name
+// of its directory, its configuration and its files.
+pub struct Offer { name: string, dir: string, config: model.Config, files: install.Manifest }
+
+// The models, from the smallest. A larger model makes fewer errors and
+// needs more time.
+pub function offers(): Offer[] {
+  let small = files_of("moonshine-ai/moonshine-streaming-small", "2c036506f23a09c18df5a50057599ba6d9280999", 560571228, "003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646");
+  let medium = files_of("moonshine-ai/moonshine-streaming-medium", "57b843633a8c183cadf6699ffa761377a933a866", 1063634564, "1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103");
+  return [Offer { name: "Tiny", dir: "moonshine", config: model.tiny(), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", config: model.small(), files: small }, Offer { name: "Medium", dir: "moonshine-medium", config: model.medium(), files: medium }];
+}
+
+// The megabytes of the files of the model `m`.
+pub function size(m: install.Manifest): i64 {
+  let total = 0i64;
+  for f in m.files {
+    total += f.size;
+  }
+  return (total + 999999i64) / 1000000i64;
+}
+
+// Copies the tokenizer to the directory `to` from the first directory of
+// `others` that has it, when `to` does not have it. Each model has the
+// same tokenizer, so the person gets it one time.
+pub function lend_words(others: string[], to: string, m: install.Manifest): void {
+  if (stat(to + "/" + TOKENIZER).is_ok()) {
+    return;
+  }
+  for dir in others {
+    if let Ok(r) = open_reader(dir + "/" + TOKENIZER) {
+      let put = m.put(to, TOKENIZER, r);
+      let closed = r.close();
+      return;
+    }
+  }
 }
 
 // The line of the page for an install that stopped.

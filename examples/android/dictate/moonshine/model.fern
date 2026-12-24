@@ -8,14 +8,48 @@ import "std/ai/files";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 
-// `back` and `ahead` have one entry for each layer of the encoder: a frame
-// reads `back - 1` frames before it and `ahead - 1` frames after it.
-// `rotary` is the number of values of each head that the position turns.
-pub struct Config { hidden: i32, heads: i32, head_dim: i32, frame: i32, layers: i32, back: i32[], ahead: i32[], rotary: i32, first_token: i32, last_token: i32 }
+// The sizes of the encoder or of the decoder: the values of a row, the
+// heads of an attention, the values of a head, and the layers.
+pub struct Side { hidden: i32, heads: i32, head_dim: i32, layers: i32 }
+
+// `ears` has the sizes of the encoder and `words` the sizes of the
+// decoder. `back` and `ahead` have one entry for each layer of the
+// encoder: a frame reads `back - 1` frames before it and `ahead - 1`
+// frames after it. `rotary` is the number of values of each head of the
+// decoder that the position turns.
+pub struct Config { ears: Side, words: Side, frame: i32, back: i32[], ahead: i32[], rotary: i32, first_token: i32, last_token: i32 }
+
+// The layers of an encoder with `layers` layers read 16 frames back. The
+// first two and the last two also read 4 frames ahead.
+function windows(layers: i32): (i32[], i32[]) {
+  let back: i32[] = [];
+  let ahead: i32[] = [];
+  for layer in 0..layers {
+    back = back.append(16);
+    ahead = ahead.append(if (layer < 2 || layer >= layers - 2) { 4 } else { 0 });
+  }
+  return (back, ahead);
+}
+
+function sized(ears: Side, words: Side): Config {
+  let (back, ahead) = windows(ears.layers);
+  return Config { ears: ears, words: words, frame: 80, back: back, ahead: ahead, rotary: 32, first_token: 1, last_token: 2 };
+}
 
 // The configuration of moonshine-streaming-tiny.
 pub function tiny(): Config {
-  return Config { hidden: 320, heads: 8, head_dim: 40, frame: 80, layers: 6, back: [16, 16, 16, 16, 16, 16], ahead: [4, 4, 0, 0, 4, 4], rotary: 32, first_token: 1, last_token: 2 };
+  let side = Side { hidden: 320, heads: 8, head_dim: 40, layers: 6 };
+  return sized(side, side);
+}
+
+// The configuration of moonshine-streaming-small.
+pub function small(): Config {
+  return sized(Side { hidden: 620, heads: 8, head_dim: 64, layers: 10 }, Side { hidden: 512, heads: 8, head_dim: 64, layers: 10 });
+}
+
+// The configuration of moonshine-streaming-medium.
+pub function medium(): Config {
+  return sized(Side { hidden: 768, heads: 10, head_dim: 64, layers: 14 }, Side { hidden: 640, heads: 10, head_dim: 64, layers: 14 });
 }
 
 pub struct Model { config: Config, weights: safetensors.Tensors }
@@ -44,6 +78,26 @@ pub function load(c: Config, path: string): Result[Model, string] {
       return Err(e.message());
     }
   }
+}
+
+// The model of the safetensors file at `path`. The size of the rows of
+// its encoder tells which of the configurations it has.
+pub function open(path: string): Result[Model, string] {
+  let all = match (files.load(path)) {
+    Ok(all) => all,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let Some(rows) = all.find("model.encoder.final_norm.gamma") else {
+    return Err("no tensor model.encoder.final_norm.gamma");
+  };
+  for c in [tiny(), small(), medium()] {
+    if (rows.data.len() == c.ears.hidden) {
+      return Ok(Model { config: c, weights: all });
+    }
+  }
+  return Err("the size of the model is not known");
 }
 
 const EVERY: i32 = -1;
@@ -99,7 +153,7 @@ function reads(q: i32, k: i32, back: i32, ahead: i32): boolean {
 
 // The attention of `nq` queries to `nk` keys. Each row has the values of
 // its heads one after the other.
-function attend(c: Config, q: f32[], nq: i32, k: f32[], v: f32[], nk: i32, back: i32, ahead: i32): f32[] {
+function attend(c: Side, q: f32[], nq: i32, k: f32[], v: f32[], nk: i32, back: i32, ahead: i32): f32[] {
   let width = c.heads * c.head_dim;
   let scale = 1.0f32 / (c.head_dim as f32).sqrt();
   let out = zeros(nq * width);
@@ -231,7 +285,7 @@ function halved(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): (f32[], i3
 
 // The encoder: one row of `hidden` values for each 4 frames of `audio`.
 pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
-  let c = m.config;
+  let c = m.config.ears;
   let (x, count) = m.embedded(audio)?;
   let none: f32[] = [];
   for layer in 0..c.layers {
@@ -240,7 +294,7 @@ pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
     let q = linear(a, count, m.tensor(at + "self_attn.q_proj.weight")?, none)?;
     let k = linear(a, count, m.tensor(at + "self_attn.k_proj.weight")?, none)?;
     let v = linear(a, count, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
-    let mixed = attend(c, q, count, k, v, count, c.back[layer], c.ahead[layer]);
+    let mixed = attend(c, q, count, k, v, count, m.config.back[layer], m.config.ahead[layer]);
     x = plus(x, linear(mixed, count, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
     let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32)?;
     let wide = linear(b, count, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
@@ -258,18 +312,23 @@ pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
 // layer reads of the `frames` rows of the encoder.
 pub struct Decoder { frames: i32, tokens: i32, keys: f32[][], values: f32[][], heard_keys: f32[][], heard_values: f32[][] }
 
-// A decoder for the `frames` rows `heard` of the encoder.
+// A decoder for the `frames` rows `heard` of the encoder. A model whose
+// encoder and decoder have different sizes has a tensor that changes
+// the rows of the encoder to the size of the decoder.
 pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, string] {
-  let c = m.config;
+  let c = m.config.words;
   let places = m.tensor("model.decoder.pos_emb.weight")?;
   if (frames > places.shape[0]) {
     return Err("the audio is longer than the model can read");
   }
   let placed: f32[] = [];
-  for i in 0..frames * c.hidden {
+  for i in 0..frames * m.config.ears.hidden {
     placed = placed.append(heard[i] + places.at(i));
   }
   let none: f32[] = [];
+  if let Some(resize) = m.weights.find("model.decoder.proj.weight") {
+    placed = linear(placed, frames, resize, none)?;
+  }
   let empty: f32[][] = [];
   let d = Decoder { frames: frames, tokens: 0, keys: empty, values: empty, heard_keys: empty, heard_values: empty };
   for layer in 0..c.layers {
@@ -283,10 +342,10 @@ pub function (m: Model) decoder(heard: f32[], frames: i32): Result[Decoder, stri
 
 // Turns each pair of the first `rotary` values of each head of the row
 // `x` by the angle of the position `place`.
-function (c: Config) turned(own x: f32[], place: i32): f32[] {
-  let pairs = (c.rotary + 1) / 2;
+function (c: Side) turned(own x: f32[], rotary: i32, place: i32): f32[] {
+  let pairs = (rotary + 1) / 2;
   for j in 0..pairs {
-    let rate = (-((2 * j) as f64) / (c.rotary as f64) * 10000.0.log()).exp();
+    let rate = (-((2 * j) as f64) / (rotary as f64) * 10000.0.log()).exp();
     let angle = (place as f64 * rate) as f32;
     let cos = angle.cos();
     let sin = angle.sin();
@@ -304,7 +363,7 @@ function (c: Config) turned(own x: f32[], place: i32): f32[] {
 // Gives the token `token` to the decoder. The result has a score for each
 // token that can come next.
 pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]), string] {
-  let c = m.config;
+  let c = m.config.words;
   let none: f32[] = [];
   let words = m.tensor("model.decoder.embed_tokens.weight")?;
   if (token < 0 || token >= words.shape[0]) {
@@ -318,8 +377,8 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
   for layer in 0..c.layers {
     let at = "model.decoder.layers." + layer.to_string() + ".";
     let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.weight")?.data, 0.0f32)?;
-    let q = c.turned(linear(a, 1, m.tensor(at + "self_attn.q_proj.weight")?, none)?, place);
-    let k = c.turned(linear(a, 1, m.tensor(at + "self_attn.k_proj.weight")?, none)?, place);
+    let q = c.turned(linear(a, 1, m.tensor(at + "self_attn.q_proj.weight")?, none)?, m.config.rotary, place);
+    let k = c.turned(linear(a, 1, m.tensor(at + "self_attn.k_proj.weight")?, none)?, m.config.rotary, place);
     let v = linear(a, 1, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
     let keys = d.keys[layer].concat(k);
     let values = d.values[layer].concat(v);

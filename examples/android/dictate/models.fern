@@ -1,0 +1,84 @@
+// The page of the speech models: one card for each model, with the
+// buttons that get it, remove it and test it.
+
+import "../look";
+
+// What the page shows for one model. `there` tells that the phone has its
+// files, and `used` that the keyboard uses it. `note` is a line about a
+// download or a test.
+pub struct Card { name: string, megabytes: i64, there: boolean, used: boolean, note: string }
+
+// What a tap on the page does, with the number of the model.
+pub enum Tap { Nothing, Back, Use(i32), Get(i32), Remove(i32), Test(i32) }
+
+// The card of the model `k` on a page of `w` by `h` pixels.
+pub function card_rect(w: i32, h: i32, k: i32): look.Rect {
+  let step = h / 5;
+  return look.Rect { x: w / 12, y: h / 6 + k * step, w: w - w / 6, h: step - step / 8 };
+}
+
+// The two buttons of the card of the model `k`: the test, and the
+// download or the removal.
+pub function card_buttons(w: i32, h: i32, k: i32): (look.Rect, look.Rect) {
+  let card = card_rect(w, h, k);
+  let gap = card.w / 24;
+  let key_w = (card.w - 3 * gap) / 2;
+  let key_h = card.h / 3;
+  let y = card.y + card.h - key_h - gap / 2;
+  return (look.Rect { x: card.x + gap, y: y, w: key_w, h: key_h }, look.Rect { x: card.x + 2 * gap + key_w, y: y, w: key_w, h: key_h });
+}
+
+// The button that closes the page.
+pub function back_rect(w: i32, h: i32): look.Rect {
+  return look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 };
+}
+
+// What a tap at x and y does. A model that is not on the phone has only
+// the button that gets it. A tap on the card of a model that is on the
+// phone makes the keyboard use it.
+pub function tap(cards: Card[], w: i32, h: i32, x: f32, y: f32): Tap {
+  if (look.contains(back_rect(w, h), x, y)) {
+    return Back;
+  }
+  for k in 0..cards.len() {
+    let (test, change) = card_buttons(w, h, k);
+    if (look.contains(change, x, y)) {
+      return if (cards[k].there) { Remove(k) } else { Get(k) };
+    }
+    if (!cards[k].there) {
+      continue;
+    }
+    if (look.contains(test, x, y)) {
+      return Test(k);
+    }
+    if (look.contains(card_rect(w, h, k), x, y)) {
+      return Use(k);
+    }
+  }
+  return Nothing;
+}
+
+// The first line of a card.
+pub function title(c: Card): string {
+  return c.name + ", " + c.megabytes.to_string() + " MB";
+}
+
+// The state of a model, for the right side of the first line.
+pub function state(c: Card): string {
+  if (c.used) {
+    return "In use";
+  }
+  return if (c.there) { "On the phone" } else { "Not on the phone" };
+}
+
+// `ms` milliseconds as seconds with one decimal place.
+function seconds(ms: i64): string {
+  let tenths = (ms + 50i64) / 100i64;
+  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
+}
+
+// The line of a test: the time of the first text, which has the load of
+// the model, and the time of the second text, for `audio_ms` of speech.
+pub function result(first_ms: i64, next_ms: i64, audio_ms: i64): string {
+  return "Test: " + seconds(first_ms) + " s with the load, then " + seconds(next_ms) + " s for " + (audio_ms / 1000i64).to_string() + " s of speech";
+}
