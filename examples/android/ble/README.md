@@ -205,7 +205,7 @@ that it came. `recorder.tick` adds one row to the log for each second that
 passed. A row has the value that each sensor sent last:
 
 - A row has a value until 4 seconds after the sensor sent it. After that, the row has no value there.
-- A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for a wheel of 2105 mm. The app has no setting for the wheel yet.
+- A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for the circumference of the wheel. That is 2105 mm until the person gives a different number.
 - A sensor that sends the same count again saw no new revolution. After 4 seconds of that, the speed or the cadence is 0, which is not the same as no value.
 - A running sensor sends its speed and its cadence. The distance is the total distance of the sensor when it sends one. If not, the distance is the speed for the time between two measurements.
 - A value that its decoder refuses adds one to `faults` and changes no value.
@@ -225,7 +225,7 @@ let (next, effects, notices) = hub.step(h, now, input);
 
 | `hub.Input` | Source |
 |---|---|
-| `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish` | The user |
+| `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish`, `Wheel(mm)` | The user |
 | `Found(advert)`, `ScanFailed(code)` | `ScanCallback` |
 | `Services { address, status, parts }` | `onServicesDiscovered`, with each characteristic and its property bits |
 | `Gatt { address, event }` | Each other callback of `BluetoothGattCallback`, as a `queue.Event` |
@@ -283,6 +283,12 @@ The app asks for the Bluetooth permissions when the person taps Allow. It
 keeps the address and the name of each sensor in the state file of the app.
 At the next start, it connects to them again.
 
+The home screen has a field for the circumference of the wheel in
+millimetres, from 500 to 3000. The recorder uses a new number at once: the
+distance of the session stays, and the next revolutions use the new number.
+A text that is not such a number changes nothing, and the screen shows the
+limits. The state file of the app keeps the number.
+
 The card of the last session has a row for the CSV file and a row for the
 FIT file. Save puts the file in `Download/Sensors` of the phone, through
 `save` of `std/android/media`, so the app needs no permission. Share saves
@@ -339,7 +345,6 @@ The repository does not have these decoders.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
-- A setting for the circumference of the wheel.
 - A read each minute of a temperature that the sensor does not notify.
 - The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.

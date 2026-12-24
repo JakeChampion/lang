@@ -499,6 +499,41 @@ function test_service_refused(): test.TestOutcome {
   return all_of([test.assert_eq(on, "keep"), test.assert_eq(told, true), test.assert_eq(s.shell.app.hub.recorder.log.len(), 4), test.assert_eq(calls(f), "")]);
 }
 
+function size_text(v: Option[i32]): string {
+  return v.map((n: i32) => n.to_string()).unwrap_or("-");
+}
+
+// The person types the circumference of the wheel. A text that gives no
+// size changes nothing, and the screen shows the limits. The store keeps
+// the size.
+function test_wheel(): test.TestOutcome {
+  let f = fake(true);
+  let s = started(f);
+  let first = s.shell.app.hub.recorder.config.wheel_mm;
+  s = sim.type_in(s, "wheel", "1500");
+  let typed = s.shell.app.hub.recorder.config.wheel_mm;
+  let quiet = !sim.spoken(s).join("|").contains("A wheel is from");
+  s = sim.type_in(s, "wheel", "15");
+  let short = s.shell.app.hub.recorder.config.wheel_mm;
+  // The simulator gives each line of a text that wraps.
+  let told = sim.texts(s).join(" ");
+  let store = logger.saved(s.shell.app, kv.empty(""));
+  let g = fake(true);
+  let again = logger.restored(logger.start(g.now.get(), true), g.now.get(), store);
+  let sizes = [" 700 ", "500", "3000", "499", "3001", "abc", "", "21.05"].map((t: string) => size_text(logger.wheel_size(t)));
+  return all_of([
+    test.assert_eq(first, 2105),
+    test.assert_eq(typed, 1500),
+    test.assert_eq(quiet, true),
+    test.assert_eq(short, 1500),
+    test.assert_eq(told.contains("A wheel is from 500 mm to 3000 mm. The app uses 1500 mm."), true),
+    test.assert_eq(told.contains("Wheel The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor. 15 A wheel"), true),
+    test.assert_eq(store.text("wheel", ""), "1500"),
+    test.assert_eq(again.hub.recorder.config.wheel_mm.to_string() + " " + again.wheel, "1500 1500"),
+    test.assert_eq(sizes.join(" "), "700 500 3000 - - - - -"),
+  ]);
+}
+
 function sample(): session.Sample {
   return session.Sample { time: 0, heart_rate: Some(72u8), cadence: Some(85u8), speed: Some(8333u16), distance: Some(123456u32), temperature: Some(-355i16) };
 }
@@ -551,6 +586,7 @@ function main(): i32 {
   r = r.it("a session records with no foreground service", test_service_refused);
   r = r.it("the person removes a sensor", test_remove);
   r = r.it("the sensors come back from the store", test_saved_sensors);
+  r = r.it("the person gives the size of the wheel", test_wheel);
   r = r.it("each value has its unit", test_texts);
   return r.finish();
 }

@@ -75,6 +75,8 @@ pub enum Input {
   Record { start: i64 },
   // The user ends the session. Its log stays in the recorder.
   Finish,
+  // The user gives the circumference of the wheel in millimetres.
+  Wheel(i32),
   // Time passed.
   Tick,
 }
@@ -362,6 +364,7 @@ pub function step(own h: Hub, now: i64, input: Input): (Hub, Effect[], Notice[])
     Gatt { address, event } => gatt(t, address, event),
     Record { start } => record(t, start),
     Finish => Turn { ...t, h: Hub { ...t.h, recording: false } },
+    Wheel(mm) => Turn { ...t, h: Hub { ...t.h, recorder: recorder.with_wheel_size(t.h.recorder, mm) } },
     Tick => tick(t),
   };
   t = sweep(t);

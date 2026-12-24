@@ -355,6 +355,19 @@ function test_read_of_a_temperature(): test.TestOutcome {
   ]);
 }
 
+function test_the_size_of_the_wheel(): test.TestOutcome {
+  let (h, _) = play(with_strap(), [(1000i64, hub.Wheel(1500))]);
+  let set = h.recorder.config.wheel_mm;
+  // A size outside the limits becomes the nearest limit, and a new session
+  // keeps the size.
+  let (small, _) = play(h, [(1100i64, hub.Wheel(10)), (1200i64, hub.Record { start: 1798797600000 })]);
+  return all_of([
+    test.assert_eq(fresh().recorder.config.wheel_mm, 2105),
+    test.assert_eq(set, 1500),
+    test.assert_eq(small.recorder.config.wheel_mm, 500),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("ble hub");
   r = r.it("the scan keeps one entry for each device", test_scan);
@@ -366,5 +379,6 @@ function main(): i32 {
   r = r.it("a sensor that comes back gets its subscriptions again", test_out_of_range_and_back);
   r = r.it("a discovery that fails ends the connection", test_services_that_fail);
   r = r.it("a temperature that the sensor does not notify comes from a read", test_read_of_a_temperature);
+  r = r.it("the user gives the size of the wheel", test_the_size_of_the_wheel);
   return r.finish();
 }

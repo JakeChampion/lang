@@ -57,6 +57,17 @@ pub struct Recorder {
 // A recorder with no row. `start` is the time of the start of the session
 // in milliseconds from 1970-01-01T00:00:00Z, and `now` is the same moment
 // on the clock of the recorder.
+// The least and the largest circumference of a wheel in millimetres.
+pub const WHEEL_MIN: i32 = 500;
+
+pub const WHEEL_MAX: i32 = 3000;
+
+// The recorder with a wheel of `mm` millimetres. A size outside the limits
+// becomes the nearest limit. The distance of the session stays.
+pub function with_wheel_size(r: Recorder, mm: i32): Recorder {
+  return Recorder { ...r, config: Config { ...r.config, wheel_mm: mm.max(WHEEL_MIN).min(WHEEL_MAX) } };
+}
+
 pub function new(config: Config, start: i64, now: i64): Recorder {
   return Recorder {
     config: config,

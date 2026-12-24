@@ -76,6 +76,8 @@ pub struct Model {
   todo: hub.Effect[],
   out: Option[Export],
   note: string,
+  // The text of the field for the circumference of the wheel.
+  wheel: string,
   now: i64,
 }
 
@@ -96,6 +98,8 @@ pub enum Msg {
   // The person wants a file of the last session.
   Send(Export),
   Dismiss,
+  // The person typed the circumference of the wheel.
+  Wheel(string),
 }
 
 // The code of a scan that Android did not start and gave no code for:
@@ -104,7 +108,7 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: boolean): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), now: now };
 }
 
 function noted(note: string, notices: hub.Notice[]): string {
@@ -145,6 +149,29 @@ function added(own m: Model, now: i64, address: string): Model {
 }
 
 // `wall` is the time in milliseconds from 1970-01-01T00:00:00Z.
+// The circumference of a wheel in millimetres that the text gives. It is
+// None when the text is not a number from `recorder.WHEEL_MIN` to
+// `recorder.WHEEL_MAX`.
+pub function wheel_size(text: string): Option[i32] {
+  let Ok(mm) = i32.parse_i32(text.trim().to_owned()) else {
+    return None;
+  };
+  if (mm < recorder.WHEEL_MIN || mm > recorder.WHEEL_MAX) {
+    return None;
+  }
+  return Some(mm);
+}
+
+// The model with the text of the wheel field. The recorder gets the size
+// when the text gives one.
+function wheel_typed(own m: Model, now: i64, text: string): Model {
+  let typed = Model { ...m, wheel: text };
+  let Some(mm) = wheel_size(text) else {
+    return typed;
+  };
+  return fed(typed, now, hub.Wheel(mm));
+}
+
 // fern-lint: allow cyclomatic-complexity
 pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
   match (msg) {
@@ -180,6 +207,9 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Dismiss => {
       return Model { ...m, note: "" };
+    },
+    Msg.Wheel(text) => {
+      return wheel_typed(m, now, text);
     }
   }
 }
@@ -477,6 +507,22 @@ function sensors_card(m: Model): ui.El[Msg] {
   return ui.card(rows.append(ui.outlined_button("Add a sensor", Open(Scan)))).spaced(12.0).wide();
 }
 
+// The field for the circumference of the wheel. A text that gives no size
+// shows the limits and the size that the recorder uses.
+function wheel_card(m: Model): ui.El[Msg] {
+  let used = m.hub.recorder.config.wheel_mm.to_string();
+  let rows: ui.El[Msg][] = [
+    ui.text("Wheel").weighted(500),
+    ui.text("The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor.").colored(ui.MUTED).wrapped(),
+    ui.field("wheel", m.wheel, used).on_edit((text: string): Msg => Msg.Wheel(text)),
+  ];
+  if (wheel_size(m.wheel).is_none()) {
+    let limits = "A wheel is from " + recorder.WHEEL_MIN.to_string() + " mm to " + recorder.WHEEL_MAX.to_string() + " mm. The app uses " + used + " mm.";
+    rows = rows.append(ui.text(limits).colored(ui.MUTED).wrapped());
+  }
+  return ui.card(rows).spaced(12.0).wide();
+}
+
 function permission_card(): ui.El[Msg] {
   return ui.card([
     ui.text("Bluetooth permission").weighted(500),
@@ -497,7 +543,7 @@ function home(m: Model): ui.El[Msg] {
   if (!m.allowed) {
     cards = cards.append(permission_card());
   }
-  cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m));
+  cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m)).append(wheel_card(m));
   let body: ui.El[Msg] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("home");
   return ui.column([ui.app_bar("Sensor logger", None, []), body]).wide().tall();
 }
@@ -539,7 +585,8 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   };
 }
 
-// The store with the address and the name of each sensor.
+// The store with the address and the name of each sensor, and the
+// circumference of the wheel.
 pub function saved(m: Model, k: kv.Store): kv.Store {
   let n = 0;
   let out = k;
@@ -549,13 +596,14 @@ pub function saved(m: Model, k: kv.Store): kv.Store {
       n += 1;
     }
   }
-  return out.set("sensors", n.to_string());
+  return out.set("sensors", n.to_string()).set("wheel", m.hub.recorder.config.wheel_mm.to_string());
 }
 
-// The model with the sensors of the store.
+// The model with the sensors and the wheel of the store.
 pub function restored(own m: Model, now: i64, k: kv.Store): Model {
   let n = k.int("sensors", 0);
-  let out = m;
+  let wheel = k.text("wheel", m.wheel);
+  let out = wheel_typed(m, now, wheel);
   for i in 0..n {
     if let Some(address) = k.get(f"sensor.{i}.address") {
       out = fed(out, now, hub.Add { address: address, name: k.text(f"sensor.{i}.name", "") });
