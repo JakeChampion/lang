@@ -306,6 +306,7 @@ pub function features(): string[] {
     "Hold Delete to remove text fast",
     "Move a finger to the left from Delete to remove words",
     "Settings on this page changes how the keyboard works",
+    "A tap on the line of the speech model gets the model",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
@@ -416,7 +417,8 @@ pub function dialog_buttons(w: i32, h: i32): (look.Rect, look.Rect) {
 // What a tap on the page does to the learned words. `Ask` opens the
 // dialog, `Forget` removes the words, `Leave` closes the dialog, and
 // `Ignore` changes nothing. `Settings` shows the page of the settings.
-pub enum Tap { Ignore, Ask, Forget, Leave, Settings }
+// `Model` is a tap on the line about the speech model.
+pub enum Tap { Ignore, Ask, Forget, Leave, Settings, Model }
 
 // What a tap at x and y does on a page of `w` by `h` pixels. `open` tells
 // that the dialog shows, and `known` that the keyboard has learned words.
@@ -428,6 +430,9 @@ pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y
   }
   if (look.contains(settings_button(w, h), x, y)) {
     return Settings;
+  }
+  if (look.contains(line_rect(w, h, 2), x, y)) {
+    return Model;
   }
   return if (known && look.contains(forget_rect(w, h), x, y)) { Ask } else { Ignore };
 }

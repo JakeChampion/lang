@@ -61,6 +61,10 @@ pub function opened(ctx: usize, which: i32): i32 {
     None => -1,
   };
 }
+pub function viewed(ctx: usize, which: i32): i32 {
+  let uri = if (which == 0) { "https://example.com/a" } else if (which == 1) { "nothing://x" } else { "" };
+  return bit(intents.view(ctx, uri), 1);
+}
 pub function drop(ctx: usize, held: usize): void {
   intents.release(ctx, intents.Intent { held: held });
 }
@@ -73,10 +77,10 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00 };
+enum { ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00, PARSED_WEB = 0xd00, PARSED_NOTHING = 0xd01, MADE = 0xe00, MADE_NOTHING = 0xe01 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int detached, frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
+static int started, made, detached, frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
 static uintptr_t marked[4];
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[512];
@@ -152,10 +156,23 @@ static uint8_t bool_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_
   return has_mark(obj);
 }
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "startActivity")) {
+    require(obj == ACTIVITY && (args[0] == MADE || args[0] == MADE_NOTHING), "the activity starts the intent that view made");
+    if (args[0] == MADE_NOTHING) { pending = 1; return 0; }
+    started++;
+    return 0;
+  }
   require(obj == ACTIVITY && is(id, "setIntent"), "setIntent of the activity");
   kept = args[0];
   sets++;
   return 0;
+}
+// The intent of view: the action VIEW and a parsed URI.
+static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  require(!strcmp(string_of(args[0]), "android.intent.action.VIEW"), "the intent of view has the action VIEW");
+  require(args[1] == PARSED_WEB || args[1] == PARSED_NOTHING, "the intent of view has the parsed URI");
+  made++;
+  return args[1] == PARSED_WEB ? MADE : MADE_NOTHING;
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
   if (is(id, "getProperty")) {
@@ -168,6 +185,8 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
   }
   if (is(id, "parse")) {
     const char *uri = string_of(args[0]);
+    if (!strcmp(uri, "https://example.com/a")) return PARSED_WEB;
+    if (!strcmp(uri, "nothing://x")) return PARSED_NOTHING;
     return !strcmp(uri, "content://x/1") ? PARSED : !strcmp(uri, "content://x/none") ? PARSED_NONE : PARSED_DENIED;
   }
   return fresh();
@@ -217,7 +236,8 @@ int main(int argc, char **argv) {
   int32_t (*took)(uintptr_t) = dlsym(lib, "took");
   int32_t (*one_extra)(uintptr_t) = dlsym(lib, "one_extra");
   int32_t (*opened)(uintptr_t, int32_t) = dlsym(lib, "opened");
-  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra && opened, "the entries");
+  int32_t (*viewed)(uintptr_t, int32_t) = dlsym(lib, "viewed");
+  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra && opened && viewed, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -228,6 +248,7 @@ int main(int argc, char **argv) {
   table[21] = (uintptr_t)new_global;
   table[22] = (uintptr_t)delete_global;
   table[23] = (uintptr_t)release;
+  table[30] = (uintptr_t)new_object;
   table[31] = (uintptr_t)class_of;
   table[33] = (uintptr_t)member;
   table[36] = (uintptr_t)object;
@@ -268,6 +289,11 @@ int main(int argc, char **argv) {
   require(opened(c, 1) == -1 && detached == 1 && frames == 0, "a URI that the resolver does not open gives None");
   require(opened(c, 2) == -1 && !pending && detached == 1 && globals == 0 && frames == 0, "a URI whose open throws gives None, and no exception stays");
   require(opened(c, 3) == -1 && detached == 1, "an empty URI gives None");
+
+  // view starts an activity for the URI.
+  require(viewed(c, 0) == 1 && made == 1 && started == 1 && globals == 0 && frames == 0, "view starts an intent with the action VIEW and the URI, and keeps no reference");
+  require(viewed(c, 1) == 0 && !pending && started == 1 && globals == 0 && frames == 0, "a URI that no app takes gives false, and no exception stays");
+  require(viewed(c, 2) == 0 && made == 2, "an empty URI gives false and makes no intent");
 
   // take gives the intent one time. current gives it each time.
   refuse = 1;
@@ -325,5 +351,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,opened,drop", check)
+	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,opened,viewed,drop", check)
 }

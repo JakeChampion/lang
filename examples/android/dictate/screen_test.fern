@@ -277,6 +277,7 @@ function test_forget_dialog(): test.TestOutcome {
     screen.Forget => "forget",
     screen.Leave => "leave",
     screen.Settings => "settings",
+    screen.Model => "model",
   };
   let low = screen.forget_rect(1080, 2400);
   let (leave, forget) = screen.dialog_buttons(1080, 2400);
@@ -284,7 +285,8 @@ function test_forget_dialog(): test.TestOutcome {
   let (lx, ly) = mid(low);
   let (cx, cy) = mid(leave);
   let (fx, fy) = mid(forget);
-  let taps = [screen.forget_tap(false, true, 1080, 2400, lx, ly), screen.forget_tap(false, false, 1080, 2400, lx, ly), screen.forget_tap(false, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, cx, cy), screen.forget_tap(true, true, 1080, 2400, lx, ly)];
+  let (mx, my) = mid(screen.line_rect(1080, 2400, 2));
+  let taps = [screen.forget_tap(false, true, 1080, 2400, mx, my), screen.forget_tap(true, true, 1080, 2400, mx, my), screen.forget_tap(false, true, 1080, 2400, lx, ly), screen.forget_tap(false, false, 1080, 2400, lx, ly), screen.forget_tap(false, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, cx, cy), screen.forget_tap(true, true, 1080, 2400, lx, ly)];
   let got: string[] = [];
   for t in taps {
     got = got.append(name(t));
@@ -296,7 +298,7 @@ function test_forget_dialog(): test.TestOutcome {
   let before = count(f, card, look.surface());
   let kept = screen.dialog(text.new_cache(), f, test_fonts(), 12);
   let drawn = [before < card.w * card.h / 100, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
-  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore ignore forget leave leave 6 of 6");
+  return test.assert_eq(got.join(" ") + " " + score(drawn), "model leave ask ignore ignore forget leave leave 6 of 6");
 }
 
 // The page has a button for the settings. The page of the settings has
@@ -363,7 +365,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 23");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 24");
 }
 
 function main(): i32 {

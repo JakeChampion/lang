@@ -153,11 +153,16 @@ adb push model.safetensors /sdcard/Android/data/dev.fern.dictate/files/
 adb push tokenizer.json /sdcard/Android/data/dev.fern.dictate/files/
 ```
 
-A second way needs only the phone. Download the two files with a
-browser. In the list of downloads or in a file manager, open each file
+A second way needs only the phone. When a file of the model is absent,
+the line of the page about the model tells its size. A tap on that line
+opens the browser at the file on Hugging Face, and the browser gets the
+file. The app does not get it, because the app has no permission for the
+network.
+
+In the list of downloads or in a file manager, open the file
 with Fern Dictate, or share it to Fern Dictate. The app reads the file,
 and keeps it only when its checksum is the checksum of a file of the
-model. After the first file the page shows NOW GIVE THE OTHER FILE.
+model. Then the line gives the other file.
 
 A third way puts the model in the APK. Build the APK with the two files as
 assets, and the app writes them to its private directory when its page

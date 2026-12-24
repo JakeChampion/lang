@@ -29,6 +29,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `reader_from_fd` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
 
+`view` sends an intent: it asks Android to show a URI in an app that the person has for it, such as a browser for an `https` URI. The app needs no permission for this.
+
 Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
 
 ## Contracts
@@ -322,5 +324,26 @@ function descriptor(e: usize, c: bindings.Classes, app: bindings.Context, uri: s
     return Ok(-1);
   }
   return c.parcel_file_descriptor.detach_fd(e, file);
+}
+
+// Asks Android to show the URI `uri`, such as "https://example.com/a", in
+// an app that the person has for it. Is false when no app takes the URI.
+pub function view(ctx: usize, uri: string): boolean {
+  let e = android.env(ctx);
+  if (uri == "" || android.detached(ctx) || !begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  return shown(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri).is_ok();
+}
+
+function shown(e: usize, c: bindings.Classes, app: bindings.Context, uri: string): Result[void, jni.JavaError] {
+  let parsed = c.uri.parse(e, uri)?;
+  let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
+  return c.context.start_activity(e, app, intent);
 }
 ```

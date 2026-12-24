@@ -50,6 +50,24 @@ pub function installed(dir: string, m: install.Manifest): boolean {
   return m.installed(dir);
 }
 
+// The address on Hugging Face of the first file of the model that the
+// directory `dir` does not have, and the megabytes of that file. The
+// largest file is first. The address is "" when the directory has each
+// file.
+pub function wanted(dir: string, m: install.Manifest): (string, i64) {
+  let absent = m.missing(dir);
+  if (absent.len() == 0) {
+    return ("", 0i64);
+  }
+  let f = absent[0];
+  for other in absent {
+    if (other.size > f.size) {
+      f = other;
+    }
+  }
+  return ("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + f.name + "?download=true", (f.size + 999999i64) / 1000000i64);
+}
+
 // Writes the two files of the model to the directory `to`, with the same
 // checks as `install`.
 pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[void, string] {

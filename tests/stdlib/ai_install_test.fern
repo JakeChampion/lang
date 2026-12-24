@@ -46,9 +46,10 @@ function test_copy(): test.TestOutcome {
   let _ = write_file(from + "/model.safetensors", "abd");
   let wrong = outcome(m.copy(from, to));
   let half = m.installed(to).to_string() + " " + there(to + "/tokenizer.json") + " " + there(to + "/model.safetensors") + " " + there(to + "/model.safetensors.part");
+  let absent = m.missing(temp("nothing")).len().to_string() + " " + m.missing(to).map((f: install.File): string => f.name).join(",");
   let _ = write_file(from + "/model.safetensors", "abc");
-  let done = outcome(m.copy(from, to)) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to));
-  return test.assert_eq([none, wrong, half, done].join("|"), "install: there is no file tokenizer.json|install: model.safetensors is not the file of the model|false true false false|installed true installed");
+  let done = outcome(m.copy(from, to)) + " " + m.installed(to).to_string() + " " + outcome(m.verify(to)) + " " + m.missing(to).len().to_string();
+  return test.assert_eq([none, wrong, half, absent, done].join("|"), "install: there is no file tokenizer.json|install: model.safetensors is not the file of the model|false true false false|2 model.safetensors|installed true installed 0");
 }
 
 // A file that is cut short, or too long, is not the file of the model.
