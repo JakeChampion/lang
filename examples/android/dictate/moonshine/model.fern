@@ -366,11 +366,7 @@ function (m: Model) part(layer: i32, x: f32[], count: i32, from: i32, to: i32): 
   let mid = plus(x.slice(from * c.hidden, to * c.hidden), linear(mixed, rows, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
   let b = normalized(mid, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32)?;
   let wide = linear(b, rows, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
-  let bent: f32[] = [];
-  for value in wide {
-    bent = bent.append(tensor.gelu(value));
-  }
-  return plus(mid, linear(bent, rows, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?);
+  return plus(mid, linear(tensor.gelus(wide), rows, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?);
 }
 
 // The rows that the layer `layer` of the encoder gives for the `count`
@@ -384,7 +380,7 @@ const PART: i32 = 48;
 
 // The most workers for one layer of the encoder, when the configuration
 // does not say.
-const WORKERS: i32 = 4;
+const WORKERS: i32 = 6;
 
 function word(b: [u8], at: i32): i32 {
   return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
@@ -398,15 +394,26 @@ function with_word(own b: u8[], n: i32): u8[] {
 function floats(b: [u8], from: i32): f32[] {
   let count = (b.len() - from) / 4;
   let out = __alloc_f32(count);
-  for i in 0..count {
+  let fours = count / 4 * 4;
+  for k in 0..fours / 4 {
+    out = __f32x4_with(out, 4 * k, __f32x4_from_bits(__u32x4_load_view(b, from + 16 * k)));
+  }
+  for i in fours..count {
     out = out.with(i, f32_from_bits(word(b, from + 4 * i)));
   }
   return out;
 }
 
 function with_floats(own b: u8[], x: [f32]): u8[] {
-  for v in x {
-    b = with_word(b, f32_bits(v));
+  let from = b.len();
+  b = b.concat(__alloc_u8(4 * x.len()));
+  let fours = x.len() / 4 * 4;
+  for k in 0..fours / 4 {
+    b = __f32x4_with_bytes(b, from + 16 * k, __f32x4_load_view(x, 4 * k));
+  }
+  for i in fours..x.len() {
+    let bits = f32_bits(x[i]);
+    b = b.with(from + 4 * i, (bits & 255) as u8).with(from + 4 * i + 1, (bits >> 8 & 255) as u8).with(from + 4 * i + 2, (bits >> 16 & 255) as u8).with(from + 4 * i + 3, (bits >> 24 & 255) as u8);
   }
   return b;
 }

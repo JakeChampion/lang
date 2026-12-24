@@ -310,7 +310,7 @@ cores. The tiny model needed 0.7 seconds, the small model 2.3 seconds and
 the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
-The encoder divides the rows of each layer into pieces of 32 rows for 4
+The encoder divides the rows of each layer into pieces of 32 rows for 6
 workers at most. A worker gets its next piece when it ends one, so a
 fast core makes more pieces. The workers stay for all the layers of one
 text, because a phone needs 35 milliseconds to start one worker. A row

@@ -22,7 +22,7 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
 
-`gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0.
+`gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view from a table of cubics, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value.
 
 ## Executable example
 
@@ -355,7 +355,7 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     for row in 0..rows {
       let o = 0;
       while (o < outs) {
-        let at = if (o + 4 <= outs) { o } else { outs - 4 };
+        let at = o.min(outs - 4);
         let (a, b, c, d) = four_outs(x, row, w, at);
         out = out.with(row * outs + at, a).with(row * outs + at + 1, b).with(row * outs + at + 2, c).with(row * outs + at + 3, d);
         o = at + 4;
@@ -825,5 +825,47 @@ pub function gelu(x: f32): f32 {
     return 0.0f32;
   }
   return got as f32;
+}
+
+// The intervals of the table of `gelus` in each unit, and the largest
+// absolute value that the table has.
+const KNOTS: i32 = 16;
+
+const REACH: i32 = 6;
+
+// A cubic for each interval of the normal distribution function from
+// -REACH to REACH: 4 coefficients for the part of the interval from 0 to
+// 1. The function is 0 at -REACH, so a smaller value gives 0.
+function normal_cubics(): f32[] {
+  let n = 2 * REACH * KNOTS;
+  let out = __alloc_f32(4 * n);
+  let h = 1.0 / (KNOTS as f64);
+  for k in 0..n {
+    let x0 = k as f64 * h - REACH as f64;
+    let x1 = x0 + h;
+    let f0 = if (k == 0) { 0.0 } else { 0.5 * erfc(-x0 * 0.7071067811865476) };
+    let f1 = 0.5 * erfc(-x1 * 0.7071067811865476);
+    let d0 = (-0.5 * x0 * x0).exp() * 0.3989422804014327 * h;
+    let d1 = (-0.5 * x1 * x1).exp() * 0.3989422804014327 * h;
+    out = out.with(4 * k, f0 as f32).with(4 * k + 1, d0 as f32).with(4 * k + 2, (3.0 * (f1 - f0) - 2.0 * d0 - d1) as f32).with(4 * k + 3, (2.0 * (f0 - f1) + d0 + d1) as f32);
+  }
+  return out;
+}
+
+// `gelu` of each value of `x`, from a table of cubics. The error of a
+// result is less than 3e-7 times the larger of 1 and the absolute value.
+pub function gelus(x: [f32]): f32[] {
+  let cubics = normal_cubics();
+  let last = 2 * REACH * KNOTS - 1;
+  let out = __alloc_f32(x.len());
+  for i in 0..x.len() {
+    let v = x[i];
+    let p = (v.max(-(REACH as f32)).min(REACH as f32) + REACH as f32) * (KNOTS as f32);
+    let k = (p as i32).min(last).max(0);
+    let t = p - k as f32;
+    let got = v * (((cubics[4 * k + 3] * t + cubics[4 * k + 2]) * t + cubics[4 * k + 1]) * t + cubics[4 * k]) + 0.0f32;
+    out = out.with(i, if (got.abs() < 1.1754944e-38f32) { 0.0f32 } else { got });
+  }
+  return out;
 }
 ```
