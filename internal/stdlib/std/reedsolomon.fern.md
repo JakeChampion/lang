@@ -154,16 +154,17 @@ pub function code(f: Field, checks: i32, first: i32): Code {
   if (n > 0) {
     g = g.with(n - 1, 1);
   }
-  let root = f.power(first);
   for i in 0..n {
-    for j in 0..n {
-      let c = f.mul(g[j], root);
+    // The logarithm of the root.
+    let root = (first + i) % f.order;
+    // The coefficients before this one are 0.
+    for j in (n - 2 - i).max(0)..n {
+      let c = if (g[j] == 0) { 0 } else { f.exp[f.log[g[j]] + root] };
       if (j + 1 < n) {
         c ^= g[j + 1];
       }
       g = g.with(j, c);
     }
-    root = f.mul(root, 2);
   }
   return Code { field: f, first: first, generator: g };
 }
@@ -175,22 +176,37 @@ The check symbols are the remainder of the data polynomial times `x^checks`, div
 
 ```fern
 <<checks>>=
+// The logarithm of each coefficient of the generator, or -1 for a
+// coefficient that is 0.
+function (c: Code) logs(): i32[] {
+  let n = c.generator.len();
+  let out = __alloc_i32(n);
+  for j in 0..n {
+    out = out.with(j, if (c.generator[j] == 0) { -1 } else { c.field.log[c.generator[j]] });
+  }
+  return out;
+}
+
 pub function (c: Code) checks(data: [i32]): i32[] {
   let f = c.field;
-  let g = c.generator;
+  let g = c.logs();
   let n = g.len();
-  let r = __alloc_i32(n);
-  if (n == 0) {
-    return r;
-  }
+  // The last entry is always 0. Thus each step has the same form.
+  let r = __alloc_i32(n + 1);
   for i in 0..data.len() {
     let factor = data[i] ^ r[0];
-    for j in 0..n - 1 {
-      r = r.with(j, r[j + 1] ^ f.mul(g[j], factor));
+    if (factor == 0) {
+      for j in 0..n {
+        r = r.with(j, r[j + 1]);
+      }
+    } else {
+      let log = f.log[factor];
+      for j in 0..n {
+        r = r.with(j, r[j + 1] ^ (if (g[j] < 0) { 0 } else { f.exp[g[j] + log] }));
+      }
     }
-    r = r.with(n - 1, f.mul(g[n - 1], factor));
   }
-  return r;
+  return r.slice(0, n);
 }
 ```
 
@@ -222,14 +238,16 @@ function (f: Field) eval(p: i32[], len: i32, x: i32): i32 {
 function (c: Code) syndromes(b: [i32], n: i32): i32[] {
   let f = c.field;
   let s = __alloc_i32(n);
-  for j in 0..n {
-    // A root is not 0, thus it has a logarithm.
-    let root = f.log[f.power(c.first + j)];
-    let acc = 0;
-    for i in 0..b.len() {
-      acc = if (acc == 0) { b[i] } else { f.exp[f.log[acc] + root] ^ b[i] };
+  // Each symbol adds one step to each syndrome. Thus the steps of the
+  // different syndromes do not wait for one another.
+  for i in 0..b.len() {
+    // The logarithm of the root of the syndrome `j`.
+    let root = c.first % f.order;
+    for j in 0..n {
+      let acc = s[j];
+      s = s.with(j, if (acc == 0) { b[i] } else { f.exp[f.log[acc] + root] ^ b[i] });
+      root = if (root + 1 == f.order) { 0 } else { root + 1 };
     }
-    s = s.with(j, acc);
   }
   return s;
 }
