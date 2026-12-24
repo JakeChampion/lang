@@ -1,5 +1,5 @@
-// Fern Scan: it reads the QR code symbols and the barcodes that the back
-// camera sees, and keeps a list of their messages. rules.fern holds the rules of the list
+// Fern Scan: it reads the QR code symbols, the Data Matrix symbols and the
+// barcodes that the back camera sees, and keeps a list of their messages. rules.fern holds the rules of the list
 // and of the detector, and picture.fern makes the camera picture. Each
 // input and output goes through a Device: app.fern gives the device of the
 // phone, and scanner_test.fern gives one with frames that the test makes.
@@ -9,6 +9,7 @@ import "std/android/draw";
 import "std/android/ui";
 import "std/barcode";
 import "std/barcode/scan" as bar_scan;
+import "std/datamatrix/scan" as dm_scan;
 import "std/option";
 import "std/qr";
 import "std/qr/scan" as qr_scan;
@@ -182,11 +183,14 @@ function stopped(own m: Model, d: Device): Model {
 // The name of the kind of a QR code symbol in the list.
 pub const QR: string = "QR code";
 
+// The name of the kind of a Data Matrix symbol in the list.
+pub const DATA_MATRIX: string = "Data Matrix";
+
 // The messages and the outlines of the symbols of one frame.
 struct Found { reads: rules.Read[], outlines: (f64, f64)[][] }
 
-// The symbols of the luma plane of `f`: the QR code symbols, and then the
-// barcodes.
+// The symbols of the luma plane of `f`: the QR code symbols, the Data
+// Matrix symbols, and then the barcodes.
 function found(f: camera.Frame): Found {
   let reads: rules.Read[] = [];
   let outlines: (f64, f64)[][] = [];
@@ -195,6 +199,10 @@ function found(f: camera.Frame): Found {
   };
   for s in qr_scan.symbols(g) {
     reads = reads.append(rules.Read { kind: QR, text: utf8.from_bytes_lossy(s.reading.message.bytes()) });
+    outlines = outlines.append(s.corners);
+  }
+  for s in dm_scan.symbols(g) {
+    reads = reads.append(rules.Read { kind: DATA_MATRIX, text: utf8.from_bytes_lossy(s.reading.bytes()) });
     outlines = outlines.append(s.corners);
   }
   for s in bar_scan.symbols(g) {
@@ -255,7 +263,7 @@ function entry_row(m: Model, i: i32): ui.El[Msg] {
 
 function messages(m: Model): ui.El[Msg] {
   if (m.history.entries.len() == 0) {
-    return ui.column([ui.text("Point the camera at a QR code or a barcode.").colored(ui.MUTED).wrapped()]).padding(24.0).wide().grow(1.0);
+    return ui.column([ui.text("Point the camera at a barcode or a 2D code.").colored(ui.MUTED).wrapped()]).padding(24.0).wide().grow(1.0);
   }
   let rows: ui.El[Msg][] = [];
   for i in 0..m.history.entries.len() {

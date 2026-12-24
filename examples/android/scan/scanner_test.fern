@@ -8,6 +8,7 @@ import "std/android/fonts";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/barcode";
+import "std/datamatrix";
 import "std/option";
 import "std/qr";
 import "std/result";
@@ -62,6 +63,23 @@ function frame_with(message: string, bars: boolean[]): camera.Frame {
     none = none.append(128u8);
   }
   return camera.Frame { width: WIDTH, height: HEIGHT, ns: 0i64, y: y, u: none, v: none };
+}
+
+// The frame `f` with the Data Matrix symbol of `text` at column 200 and row
+// 40, at 4 pixels for each module.
+function with_matrix(f: camera.Frame, text: string): camera.Frame {
+  let Ok(code) = datamatrix.encode(text.as_bytes()) else {
+    return f;
+  };
+  let y = f.y;
+  for row in 0..code.rows * 4 {
+    for col in 0..code.cols * 4 {
+      if (code.modules[row / 4 * code.cols + col / 4]) {
+        y = y.with((40 + row) * f.width + 200 + col, 16u8);
+      }
+    }
+  }
+  return camera.Frame { ...f, y: y };
 }
 
 // The device of the tests. `frames` has the frames that the camera gives
@@ -210,7 +228,7 @@ function test_asks_for_the_camera(): test.TestOutcome {
 function test_reads_a_symbol(): test.TestOutcome {
   let f = fake(true);
   let s = resumed(f);
-  let before = sim.shows(s, "Point the camera at a QR code or a barcode.").to_string() + " " + f.asks.get().to_string();
+  let before = sim.shows(s, "Point the camera at a barcode or a 2D code.").to_string() + " " + f.asks.get().to_string();
   s = shown(s, f, frame("https://fern-lang.netlify.app"));
   let m = s.shell.app;
   let size = m.shown.width.to_string() + "x" + m.shown.height.to_string();
@@ -254,6 +272,23 @@ function test_reads_two_kinds(): test.TestOutcome {
   s = sim.tap_nth(s, "Copy", 0);
   let got = [both, kinds(s), messages(s), s.shell.app.outlines.len().to_string(), f.copied.get().join("|")];
   return test.assert_eq(got.join(", "), "QR code|EAN-8 96385074|96385074 2, Code 128|QR code|EAN-8, Fern 128|96385074|96385074, 1, Fern 128");
+}
+
+// One frame with a QR code symbol, a Data Matrix symbol and a barcode.
+function test_reads_three_kinds(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, with_matrix(frame_with("96385074", bars_of(barcode.Kind.Ean8, "9638507")), "Fern matrix"));
+  let got = [kinds(s), messages(s), s.shell.app.outlines.len().to_string(), sim.shows(s, "Data Matrix").to_string()];
+  return test.assert_eq(got.join(", "), "QR code|Data Matrix|EAN-8, 96385074|Fern matrix|96385074, 3, true");
+}
+
+// A frame with only a Data Matrix symbol. The symbol is at the top right of
+// the frame, and at the bottom right of the picture.
+function test_reads_a_data_matrix(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, with_matrix(frame(""), "Fern matrix"));
+  let got = [kinds(s), messages(s), s.shell.app.outlines.len().to_string()];
+  return test.assert_eq(got.join(", "), "Data Matrix, Fern matrix, 1");
 }
 
 // The outline is on the symbol after the turn of the picture: the symbol is
@@ -372,7 +407,7 @@ function test_clear(): test.TestOutcome {
   s = shown(s, f, frame("one"));
   let with_entry = sim.says(s, "Clear");
   s = sim.tap(s, "Clear");
-  let got = [before.to_string(), with_entry.to_string(), messages(s), sim.shows(s, "Point the camera at a QR code or a barcode.").to_string(), sim.says(s, "Clear").to_string()];
+  let got = [before.to_string(), with_entry.to_string(), messages(s), sim.shows(s, "Point the camera at a barcode or a 2D code.").to_string(), sim.says(s, "Clear").to_string()];
   return test.assert_eq(got.join(" "), "false true  true false");
 }
 
@@ -418,6 +453,8 @@ function main(): i32 {
   r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
   r = r.it("reads a symbol", test_reads_a_symbol);
   r = r.it("reads a barcode", test_reads_a_barcode);
+  r = r.it("reads a Data Matrix symbol", test_reads_a_data_matrix);
+  r = r.it("reads three kinds of symbol in one frame", test_reads_three_kinds);
   r = r.it("reads a QR code symbol and a barcode", test_reads_two_kinds);
   r = r.it("the outline follows the turn of the picture", test_outline_follows_the_turn);
   r = r.it("a symbol leaves the picture", test_symbol_leaves_the_picture);
