@@ -15,6 +15,12 @@ back key ends the second activity. The first activity then comes back in
 front, and the loop must get no intent a second time. Android must find no
 activity for a URI with another host, or with a path that the filter of the
 second activity does not have. The check requires one loop and no crash.
+
+An intent then asks the app to send a link out with intents.browse. The
+first activity takes links of that form, so the loop must get the intent of
+the link. The filter of the second activity does not have the category
+BROWSABLE, so browse must be false for a link of its form.
+
 OUT_DIR gets logcat.
 """
 
@@ -80,6 +86,11 @@ def main(apk, out):
         f"new action={SEND} data= mime=text/plain text=shared stream=content://dev.fern.none/doc count=-1",
         f"front {PACKAGE}.Second action={VIEW} data=fernintents://second/a/b mime= text= stream= count=-1",
         f"front {PACKAGE}.Main none of {SEND}",
+        f"new action={VIEW} data=fernintents://open/go mime= text= stream= count=-1",
+        "browse fernintents://open/out true",
+        f"new action={VIEW} data=fernintents://open/out mime= text= stream= count=-1",
+        f"new action={VIEW} data=fernintents://open/no mime= text= stream= count=-1",
+        "browse fernintents://second/a/out false",
     ]
     start("-a", VIEW, "-d", "fernintents://open/first", "--ei", "count", "7")
     if not wait_for(want[0]):
@@ -95,6 +106,12 @@ def main(apk, out):
     adb("shell", "input", "keyevent", "4")
     if not wait_for(want[3]):
         failures.append("the loop did not tell that the first activity came back with no new intent")
+    start("-a", VIEW, "-d", "fernintents://open/go", "--es", "browse", "fernintents://open/out")
+    if not wait_for(want[6]):
+        failures.append("the loop did not get the intent of the link that the app sent out")
+    start("-a", VIEW, "-d", "fernintents://open/no", "--es", "browse", "fernintents://second/a/out")
+    if not wait_for(want[8]):
+        failures.append("browse was not false for a link that no browsable activity takes")
     for uri in ["fernintents://other/first", "fernintents://second/b/a", "otherscheme://open/first"]:
         answer = start("-a", VIEW, "-d", uri)
         if "unable to resolve Intent" not in answer:
