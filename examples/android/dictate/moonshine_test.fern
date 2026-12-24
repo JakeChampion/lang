@@ -15,11 +15,18 @@ import "./moonshine/model";
 import "./moonshine/vocabulary";
 
 function small(): model.Config {
-  return model.Config { hidden: 24, heads: 3, head_dim: 8, frame: 80, layers: 2, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+  let side = model.Side { hidden: 24, heads: 3, head_dim: 8, layers: 2 };
+  return model.Config { workers: 4, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
 }
 
 function loaded(): Result[model.Model, string] {
   return model.load(small(), "moonshine/testdata/tiny.safetensors");
+}
+
+// A model whose encoder is not the size of its decoder.
+function uneven(): Result[model.Model, string] {
+  let ears = model.Side { hidden: 20, heads: 2, head_dim: 8, layers: 2 };
+  return model.load(model.Config { ...small(), ears: ears }, "moonshine/testdata/uneven.safetensors");
 }
 
 // The audio that the reference read: 24 frames of a tone with a changing
@@ -32,8 +39,8 @@ function audio(): f32[] {
   return out;
 }
 
-function golden(name: string): Result[f32[], string] {
-  let Ok(text) = read_file("moonshine/testdata/golden.json") else {
+function golden(file: string, name: string): Result[f32[], string] {
+  let Ok(text) = read_file("moonshine/testdata/" + file) else {
     return Err("no golden file");
   };
   let Ok(json.JObject(all)) = json.parse(text) else {
@@ -78,23 +85,23 @@ function told(r: Result[string, string]): string {
   };
 }
 
-function encoder_gap(): Result[string, string] {
-  let m = loaded()?;
+function encoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
-  return Ok(frames.to_string() + " frames, " + gap(heard, golden("encoder")?));
+  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?));
 }
 
 function test_encoder(): test.TestOutcome {
-  return test.assert_eq(told(encoder_gap()), "6 frames, near");
+  let even = told(loaded().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "golden.json")));
+  let other = told(uneven().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "uneven.json")));
+  return test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near");
 }
 
 // The scores after the first token, the scores after 10 tokens, and the
 // token with the largest score at each step.
-function decoder_gap(): Result[string, string] {
-  let m = loaded()?;
+function decoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
   let d = m.decoder(heard, frames)?;
-  let want = golden("ids")?;
+  let want = golden(file, "ids")?;
   let token = m.config.first_token;
   let lines: string[] = [];
   let ids: string[] = [];
@@ -107,17 +114,19 @@ function decoder_gap(): Result[string, string] {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
     }
     if (step == 0) {
-      lines = lines.append("first " + gap(scores, golden("first_logits")?));
+      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?));
     }
     if (step == 9) {
-      lines = lines.append("last " + gap(scores, golden("last_logits")?));
+      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
     }
   }
   return Ok(lines.join(", ") + ": " + ids.join(" "));
 }
 
 function test_decoder(): test.TestOutcome {
-  return test.assert_eq(told(decoder_gap()), "first near, last near: 6 6 6 6 6 4 0 4 0 4");
+  let even = told(loaded().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "golden.json")));
+  let other = told(uneven().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "uneven.json")));
+  return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
 // `tokens` stops before the last token of the model, or at the limit.
@@ -125,7 +134,7 @@ function counts(): Result[string, string] {
   let m = loaded()?;
   let (heard, frames) = m.encode(audio())?;
   let limited = m.tokens(heard, frames, 4)?;
-  let ending = model.Model { config: model.Config { ...small(), last_token: 4 }, weights: m.weights };
+  let ending = model.Model { ...m, config: model.Config { ...small(), last_token: 4 } };
   let ended = ending.tokens(heard, frames, 10)?;
   return Ok(limited.len().to_string() + " " + ended.len().to_string());
 }
@@ -153,13 +162,14 @@ function file(header: string, data: i32): u8[] {
 }
 
 // A file that std/ai/safetensors refuses gives its message, not a tensor.
+// A file with no convolution of the embedder is not a model.
 function test_bad_files(): test.TestOutcome {
   let got = [
     why([1u8, 2u8]),
     why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|1 tensors");
+  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|no tensor model.encoder.embedder.conv1.weight");
 }
 
 // The marks of the model give no text, a piece of one byte gives its
@@ -268,7 +278,14 @@ function test_install(): test.TestOutcome {
   let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
   let from_bytes = outcome(engine.install_bytes(bytes_of("abc"), bytes_of("PQR"), other, good)) + " " + engine.installed(other, good).to_string();
   let got = [bad, from_bytes, none, wrong, before.to_string(), done, engine.installed(to, good).to_string(), engine.installed("", good).to_string(), wrote.to_string(), fixed.to_string()];
-  return test.assert_eq(got.join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true");
+  // The address is for the largest file that is absent.
+  let part = temp("part") + "/model";
+  let (first, size) = engine.wanted(part, engine.tiny());
+  let (second, _) = engine.wanted(to, good);
+  let there = engine.megabytes(to, good).to_string() + " " + engine.megabytes(part, good).to_string();
+  let gone = engine.remove(to, good).to_string() + " " + engine.installed(to, good).to_string() + " " + engine.megabytes(to, good).to_string();
+  let links = [first, size.to_string(), second, there, gone];
+  return test.assert_eq(got.concat(links).join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true|https://huggingface.co/UsefulSensors/moonshine-streaming-tiny/resolve/f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a/model.safetensors?download=true|177||1 0|true false 0");
 }
 
 function taken(from: string, to: string, want: install.Manifest): string {
@@ -453,8 +470,100 @@ function test_listener_with_no_model(): test.TestOutcome {
   return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
 }
 
+// The models that the keyboard offers have different directories, the
+// sizes of their configurations, and one tokenizer. A directory with the
+// weights gets the tokenizer of a second directory.
+function test_offers(): test.TestOutcome {
+  let all = engine.offers();
+  let lines: string[] = [];
+  for o in all {
+    let words = o.files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("");
+    lines = lines.append(o.name + " " + o.dir + " " + engine.size(o.files).to_string() + " " + o.config.ears.hidden.to_string() + "/" + o.config.words.hidden.to_string() + " " + o.config.back.len().to_string() + " " + (words == all[0].files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("-")).to_string());
+  }
+  let good = two_files();
+  let has = temp("has");
+  let lacks = temp("lacks");
+  let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
+  engine.lend_words([temp("none"), has], lacks, good);
+  lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
+  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true");
+}
+
+// The encoder gives the same rows with one worker and with workers that
+// make parts of each layer.
+function test_workers(): test.TestOutcome {
+  let Ok(m) = loaded() else {
+    return test.fail("the model does not load");
+  };
+  let sound: f32[] = [];
+  for i in 0..80 * 4 * 150 {
+    sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let Ok((one, count)) = alone.encode(sound) else {
+    return test.fail("one worker gives an error");
+  };
+  let Ok((many, same)) = m.encode(sound) else {
+    return test.fail("the workers give an error");
+  };
+  let differ = 0;
+  for i in 0..one.len().min(many.len()) {
+    if (one[i] != many[i]) {
+      differ += 1;
+    }
+  }
+  return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
+}
+
+// The decoder gives the same tokens when one worker and when 4 workers
+// make the rows that it reads of the encoder.
+function test_decoder_workers(): test.TestOutcome {
+  let Ok(m) = loaded() else {
+    return test.fail("the model does not load");
+  };
+  let sound: f32[] = [];
+  for i in 0..80 * 4 * 60 {
+    sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  let Ok((rows, count)) = m.encode(sound) else {
+    return test.fail("the encoder gives an error");
+  };
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let one = match (alone.tokens(rows, count, 12)) {
+    Ok(one) => one,
+    Err(why) => {
+      return test.fail("one worker: " + why);
+    },
+  };
+  let Ok(many) = m.tokens(rows, count, 12) else {
+    return test.fail("the workers give an error");
+  };
+  let text: string[] = [];
+  for token in many {
+    text = text.append(token.to_string());
+  }
+  let same = one.len() == many.len();
+  for i in 0..one.len().min(many.len()) {
+    same = same && one[i] == many[i];
+  }
+  return test.assert_eq(same.to_string() + " " + (many.len() > 0).to_string() + " " + m.config.workers.to_string(), "true true 4");
+}
+
+// The measures of a model test: no file gives 0 for its time, and the
+// line has the speeds.
+function test_measured(): test.TestOutcome {
+  let m = engine.measured("no/such/dir");
+  let fair = m.file_ms == 0i64 && m.start_us >= 0i64 && m.plain > 0i64 && m.one > 0i64 && m.four > 0i64 && m.eight > 0i64;
+  let line = engine.Measured { file_ms: 3i64, start_us: 1250i64, plain: 19i64, one: 21i64, four: 60i64, six: 70i64, eight: 80i64 }.line();
+  return test.assert_eq(fair.to_string() + "|" + line, "true|Worker 12 x 0.1 ms. Speed 19 and 21. Workers 4: 60, 6: 70, 8: 80");
+}
+
 function main(): i32 {
   let r = test.new("moonshine");
+  r = r.it("the models that the keyboard offers", test_offers);
+  r = r.it("the measures of a model test", test_measured);
+  r = r.it("the encoder gives the same rows with workers", test_workers);
+  r = r.it("the decoder gives the same tokens with workers", test_decoder_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);

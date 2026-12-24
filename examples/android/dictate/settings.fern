@@ -4,22 +4,27 @@
 import "std/string";
 
 // `size` is the height of the keys and `hold` is the time of a long
-// touch, each one 0, 1 or 2.
-pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32 }
+// touch, each one 0, 1 or 2. `model` is the speech model that the
+// keyboard uses, and `wanted` the one that the person gets, each one 0,
+// 1 or 2. The page of the speech models changes them.
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, model: i32, wanted: i32 }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1 };
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, model: 0, wanted: 0 };
 }
 
-// The number of settings.
+// The number of settings on the page of the settings.
 pub const COUNT: i32 = 9;
+
+// The number of settings in the file.
+const KEPT: i32 = 11;
 
 // The first setting with three values.
 const THREE: i32 = 7;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks from words in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
 
-const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "size", "hold"];
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "size", "hold", "model", "wanted"];
 
 const SIZES: string[] = ["low", "medium", "high"];
 
@@ -86,8 +91,8 @@ function number(s: Settings, k: i32): i32 {
   if (k == THREE) {
     return s.size;
   }
-  if (k == THREE + 1) {
-    return s.hold;
+  if (k >= THREE) {
+    return [s.hold, s.model, s.wanted][k - THREE - 1];
   }
   return if (flag(s, k)) { 1 } else { 0 };
 }
@@ -96,7 +101,7 @@ function number(s: Settings, k: i32): i32 {
 // its key, "=" and its number.
 pub function (s: Settings) text(): string {
   let out = "";
-  for k in 0..COUNT {
+  for k in 0..KEPT {
     out += KEYS[k] + "=" + number(s, k).to_string() + "\n";
   }
   return out;
@@ -112,7 +117,9 @@ function set(s: Settings, k: i32, n: i32): Settings {
     5 => Settings { ...s, spoken: n == 1 },
     6 => Settings { ...s, digits: n == 1 },
     7 => Settings { ...s, size: n },
-    _ => Settings { ...s, hold: n },
+    8 => Settings { ...s, hold: n },
+    9 => Settings { ...s, model: n },
+    _ => Settings { ...s, wanted: n },
   };
 }
 
@@ -121,7 +128,7 @@ function set(s: Settings, k: i32, n: i32): Settings {
 pub function parse(text: string): Settings {
   let out = defaults();
   for line in text.split("\n") {
-    for k in 0..COUNT {
+    for k in 0..KEPT {
       for n in 0..3 {
         if (line == KEYS[k] + "=" + n.to_string() && (n < 2 || k >= THREE)) {
           out = set(out, k, n);

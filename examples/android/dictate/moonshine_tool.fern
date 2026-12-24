@@ -71,7 +71,7 @@ function run(paths: string[], numbers: boolean): Result[string, string] {
   };
   let words = vocabulary.parse(tokenizer)?;
   let t0 = clock.monotonic_nanos() / 1000000i64;
-  let m = model.load(model.tiny(), paths[0])?;
+  let m = model.open(paths[0])?;
   let t1 = clock.monotonic_nanos() / 1000000i64;
   let audio_ms = audio.len() as i64 / 16i64;
   let (heard, frames) = m.encode(audio)?;

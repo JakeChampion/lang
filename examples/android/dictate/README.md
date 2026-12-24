@@ -152,11 +152,16 @@ adb push model.safetensors /sdcard/Android/data/dev.fern.dictate/files/
 adb push tokenizer.json /sdcard/Android/data/dev.fern.dictate/files/
 ```
 
-A second way needs only the phone. Download the two files with a
-browser. In the list of downloads or in a file manager, open each file
+A second way needs only the phone. When a file of the model is absent,
+the line of the page about the model tells its size. A tap on that line
+opens the browser at the file on Hugging Face, and the browser gets the
+file. The app does not get it, because the app has no permission for the
+network.
+
+In the list of downloads or in a file manager, open the file
 with Fern Dictate, or share it to Fern Dictate. The app reads the file,
 and keeps it only when its checksum is the checksum of a file of the
-model. After the first file the page shows NOW GIVE THE OTHER FILE.
+model. Then the line gives the other file.
 
 A third way puts the model in the APK. Build the APK with the two files as
 assets, and the app writes them to its private directory when its page
@@ -212,8 +217,22 @@ In a dictation, a word for a mark gives the mark. `spoken.fern` has the
 words: comma, full stop, question mark, exclamation mark, colon,
 semicolon, new line and new paragraph. The mark goes after the word
 before it with no space. The word after the end of a sentence or after a
-new line starts with a capital. The setting "Marks from words in a
+new line starts with a capital. The setting "Marks and commands in a
 dictation" turns the words off, for a person who dictates them as text.
+
+The recognizer can end a result between the two words for a mark. The
+mark then takes the place of the first word, which is in the editor.
+The recognizer also puts a mark at the end of each result. A mark at the
+start of the next result takes its place.
+
+## The commands in a dictation
+
+A result of the recognizer that is a command changes the text, and the
+words of the command do not stay. "Delete that" and "scratch that" remove
+the result before the command. "Delete the last word" and "delete the
+last sentence" remove a word or a sentence. "Stop listening" and "stop
+dictation" stop the dictation. The same words in a longer result are
+text. The setting for the marks turns the commands off also.
 
 ## The settings
 
@@ -228,12 +247,88 @@ keyboard reads the file each time its keys show.
 - Capital at the start of a sentence: on or off.
 - Full stop at two spaces: on or off.
 - Swipe typing: on or off.
-- Marks from words in a dictation: on or off.
+- Marks and commands in a dictation: on or off.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
+
+The button "Speech models" of the page shows the page of the speech
+models.
+
+## The speech models
+
+The keyboard can use one of three Moonshine streaming models. A larger
+model makes fewer errors and needs more time for each text.
+
+| Model | Repository on Hugging Face | Commit | Weights | SHA-256 of the weights |
+| --- | --- | --- | --- | --- |
+| Tiny | `UsefulSensors/moonshine-streaming-tiny` | `f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a` | 176 MB | `0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040` |
+| Small | `moonshine-ai/moonshine-streaming-small` | `2c036506f23a09c18df5a50057599ba6d9280999` | 561 MB | `003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646` |
+| Medium | `moonshine-ai/moonshine-streaming-medium` | `57b843633a8c183cadf6699ffa761377a933a866` | 1064 MB | `1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103` |
+
+The licence of each model is MIT. The three models have the same
+`tokenizer.json`. `engine.offers` has the models, and `model.fern` has a
+configuration for each one. In the small and the medium models, the
+encoder is not the size of the decoder. A tensor of the model changes
+the rows of the encoder to the size of the decoder.
+
+The page of the speech models has a card for each model. `models.fern`
+has the taps and the lines of the page.
+
+- "Get" opens the browser at the file of the model that is absent. The
+  next file that the app gets is a file of that model.
+- "Remove" removes the files of the model, after a dialog.
+- A tap on the card of a model that is on the phone makes the keyboard
+  use it. The file of the settings keeps the choice.
+- "Test" gives the model a recording of 11 seconds of speech two times.
+  The card then shows the time of the load and the time of the second
+  text.
+
+When the weights of a model are there, the app copies the tokenizer from
+a model that has it. An APK that has the tiny model as assets writes its
+files again when the page opens.
+
+The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
+
+The line of a test gives the time of the load and the times of the parts of a text.
+The encoder has three times: the start of its workers, its embedder, and its layers.
+The decoder has two times: its set-up and its tokens.
+The last time is the full time of the text.
+
+The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
+
+The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
+dictation stays for the next dictation, with its model in memory. It ends
+when the keyboard hides.
+
+The asset
+`speech.pcm` of the APK is the recording: 16-bit samples at 16000 samples
+for each second, low byte first. Add it to the files of `-apk-asset`. An
+APK that does not have it cannot do the test.
+
+`moonshine_tool` read the same 11 seconds on an x86-64 server with 4
+cores. The tiny model needed 0.7 seconds, the small model 2.3 seconds and
+the medium model 4.3 seconds. The tokens of the small and the medium
+models are the tokens of the reference.
+
+The encoder divides the rows of each layer into pieces of 32 rows for 6
+workers at most. A worker gets its next piece when it ends one, so a
+fast core makes more pieces. The workers stay for all the layers of one
+text, because a phone needs 35 milliseconds to start one worker. A row
+reads 15 rows before it and 3 rows after it at most, so a piece has
+those rows only. The rows do not change with the number of workers.
+The same workers make the steps of the convolutions of the embedder.
+
+The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
+speed of the memory limits it. It uses one core for each token. The
+tokens do not change with the number of workers.
+
+An attention reads each key one time for the scores of all its heads.
+The decoder keeps the values of the encoder with the keys of each column
+one after the other. Each value of its attention to the encoder is then
+one sum of products through the keys.
 
 ## The keys that change the text
 
