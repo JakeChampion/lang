@@ -2090,6 +2090,14 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   return out;
 }
 
+// The comments before the arm of a match statement that starts on `line`.
+function arm_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
+  if (line <= 0) {
+    return ("", f);
+  }
+  return drain_leading(f, line, depth);
+}
+
 function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
   let pad = indent_str(depth);
   let arms = sugar_written_arms(sg);
@@ -2102,7 +2110,9 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
   }
   out += "\n";
   for i in 0..arms.len() {
-    out = out + indent_str(depth + 1) + arms[i].head;
+    let (lead, gl) = arm_leading(g, arms[i].line, depth + 1);
+    g = gl;
+    out = out + lead + indent_str(depth + 1) + arms[i].head;
     if (arms[i].has_guard) {
       let (guard, gg) = print_expr_c(arms[i].guard, prec_lowest(), depth, g);
       out = out + " when " + guard;
@@ -2225,7 +2235,9 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
       i += 1;
       head = head + " | " + print_pattern(arms[i].pattern);
     }
-    out = out + indent_str(depth + 1) + head;
+    let (lead, gl) = arm_leading(g, guarded.line, depth + 1);
+    g = gl;
+    out = out + lead + indent_str(depth + 1) + head;
     if (guarded.has_guard) {
       let (guard, gg) = print_expr_c(guarded.guard, prec_lowest(), depth, g);
       out = out + " when " + guard;
