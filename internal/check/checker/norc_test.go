@@ -73,6 +73,22 @@ function wave(kind: i32, t: f32): f32 {
   }
 }
 @norc
+function (n: i32) half(): i32 {
+  return n / 2;
+}
+@norc
+function (n: i64) half(): i32 {
+  return 2;
+}
+@norc
+function (x: f32) next(): f32 {
+  return x + 1.0f32;
+}
+@norc
+function halved(n: i32): i32 {
+  return (n.half() as f32).next() as i32 + 6.half() + 5000000000.half();
+}
+@norc
 function after_shadow(): i32 {
   if (true) { let sum = 1; }
   return sum(2);
@@ -130,6 +146,26 @@ function g(n: i32): i32 {
     other => { return other; }
   }
 }
+function (n: i32) plain(): i32 {
+  return n;
+}
+@norc
+function (n: i32) marked(): i32 {
+  return n;
+}
+@norc
+function k(n: i32): i32 {
+  return n.marked() + n.plain();
+}
+@norc
+function first[T](x: i32): i32 {
+  return x;
+}
+struct Box { v: i32 }
+@norc
+function (b: Box) get(): i32 {
+  return 1;
+}
 function main(): i32 { return f("a", 1) + g(1); }
 `
 	want := []struct{ pos, fn, msg string }{
@@ -139,8 +175,11 @@ function main(): i32 { return f("a", 1) + g(1); }
 		{"7:11", "f", "may not use a string"},
 		{"8:17", "f", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
 		{"9:3", "f", "may not use a `for` loop that iterates a value; use a range or `while`"},
-		{"12:20", "f", "may not call a method or a function value"},
+		{"12:20", "f", "may call a method only when it is a `@norc` method of a scalar, not \"len\""},
 		{"18:5", "g", "may not use a `match` arm that is not a literal or `_`"},
+		{"30:30", "k", "may call a method only when it is a `@norc` method of a scalar, not \"plain\""},
+		{"33:1", "first", "must be a plain function or a method of a scalar, and not generic"},
+		{"38:1", "get", "must be a plain function or a method of a scalar, and not generic"},
 	}
 	errs := checkErrors(t, src)
 	got := map[string]string{}
@@ -169,7 +208,7 @@ function (b: Box) get(): i32 {
 function main(): i32 { return 0; }
 `
 	for _, e := range checkErrors(t, src) {
-		if e.ErrCode == "E102" && strings.HasSuffix(e.Msg, "must be a plain function, not a method or a generic function") {
+		if e.ErrCode == "E102" && strings.HasSuffix(e.Msg, "must be a plain function or a method of a scalar, and not generic") {
 			return
 		}
 	}
@@ -182,7 +221,7 @@ func TestNoRCRefusesFunctionValues(t *testing.T) {
 		body string
 		want string
 	}{
-		{"shadowed callee", "let allowed = allocating; return allowed();", "may not call a method or a function value"},
+		{"shadowed callee", "let allowed = allocating; return allowed();", "may not call a function value"},
 		{"inferred function value", "let value = allowed; return 0;", `uses "allowed" of type () => i32, which is not a scalar`},
 		{"bare function value", "allowed; return 0;", `uses "allowed" of type () => i32, which is not a scalar`},
 	} {

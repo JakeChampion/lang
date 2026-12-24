@@ -3,6 +3,7 @@ package checker
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
@@ -44,6 +45,32 @@ const (
 	noRCForText = "may not use a `for` loop that iterates a value; use a range or `while`"
 	noRCArmText = "may not use a `match` arm that is not a literal or `_`"
 )
+
+// noRCMethodKey is the key of a method of a scalar, or "" for each other
+// function. The receiver is the first parameter of a method that the checker
+// registered.
+func noRCMethodKey(fn *ast.FuncDecl) string {
+	if !strings.HasPrefix(fn.Name, "__method_") || len(fn.Params) == 0 || !noRCScalar(fn.Params[0].Type) {
+		return ""
+	}
+	return fn.Params[0].Type.String() + "." + fn.MethodSimpleName
+}
+
+// noRCMethods are the methods of a scalar that a @norc function may call.
+// Two modules can give one scalar a method with one name, so a key with a
+// declaration that has no mark is not in the result. compiler/norc.fern's
+// scalar_methods() holds the same rule.
+func noRCMethods(prog *ast.Program) map[string]bool {
+	methods := map[string]bool{}
+	for _, fn := range prog.Funcs {
+		if key := noRCMethodKey(fn); key != "" {
+			if known, ok := methods[key]; !ok || known {
+				methods[key] = fn.NoRC
+			}
+		}
+	}
+	return methods
+}
 
 // interruptSlots are the named slots that a handler can take: the arm64 vector
 // table and the x86-64 exceptions. A number from 32 to 255 names an x86-64
@@ -153,9 +180,10 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 	if !any {
 		return
 	}
+	methods := noRCMethods(prog)
 	for _, fn := range prog.Funcs {
 		if fn.NoRC {
-			c.checkNoRC(fn, callable)
+			c.checkNoRC(fn, callable, methods)
 		}
 	}
 }
@@ -175,7 +203,7 @@ func directCImport(fn *ast.FuncDecl) bool {
 	return fn.ReturnType == nil || fn.ReturnType.String() == "void" || noRCScalar(fn.ReturnType)
 }
 
-func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
+func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool) {
 	attr := "norc"
 	if fn.Interrupt != "" {
 		attr = "interrupt"
@@ -184,11 +212,16 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
 	} else if fn.Secondary {
 		attr = "secondary"
 	}
-	bad := func(p ast.Position, format string, args ...any) {
-		c.errfCode(p, "E102", "`@%s` function %q %s", attr, fn.Name, fmt.Sprintf(format, args...))
+	name := fn.Name
+	if fn.MethodSimpleName != "" {
+		name = fn.MethodSimpleName
 	}
-	if fn.Receiver != nil || fn.MethodRecv != "" || len(fn.TypeParams) > 0 {
-		bad(fn.P, "must be a plain function, not a method or a generic function")
+	bad := func(p ast.Position, format string, args ...any) {
+		c.errfCode(p, "E102", "`@%s` function %q %s", attr, name, fmt.Sprintf(format, args...))
+	}
+	method := fn.Receiver != nil || fn.MethodRecv != ""
+	if len(fn.TypeParams) > 0 || method && noRCMethodKey(fn) == "" {
+		bad(fn.P, "must be a plain function or a method of a scalar, and not generic")
 		return
 	}
 	for _, p := range fn.Params {
@@ -266,7 +299,21 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable map[string]bool) {
 				}
 				return false
 			}
-			bad(x.P, "may not call a method or a function value")
+			site := x.Method
+			if site == nil {
+				bad(x.P, "may not call a function value")
+				return false
+			}
+			if site.Receiver == nil || !methods[site.Receiver.String()+"."+site.Field] {
+				bad(x.P, "may call a method only when it is a `@norc` method of a scalar, not %q", site.Field)
+				return false
+			}
+			if fa, ok := x.Callee.(*ast.FieldAccess); ok {
+				ast.Walk(fa.Target, visit)
+			}
+			for _, arg := range x.Args {
+				ast.Walk(arg, visit)
+			}
 			return false
 		case *ast.StringLit, *ast.FString:
 			bad(n.Pos(), "may not use a string")

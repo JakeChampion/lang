@@ -79,6 +79,30 @@ function wave(kind: i32, t: i32): i32 {
   }
 }
 
+// A method of a scalar can have the mark, and a @norc function can call it.
+// A number is a receiver with the type of its suffix, or the type that a
+// number with no suffix has. 6 gives 3, then 4, and the two numbers give 3
+// and 2.
+@norc
+function (n: i32) half(): i32 {
+  return n / 2;
+}
+
+@norc
+function (n: i64) half(): i32 {
+  return 2;
+}
+
+@norc
+function (x: f32) next(): f32 {
+  return x + 1.0f32;
+}
+
+@norc
+function halved(n: i32): i32 {
+  return (n.half() as f32).next() as i32 + 6.half() + 5000000000.half();
+}
+
 struct Mixer { base: i32 }
 
 // A method named like a @norc function is not under the rule: the attribute
@@ -107,6 +131,9 @@ function main(): i32 {
     }
     if (wave(0, 7) + wave(1, 7) * 10 + wave(3, 7) * 1000 + wave(9, 7) * 100000 != 3147) {
       return 4;
+    }
+    if (halved(6) != 9) {
+      return 5;
     }
     __free(p, 8);
     let m = Mixer { base: 21 };
@@ -141,6 +168,33 @@ function h(n: i32): i32 {
     0 => { return 1; },
     other => { return other; }
   }
+}
+
+function (n: i32) plain(): i32 {
+  return n;
+}
+
+@norc
+function (n: i32) marked(): i32 {
+  return n;
+}
+
+@norc
+function k(n: i32): i32 {
+  return n.marked() + n.plain();
+}
+
+struct Box { v: i32 }
+
+@norc
+function (b: Box) get(): i32 {
+  return 1;
+}
+
+// No call names this function.
+@norc
+function first[T](x: i32): i32 {
+  return x;
 }
 
 function main(): i32 {
@@ -188,9 +242,12 @@ func TestSelfHostNoRCRefusesEachBreach(t *testing.T) {
 		"bad.fern:8:11: error[E102]: `@norc` function \"f\" may not use a string",
 		"bad.fern:9:17: error[E102]: `@norc` function \"f\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
 		"bad.fern:10:3: error[E102]: `@norc` function \"f\" may not use a `for` loop that iterates a value; use a range or `while`",
-		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may not call a method or a function value",
+		"bad.fern:13:20: error[E102]: `@norc` function \"f\" may call a method only when it is a `@norc` method of a scalar, not \"len\"",
 		"bad.fern:18:29: error[E102]: `@norc` function \"g\" may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\"",
 		"bad.fern:25:5: error[E102]: `@norc` function \"h\" may not use a `match` arm that is not a literal or `_`",
+		"bad.fern:40:30: error[E102]: `@norc` function \"k\" may call a method only when it is a `@norc` method of a scalar, not \"plain\"",
+		"bad.fern:46:1: error[E102]: `@norc` function \"get\" must be a plain function or a method of a scalar, and not generic",
+		"bad.fern:52:1: error[E102]: `@norc` function \"first\" must be a plain function or a method of a scalar, and not generic",
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)

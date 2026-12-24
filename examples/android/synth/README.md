@@ -97,7 +97,7 @@ code bad. These are the places:
 | A struct in raw memory, for a voice and for the header | A constant for the offset of each field, and `f32_at(v + V_PITCH)`. The compiler cannot find a wrong offset or a wrong type. |
 | An array in raw memory, for the voices and the buffers | `block + SCRATCH_AT + n as usize * 4` at each access. |
 | Two results from one function | The function writes one result to the block. The filter keeps its two states in locals for the same reason, so its loop is not a function. |
-| `exp2`, `tan` and `sin` | An approximation in `engine.fern`. The functions of `std/f64` are methods, and a `@norc` function cannot call a method. |
+| `exp2`, `tan` and `sin` | An approximation in `engine.fern`. A `@norc` function can call a `@norc` method of a scalar, and the methods of `std/f64` do not have the mark yet. |
 | A store of 16 bits | None. The engine writes `f32` samples, which a device also takes. |
 
 The compiler had four gaps, and the change that brought the engine closes
