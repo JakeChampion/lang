@@ -108,8 +108,8 @@ function services(): boolean {
     "0000180f-0000-1000-8000-00805f9b34fb: 00002a19-0000-1000-8000-00805f9b34fb 18 1",
     "0000180a-0000-1000-8000-00805f9b34fb: 00002a29-0000-1000-8000-00805f9b34fb 2 1",
   ];
-  let a = server.advert([uuid.HEART_RATE]);
-  let advert = a.services.join(",") + f" {a.mode} {a.power} {a.name} {a.connectable}";
+  let a = server.advert([uuid.HEART_RATE], true);
+  let advert = a.services.join(",") + f" {a.mode} {a.power} {a.name} {a.connectable} {server.advert([], false).name}";
   let same = [
     simulator.SUCCESS == peripheral.SUCCESS,
     simulator.READ_NOT_PERMITTED == peripheral.READ_NOT_PERMITTED,
@@ -121,7 +121,7 @@ function services(): boolean {
     simulator.PROPERTY_NOTIFY == peripheral.PROPERTY_NOTIFY,
     uuid.CLIENT_CONFIGURATION.to_string() == peripheral.CCCD,
   ];
-  return lines.join("\n") == want.join("\n") && advert == "0000180d-0000-1000-8000-00805f9b34fb 2 2 true true" && !same.contains(false);
+  return lines.join("\n") == want.join("\n") && advert == "0000180d-0000-1000-8000-00805f9b34fb 2 2 true true false" && !same.contains(false);
 }
 
 // With no server, each command but Open and Shut is refused. The stub of
@@ -131,7 +131,7 @@ function commands(): boolean {
   let held = cell_new(none);
   let all = [
     simulator.Add(simulator.services()[0]),
-    simulator.Advertise([uuid.HEART_RATE]),
+    simulator.Advertise([uuid.HEART_RATE], true),
     simulator.Respond { address: PHONE, id: 1, status: 0, offset: 0, value: [1u8] },
     simulator.Notify { address: PHONE, ch: queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT }, value: [0u8, 72u8] },
     simulator.Shut,

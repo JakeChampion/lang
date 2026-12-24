@@ -298,6 +298,9 @@ The server of Android takes one service at a time. Thus `Start` gives the
 first service, and each next service follows the event of the one before
 it. The advertisement starts after the last service. It has the UUID of
 the Heart Rate service, and the scan response has the name of the phone.
+A scan response has 31 bytes, and a long name does not fit. Android then
+refuses the advertisement with the code 1, and the simulator starts it
+again with no name.
 
 A central asks for notifications with a write of `01 00` to the descriptor
 `2902` of a characteristic. The simulator keeps that for each central
@@ -306,6 +309,9 @@ asked for the heart rate. A central that asks for the battery level gets
 the level of that moment, and each new level after it. The server of
 Android sends one notification at a time to a central. Thus a central that
 did not confirm the last one gets no measurement in that second.
+
+A write from a central with no connection event adds that central, so each
+write gets its answer.
 
 The simulator answers each read from the offset of the request. It refuses
 a write that is not such a subscription, an indication, and a long write,
@@ -437,6 +443,7 @@ and the other phone logs it. The file has the record of each run.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.
 - Bonds, reliable writes, the PHY and the connection priority.
+- A difference between a central and a sensor that the phone connected to. Android can give the two to the GATT server as connections, so the list of the page can show a sensor of the logger.
 - `event` messages and more than one lap in the FIT file.
 
 ## Tests

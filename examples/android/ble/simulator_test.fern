@@ -56,7 +56,7 @@ function stage_text(s: simulator.Simulator): string {
     simulator.Off => "off",
     simulator.Opening => "opening",
     simulator.Adding(k) => f"adding {k}",
-    simulator.Starting => "starting",
+    simulator.Starting(named) => if (named) { "starting" } else { "starting with no name" },
     simulator.On => "on",
     simulator.Failed(why) => "failed: " + why,
   };
@@ -129,11 +129,11 @@ function test_refusals(): test.TestOutcome {
   for step in start()[0:4] {
     script = script.append(step);
   }
-  let (advert, c) = play(simulator.new(), script.append((40, simulator.Radio(simulator.AdvertiseFailed(1)))));
+  let (advert, c) = play(simulator.new(), script.append((40, simulator.Radio(simulator.AdvertiseFailed(3)))));
   let no_server = stage_text(none);
   // After a failure, Start tries again.
   let (again, d) = play(none, [(100, simulator.Start)]);
-  let refused = [simulator.Open, simulator.Add(simulator.services()[1]), simulator.Advertise([uuid.HEART_RATE]), simulator.Notify { address: PHONE, ch: RATE, value: [] }, simulator.Shut];
+  let refused = [simulator.Open, simulator.Add(simulator.services()[1]), simulator.Advertise([uuid.HEART_RATE], true), simulator.Notify { address: PHONE, ch: RATE, value: [] }, simulator.Shut];
   let events: string[] = [];
   for command in refused {
     events = events.append(if (command.refused().is_some()) { "event" } else { "none" });
@@ -141,7 +141,7 @@ function test_refusals(): test.TestOutcome {
   return all_of([
     test.assert_eq(a + " | " + no_server, "0: open, add 180d\n5: - | failed: Android gave no GATT server. Turn Bluetooth on, and try again."),
     test.assert_eq(b + " | " + stage_text(service), "0: open, add 180d\n5: add 180f\n9: shut | failed: Android did not take a service. The status is 133."),
-    test.assert_eq(c.split("\n")[4] + " | " + stage_text(advert), "40: shut | failed: The advertisement did not start. The code is 1."),
+    test.assert_eq(c.split("\n")[4] + " | " + stage_text(advert), "40: shut | failed: The advertisement did not start. The code is 3."),
     test.assert_eq(d + " | " + stage_text(again), "100: open, add 180d | opening"),
     test.assert_eq(events.join(" "), "event event event event none"),
   ]);
@@ -214,6 +214,36 @@ function test_heart_rate(): test.TestOutcome {
   ]);
 }
 
+// The name of a phone can be too long for the scan response. The
+// simulator then advertises with no name, and a second failure is final.
+function test_a_long_name(): test.TestOutcome {
+  let script: (i64, simulator.Input)[] = [];
+  for step in start()[0:4] {
+    script = script.append(step);
+  }
+  let large = simulator.Radio(simulator.AdvertiseFailed(simulator.DATA_TOO_LARGE));
+  let (again, a) = play(simulator.new(), script.append((40, large)));
+  let first = stage_text(again);
+  let (on, b) = play(again, [(50, simulator.Radio(simulator.Advertising))]);
+  let (off, c) = play(simulator.new(), script.append((40, large)).append((50, large)));
+  return all_of([
+    test.assert_eq(a.split("\n")[4] + " | " + first, "40: advertise 180d with no name | starting with no name"),
+    test.assert_eq(b + " | " + stage_text(on), "50: - | on"),
+    test.assert_eq(c.split("\n")[5] + " | " + stage_text(off), "50: shut | failed: The advertisement did not start. The code is 1."),
+  ]);
+}
+
+// A write can come from a central with no `Joined` event. The central
+// gets its answer, and then its measurements.
+function test_a_central_with_no_join(): test.TestOutcome {
+  let (on, _) = play(simulator.new(), start());
+  let (s, lines) = play(on, [(1000, ask(PHONE, 1, RATE, [1u8, 0u8])), (2000, simulator.Tick)]);
+  return all_of([
+    test.assert_eq(lines, "1000: respond AA:00:00:00:00:01 1 status 0 at 0 0100\n2000: notify AA:00:00:00:00:01 2a37 " + hex_of(simulator.measurement(72))),
+    test.assert_eq(s.centrals.len(), 1),
+  ]);
+}
+
 // A Tick that comes late gives one measurement, and the next one is due
 // at the next full period after it.
 function test_a_late_tick(): test.TestOutcome {
@@ -248,10 +278,8 @@ function test_writes_that_the_phone_refuses(): test.TestOutcome {
     (104, write(PHONE, 5, 1, RATE, cccd, [1u8, 0u8], true, false)),
     (105, write(PHONE, 6, 0, PLACE, cccd, [1u8, 0u8], true, false)),
     (106, write(PHONE, 7, 0, RATE, Some(uuid.from16(0x2901)), [1u8, 0u8], true, false)),
-    // A write with no response gets no answer, and a central with no
-    // connection gets none.
+    // A write with no response gets no answer.
     (107, write(PHONE, 8, 0, LEVEL, None, [50u8], false, false)),
-    (108, write(WATCH, 9, 0, RATE, cccd, [1u8, 0u8], true, false)),
     (109, simulator.Radio(simulator.ExecuteAsked(PHONE, 10))),
   ]);
   let want = [
@@ -263,7 +291,6 @@ function test_writes_that_the_phone_refuses(): test.TestOutcome {
     "105: respond AA:00:00:00:00:01 6 status 3 at 0 0100",
     "106: respond AA:00:00:00:00:01 7 status 3 at 0 0100",
     "107: -",
-    "108: -",
     "109: respond AA:00:00:00:00:01 10 status 0 at 0 ",
   ];
   return all_of([
@@ -417,6 +444,12 @@ function after_input(own peers: Peer[], input: simulator.Input): Peer[] {
           peers = peers.with(k, Peer { ...p, here: false, busy: false });
         }
       },
+      simulator.Radio(simulator.WriteAsked(r, _, _, _)) => {
+        // A central that writes has a connection.
+        if (r.address == p.address) {
+          peers = peers.with(k, Peer { ...p, here: true });
+        }
+      },
       simulator.Radio(simulator.Sent(address, _)) => {
         if (address == p.address) {
           peers = peers.with(k, Peer { ...p, busy: false });
@@ -513,6 +546,8 @@ function test_random_inputs(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("ble simulator");
   r = r.it("the server takes each service and then advertises", test_start);
+  r = r.it("a phone with a long name advertises with no name", test_a_long_name);
+  r = r.it("a central with no join event gets its answer", test_a_central_with_no_join);
   r = r.it("a refusal of Android ends the start with a cause", test_refusals);
   r = r.it("a central reads the values and the descriptors", test_reads);
   r = r.it("a central that asks for the heart rate gets one measurement each second", test_heart_rate);

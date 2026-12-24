@@ -88,14 +88,14 @@ pub function service(s: simulator.Service): peripheral.Service {
   return peripheral.Service { uuid: s.id.to_string(), parts: parts };
 }
 
-// The advertisement of the simulator: a central can connect, and the scan
-// response has the name of the phone.
-pub function advert(services: uuid.Uuid[]): peripheral.Advert {
+// The advertisement of the simulator: a central can connect. With `name`,
+// the scan response has the name of the phone.
+pub function advert(services: uuid.Uuid[], name: boolean): peripheral.Advert {
   return peripheral.Advert {
     services: services.map((u: uuid.Uuid) => u.to_string()),
     mode: peripheral.ADVERTISE_LOW_LATENCY,
     power: peripheral.POWER_MEDIUM,
-    name: true,
+    name: name,
     connectable: true,
   };
 }
@@ -103,7 +103,7 @@ pub function advert(services: uuid.Uuid[]): peripheral.Advert {
 function done(ctx: usize, s: peripheral.Server, c: simulator.Command): boolean {
   return match (c) {
     simulator.Add(of) => peripheral.add(ctx, s, service(of)),
-    simulator.Advertise(services) => peripheral.advertise(ctx, s, advert(services)),
+    simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
     simulator.Respond { address, id, status, offset, value } => peripheral.respond(ctx, s, address, id, status, offset, value),
     simulator.Notify { address, ch, value } => peripheral.notify(ctx, s, address, ch.service.to_string(), ch.id.to_string(), value, false),
     _ => true,

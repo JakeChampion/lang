@@ -99,8 +99,9 @@ pub enum Input {
 pub enum Command {
   Open,
   Add(Service),
-  // An advertisement with the UUIDs of these services.
-  Advertise(uuid.Uuid[]),
+  // An advertisement with the UUIDs of these services. With true, the
+  // scan response has the name of the phone.
+  Advertise(uuid.Uuid[], boolean),
   Respond { address: string, id: i32, status: i32, offset: i32, value: u8[] },
   Notify { address: string, ch: queue.Characteristic, value: u8[] },
   Shut,
@@ -112,7 +113,7 @@ pub function (c: Command) refused(): Option[Event] {
   return match (c) {
     Open => Some(NoServer),
     Add(service) => Some(Added(service.id, FAILURE)),
-    Advertise(_) => Some(AdvertiseFailed(FAILURE)),
+    Advertise(_, _) => Some(AdvertiseFailed(FAILURE)),
     Notify { address, .. } => Some(Sent(address, FAILURE)),
     _ => None,
   };
@@ -122,16 +123,21 @@ pub function (c: Command) to_string(): string {
   return match (c) {
     Open => "open",
     Add(service) => "add " + service.id.brief(),
-    Advertise(ids) => "advertise " + ids.map((u: uuid.Uuid) => u.brief()).join(","),
+    Advertise(ids, name) => "advertise " + ids.map((u: uuid.Uuid) => u.brief()).join(",") + (if (name) { "" } else { " with no name" }),
     Respond { address, id, status, offset, value } => f"respond {address} {id} status {status} at {offset} " + hex.encode(value),
     Notify { address, ch, value } => f"notify {address} " + ch.id.brief() + " " + hex.encode(value),
     Shut => "shut",
   };
 }
 
+// The code of an advertisement that Android refuses because its data or
+// its scan response is longer than 31 bytes.
+pub const DATA_TOO_LARGE: i32 = 1;
+
 // `Adding` has the index of the service that the server takes now.
-// `Failed` has the cause for the person.
-pub enum Stage { Off, Opening, Adding(i32), Starting, On, Failed(string) }
+// `Starting` is true while the advertisement that starts has the name of
+// the phone. `Failed` has the cause for the person.
+pub enum Stage { Off, Opening, Adding(i32), Starting(boolean), On, Failed(string) }
 
 // A central that has a connection: the values that it asked for, and
 // whether a notification to it is on its way. `level_due` is true when the
@@ -272,10 +278,23 @@ function written(c: Central, r: Request, value: [u8], prepared: boolean): Result
   return Err(WRITE_NOT_PERMITTED);
 }
 
-function write(own s: Simulator, now: i64, r: Request, value: [u8], respond: boolean, prepared: boolean): (Simulator, Command[]) {
-  let Some(k) = index_of(s, r.address) else {
-    return (s, []);
-  };
+// A central that asked for no value.
+function new_central(address: string): Central {
+  return Central { address: address, rate: queue.Off, level: queue.Off, busy: false, level_due: false };
+}
+
+// The simulator with the central of `address`, and the index of that
+// central. A request can come from a central with no `Joined` event.
+function joined(own s: Simulator, address: string): (Simulator, i32) {
+  if let Some(k) = index_of(s, address) {
+    return (s, k);
+  }
+  let k = s.centrals.len();
+  return (Simulator { ...s, centrals: s.centrals.append(new_central(address)) }, k);
+}
+
+function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: boolean, prepared: boolean): (Simulator, Command[]) {
+  let (s, k) = joined(s0, r.address);
   let before = s.deadline().is_some();
   let status = SUCCESS;
   match (written(s.centrals[k], r, value, prepared)) {
@@ -360,7 +379,7 @@ function after_service(own s: Simulator, k: i32, id: uuid.Uuid, status: i32): (S
   if (k + 1 < all.len()) {
     return (Simulator { ...s, stage: Adding(k + 1) }, [Add(all[k + 1])]);
   }
-  return (Simulator { ...s, stage: Starting }, [Advertise([uuid.HEART_RATE])]);
+  return (Simulator { ...s, stage: Starting(true) }, [Advertise([uuid.HEART_RATE], true)]);
 }
 
 function sent(own s: Simulator, address: string): (Simulator, Command[]) {
@@ -380,12 +399,16 @@ function started(own s: Simulator, e: Event): (Simulator, Command[]) {
       }
     },
     Advertising => {
-      if let Starting = s.stage {
+      if let Starting(_) = s.stage {
         return (Simulator { ...s, stage: On }, []);
       }
     },
     AdvertiseFailed(code) => {
-      if let Starting = s.stage {
+      if let Starting(named) = s.stage {
+        if (named && code == DATA_TOO_LARGE) {
+          // The name of the phone can be too long for the scan response.
+          return (Simulator { ...s, stage: Starting(false) }, [Advertise([uuid.HEART_RATE], false)]);
+        }
         return (Simulator { ...s, stage: Failed(f"The advertisement did not start. The code is {code}.") }, [Shut]);
       }
     },
@@ -401,7 +424,7 @@ function radio(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
     },
     Joined(address) => {
       let rest = without(s.centrals, address);
-      return (Simulator { ...s, centrals: rest.append(Central { address: address, rate: queue.Off, level: queue.Off, busy: false, level_due: false }) }, []);
+      return (Simulator { ...s, centrals: rest.append(new_central(address)) }, []);
     },
     Left(address) => {
       return (Simulator { ...s, centrals: without(s.centrals, address) }, []);
