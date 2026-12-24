@@ -284,6 +284,7 @@ var stdlibModuleReach = map[string]string{
 	"std/crypto/x25519":                       "",
 	"std/csv":                                 "",
 	"std/datamatrix":                          "",
+	"std/datamatrix/scan":                     "",
 	"std/deflate":                             "",
 	"std/deflate/zlib":                        "",
 	"std/dma":                                 "privileged",
