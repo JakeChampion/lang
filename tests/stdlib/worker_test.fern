@@ -360,7 +360,7 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
 }
 
 // The events of one request, as text, read with `wait`.
-function events_of(own s: worker.Service[i32], input: u8[]): (worker.Service[i32], string) {
+function events_of[S](own s: worker.Service[S], input: u8[]): (worker.Service[S], string) {
   s = s.request(input);
   let seen: string[] = [];
   while (true) {
@@ -417,6 +417,25 @@ function test_a_service_keeps_its_state(): test.TestOutcome {
     return test.fail("a service with no request had an event");
   }
   return test.assert_eq(got.join(" | "), "part 7/100, part 8/100, end | part 9/101, end | end | false | 0");
+}
+
+// A state that is not send-safe: it holds a pool, which the service keeps
+// between requests.
+struct Team { pool: worker.Pool, served: i32 }
+
+function doubled(own t: Team, input: u8[], out: worker.Outbox): Team {
+  let (sent, _) = worker.submit(t.pool, input.concat([]));
+  let (after, _, answer) = worker.wait_pool(sent);
+  let _ = out.emit([answer.len() as u8, t.served as u8]);
+  return Team { pool: after, served: t.served + 1 };
+}
+
+function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
+  let s = worker.service((): Team => Team { pool: worker.pool(2, (input: u8[]): u8[] => input.concat(input)), served: 0 }, (own t: Team, input: u8[], out: worker.Outbox): Team => doubled(t, input, out));
+  let (s1, first) = events_of(s, [5 as u8]);
+  let (s2, second) = events_of(s1, [6 as u8, 7 as u8]);
+  let status = s2.close();
+  return test.assert_eq([first, second, status.to_string()].join(" | "), "part 2/0, end | part 4/1, end | 0");
 }
 
 // A part and a request that are larger than the buffer of a pipe.
@@ -546,6 +565,7 @@ function main(): i32 {
   r = r.it("a pool returns each output with its ticket", test_a_pool_returns_each_output_with_its_ticket);
   r = r.it("a pool reads a large input in one buffer", test_a_pool_reads_a_large_input_in_one_buffer);
   r = r.it("a service keeps its state", test_a_service_keeps_its_state);
+  r = r.it("a service keeps a pool in its state", test_a_service_keeps_a_pool_in_its_state);
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
