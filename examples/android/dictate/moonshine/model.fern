@@ -556,6 +556,14 @@ pub function (m: Model) hear(own h: Heard, audio: [f32]): Result[Heard, string] 
 
 // `hear`, with the workers of the pool `p` of the model.
 pub function (m: Model) hear_with(own h: Heard, audio: [f32], own p: worker.Pool): (worker.Pool, Result[Heard, string]) {
+  return match (m.front(h, audio)) {
+    Ok(fronted) => m.layers_with(fronted, p),
+    Err(why) => (p, Err(why)),
+  };
+}
+
+// The encoder `h` after its embedder reads `audio`.
+pub function (m: Model) front(own h: Heard, audio: [f32]): Result[Heard, string] {
   let c = m.config;
   if (h.rows.len() == 0) {
     for _ in 0..c.ears.layers + 1 {
@@ -563,14 +571,13 @@ pub function (m: Model) hear_with(own h: Heard, audio: [f32], own p: worker.Pool
       h = Heard { ...h, rows: h.rows.append(none), fixed: h.fixed.append(0) };
     }
   }
-  match (m.embedded(h, audio)) {
-    Ok(after) => {
-      h = after;
-    },
-    Err(why) => {
-      return (p, Err(why));
-    }
-  }
+  return m.embedded(h, audio);
+}
+
+// The encoder `h` after its layers read the rows of the embedder. The
+// workers of the pool `p` make the rows.
+pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.Pool, Result[Heard, string]) {
+  let c = m.config;
   let count = h.fixed[0];
   for layer in 0..c.ears.layers {
     let from = h.fixed[layer + 1];
@@ -751,7 +758,11 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
 // with the largest score. It stops at the last token of the model, or
 // after `most` tokens.
 pub function (m: Model) tokens(heard: f32[], frames: i32, most: i32): Result[i32[], string] {
-  let d = m.decoder(heard, frames)?;
+  return m.tokens_of(m.decoder(heard, frames)?, most);
+}
+
+// The tokens that the decoder `d` gives from its first token.
+pub function (m: Model) tokens_of(own d: Decoder, most: i32): Result[i32[], string] {
   let out: i32[] = [];
   let token = m.config.first_token;
   for _ in 0..most {

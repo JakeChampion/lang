@@ -365,12 +365,14 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
 
 // What a listener keeps of the sound of the current part: the sound that
 // the encoder read, and the rows of the encoder for it.
-// `ears_ms` is the time of the encoder for the last text.
-pub struct Hearing { sound: f32[], rows: model.Heard, ears_ms: i64 }
+// `parts` has the milliseconds of the parts of the last text: the
+// embedder, the start of the workers, the layers of the encoder, the
+// set-up of the decoder, and the tokens.
+pub struct Hearing { sound: f32[], rows: model.Heard, parts: i32[] }
 
 // The state before the first sound of a part.
 pub function hearing(): Hearing {
-  return Hearing { sound: [], rows: model.heard(), ears_ms: 0i64 };
+  return Hearing { sound: [], rows: model.heard(), parts: [] };
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
@@ -384,6 +386,10 @@ function (h: Hearing) starts(whole: f32[]): boolean {
     }
   }
   return true;
+}
+
+function millis(nanos: i64): i32 {
+  return (nanos / 1000000i64) as i32;
 }
 
 // The text of the sound `heard`, which has values from -1 to 1 at the
@@ -401,14 +407,22 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Heari
     whole = whole.with(i, heard[i]);
   }
   let from = if (h.starts(whole)) { h.rows } else { model.heard() };
-  let started = clock.monotonic_nanos();
-  let read = l.model.hear(from, whole)?;
+  let t0 = clock.monotonic_nanos();
+  let fronted = l.model.front(from, whole)?;
+  let t1 = clock.monotonic_nanos();
+  let p = l.model.pool();
+  let t2 = clock.monotonic_nanos();
+  let (after, layered) = l.model.layers_with(fronted, p);
+  worker.close(after);
+  let read = layered?;
   let (rows, count) = l.model.rows(read)?;
-  let ears_ms = (clock.monotonic_nanos() - started) / 1000000i64;
+  let t3 = clock.monotonic_nanos();
+  let d = l.model.decoder(rows, count)?;
+  let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let most = 16 + 8 * frames * c.frame / RATE;
-  let text = l.words.text(l.model.tokens(rows, count, most)?);
-  return Ok((Hearing { sound: whole, rows: read, ears_ms: ears_ms }, text));
+  let text = l.words.text(l.model.tokens_of(d, 16 + 8 * frames * c.frame / RATE)?);
+  let parts = [millis(t1 - t0), millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
+  return Ok((Hearing { sound: whole, rows: read, parts: parts }, text));
 }
 
 // The text of the sound `heard`, with no sound before it.

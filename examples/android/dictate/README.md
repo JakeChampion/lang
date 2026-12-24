@@ -292,7 +292,10 @@ files again when the page opens.
 
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
-The line of a test gives the time of the load, of the encoder and of the decoder.
+The line of a test gives the time of the load and the times of the parts of a text.
+The encoder has three times: its embedder, the start of its workers, and its layers.
+The decoder has two times: its set-up and its tokens.
+The last time is the full time of the text.
 
 The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
 

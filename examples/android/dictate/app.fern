@@ -174,7 +174,7 @@ struct Piece { samples: i32[], last: boolean }
 // that the first text needed, or -1 before that text. `probe` of the app
 // is its listener.
 // `file_ms` is -1 until the phone has read the file of the weights.
-struct Trial { k: i32, from_ms: i64, first_ms: i64, audio_ms: i64, file_ms: i64 }
+struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64 }
 
 // The asset with the speech of a test: 16-bit samples at 16000 samples
 // for each second, low byte first.
@@ -478,10 +478,9 @@ function test_model(own s: App, k: i32): App {
   let Some(speech) = sample(s.ctx) else {
     return draw_page(noted(s, k, NO_SAMPLE));
   };
-  let audio_ms = speech.len() as i64 * 1000i64 / (engine.RATE as i64);
   let dir = offer_dir(s, k);
   let reader = worker.spawn(() => engine.measured(dir));
-  return draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, audio_ms: audio_ms, file_ms: -1i64 }) });
+  return draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64 }) });
 }
 
 // The reader of a test that still runs, and its milliseconds or -1.
@@ -536,7 +535,7 @@ function take_trial(own s: App): App {
       return App { ...at, probe: asked(at.probe, again, engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), first_ms: took }) };
     }
   }
-  let note = if (done.ok) { models.result(t.file_ms, t.first_ms, took, done.ears_ms, t.audio_ms) } else { done.text };
+  let note = if (done.ok) { models.result(t.file_ms, t.first_ms, took, done.parts) } else { done.text };
   return draw_page(noted(end_trial(at), t.k, note));
 }
 
@@ -902,7 +901,7 @@ function pump(own s: App): App {
   let piece = s.todo[0];
   let at = App { ...s, todo: s.todo.slice(1, s.todo.len()) };
   if (piece.samples.len() == 0) {
-    return finish(at, listener.Done { ok: true, text: "", ears_ms: 0i64 });
+    return finish(at, listener.Done { ok: true, text: "", parts: [] });
   }
   return ask(at, piece.samples, if (piece.last) { LAST } else { PART });
 }

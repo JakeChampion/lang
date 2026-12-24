@@ -19,8 +19,9 @@ enum Held {
 }
 
 // A text, or why there is none.
-// `ears_ms` is the time of the encoder for the text.
-pub struct Done { ok: boolean, text: string, ears_ms: i64 }
+// `parts` has the milliseconds of the parts of the work, as
+// `engine.Hearing.parts`.
+pub struct Done { ok: boolean, text: string, parts: i32[] }
 
 pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
@@ -67,11 +68,17 @@ function samples_of(request: [u8]): i32[] {
   return out;
 }
 
-// An answer: 1 and the text, or 0 and the cause. The milliseconds of the
-// encoder are between them, in 4 bytes with the low byte first.
-function answer_of(ok: boolean, text: string, ears_ms: i64): u8[] {
-  let ms = ears_ms as i32;
-  let out: u8[] = [if (ok) { 1 as u8 } else { 0 as u8 }, ms as u8, (ms >> 8) as u8, (ms >> 16) as u8, (ms >> 24) as u8];
+// The number of times in an answer.
+const PARTS: i32 = 5;
+
+// An answer: 1 and the text, or 0 and the cause. PARTS times in
+// milliseconds are between them, each in 4 bytes with the low byte first.
+function answer_of(ok: boolean, text: string, parts: i32[]): u8[] {
+  let out: u8[] = [if (ok) { 1 as u8 } else { 0 as u8 }];
+  for k in 0..PARTS {
+    let ms = if (k < parts.len()) { parts[k] } else { 0 };
+    out = out.append(ms as u8).append((ms >> 8) as u8).append((ms >> 16) as u8).append((ms >> 24) as u8);
+  }
   for b in text.as_bytes() {
     out = out.append(b);
   }
@@ -84,17 +91,17 @@ function answer_of(ok: boolean, text: string, ears_ms: i64): u8[] {
 function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
   match (h) {
     Broken(why) => {
-      let _ = out.emit(answer_of(false, why, 0i64));
+      let _ = out.emit(answer_of(false, why, []));
       return Broken(why);
     },
     Ready(l, before) => {
       match (l.text_after(before, engine.sound(samples_of(request), rate_of(request)))) {
         Ok((after, text)) => {
-          let _ = out.emit(answer_of(true, text, after.ears_ms));
+          let _ = out.emit(answer_of(true, text, after.parts));
           return Ready(l, after);
         },
         Err(why) => {
-          let _ = out.emit(answer_of(false, why, 0i64));
+          let _ = out.emit(answer_of(false, why, []));
           return Ready(l, engine.hearing());
         }
       }
@@ -103,14 +110,15 @@ function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
 }
 
 function done_of(part: [u8]): Done {
-  if (part.len() == 0) {
-    return Done { ok: false, text: STOPPED, ears_ms: 0i64 };
+  if (part.len() < 1 + 4 * PARTS) {
+    return Done { ok: false, text: STOPPED, parts: [] };
   }
-  if (part.len() < 5) {
-    return Done { ok: false, text: STOPPED, ears_ms: 0i64 };
+  let parts: i32[] = [];
+  for k in 0..PARTS {
+    let at = 1 + 4 * k;
+    parts = parts.append(part[at] as i32 | part[at + 1] as i32 << 8 | part[at + 2] as i32 << 16 | part[at + 3] as i32 << 24);
   }
-  let ms = part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24;
-  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[5:]), ears_ms: ms as i64 };
+  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1 + 4 * PARTS:]), parts: parts };
 }
 
 // Starts a worker that loads the model of the configuration `c` from the
@@ -138,12 +146,12 @@ function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], bool
     worker.End => {
       let got = match (l.answer) {
         Some(d) => d,
-        None => Done { ok: false, text: STOPPED, ears_ms: 0i64 },
+        None => Done { ok: false, text: STOPPED, parts: [] },
       };
       return (Listener { service: l.service, answer: None }, Some(got), false);
     },
     worker.Gone(_) => {
-      return (l, Some(Done { ok: false, text: STOPPED, ears_ms: 0i64 }), false);
+      return (l, Some(Done { ok: false, text: STOPPED, parts: [] }), false);
     },
     worker.Nothing => {
       return (l, None, false);
