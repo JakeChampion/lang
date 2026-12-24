@@ -1,0 +1,140 @@
+// The GATT server of the app on std/android/ble/peripheral: its events as
+// inputs of the simulator, and the commands that the simulator asks for.
+// std/android/ble/peripheral gives each UUID as text, and the simulator
+// uses `uuid.Uuid`.
+//
+// std/android/ble/peripheral has JNI methods, so a program for the host
+// cannot import this module. server_check.fern checks it in a shared
+// library.
+import "std/android/ble/peripheral";
+import "std/option";
+import "std/result";
+import "./queue";
+import "./simulator";
+import "./uuid";
+
+// The request of the simulator, or None when a UUID is not valid.
+function request(r: peripheral.Request): Option[simulator.Request] {
+  let Ok(service) = uuid.parse(r.service) else {
+    return None;
+  };
+  let Ok(id) = uuid.parse(r.characteristic) else {
+    return None;
+  };
+  let descriptor: Option[uuid.Uuid] = None;
+  if (r.descriptor.len() > 0) {
+    let Ok(d) = uuid.parse(r.descriptor) else {
+      return None;
+    };
+    descriptor = Some(d);
+  }
+  return Some(simulator.Request { address: r.address, id: r.id, offset: r.offset, ch: queue.Characteristic { service: service, id: id }, descriptor: descriptor });
+}
+
+// The event of the simulator for an event of the GATT server. An event
+// with a UUID that is not valid gives None. Android gives no such UUID.
+// The simulator has no use for the MTU. It has one arm for each event.
+// fern-lint: allow cyclomatic-complexity
+pub function event(e: peripheral.Event): Option[simulator.Event] {
+  match (e) {
+    peripheral.Advertising => {
+      return Some(simulator.Advertising);
+    },
+    peripheral.AdvertiseFailed(code) => {
+      return Some(simulator.AdvertiseFailed(code));
+    },
+    peripheral.Added(service, status) => {
+      let Ok(id) = uuid.parse(service) else {
+        return None;
+      };
+      return Some(simulator.Added(id, status));
+    },
+    peripheral.Joined(address) => {
+      return Some(simulator.Joined(address));
+    },
+    peripheral.Left(address, _) => {
+      return Some(simulator.Left(address));
+    },
+    peripheral.ReadRequest(r) => {
+      return request(r).map((asked: simulator.Request) => simulator.ReadAsked(asked));
+    },
+    peripheral.WriteRequest(r, value, respond, prepared) => {
+      return request(r).map((asked: simulator.Request) => simulator.WriteAsked(asked, value, respond, prepared));
+    },
+    peripheral.Execute(address, id, _) => {
+      return Some(simulator.ExecuteAsked(address, id));
+    },
+    peripheral.Sent(address, status) => {
+      return Some(simulator.Sent(address, status));
+    },
+    peripheral.Mtu(_, _) => {
+      return None;
+    }
+  }
+}
+
+pub function input(e: peripheral.Event): Option[simulator.Input] {
+  return event(e).map((of: simulator.Event) => simulator.Radio(of));
+}
+
+// The service for the GATT server. A central can read a characteristic
+// that has the read property.
+pub function service(s: simulator.Service): peripheral.Service {
+  let parts: peripheral.Part[] = [];
+  for p in s.parts {
+    let permissions = if ((p.properties & simulator.PROPERTY_READ) != 0) { peripheral.PERMISSION_READ } else { 0 };
+    parts = parts.append(peripheral.Part { uuid: p.id.to_string(), properties: p.properties, permissions: permissions });
+  }
+  return peripheral.Service { uuid: s.id.to_string(), parts: parts };
+}
+
+// The advertisement of the simulator: a central can connect. With `name`,
+// the scan response has the name of the phone.
+pub function advert(services: uuid.Uuid[], name: boolean): peripheral.Advert {
+  return peripheral.Advert {
+    services: services.map((u: uuid.Uuid) => u.to_string()),
+    mode: peripheral.ADVERTISE_LOW_LATENCY,
+    power: peripheral.POWER_MEDIUM,
+    name: name,
+    connectable: true,
+  };
+}
+
+function done(ctx: usize, s: peripheral.Server, c: simulator.Command): boolean {
+  return match (c) {
+    simulator.Add(of) => peripheral.add(ctx, s, service(of)),
+    simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
+    simulator.Respond { address, id, status, offset, value } => peripheral.respond(ctx, s, address, id, status, offset, value),
+    simulator.Notify { address, ch, value } => peripheral.notify(ctx, s, address, ch.service.to_string(), ch.id.to_string(), value, false),
+    _ => true,
+  };
+}
+
+// Does the command of the simulator. `held` has the server from `Open` to
+// `Shut`. It is false when Android refuses the command, and when the app
+// has no server.
+pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simulator.Command): boolean {
+  if let simulator.Open = c {
+    shut(ctx, held);
+    let made = peripheral.open(ctx);
+    held.set(made);
+    return made.is_some();
+  }
+  if let simulator.Shut = c {
+    shut(ctx, held);
+    return true;
+  }
+  let Some(s) = held.get() else {
+    return false;
+  };
+  return done(ctx, s, c);
+}
+
+// Closes the server, if the app has one.
+pub function shut(ctx: usize, held: Cell[Option[peripheral.Server]]): void {
+  if let Some(s) = held.get() {
+    peripheral.shut(ctx, s);
+  }
+  let none: Option[peripheral.Server] = None;
+  held.set(none);
+}

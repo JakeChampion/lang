@@ -51,6 +51,22 @@ function same(ev: ble.Event): boolean {
   return kind == kind2 && text == text2;
 }
 
+const CCCD: string = "00002902-0000-1000-8000-00805f9b34fb";
+
+const USER_DESCRIPTION: string = "00002901-0000-1000-8000-00805f9b34fb";
+
+// The discovery event keeps the descriptors of each characteristic, and a
+// characteristic with no descriptor after one that has two.
+function descriptors(found: ble.Characteristic[]): boolean {
+  let (kind, text) = ble.encode(ble.Discovered("02:00:00:00:00:01", 0, found));
+  match (ble.decode(kind, text)) {
+    Some(ble.Discovered(_, _, got)) => {
+      return got.len() == 2 && got[0].descriptors.len() == 2 && got[0].descriptors[1] == USER_DESCRIPTION && got[0].properties == ble.PROPERTY_NOTIFY && got[1].descriptors.len() == 0 && got[1].properties == (ble.PROPERTY_READ | ble.PROPERTY_NOTIFY);
+    },
+    _ => { return false; }
+  }
+}
+
 function fields(): boolean {
   let t = ble.Target { address: "02:00:00:00:00:01", service: HEART, characteristic: MEASUREMENT };
   let (kind, text) = ble.encode(ble.Changed(t, [0u8, 72u8, 255u8]));
@@ -74,7 +90,8 @@ function fields(): boolean {
 // The number of the first check of the text form that fails, or 0.
 pub function codec(ctx: usize): i32 {
   let t = ble.Target { address: "02:00:00:00:00:01", service: HEART, characteristic: MEASUREMENT };
-  let found = [ble.Characteristic { service: HEART, uuid: MEASUREMENT, properties: ble.PROPERTY_NOTIFY }, ble.Characteristic { service: BATTERY, uuid: "00002a19-0000-1000-8000-00805f9b34fb", properties: ble.PROPERTY_READ | ble.PROPERTY_NOTIFY }];
+  let found = [ble.Characteristic { service: HEART, uuid: MEASUREMENT, properties: ble.PROPERTY_NOTIFY, descriptors: [CCCD, USER_DESCRIPTION] }, ble.Characteristic { service: BATTERY, uuid: "00002a19-0000-1000-8000-00805f9b34fb", properties: ble.PROPERTY_READ | ble.PROPERTY_NOTIFY, descriptors: [] }];
+  if (!descriptors(found)) { return 26; }
   let events = [
     ble.Found(ble.Device { address: "02:00:00:00:00:01", name: "", rssi: -40, services: [] }),
     ble.ScanFailed(2),
@@ -113,7 +130,7 @@ pub function codec(ctx: usize): i32 {
 enum { ACTIVITY=100, MANAGER, ADAPTER, SCANNER, LOADER, SCAN_CLASS, GATT_CLASS, ON_SCAN, ON_GATT, LIST, FILTER_BUILDER,
   FILTER, SETTINGS_BUILDER, SETTINGS, PARCEL_UUID, DEVICE, GATT, SERVICE, CHARACTERISTIC, DESCRIPTOR, SERVICE_UUID,
   CHARACTERISTIC_UUID, DESCRIPTOR_UUID, MADE_UUID, SERVICES, CHARACTERISTICS, VALUE, NEW_BYTES, RESULT, RECORD, RECORD_UUIDS,
-  EXCEPTION };
+  EXCEPTION, DESCRIPTORS };
 enum { LIST_CLASS=500, FILTER_BUILDER_CLASS, SETTINGS_BUILDER_CLASS, PARCEL_UUID_CLASS, STRINGS=1000 };
 
 static char log_[16384];
@@ -209,7 +226,8 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   if (is(name, "getCause")) { assert(obj == EXCEPTION); return 0; }
   if (is(name, "getServices")) { assert(obj == GATT); return SERVICES; }
   if (is(name, "getCharacteristics")) { assert(obj == SERVICE); return CHARACTERISTICS; }
-  if (is(name, "get")) return obj == SERVICES ? SERVICE : obj == CHARACTERISTICS ? CHARACTERISTIC : PARCEL_UUID;
+  if (is(name, "getDescriptors")) { assert(obj == CHARACTERISTIC); return DESCRIPTORS; }
+  if (is(name, "get")) return obj == SERVICES ? SERVICE : obj == CHARACTERISTICS ? CHARACTERISTIC : obj == DESCRIPTORS ? DESCRIPTOR : PARCEL_UUID;
   if (is(name, "getValue")) { assert(obj == CHARACTERISTIC); return VALUE; }
   if (is(name, "getScanRecord")) { assert(obj == RESULT); return no_record ? 0 : RECORD; }
   if (is(name, "getDeviceName")) { assert(obj == RECORD); return text("Strap"); }
@@ -316,7 +334,7 @@ static void callbacks(uintptr_t env) {
 
   log_[0] = 0;
   services(env, ON_GATT, GATT, 0);
-  require(has("getServices@116;") && has("getCharacteristics@117;") && has("getProperties@118;") && count("size@") == 2, "the discovery callback lists each characteristic");
+  require(has("getServices@116;") && has("getCharacteristics@117;") && has("getProperties@118;") && has("getDescriptors@118;") && has("getUuid@119;") && count("size@") == 3, "the discovery callback lists each characteristic with its descriptors");
   log_[0] = 0;
   services(env, ON_GATT, GATT, 129);
   require(!has("getServices@") && has("getAddress@"), "a failed discovery lists nothing");

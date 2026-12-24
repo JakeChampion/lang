@@ -1,0 +1,152 @@
+// Checks server.fern in a shared library on the host, because a program
+// cannot import std/android/ble/peripheral. `check` gives one digit for
+// each group of checks, in sequence: 1 when the group passes, and 2 when
+// it fails.
+import "std/android/ble/peripheral";
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/string";
+import "./queue";
+import "./server";
+import "./simulator";
+import "./uuid";
+
+const PHONE: string = "AA:00:00:00:00:01";
+
+const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
+
+const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
+
+function request_text(r: simulator.Request): string {
+  let descriptor = match (r.descriptor) {
+    Some(d) => "/" + d.brief(),
+    None => "",
+  };
+  return f"{r.address} {r.id} at {r.offset} " + r.ch.service.brief() + "/" + r.ch.id.brief() + descriptor;
+}
+
+// The text of the event of the simulator. It has one arm for each event.
+// fern-lint: allow cyclomatic-complexity
+function text(e: peripheral.Event): string {
+  let Some(of) = server.event(e) else {
+    return "none";
+  };
+  return match (of) {
+    simulator.NoServer => "no server",
+    simulator.Added(id, status) => "added " + id.brief() + f" {status}",
+    simulator.Advertising => "advertising",
+    simulator.AdvertiseFailed(code) => f"advertise failed {code}",
+    simulator.Joined(address) => "joined " + address,
+    simulator.Left(address) => "left " + address,
+    simulator.ReadAsked(r) => "read " + request_text(r),
+    simulator.WriteAsked(r, value, respond, prepared) => "write " + request_text(r) + " [" + hex.encode(value) + f"] {respond} {prepared}",
+    simulator.ExecuteAsked(address, id) => f"execute {address} {id}",
+    simulator.Sent(address, status) => f"sent {address} {status}",
+  };
+}
+
+function asked(id: i32, offset: i32, characteristic: string, descriptor: string): peripheral.Request {
+  return peripheral.Request { address: PHONE, id: id, offset: offset, service: HEART, characteristic: characteristic, descriptor: descriptor };
+}
+
+// A service UUID that is not valid gives no event, and the MTU gives none.
+function server_events(): boolean {
+  let got = [
+    text(peripheral.Advertising),
+    text(peripheral.AdvertiseFailed(3)),
+    text(peripheral.Added(HEART, 0)),
+    text(peripheral.Added("180d", 0)),
+    text(peripheral.Added("?", 0)),
+    text(peripheral.Joined(PHONE)),
+    text(peripheral.Left(PHONE, 19)),
+    text(peripheral.Sent(PHONE, 133)),
+    text(peripheral.Mtu(PHONE, 247)),
+    text(peripheral.Execute(PHONE, 9, true)),
+  ];
+  let want = ["advertising", "advertise failed 3", "added 180d 0", "added 180d 0", "none", "joined AA:00:00:00:00:01", "left AA:00:00:00:00:01", "sent AA:00:00:00:00:01 133", "none", "execute AA:00:00:00:00:01 9"];
+  return got.join("\n") == want.join("\n");
+}
+
+// A request on a characteristic has no descriptor, and a request with a
+// UUID that is not valid gives no event.
+function request_events(): boolean {
+  let got = [
+    text(peripheral.ReadRequest(asked(1, 2, MEASUREMENT, ""))),
+    text(peripheral.ReadRequest(asked(2, 0, MEASUREMENT, peripheral.CCCD))),
+    text(peripheral.WriteRequest(asked(3, 0, MEASUREMENT, peripheral.CCCD), [1u8, 0u8], true, false)),
+    text(peripheral.WriteRequest(asked(4, 5, MEASUREMENT, ""), [7u8], false, true)),
+    text(peripheral.ReadRequest(asked(5, 0, "2a3", ""))),
+    text(peripheral.ReadRequest(asked(6, 0, MEASUREMENT, "?"))),
+  ];
+  let want = [
+    "read AA:00:00:00:00:01 1 at 2 180d/2a37",
+    "read AA:00:00:00:00:01 2 at 0 180d/2a37/2902",
+    "write AA:00:00:00:00:01 3 at 0 180d/2a37/2902 [0100] true false",
+    "write AA:00:00:00:00:01 4 at 5 180d/2a37 [07] false true",
+    "none",
+    "none",
+  ];
+  return got.join("\n") == want.join("\n");
+}
+
+function part_text(p: peripheral.Part): string {
+  return p.uuid + f" {p.properties} {p.permissions}";
+}
+
+// The services have the UUIDs as text, and a characteristic that a central
+// can read has the read permission. The numbers of the simulator are the
+// numbers of the module.
+function services(): boolean {
+  let lines: string[] = [];
+  for s in simulator.services() {
+    let of = server.service(s);
+    lines = lines.append(of.uuid + ": " + of.parts.map((p: peripheral.Part) => part_text(p)).join(", "));
+  }
+  let want = [
+    "0000180d-0000-1000-8000-00805f9b34fb: 00002a37-0000-1000-8000-00805f9b34fb 16 0, 00002a38-0000-1000-8000-00805f9b34fb 2 1",
+    "0000180f-0000-1000-8000-00805f9b34fb: 00002a19-0000-1000-8000-00805f9b34fb 18 1",
+    "0000180a-0000-1000-8000-00805f9b34fb: 00002a29-0000-1000-8000-00805f9b34fb 2 1",
+  ];
+  let a = server.advert([uuid.HEART_RATE], true);
+  let advert = a.services.join(",") + f" {a.mode} {a.power} {a.name} {a.connectable} {server.advert([], false).name}";
+  let same = [
+    simulator.SUCCESS == peripheral.SUCCESS,
+    simulator.READ_NOT_PERMITTED == peripheral.READ_NOT_PERMITTED,
+    simulator.WRITE_NOT_PERMITTED == peripheral.WRITE_NOT_PERMITTED,
+    simulator.REQUEST_NOT_SUPPORTED == peripheral.REQUEST_NOT_SUPPORTED,
+    simulator.INVALID_OFFSET == peripheral.INVALID_OFFSET,
+    simulator.INVALID_LENGTH == peripheral.INVALID_LENGTH,
+    simulator.PROPERTY_READ == peripheral.PROPERTY_READ,
+    simulator.PROPERTY_NOTIFY == peripheral.PROPERTY_NOTIFY,
+    uuid.CLIENT_CONFIGURATION.to_string() == peripheral.CCCD,
+  ];
+  return lines.join("\n") == want.join("\n") && advert == "0000180d-0000-1000-8000-00805f9b34fb 2 2 true true false" && !same.contains(false);
+}
+
+// With no server, each command but Open and Shut is refused. The stub of
+// Android gives no server, so Open is refused also.
+function commands(): boolean {
+  let none: Option[peripheral.Server] = None;
+  let held = cell_new(none);
+  let all = [
+    simulator.Add(simulator.services()[0]),
+    simulator.Advertise([uuid.HEART_RATE], true),
+    simulator.Respond { address: PHONE, id: 1, status: 0, offset: 0, value: [1u8] },
+    simulator.Notify { address: PHONE, ch: queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT }, value: [0u8, 72u8] },
+    simulator.Shut,
+  ];
+  let got: string[] = [];
+  for c in all {
+    got = got.append(server.command(0, held, c).to_string());
+  }
+  return got.join(" ") == "false false false false true";
+}
+
+pub function check(): i32 {
+  let n = 0;
+  for ok in [server_events(), request_events(), services(), commands()] {
+    n = n * 10 + (if (ok) { 1 } else { 2 });
+  }
+  return n;
+}

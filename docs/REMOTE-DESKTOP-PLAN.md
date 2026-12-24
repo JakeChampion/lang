@@ -115,7 +115,7 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | UDP broadcast discovery | Present | `examples/android/walkie/lan.fern`. |
 | Multicast | Present | `std/net`: `join_group`, `leave_group`, `set_multicast_ttl`, `set_multicast_loop`, `set_multicast_interface`, `udp_socket_with` for `SO_REUSEPORT`, and `udp_socket_shared` for a port that another program also holds, as mDNS on port 5353 needs (#20243). `tests/stdlib/net_multicast_test.fern`. |
 | mDNS | Present | `std/mdns`: `browse`, `open`, `announce`, `withdraw`, `serve`, `collect`, and the message functions `response_to` and `sightings`. `std/dns` has SRV and TXT records and `decode_mdns`. The responder does not probe for a name in use. `tests/stdlib/mdns_test.fern`, `tests/stdlib/mdns_net_test.fern`. |
-| QR code | Present | `std/qr`: `encode`, `encode_message`, `decode`, `Code.text`. The four modes, versions 1 to 40, the four levels. It does not find a symbol in a picture. |
+| QR code | Present | `std/qr`: `encode`, `encode_message`, `decode`, `Code.text`. The four modes, versions 1 to 40, the four levels. `std/qr/scan` finds the symbols in a grey picture. |
 | Package capability for screen capture or input | Absent | `internal/pkg/caps` has `env`, `fs`, `mmio`, `net`, `privileged`, `random`, `subprocess` and `time`. A C import of a package is `privileged`. |
 
 ## Decisions that the inventory makes possible
