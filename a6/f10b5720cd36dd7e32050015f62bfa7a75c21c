@@ -1036,3 +1036,8 @@ net/h2o-h3/c64m32.server_sys_us_per_req	2.78
 net/fern/held.bytes_per_connection	553
 net/fern/held.bytes_per_suspended_handler	3893
 net/fern/held.bytes_per_stream	3909
+
+# lane: net-h2spec
+h2spec/passed	146
+h2spec/failed	0
+h2spec/skipped	0
