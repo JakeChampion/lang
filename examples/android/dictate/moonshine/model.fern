@@ -154,50 +154,74 @@ function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
   }
 }
 
-// The frames of the audio `audio`, one for each `frame` samples, before
-// the layers of the encoder.
-function (m: Model) embedded(audio: [f32]): Result[(f32[], i32), string] {
+// What the encoder keeps of the audio of one recording, so that more audio
+// costs only the new rows. `frames` is the number of frames that it read.
+// `active` and `smooth` have the values before each convolution of the
+// embedder. `rows` has the rows before each layer, and then the rows after
+// the last layer. The first `fixed` rows of each do not change when more
+// audio arrives: a layer reads a small number of rows after a row.
+pub struct Heard { frames: i32, active: f32[], smooth: f32[], rows: f32[][], fixed: i32[] }
+
+// The encoder before the first audio.
+pub function heard(): Heard {
+  return Heard { frames: 0, active: [], smooth: [], rows: [], fixed: [] };
+}
+
+// The values of the frames from `from` of the audio `audio`, each with its
+// mean removed and its loudness made equal, before the first linear layer.
+function shaped(audio: [f32], frame: i32, from: i32, gain: f32): f32[] {
+  let out: f32[] = [];
+  for f in from..audio.len() / frame {
+    let at = f * frame;
+    let mean = 0.0f32;
+    for i in 0..frame {
+      mean += audio[at + i];
+    }
+    mean /= frame as f32;
+    let power = 0.0f32;
+    for i in 0..frame {
+      let d = audio[at + i] - mean;
+      power += d * d;
+    }
+    let rms = (power / (frame as f32) + 0.000001f32).sqrt();
+    for i in 0..frame {
+      let x = gain * (audio[at + i] - mean) / rms;
+      // asinh
+      out = out.append((x.abs() + (x * x + 1.0f32).sqrt()).log().copysign(x));
+    }
+  }
+  return out;
+}
+
+// `x` with the SiLU of each value of `more` after it.
+function with_silu(own x: f32[], more: f32[]): f32[] {
+  for value in more {
+    x = x.append(tensor.silu(value));
+  }
+  return x;
+}
+
+// The embedder for the frames of `audio` after the frames that `h` has.
+// A convolution reads no frame after its own, so each row that it gives
+// is fixed.
+function (m: Model) embedded(own h: Heard, audio: [f32]): Result[Heard, string] {
   let c = m.config;
   let count = audio.len() / c.frame;
   let gain = m.tensor("model.encoder.embedder.comp.log_k")?.data[0].exp();
-  let shaped: f32[] = [];
-  for f in 0..count {
-    let from = f * c.frame;
-    let mean = 0.0f32;
-    for i in 0..c.frame {
-      mean += audio[from + i];
-    }
-    mean /= c.frame as f32;
-    let power = 0.0f32;
-    for i in 0..c.frame {
-      let d = audio[from + i] - mean;
-      power += d * d;
-    }
-    let rms = (power / (c.frame as f32) + 0.000001f32).sqrt();
-    for i in 0..c.frame {
-      let x = gain * (audio[from + i] - mean) / rms;
-      // asinh
-      shaped = shaped.append((x.abs() + (x * x + 1.0f32).sqrt()).log().copysign(x));
-    }
-  }
   let none: f32[] = [];
-  let first = linear(shaped, count, m.tensor("model.encoder.embedder.linear.weight")?, none)?;
-  let active: f32[] = [];
-  for x in first {
-    active = active.append(tensor.silu(x));
-  }
-  let (one, n1) = halved(active, count, m.tensor("model.encoder.embedder.conv1.weight")?, m.tensor("model.encoder.embedder.conv1.bias")?.data);
-  let smooth: f32[] = [];
-  for x in one {
-    smooth = smooth.append(tensor.silu(x));
-  }
-  let (two, n2) = halved(smooth, n1, m.tensor("model.encoder.embedder.conv2.weight")?, m.tensor("model.encoder.embedder.conv2.bias")?.data);
-  return Ok((two, n2));
+  let first = linear(shaped(audio, c.frame, h.frames, gain), count - h.frames, m.tensor("model.encoder.embedder.linear.weight")?, none)?;
+  let active = with_silu(h.active, first);
+  let n1 = (count + 1) / 2;
+  let one = halved(active, (h.frames + 1) / 2, n1, m.tensor("model.encoder.embedder.conv1.weight")?, m.tensor("model.encoder.embedder.conv1.bias")?.data);
+  let smooth = with_silu(h.smooth, one);
+  let had = h.rows[0].len() / c.hidden;
+  let two = halved(smooth, had, (n1 + 1) / 2, m.tensor("model.encoder.embedder.conv2.weight")?, m.tensor("model.encoder.embedder.conv2.bias")?.data);
+  return Ok(Heard { ...h, frames: count, active: active, smooth: smooth, rows: h.rows.with(0, h.rows[0].concat(two)), fixed: h.fixed.with(0, (n1 + 1) / 2) });
 }
 
-// A convolution with a step of 2 that reads no frame after its own. `w`
-// has the shape (outputs, inputs, taps).
-function halved(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): (f32[], i32) {
+// The steps from `from` to `made` of a convolution with a step of 2 that
+// reads no frame after its own. `w` has the shape (outputs, inputs, taps).
+function halved(x: f32[], from: i32, made: i32, w: tensor.Tensor, bias: f32[]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
   let taps = w.shape[2];
@@ -211,8 +235,7 @@ function halved(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): (f32[], i3
     }
   }
   let out: f32[] = [];
-  let made = (count + 1) / 2;
-  for step in 0..made {
+  for step in from..made {
     let start = 2 * step - (taps - 1);
     for o in 0..outs {
       let sum = bias[o];
@@ -226,31 +249,68 @@ function halved(x: f32[], count: i32, w: tensor.Tensor, bias: f32[]): (f32[], i3
       out = out.append(sum);
     }
   }
-  return (out, made);
+  return out;
+}
+
+// The rows that the layer `layer` of the encoder gives for the `count`
+// rows `x`.
+function (m: Model) layered(layer: i32, own x: f32[], count: i32): Result[f32[], string] {
+  let c = m.config;
+  let none: f32[] = [];
+  let at = "model.encoder.layers." + layer.to_string() + ".";
+  let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.gamma")?.data, 1.0f32)?;
+  let q = linear(a, count, m.tensor(at + "self_attn.q_proj.weight")?, none)?;
+  let k = linear(a, count, m.tensor(at + "self_attn.k_proj.weight")?, none)?;
+  let v = linear(a, count, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
+  let mixed = attend(c, q, count, k, v, count, c.back[layer], c.ahead[layer]);
+  let mid = plus(x, linear(mixed, count, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
+  let b = normalized(mid, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32)?;
+  let wide = linear(b, count, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
+  let bent: f32[] = [];
+  for value in wide {
+    bent = bent.append(tensor.gelu(value));
+  }
+  return plus(mid, linear(bent, count, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?);
+}
+
+// The encoder `h` after it reads `audio`, which starts with the audio that
+// `h` read before. Each layer makes again only the rows that are not
+// fixed. It reads `back - 1` fixed rows before them.
+pub function (m: Model) hear(own h: Heard, audio: [f32]): Result[Heard, string] {
+  let c = m.config;
+  if (h.rows.len() == 0) {
+    for _ in 0..c.layers + 1 {
+      let none: f32[] = [];
+      h = Heard { ...h, rows: h.rows.append(none), fixed: h.fixed.append(0) };
+    }
+  }
+  h = m.embedded(h, audio)?;
+  let count = h.fixed[0];
+  for layer in 0..c.layers {
+    let from = h.fixed[layer + 1];
+    let low = (from - (c.back[layer] - 1)).max(0);
+    let x = h.rows[layer];
+    let made = m.layered(layer, x.slice(low * c.hidden, x.len()), count - low)?;
+    let kept = h.rows[layer + 1].slice(0, from * c.hidden);
+    let fixed = (h.fixed[layer] - (c.ahead[layer].max(1) - 1)).max(from);
+    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made.slice((from - low) * c.hidden, made.len()))), fixed: h.fixed.with(layer + 1, fixed) };
+  }
+  return Ok(h);
+}
+
+// The rows of the encoder `h` for the decoder, and their number: one row of
+// `hidden` values for each 4 frames.
+pub function (m: Model) rows(h: Heard): Result[(f32[], i32), string] {
+  let c = m.config;
+  if (h.rows.len() == 0) {
+    return Ok(([], 0));
+  }
+  return Ok((normalized(h.rows[c.layers], c.hidden, m.tensor("model.encoder.final_norm.gamma")?.data, 1.0f32)?, h.fixed[0]));
 }
 
 // The encoder: one row of `hidden` values for each 4 frames of `audio`.
 pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
-  let c = m.config;
-  let (x, count) = m.embedded(audio)?;
-  let none: f32[] = [];
-  for layer in 0..c.layers {
-    let at = "model.encoder.layers." + layer.to_string() + ".";
-    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.gamma")?.data, 1.0f32)?;
-    let q = linear(a, count, m.tensor(at + "self_attn.q_proj.weight")?, none)?;
-    let k = linear(a, count, m.tensor(at + "self_attn.k_proj.weight")?, none)?;
-    let v = linear(a, count, m.tensor(at + "self_attn.v_proj.weight")?, none)?;
-    let mixed = attend(c, q, count, k, v, count, c.back[layer], c.ahead[layer]);
-    x = plus(x, linear(mixed, count, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
-    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.gamma")?.data, 1.0f32)?;
-    let wide = linear(b, count, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
-    let bent: f32[] = [];
-    for value in wide {
-      bent = bent.append(tensor.gelu(value));
-    }
-    x = plus(x, linear(bent, count, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
-  }
-  return Ok((normalized(x, c.hidden, m.tensor("model.encoder.final_norm.gamma")?.data, 1.0f32)?, count));
+  return m.rows(m.hear(heard(), audio)?);
 }
 
 // The state of a decoder. `keys` and `values` have what each layer keeps

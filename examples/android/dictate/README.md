@@ -60,10 +60,8 @@ tap, and not before.
 
 These parts are not there yet:
 
-- With the model in Fern, each text reads its part of the speech from
-  the start of the part. The encoder does not keep its rows between two
-  texts of one part. Its layers read 12 frames after a frame at most, so
-  the encoder can keep the older rows (#21097).
+- With the model in Fern, the decoder writes each text of a part from
+  its first token. Only the encoder keeps its work between two texts.
 - A part can end in the middle of a sentence. The model then gives the
   text of each part as a sentence of its own.
 - No test runs the recognizer of the phone: the emulator has none.
@@ -108,7 +106,8 @@ keyboard uses it when the phone has the files of the model.
 - `std/ai/tensor` has the kernels that the layers are made of.
 - `vocabulary.fern` gives the text of the tokens.
 - `listener.fern` keeps the model in a worker for one dictation. The
-  worker reads the files one time and makes each text.
+  worker reads the files one time and makes each text. It keeps the rows
+  of the encoder for the current part.
 - `engine.fern` copies the files of the model with a check of their
   checksums, and gives the text of a recording.
 
@@ -511,6 +510,21 @@ of an Intel Xeon at 2.30 GHz. Five runs at that commit gave these times:
 The read was 18% of the time of a text of 4 seconds when the files were
 in the cache. A dictation now pays it one time. No phone made this
 measurement.
+
+The encoder keeps its rows between the texts of one part. Its layers read
+12 rows after a row at most, so the older rows do not change when more
+sound arrives. A new text makes only the rows of the new sound and the
+last 12 rows before it. The rows are exactly the rows of an encoder that
+reads the full sound one time.
+
+The measurement is on the same computer, with the real model. A part of
+20 seconds grows by one second for each text. Three runs gave these
+encoder times:
+
+| The last text of the part | Encoder time |
+| --- | --- |
+| The encoder reads the 20 seconds again | 2.28 to 2.39 s |
+| The encoder keeps its rows | 134 to 175 ms |
 `scripts/ai-checkpoints check` compares the tokens of a recording with the
 tokens of the reference, with the real weights (`docs/AI-RUNTIME.md`). The model reads the full audio at one time. It
 does not give text while the person speaks.

@@ -78,7 +78,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool>>
 
-<<19 pub function service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S]>>
+<<19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]>>
 
 <<7 function __wait_worker(pid: i32): i32>>
 
@@ -726,9 +726,9 @@ function __pool_write(w: Writer, bytes: u8[]): boolean {
 }
 ```
 
-### `19 pub function service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S]`
+### `19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]`
 
-A service is one worker process that keeps a state. `start` makes the state one time, in the worker. For each request the worker runs `handle` with the state, the request and an outbox, and keeps the state that `handle` returns. The state does not cross to the parent.
+A service is one worker process that keeps a state. `start` makes the state one time, in the worker. For each request the worker runs `handle` with the state, the request and an outbox, and keeps the state that `handle` returns. The handler owns the state, so it can change a large state with no copy. The state does not cross to the parent.
 
 The handler gives parts of its work to the parent with `emit`. The parent reads the events of a request in their order: each part, then `End`. The parent sends a request only when the service has no request at work.
 
@@ -737,7 +737,7 @@ A message from the parent is a request (the byte 1, then its bytes) or a cancel 
 When the worker ends before the end of a request, the parent reads the end of its pipe. The parent then waits for the process and keeps its status. Each later read gives `Gone` with that status.
 
 ```fern
-<<19 pub function service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S]>>=
+<<19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]>>=
 /// One event of a service, as its parent reads it.
 pub enum Event {
   /// A part that the handler gave with `emit`.
@@ -794,14 +794,14 @@ pub function (o: Outbox) cancelled(): boolean {
 
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
-pub struct Service[S] { slot: Option[__Slot], busy: boolean, gone: Option[i32], state: Option[S], handle: (S, u8[], Outbox) => S, ready: Event[] }
+pub struct Service[S] { slot: Option[__Slot], busy: boolean, gone: Option[i32], state: Option[S], handle: (own S, u8[], Outbox) => S, ready: Event[] }
 
-struct __ServiceBody[S] { start: () => S, handle: (S, u8[], Outbox) => S }
+struct __ServiceBody[S] { start: () => S, handle: (own S, u8[], Outbox) => S }
 
 /// Starts a worker that runs `start` one time and then `handle` for each
 /// request. On an engine with no processes, `start` runs before `service`
 /// returns, and a request runs `handle` before `request` returns.
-pub function service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S] {
+pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S] {
   let none: Option[S] = None;
   let fns = __ServiceBody { start: start, handle: handle };
   if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
@@ -815,7 +815,7 @@ pub function service[S](send start: () => S, send handle: (S, u8[], Outbox) => S
 }
 
 // The loop of the worker of a service, until the end of the request pipe.
-function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (S, u8[], Outbox) => S): void {
+function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (own S, u8[], Outbox) => S): void {
   let state = start();
   let end: u8[] = [0 as u8];
   while (true) {
@@ -863,17 +863,19 @@ pub function (own s: Service[S]) request(input: u8[]): Service[S] {
 // A request on an engine with no processes: the handler runs here, and
 // its parts wait in `ready`.
 function __service_inline[S](own s: Service[S], input: u8[]): Service[S] {
+  let handle = s.handle;
+  let gone = s.gone;
+  let ready = s.ready;
   let Some(state) = s.state else {
-    return s;
+    return Service { slot: None, busy: false, gone: gone, state: None, handle: handle, ready: ready };
   };
   let none: u8[][] = [];
   let box = Outbox { link: None, stop: cell_new(false), kept: cell_new(none) };
-  let after = s.handle(state, input, box);
-  let ready = s.ready;
+  let after = handle(state, input, box);
   for part in box.kept.get() {
     ready = ready.append(Part(part));
   }
-  return Service { ...s, busy: true, state: Some(after), ready: ready.append(End) };
+  return Service { slot: None, busy: true, gone: gone, state: Some(after), handle: handle, ready: ready.append(End) };
 }
 
 // The service after its worker ended: no pipes, and the status of the
