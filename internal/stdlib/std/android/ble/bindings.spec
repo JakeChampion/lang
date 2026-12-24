@@ -14,7 +14,7 @@ android.bluetooth.BluetoothDevice getAddress()Ljava/lang/String; connectGatt(Lan
 android.bluetooth.BluetoothGattCallback -
 android.bluetooth.BluetoothGatt connect()Z discoverServices()Z getServices()Ljava/util/List; getService(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService; readCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z writeCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z setCharacteristicNotification(Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z writeDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z requestMtu(I)Z disconnect()V close()V getDevice()Landroid/bluetooth/BluetoothDevice;
 android.bluetooth.BluetoothGattService getUuid()Ljava/util/UUID; getCharacteristics()Ljava/util/List; getCharacteristic(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattCharacteristic;
-android.bluetooth.BluetoothGattCharacteristic getUuid()Ljava/util/UUID; getProperties()I getValue()[B setValue([B)Z setWriteType(I)V getDescriptor(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattDescriptor; getService()Landroid/bluetooth/BluetoothGattService;
+android.bluetooth.BluetoothGattCharacteristic getUuid()Ljava/util/UUID; getProperties()I getDescriptors()Ljava/util/List; getValue()[B setValue([B)Z setWriteType(I)V getDescriptor(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattDescriptor; getService()Landroid/bluetooth/BluetoothGattService;
 android.bluetooth.BluetoothGattDescriptor getUuid()Ljava/util/UUID; setValue([B)Z getCharacteristic()Landroid/bluetooth/BluetoothGattCharacteristic;
 java.util.UUID fromString(Ljava/lang/String;)Ljava/util/UUID; toString()Ljava/lang/String;
 java.util.List size()I get(I)Ljava/lang/Object;

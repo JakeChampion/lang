@@ -236,7 +236,11 @@ function names(): (i32, string)[] {
     (0x2a6d, "Pressure"),
     (0x2a6e, "Temperature"),
     (0x2a6f, "Humidity"),
+    (0x2900, "Characteristic Extended Properties"),
+    (0x2901, "Characteristic User Description"),
     (0x2902, "Client Characteristic Configuration"),
+    (0x2903, "Server Characteristic Configuration"),
+    (0x2904, "Characteristic Presentation Format"),
   ];
 }
 
