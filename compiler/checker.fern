@@ -37894,8 +37894,9 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
 }
 
 // A `send` parameter is a worker boundary: its argument is copied into
-// another heap, so the argument's type, and a closure argument's captures
-// and result, must be send-safe (E100).
+// another heap, so the argument's type, and a closure argument's captures,
+// must be send-safe (E100). The `Send` bound and `__send_copy` check a
+// result where it crosses.
 // Which arguments of a call cross a worker boundary, with their names.
 function send_call_flags(name: string, ctx: OwnCtx): (boolean[], string[]) {
   if (name == "__send_copy") {
@@ -37949,12 +37950,6 @@ function send_arg_diags(arg: ast.Expr, pname: string, c: ast.ExprCall, ctx: OwnC
         if (why.len() > 0) {
           out = out.append(dg_at("E100", "closure passed to `send` parameter \"" + pname + "\" captures \"" + name + "\" of type " + type_label(ct) + ", which cannot cross a worker boundary: " + why, aline, acol));
         }
-      }
-    }
-    if let typeinfo.TypeFunc(ft) = at {
-      let rwhy = send_unsafe_reason(ft.ret_type, s, []);
-      if (rwhy.len() > 0) {
-        out = out.append(dg_at("E100", "closure passed to `send` parameter \"" + pname + "\" returns " + type_label(ft.ret_type) + ", which cannot cross a worker boundary: " + rwhy, aline, acol));
       }
     }
     return util.append_diags(out, send_assign_diags(lm, pname, s));
