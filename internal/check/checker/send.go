@@ -5,9 +5,10 @@ import (
 )
 
 // A `send` parameter is a worker boundary: its argument is copied into
-// another heap, so the argument's type, and a closure argument's captures
-// and result, must be send-safe (E100). compiler/checker.fern's
-// send_guard_call holds the same rule.
+// another heap, so the argument's type, and a closure argument's captures,
+// must be send-safe (E100). compiler/checker.fern's send_guard_call holds
+// the same rule. The result of the closure crosses only where the callee
+// copies it, and the `Send` bound or `__send_copy` checks it there.
 //
 // A `send` parameter of the enclosing function holds an argument that its
 // own call checked, so it crosses again: as the argument, or as a capture.
@@ -22,11 +23,6 @@ func (c *checker) guardSendArg(arg ast.Expr, pname string, at ast.Type, s *scope
 			}
 			if why := c.sendUnsafeReason(capture.Type, map[string]bool{}); why != "" {
 				c.errfCode(arg.Pos(), "E100", "closure passed to `send` parameter %q captures %q of type %s, which cannot cross a worker boundary: %s", pname, capture.Name, capture.Type, why)
-			}
-		}
-		if ft, ok := at.(*ast.FuncType); ok && ft.Result != nil {
-			if why := c.sendUnsafeReason(ft.Result, map[string]bool{}); why != "" {
-				c.errfCode(arg.Pos(), "E100", "closure passed to `send` parameter %q returns %s, which cannot cross a worker boundary: %s", pname, ft.Result, why)
 			}
 		}
 		return
