@@ -791,13 +791,23 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
   return out;
 }
 
+// The names of the descriptors of a characteristic, or "" when it has
+// none.
+pub function descriptors_text(descriptors: uuid.Uuid[]): string {
+  if (descriptors.len() == 0) {
+    return "";
+  }
+  return "Descriptors: " + descriptors.map((d: uuid.Uuid) => uuid_text(d)).join(", ");
+}
+
 function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
   let p = s.parts[k];
-  let rows: ui.El[Msg][] = [
-    ui.text(uuid_text(p.ch.id)).wrapped(),
-    ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped(),
-    ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped(),
-  ];
+  let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.id)).wrapped(), ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped()];
+  let descriptors = descriptors_text(p.descriptors);
+  if (descriptors.len() > 0) {
+    rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.MUTED).wrapped());
+  }
+  rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped());
   return ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide();
 }
 

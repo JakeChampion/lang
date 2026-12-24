@@ -181,7 +181,7 @@ function with_strap(f: Fake): sim.Sim[logger.Model, logger.Msg] {
 // The simulator after the strap connects and gives its characteristics.
 // The link subscribes to the two, and reads the battery level.
 function with_link(f: Fake): sim.Sim[logger.Model, logger.Msg] {
-  let parts = [hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY }, hub.Part { ch: LEVEL, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY }];
+  let parts = [hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY, descriptors: [] }, hub.Part { ch: LEVEL, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY, descriptors: [] }];
   let s = gatt(with_strap(f), queue.Connected);
   s = gatt(s, queue.MtuChanged { mtu: 247, status: 0 });
   s = radio(s, hub.Services { address: STRAP, status: 0, parts: parts });
@@ -518,9 +518,9 @@ const MAKER: queue.Characteristic = queue.Characteristic { service: uuid.Uuid { 
 // device information service and a service of a vendor.
 function exploring(f: Fake): sim.Sim[logger.Model, logger.Msg] {
   let parts = [
-    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
-    hub.Part { ch: MAKER, properties: hub.PROPERTY_READ },
-    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY },
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY, descriptors: [uuid.CLIENT_CONFIGURATION] },
+    hub.Part { ch: MAKER, properties: hub.PROPERTY_READ, descriptors: [] },
+    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY, descriptors: [uuid.CLIENT_CONFIGURATION, uuid.from16(0x2901), uuid.from32(0xfe000001)] },
   ];
   let s = gatt(with_strap(f), queue.Connected);
   s = gatt(s, queue.MtuChanged { mtu: 247, status: 0 });
@@ -544,12 +544,13 @@ function test_page_of_a_sensor(): test.TestOutcome {
   // The back key goes to the home screen.
   let home = sim.back(s);
   return all_of([
-    test.assert_eq(texts, "Strap|Connected · AA:00:00:00:00:01|Heart Rate (180d)|Heart Rate Measurement (2a37)|notify|00 48 · 5 s ago|Device Information (180a)|Manufacturer Name String (2a29)|read|No value yet|Read|0000fe00-0000-1000-8000-00805f9b34fb|0000fe01-0000-1000-8000-00805f9b34fb|read, write, notify|No value yet|Read|New values|Bytes in hex|Write"),
+    test.assert_eq(texts, "Strap|Connected · AA:00:00:00:00:01|Heart Rate (180d)|Heart Rate Measurement (2a37)|notify|Descriptors: Client Characteristic Configuration (2902)|00 48 · 5 s ago|Device Information (180a)|Manufacturer Name String (2a29)|read|No value yet|Read|0000fe00-0000-1000-8000-00805f9b34fb|0000fe01-0000-1000-8000-00805f9b34fb|read, write, notify|Descriptors: Client Characteristic Configuration (2902),|Characteristic User Description (2901),|fe000001-0000-1000-8000-00805f9b34fb|No value yet|Read|New values|Bytes in hex|Write"),
     // The app keeps the subscription to the heart rate, so it has no switch.
     test.assert_eq(spoken.contains("New values of Heart Rate"), false),
     test.assert_eq(spoken.contains("Read Manufacturer Name String (2a29)|Read 0000fe01-0000-1000-8000-00805f9b34fb|New values of 0000fe01-0000-1000-8000-00805f9b34fb, off|Bytes in hex|Write to 0000fe01-0000-1000-8000-00805f9b34fb"), true),
     test.assert_eq(sim.shows(home, "Sensor logger"), true),
     test.assert_eq((label - switch).abs() < 20, true),
+    test.assert_eq(logger.descriptors_text([]) + "|" + logger.descriptors_text([uuid.from16(0x2904)]), "|Descriptors: Characteristic Presentation Format (2904)"),
   ]);
 }
 

@@ -358,8 +358,8 @@ A text that is not such a number changes nothing, and the screen shows the
 limits. The state file of the app keeps the number.
 
 The page of a sensor is a GATT explorer. Each characteristic has its name
-or its UUID, the operations that it permits, and its last value with its
-age. The value shows as pairs of hexadecimal digits, and also as text when
+or its UUID, the operations that it permits, the names of its descriptors,
+and its last value with its age. The value shows as pairs of hexadecimal digits, and also as text when
 each byte is a letter, a digit or a sign of ASCII.
 
 - Read shows for a characteristic that permits a read.
@@ -431,7 +431,6 @@ and the other phone logs it. The file has the record of each run.
 
 - A simulator that goes on when the app is not on the screen: the sensor has no foreground service.
 - A simulator of the cycling, running and environment profiles, and indications.
-- The descriptors of a characteristic on the page of a sensor.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The association of a device through `CompanionDeviceManager`.
 - A run of `CHECKLIST.md` on two real phones. The emulator check opens the GATT server, and no test has a central that connects to it.
