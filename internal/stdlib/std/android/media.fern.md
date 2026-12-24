@@ -1,6 +1,6 @@
 # Android media files
 
-This module finds an audio file of the MediaStore of the phone, and changes its bytes, for a NativeActivity app of `std/android`.
+This module finds an audio file of the MediaStore of the phone, and changes its bytes, for a NativeActivity app of `std/android`. It also puts a new file in the shared storage of the phone, and gives a new file to the share sheet.
 
 ## Model
 
@@ -9,6 +9,20 @@ Android lets an app change only its own files and the files that the person give
 `ask_write` shows the dialog of the system that asks the person to let the app change the file. The app does not get the answer of the dialog. It tries the write again when its activity comes back, and the write works when the person said yes.
 
 `write` writes all the bytes of the file through the content resolver. It writes a part of 1 MiB at a time, so the Java heap holds only one part.
+
+`save` puts a new file in a folder of the shared storage, such as `Download/Sensors/`. The app needs no permission for a file that it adds. The first part of the folder selects the collection of the MediaStore:
+
+| First part of the folder | Collection |
+|---|---|
+| `Download` | Downloads |
+| `Pictures`, `DCIM` | Images |
+| `Movies` | Video |
+| `Music`, `Podcasts`, `Ringtones`, `Alarms`, `Notifications`, `Audiobooks`, `Recordings` | Audio |
+| Each other folder, such as `Documents` | Files |
+
+When the bytes do not all get to the file, `save` removes the file. The person thus sees no file with a part of the bytes.
+
+`share` saves the file in the same way. Then it opens the share sheet of Android, and the person picks the app that gets the file. The app that gets the file can read only that file.
 
 `ask_write` needs API level 30. The other functions need API level 29.
 
@@ -30,6 +44,7 @@ Call each function on the loop thread, while the activity is valid. `context` is
 ```fern
 <<module introduction>>=
 // This module finds an audio file of the MediaStore and changes its bytes.
+// It also puts a new file in the shared storage and in the share sheet.
 import "std/android";
 import "std/jni";
 import "std/android/media/bindings";
@@ -189,5 +204,112 @@ pub function write(e: usize, context: usize, path: string, bytes: [u8]): boolean
   }
   defer jni.pop_local_frame(e, 0 as usize);
   return replace(e, bindings.Context { ref: context }, path, bytes).unwrap_or(false);
+}
+
+<<new files>>
+```
+
+### `new files`
+
+The MediaStore refuses a file in a folder that its collection does not hold, so the folder selects the collection.
+
+```fern
+<<new files>>=
+const AUDIO_FOLDERS: string[] = ["Music", "Podcasts", "Ringtones", "Alarms", "Notifications", "Audiobooks", "Recordings"];
+
+// The collection of the MediaStore that holds the folder `dir`.
+function collection(e: usize, c: bindings.Classes, dir: string): Result[bindings.Uri, jni.JavaError] {
+  let top = dir.split("/")[0];
+  if (top == "Download") {
+    return c.media_store_downloads.get_content_uri(e, "external");
+  }
+  if (top == "Pictures" || top == "DCIM") {
+    return c.media_store_images_media.get_content_uri(e, "external");
+  }
+  if (top == "Movies") {
+    return c.media_store_video_media.get_content_uri(e, "external");
+  }
+  if (AUDIO_FOLDERS.contains(top)) {
+    return c.media_store_audio_media.get_content_uri(e, "external");
+  }
+  return c.media_store_files.get_content_uri(e, "external");
+}
+
+function fill(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, uri: bindings.Uri, bytes: [u8]): Result[boolean, jni.JavaError] {
+  let out = c.content_resolver.open_output_stream(e, resolver, uri, "w")?;
+  if (out.is_null()) {
+    return Ok(false);
+  }
+  let result = write_parts(e, c, out, bytes);
+  c.output_stream.close(e, out)?;
+  return result;
+}
+
+// Gives the content URI of the new file, or a null URI when Android does not
+// take the file.
+function insert(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, name: string, mime: string, dir: string, bytes: [u8]): Result[bindings.Uri, jni.JavaError] {
+  let none = bindings.Uri { ref: 0 as usize };
+  let base = collection(e, c, dir)?;
+  if (base.is_null()) {
+    return Ok(none);
+  }
+  let values = c.content_values.new(e)?;
+  c.content_values.put(e, values, "_display_name", name)?;
+  c.content_values.put(e, values, "mime_type", mime)?;
+  c.content_values.put(e, values, "relative_path", dir)?;
+  let uri = c.content_resolver.insert(e, resolver, base, values)?;
+  if (uri.is_null()) {
+    return Ok(none);
+  }
+  if (fill(e, c, resolver, uri, bytes).unwrap_or(false)) {
+    return Ok(uri);
+  }
+  let removed = c.content_resolver.delete(e, resolver, uri, None, jni.Object { ref: 0 as usize })?;
+  return Ok(none);
+}
+
+function add(e: usize, context: bindings.Context, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
+  let c = bindings.classes(e)?;
+  defer c.release(e);
+  let resolver = resolver_of(e, c, context)?;
+  let uri = insert(e, c, resolver, name, mime, dir, bytes)?;
+  return Ok(!uri.is_null());
+}
+
+pub function save(e: usize, context: usize, name: string, mime: string, dir: string, bytes: [u8]): boolean {
+  if (!jni.push_local_frame(e, 48)) {
+    return false;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  return add(e, bindings.Context { ref: context }, name, mime, dir, bytes).unwrap_or(false);
+}
+
+function send(e: usize, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
+  let c = bindings.classes(e)?;
+  defer c.release(e);
+  let resolver = resolver_of(e, c, activity.as_context())?;
+  let uri = insert(e, c, resolver, name, mime, dir, bytes)?;
+  if (uri.is_null()) {
+    return Ok(false);
+  }
+  let intent = c.intent.new(e, "android.intent.action.SEND")?;
+  let typed = c.intent.set_type(e, intent, mime)?;
+  let filled = c.intent.put_extra(e, intent, "android.intent.extra.STREAM", uri.as_parcelable())?;
+  let flagged = c.intent.add_flags(e, intent, bindings.INTENT_FLAG_GRANT_READ_URI_PERMISSION)?;
+  let chooser = c.intent.create_chooser(e, intent, bindings.CharSequence { ref: 0 as usize })?;
+  if (chooser.is_null()) {
+    return Ok(false);
+  }
+  c.activity.start_activity(e, activity, chooser)?;
+  return Ok(true);
+}
+
+pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [u8]): boolean {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 48)) {
+    return false;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  return send(e, bindings.Activity { ref: android.activity_object(ctx) }, name, mime, dir, bytes).unwrap_or(false);
 }
 ```

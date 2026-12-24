@@ -29,8 +29,10 @@ struct Timed { value: i32, at: i64 }
 // `origin` is the time of the first row. `distance_mm` is the distance
 // from the start of the session, and `moved` is true when a sensor gave a
 // distance. `wheel`, `crank` and `run` are the last counts of the sensors,
-// with the times that they came. `faults` counts the values that a decoder
-// refused.
+// with the times that they came. `cycled` is true when a row of the log had
+// a count of a cycling sensor that was not stale, and `ran` is true when a
+// row had a speed of a running sensor that was not stale. `faults` counts
+// the values that a decoder refused.
 pub struct Recorder {
   config: Config,
   log: session.Log,
@@ -47,6 +49,8 @@ pub struct Recorder {
   crank_at: i64,
   run: Option[u32],
   run_at: i64,
+  cycled: boolean,
+  ran: boolean,
   faults: i32,
 }
 
@@ -70,6 +74,8 @@ pub function new(config: Config, start: i64, now: i64): Recorder {
     crank_at: 0,
     run: None,
     run_at: 0,
+    cycled: false,
+    ran: false,
     faults: 0,
   };
 }
@@ -78,7 +84,7 @@ pub function new(config: Config, start: i64, now: i64): Recorder {
 // counts of the sensors, and it has no row, no distance and no fault.
 // `start` and `now` are those of `new`.
 pub function restart(own r: Recorder, start: i64, now: i64): Recorder {
-  return Recorder { ...r, log: session.new(start), origin: now, distance_mm: 0, faults: 0 };
+  return Recorder { ...r, log: session.new(start), origin: now, distance_mm: 0, cycled: false, ran: false, faults: 0 };
 }
 
 // The value at the time `at`, or None when it is too old for a row. A value
@@ -123,15 +129,24 @@ pub function (r: Recorder) deadline(): i64 {
   return r.origin + r.log.len() as i64 * r.config.row_ms;
 }
 
+// A sensor value that came at `got` is a value of the row of the time `at`.
+function fresh(r: Recorder, got: i64, at: i64): boolean {
+  return got > 0 && got <= at && at - got <= r.config.stale_ms;
+}
+
 // The recorder with a row for each period that ended at the time `now`.
 pub function tick(own r: Recorder, now: i64): Recorder {
   let log = r.log;
+  let cycled = r.cycled;
+  let ran = r.ran;
   let at = r.deadline();
   while (at <= now) {
     log = session.add(log, row(r, at));
+    cycled = cycled || fresh(r, r.wheel_at, at) || fresh(r, r.crank_at, at);
+    ran = ran || fresh(r, r.run_at, at);
     at += r.config.row_ms;
   }
-  return Recorder { ...r, log: log };
+  return Recorder { ...r, log: log, cycled: cycled, ran: ran };
 }
 
 // The value of a count that did not change. A sensor that sees no new
